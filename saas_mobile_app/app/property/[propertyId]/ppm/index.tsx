@@ -22,7 +22,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/context";
 import { useAuth } from "@/hooks/useAuth";
 import { Colors } from "@/constants/Colors";
-import { ppmService } from "@/services/ppmService";
+import { ppmService, todayIST, isPpmReadOnlyRole } from "@/services/ppmService";
 import type { PPMSchedule, AMCContract, MaintenanceVendor } from "@/services/ppmService";
 import SafeBlurView from "@/components/ui/SafeBlurView";
 import { LinearGradient } from "expo-linear-gradient";
@@ -70,66 +70,34 @@ function formatDate(dateStr: string): string {
   });
 }
 
+/** Whole days from today (IST) to the given date. */
 function daysUntil(dateStr: string): number {
   const normalized = normalizeDate(dateStr);
   if (!normalized) return 999;
-  const target = new Date(normalized + "T12:00:00");
-  const now = new Date();
-  now.setHours(0, 0, 0, 0);
-  target.setHours(0, 0, 0, 0);
-  return Math.ceil((target.getTime() - now.getTime()) / 86400000);
+  const target = Date.parse(normalized + "T00:00:00Z");
+  const today = Date.parse(todayIST() + "T00:00:00Z");
+  return Math.round((target - today) / 86400000);
 }
 
 function normalizeDate(value?: string | null): string {
   if (!value) return "";
   const raw = String(value).trim();
-  const match = raw.match(/^(\d{4}-\d{2}-\d{2})/);
-  if (match) return match[1];
+  // Plain DATE column value: use as-is.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
 
+  // Timestamps: take the calendar day in IST.
   const parsed = new Date(raw);
   if (!Number.isNaN(parsed.getTime())) {
-    return parsed.toISOString().split("T")[0];
+    return new Date(parsed.getTime() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
   }
+  const match = raw.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (match) return match[1];
 
   return "";
 }
 
-function normalizeFrequency(value?: string | null): PPMSchedule["frequency"] {
-  const normalized = (value ?? "").toLowerCase().trim();
-  if (normalized === "annual") return "yearly";
-  if (["yearly", "quarterly", "monthly", "weekly"].includes(normalized)) {
-    return normalized as PPMSchedule["frequency"];
-  }
-  return "monthly";
-}
-
-function normalizeStatus(value?: string | null): PPMSchedule["status"] {
-  const normalized = (value ?? "").toLowerCase().trim();
-  if (normalized === "completed") return "done";
-  if (["pending", "done", "postponed", "skipped"].includes(normalized)) {
-    return normalized as PPMSchedule["status"];
-  }
-  return "pending";
-}
-
-function normalizeSchedule(row: any): PPMSchedule {
-  const plannedDate = normalizeDate(row.planned_date ?? row.next_due);
-  const doneDate = normalizeDate(row.done_date ?? row.last_completed);
-
-  return {
-    ...row,
-    organization_id: row.organization_id ?? null,
-    property_id: row.property_id ?? null,
-    system_name:
-      row.system_name ?? row.asset_name ?? row.detail_name ?? "PPM Task",
-    detail_name: row.detail_name ?? row.description ?? null,
-    scope_of_work: row.scope_of_work ?? row.description ?? null,
-    frequency: normalizeFrequency(row.frequency ?? row.schedule_type),
-    planned_date: plannedDate,
-    done_date: doneDate || undefined,
-    status: normalizeStatus(row.status),
-  } as PPMSchedule;
-}
+// Frequency is displayed exactly as stored (web getFrequencyStyle shows the
+// raw value), so there is no frequency normalisation here.
 
 function isOverdue(s: PPMSchedule): boolean {
   if (s.status === "done") return false;
@@ -268,7 +236,7 @@ const ContractCard = React.memo(function ContractCard({
   contract,
   colors,
 }: ContractCardProps) {
-  const days = daysUntil(contract.end_date);
+  const days = daysUntil(contract.contract_end_date ?? contract.end_date);
   const isExpired = days < 0;
   const isExpiringSoon = days >= 0 && days <= 30;
   const statusColor = isExpired
@@ -301,7 +269,7 @@ const ContractCard = React.memo(function ContractCard({
             style={[styles.contractAsset, { color: colors.text }]}
             numberOfLines={1}
           >
-            {contract.asset_name}
+            {contract.system_name ?? contract.asset_name}
           </Text>
           <Text
             style={[styles.contractVendor, { color: colors.textSecondary }]}
@@ -321,7 +289,7 @@ const ContractCard = React.memo(function ContractCard({
             Start
           </Text>
           <Text style={[styles.dateValue, { color: colors.text }]}>
-            {formatDate(contract.start_date)}
+            {formatDate(contract.contract_start_date ?? contract.start_date)}
           </Text>
         </View>
         <View style={styles.dateDivider} />
@@ -335,7 +303,7 @@ const ContractCard = React.memo(function ContractCard({
               { color: isExpired ? colors.error : colors.text },
             ]}
           >
-            {formatDate(contract.end_date)}
+            {formatDate(contract.contract_end_date ?? contract.end_date)}
           </Text>
         </View>
         {contract.contract_value && (
@@ -433,7 +401,7 @@ function MonthCalendar({
 
   const daysInMonth = getDaysInMonth(year, month);
   const firstDay = getFirstDayOfMonth(year, month);
-  const todayStr = new Date().toISOString().split("T")[0];
+  const todayStr = todayIST();
 
   const days: (number | null)[] = [];
   for (let i = 0; i < firstDay; i++) days.push(null);
@@ -557,9 +525,9 @@ export default function PPMScreen() {
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   // Calendar state
-  const now = new Date();
-  const [calYear, setCalYear] = useState(now.getFullYear());
-  const [calMonth, setCalMonth] = useState(now.getMonth());
+  const todayIstStr = todayIST();
+  const [calYear, setCalYear] = useState(Number(todayIstStr.slice(0, 4)));
+  const [calMonth, setCalMonth] = useState(Number(todayIstStr.slice(5, 7)) - 1);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const hasPositionedCalendarRef = React.useRef(false);
 
@@ -579,6 +547,8 @@ export default function PPMScreen() {
   const [editVendorPhone, setEditVendorPhone] = useState("");
   const [editVendorContact, setEditVendorContact] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  // Web PPMCalendar isEditMode: a done task opens read-only until "Edit Task Details".
+  const [isEditMode, setIsEditMode] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [vendorList, setVendorList] = useState<MaintenanceVendor[]>([]);
   const [showVendorPicker, setShowVendorPicker] = useState(false);
@@ -609,6 +579,14 @@ export default function PPMScreen() {
           "master_admin",
         ].includes(prop.role.toLowerCase())
       : false;
+  }, [membership, propertyId]);
+
+  // Web passes readOnly to PPMCalendar for tenant roles (TenantDashboard);
+  // the server enforces the same role set on every PPM write.
+  const isReadOnly = useMemo(() => {
+    if (!membership || !propertyId) return false;
+    const prop = membership.properties.find((p) => p.id === propertyId);
+    return isPpmReadOnlyRole(prop?.role ?? membership.org_role ?? null);
   }, [membership, propertyId]);
 
   const fetchData = useCallback(async () => {
@@ -683,7 +661,7 @@ export default function PPMScreen() {
       return;
     }
 
-    const today = new Date().toISOString().split("T")[0];
+    const today = todayIST();
     const target =
       schedules.find((s) => s.planned_date >= today) ?? schedules[0];
     if (!target?.planned_date) return;
@@ -707,27 +685,27 @@ export default function PPMScreen() {
   const openDetail = (schedule: PPMSchedule) => {
     setSelectedSchedule(schedule);
     setEditStatus(schedule.status);
-    setEditDoneDate(
-      schedule.done_date || new Date().toISOString().split("T")[0],
-    );
+    setEditDoneDate(schedule.done_date || todayIST());
     setEditRemark(schedule.remark || "");
     // Initialize vendor fields from schedule
     setEditVendorId(schedule.vendor_id || null);
     setEditVendorName(schedule.maintenance_vendors?.company_name || schedule.vendor_name || "");
     setEditVendorPhone(schedule.maintenance_vendors?.phone || schedule.vendor_phone || "");
     setEditVendorContact(schedule.maintenance_vendors?.contact_person || schedule.vendor_contact_person || "");
+    setIsEditMode(isReadOnly ? false : schedule.status !== "done");
     setShowDetail(true);
   };
 
   const handleUpdateSchedule = async () => {
-    if (!selectedSchedule || !user) return;
+    if (!selectedSchedule || !user || isReadOnly) return;
     setIsSaving(true);
     try {
       const res = await ppmService.updateSchedule({
         id: selectedSchedule.id,
         status: editStatus,
-        done_date: editStatus === "done" ? editDoneDate : undefined,
-        remark: editRemark,
+        // Same as web: done keeps a date (default today, IST); any other status clears it.
+        done_date: editStatus === "done" ? editDoneDate || todayIST() : null,
+        remark: editRemark || null,
         completed_by: editStatus === "done" ? user.id : undefined,
         vendor_id: editVendorId,
         vendor_name: editVendorName || null,
@@ -757,12 +735,11 @@ export default function PPMScreen() {
     try {
       const res = await ppmService.createSchedule({
         property_id: propertyId,
-        organization_id: membership?.org_id ?? null,
         system_name: formSystemName.trim(),
         detail_name: formDetailName.trim() || null,
         scope_of_work: formScope.trim() || null,
         frequency: formFreq,
-        planned_date: formPlannedDate || new Date().toISOString().split("T")[0],
+        planned_date: formPlannedDate || todayIST(),
         location: formLocation.trim() || null,
         vendor_name: formVendorName.trim() || null,
         vendor_phone: formVendorPhone.trim() || null,
@@ -821,8 +798,23 @@ export default function PPMScreen() {
     setEditVendorPhone("");
     setEditVendorContact("");
   };
+  // Same list web shows: attachments.photos, else legacy completion_photos.
+  // (The server writes every photo URL to both, so they must not be combined.)
+  const selectedPhotos: string[] =
+    (selectedSchedule?.attachments?.photos as string[] | undefined) ||
+    selectedSchedule?.completion_photos ||
+    [];
+
+  // Web: proof upload/delete only in edit mode for a done task, and not once the
+  // vendor has submitted / verified proof.
+  const canEditProof =
+    !isReadOnly &&
+    isEditMode &&
+    editStatus === "done" &&
+    !["submitted", "verified"].includes(selectedSchedule?.verification_status || "");
+
   const pickAndUploadPhotos = async () => {
-    if (!selectedSchedule) return;
+    if (!selectedSchedule || isReadOnly) return;
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: "images",
       allowsMultipleSelection: true,
@@ -831,45 +823,46 @@ export default function PPMScreen() {
     if (result.canceled || !result.assets?.length) return;
 
     setUploadingPhoto(true);
+    const newUrls: string[] = [];
+    const failures: string[] = [];
     try {
-      const existingPhotos = selectedSchedule.attachments?.photos || [];
-      const newUrls: string[] = [];
-
       for (const asset of result.assets) {
         const compressedUri = await compressImage(asset.uri);
-        const ext = asset.uri.split(".").pop() || "jpg";
-
-        const formData = new FormData();
-        formData.append("scheduleId", selectedSchedule.id);
-        formData.append("propertyId", propertyId as string);
-        formData.append("file", {
-          uri: compressedUri,
-          type: `image/${ext === "jpg" ? "jpeg" : ext}`,
-          name: `photo_${Date.now()}.${ext}`,
-        } as any);
-
         const res = await ppmService.uploadAttachment(
           selectedSchedule.id,
           compressedUri,
-          'photo',
+          "photo",
         );
         if (!res.success || !res.data) {
-          console.error("Upload error:", res.error);
+          failures.push(String(res.error || "Upload failed"));
           continue;
         }
         newUrls.push(res.data);
       }
 
       if (newUrls.length > 0) {
-        const updatedAttachments = {
-          ...(selectedSchedule.attachments || {}),
-          photos: [...existingPhotos, ...newUrls],
-        };
+        const basePhotos =
+          (selectedSchedule.attachments?.photos as string[] | undefined) ||
+          selectedSchedule.completion_photos ||
+          [];
         setSelectedSchedule({
           ...selectedSchedule,
-          attachments: updatedAttachments,
+          attachments: {
+            ...(selectedSchedule.attachments || {}),
+            photos: [...basePhotos, ...newUrls],
+          },
+          completion_photos: [...(selectedSchedule.completion_photos || []), ...newUrls],
         });
         await refetch();
+      }
+
+      if (failures.length > 0) {
+        Alert.alert(
+          "Upload Error",
+          failures.length === result.assets.length
+            ? `Photo upload failed: ${failures[0]}`
+            : `${failures.length} of ${result.assets.length} photos failed to upload: ${failures[0]}`,
+        );
       }
     } catch (err: any) {
       Alert.alert("Upload Error", err.message || "Failed to upload photos");
@@ -878,33 +871,28 @@ export default function PPMScreen() {
     }
   };
 
-  const deletePhoto = async (index: number) => {
-    if (!selectedSchedule) return;
-    const photos = selectedSchedule.attachments?.photos || [];
-    const photoUrl = photos[index];
-    if (!photoUrl) return;
+  const deletePhoto = async (photoUrl: string) => {
+    if (!selectedSchedule || !photoUrl || isReadOnly) return;
 
     try {
       const res = await ppmService.deleteAttachment(
         selectedSchedule.id,
         photoUrl,
-        'photo',
+        "photo",
       );
-      if (!res.success) throw new Error(String(res.error || 'Failed to delete'));
+      if (!res.success) throw new Error(String(res.error || "Failed to delete"));
 
-      const updated = [...photos];
-      updated.splice(index, 1);
-      const updatedAttachments = {
-        ...(selectedSchedule.attachments || {}),
-        photos: updated,
-      };
       setSelectedSchedule({
         ...selectedSchedule,
-        attachments: updatedAttachments,
+        attachments: {
+          ...(selectedSchedule.attachments || {}),
+          photos: (selectedSchedule.attachments?.photos || []).filter((p) => p !== photoUrl),
+        },
+        completion_photos: (selectedSchedule.completion_photos || []).filter((p) => p !== photoUrl),
       });
       await refetch();
     } catch (err: any) {
-      Alert.alert("Error", err.message);
+      Alert.alert("Error", err.message || "Failed to delete photo");
     }
   };
 
@@ -1568,7 +1556,8 @@ export default function PPMScreen() {
                       justifyContent: "space-between",
                     },
                   ]}
-                  onPress={() => setShowVendorPicker(true)}
+                  onPress={() => isEditMode && setShowVendorPicker(true)}
+                  disabled={!isEditMode}
                 >
                   <View style={{ flex: 1 }}>
                     {editVendorName ? (
@@ -1587,11 +1576,11 @@ export default function PPMScreen() {
                       </>
                     ) : (
                       <Text style={{ color: colors.textTertiary, fontSize: 14 }}>
-                        Select vendor...
+                        {isEditMode ? "Select vendor..." : "No vendor"}
                       </Text>
                     )}
                   </View>
-                  <Wrench size={16} color={colors.textSecondary} />
+                  {isEditMode && <Wrench size={16} color={colors.textSecondary} />}
                 </TouchableOpacity>
 
                 {/* Vendor Picker Modal */}
@@ -1704,6 +1693,7 @@ export default function PPMScreen() {
                           ]}
                           onPress={() => {
                             setShowVendorPicker(false);
+                            setEditVendorId(null);
                             setEditVendorName("");
                             setEditVendorPhone("");
                             setEditVendorContact("");
@@ -1718,6 +1708,49 @@ export default function PPMScreen() {
                   </View>
                 </Modal>
 
+                {/* View mode (done task / read-only): summary like web "Task Details" */}
+                {!isEditMode && (
+                  <>
+                    {selectedSchedule.status === "done" && (
+                      <View
+                        style={[
+                          styles.infoRow,
+                          { backgroundColor: colors.surface },
+                        ]}
+                      >
+                        <CheckCircle2 size={14} color={colors.success} />
+                        <Text
+                          style={[styles.infoRowText, { color: colors.success }]}
+                        >
+                          Done
+                          {selectedSchedule.done_date
+                            ? ` on ${formatDate(selectedSchedule.done_date)}`
+                            : ""}
+                          {selectedSchedule.attachments?.completed_by_name
+                            ? ` by ${selectedSchedule.attachments.completed_by_name}`
+                            : ""}
+                        </Text>
+                      </View>
+                    )}
+                    {!!selectedSchedule.remark && (
+                      <View
+                        style={[
+                          styles.descBanner,
+                          { backgroundColor: colors.surface },
+                        ]}
+                      >
+                        <Text
+                          style={[styles.descText, { color: colors.textSecondary }]}
+                        >
+                          Remark: {selectedSchedule.remark}
+                        </Text>
+                      </View>
+                    )}
+                  </>
+                )}
+
+                {isEditMode && (
+                <>
                 {/* Status picker */}
                 <Text
                   style={[styles.inputLabel, { color: colors.textSecondary }]}
@@ -1816,6 +1849,8 @@ export default function PPMScreen() {
                   multiline
                   numberOfLines={3}
                 />
+                </>
+                )}
 
                 {/* Attachments */}
                 {(editStatus === "done" ||
@@ -1829,28 +1864,24 @@ export default function PPMScreen() {
                     >
                       ATTACHMENTS / PHOTOS
                     </Text>
-                    {/* Combine both completion_photos (from web) and attachments.photos (from mobile) */}
-                    {selectedSchedule.attachments?.photos?.length ||
-                    selectedSchedule.completion_photos?.length ? (
+                    {/* Same source as web: attachments.photos, else completion_photos */}
+                    {selectedPhotos.length > 0 ? (
                       <ScrollView
                         horizontal
                         showsHorizontalScrollIndicator={false}
                         style={{ marginBottom: 12 }}
                       >
-                        {[
-                          ...(selectedSchedule.completion_photos || []),
-                          ...(selectedSchedule.attachments?.photos || []),
-                        ].map((url, idx) => (
-                          <View key={idx} style={styles.photoThumbWrap}>
+                        {selectedPhotos.map((url, idx) => (
+                          <View key={`${url}-${idx}`} style={styles.photoThumbWrap}>
                             <Image
                               source={{ uri: url }}
                               style={styles.photoThumb}
                             />
-                            {/* Only allow deleting photos if the task is still being edited/marked as done locally */}
-                            {editStatus === "done" && (
+                            {/* Web: delete only in edit mode */}
+                            {canEditProof && (
                               <TouchableOpacity
                                 style={styles.photoDeleteBtn}
-                                onPress={() => deletePhoto(idx)}
+                                onPress={() => deletePhoto(url)}
                               >
                                 <Trash2 size={12} color="#FFFFFF" />
                               </TouchableOpacity>
@@ -1858,8 +1889,12 @@ export default function PPMScreen() {
                           </View>
                         ))}
                       </ScrollView>
-                    ) : null}
-                    {editStatus === "done" && (
+                    ) : (
+                      <Text style={{ color: colors.textTertiary, fontSize: 12, marginBottom: 12 }}>
+                        No photos uploaded yet
+                      </Text>
+                    )}
+                    {canEditProof && (
                       <TouchableOpacity
                         style={[
                           styles.uploadBtn,
@@ -1936,8 +1971,24 @@ export default function PPMScreen() {
                     </View>
                   )}
 
-                {/* Save or Report button */}
-                {selectedSchedule.status === "done" ? (
+                {/* Web: "Edit Task Details" on a done task (not read-only) */}
+                {!isReadOnly && !isEditMode && selectedSchedule.status === "done" && (
+                  <TouchableOpacity
+                    style={[
+                      styles.markCompleteBtn,
+                      { backgroundColor: colors.primary },
+                    ]}
+                    onPress={() => setIsEditMode(true)}
+                  >
+                    <Text style={styles.markCompleteBtnText}>
+                      Edit Task Details
+                    </Text>
+                  </TouchableOpacity>
+                )}
+
+                {/* Save (edit mode) or Report (done, view mode) */}
+                {!isEditMode ? (
+                  selectedSchedule.status === "done" ? (
                   <TouchableOpacity
                     style={[
                       styles.markCompleteBtn,
@@ -1955,6 +2006,7 @@ export default function PPMScreen() {
                       View Full Report
                     </Text>
                   </TouchableOpacity>
+                  ) : null
                 ) : (
                   <TouchableOpacity
                     style={[
@@ -2416,8 +2468,7 @@ export default function PPMScreen() {
                 )}
               </View>
 
-              {selectedSchedule.attachments?.photos?.length ||
-              selectedSchedule.completion_photos?.length ? (
+              {selectedPhotos.length > 0 ? (
                 <View
                   style={[
                     styles.sectionCard,
@@ -2440,12 +2491,9 @@ export default function PPMScreen() {
                     showsHorizontalScrollIndicator={false}
                     style={{ marginTop: 8 }}
                   >
-                    {[
-                      ...(selectedSchedule.completion_photos || []),
-                      ...(selectedSchedule.attachments?.photos || []),
-                    ].map((url, idx) => (
+                    {selectedPhotos.map((url, idx) => (
                       <View
-                        key={idx}
+                        key={`${url}-${idx}`}
                         style={{
                           marginRight: 12,
                           borderRadius: 12,

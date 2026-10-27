@@ -7,6 +7,9 @@
 
 import { serverApi } from '@/lib/serverApi';
 import { ApiResponse } from '@/types';
+import { getSupabaseToken } from '@/utils/supabase/mobile-auth';
+
+const MOBILE_SERVER_URL = process.env.EXPO_PUBLIC_MOBILE_SERVER_URL ?? 'http://192.168.31.236:3000';
 
 // ---------------------------------------------------------------------------
 // Types — mirror DB columns exactly
@@ -79,6 +82,26 @@ export interface AMCContract {
   notes?: string | null;
   status: 'active' | 'expired' | 'expiring_soon' | 'renewed';
   created_at?: string;
+  amc_documents?: {
+    id: string;
+    doc_type: string;
+    file_url: string;
+    file_name: string;
+    uploaded_at?: string | null;
+  }[];
+}
+
+/** Asset resolved from a scanned QR (assets.qr_token), as web /api/assets/scan/[token]. */
+export interface ScannedAsset {
+  id: string;
+  organization_id: string;
+  property_id: string;
+  asset_code: string;
+  name: string;
+  asset_type?: string | null;
+  floor?: string | null;
+  location?: string | null;
+  status?: string | null;
 }
 
 export interface PPMStats {
@@ -106,6 +129,40 @@ export interface PPMUpdatePayload {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+/** Today's date (YYYY-MM-DD) in IST — the business runs on IST. */
+export function todayIST(): string {
+  return new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+/**
+ * Roles that see PPM read-only — same rule as web, where these roles land on
+ * TenantDashboard which renders <PPMCalendar readOnly />. The server enforces
+ * the same set (saas_mobileApp_server app/api/ppm/_lib/ppmShared.ts).
+ */
+export const PPM_READ_ONLY_ROLES = ['tenant', 'tenant_user', 'client', 'resident', 'tenant_admin', 'super_tenant'];
+
+export function isPpmReadOnlyRole(role?: string | null): boolean {
+  return !!role && PPM_READ_ONLY_ROLES.includes(role.toLowerCase());
+}
+
+/** Read the error message out of a JSON / text error response body. */
+function errorFromBody(text: string, fallback: string): string {
+  if (!text) return fallback;
+  try {
+    const parsed = JSON.parse(text);
+    return parsed?.error || parsed?.message || fallback;
+  } catch {
+    return text;
+  }
+}
+
+/** "Server error 403: {"error":"..."}" (serverApi) -> "...". */
+function cleanServerError(message?: string): string {
+  const raw = message || 'Request failed';
+  const m = raw.match(/^Server error \d+:\s*([\s\S]*)$/);
+  return m ? errorFromBody(m[1], raw) : raw;
+}
 
 function daysUntil(dateStr: string): number {
   if (!dateStr) return 999;
@@ -199,13 +256,45 @@ export const ppmService = {
     }
   },
 
-  // ── Search Assets / Schedules ───────────────────────────────────────────────
+  // ── QR scan: asset qr_token → asset → linked PPM schedules ───────────────
+  // Mirrors web GET /api/assets/scan/[token] (assets.qr_token → ppm_schedules.asset_id).
+  async scanAsset(
+    code: string,
+    propertyId?: string | null
+  ): Promise<ApiResponse<{ asset: ScannedAsset | null; schedules: PPMSchedule[]; otherProperty: boolean }>> {
+    try {
+      const result = await serverApi.get<any>('/api/ppm/search', {
+        code,
+        propertyId: propertyId ?? undefined,
+      });
+      if (result.error) {
+        // 404 = the QR does not match any asset (web: "This QR code does not match any asset")
+        if (result.error.code === '404') {
+          return { success: true, data: { asset: null, schedules: [], otherProperty: false }, status: 404 };
+        }
+        throw new Error(cleanServerError(result.error.message));
+      }
+      return {
+        success: true,
+        data: {
+          asset: result.data?.asset ?? null,
+          schedules: result.data?.schedules ?? [],
+          otherProperty: !!result.data?.other_property,
+        },
+        status: 200,
+      };
+    } catch (err: any) {
+      console.error('[PPM] scanAsset:', err);
+      return { success: false, data: null as any, error: err.message, status: err?.status ?? 500 };
+    }
+  },
+
+  // ── Text search over schedules (system_name / detail_name) ─────────────────
   async lookupAsset(propertyId: string, searchTerm: string): Promise<ApiResponse<PPMSchedule[]>> {
     try {
       const result = await serverApi.get<{ schedules: PPMSchedule[] }>('/api/ppm/search', {
         propertyId,
         q: searchTerm,
-        limit: 20,
       });
 
       if (result.error) throw new Error(result.error.message);
@@ -254,8 +343,8 @@ export const ppmService = {
     remark?: string | null;
   }): Promise<ApiResponse<PPMSchedule>> {
     try {
-      const result = await serverApi.post<PPMSchedule>('/api/ppm', {
-        organization_id: payload.organization_id ?? null,
+      // organization_id is derived from the property on the server.
+      const result = await serverApi.post<any>('/api/ppm', {
         property_id: payload.property_id ?? null,
         system_name: payload.system_name.trim(),
         detail_name: payload.detail_name?.trim() || null,
@@ -267,11 +356,11 @@ export const ppmService = {
         vendor_contact_person: payload.vendor_contact_person?.trim() || null,
         planned_date: payload.planned_date,
         status: payload.status || 'pending',
-        remark: payload.remark || null,
+        remark: payload.remark?.trim() || null,
       });
 
-      if (result.error) throw new Error(result.error.message);
-      return { success: true, data: result.data!, status: 201 };
+      if (result.error) throw new Error(cleanServerError(result.error.message));
+      return { success: true, data: result.data?.schedule ?? result.data, status: 201 };
     } catch (err: any) {
       console.error('[PPM] createSchedule:', err);
       return { success: false, data: null as any, error: err.message, status: 500 };
@@ -292,10 +381,10 @@ export const ppmService = {
       if (payload.vendor_phone !== undefined) body.vendor_phone = payload.vendor_phone;
       if (payload.vendor_contact_person !== undefined) body.vendor_contact_person = payload.vendor_contact_person;
 
-      const result = await serverApi.patch<PPMSchedule>(`/api/ppm/${payload.id}`, body);
+      const result = await serverApi.patch<any>(`/api/ppm/${payload.id}`, body);
 
-      if (result.error) throw new Error(result.error.message);
-      return { success: true, data: result.data!, status: 200 };
+      if (result.error) throw new Error(cleanServerError(result.error.message));
+      return { success: true, data: result.data?.schedule ?? result.data, status: 200 };
     } catch (err: any) {
       console.error('[PPM] updateSchedule:', err);
       return { success: false, data: null as any, error: err.message, status: 500 };
@@ -303,42 +392,66 @@ export const ppmService = {
   },
 
   // ── Upload Attachment ─────────────────────────────────────────────────────
+  // Same contract as web PPMCalendar: multipart `file` + `attach_type` to
+  // POST /api/ppm/[id]/attachments; the server stores the file and records it.
   async uploadAttachment(
     scheduleId: string,
     uri: string,
-    type: 'photo' | 'certificate' | 'invoice'
+    type: 'photo' | 'certificate' | 'invoice',
+    fileName?: string,
+    mimeType?: string
   ): Promise<ApiResponse<string>> {
     try {
       const attachType = type === 'certificate' ? 'doc' : type;
-      const ext = uri.split('.').pop() || 'jpg';
-      const mimeType = ext === 'webp' ? 'image/webp' : 'image/jpeg';
-      const filename = `${scheduleId}/${attachType}_${Date.now()}.${ext}`;
+      const cleanUri = uri.split('?')[0];
+      const ext = (fileName || cleanUri).split('.').pop()?.toLowerCase() || 'jpg';
+      const guessedType =
+        ext === 'webp' ? 'image/webp'
+        : ext === 'png' ? 'image/png'
+        : ext === 'heic' ? 'image/heic'
+        : ext === 'pdf' ? 'application/pdf'
+        : 'image/jpeg';
 
-      const response = await fetch(uri);
-      const arrayBuffer = await response.arrayBuffer();
+      const formData = new FormData();
+      formData.append('file', {
+        uri,
+        name: fileName || `${attachType}_${Date.now()}.${ext}`,
+        type: mimeType || guessedType,
+      } as any);
+      formData.append('attach_type', attachType);
 
-      const { error: uploadError } = await serverApi.uploadFile('ppm-attachments', filename, arrayBuffer, mimeType);
-      if (uploadError) throw new Error(uploadError.message);
+      const send = async (forceRefresh: boolean) => {
+        const token = await getSupabaseToken(forceRefresh);
+        return fetch(`${MOBILE_SERVER_URL}/api/ppm/${scheduleId}/attachments`, {
+          method: 'POST',
+          body: formData,
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+      };
 
-      const { data: urlData } = await serverApi.getPublicUrl('ppm-attachments', filename);
-      const publicUrl = urlData?.publicUrl ?? '';
-      if (!publicUrl) throw new Error('Failed to get public URL');
+      let response = await send(false);
+      if (response.status === 401) response = await send(true);
 
-      // Record the URL via server endpoint
-      const result = await serverApi.post(`/api/ppm/${scheduleId}/attachments`, {
-        url: publicUrl,
-        attach_type: attachType,
-      });
-
-      if (result.error) throw new Error(result.error.message);
-      return { success: true, data: publicUrl, status: 201 };
+      const text = await response.text().catch(() => '');
+      if (!response.ok) {
+        throw new Error(errorFromBody(text, `Upload failed (${response.status})`));
+      }
+      let url = '';
+      try {
+        url = JSON.parse(text)?.url ?? '';
+      } catch {
+        /* ignore */
+      }
+      if (!url) throw new Error('Upload succeeded but no file URL was returned');
+      return { success: true, data: url, status: 201 };
     } catch (err: any) {
       console.error('[PPM] uploadAttachment:', err);
-      return { success: false, data: '', error: err.message, status: 500 };
+      return { success: false, data: '', error: err.message || 'Upload failed', status: 500 };
     }
   },
 
   // ── Delete Attachment ──────────────────────────────────────────────────────
+  // Same as web: url + attach_type travel in the query string.
   async deleteAttachment(
     scheduleId: string,
     url: string,
@@ -346,12 +459,11 @@ export const ppmService = {
   ): Promise<ApiResponse<boolean>> {
     try {
       const attachType = type === 'certificate' ? 'doc' : type;
-      const result = await serverApi.delete(`/api/ppm/${scheduleId}/attachments`, {
-        url,
-        attach_type: attachType,
-      });
+      const result = await serverApi.delete(
+        `/api/ppm/${scheduleId}/attachments?url=${encodeURIComponent(url)}&attach_type=${attachType}`
+      );
 
-      if (result.error) throw new Error(result.error.message);
+      if (result.error) throw new Error(cleanServerError(result.error.message));
       return { success: true, data: true, status: 200 };
     } catch (err: any) {
       console.error('[PPM] deleteAttachment:', err);

@@ -5,69 +5,57 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  ActivityIndicator,
   Alert,
   ScrollView,
 } from 'react-native';
 import { useGlobalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ppmService } from '@/services/ppmService';
+import { ppmService, todayIST } from '@/services/ppmService';
+import type { PPMSchedule, ScannedAsset } from '@/services/ppmService';
 import { LinearGradient } from 'expo-linear-gradient';
 import SafeBlurView from '@/components/ui/SafeBlurView';
 import ScannerView from '@/components/shared/ScannerView';
 import {
-  Wrench,
   Calendar,
   AlertTriangle,
   CheckCircle2,
   RotateCcw,
-  ChevronRight,
   Clock,
+  MapPin,
 } from 'lucide-react-native';
 
-interface PPMSchedule {
-  id: string;
-  asset_name: string;
-  asset_id?: string;
-  schedule_type: 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'annual';
-  next_due: string;
-  last_completed?: string;
-  status: 'pending' | 'in_progress' | 'completed' | 'overdue';
-  description?: string;
+/**
+ * PPM QR scan — same lookup as web GET /api/assets/scan/[token]:
+ * the printed asset QR carries assets.qr_token; the asset's PPM schedules are
+ * the ppm_schedules rows linked by asset_id.
+ */
+
+type ScreenState = 'scanning' | 'found';
+
+// Real ppm_schedules statuses (same as web STATUS_CONFIG)
+const STATUS_STYLE: Record<string, { label: string; color: string; bg: string }> = {
+  pending: { label: 'Pending', color: '#F59E0B', bg: 'rgba(245,158,11,0.15)' },
+  done: { label: 'Done', color: '#10B981', bg: 'rgba(16,185,129,0.15)' },
+  postponed: { label: 'Postponed', color: '#F43F5E', bg: 'rgba(244,63,94,0.15)' },
+  skipped: { label: 'Skipped', color: '#94A3B8', bg: 'rgba(148,163,184,0.15)' },
+};
+
+function statusStyle(status: string) {
+  return STATUS_STYLE[status] || { label: status || 'Unknown', color: '#94A3B8', bg: 'rgba(148,163,184,0.15)' };
 }
 
-type ScreenState = 'scanning' | 'found' | 'notfound';
-
-function formatDate(dateStr: string): string {
+function formatDate(dateStr?: string | null): string {
   if (!dateStr) return '-';
-  return new Date(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const day = String(dateStr).slice(0, 10);
+  return new Date(day + 'T12:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-function daysUntil(dateStr: string): number {
+/** Whole days from today (IST) to the given YYYY-MM-DD. */
+function daysUntil(dateStr?: string | null): number {
   if (!dateStr) return 999;
-  const target = new Date(dateStr);
-  const now = new Date();
-  now.setHours(0, 0, 0, 0);
-  target.setHours(0, 0, 0, 0);
-  return Math.ceil((target.getTime() - now.getTime()) / 86400000);
-}
-
-function statusColor(status: string): string {
-  switch (status) {
-    case 'overdue': return '#EF4444';
-    case 'completed': return '#10B981';
-    case 'in_progress': return '#3B82F6';
-    default: return '#F59E0B';
-  }
-}
-
-function statusBg(status: string): string {
-  switch (status) {
-    case 'overdue': return 'rgba(239,68,68,0.15)';
-    case 'completed': return 'rgba(16,185,129,0.15)';
-    case 'in_progress': return 'rgba(59,130,246,0.15)';
-    default: return 'rgba(245,158,11,0.15)';
-  }
+  const target = Date.parse(String(dateStr).slice(0, 10) + 'T00:00:00Z');
+  const today = Date.parse(todayIST() + 'T00:00:00Z');
+  return Math.round((target - today) / 86400000);
 }
 
 export default function PPMScanScreen() {
@@ -76,50 +64,42 @@ export default function PPMScanScreen() {
   const insets = useSafeAreaInsets();
 
   const [state, setState] = useState<ScreenState>('scanning');
+  const [asset, setAsset] = useState<ScannedAsset | null>(null);
   const [schedules, setSchedules] = useState<PPMSchedule[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
   const lookupAsset = useCallback(async (code: string) => {
-    if (!propertyId || !code) return;
+    if (!code || isLoading) return;
     setIsLoading(true);
     try {
-      const searchTerm = code.trim();
-
-      const res = await ppmService.lookupAsset(propertyId, searchTerm);
+      const res = await ppmService.scanAsset(code.trim(), propertyId);
       if (!res.success) throw new Error(String(res.error || 'Lookup failed'));
 
-      if (res.data && res.data.length > 0) {
-        setSchedules(res.data.map((s: any) => ({
-          id: s.id,
-          asset_name: s.system_name,
-          schedule_type: s.frequency,
-          next_due: s.planned_date || '',
-          last_completed: s.done_date,
-          status: s.status,
-          description: s.scope_of_work || s.detail_name || s.description,
-        })) as PPMSchedule[]);
-        setState('found');
-      } else {
-        setState('notfound');
+      if (!res.data?.asset) {
+        Alert.alert('Not found', 'This QR code does not match any asset');
+        return;
       }
+      setAsset(res.data.asset);
+      setSchedules(res.data.schedules || []);
+      setState('found');
     } catch (err: any) {
       Alert.alert('Error', err.message || 'Failed to look up asset');
-      setState('scanning');
     } finally {
       setIsLoading(false);
     }
-  }, [propertyId]);
+  }, [propertyId, isLoading]);
 
   const handleReset = () => {
     setState('scanning');
+    setAsset(null);
     setSchedules([]);
   };
 
-  if (state === 'scanning' || state === 'notfound') {
+  if (state === 'scanning') {
     return (
       <ScannerView
         title="PPM Scanner"
-        subtitle="Scan asset QR code or tag"
+        subtitle="Scan the asset QR label"
         onScan={lookupAsset}
         onClose={() => router.back()}
         isLoading={isLoading}
@@ -127,7 +107,8 @@ export default function PPMScanScreen() {
     );
   }
 
-  const assetName = schedules[0]?.asset_name || 'Unknown Asset';
+  const assetName = asset?.name || 'Unknown Asset';
+  const assetMeta = [asset?.asset_code, asset?.floor, asset?.location].filter(Boolean).join(' · ');
 
   return (
     <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
@@ -144,11 +125,23 @@ export default function PPMScanScreen() {
       </SafeBlurView>
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        {!!assetMeta && (
+          <View style={styles.metaItem}>
+            <MapPin size={12} color="#94A3B8" />
+            <Text style={styles.metaItemText}>{assetMeta}</Text>
+          </View>
+        )}
+
         <Text style={styles.sectionLabel}>Maintenance Schedules</Text>
 
+        {schedules.length === 0 && (
+          <Text style={styles.scheduleDesc}>No PPM schedules are linked to this asset.</Text>
+        )}
+
         {schedules.map((s) => {
-          const days = daysUntil(s.next_due);
-          const isOverdue = days < 0;
+          const st = statusStyle(s.status);
+          const days = daysUntil(s.planned_date);
+          const overdue = s.status !== 'done' && days < 0;
           return (
             <SafeBlurView
               key={s.id}
@@ -163,38 +156,43 @@ export default function PPMScanScreen() {
               <View style={styles.scheduleInner}>
                 <View style={styles.scheduleTop}>
                   <View style={styles.scheduleLeft}>
-                    <Text style={styles.scheduleType}>{s.schedule_type}</Text>
-                    <Text style={styles.scheduleDesc} numberOfLines={2}>{s.description || 'No description'}</Text>
-                  </View>
-                  <View style={[styles.statusBadge, { backgroundColor: statusBg(s.status) }]}>
-                    <Text style={[styles.statusText, { color: statusColor(s.status) }]}>
-                      {s.status.replace('_', ' ')}
+                    <Text style={styles.scheduleType}>{s.system_name}</Text>
+                    <Text style={styles.scheduleDesc} numberOfLines={2}>
+                      {[s.detail_name || s.scope_of_work, s.frequency].filter(Boolean).join(' · ') || 'No details'}
                     </Text>
+                  </View>
+                  <View style={[styles.statusBadge, { backgroundColor: st.bg }]}>
+                    <Text style={[styles.statusText, { color: st.color }]}>{st.label}</Text>
                   </View>
                 </View>
 
                 <View style={styles.scheduleMeta}>
                   <View style={styles.metaItem}>
                     <Calendar size={12} color="#94A3B8" />
-                    <Text style={styles.metaItemText}>
-                      Next: {formatDate(s.next_due)}
-                    </Text>
+                    <Text style={styles.metaItemText}>Planned: {formatDate(s.planned_date)}</Text>
                   </View>
-                  {isOverdue ? (
+                  {s.status === 'done' ? (
+                    <View style={styles.metaItem}>
+                      <CheckCircle2 size={12} color="#10B981" />
+                      <Text style={[styles.metaItemText, { color: '#10B981' }]}>
+                        Done {s.done_date ? formatDate(s.done_date) : ''}
+                      </Text>
+                    </View>
+                  ) : overdue ? (
                     <View style={styles.metaItem}>
                       <AlertTriangle size={12} color="#EF4444" />
                       <Text style={[styles.metaItemText, { color: '#EF4444' }]}>
                         {Math.abs(days)} days overdue
                       </Text>
                     </View>
-                  ) : (
+                  ) : s.status === 'pending' ? (
                     <View style={styles.metaItem}>
                       <Clock size={12} color="#94A3B8" />
                       <Text style={styles.metaItemText}>
                         {days === 0 ? 'Due today' : `${days} days left`}
                       </Text>
                     </View>
-                  )}
+                  ) : null}
                 </View>
               </View>
             </SafeBlurView>

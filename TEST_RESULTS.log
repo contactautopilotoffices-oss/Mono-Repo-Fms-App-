@@ -720,3 +720,16 @@ QA: tsc server 0 errors; app 5 errors before/after (pre-existing). Not run again
 - App: VendorProcurementCard (status card + tag/edit/remove modal, procurement user picker);
   Mark as Delivered with received-item photos in Material Requests sheet; vendor entries in timeline
 QA: tsc server 0; app 5 (pre-existing). Not run on device / live DB.
+
+=== 2026-10-27 — Module bug pass vs web (branch parity/bugfixes) ===
+Commits: 5d2bac6 reports · 074fd1d flow map · 96d77cd visitors · 212b9bc water+cafeteria · (this) ppm
+- PPM: photo upload/delete work (multipart, query params), no duplicate photos, done_date cleared,
+  notifications stored + WhatsApp queued, web recipient roles, QR scan via assets.qr_token, create keeps
+  vendor contact/remark, edit done tasks, read-only roles gated in app + server, IST dates, contracts docs
+- Visitors: host/creator/approval on check-in, photo upload, tenant host filter, stats, IST, force checkout
+- Flow map: drops use ticket routes (no raw status writes), grouping, validation default, IST day window
+- Water: tariff on reading date, stored cost, member write access, cache invalidation, IST, upsert
+- Cafeteria: vendor list, commission_due, cycle deltas, vendor isolation, IST next date
+- Reports: exec summary/requests counts like web, snag import status, placeholder redirect
+QA: tsc server 0 errors; app 5 errors (pre-existing). Not run on device / live DB.
+Risk: PPM QR scan relies on assets/asset_events tables (used by web, missing from generated types).

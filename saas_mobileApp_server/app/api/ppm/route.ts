@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
+import { getPropertyOrganizationId } from "@/lib/authorization";
+import { PPM_VALID_STATUSES, checkPpmWriteAccess } from "./_lib/ppmShared";
 
 export async function GET(request: NextRequest) {
   try {
@@ -64,35 +66,58 @@ export async function POST(request: NextRequest) {
     if (auth.response || !auth.user) {
       return auth.response ?? NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    const body = await request.json();
+    const body = await request.json().catch(() => ({}));
     const propertyId = body.property_id || body.propertyId;
-    if (!propertyId || !body.system_name) {
+    const systemName = typeof body.system_name === "string" ? body.system_name.trim() : "";
+    if (!propertyId || !systemName) {
       return NextResponse.json({ error: "Missing fields" }, { status: 400 });
     }
+    const plannedDate = typeof body.planned_date === "string" ? body.planned_date : "";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(plannedDate)) {
+      return NextResponse.json({ error: "planned_date (YYYY-MM-DD) is required" }, { status: 400 });
+    }
+    const status = body.status ?? "pending";
+    if (!PPM_VALID_STATUSES.includes(status)) {
+      return NextResponse.json(
+        { error: `Invalid status. Must be one of: ${PPM_VALID_STATUSES.join(", ")}` },
+        { status: 400 }
+      );
+    }
 
-    const access = await getPropertyAccess(auth.user.id, propertyId);
-    if (!access.authorized) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const denied = await checkPpmWriteAccess(auth.user.id, propertyId);
+    if (denied) return denied;
+
+    // organization_id always comes from the property, never from the client.
+    const organizationId = await getPropertyOrganizationId(propertyId);
+    if (!organizationId) {
+      return NextResponse.json({ error: "Property has no organization" }, { status: 400 });
+    }
 
     const admin = createAdminClient();
     const { data, error } = await admin
       .from("ppm_schedules")
       .insert({
         property_id: propertyId,
-        organization_id: body.organization_id ?? null,
-        system_name: body.system_name,
-        detail_name: body.detail_name ?? null,
-        scope_of_work: body.scope_of_work ?? null,
-        frequency: body.frequency ?? 'monthly',
-        planned_date: body.planned_date,
-        location: body.location ?? null,
-        vendor_name: body.vendor_name ?? null,
-        vendor_phone: body.vendor_phone ?? null,
-        status: body.status ?? 'pending',
+        organization_id: organizationId,
+        system_name: systemName,
+        detail_name: body.detail_name || null,
+        scope_of_work: body.scope_of_work || null,
+        frequency: body.frequency || "monthly",
+        planned_date: plannedDate,
+        location: body.location || null,
+        vendor_name: body.vendor_name || null,
+        vendor_phone: body.vendor_phone || null,
+        vendor_contact_person: body.vendor_contact_person || null,
+        remark: body.remark || null,
+        status,
       })
       .select("*")
       .single();
 
-    if (error) return NextResponse.json({ error: "Failed to create schedule" }, { status: 500 });
+    if (error) {
+      console.error("[saas-mobile-server] ppm POST insert error:", error);
+      return NextResponse.json({ error: "Failed to create schedule" }, { status: 500 });
+    }
 
     return NextResponse.json({ success: true, schedule: data }, { status: 201 });
   } catch (error) {
