@@ -1,5 +1,5 @@
 // @ts-nocheck
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import {
   View,
   Text,
@@ -14,17 +14,19 @@ import {
 import { useGlobalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { apiFetch } from '@/utils/api/mobileApi';
+import Toast from 'react-native-toast-message';
+import { serverApi } from '@/lib/serverApi';
 import { useTheme } from '@/context';
 import TicketCard from '@/components/shared/TicketCard';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { queryKeys } from '@/utils/queryKeys';
+import { queryClient } from '@/utils/queryClient';
 
 const { width: FLOWMAP_WIDTH, height: FLOWMAP_HEIGHT } = Dimensions.get('window');
 
-type TicketStatus = 'open' | 'assigned' | 'in_progress' | 'resolved' | 'closed';
+type StageKey = 'assigned' | 'in_progress' | 'validation' | 'completed';
 
 interface Ticket {
   id: string;
@@ -33,7 +35,9 @@ interface Ticket {
   status: string;
   priority: string;
   created_at: string;
-  assigned_to?: string;
+  resolved_at?: string | null;
+  internal?: boolean;
+  assigned_to?: string | null;
   photo_before_url?: string;
   assignee?: {
     full_name: string;
@@ -45,12 +49,124 @@ interface Ticket {
   ticket_escalation_logs?: any[];
 }
 
-const STAGES = [
+interface FlowMapData {
+  tickets: Ticket[];
+  propertyName: string;
+  validationEnabled: boolean;
+  viewerId: string | null;
+  canMove: boolean;
+}
+
+const EMPTY_FLOW: FlowMapData = {
+  tickets: [],
+  propertyName: 'Property',
+  validationEnabled: true,
+  viewerId: null,
+  canMove: false,
+};
+
+const STAGES: { key: StageKey; label: string; icon: string; color: string }[] = [
   { key: 'assigned', label: 'ASSIGNED', icon: 'people-outline', color: '#3B82F6' },
   { key: 'in_progress', label: 'IN PROGRESS', icon: 'construct-outline', color: '#F59E0B' },
-  { key: 'resolved', label: 'VALIDATION', icon: 'shield-checkmark-outline', color: '#10B981' },
+  { key: 'validation', label: 'VALIDATION', icon: 'shield-checkmark-outline', color: '#10B981' },
   { key: 'completed', label: 'COMPLETED', icon: 'checkmark-done-circle-outline', color: '#94A3B8' },
 ];
+
+const DONE_STATUSES = ['resolved', 'completed', 'closed'];
+const WORKING_STATUSES = ['assigned', 'in_progress', 'paused'];
+
+/**
+ * Which stage a ticket sits in. Same buckets as web's flow map counts
+ * (A: assigned/in_progress, C: resolved/completed/closed), plus VALIDATION for
+ * pending_validation. open/waitlist are web's waitlist lane, which this board does
+ * not have (the server does not return them).
+ */
+function stageOf(status: string | null | undefined): StageKey | null {
+  const s = (status || '').toLowerCase();
+  if (DONE_STATUSES.includes(s)) return 'completed';
+  if (s === 'pending_validation') return 'validation';
+  if (s === 'in_progress' || s === 'paused') return 'in_progress';
+  if (s === 'assigned') return 'assigned';
+  return null;
+}
+
+/** Pull the server's `{ error }` text out of a "Server error 400: {...}" message. */
+function serverErrorText(message: string | undefined, fallback: string): string {
+  const raw = message || '';
+  const jsonStart = raw.indexOf('{');
+  if (jsonStart !== -1) {
+    try {
+      const parsed = JSON.parse(raw.slice(jsonStart));
+      if (parsed?.error) return String(parsed.error);
+    } catch {}
+  }
+  return raw || fallback;
+}
+
+type MoveRequest =
+  | { kind: 'blocked'; reason: string }
+  | { kind: 'post' | 'patch'; endpoint: string; body: Record<string, unknown> };
+
+/**
+ * Map a drop to the server route web's equivalent action uses. Nothing here writes
+ * a status directly: each route applies web's rules (timestamps, validation reset,
+ * activity log, notifications) and its own permission checks.
+ *  - → IN PROGRESS: the assignee starting work uses start-work; anyone else (or a
+ *    reopen from VALIDATION/COMPLETED) is web's plain status change, PATCH { status }.
+ *  - → VALIDATION: resolve (the assignee completes; the route picks
+ *    pending_validation, or closed for internal tickets / validation off).
+ *  - → COMPLETED: the assignee uses resolve (so validation is not skipped); anyone
+ *    else closes via PATCH { status: 'closed' } (logged as force_closed, like web).
+ *  - → ASSIGNED: PATCH { status: 'assigned' }, only when the ticket has an assignee.
+ */
+function planMove(
+  ticket: Ticket,
+  target: StageKey,
+  viewerId: string | null,
+  validationEnabled: boolean
+): MoveRequest {
+  const status = (ticket.status || '').toLowerCase();
+  const hasAssignee = !!ticket.assigned_to;
+  const isMine = hasAssignee && !!viewerId && ticket.assigned_to === viewerId;
+  const isWorking = WORKING_STATUSES.includes(status);
+  const id = ticket.id;
+  const patchStatus = (s: string): MoveRequest => ({ kind: 'patch', endpoint: `/api/tickets/${id}`, body: { status: s } });
+  const resolve: MoveRequest = { kind: 'post', endpoint: `/api/tickets/${id}/resolve`, body: {} };
+
+  if (status === 'paused' && !(isMine && (target === 'validation' || target === 'completed'))) {
+    return { kind: 'blocked', reason: 'Work on this request is paused. Open the ticket to resume it.' };
+  }
+
+  switch (target) {
+    case 'assigned':
+      if (!hasAssignee) {
+        return { kind: 'blocked', reason: 'This request has no assignee. Assign someone from the ticket screen first.' };
+      }
+      return patchStatus('assigned');
+
+    case 'in_progress':
+      if (!hasAssignee) {
+        return { kind: 'blocked', reason: 'This request has no assignee. Assign someone from the ticket screen first.' };
+      }
+      if (status === 'assigned' && isMine) {
+        return { kind: 'post', endpoint: `/api/tickets/${id}/start-work`, body: {} };
+      }
+      return patchStatus('in_progress');
+
+    case 'validation':
+      if (!validationEnabled) {
+        return { kind: 'blocked', reason: 'Validation is turned off for this property.' };
+      }
+      if (!isWorking) {
+        return { kind: 'blocked', reason: 'Only work in progress can be sent for validation.' };
+      }
+      return resolve;
+
+    case 'completed':
+      if (isWorking && isMine) return resolve;
+      return patchStatus('closed');
+  }
+}
 
 import { 
   Gesture, 
@@ -79,24 +195,19 @@ export default function LiveFlowMap() {
   const sectionLayouts = useSharedValue<Record<string, { y: number, height: number }>>({});
   const [activeDropZone, setActiveDropZone] = useState<string | null>(null);
 
-  const fetchFlowData = async () => {
-    if (!propertyId) return { tickets: [] as Ticket[], propertyName: 'Property', validationEnabled: false };
-
-    try {
-      const response = await apiFetch<{
-        success: boolean;
-        data: { tickets: Ticket[]; propertyName: string; validationEnabled: boolean };
-      }>(`/api/properties/${propertyId}/flow-map`);
-
-      if (!response.success) throw new Error(response.error);
-      return response.data;
-    } catch (error) {
-      console.error('Error fetching flow data:', error);
-      return { tickets: [] as Ticket[], propertyName: 'Property', validationEnabled: false };
+  // Server: active tickets + tickets finished today (IST), like web's /api/tickets/flow.
+  const fetchFlowData = async (): Promise<FlowMapData> => {
+    if (!propertyId) return EMPTY_FLOW;
+    const res = await serverApi.get<FlowMapData>(`/api/properties/${propertyId}/flow-map`);
+    if (res.error || !res.data) {
+      console.error('Error fetching flow data:', res.error);
+      // Throw so React Query keeps the last good board instead of blanking it.
+      throw new Error(serverErrorText(res.error?.message, 'Could not load the flow map.'));
     }
+    return { ...EMPTY_FLOW, ...res.data };
   };
 
-  const { data, isLoading, isFetching, refetch } = useServerQuery<{ tickets: Ticket[]; propertyName: string; validationEnabled: boolean }>(
+  const { data, isLoading, isFetching, refetch } = useServerQuery<FlowMapData>(
     queryKeys.property.flowMap(propertyId),
     fetchFlowData,
     { staleTime: 1000 * 60 * 5 }
@@ -108,54 +219,81 @@ export default function LiveFlowMap() {
 
   const tickets = data?.tickets ?? [];
   const propertyName = data?.propertyName ?? 'Property';
-  const validationEnabled = data?.validationEnabled ?? false;
+  // Web defaults validation to on when the property has no feature row.
+  const validationEnabled = data?.validationEnabled ?? true;
+  const viewerId = data?.viewerId ?? null;
+  // Requester roles (tenant/super_tenant/client/guest) can view but not move cards, like web.
+  const canMove = data?.canMove ?? false;
 
-  const activeStages = useMemo(() => {
-    return STAGES.filter(s => s.key !== 'resolved' || validationEnabled);
-  }, [validationEnabled]);
+  const [movingTicketId, setMovingTicketId] = useState<string | null>(null);
 
   const onRefresh = useCallback(() => {
     refetch();
   }, [refetch]);
 
   const groupedTickets = useMemo(() => {
-    const groups: Record<string, Ticket[]> = { assigned: [], in_progress: [], resolved: [], completed: [] };
+    const groups: Record<StageKey, Ticket[]> = { assigned: [], in_progress: [], validation: [], completed: [] };
     tickets.forEach(ticket => {
-      const status = (ticket.status || '').toLowerCase();
-      if (['resolved', 'closed', 'completed'].includes(status)) {
-        groups.completed.push(ticket);
-      } else if (status === 'resolved') {
-        groups.resolved.push(ticket);
-      } else if (status === 'in_progress') {
-        groups.in_progress.push(ticket);
-      } else {
-        // Everything else (open, assigned, etc.) goes to assigned
-        groups.assigned.push(ticket);
-      }
+      const stage = stageOf(ticket.status);
+      if (stage) groups[stage].push(ticket);
     });
     return groups;
-  }, [tickets, validationEnabled]);
+  }, [tickets]);
 
-  const updateTicketStatus = async (ticketId: string, newStageKey: string) => {
-    let newStatus = newStageKey;
-    let updatePayload: any = { status: newStatus };
+  // VALIDATION shows when the feature is on, or when tickets are still waiting in it.
+  const activeStages = useMemo(() => {
+    return STAGES.filter(s => s.key !== 'validation' || validationEnabled || groupedTickets.validation.length > 0);
+  }, [validationEnabled, groupedTickets]);
 
-    if (newStageKey === 'open') {
-        updatePayload.status = 'open';
-        updatePayload.assigned_to = null;
-    } else if (newStageKey === 'completed') {
-        updatePayload.status = 'resolved';
+  // A hidden stage (VALIDATION when off) must not keep a stale drop zone.
+  useEffect(() => {
+    const visible = new Set(activeStages.map(s => s.key));
+    const current = sectionLayouts.value;
+    const pruned: Record<string, { y: number; height: number }> = {};
+    Object.keys(current).forEach(k => { if (visible.has(k as StageKey)) pruned[k] = current[k]; });
+    if (Object.keys(pruned).length !== Object.keys(current).length) sectionLayouts.value = pruned;
+  }, [activeStages]);
+
+  const moveTicket = async (ticketId: string, targetStage: StageKey) => {
+    if (!canMove || movingTicketId) return;
+    const ticket = tickets.find(t => t.id === ticketId);
+    if (!ticket || stageOf(ticket.status) === targetStage) return;
+
+    const plan = planMove(ticket, targetStage, viewerId, validationEnabled);
+    if (plan.kind === 'blocked') {
+      Toast.show({ type: 'info', text1: "Can't move this request", text2: plan.reason });
+      return;
     }
 
+    setMovingTicketId(ticketId);
     try {
-      const response = await apiFetch(`/api/tickets/${ticketId}/flow-update`, {
-        method: 'PATCH',
-        body: JSON.stringify(updatePayload),
+      const res = plan.kind === 'post'
+        ? await serverApi.post<{ message?: string; ticket?: { status?: string } }>(plan.endpoint, plan.body)
+        : await serverApi.patch<{ status?: string }>(plan.endpoint, plan.body);
+      if (res.error) throw new Error(serverErrorText(res.error.message, 'Could not move the request.'));
+
+      const payload: any = res.data ?? {};
+      const finalStatus: string | undefined = payload.ticket?.status ?? payload.status;
+      const landed = STAGES.find(s => s.key === stageOf(finalStatus));
+      Toast.show({
+        type: 'success',
+        text1: 'Request updated',
+        text2: payload.message ?? (landed ? `Moved to ${landed.label}.` : 'Status updated.'),
       });
-      if (!response.success) throw new Error(response.error);
-      refetch();
+
+      // Other screens hold this ticket too.
+      if (propertyId) queryClient.invalidateQueries({ queryKey: queryKeys.property.tickets(propertyId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.property.ticketDetail(ticketId) });
     } catch (error) {
-      console.error('Error updating ticket status:', error);
+      console.error('Error moving ticket:', error);
+      Toast.show({
+        type: 'error',
+        text1: 'Move failed',
+        text2: error instanceof Error ? error.message : 'Could not move the request.',
+      });
+    } finally {
+      setMovingTicketId(null);
+      refetch();
     }
   };
 
@@ -251,7 +389,9 @@ export default function LiveFlowMap() {
             }
         });
 
+    // Requester roles get no drag; while a move is saving, no new drag starts.
     const dropPan = Gesture.Pan()
+        .enabled(canMove && !movingTicketId)
         .activateAfterLongPress(250)
         .onStart(() => {
             if (!isTop) return;
@@ -269,7 +409,7 @@ export default function LiveFlowMap() {
             if (!isTop) return;
             const finalZone = checkDropZone(e.absoluteY - 140);
             if (finalZone && finalZone !== stageKey) {
-                runOnJS(updateTicketStatus)(ticket.id, finalZone);
+                runOnJS(moveTicket)(ticket.id, finalZone);
             }
             
             dragXAdjust.value = withSpring(0);
@@ -352,9 +492,9 @@ export default function LiveFlowMap() {
             title={ticket.title}
             priority={(ticket.priority?.toUpperCase() as any) || 'MEDIUM'}
             status={
-              ['resolved', 'closed', 'completed'].includes(ticket.status) ? 'COMPLETED' :
-              ticket.status === 'resolved' ? 'PENDING_VALIDATION' :
-              ticket.status === 'in_progress' ? 'IN_PROGRESS' :
+              stageOf(ticket.status) === 'completed' ? 'COMPLETED' :
+              stageOf(ticket.status) === 'validation' ? 'PENDING_VALIDATION' :
+              stageOf(ticket.status) === 'in_progress' ? 'IN_PROGRESS' :
               ticket.assigned_to ? 'ASSIGNED' : 'OPEN'
             }
             ticketNumber={ticket.ticket_number}
