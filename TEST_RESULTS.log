@@ -652,3 +652,15 @@ The ticket list select string lives in the app bundle, so tenants need the JS up
 ### Next modules
 Ticket items still open: claim request, force close, delete (after hardening `PATCH/DELETE /api/tickets/:id`),
 material delivered + photos, tag procurement, asset logging, display badges (AI card, floor, risk flag).
+
+=== 2026-10-27 — Checklist parity bug fixes (branch parity/bugfixes) ===
+Module: Checklist/SOP — In-Progress (bugs fixed, features still missing vs web)
+- Template edit updates sop_checklist_items in place (was delete+reinsert, wiping completion links)
+- GET /api/checklist returns all completions from last 8 IST days (+ in-progress), paged; was newest 5
+- POST /api/checklist/completions mirrors web: server slot/due_at in IST, resumes pre-generated slot,
+  self-heals missing items (trigger clones them), sets started_at/is_late
+- getISTDateParts now real IST (was phone local time); screen time maths uses it
+- Item rating reads satisfaction_rating (admin_rating does not exist)
+QA: tsc saas_mobile_app 5 errors before/after (pre-existing, none new); tsc saas_mobileApp_server 0 errors.
+Not run against a live DB or device.
+Next: ticket reassign/status via server routes + notifications; then Field ops modules.

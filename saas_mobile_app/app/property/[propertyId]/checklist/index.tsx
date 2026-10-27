@@ -130,7 +130,8 @@ interface SOPCompletionItem {
   checked_by?: string;
   checklist_item_id: string;
   checked_by_user?: { full_name: string } | { full_name: string }[];
-  admin_rating?: number | null;
+  // Admin rating 1-3 (sop_completion_items.satisfaction_rating), set from the web app
+  satisfaction_rating?: number | null;
 }
 
 interface SOPCompletion {
@@ -146,7 +147,6 @@ interface SOPCompletion {
   created_at: string;
   items: SOPCompletionItem[];
   user?: { id: string; full_name: string };
-  admin_rating?: number | null;
 }
 
 interface SOPTemplate {
@@ -248,7 +248,7 @@ function getTemplateGaps(
 ): MissedOccurrence[] {
   if (template.frequency === "on_demand") return [];
   const gaps: MissedOccurrence[] = [];
-  const nowMins = refDate.getHours() * 60 + refDate.getMinutes();
+  const nowMins = getISTDateParts(refDate).totalMins;
 
   for (let i = 0; i < daysLimit; i++) {
     const d = new Date(refDate.getTime() - i * 24 * 60 * 60 * 1000);
@@ -695,21 +695,6 @@ const HistoryListCard = ({
                   </Text>
                 </View>
               )}
-              {completion.admin_rating ? (
-                <View style={{ flexDirection: "row", alignItems: "center", marginTop: 4, gap: 2 }}>
-                  {[1, 2, 3].map((star) => (
-                    <Star
-                      key={star}
-                      size={10}
-                      color={star <= completion.admin_rating! ? "#FBBF24" : colors.textTertiary}
-                      fill={star <= completion.admin_rating! ? "#FBBF24" : "none"}
-                    />
-                  ))}
-                  <Text style={{ fontSize: 9, color: colors.textSecondary, marginLeft: 4 }}>
-                    {completion.admin_rating === 1 ? "Needs Work" : completion.admin_rating === 2 ? "Acceptable" : "Excellent"}
-                  </Text>
-                </View>
-              ) : null}
             </View>
             <View style={styles.historyCardRight}>
               <ChevronRight size={18} color={colors.textSecondary} />
@@ -845,6 +830,8 @@ export default function ChecklistScreen() {
   const [tplAssignedTo, setTplAssignedTo] = useState<string[]>([]);
   const [tplItems, setTplItems] = useState<
     {
+      // Existing item id when editing; lets the server update in place instead of re-creating
+      id?: string;
       title: string;
       description: string;
       type: ItemType;
@@ -1062,14 +1049,14 @@ export default function ChecklistScreen() {
           if (isOvernight) {
             // For overnight shifts, if completed_at is in early morning, its logical date is yesterday
             const compAt = new Date(c.completed_at || c.created_at);
-            const compMins = compAt.getHours() * 60 + compAt.getMinutes();
+            const compMins = getISTDateParts(compAt).totalMins;
             const ehMins =
               eh * 60 + (parseInt(template.end_time.slice(3, 5)) || 0);
 
             const logicalDate =
               compMins < ehMins ? yesterdayStr : c.completion_date;
             const currentLogicalToday =
-              liveNow.getHours() * 60 + liveNow.getMinutes() < ehMins
+              getISTDateParts(liveNow).totalMins < ehMins
                 ? yesterdayStr
                 : todayStr;
 
@@ -1133,7 +1120,7 @@ export default function ChecklistScreen() {
       const isOvernight = eh * 60 + (parseInt(template.end_time.slice(3,5))||0) <= sh * 60 + (parseInt(template.start_time.slice(3,5))||0);
       if (isOvernight) {
          const compAt = new Date(c.completed_at || c.created_at);
-         const compMins = compAt.getHours() * 60 + compAt.getMinutes();
+         const compMins = getISTDateParts(compAt).totalMins;
          const ehMins = eh * 60 + (parseInt(template.end_time.slice(3,5))||0);
          if (compMins < ehMins) {
            const yesterday = new Date(compAt.getTime() - 24 * 60 * 60 * 1000);
@@ -1149,7 +1136,7 @@ export default function ChecklistScreen() {
       const [eh] = t.end_time.split(":").map(Number);
       const isOvernight = eh * 60 + (parseInt(t.end_time.slice(3,5))||0) <= sh * 60 + (parseInt(t.start_time.slice(3,5))||0);
       if (isOvernight) {
-         const nowMins = liveNow.getHours() * 60 + liveNow.getMinutes();
+         const nowMins = getISTDateParts(liveNow).totalMins;
          const ehMins = eh * 60 + (parseInt(t.end_time.slice(3,5))||0);
          if (nowMins < ehMins) {
            const yesterday = new Date(liveNow.getTime() - 24 * 60 * 60 * 1000);
@@ -1278,7 +1265,7 @@ export default function ChecklistScreen() {
 
     // Time window check (only for non-backfill)
     if (!backfillDate) {
-      const nowMins = now.getHours() * 60 + now.getMinutes();
+      const nowMins = getISTDateParts(now).totalMins;
       if (!isAdmin && template.start_time && template.end_time) {
         if (
           !isWithinTimeWindow(nowMins, template.start_time, template.end_time)
@@ -1304,7 +1291,7 @@ export default function ChecklistScreen() {
       const nowIst = getISTDateParts(now);
       let logicalDateStr = backfillDate || nowIst.isoDate;
       if (!backfillDate && isOvernight) {
-        const nowMins = now.getHours() * 60 + now.getMinutes();
+        const nowMins = getISTDateParts(now).totalMins;
         const endMins =
           parseInt(template.end_time!.split(":")[0]) * 60 +
           parseInt(template.end_time!.split(":")[1]);
@@ -1666,7 +1653,7 @@ export default function ChecklistScreen() {
     setIsSaving(true);
     try {
       const now = new Date();
-      const nowMins = now.getHours() * 60 + now.getMinutes();
+      const nowMins = getISTDateParts(now).totalMins;
       let isLate = false;
       if (activeTemplate.start_time && activeTemplate.end_time) {
         isLate = !isWithinTimeWindow(
@@ -1681,15 +1668,10 @@ export default function ChecklistScreen() {
           const intervalH = parseInt(hourlyMatch[1]);
           const slotStart = activeCompletion.slot_time || activeCompletion.created_at;
           if (slotStart) {
+            // slot_time is an IST wall-clock time on the completion's IST date
             const d = activeCompletion.slot_time
               ? new Date(
-                  now.getFullYear(),
-                  now.getMonth(),
-                  now.getDate(),
-                  parseInt(activeCompletion.slot_time.split(":")[0]),
-                  parseInt(activeCompletion.slot_time.split(":")[1]),
-                  0,
-                  0,
+                  `${activeCompletion.completion_date || getISTDateParts(now).isoDate}T${activeCompletion.slot_time.slice(0, 5)}:00+05:30`,
                 )
               : new Date(activeCompletion.created_at);
             const slotEnd = new Date(d.getTime() + intervalH * 3_600_000);
@@ -1741,6 +1723,7 @@ export default function ChecklistScreen() {
     setTplAssignedTo(template.assigned_to || []);
     setTplItems(
       template.items.map((item) => ({
+        id: item.id,
         title: item.title,
         description: item.description || "",
         type: (item.type || "checkbox") as ItemType,
@@ -1777,6 +1760,7 @@ export default function ChecklistScreen() {
         if (item.section_title && !sectionIndexMap[item.section_title])
           sectionIndexMap[item.section_title] = sectionOrder++;
         return {
+          ...(item.id ? { id: item.id } : {}),
           title: item.title.trim(),
           description: item.description.trim() || null,
           type: item.type,
@@ -1931,7 +1915,7 @@ export default function ChecklistScreen() {
   // ── Runner computed ──────────────────────────────────────────────────────────
   const runnerWindowClosed = useMemo(() => {
     if (!activeTemplate?.end_time) return false;
-    const nowMins = liveNow.getHours() * 60 + liveNow.getMinutes();
+    const nowMins = getISTDateParts(liveNow).totalMins;
     return !isWithinTimeWindow(
       nowMins,
       activeTemplate.start_time || "00:00",
@@ -2940,7 +2924,7 @@ export default function ChecklistScreen() {
                     </View>
                   )}
 
-                  {compItem?.admin_rating && (
+                  {compItem?.satisfaction_rating && (
                     <View style={{ marginTop: 16, marginLeft: 36 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 }}>
                         <Star size={12} color={colors.textSecondary} />
@@ -2949,13 +2933,13 @@ export default function ChecklistScreen() {
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
                         <View style={{ 
                           paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16,
-                          backgroundColor: compItem.admin_rating === 1 ? "#FEE2E2" : compItem.admin_rating === 2 ? "#FEF3C7" : "#DCFCE7",
+                          backgroundColor: compItem.satisfaction_rating === 1 ? "#FEE2E2" : compItem.satisfaction_rating === 2 ? "#FEF3C7" : "#DCFCE7",
                         }}>
                           <Text style={{ 
                             fontSize: 10, fontFamily: "Urbanist-Bold",
-                            color: compItem.admin_rating === 1 ? "#EF4444" : compItem.admin_rating === 2 ? "#F59E0B" : "#10B981" 
+                            color: compItem.satisfaction_rating === 1 ? "#EF4444" : compItem.satisfaction_rating === 2 ? "#F59E0B" : "#10B981" 
                           }}>
-                            {compItem.admin_rating === 1 ? "NEEDS WORK" : compItem.admin_rating === 2 ? "ACCEPTABLE" : "EXCELLENT"}
+                            {compItem.satisfaction_rating === 1 ? "NEEDS WORK" : compItem.satisfaction_rating === 2 ? "ACCEPTABLE" : "EXCELLENT"}
                           </Text>
                         </View>
                       </View>

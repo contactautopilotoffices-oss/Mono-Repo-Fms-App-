@@ -23,12 +23,17 @@ export function fmtRemaining(ms: number): string {
   return `${hrs}h ${rMins}m`;
 }
 
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+// Date/time parts in IST regardless of the phone's timezone, so due/late/missed
+// match the web app and server (slot times are stored as IST wall-clock times).
 export function getISTDateParts(date: Date) {
-  const year = date.getFullYear();
-  const month = date.getMonth() + 1;
-  const day = date.getDate();
-  const hour = date.getHours();
-  const minute = date.getMinutes();
+  const shifted = new Date(date.getTime() + IST_OFFSET_MS);
+  const year = shifted.getUTCFullYear();
+  const month = shifted.getUTCMonth() + 1;
+  const day = shifted.getUTCDate();
+  const hour = shifted.getUTCHours();
+  const minute = shifted.getUTCMinutes();
 
   const isoDate = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 
@@ -40,7 +45,7 @@ export function getISTDateParts(date: Date) {
     minute,
     isoDate,
     totalMins: hour * 60 + minute,
-    todayStart: new Date(year, month - 1, day, 0, 0, 0),
+    todayStart: new Date(`${isoDate}T00:00:00+05:30`),
   };
 }
 
@@ -205,7 +210,8 @@ export function isDue(
       };
     }
 
-    const currentSlotTimeStr = `${String(currentSlot.getHours()).padStart(2, "0")}:${String(currentSlot.getMinutes()).padStart(2, "0")}`;
+    const slotIst = getISTDateParts(currentSlot);
+    const currentSlotTimeStr = `${String(slotIst.hour).padStart(2, "0")}:${String(slotIst.minute).padStart(2, "0")}`;
     const slotCompletedInCompletions = completions && Array.isArray(completions) && completions.some((c: any) => {
       const compDate = c.completion_date || (c.completed_at ? c.completed_at.split('T')[0] : '');
       const compSlotTime = c.slot_time ? c.slot_time.slice(0, 5) : '';
