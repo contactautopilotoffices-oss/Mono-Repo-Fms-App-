@@ -134,7 +134,7 @@ export default function AddRoomScreen() {
       const uri = result.assets[0].uri;
       setIsUploading(true);
       try {
-        const uploadRes = await uploadMeetingRoomPhoto(uri);
+        const uploadRes = await uploadMeetingRoomPhoto(uri, propertyId as string);
         if (uploadRes.success && uploadRes.url) {
           setPhotoUrl(uploadRes.url);
         } else {

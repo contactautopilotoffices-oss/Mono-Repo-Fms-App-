@@ -185,7 +185,7 @@ export default function ProfileScreen() {
     if (!result.canceled && result.assets[0]) {
       await uploadPhoto(result.assets[0].uri);
     }
-    bottomSheetModalRef.current?.dismiss();
+    setShowPhotoMenu(false);
   };
 
   const uploadPhoto = async (uri: string) => {
@@ -215,7 +215,7 @@ export default function ProfileScreen() {
       if (response.data?.url) {
         const supabase = createClient();
         await supabase.auth.updateUser({
-          data: { avatar_url: response.data.url }
+          data: { avatar_url: response.data.url, user_photo_url: response.data.url }
         });
       }
 

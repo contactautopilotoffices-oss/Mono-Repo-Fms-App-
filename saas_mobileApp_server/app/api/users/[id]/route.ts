@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { canManageOrganization, canManageProperty, getUserProfile } from "@/lib/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { sendWhatsAppMessage } from "@/lib/whatsapp/whatsappService";
+import { buildWelcomeMessage } from "@/lib/whatsapp/welcomeMessage";
 
 interface UpdateUserRequest {
   full_name?: string;
@@ -166,11 +168,20 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     const admin = createAdminClient();
     const updatePayload: Record<string, unknown> = {};
     if (full_name !== undefined) updatePayload.full_name = full_name ? String(full_name).trim() : null;
-    if (phone !== undefined) updatePayload.phone = phone ? String(phone).trim() : null;
+    // Same cleaning as web /api/users/profile: keep digits and +
+    const cleanPhone = phone !== undefined ? (phone ? String(phone).replace(/[^0-9+]/g, "").trim() || null : null) : undefined;
+    if (cleanPhone !== undefined) updatePayload.phone = cleanPhone;
     if (user_photo_url !== undefined) updatePayload.user_photo_url = user_photo_url;
 
     if (!Object.keys(updatePayload).length && is_active === undefined) {
       return NextResponse.json({ error: "No supported fields to update" }, { status: 400 });
+    }
+
+    // Previous phone, to send web's welcome WhatsApp when a phone is set for the first time
+    let previousPhone: string | null = null;
+    if (isSelfUpdate && cleanPhone) {
+      const { data: before } = await admin.from("users").select("phone").eq("id", id).maybeSingle();
+      previousPhone = before?.phone ?? null;
     }
 
     let user = null;
@@ -183,7 +194,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
         .maybeSingle();
 
       if (error) {
-        require('fs').writeFileSync('D:/Projects/Mono-Repo-Fms-App-/saas_mobileApp_server/patch_error.log', JSON.stringify({ step: 'update', error }));
+        console.error("[saas-mobile-server] users/[id] PATCH update error:", error);
         return NextResponse.json({ error: error.message }, { status: 500 });
       }
       user = data;
@@ -243,9 +254,62 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       }
     }
 
+    // Self-service profile save: same side effects as web /api/users/profile
+    if (isSelfUpdate && (updatePayload.full_name !== undefined || cleanPhone !== undefined)) {
+      try {
+        const empUpdates: Record<string, unknown> = { updated_at: new Date().toISOString() };
+        const cleanName = updatePayload.full_name as string | null | undefined;
+        if (cleanName) {
+          const parts = cleanName.split(" ");
+          empUpdates.first_name = parts[0];
+          empUpdates.last_name = parts.slice(1).join(" ") || "";
+        }
+        if (cleanPhone !== undefined) empUpdates.phone = cleanPhone;
+        const email = auth.user.email;
+        const { data: existingProf } = await admin
+          .from("employee_profiles")
+          .select("id")
+          .or(email ? `user_id.eq.${id},email.eq.${email}` : `user_id.eq.${id}`)
+          .maybeSingle();
+        if (existingProf) {
+          await admin.from("employee_profiles").update({ ...empUpdates, user_id: id }).eq("id", existingProf.id);
+        }
+        // Web creates an employee_profiles row only when a name or employee code is given and none exists
+        else if (cleanName) {
+          const parts = cleanName.split(" ");
+          await admin.from("employee_profiles").insert({
+            user_id: id,
+            employee_code: `E${Math.floor(100 + Math.random() * 900)}`,
+            first_name: parts[0] || "Employee",
+            last_name: parts.slice(1).join(" ") || "",
+            email: email || "",
+            phone: cleanPhone || null,
+            department: "Operations",
+            designation: "Executive",
+            location: "Lower Parel",
+            reconciliation_status: "linked",
+            is_active: true,
+          });
+        }
+        const { data: authUserRes } = await admin.auth.admin.getUserById(id);
+        await admin.auth.admin.updateUserById(id, {
+          user_metadata: {
+            ...(authUserRes?.user?.user_metadata || {}),
+            ...(cleanName ? { full_name: cleanName } : {}),
+            ...(cleanPhone !== undefined ? { phone: cleanPhone } : {}),
+          },
+        });
+      } catch (syncErr) {
+        console.warn("[saas-mobile-server] users/[id] profile sync warning:", syncErr);
+      }
+
+      if (cleanPhone && !previousPhone) {
+        sendWhatsAppMessage(cleanPhone, buildWelcomeMessage((user as any)?.full_name || "there")).catch(() => {});
+      }
+    }
+
     return NextResponse.json({ success: true, user });
   } catch (error: any) {
-    require('fs').writeFileSync('D:/Projects/Mono-Repo-Fms-App-/saas_mobileApp_server/patch_error.log', JSON.stringify({ step: 'catch', error: error.message, stack: error.stack }));
     console.error("[saas-mobile-server] users/[id] PATCH error:", error);
     return NextResponse.json({ error: error.message || "Internal server error" }, { status: 500 });
   }

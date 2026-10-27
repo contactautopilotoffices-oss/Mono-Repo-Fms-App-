@@ -21,9 +21,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       return NextResponse.json({ error: "No file provided" }, { status: 400 });
     }
 
-    const ext = file.name.split(".").pop() || "jpg";
-    const filename = `${id}/${Date.now()}.${ext}`;
-    const filePath = `${filename}`;
+    // Same path as web (SettingsView): one profile.jpg per user, overwritten on change
+    const ext = "jpg";
+    const filePath = `${id}/profile.jpg`;
 
     // Convert file to buffer
     const arrayBuffer = await file.arrayBuffer();
@@ -35,7 +35,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       .from("user-photos")
       .upload(filePath, buffer, {
         upsert: true,
-        contentType: file.type || `image/${ext}`,
+        contentType: file.type || `image/jpeg`,
       });
 
     if (uploadError) {

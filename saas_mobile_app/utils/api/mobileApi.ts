@@ -1370,7 +1370,7 @@ export async function deleteMeetingRoomApi(id: string): Promise<{ success?: bool
   }
 }
 
-export async function uploadMeetingRoomPhoto(photoUri: string): Promise<{ success?: boolean; url?: string; error?: string }> {
+export async function uploadMeetingRoomPhoto(photoUri: string, propertyId?: string): Promise<{ success?: boolean; url?: string; error?: string }> {
   const token = await getSupabaseToken();
   const formData = new FormData();
   const filename = photoUri.split('/').pop() || 'photo.jpg';
@@ -1382,6 +1382,8 @@ export async function uploadMeetingRoomPhoto(photoUri: string): Promise<{ succes
     name: filename,
     type: fileType,
   } as any);
+  // The photos route requires propertyId (it checks access to the property)
+  if (propertyId) formData.append('propertyId', propertyId);
 
   try {
     const response = await fetch(`${MOBILE_API_BASE}/api/meeting-rooms/photos`, {

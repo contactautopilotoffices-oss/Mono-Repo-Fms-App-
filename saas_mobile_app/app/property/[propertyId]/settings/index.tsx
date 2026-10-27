@@ -117,7 +117,7 @@ export default function SettingsScreen() {
         serverApi.query<UserProfile[]>({
           table: 'users',
           action: 'select',
-          select: 'id, full_name, email, user_photo_url, role, designation',
+          select: 'id, full_name, email, user_photo_url',
           filters: [{ op: 'eq', column: 'id', value: user.id }],
           limit: 1,
         }),
