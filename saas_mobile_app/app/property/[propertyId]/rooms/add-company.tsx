@@ -17,8 +17,7 @@ import { useTheme } from '@/context';
 import { Colors } from '@/constants/Colors';
 import { LinearGradient } from 'expo-linear-gradient';
 import SafeBlurView from '@/components/ui/SafeBlurView';
-import { createCompanyApi } from '@/utils/api/mobileApi';
-import { useAuth } from '@/hooks/useAuth';
+import { serverApi } from '@/lib/serverApi';
 
 export default function AddCompanyScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
@@ -26,7 +25,6 @@ export default function AddCompanyScreen() {
   const { theme } = useTheme();
   const colors = Colors[theme];
   const insets = useSafeAreaInsets();
-  const { membership } = useAuth();
 
   const [name, setName] = useState('');
   const [loading, setLoading] = useState(false);
@@ -37,22 +35,23 @@ export default function AddCompanyScreen() {
       return;
     }
 
-    const orgId = membership?.org_id || process.env.EXPO_PUBLIC_AUTOPILOT_ORG_ID;
-    if (!orgId) {
-      Alert.alert('Error', 'Organization ID not found.');
-      return;
-    }
-
     setLoading(true);
     try {
-      const res = await createCompanyApi({
+      // The server files the company under the property's own organization.
+      const { error } = await serverApi.post('/api/companies', {
         name: name.trim(),
         property_id: propertyId as string,
-        organization_id: orgId as string,
       });
 
-      if (res.error) {
-        throw new Error(res.error);
+      if (error) {
+        const match = /^Server error \d+: ([\s\S]*)$/.exec(error.message);
+        let message = error.message;
+        try {
+          if (match) message = JSON.parse(match[1])?.error || message;
+        } catch {
+          // body was not JSON
+        }
+        throw new Error(message);
       }
 
       Alert.alert('Success', 'Company created successfully!', [

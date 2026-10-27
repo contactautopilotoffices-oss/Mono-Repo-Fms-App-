@@ -73,7 +73,7 @@ export function RoomBookingTab({ propertyId, userId, refreshing, onRefresh }: Ro
     onRefresh?.();
   };
 
-  const handleBookRoom = async (room: Room, startTime: string, endTime: string, comment?: string) => {
+  const handleBookRoom = async (room: Room, startTime: string, endTime: string, comment?: string, attendeeEmail?: string) => {
     const res = await createMeetingRoomBooking({
         meetingRoomId: room.id,
         propertyId,
@@ -81,6 +81,7 @@ export function RoomBookingTab({ propertyId, userId, refreshing, onRefresh }: Ro
         startTime,
         endTime,
         comment,
+        attendeeEmail,
     });
 
     if (res.error) {

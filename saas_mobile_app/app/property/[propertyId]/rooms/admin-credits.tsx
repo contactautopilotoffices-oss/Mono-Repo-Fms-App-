@@ -31,7 +31,6 @@ import {
   fetchUsersList,
   manageCompanyMemberApi,
 } from '@/utils/api/mobileApi';
-import { serverApi } from '@/lib/serverApi';
 import {
   ChevronLeft,
   Building2,
@@ -44,6 +43,12 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react-native';
+
+// The companies route joins every credit row for the company; use the one for this property (web merges by company_id per property).
+function getCompanyCredit(company: any, propertyId: string) {
+  const credits = Array.isArray(company?.credits) ? company.credits : company?.credits ? [company.credits] : [];
+  return credits.find((c: any) => c?.property_id === propertyId) ?? null;
+}
 
 function formatRemainingHours(hours: number): string {
   const num = typeof hours === 'string' ? parseFloat(hours) : hours;
@@ -78,6 +83,7 @@ export default function AdminCreditsScreen() {
     if (!propertyId) return [] as any[];
     try {
       const res = await getCompaniesWithCreditsApi(propertyId);
+      if (res.error) throw new Error(res.error);
       return res.companies || [];
     } catch (e: any) {
       Alert.alert('Error', e.message || 'Failed to load companies.');
@@ -91,41 +97,51 @@ export default function AdminCreditsScreen() {
     { staleTime: 1000 * 60 * 5 }
   );
 
+  // Values as loaded from the server, so a save only sends what the admin actually changed.
+  const [loadedHours, setLoadedHours] = useState<Record<string, string>>({});
+  const [loadedRemaining, setLoadedRemaining] = useState<Record<string, string>>({});
+
   useEffect(() => {
-    if (companies.length > 0) {
-      const initHours: Record<string, string> = {};
-      const initRemaining: Record<string, string> = {};
-      companies.forEach((comp: any) => {
-        if (comp.credits && comp.credits.length > 0) {
-          initHours[comp.id] = String(comp.credits[0].monthly_hours || 0);
-          initRemaining[comp.id] = String(comp.credits[0].remaining_hours || 0);
-        } else {
-          initHours[comp.id] = '0';
-          initRemaining[comp.id] = '0';
-        }
-      });
-      setEditHours(initHours);
-      setEditRemainingHours(initRemaining);
-    }
-  }, [companies]);
+    if (companies.length === 0) return;
+    const initHours: Record<string, string> = {};
+    const initRemaining: Record<string, string> = {};
+    companies.forEach((comp: any) => {
+      const credit = getCompanyCredit(comp, propertyId);
+      initHours[comp.id] = String(Number(credit?.monthly_hours ?? 0));
+      initRemaining[comp.id] = String(Number(credit?.remaining_hours ?? 0));
+    });
+    setEditHours(initHours);
+    setEditRemainingHours(initRemaining);
+    setLoadedHours(initHours);
+    setLoadedRemaining(initRemaining);
+  }, [companies, propertyId]);
 
 
 
   const handleSave = async (companyId: string) => {
     setSavingId(companyId);
     try {
+      const monthlyChanged = (editHours[companyId] ?? '') !== (loadedHours[companyId] ?? '');
+      const remainingChanged = (editRemainingHours[companyId] ?? '') !== (loadedRemaining[companyId] ?? '');
+      if (!monthlyChanged && !remainingChanged) {
+        Alert.alert('No changes', 'Change the quota or the remaining hours first.');
+        return;
+      }
+
       const monthly = parseFloat(editHours[companyId] || '0');
       const remaining = parseFloat(editRemainingHours[companyId] || '0');
 
-      if (isNaN(monthly) || isNaN(remaining)) {
+      if ((monthlyChanged && (isNaN(monthly) || monthly < 0)) || (remainingChanged && (isNaN(remaining) || remaining < 0))) {
         throw new Error('Invalid hours format');
       }
 
+      // Only send what changed: the route recalculates the balance from a quota change, and an
+      // untouched balance must never be overwritten.
       const res = await updateMeetingRoomCreditsApi({
         propertyId,
         companyId,
-        monthlyHours: monthly,
-        remainingHours: remaining,
+        monthlyHours: monthlyChanged ? monthly : undefined,
+        remainingHours: remainingChanged ? remaining : undefined,
       });
 
       if (res.error) {
@@ -150,37 +166,14 @@ export default function AdminCreditsScreen() {
         return;
       }
 
-      // 1. Get all companies in this property
-      const { data: allCompanies } = await serverApi.query<{id: string}[]>({
-        table: 'companies',
-        action: 'select',
-        select: 'id',
-        filters: [{ op: 'eq', column: 'property_id', value: propertyId }]
-      });
-      const allCompanyIds = (allCompanies || []).map((c: any) => c.id);
-
-      // 2. Get users already assigned to OTHER companies (not the selected one)
-      const otherCompanyIds = allCompanyIds.filter((id: string) => id !== companyId);
-      let assignedUserIds = new Set<string>();
-      if (otherCompanyIds.length > 0) {
-        const { data: members } = await serverApi.query<{user_id: string}[]>({
-          table: 'company_members',
-          action: 'select',
-          select: 'user_id',
-          filters: [{ op: 'in', column: 'company_id', value: otherCompanyIds }]
+      // Users already in any company of this property (members come joined from /api/companies).
+      const assignedUserIds = new Set<string>();
+      companies.forEach((comp: any) => {
+        (comp.members || []).forEach((m: any) => {
+          const uid = m.user_id || m.user?.id;
+          if (uid) assignedUserIds.add(uid);
         });
-        assignedUserIds = new Set((members || []).map((m: any) => m.user_id));
-      }
-
-      // 3. Also exclude users already in the selected company
-      const { data: selectedMembers } = await serverApi.query<{user_id: string}[]>({
-        table: 'company_members',
-        action: 'select',
-        select: 'user_id',
-        filters: [{ op: 'eq', column: 'company_id', value: companyId }]
       });
-      const selectedMemberIds = new Set((selectedMembers || []).map((m: any) => m.user_id));
-      selectedMemberIds.forEach(id => assignedUserIds.add(id));
 
       // 4. Filter: client/tenant roles only AND not already in another company
       const CLIENT_ROLES = new Set([
@@ -214,7 +207,7 @@ export default function AdminCreditsScreen() {
 
   const renderCompany = ({ item }: { item: any }) => {
     const isExpanded = expandedId === item.id;
-    const credit = item.credits && item.credits.length > 0 ? item.credits[0] : null;
+    const credit = getCompanyCredit(item, propertyId);
     const members = item.members || [];
     const isSaving = savingId === item.id;
 

@@ -2,7 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 const ORG_ADMIN_ROLES = new Set(["org_super_admin", "org_admin", "admin", "owner"]);
 const PROPERTY_ADMIN_ROLES = new Set(["property_admin"]);
-const CREDIT_ADMIN_ROLES = new Set(["property_admin", "staff", "security", "org_admin", "org_super_admin", "owner"]);
+const CREDIT_ADMIN_ROLES = new Set(["property_admin", "staff", "org_admin"]);
 const MST_ROLES = new Set(["mst", "master_admin", "super_admin"]);
 const PROPERTY_MANAGER_ROLES = new Set(["property_admin", "admin", "manager", "property_manager", "facility_manager", "spoc", "administrator"]);
 const STOCK_MANAGE_ROLES = new Set([
@@ -103,24 +103,20 @@ export async function canManageProperty(userId: string, propertyId: string) {
   return false;
 }
 
+// Same role lists as web app/api/meeting-room-credits/route.ts (isAdmin): property level, then org level.
+const CREDIT_ADMIN_ORG_ROLES = new Set(["org_super_admin", "org_admin"]);
+
 export async function canManageMeetingRoomCredits(userId: string, propertyId: string) {
   const profile = await getUserProfile(userId);
   if (profile?.is_master_admin) return true;
 
   const propertyRole = await getPropertyRole(userId, propertyId);
-  if (propertyRole) {
-    const norm = propertyRole.toLowerCase();
-    if (MST_ROLES.has(norm)) return true;
-    if (CREDIT_ADMIN_ROLES.has(norm)) return true;
-  }
+  if (propertyRole && CREDIT_ADMIN_ROLES.has(propertyRole.toLowerCase())) return true;
 
   const organizationId = await getPropertyOrganizationId(propertyId);
   if (organizationId) {
     const orgRole = await getOrganizationRole(userId, organizationId);
-    if (orgRole) {
-      const normOrg = orgRole.toLowerCase();
-      if (ORG_ADMIN_ROLES.has(normOrg)) return true;
-    }
+    if (orgRole && CREDIT_ADMIN_ORG_ROLES.has(orgRole.toLowerCase())) return true;
   }
 
   return false;

@@ -28,7 +28,7 @@ export async function GET(request: NextRequest) {
 
     let query = admin
       .from("meeting_room_credit_requests")
-      .select("*, user:users!user_id(full_name, email)")
+      .select("*, tenant:users!user_id(id, full_name, email), reviewer:users!reviewed_by(full_name)")
       .eq("property_id", propertyId)
       .order("created_at", { ascending: false });
 

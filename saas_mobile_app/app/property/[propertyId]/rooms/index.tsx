@@ -271,15 +271,21 @@ export default function RoomsScreen() {
 
   const roomSheetRef = useRef<BottomSheetModal>(null);
 
+  // Room/credit management buttons: same property/org roles as web's credit admins
+  // (property_admin, staff, org_admin; org_super_admin and org_admin inherited from the org).
+  // The server re-checks every write. Who sees all bookings is decided by the server (canViewAll).
   useEffect(() => {
     if (!membership || !propertyId) return;
-    const role = membership.properties?.find((p: any) => p.id === propertyId)?.role;
-    setIsAdmin(role === 'property_admin' || role === 'staff' || role === 'org_super_admin');
+    const role = String(membership.properties?.find((p: any) => p.id === propertyId)?.role || '').toLowerCase();
+    setIsAdmin(['property_admin', 'staff', 'org_admin', 'org_super_admin'].includes(role));
   }, [membership, propertyId]);
 
   const fetchData = useCallback(async () => {
-    if (!propertyId) return { rooms: [] as MeetingRoom[], bookings: [] as MeetingRoomBooking[], credit: null as MeetingRoomCredit | null };
+    const empty = { rooms: [] as MeetingRoom[], bookings: [] as MeetingRoomBooking[], credit: null as MeetingRoomCredit | null, canViewAll: false };
+    if (!propertyId) return empty;
     try {
+      // Bookings come from the route, which returns every booking only to property_admin,
+      // ops_super_admin, org_super_admin and master admins (web bookingVisibility) and own bookings to everyone else.
       const [roomsRes, bookingsRes, creditsRes] = await Promise.all([
         getMeetingRooms(propertyId),
         getMeetingRoomBookings(propertyId),
@@ -292,10 +298,10 @@ export default function RoomsScreen() {
       setBookings(bookings);
       setCredit(credit);
       setHasLoadedInitialData(true);
-      return { rooms, bookings, credit };
+      return { rooms, bookings, credit, canViewAll: !!bookingsRes.canViewAll };
     } catch (e) {
       console.error('[Rooms] fetch error:', e);
-      return { rooms: [] as MeetingRoom[], bookings: [] as MeetingRoomBooking[], credit: null as MeetingRoomCredit | null };
+      return empty;
     }
   }, [propertyId, isAdmin, setRooms, setBookings, setCredit, setHasLoadedInitialData]);
 
@@ -307,12 +313,17 @@ export default function RoomsScreen() {
 
   const rooms = data?.rooms ?? [];
   const credit = data?.credit ?? null;
+  const canViewAll = !!data?.canViewAll;
+
+  useEffect(() => {
+    if (!canViewAll && activeTab === 'all-bookings') setActiveTab('bookings');
+  }, [canViewAll, activeTab]);
 
   const displayedBookings = useMemo(() => {
     const list = data?.bookings ?? [];
-    if (activeTab === 'all-bookings') return list;
+    if (activeTab === 'all-bookings' && canViewAll) return list;
     return list.filter((b) => b.user_id === user?.id);
-  }, [data?.bookings, activeTab, user?.id]);
+  }, [data?.bookings, activeTab, user?.id, canViewAll]);
 
   async function handleCancelBooking(bookingId: string) {
     try {
@@ -383,7 +394,7 @@ export default function RoomsScreen() {
         <TouchableOpacity style={[styles.tab, activeTab === 'bookings' && styles.tabActive]} onPress={() => setActiveTab('bookings')}>
           <Text style={[styles.tabText, activeTab === 'bookings' && styles.tabTextActive]}>My Bookings</Text>
         </TouchableOpacity>
-        {isAdmin && (
+        {canViewAll && (
           <TouchableOpacity style={[styles.tab, activeTab === 'all-bookings' && styles.tabActive]} onPress={() => setActiveTab('all-bookings')}>
             <Text style={[styles.tabText, activeTab === 'all-bookings' && styles.tabTextActive]}>All</Text>
           </TouchableOpacity>
@@ -424,6 +435,11 @@ export default function RoomsScreen() {
                       <Users size={12} color="#708F96" />
                       <Text style={styles.cardMetaText}>{item.tenant?.full_name || 'Tenant'}</Text>
                     </View>
+                    {item.attendee_email ? (
+                      <Text style={[styles.cardMetaText, { marginTop: 4 }]} numberOfLines={1}>
+                        Invited: {item.attendee_email}
+                      </Text>
+                    ) : null}
                     {item.comment ? (
                       <Text style={[styles.cardMetaText, { marginTop: 4, color: 'rgba(255,255,255,0.7)' }]} numberOfLines={2}>
                         Comment: {item.comment}
@@ -440,7 +456,7 @@ export default function RoomsScreen() {
                         {item.status || 'Confirmed'}
                       </Text>
                     </View>
-                    {(isAdmin || item.user_id === user?.id) && item.status === 'confirmed' && (
+                    {(canViewAll || item.user_id === user?.id) && item.status === 'confirmed' && (
                       <TouchableOpacity onPress={() => Alert.alert('Cancel Booking', 'Are you sure?', [
                         { text: 'No', style: 'cancel' },
                         { text: 'Yes', style: 'destructive', onPress: () => handleCancelBooking(item.id) },

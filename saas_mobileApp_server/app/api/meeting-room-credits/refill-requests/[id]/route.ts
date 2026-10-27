@@ -44,7 +44,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       .from("meeting_room_credit_requests")
       .update({
         status: action === "approve" ? "approved" : "rejected",
-        admin_note: adminNote,
+        admin_note: adminNote || null,
         reviewed_by: auth.user.id,
         reviewed_at: new Date().toISOString(),
       })
@@ -74,16 +74,20 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
           .update({ remaining_hours: newRemaining, updated_at: new Date().toISOString() })
           .eq("id", credit.id);
 
-        await admin.from("meeting_room_credit_log").insert({
+        // Same audit row as web: linked to the request, no organization_id (that column is an FK to organizations).
+        const { error: logError } = await admin.from("meeting_room_credit_log").insert({
           credit_id: credit.id,
           user_id: requestData.user_id,
-          organization_id: requestData.property_id,
           action: "request_approved",
           hours_changed: addHours,
           hours_after: newRemaining,
+          request_id: id,
           performed_by: auth.user.id,
-          notes: `Refill approved: ${addHours}h. Note: ${adminNote}`,
+          notes: adminNote || "Refill request approved by admin",
         });
+        if (logError) {
+          console.error("[saas-mobile-server] refill-requests/[id] credit log insert failed:", logError);
+        }
       }
     }
 

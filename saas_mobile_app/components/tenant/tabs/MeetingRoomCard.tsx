@@ -24,7 +24,20 @@ interface MeetingRoomCardProps {
   room: Room;
   slots: Slot[];
   selectedDate: string;
-  onBook: (room: Room, startTime: string, endTime: string, comment?: string) => Promise<void>;
+  onBook: (room: Room, startTime: string, endTime: string, comment?: string, attendeeEmail?: string) => Promise<void>;
+}
+
+const SELECTED_DATE_LABEL_OPTIONS: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric' };
+
+const formatLocalDate = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+// selectedDate arrives either as YYYY-MM-DD or as the parent's display label (e.g. "Tue, Oct 27").
+function isSelectedDateToday(selectedDate: string): boolean {
+  if (!selectedDate) return false;
+  const now = new Date();
+  if (/^\d{4}-\d{2}-\d{2}/.test(selectedDate)) return selectedDate.slice(0, 10) === formatLocalDate(now);
+  return selectedDate === now.toLocaleDateString('en-US', SELECTED_DATE_LABEL_OPTIONS);
 }
 
 function RoomIcon({ color }: { color: string }) {
@@ -138,14 +151,24 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
   const [showStartDropdown, setShowStartDropdown] = useState(false);
   const [showEndDropdown, setShowEndDropdown] = useState(false);
   
-  const [pendingBooking, setPendingBooking] = useState<{ start: string; end: string; comment: string } | null>(null);
-  const [partialConfirm, setPartialConfirm] = useState<{ start: string; end: string; comment: string } | null>(null);
+  const [pendingBooking, setPendingBooking] = useState<{ start: string; end: string; comment: string; attendeeEmail: string } | null>(null);
+  const [partialConfirm, setPartialConfirm] = useState<{ start: string; end: string; comment: string; attendeeEmail: string } | null>(null);
   const [isBooking, setIsBooking] = useState(false);
 
+  // Like web RoomCard: on today's date, slots that have already ended are PAST and cannot be booked.
+  const isToday = isSelectedDateToday(selectedDate);
+  const nowDate = new Date();
+  const currentMinutes = nowDate.getHours() * 60 + nowDate.getMinutes();
+
   // Determine availability for a specific time range
-  const getSlotAvailability = (start: string, end: string) => {
+  const getSlotAvailability = (start: string, end: string): { type: 'PAST' | 'BOOKED' | 'AVAILABLE' | 'PARTIAL'; position?: 'left' | 'right'; availableTime?: { start: string; end: string } } => {
     const sMins = timeToMins(start);
     const eMins = timeToMins(end);
+
+    if (isToday && eMins <= currentMinutes) {
+      return { type: 'PAST' };
+    }
+
     let freeSegments = [{ start: sMins, end: eMins }];
 
     if (room.bookings) {
@@ -205,17 +228,17 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
     const formattedEnd = `${customEnd}:00`;
 
     const avail = getSlotAvailability(formattedStart, formattedEnd);
-    if (avail.type === 'BOOKED' || avail.type === 'PARTIAL') {
-      setCustomError('Time overlaps with an existing booking.');
+    if (avail.type === 'BOOKED' || avail.type === 'PARTIAL' || avail.type === 'PAST') {
+      setCustomError('This custom time overlaps with an existing booking or is in the past.');
       return;
     }
 
-    setPendingBooking({ start: formattedStart, end: formattedEnd, comment: customComment.trim() });
+    setPendingBooking({ start: formattedStart, end: formattedEnd, comment: customComment.trim(), attendeeEmail: '' });
   };
 
-  const confirmBooking = async (start: string, end: string, comment?: string) => {
+  const confirmBooking = async (start: string, end: string, comment?: string, attendeeEmail?: string) => {
     setIsBooking(true);
-    await onBook(room, start, end, comment);
+    await onBook(room, start, end, comment, attendeeEmail?.trim() || undefined);
     setIsBooking(false);
     setPendingBooking(null);
     setPartialConfirm(null);
@@ -373,7 +396,7 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
                     <Text style={styles.noSlotsText}>No predefined slots. Use Custom Time.</Text>
                 ) : apiSlots.map((slot, i) => {
                     const avail = getSlotAvailability(slot.start_time, slot.end_time);
-                    const isBooked = avail.type === 'BOOKED';
+                    const isBooked = avail.type === 'BOOKED' || avail.type === 'PAST';
                     const isPartial = avail.type === 'PARTIAL';
                     const timeDisplay = formatTimeForDisplay(slot.start_time);
                     const [time, ampm] = timeDisplay.split(' ');
@@ -385,9 +408,9 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
                             onPress={() => {
                                 if (!isBooked && avail.availableTime) {
                                     if (isPartial) {
-                                        setPartialConfirm({ ...avail.availableTime, comment: '' });
+                                        setPartialConfirm({ ...avail.availableTime, comment: '', attendeeEmail: '' });
                                     } else {
-                                        setPendingBooking({ ...avail.availableTime, comment: '' });
+                                        setPendingBooking({ ...avail.availableTime, comment: '', attendeeEmail: '' });
                                     }
                                 }
                             }}
@@ -455,6 +478,17 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
                           numberOfLines={2}
                           maxLength={200}
                         />
+                        <Text style={styles.inputLabel}>Notify Email / Guest Email (optional)</Text>
+                        <TextInput
+                          style={[styles.commentInput, { marginBottom: 20 }]}
+                          placeholder="e.g. user@gmail.com or invitee email..."
+                          placeholderTextColor="rgba(255,255,255,0.3)"
+                          value={partialConfirm.attendeeEmail}
+                          onChangeText={(text) => setPartialConfirm({ ...partialConfirm, attendeeEmail: text })}
+                          keyboardType="email-address"
+                          autoCapitalize="none"
+                          autoCorrect={false}
+                        />
                       </>
                   ) : pendingBooking ? (
                       <>
@@ -469,6 +503,17 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
                           multiline
                           numberOfLines={2}
                           maxLength={200}
+                        />
+                        <Text style={styles.inputLabel}>Notify Email / Guest Email (optional)</Text>
+                        <TextInput
+                          style={[styles.commentInput, { marginBottom: 20 }]}
+                          placeholder="e.g. user@gmail.com or invitee email..."
+                          placeholderTextColor="rgba(255,255,255,0.3)"
+                          value={pendingBooking.attendeeEmail}
+                          onChangeText={(text) => setPendingBooking({ ...pendingBooking, attendeeEmail: text })}
+                          keyboardType="email-address"
+                          autoCapitalize="none"
+                          autoCorrect={false}
                         />
                       </>
                   ) : null}
@@ -485,7 +530,7 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
                           style={styles.modalConfirm} 
                           onPress={() => {
                               const b = pendingBooking || partialConfirm;
-                              if (b) confirmBooking(b.start, b.end, b.comment);
+                              if (b) confirmBooking(b.start, b.end, b.comment, b.attendeeEmail);
                           }}
                           disabled={isBooking}
                       >

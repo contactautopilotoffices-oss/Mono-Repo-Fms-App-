@@ -43,6 +43,7 @@ export interface MeetingRoomBooking {
   end_time: string;
   status: string;
   comment?: string | null;
+  attendee_email?: string | null;
   company_id?: string;
   organization_id?: string;
   created_at: string;
@@ -90,25 +91,20 @@ export async function getMeetingRooms(propertyId: string, status?: string): Prom
   }
 }
 
-export async function getMeetingRoomBookings(propertyId: string, status?: string, userId?: string): Promise<{ bookings?: MeetingRoomBooking[]; error?: string }> {
+export async function getMeetingRoomBookings(propertyId: string, status?: string, userId?: string): Promise<{ bookings?: MeetingRoomBooking[]; canViewAll?: boolean; error?: string }> {
   try {
-    const filters: any[] = [
-      { op: 'eq', column: 'property_id', value: propertyId },
-    ];
-    if (status) filters.push({ op: 'eq', column: 'status', value: status });
-    // Filter by userId to show only the current user's bookings
-    if (userId) filters.push({ op: 'eq', column: 'user_id', value: userId });
+    // The route applies web's visibility rule: only property/ops/org super admins and master admins get
+    // every booking; everyone else gets only their own. userId narrows an admin's list to one user.
+    const params = new URLSearchParams({ propertyId });
+    if (status) params.set('status', status);
+    if (userId) params.set('tenantId', userId);
 
-    const { data, error } = await serverApi.query<MeetingRoomBooking[]>({
-      table: 'meeting_room_bookings',
-      action: 'select',
-      select: '*, meeting_room:meeting_room_id(name, photo_url, location), tenant:user_id(full_name, email)',
-      filters,
-      orders: [{ column: 'booking_date', ascending: false }],
-    });
+    const { data, error } = await serverApi.get<{ bookings?: MeetingRoomBooking[]; canViewAll?: boolean }>(
+      `/api/meeting-room-bookings?${params.toString()}`
+    );
 
-    if (error) throw new Error(error.message);
-    return { bookings: (data ?? []) as MeetingRoomBooking[] };
+    if (error) throw new Error(routeErrorMessage(error));
+    return { bookings: (data?.bookings ?? []) as MeetingRoomBooking[], canViewAll: !!data?.canViewAll };
   } catch (err: any) {
     return { error: err.message };
   }
@@ -116,19 +112,17 @@ export async function getMeetingRoomBookings(propertyId: string, status?: string
 
 export async function getMeetingRoomBookingsByDate(propertyId: string, date: string): Promise<{ bookings?: MeetingRoomBooking[]; error?: string }> {
   try {
-    const { data, error } = await serverApi.query<MeetingRoomBooking[]>({
-      table: 'meeting_room_bookings',
-      action: 'select',
-      select: '*',
-      filters: [
-        { op: 'eq', column: 'property_id', value: propertyId },
-        { op: 'eq', column: 'booking_date', value: date },
-        { op: 'neq', column: 'status', value: 'cancelled' }
-      ],
-    });
+    // Availability only: the route returns each active room with its confirmed bookings' times (no booker data), like web.
+    const params = new URLSearchParams({ propertyId, date });
+    const { data, error } = await serverApi.get<{ rooms?: Array<{ id: string; bookings?: any[] }> }>(
+      `/api/meeting-rooms/available?${params.toString()}`
+    );
 
-    if (error) throw new Error(error.message);
-    return { bookings: (data ?? []) as MeetingRoomBooking[] };
+    if (error) throw new Error(routeErrorMessage(error));
+    const bookings = (data?.rooms ?? []).flatMap((room) =>
+      (room.bookings ?? []).map((b: any) => ({ ...b, meeting_room_id: b.meeting_room_id ?? room.id }))
+    );
+    return { bookings: bookings as MeetingRoomBooking[] };
   } catch (err: any) {
     return { error: err.message };
   }
@@ -221,6 +215,7 @@ export interface CreateBookingInput {
   startTime: string;
   endTime: string;
   comment?: string;
+  attendeeEmail?: string;
 }
 
 export async function createMeetingRoomBooking(input: CreateBookingInput): Promise<{ success?: boolean; booking?: MeetingRoomBooking; error?: string }> {
@@ -235,9 +230,10 @@ export async function createMeetingRoomBooking(input: CreateBookingInput): Promi
       startTime: input.startTime,
       endTime: input.endTime,
       comment: input.comment,
+      attendeeEmail: input.attendeeEmail?.trim() || undefined,
     });
 
-    if (result.error) throw new Error(result.error.message);
+    if (result.error) throw new Error(routeErrorMessage(result.error));
     return { success: true, booking: result.data?.booking || result.data };
   } catch (err: any) {
     return { error: err.message };
@@ -367,16 +363,16 @@ export async function updateMeetingRoomCreditsApi(payload: any): Promise<{ succe
 
 export async function getCompaniesWithCreditsApi(propertyId: string): Promise<{ companies?: any[]; error?: string }> {
   try {
-    const { data, error } = await serverApi.query<any[]>({
-      table: 'companies',
-      action: 'select',
-      select: '*',
-      filters: [{ op: 'eq', column: 'property_id', value: propertyId }],
-      orders: [{ column: 'name', ascending: true }],
-    });
+    // Route joins each company's credits and members (web CompanyKanban reads the same shape).
+    const { data, error } = await serverApi.get<{ companies?: any[] }>(
+      `/api/companies?propertyId=${encodeURIComponent(propertyId)}`
+    );
 
-    if (error) throw new Error(error.message);
-    return { companies: data ?? [] };
+    if (error) throw new Error(routeErrorMessage(error));
+    const companies = [...(data?.companies ?? [])].sort((a: any, b: any) =>
+      String(a?.name ?? '').localeCompare(String(b?.name ?? ''))
+    );
+    return { companies };
   } catch (err: any) {
     return { error: err.message };
   }

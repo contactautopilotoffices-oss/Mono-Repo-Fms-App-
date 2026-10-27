@@ -76,6 +76,11 @@ const FONT_BODY = Platform.select({
 
 type TabType = 'rooms' | 'myBookings' | 'allBookings';
 
+// Booking dates are wall-clock dates (IST on the server), so use the device's local date, not UTC.
+function formatLocalDate(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function addMinutes(time: string, mins: number): string {
   const [h, m] = time.split(':').map(Number);
   const total = h * 60 + m + mins;
@@ -157,15 +162,15 @@ export default function TenantRoomsPage() {
       return;
     }
     try {
-      const startTime = new Date(`${bookingDate}T${bookingStartTime}`).toISOString();
-      const endTime = new Date(`${bookingDate}T${bookingEndTime}`).toISOString();
-
+      // The bookings table has no title column; like web, free text goes in the comment.
       const res = await createMeetingRoomBooking({
         meetingRoomId: selectedRoom.id,
         propertyId: propertyId as string,
         date: bookingDate,
         startTime: bookingStartTime,
         endTime: bookingEndTime,
+        comment: bookingTitle.trim() || undefined,
+        attendeeEmail: bookingAttendees.trim() || undefined,
       });
 
       if (res.success) {
@@ -188,7 +193,8 @@ export default function TenantRoomsPage() {
       {
         text: 'Yes',
         onPress: async () => {
-          await cancelMeetingRoomBookingApi(bookingId);
+          const res = await cancelMeetingRoomBookingApi(bookingId);
+          if (res.error) Alert.alert('Error', res.error);
           refetchMyBookings();
         },
       },
@@ -206,8 +212,7 @@ export default function TenantRoomsPage() {
 
   const openBookingModal = (room: MeetingRoom) => {
     setSelectedRoom(room);
-    const today = new Date().toISOString().split('T')[0];
-    setBookingDate(today);
+    setBookingDate(formatLocalDate(new Date()));
     setBookingStartTime('09:00');
     setBookingEndTime('10:00');
     setShowBookingModal(true);
@@ -216,7 +221,8 @@ export default function TenantRoomsPage() {
   const renderRoomCard = ({ item }: { item: MeetingRoom }) => {
     const amenities = item.amenities?.slice(0, 3) || [];
     const extraCount = (item.amenities?.length || 0) - 3;
-    const isAvailable = item.status === 'available';
+    // Room status is 'active' or 'inactive' (same as web).
+    const isAvailable = item.status === 'active';
 
     return (
       <TouchableOpacity 
@@ -449,13 +455,16 @@ export default function TenantRoomsPage() {
               </View>
             </View>
 
-            <Text style={styles.inputLabel}>Attendees (comma separated)</Text>
+            <Text style={styles.inputLabel}>Notify Email / Guest Email (optional)</Text>
             <TextInput
               style={styles.input}
-              placeholder="john@example.com, jane@example.com"
+              placeholder="e.g. user@gmail.com or invitee email..."
               placeholderTextColor="rgba(255,255,255,0.3)"
               value={bookingAttendees}
               onChangeText={setBookingAttendees}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
             />
 
             <TouchableOpacity style={styles.submitBtn} onPress={handleBookRoom} activeOpacity={0.8}>
