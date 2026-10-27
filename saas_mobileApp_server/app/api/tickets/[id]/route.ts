@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { deleteCache } from "@/lib/cache";
+import { notifyAfterTicketUpdate } from "@/lib/ticketing/notifications";
 
 export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
@@ -48,19 +49,71 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     if (!id) return NextResponse.json({ error: "Missing ticket id" }, { status: 400 });
 
     const admin = createAdminClient();
-    const { data: ticket, error: fetchError } = await admin.from("tickets").select("property_id").eq("id", id).single();
+    const { data: ticket, error: fetchError } = await admin.from("tickets").select("*").eq("id", id).single();
     if (fetchError || !ticket) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
 
     const access = await getPropertyAccess(auth.user.id, ticket.property_id);
     if (!access.authorized) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
-    const { data, error } = await admin.from("tickets").update(body).eq("id", id).select().single();
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    // Same field handling as web PATCH /api/tickets/[id] (non-action branch). Workflow
+    // actions (start work / complete / validate) have their own routes on this server.
+    const { status, assigned_to, priority, resolution_notes, photo_before_url, photo_after_url, rating } = body;
+    const now = new Date().toISOString();
+    const updates: Record<string, any> = { updated_at: now };
+    const activity: Record<string, any>[] = [];
+
+    if (status && status !== ticket.status) {
+      updates.status = status;
+      if (status === "in_progress" && !ticket.work_started_at) updates.work_started_at = now;
+      if ((status === "resolved" || status === "closed") && !ticket.resolved_at) updates.resolved_at = now;
+      // Moving back to an incomplete state clears resolution / validation
+      if (["open", "assigned", "in_progress", "waitlist"].includes(status)) {
+        updates.resolved_at = null;
+        updates.validation_status = null;
+        updates.validated_at = null;
+        updates.validated_by = null;
+      }
+      const isForceClose = status === "closed" && !["resolved", "closed"].includes(ticket.status);
+      activity.push({
+        ticket_id: id,
+        user_id: auth.user.id,
+        action: isForceClose ? "force_closed" : "status_change",
+        old_value: ticket.status,
+        new_value: status,
+      });
+    }
+
+    // Admin assignment: starts the SLA clock like web
+    if (assigned_to !== undefined && assigned_to !== ticket.assigned_to) {
+      updates.assigned_to = assigned_to;
+      updates.assigned_at = now;
+      updates.status = "assigned";
+      updates.sla_started = true;
+      const slaHours = ticket.sla_hours || 24;
+      updates.sla_deadline = new Date(Date.now() + slaHours * 60 * 60 * 1000).toISOString();
+      activity.push({ ticket_id: id, user_id: auth.user.id, action: "assigned", new_value: assigned_to });
+    }
+
+    if (priority) updates.priority = priority;
+    if (resolution_notes) updates.resolution_notes = resolution_notes;
+    if (photo_before_url !== undefined) updates.photo_before_url = photo_before_url;
+    if (photo_after_url !== undefined) updates.photo_after_url = photo_after_url;
+    if (rating) updates.rating = rating;
+
+    const { data, error } = await admin.from("tickets").update(updates).eq("id", id).select().single();
+    if (error) {
+      console.error("[saas-mobile-server] tickets/[id] PATCH update error:", error);
+      return NextResponse.json({ error: "Failed to update ticket" }, { status: 500 });
+    }
+    if (activity.length > 0) await admin.from("ticket_activity_log").insert(activity);
 
     // Invalidate dashboard cache for this property
     await deleteCache(`dashboard:${ticket.property_id}:${auth.user.id}`);
 
-    return NextResponse.json({ success: true, data });
+    // Push + in-app, same rules as web; WhatsApp/email go out via the tickets outbox trigger
+    await notifyAfterTicketUpdate(id, { assigned_to: updates.assigned_to, status: updates.status });
+
+    return NextResponse.json({ success: true, ticket: data, data });
   } catch (error) {
     console.error("[saas-mobile-server] tickets/[id] PATCH error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

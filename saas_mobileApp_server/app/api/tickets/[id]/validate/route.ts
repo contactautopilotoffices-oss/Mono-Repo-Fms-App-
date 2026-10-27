@@ -3,6 +3,7 @@ import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
 import { createAnonClient } from "@/lib/supabase/client";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { recordTicketResolution } from "@/lib/gamification/scoring";
+import { notifyAfterTicketUpdate } from "@/lib/ticketing/notifications";
 
 /**
  * POST /api/tickets/[id]/validate
@@ -141,7 +142,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       }
     }
 
-    // Web app backend handles push notifications, so we do not send them here to avoid duplicates.
+    // Push + in-app, same rules as web PATCH action=validate. WhatsApp/email go via the outbox trigger.
+    await notifyAfterTicketUpdate(ticketId, { status: updates.status }, { approved: approved === true });
 
 
     return NextResponse.json({

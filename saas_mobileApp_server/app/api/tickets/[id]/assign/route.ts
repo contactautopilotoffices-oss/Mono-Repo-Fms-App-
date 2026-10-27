@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
 import { createAnonClient } from "@/lib/supabase/client";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { afterTicketAssigned } from "@/lib/ticketing/notifications";
 
 /**
  * POST /api/tickets/[id]/assign
@@ -125,7 +126,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       new_value: assigned_to,
     });
 
-    // Web app backend handles push notifications, so we do not send them here to avoid duplicates.
+    // Push + in-app to the assignee and property team, same as web afterTicketAssigned.
+    await afterTicketAssigned(ticketId);
     return NextResponse.json({
       success: true,
       ticket: updatedTicket,

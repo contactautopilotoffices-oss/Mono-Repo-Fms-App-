@@ -680,49 +680,17 @@ export default function TicketDetailScreen() {
     const snapshot = patchTicketEverywhere(propertyId, id, updates);
     patchTicketStatusCounts(propertyId, originalTicket.status, newStatus);
 
-    // Fire in background. `select` makes the update return the row, so we no
-    // longer need a second round trip just to confirm the write landed.
-    serverApi.query<{ id: string; status: string; resolved_at: string | null }[]>({
-      table: 'tickets',
-      action: 'update',
-      values: updates,
-      select: 'id, status, resolved_at',
-      filters: [{ op: 'eq', column: 'id', value: id }, { op: 'eq', column: 'property_id', value: propertyId }],
-    }).then((updateRes) => {
+    // Through the server route (same rules as web PATCH /api/tickets/:id): it sets the
+    // timestamps, clears validation on reopen, writes the activity log and sends
+    // push/in-app notifications. Writing the row directly skipped all of that.
+    serverApi.patch<{ ticket?: Partial<Ticket> }>(`/api/tickets/${id}`, { status: newStatus }).then((updateRes) => {
       if (updateRes.error) throw new Error(updateRes.error.message);
-
-      // Verify from the returned row when we get one. An empty result is NOT
-      // treated as failure: the server runs SELECTs through the admin client but
-      // mutations through the anon client under RLS, so the implicit
-      // SELECT-after-UPDATE can come back empty for a row the user is legitimately
-      // allowed to see and update. Failing here would roll back a write that
-      // actually landed.
-      const rows = Array.isArray(updateRes.data) ? updateRes.data : updateRes.data ? [updateRes.data] : [];
-      const saved = rows[0] as { status?: string } | undefined;
-      if (saved && saved.status !== newStatus) {
-        throw new Error('Status was not saved correctly.');
+      const saved = updateRes.data?.ticket;
+      if (saved) {
+        setTicket((prev) => (prev ? { ...prev, ...saved } : prev));
+        patchTicketEverywhere(propertyId, id, saved);
       }
-
-      // Log activity
-      const actingUserId = authUser?.id;
-      let activityAction: string | null = null;
-      if (newStatus === 'in_progress' && originalTicket.status === 'assigned') activityAction = 'work_started';
-      else if (newStatus === 'resolved' || newStatus === 'closed') activityAction = 'completed';
-      else if (newStatus === 'in_progress' && originalTicket.status === 'resolved') activityAction = 'resumed';
-
-      if (activityAction && actingUserId) {
-        serverApi.query({
-          table: 'ticket_activity_log',
-          action: 'insert',
-          values: {
-            ticket_id: id,
-            user_id: actingUserId,
-            action: activityAction,
-            old_value: originalTicket.status,
-            new_value: newStatus,
-          },
-        }).catch(() => {});
-      }
+      refetch();
 
       Toast.show({
         type: 'success',
@@ -821,9 +789,6 @@ export default function TicketDetailScreen() {
     if (!id || !ticket) return;
     setShowAssigneePicker(false);
 
-    // Use authUser from AuthContext
-    const actingUserId = authUser?.id;
-
     let newStatus = ticket.status;
     if (mstId) {
       if (['open', 'closed', 'resolved'].includes(ticket.status)) {
@@ -870,42 +835,21 @@ export default function TicketDetailScreen() {
     });
     patchTicketStatusCounts(propertyId, originalTicket.status, newStatus);
 
-    // Background sync. `select` returns the row so no verify round trip is needed.
-    serverApi.query<{ id: string; status: string }[]>({
-      table: 'tickets',
-      action: 'update',
-      values: updates,
-      select: 'id, status',
-      filters: [{ op: 'eq', column: 'id', value: id }, { op: 'eq', column: 'property_id', value: propertyId }],
+    // Same route the web Reassign modal uses: logs 'reassigned', notifies the new
+    // assignee, and on unassign auto-assigns to another resolver like web.
+    serverApi.post<{ ticket?: Partial<Ticket>; warning?: string | null }>('/api/tickets/reassign', {
+      ticketId: id,
+      newAssigneeId: mstId || null,
+      forceAssign: true,
     }).then((reassignRes) => {
       if (reassignRes.error) throw new Error(reassignRes.error.message);
-      // As above: no returned row is not proof of failure (admin-client SELECT vs
-      // anon-client mutation), only an explicit error is.
-
-      if (actingUserId) {
-        const oldAssigneeId = originalTicket.assignee?.id ?? originalTicket.assigned_to ?? null;
-        const oldStatus = originalTicket.status;
-        
-        let action = 'assigned';
-        if (oldStatus === 'closed' || oldStatus === 'resolved') {
-          action = 'reopened';
-        } else if (oldAssigneeId && mstId && String(oldAssigneeId) !== String(mstId)) {
-          action = 'reassigned';
-        }
-        if (!mstId) action = 'unassigned';
-
-        serverApi.query({
-          table: 'ticket_activity_log',
-          action: 'insert',
-          values: {
-            ticket_id: id,
-            user_id: actingUserId,
-            action: action,
-            old_value: oldAssigneeId ?? 'unassigned',
-            new_value: mstId,
-          },
-        }).catch(() => {});
+      const saved = reassignRes.data?.ticket;
+      if (saved) {
+        setTicket((prev) => (prev ? { ...prev, ...saved } : prev));
+        patchTicketEverywhere(propertyId, id, saved);
       }
+      // Pick up the auto-assigned resolver (on unassign) and the new activity entry.
+      refetch();
 
       Toast.show({
         type: 'success',

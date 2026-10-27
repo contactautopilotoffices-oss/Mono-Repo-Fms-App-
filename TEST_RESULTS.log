@@ -664,3 +664,17 @@ Module: Checklist/SOP — In-Progress (bugs fixed, features still missing vs web
 QA: tsc saas_mobile_app 5 errors before/after (pre-existing, none new); tsc saas_mobileApp_server 0 errors.
 Not run against a live DB or device.
 Next: ticket reassign/status via server routes + notifications; then Field ops modules.
+
+=== 2026-10-27 — Ticket reassign/status/notification parity (branch parity/bugfixes) ===
+Module: Requests/Tickets — In-Progress
+- Status picker now PATCH /api/tickets/:id (web rules: work_started_at/resolved_at, clears validation on
+  reopen, force_closed vs status_change activity, notifications); was a direct tickets UPDATE
+- Reassign/unassign now POST /api/tickets/reassign (new, mirrors web): 'reassigned' activity, notifies
+  new assignee, unassign runs processIntelligentAssignment (ported to lib/ticketing/assignment.ts)
+- New lib/ticketing/notifications.ts: port of web afterTicketAssigned/Reassigned/Waitlisted/
+  PendingValidation/Completed/Validated (push + in-app). Wired into PATCH, reassign, assign, resolve,
+  validate. WhatsApp/email already covered by trg_tickets_outbox → event_outbox.
+- PATCH with assigned_to sets sla_started + sla_deadline (web admin-assign rule)
+QA: tsc saas_mobileApp_server 0 errors; saas_mobile_app 5 errors before/after (pre-existing).
+Not run against a live DB, FCM or device.
+Open: comments and title/description edits still write directly; create flow (escalation, auto-assign) not ported.
