@@ -53,11 +53,22 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       if (body.item.is_checked !== undefined) itemUpdate.is_checked = body.item.is_checked;
       if (body.item.comment !== undefined) itemUpdate.comment = body.item.comment;
       if (body.item.value !== undefined) itemUpdate.value = body.item.value;
-      if (body.item.photo_url !== undefined) itemUpdate.photo_url = body.item.photo_url;
+      // Same rules as web completion PATCH: photos[] is the source of truth and photo_url follows
+      // its first entry, so a photo changed on mobile shows on web too
+      const photos = body.item.photos;
+      if (photos !== undefined) itemUpdate.photos = photos;
+      if (body.item.photo_url !== undefined) {
+        itemUpdate.photo_url = body.item.photo_url;
+      } else if (Array.isArray(photos)) {
+        itemUpdate.photo_url = photos.length > 0 ? (typeof photos[0] === "string" ? photos[0] : photos[0]?.url || null) : null;
+      }
       if (body.item.video_url !== undefined) itemUpdate.video_url = body.item.video_url;
+      if (body.item.parameter_values !== undefined) itemUpdate.parameter_values = body.item.parameter_values;
       if (body.item.checked_at !== undefined) itemUpdate.checked_at = body.item.checked_at;
-      if (body.item.checked_by !== undefined) itemUpdate.checked_by = body.item.checked_by;
-      if (body.item.admin_rating !== undefined) itemUpdate.admin_rating = body.item.admin_rating;
+      if (body.item.is_checked) {
+        if (!itemUpdate.checked_at) itemUpdate.checked_at = new Date().toISOString();
+        itemUpdate.checked_by = auth.user.id;
+      }
 
       if (Object.keys(itemUpdate).length > 0) {
         let itemQuery = admin.from("sop_completion_items").update(itemUpdate);

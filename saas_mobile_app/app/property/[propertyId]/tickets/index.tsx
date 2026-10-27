@@ -75,7 +75,7 @@ const FILTER_TABS: { key: StatusFilter; label: string }[] = [
 
 // Status buckets shared by the list filter and the tab counts. Values match the
 // web app (`waitlist`, not `wait_list`). Pending validation is its own tab, as on web.
-const OPEN_STATUSES = ['open', 'assigned', 'in_progress', 'waitlist'];
+const OPEN_STATUSES = ['open', 'assigned', 'in_progress', 'waitlist', 'blocked'];
 const CLOSED_STATUSES = ['completed', 'resolved', 'closed'];
 
 /** Same rule as the web `slaBreached=true` filter: past deadline or flagged, and still active. */
@@ -199,6 +199,27 @@ export default function TicketsScreen() {
 
   const isValidProperty = Boolean(propertyId && propertyId !== 'undefined' && propertyId !== 'null');
 
+  // Tenant / super-tenant users of the shown properties, for the "Client Raised" filter (web raisedByRole)
+  const [tenantUserIds, setTenantUserIds] = useState<string[]>([]);
+  useEffect(() => {
+    if (ticketTypeFilter !== 'client_raised' || !isValidProperty) return;
+    const propIds = propertyId === 'all' ? (membership?.properties?.map(p => p.id) ?? []) : [propertyId];
+    if (propIds.length === 0) return;
+    serverApi
+      .query<{ user_id: string }[]>({
+        table: 'property_memberships',
+        action: 'select',
+        select: 'user_id',
+        filters: [
+          { op: 'in', column: 'property_id', values: propIds },
+          { op: 'in', column: 'role', values: ['tenant', 'super_tenant'] },
+          { op: 'eq', column: 'is_active', value: true },
+        ],
+      })
+      .then((res) => setTenantUserIds(Array.from(new Set((res.data ?? []).map((m) => m.user_id)))))
+      .catch(() => setTenantUserIds([]));
+  }, [ticketTypeFilter, propertyId, membership?.properties, isValidProperty]);
+
   const buildQueryParams = useCallback((offset: number, limit: number) => {
     if (!isValidProperty) return null;
     
@@ -239,22 +260,12 @@ export default function TicketsScreen() {
     }
 
     if (dateRange !== 'all') {
-      const now = new Date();
-      const end = now.toISOString().split('T')[0] + 'T23:59:59';
-      let start: string;
-      if (dateRange === 'today') {
-        start = now.toISOString().split('T')[0];
-      } else if (dateRange === 'week') {
-        const d = new Date(now);
-        d.setDate(d.getDate() - 7);
-        start = d.toISOString().split('T')[0];
-      } else {
-        const d = new Date(now);
-        d.setDate(d.getDate() - 30);
-        start = d.toISOString().split('T')[0];
-      }
-      queryFilters.push({ op: 'gte', column: 'created_at', value: start });
-      queryFilters.push({ op: 'lte', column: 'created_at', value: end });
+      // IST calendar days, like web (plain dates are treated as 00:00 / 23:59 IST)
+      const istDay = (offsetDays: number) =>
+        new Date(Date.now() + 5.5 * 3600 * 1000 - offsetDays * 86400000).toISOString().slice(0, 10);
+      const startDay = dateRange === 'today' ? istDay(0) : dateRange === 'week' ? istDay(7) : istDay(30);
+      queryFilters.push({ op: 'gte', column: 'created_at', value: `${startDay}T00:00:00+05:30` });
+      queryFilters.push({ op: 'lte', column: 'created_at', value: `${istDay(0)}T23:59:59+05:30` });
     }
 
     // Advanced filters
@@ -268,6 +279,14 @@ export default function TicketsScreen() {
     }
     if (assignedToFilter !== 'all') {
       queryFilters.push({ op: 'eq', column: 'assigned_to', value: assignedToFilter });
+    }
+
+    // Type filters run on the server like web, so results aren't limited to the loaded page
+    if (ticketTypeFilter === 'internal') {
+      queryFilters.push({ op: 'eq', column: 'internal', value: true });
+    } else if (ticketTypeFilter === 'client_raised') {
+      // Web raisedByRole: creators who are tenants of these properties. No ids → match nothing.
+      queryFilters.push({ op: 'in', column: 'raised_by', values: tenantUserIds.length > 0 ? tenantUserIds : ['00000000-0000-0000-0000-000000000000'] });
     }
 
     // Tenants must never see internal tickets
@@ -291,13 +310,13 @@ export default function TicketsScreen() {
                ticket_escalation_logs(from_level, to_level, escalated_at,
                  from_employee:users!from_employee_id(full_name, user_photo_url),
                  to_employee:users!to_employee_id(full_name, user_photo_url)),
-               material_requests(id, status)`,
+               material_requests${ticketTypeFilter === 'has_material' ? '!inner' : ''}(id, status)`,
       filters: queryFilters,
       orders: [{ column: 'created_at', ascending: sortBy === 'oldest' }],
       limit,
       offset,
     };
-  }, [propertyId, statusFilter, dateRange, authUser?.id, membership?.properties, isNeedsAttentionMode, categoryFilter, raisedByFilter, assignedToFilter, sortBy, isTenant, debouncedSearch]);
+  }, [propertyId, statusFilter, dateRange, authUser?.id, membership?.properties, isNeedsAttentionMode, categoryFilter, raisedByFilter, assignedToFilter, sortBy, isTenant, debouncedSearch, ticketTypeFilter, tenantUserIds]);
 
 const defaultCounts: Record<StatusFilter, number> = {
   all: 0, mine: 0, open: 0, pending: 0, sla: 0, closed: 0,
@@ -480,18 +499,7 @@ const displayedTickets = useMemo(() => {
         return false;
       });
     }
-    // Type filter
-    if (ticketTypeFilter === 'has_material') {
-      source = source.filter((t: Ticket) => (t.material_requests?.length ?? 0) > 0);
-    } else if (ticketTypeFilter === 'internal') {
-      source = source.filter((t: Ticket) => t.internal === true);
-    } else if (ticketTypeFilter === 'client_raised') {
-      source = source.filter((t: Ticket) => {
-        const creatorRoles = t.creator?.property_memberships;
-        const isTenantCreator = creatorRoles?.some(m => m.role === 'tenant') ?? false;
-        return t.internal === false && isTenantCreator;
-      });
-    }
+    // Type filter (has material / internal / client raised) is applied on the server in buildQueryParams
 
     // Legacy material filter compatibility just in case
     if (materialFilter === 'with_material') {

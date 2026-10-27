@@ -117,7 +117,11 @@ interface ChecklistItem {
   is_optional: boolean;
   start_time?: string;
   end_time?: string;
+  // Step checkpoints set on web (yes_no / checkbox / number / text)
+  parameters?: { id: string; name: string; type?: string; is_required?: boolean }[] | null;
 }
+
+type ParamValues = Record<string, { value: any; checked: boolean }>;
 
 interface SOPCompletionItem {
   id: string;
@@ -130,6 +134,7 @@ interface SOPCompletionItem {
   checked_by?: string;
   checklist_item_id: string;
   checked_by_user?: { full_name: string } | { full_name: string }[];
+  parameter_values?: ParamValues | null;
   // Admin rating 1-3 (sop_completion_items.satisfaction_rating), set from the web app
   satisfaction_rating?: number | null;
 }
@@ -164,6 +169,8 @@ interface SOPTemplate {
   organization_id?: string;
   created_by?: string;
   created_at: string;
+  // Set by the server each time the schedule is resumed; missed slots are counted from here
+  started_at?: string | null;
   items: ChecklistItem[];
   completions: SOPCompletion[];
 }
@@ -240,127 +247,67 @@ function computeDueStatus(
   return result as { due: boolean; label: string; status: DueStatus };
 }
 
+// Port of web SOPCompletionHistory "historicalMissed": only running templates with a time window,
+// counted from started_at; looks back 3 days (hourly), 7 (daily) or 28 (weekly, same weekday).
+// Note: like web, an hourly day with any completed run counts as covered.
 function getTemplateGaps(
   template: SOPTemplate,
   completions: SOPCompletion[],
   refDate: Date,
-  daysLimit = 7,
 ): MissedOccurrence[] {
-  if (template.frequency === "on_demand") return [];
+  const isHourly = /^every_\d+_hours?$/.test(template.frequency);
+  const isWeekly = template.frequency === "weekly";
+  if (!isHourly && !isWeekly && template.frequency !== "daily") return [];
+  if (!template.start_time || !template.end_time || !template.is_running) return [];
+
   const gaps: MissedOccurrence[] = [];
-  const nowMins = getISTDateParts(refDate).totalMins;
+  const daysToCheck = isHourly ? 3 : isWeekly ? 28 : 7;
+  const refIst = getISTDateParts(refDate);
+  const [sh, sm] = template.start_time.slice(0, 5).split(":").map(Number);
+  const [eh, em] = template.end_time.slice(0, 5).split(":").map(Number);
+  const isOvernight = eh * 60 + em <= sh * 60 + sm;
+  const intervalHours = getHourlyInterval(template.frequency);
 
-  for (let i = 0; i < daysLimit; i++) {
-    const d = new Date(refDate.getTime() - i * 24 * 60 * 60 * 1000);
-    const dIst = getISTDateParts(d);
-    const dateStr = dIst.isoDate;
-    const isToday = i === 0;
+  let currentShiftStart = new Date(`${refIst.isoDate}T${template.start_time.slice(0, 5)}:00+05:30`);
+  if (isOvernight && refIst.totalMins < eh * 60 + em) {
+    currentShiftStart = new Date(currentShiftStart.getTime() - 24 * 3600000);
+  }
+  const startedAt = template.started_at ? new Date(template.started_at) : null;
 
-    // Do not generate missed gaps for dates prior to template creation
-    const createdDateIst = getISTDateParts(new Date(template.created_at));
-    const createdDateStr = createdDateIst.isoDate;
-    if (dateStr < createdDateStr) continue;
+  for (let i = 0; i <= daysToCheck; i++) {
+    if (isWeekly && i % 7 !== 0) continue; // same weekday only
 
-    if (template.frequency === "daily" || isHourlyFreq(template.frequency)) {
-      if (!template.start_time || !template.end_time) {
-        // Simple daily
-        const exists = completions.some(
-          (c) => c.completion_date === dateStr && c.status === "completed",
-        );
-        if (!exists && !isToday) {
-          gaps.push({
-            template,
-            date: dateStr,
-            slotTime: null,
-            label: `Missed: ${formatRelative(dateStr)}`,
-          });
-        }
-      } else {
-        // Hourly or Timed Daily
-        const [sh, sm] = template.start_time.slice(0, 5).split(":").map(Number);
-        const [eh, em] = template.end_time.slice(0, 5).split(":").map(Number);
-        const startMins = sh * 60 + sm;
-        const endMins = eh * 60 + em;
-        const isOvernight = endMins <= startMins;
-        const intervalH = getHourlyInterval(template.frequency);
+    const pastShiftStart = new Date(currentShiftStart.getTime() - i * 24 * 3600000);
+    const pastDate = getISTDateParts(pastShiftStart).isoDate;
+    const pastShiftEnd = new Date(`${pastDate}T${template.end_time.slice(0, 5)}:00+05:30`);
+    if (isOvernight) pastShiftEnd.setTime(pastShiftEnd.getTime() + 24 * 3600000);
+    if (refDate < pastShiftEnd) continue; // shift not over yet
 
-        const baselineDate =
-          isOvernight && nowMins < endMins && isToday
-            ? new Date(d.getTime() - 24 * 60 * 60 * 1000)
-            : d;
-        const baselineIst = getISTDateParts(baselineDate);
-        const baselineStr = baselineIst.isoDate;
-        const windowDuration = isOvernight
-          ? 1440 - startMins + endMins
-          : endMins - startMins;
-
-        const slots: { date: string; time: string; startTs: number }[] = [];
-        if (intervalH) {
-          for (
-            let t = 0;
-            t + intervalH * 60 <= windowDuration;
-            t += intervalH * 60
-          ) {
-            const slotMins = startMins + t;
-            const h = Math.floor(slotMins / 60) % 24;
-            const mn = slotMins % 60;
-            const timeStr = `${String(h).padStart(2, "0")}:${String(mn).padStart(2, "0")}`;
-            slots.push({
-              date: baselineStr,
-              time: timeStr,
-              startTs: baselineDate.getTime() + t * 60 * 1000,
-            });
-          }
-        } else {
-          // Timed Daily (1 slot)
-          slots.push({
-            date: baselineStr,
-            time: template.start_time,
-            startTs: baselineDate.getTime() + startMins * 60 * 1000,
-          });
-        }
-
-        for (const slot of slots) {
-          const slotTime = slot.startTs;
-          if (slotTime > refDate.getTime()) continue; // Future
-
-          // CRITICAL: Only count as missed if the slot started AFTER the template was created
-          const createdTime = new Date(template.created_at).getTime();
-          if (slotTime < createdTime - 5 * 60000) continue; // 5 min grace
-
-          // Is it currently active? (If so, it's 'Due' not 'Missed' in the gaps list)
-          const currentlyActive =
-            isWithinTimeWindow(
-              nowMins,
-              template.start_time,
-              template.end_time,
-            ) &&
-            isToday &&
-            slot.startTs <= refDate.getTime() &&
-            slot.startTs + (intervalH ? intervalH * 3600000 : 3600000) >
-              refDate.getTime();
-
-          if (currentlyActive) continue;
-
-          const exists = completions.some(
-            (c) =>
-              c.completion_date === slot.date &&
-              (slot.time === null || (c.slot_time && c.slot_time.slice(0, 5) === slot.time.slice(0, 5))) &&
-              c.status === "completed",
-          );
-
-          if (!exists) {
-            const logicalSlotStr = intervalH
-              ? ` slot at ${fmt12h(slot.time)}`
-              : "";
-            gaps.push({
-              template,
-              date: slot.date,
-              slotTime: slot.time,
-              label: `${formatRelative(slot.date)}${logicalSlotStr}`,
-            });
-          }
-        }
+    if (isHourly && intervalHours) {
+      const windowMins = isOvernight ? 1440 - (sh * 60 + sm) + (eh * 60 + em) : eh * 60 + em - (sh * 60 + sm);
+      const numSlots = Math.floor(windowMins / (intervalHours * 60));
+      const dayCovered = completions.some((c) => c.completion_date === pastDate && c.status === "completed");
+      for (let slot = 0; slot < numSlots; slot++) {
+        const slotStart = new Date(pastShiftStart.getTime() + slot * intervalHours * 3600000);
+        const slotEnd = new Date(slotStart.getTime() + intervalHours * 3600000);
+        if (slotEnd > refDate) continue;
+        if (startedAt && slotStart < startedAt) continue;
+        if (dayCovered) continue;
+        const slotIst = getISTDateParts(slotStart);
+        const slotTime = `${String(slotIst.hour).padStart(2, "0")}:${String(slotIst.minute).padStart(2, "0")}`;
+        gaps.push({
+          template,
+          date: pastDate,
+          slotTime,
+          label: `${formatRelative(pastDate)} slot at ${fmt12h(slotTime)}`,
+        });
+      }
+    } else {
+      if (startedAt && pastShiftStart < startedAt) continue;
+      const record = completions.find((c) => c.completion_date === pastDate);
+      const isMissed = !record || record.status === "missed" || (record.status as string) === "pending";
+      if (isMissed) {
+        gaps.push({ template, date: pastDate, slotTime: null, label: `Missed: ${formatRelative(pastDate)}` });
       }
     }
   }
@@ -771,6 +718,7 @@ export default function ChecklistScreen() {
         video?: string;
         value?: string;
         comment?: string;
+        params?: ParamValues;
         photoUploading?: boolean;
         videoUploading?: boolean;
         fileUploading?: boolean;
@@ -1022,7 +970,7 @@ export default function ChecklistScreen() {
       else if (ds.status === "upcoming") upcomingTemplates.push(t);
 
       // Calculate specific gaps
-      const gaps = getTemplateGaps(t, t.completions || [], liveNow, 7);
+      const gaps = getTemplateGaps(t, t.completions || [], liveNow);
       missedOccurrences.push(...gaps);
     }
 
@@ -1361,6 +1309,7 @@ export default function ChecklistScreen() {
         video?: string;
         value?: string;
         comment?: string;
+        params?: ParamValues;
       }
     > = {};
     template.items.forEach((item) => {
@@ -1373,6 +1322,7 @@ export default function ChecklistScreen() {
         video: compItem?.video_url,
         value: compItem?.value,
         comment: compItem?.comment,
+        params: compItem?.parameter_values || {},
       };
     });
     setItemStates(states);
@@ -1445,6 +1395,27 @@ export default function ChecklistScreen() {
         item: { completionItemId: compItem.id, checklist_item_id: item.id, value },
       });
     } catch {}
+  };
+
+  // Same rule as web handleParameterToggle: the step counts as done once every checkpoint has an answer.
+  // `persist` is false while typing in number/text checkpoints; they save when editing ends.
+  const handleParameter = async (item: ChecklistItem, paramId: string, val: any, persist = true) => {
+    if (!activeCompletion) return;
+    const compItem = activeCompletion.items?.find((ci) => ci.checklist_item_id === item.id);
+    if (!compItem) return;
+    const current = itemStates[item.id]?.params || {};
+    const updated: ParamValues = { ...current, [paramId]: { value: val, checked: val === "yes" || val === true } };
+    const stepParams = item.parameters || [];
+    const allAnswered = stepParams.length > 0 && stepParams.every((p) => updated[p.id]?.value !== undefined && updated[p.id]?.value !== "");
+    setItemStates((prev) => ({ ...prev, [item.id]: { ...prev[item.id], params: updated, checked: allAnswered } }));
+    if (!persist) return;
+    try {
+      await checklistService.updateCompletion(activeCompletion.id, {
+        item: { completionItemId: compItem.id, checklist_item_id: item.id, parameter_values: updated, is_checked: allAnswered },
+      });
+    } catch {
+      setItemStates((prev) => ({ ...prev, [item.id]: { ...prev[item.id], params: current, checked: itemStates[item.id]?.checked || false } }));
+    }
   };
 
   const handlePhotoCapture = async (item: ChecklistItem) => {
@@ -1637,6 +1608,7 @@ export default function ChecklistScreen() {
       (item) => !item.is_optional,
     );
     const unchecked = mandatoryItems.filter((item) => {
+      if ((item.parameters?.length ?? 0) > 0) return !itemStates[item.id]?.checked;
       const type = item.type as ItemType;
       if (type === "text" || type === "number")
         return !itemStates[item.id]?.value?.trim();
@@ -2259,7 +2231,7 @@ export default function ChecklistScreen() {
                       <TouchableOpacity
                         style={{ flexDirection: 'row', alignItems: 'flex-start' }}
                         onPress={() =>
-                          itemType === "checkbox"
+                          itemType === "checkbox" && !(checkItem.parameters?.length)
                             ? toggleItem(checkItem)
                             : null
                         }
@@ -2329,6 +2301,66 @@ export default function ChecklistScreen() {
                           </Text>
                         </View>
                       </TouchableOpacity>
+
+                      {/* Step checkpoints (web SOPChecklistRunner "Step Checkpoints") */}
+                      {(checkItem.parameters?.length ?? 0) > 0 && (
+                        <View style={{ marginTop: 12, gap: 8 }}>
+                          <Text style={{ fontSize: 10, fontFamily: "Urbanist-Bold", color: "#64748B", textTransform: "uppercase", letterSpacing: 1 }}>
+                            Step Checkpoints ({checkItem.parameters!.length})
+                          </Text>
+                          {checkItem.parameters!.map((param) => {
+                            const paramVal = state.params?.[param.id]?.value;
+                            const type = param.type || "yes_no";
+                            return (
+                              <View key={param.id} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, padding: 10, borderRadius: 10, backgroundColor: colors.surface }}>
+                                <Text style={{ flex: 1, fontSize: 14, fontFamily: "Urbanist-SemiBold", color: colors.text }}>{param.name}</Text>
+                                {type === "yes_no" ? (
+                                  <View style={{ flexDirection: "row", gap: 6 }}>
+                                    {["yes", "no"].map((opt) => (
+                                      <TouchableOpacity
+                                        key={opt}
+                                        disabled={runnerIsReadOnly}
+                                        onPress={() => handleParameter(checkItem, param.id, opt)}
+                                        style={{
+                                          paddingHorizontal: 14,
+                                          paddingVertical: 6,
+                                          borderRadius: 8,
+                                          borderWidth: 1,
+                                          borderColor: paramVal === opt ? (opt === "yes" ? colors.success : "#EF4444") : colors.border,
+                                          backgroundColor: paramVal === opt ? (opt === "yes" ? "rgba(16,185,129,0.12)" : "rgba(239,68,68,0.12)") : "transparent",
+                                        }}
+                                      >
+                                        <Text style={{ fontSize: 13, fontFamily: "Urbanist-Bold", color: paramVal === opt ? (opt === "yes" ? colors.success : "#EF4444") : colors.textSecondary }}>
+                                          {opt === "yes" ? "Yes" : "No"}
+                                        </Text>
+                                      </TouchableOpacity>
+                                    ))}
+                                  </View>
+                                ) : type === "checkbox" ? (
+                                  <TouchableOpacity disabled={runnerIsReadOnly} onPress={() => handleParameter(checkItem, param.id, !paramVal)}>
+                                    {paramVal ? (
+                                      <CheckCircle2 size={24} color={colors.success} strokeWidth={2.5} />
+                                    ) : (
+                                      <Circle size={24} color={colors.border} strokeWidth={1.5} />
+                                    )}
+                                  </TouchableOpacity>
+                                ) : (
+                                  <TextInput
+                                    editable={!runnerIsReadOnly}
+                                    value={paramVal != null ? String(paramVal) : ""}
+                                    keyboardType={type === "number" ? "decimal-pad" : "default"}
+                                    placeholder={type === "number" ? "Value" : "Note"}
+                                    placeholderTextColor={colors.textTertiary}
+                                    onChangeText={(t) => handleParameter(checkItem, param.id, t, false)}
+                                    onEndEditing={(e) => handleParameter(checkItem, param.id, e.nativeEvent.text)}
+                                    style={{ minWidth: 90, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: colors.border, color: colors.text, textAlign: "right" }}
+                                  />
+                                )}
+                              </View>
+                            );
+                          })}
+                        </View>
+                      )}
 
                       {/* Subtitles: MEDIA DOCUMENTATION etc */}
                       <View style={{ marginTop: 12 }}>

@@ -1026,7 +1026,10 @@ export default function TicketDetailScreen() {
   // returned directly from the tickets table.
   // authUser comes from AuthContext and is the definitive source of truth for the
   // current session on both web and Expo Go.
-  const isMSTUser = currentUserRole === 'mst' || currentUserRole === 'property_mst' || currentUserRole === 'property_admin' || currentUserRole === 'staff' || currentUserRole === 'soft_service_manager';
+  const isPropertyServiceUser = currentUserRole === 'mst' || currentUserRole === 'property_mst' || currentUserRole === 'property_admin' || currentUserRole === 'staff' || currentUserRole === 'soft_service_manager';
+  // Web canManage = property admin || org admin (isOrgAdminUser); org-level admins have no property role here
+  const isOrgAdminUser = ['master_admin', 'org_super_admin', 'ops_super_admin', 'org_admin', 'owner'].includes(membership?.org_role ?? '');
+  const isMSTUser = isPropertyServiceUser || isOrgAdminUser;
 
   const canSeePrices = canUserSeePrices(
     authUser?.id ?? null,

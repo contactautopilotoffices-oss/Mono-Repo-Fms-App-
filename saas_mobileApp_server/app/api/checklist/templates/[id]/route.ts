@@ -27,6 +27,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     for (const key of ["title", "description", "category", "frequency", "assigned_to", "is_running", "is_active", "start_time", "end_time"]) {
       if (key in body) updates[key] = body[key];
     }
+    // Same as web: resuming the schedule records when it went live, so missed slots
+    // during a pause are not counted
+    if (body.is_running === true) updates.started_at = new Date().toISOString();
     const { error } = await admin.from("sop_templates").update(updates).eq("id", id);
     if (error) return NextResponse.json({ error: "Failed to update template" }, { status: 500 });
 

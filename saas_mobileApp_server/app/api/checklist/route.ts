@@ -4,8 +4,10 @@ import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
 
 const ADMIN_ROLES = ["property_admin", "org_admin", "org_super_admin", "master_admin"];
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
-// Mobile history looks back 7 days; one extra day covers the IST/UTC boundary
+// Missed-slot lookback matches web: 3 days hourly, 7 daily, 28 weekly; one extra day covers
+// the IST/UTC boundary. Weekly templates get the long window, everything else the short one.
 const HISTORY_DAYS = 8;
+const WEEKLY_HISTORY_DAYS = 29;
 
 export async function GET(request: NextRequest) {
   try {
@@ -42,7 +44,9 @@ export async function GET(request: NextRequest) {
     const completionsByTemplate: Record<string, any[]> = {};
     if (templateIds.length > 0) {
       const istNow = new Date(Date.now() + IST_OFFSET_MS);
-      const since = new Date(istNow.getTime() - HISTORY_DAYS * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const sinceFor = (days: number) => new Date(istNow.getTime() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const since = sinceFor(HISTORY_DAYS);
+      const weeklyIds = (templates ?? []).filter((t: any) => t.frequency === "weekly").map((t: any) => t.id);
       // Page through results: hourly checklists can exceed PostgREST's 1000-row cap in a week
       const PAGE = 1000;
       for (let from = 0; ; from += PAGE) {
@@ -50,7 +54,11 @@ export async function GET(request: NextRequest) {
           .from("sop_completions")
           .select("*, user:users(id, full_name), items:sop_completion_items(*, checked_by_user:users(full_name))")
           .in("template_id", templateIds)
-          .or(`status.eq.in_progress,completion_date.gte.${since}`)
+          .or(
+            weeklyIds.length > 0
+              ? `status.eq.in_progress,completion_date.gte.${since},and(template_id.in.(${weeklyIds.join(",")}),completion_date.gte.${sinceFor(WEEKLY_HISTORY_DAYS)})`
+              : `status.eq.in_progress,completion_date.gte.${since}`
+          )
           .order("created_at", { ascending: false })
           .order("id", { ascending: true })
           .range(from, from + PAGE - 1);
