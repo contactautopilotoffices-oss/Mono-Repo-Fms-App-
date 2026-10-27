@@ -56,6 +56,20 @@ import {
 } from '@/utils/ticketing/ticketCache';
 import TicketDetailSkeleton from '@/components/tickets/TicketDetailSkeleton';
 import { canUserSeePrices, ProcurementPriceVisibilitySetting } from '@/utils/procurement';
+import AIClassificationCard from '@/components/tickets/detail/AIClassificationCard';
+import SLABreakdownCard from '@/components/tickets/detail/SLABreakdownCard';
+import AssetsWorkedOnCard from '@/components/tickets/detail/AssetsWorkedOnCard';
+import LogAssetWorkModal from '@/components/tickets/detail/LogAssetWorkModal';
+import { MentionPicker, MentionText, mentionQueryFrom, stripMentionQuery } from '@/components/tickets/detail/CommentMentions';
+import {
+  claimTicket,
+  deleteTicket,
+  getMentionUsers,
+  getTicketAssets,
+  resolveWebTicketRole,
+  type LinkedAssetEvent,
+  type MentionUser,
+} from '@/services/ticketDetailService';
 
 interface Ticket {
   id: string;
@@ -91,6 +105,19 @@ interface Ticket {
   is_internal?: boolean | null;
   validation_status?: 'pending' | 'approved' | 'rejected' | null;
   validation_note?: string | null;
+  raised_by?: string | null;
+  skill_group_id?: string | null;
+  sla_hours?: number | null;
+  sla_pause_reason?: string | null;
+  // AI classification (columns on the ticket row, same as web)
+  issue_code?: string | null;
+  skill_group_code?: string | null;
+  confidence?: string | null;
+  confidence_score?: number | null;
+  llm_reasoning?: string | null;
+  classification_source?: string | null;
+  risk_flag?: string | null;
+  secondary_category_code?: string | null;
 }
 
 interface Comment {
@@ -141,16 +168,6 @@ const PRIORITY_CONFIG: Record<string, { bg: string; text: string; label: string 
   high:     { bg: 'rgba(249,115,22,0.1)', text: '#F97316', label: 'High' },
   medium:   { bg: 'rgba(245,158,11,0.1)', text: '#F59E0B', label: 'Medium' },
   low:      { bg: 'rgba(148,163,184,0.1)',text: '#94A3B8', label: 'Low' },
-};
-
-const STATUS_TRANSITIONS: Record<string, string[]> = {
-  open:               ['assigned'],
-  waitlist:           ['assigned'],
-  assigned:           ['in_progress'],
-  in_progress:        ['resolved'],
-  pending_validation: ['closed'],
-  resolved:           ['closed', 'in_progress'],
-  closed:             ['in_progress'],
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -249,8 +266,15 @@ export default function TicketDetailScreen() {
   const [activeTab, setActiveTab] = useState<'details' | 'timeline' | 'chat'>('details');
   const [mediaUploadType, setMediaUploadType] = useState<'before' | 'after' | null>(null);
   const [isUploading, setIsUploading] = useState(false);
-  const [showStatusPicker, setShowStatusPicker] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
+  // Web parity: delete, claim, log asset work, @mentions
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [claiming, setClaiming] = useState(false);
+  const [showLogAssetWork, setShowLogAssetWork] = useState(false);
+  const [linkedAssets, setLinkedAssets] = useState<LinkedAssetEvent[]>([]);
+  const [userProfile, setUserProfile] = useState<{ is_master_admin?: boolean | null; role?: string | null } | null>(null);
+  const [mentionQuery, setMentionQuery] = useState<string | null>(null);
+  const [mentionUsers, setMentionUsers] = useState<MentionUser[]>([]);
   const [showRejectModal, setShowRejectModal] = useState(false);
   const [rejectNote, setRejectNote] = useState('');
   const [optimisticMedia, setOptimisticMedia] = useState<{before?: {uri: string, type: 'image'|'video'}, after?: {uri: string, type: 'image'|'video'}}>({});
@@ -336,6 +360,8 @@ export default function TicketDetailScreen() {
         mstRes,
         procurementRes,
         visRes,
+        profileRes,
+        linkedAssetsData,
       ] = await Promise.all([
         authUser?.id
           ? serverApi.query<any>({
@@ -412,6 +438,20 @@ export default function TicketDetailScreen() {
               filters: [{ op: 'eq', column: 'organization_id', value: ticketOrgId }],
             })
           : Promise.resolve({ data: [], error: null }),
+
+        // Web determineUserRole reads the caller's own profile (master admin / super admin).
+        authUser?.id
+          ? serverApi.query<any>({
+              table: 'users',
+              action: 'select',
+              select: 'is_master_admin, role',
+              filters: [{ op: 'eq', column: 'id', value: authUser.id }],
+              single: true,
+            })
+          : Promise.resolve({ data: null, error: null }),
+
+        // "Asset(s) Worked On" (web GET /api/tickets/[id]/assets) — non-critical.
+        getTicketAssets(id as string).catch(() => [] as LinkedAssetEvent[]),
       ]);
 
       const userRole = memberRes.data?.role ?? null;
@@ -547,7 +587,9 @@ export default function TicketDetailScreen() {
         availableMSTs: msts,
         procurementRequests: procurementRequestsData,
         procurementLogs: procurementLogsData,
-        priceVisibilitySettings: priceVisibilityData
+        priceVisibilitySettings: priceVisibilityData,
+        userProfile: profileRes.data ?? null,
+        linkedAssets: linkedAssetsData ?? [],
       };
 
     } catch (err) {
@@ -584,6 +626,8 @@ export default function TicketDetailScreen() {
       setValidationEnabled(data.validationEnabled);
       setUserNameMap(data.userNameMap ?? {});
       setAvailableMSTs(data.availableMSTs ?? []);
+      setUserProfile(data.userProfile ?? null);
+      setLinkedAssets(data.linkedAssets ?? []);
       setLoading(false);
     } else if (data && (data as any).id) {
       // Fallback for legacy cache entry (raw ticket object)
@@ -601,6 +645,7 @@ export default function TicketDetailScreen() {
     const originalComments = [...comments];
     const commentText = newComment.trim();
     setNewComment(''); // Clear input instantly
+    setMentionQuery(null);
 
     const optimisticComment: Comment = {
       id: `temp-${Date.now()}`,
@@ -643,7 +688,6 @@ export default function TicketDetailScreen() {
 
   const handleUpdateStatus = (newStatus: string) => {
     if (!id || !ticket) return;
-    setShowStatusPicker(false);
 
     // Optimistic update: immediately update local state so UI reflects change
     const originalTicket = ticket;
@@ -869,6 +913,101 @@ export default function TicketDetailScreen() {
     });
   };
 
+  // ── Web parity actions ───────────────────────────────────────────────────
+
+  // Web handleDelete: confirm, DELETE /api/tickets/:id (server applies the delete
+  // rule), then leave the page. Lists are refreshed so the row disappears.
+  const handleDelete = () => {
+    if (!id || isDeleting) return;
+    Alert.alert(
+      'Delete Request',
+      'Are you sure you want to permanently delete this request? This action cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            setIsDeleting(true);
+            try {
+              await deleteTicket(id as string);
+              queryClient.removeQueries({ queryKey: queryKeys.property.ticketDetail(id as string) });
+              queryClient.invalidateQueries({ queryKey: ['tickets'] });
+              Toast.show({ type: 'success', text1: 'Request Deleted Successfully' });
+              router.back();
+            } catch (err) {
+              Toast.show({
+                type: 'error',
+                text1: 'Delete Failed',
+                text2: err instanceof Error ? err.message : 'Failed to delete request',
+              });
+              setIsDeleting(false);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  // Web handleClaim: staff self-assign on an open/waitlist unassigned ticket. The
+  // is_manual_assign and resolver_stats skill checks run on the server claim route.
+  const handleClaim = async () => {
+    if (!id || !ticket || claiming) return;
+    setClaiming(true);
+    try {
+      const saved = await claimTicket(id as string);
+      if (saved) {
+        setTicket((prev) => (prev ? { ...prev, ...saved } : prev));
+        patchTicketEverywhere(propertyId, id, saved);
+        patchTicketStatusCounts(propertyId, ticket.status, saved.status ?? 'assigned');
+      }
+      Toast.show({ type: 'success', text1: 'Request Claimed' });
+      refetch();
+    } catch (err) {
+      Toast.show({
+        type: 'error',
+        text1: 'Claim Failed',
+        text2: err instanceof Error ? err.message : 'Failed to claim request',
+      });
+    } finally {
+      setClaiming(false);
+    }
+  };
+
+  // Web Force Close (admins): PATCH { status: 'closed' }; the server logs force_closed.
+  const handleForceClose = () => {
+    Alert.alert(
+      'Force Close',
+      'Close this request now? It will be marked closed without the normal completion steps.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Force Close', style: 'destructive', onPress: () => handleUpdateStatus('closed') },
+      ],
+    );
+  };
+
+  // Web handleCommentChange: a trailing "@word" opens the procurement mention list.
+  const handleCommentChange = (val: string) => {
+    setNewComment(val);
+    setMentionQuery(mentionQueryFrom(val));
+  };
+
+  useEffect(() => {
+    if (mentionQuery === null || mentionUsers.length > 0 || !propertyId) return;
+    let cancelled = false;
+    getMentionUsers(propertyId as string, ticket?.organization_id ?? undefined)
+      .then((users) => { if (!cancelled) setMentionUsers(users); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [mentionQuery !== null, propertyId, ticket?.organization_id]);
+
+  // Web: picking a procurement user drops the "@…" word and opens the material request modal.
+  const handlePickMention = (_user: MentionUser) => {
+    setMentionQuery(null);
+    setNewComment((prev) => stripMentionQuery(prev));
+    setShowMaterialModal(true);
+  };
+
   const handleMediaDownload = async (url: string, mediaType: 'before' | 'after', fileType: 'photo' | 'video') => {
     if (!url) {
       Alert.alert('Error', 'No media URL available.');
@@ -1068,6 +1207,27 @@ export default function TicketDetailScreen() {
   // The validate route accepts tenant/client only (web: tenant only).
   const canValidate = currentUserRole === 'tenant' || currentUserRole === 'client';
 
+  // Web role model for the detail page (determineUserRole → admin/procurement/mst/staff/tenant).
+  const webRole = resolveWebTicketRole({
+    isMasterAdmin: userProfile?.is_master_admin,
+    profileRole: userProfile?.role,
+    orgRole: membership?.org_role,
+    propertyRole: currentUserRole,
+    allPropertyRoles: (membership?.properties ?? []).map((p: any) => p.role),
+  });
+  const canManage = webRole === 'admin';
+  const isOwner = Boolean(authUser?.id && (ticket?.raised_by ?? ticket?.creator?.id) === authUser.id);
+  // Web: canDelete = (isOwner && (mst || staff)) || canManage
+  const canDelete = (isOwner && (webRole === 'mst' || webRole === 'staff')) || canManage;
+  // Web: Claim Request for staff on an open/waitlist ticket nobody holds yet
+  const canClaim = webRole === 'staff' && ['open', 'waitlist'].includes(ticket?.status ?? '') && !ticket?.assigned_to;
+  // Web: Force Close for admins while the ticket is not closed
+  const canForceClose = canManage && !!ticket && ticket.status !== 'closed';
+  // Web: Log Asset Work uses the same gate as Complete Task (assigned to me + in progress)
+  const canLogAssetWork = isAssignee && ticket?.status === 'in_progress';
+  // Existing mobile work-action block (start / complete / reassign / reopen)
+  const showWorkActions = canOperateOnTicket && !isTenant && !['resolved', 'pending_validation'].includes(ticket?.status ?? '');
+
   // Same rule as web: admins, procurement users and the requester can mark an
   // approved/ordered request as delivered (received).
   const isAdminLike =
@@ -1140,8 +1300,6 @@ export default function TicketDetailScreen() {
   const breachMs = slaDeadline && isSLABreached
     ? referenceTime.getTime() - slaDeadline.getTime()
     : 0;
-
-  const availableStatuses = ticket?.status && STATUS_TRANSITIONS[ticket.status] ? STATUS_TRANSITIONS[ticket.status] : [];
 
   // Find the user who triggered a step by matching the closest activity log entry
   const findStepUser = (
@@ -1275,6 +1433,21 @@ export default function TicketDetailScreen() {
               <Ionicons name="create-outline" size={22} color={textSecondary} />
             </TouchableOpacity>
           )}
+          {/* Delete Button — web rule: creator who is MST/staff, or an admin */}
+          {canDelete && (
+            <TouchableOpacity
+              style={styles.headerActionBtn}
+              onPress={handleDelete}
+              disabled={isDeleting}
+              activeOpacity={0.7}
+            >
+              {isDeleting ? (
+                <ActivityIndicator size="small" color="#F43F5E" />
+              ) : (
+                <Ionicons name="trash-outline" size={22} color="#F43F5E" />
+              )}
+            </TouchableOpacity>
+          )}
         </View>
       </SafeBlurView>
 
@@ -1329,10 +1502,36 @@ export default function TicketDetailScreen() {
             </View>
           </SafeBlurView>
 
+          {/* AI Classification — web header block (category, skill group, confidence, reasoning) */}
+          <AIClassificationCard
+            ticket={ticket as any}
+            isDark={isDark}
+            textPrimary={textPrimary}
+            textSecondary={textSecondary}
+          />
+
           {/* Actions Section — Accessible to all roles for reassignment/management */}
-          {canOperateOnTicket && !isTenant && !['resolved', 'pending_validation'].includes(ticket.status) && (
+          {(showWorkActions || canClaim || canForceClose || canLogAssetWork) && (
             <SafeBlurView intensity={60} tint="dark" style={[styles.card, { borderColor }]}>
               <Text style={[styles.sectionTitle, { color: textPrimary }]}>Ticket Actions</Text>
+
+              {/* Claim Request — web: staff, open/waitlist, unassigned (server checks skill + manual-assign) */}
+              {canClaim && (
+                <TouchableOpacity
+                  style={[styles.primaryBlockBtn, { backgroundColor: '#3B82F6', marginBottom: 12 }]}
+                  onPress={handleClaim}
+                  disabled={claiming}
+                >
+                  {claiming ? (
+                    <ActivityIndicator size="small" color="#FFF" />
+                  ) : (
+                    <Ionicons name="hand-left" size={18} color="#FFF" />
+                  )}
+                  <Text style={styles.primaryBlockBtnText}>Claim Request</Text>
+                </TouchableOpacity>
+              )}
+
+              {showWorkActions && (
               <View style={styles.primaryActionRow}>
                 {/* Start Work — Only for the assigned technician */}
                 {isAssignee && ['assigned', 'open', 'waitlist'].includes(ticket.status) && (
@@ -1385,6 +1584,33 @@ export default function TicketDetailScreen() {
                   </TouchableOpacity>
                 )}
               </View>
+              )}
+
+              {/* Log Asset Work — web: same gate as Complete Task */}
+              {canLogAssetWork && (
+                <TouchableOpacity
+                  style={[styles.primaryBlockBtn, { backgroundColor: isDark ? '#2D3748' : '#F1F5F9', marginTop: 12, shadowOpacity: 0 }]}
+                  onPress={() => setShowLogAssetWork(true)}
+                >
+                  <Ionicons name="qr-code-outline" size={18} color={textPrimary} />
+                  <Text style={[styles.primaryBlockBtnText, { color: textPrimary }]}>Log Asset Work</Text>
+                </TouchableOpacity>
+              )}
+
+              {/* Force Close — web admin action while not closed */}
+              {canForceClose && (
+                <TouchableOpacity
+                  style={[styles.primaryBlockBtn, {
+                    backgroundColor: 'rgba(244,63,94,0.10)', borderWidth: 1, borderColor: 'rgba(244,63,94,0.25)',
+                    marginTop: 12, shadowOpacity: 0, elevation: 0,
+                  }]}
+                  onPress={handleForceClose}
+                  disabled={updatingStatus}
+                >
+                  <Ionicons name="close-circle" size={18} color="#F43F5E" />
+                  <Text style={[styles.primaryBlockBtnText, { color: '#F43F5E' }]}>Force Close</Text>
+                </TouchableOpacity>
+              )}
             </SafeBlurView>
           )}
 
@@ -1463,41 +1689,6 @@ export default function TicketDetailScreen() {
             </View>
           )}
 
-          {/* SLA Breach Banner */}
-          {slaDeadline && (
-            <View style={[
-              styles.slaCard,
-              {
-                backgroundColor: isSLABreached
-                  ? (isDark ? 'rgba(244,63,94,0.12)' : 'rgba(244,63,94,0.08)')
-                  : (isDark ? 'rgba(16,185,129,0.12)' : 'rgba(16,185,129,0.08)'),
-                borderColor: isSLABreached ? 'rgba(244,63,94,0.3)' : 'rgba(16,185,129,0.3)',
-              },
-            ]}>
-              <View style={styles.slaHeader}>
-                <Ionicons
-                  name={isSLABreached ? 'alert-circle' : 'checkmark-circle'}
-                  size={20}
-                  color={isSLABreached ? '#F43F5E' : '#10B981'}
-                />
-                <Text style={[
-                  styles.slaTitle,
-                  { color: isSLABreached ? '#F43F5E' : '#10B981' },
-                ]}>
-                  {isSLABreached ? 'SLA Breached' : 'SLA On Track'}
-                </Text>
-                {isSLABreached && breachMs > 0 && (
-                  <Text style={styles.slaBreachTime}>+{formatDuration(breachMs)}</Text>
-                )}
-              </View>
-              <Text style={[styles.slaSubtext, { color: textSecondary }]}>
-                {isSLABreached
-                  ? isResolved ? 'Resolved after SLA deadline' : 'Service Level Agreement not met'
-                  : 'Within agreed service time'}
-              </Text>
-            </View>
-          )}
-
           {/* Description */}
           <SafeBlurView intensity={60} tint="dark" style={[styles.card, { borderColor }]}>
             <Text style={[styles.sectionTitle, { color: textPrimary }]}>Description</Text>
@@ -1526,6 +1717,16 @@ export default function TicketDetailScreen() {
               )}
             </View>
           </SafeBlurView>
+
+          {/* SLA breakdown — web SLABreachDetailsCard (target, overdue, paused time + reason, clock start) */}
+          <SLABreakdownCard
+            ticket={ticket as any}
+            isDark={isDark}
+            cardBg={cardBg}
+            borderColor={borderColor}
+            textPrimary={textPrimary}
+            textSecondary={textSecondary}
+          />
 
           {/* Ticket Information */}
           <SafeBlurView intensity={60} tint="dark" style={[styles.card, { borderColor }]}>
@@ -1649,6 +1850,14 @@ export default function TicketDetailScreen() {
                     iconName = 'flag';
                     dotColor = '#F97316';
                     actionLabel = 'Priority Changed';
+                  } else if (act.action === 'asset_worked_on') {
+                    iconName = 'construct';
+                    dotColor = '#3B82F6';
+                    actionLabel = 'Asset Work Logged';
+                  } else if (act.action === 'force_closed') {
+                    iconName = 'close-circle';
+                    dotColor = '#F43F5E';
+                    actionLabel = 'Force Closed';
                   } else if (act.action === 'sla_breached') {
                     iconName = 'warning';
                     dotColor = '#F43F5E';
@@ -1763,8 +1972,16 @@ export default function TicketDetailScreen() {
                             <Text style={[styles.seqChangeLabel, { color: textSecondary }]}>{(act as any).notes}</Text>
                           )}
 
+                          {/* Asset work (web: "logged work on <code> — "<note>"") */}
+                          {act.action === 'asset_worked_on' && (
+                            <Text style={[styles.seqChangeLabel, { color: textSecondary }]}>
+                              logged work on <Text style={{ color: '#3B82F6', fontWeight: '700' }}>{detailObj?.old_value}</Text>
+                              {detailObj?.new_value ? <Text style={{ fontStyle: 'italic' }}>{` — "${detailObj.new_value}"`}</Text> : null}
+                            </Text>
+                          )}
+
                           {/* Status change detail (non-reassign) */}
-                          {!isReassign && !isPriority && detailObj?.new_value && (
+                          {!isReassign && !isPriority && act.action !== 'asset_worked_on' && detailObj?.new_value && (
                             <View style={styles.seqChangeRow}>
                               {detailObj.old_value && (
                                 <>
@@ -2079,6 +2296,16 @@ export default function TicketDetailScreen() {
                 </View>
               )}
 
+              {/* Asset(s) Worked On — web #section-assets, every role */}
+              <AssetsWorkedOnCard
+                events={linkedAssets}
+                isDark={isDark}
+                cardBg={cardBg}
+                borderColor={borderColor}
+                textPrimary={textPrimary}
+                textSecondary={textSecondary}
+              />
+
               {/* Media Section */}
               <View style={[styles.card, { backgroundColor: cardBg, borderColor }]}>
             <Text style={[styles.sectionTitle, { color: textPrimary }]}>Photos & Videos</Text>
@@ -2313,9 +2540,11 @@ export default function TicketDetailScreen() {
                               {event.user?.full_name ?? 'Unknown'}
                             </Text>
                           )}
-                          <Text style={[styles.chatMessageText, { color: isMe ? (isDark ? '#FFF' : '#111') : textPrimary }]}>
-                            {event.comment}
-                          </Text>
+                          <MentionText
+                            text={event.comment}
+                            style={[styles.chatMessageText, { color: isMe ? (isDark ? '#FFF' : '#111') : textPrimary }]}
+                            mentionColor={isDark ? '#53BDEB' : '#027EB5'}
+                          />
                           <Text style={[styles.chatMessageTime, { color: isMe ? (isDark ? 'rgba(255,255,255,0.7)' : 'rgba(0,0,0,0.45)') : textSecondary }]}>
                             {formatDate(event.created_at)}
                           </Text>
@@ -2331,6 +2560,18 @@ export default function TicketDetailScreen() {
           {/* Bottom padding for comment input */}
           <View style={{ height: activeTab === 'chat' ? 0 : 100 }} />
         </ScrollView>
+
+        {/* @mention list (web "Tag Procurement Team") */}
+        {activeTab === 'chat' && mentionQuery !== null && (
+          <MentionPicker
+            query={mentionQuery}
+            users={mentionUsers}
+            onPick={handlePickMention}
+            isDark={isDark}
+            textPrimary={textPrimary}
+            textSecondary={textSecondary}
+          />
+        )}
 
         {/* Comment Input (sticky bottom) */}
         {activeTab === 'chat' && (
@@ -2355,7 +2596,7 @@ export default function TicketDetailScreen() {
               placeholder="Type a message..."
               placeholderTextColor={isDark ? '#8696A0' : '#8696A0'}
               value={newComment}
-              onChangeText={setNewComment}
+              onChangeText={handleCommentChange}
               multiline
             />
             <View style={styles.whatsappSendWrapper}>
@@ -2380,7 +2621,6 @@ export default function TicketDetailScreen() {
 
 
 
-      {/* Status Picker Modal */}
       {/* Reject validation: the client says what is still wrong */}
       <Modal visible={showRejectModal} transparent animationType="fade" onRequestClose={() => setShowRejectModal(false)}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalOverlay}>
@@ -2422,34 +2662,17 @@ export default function TicketDetailScreen() {
         </KeyboardAvoidingView>
       </Modal>
 
-      <Modal visible={showStatusPicker} transparent animationType="fade" onRequestClose={() => setShowStatusPicker(false)}>
-        <TouchableOpacity
-          style={styles.modalOverlay}
-          activeOpacity={1}
-          onPress={() => setShowStatusPicker(false)}
-        >
-          <View style={[styles.pickerCard, { backgroundColor: isDark ? '#1E2633' : '#FFF', borderColor }]}>
-            <Text style={[styles.pickerTitle, { color: textPrimary }]}>Change Status</Text>
-            {availableStatuses.map(s => (
-              <TouchableOpacity
-                key={s}
-                style={[styles.pickerItem, { borderColor }]}
-                onPress={() => handleUpdateStatus(s)}
-              >
-                <Text style={[styles.pickerItemText, { color: textPrimary }]}>
-                  {STATUS_LABELS[s] ?? s}
-                </Text>
-              </TouchableOpacity>
-            ))}
-            <TouchableOpacity
-              style={[styles.pickerItem, { borderColor }]}
-              onPress={() => setShowStatusPicker(false)}
-            >
-              <Text style={[styles.pickerItemText, { color: textSecondary }]}>Cancel</Text>
-            </TouchableOpacity>
-          </View>
-        </TouchableOpacity>
-      </Modal>
+      {/* Log Asset Work — web LogAssetWorkModal (scan asset QR + note) */}
+      <LogAssetWorkModal
+        visible={showLogAssetWork}
+        ticketId={id as string}
+        onClose={() => setShowLogAssetWork(false)}
+        onLogged={() => refetch()}
+        isDark={isDark}
+        textPrimary={textPrimary}
+        textSecondary={textSecondary}
+        borderColor={borderColor}
+      />
 
       {/* Procurement Catalog Modal */}
       <ProcurementCatalogModal
