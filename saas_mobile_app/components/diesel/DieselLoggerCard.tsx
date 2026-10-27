@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Trash2, AlertTriangle, Save, Pencil, Clock, ChevronDown } from 'lucide-react-native';
 import { Colors } from '@/constants/Colors';
-import { Generator, DieselReading, DGTariff } from '@/services/dieselService';
+import { Generator, DieselReading, DGTariff, istToday, addDaysYmd, computeConsumedLitres, pickActiveTariffs } from '@/services/dieselService';
 import { CustomDatePicker } from '@/components/shared/CustomDatePicker';
 
 interface DieselLoggerCardProps {
@@ -26,7 +26,7 @@ export function DieselLoggerCard({
   colors,
   isDark
 }: DieselLoggerCardProps) {
-  const todayStr = new Date().toISOString().split("T")[0];
+  const todayStr = istToday();
   const [readingDateStr, setReadingDateStr] = useState(todayStr);
   const [showDatePickerDropdown, setShowDatePickerDropdown] = useState(false);
   const [showCustomDatePicker, setShowCustomDatePicker] = useState(false);
@@ -38,10 +38,11 @@ export function DieselLoggerCard({
   const [closingDiesel, setClosingDiesel] = useState('');
   const [dieselAdded, setDieselAdded] = useState('');
 
-  const activeTariff = useMemo(() => {
-    const sorted = [...tariffs].sort((a, b) => (a.effective_from < b.effective_from ? 1 : -1));
-    return sorted[0] || null;
-  }, [tariffs]);
+  // Tariff active on the reading date (effective_from <= date <= effective_to), like get_active_dg_tariff
+  const activeTariff = useMemo(
+    () => pickActiveTariffs(tariffs, readingDateStr)[generator.id] || null,
+    [tariffs, readingDateStr, generator.id]
+  );
 
   const { openingHours, openingKwh, openingDiesel } = useMemo(() => {
     const genReadings = readings
@@ -96,10 +97,17 @@ export function DieselLoggerCard({
   const nClosingDiesel = closingDiesel === '' ? NaN : parseFloat(closingDiesel);
   const nAdded = dieselAdded === '' ? 0 : parseFloat(dieselAdded);
 
-  const hasValidReading = 
+  // Closing level cannot exceed what was in the tank (opening + added); consumption is never negative
+  const exceedsAvailable = !isNaN(nClosingDiesel) && nClosingDiesel > openingDiesel + (isNaN(nAdded) ? 0 : nAdded) + 1e-9;
+  // Web shows an inline warning when the closing level is above the tank capacity
+  const exceedsCapacity = !isNaN(nClosingDiesel) && !!generator.tank_capacity_litres && nClosingDiesel > generator.tank_capacity_litres;
+  const consumedLitres = !isNaN(nClosingDiesel) ? computeConsumedLitres(openingDiesel, isNaN(nAdded) ? 0 : nAdded, nClosingDiesel) : 0;
+
+  const hasValidReading =
     !isNaN(nClosingHours) && nClosingHours >= openingHours &&
     !isNaN(nClosingKwh) && nClosingKwh >= openingKwh &&
-    !isNaN(nClosingDiesel);
+    !isNaN(nClosingDiesel) && nClosingDiesel >= 0 && !exceedsAvailable &&
+    !isNaN(nAdded) && nAdded >= 0;
 
   const handleSaveEntry = async () => {
     if (!hasValidReading) return;
@@ -122,9 +130,7 @@ export function DieselLoggerCard({
       setClosingDiesel('');
       setDieselAdded('0');
       
-      const nextDate = new Date(readingDateStr + "T00:00:00");
-      nextDate.setDate(nextDate.getDate() + 1);
-      setReadingDateStr(nextDate.toISOString().split("T")[0]);
+      setReadingDateStr(addDaysYmd(readingDateStr, 1));
     } catch (e) {
       console.error(e);
     } finally {
@@ -136,11 +142,11 @@ export function DieselLoggerCard({
     { label: "Today", value: todayStr },
     {
       label: "Yesterday",
-      value: new Date(Date.now() - 86400000).toISOString().split("T")[0],
+      value: addDaysYmd(todayStr, -1),
     },
     {
       label: "2 days ago",
-      value: new Date(Date.now() - 172800000).toISOString().split("T")[0],
+      value: addDaysYmd(todayStr, -2),
     },
     { label: "Custom Date...", value: "__custom__" },
   ];
@@ -194,14 +200,10 @@ export function DieselLoggerCard({
                   {readingDateStr === todayStr
                     ? "Today"
                     : readingDateStr ===
-                        new Date(Date.now() - 86400000)
-                          .toISOString()
-                          .split("T")[0]
+                        addDaysYmd(todayStr, -1)
                       ? "Yesterday"
                       : readingDateStr ===
-                          new Date(Date.now() - 172800000)
-                            .toISOString()
-                            .split("T")[0]
+                          addDaysYmd(todayStr, -2)
                         ? "2 days ago"
                         : new Date(readingDateStr + "T00:00:00").toLocaleDateString(
                             "en-GB",
@@ -311,6 +313,22 @@ export function DieselLoggerCard({
                 />
                 <Text style={[styles.unitLabel, { color: colors.textSecondary }]}>L</Text>
               </View>
+              {exceedsCapacity && (
+                <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 4, marginTop: 6 }}>
+                  <AlertTriangle size={12} color="#d97706" />
+                  <Text style={{ fontSize: 10, fontWeight: '700', color: '#d97706', flex: 1 }}>
+                    Exceeds tank capacity ({generator.tank_capacity_litres} L)
+                  </Text>
+                </View>
+              )}
+              {exceedsAvailable && (
+                <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 4, marginTop: 6 }}>
+                  <AlertTriangle size={12} color="#ef4444" />
+                  <Text style={{ fontSize: 10, fontWeight: '700', color: '#ef4444', flex: 1 }}>
+                    Closing level cannot be above opening + added ({(openingDiesel + (isNaN(nAdded) ? 0 : nAdded)).toFixed(1)} L)
+                  </Text>
+                </View>
+              )}
             </View>
 
             <View style={{ flex: 1, marginLeft: 8 }}>
@@ -330,6 +348,13 @@ export function DieselLoggerCard({
               </View>
             </View>
           </View>
+
+          {!isNaN(nClosingDiesel) && !exceedsAvailable && (
+            <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textSecondary, marginTop: 10 }}>
+              Consumed: {consumedLitres.toFixed(1)} L
+              {activeTariff ? ` · ₹${(consumedLitres * (activeTariff.cost_per_litre || 0)).toFixed(0)}` : ''}
+            </Text>
+          )}
 
           {/* Submit Button */}
           <TouchableOpacity

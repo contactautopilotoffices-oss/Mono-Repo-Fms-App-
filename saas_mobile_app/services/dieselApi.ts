@@ -9,8 +9,85 @@
  * - Optimized averaging with single query for all periods
  */
 
-import { serverApi, QueryFilter } from '@/lib/serverApi';
-import { format, subDays, subMonths } from 'date-fns';
+import { serverApi } from '@/lib/serverApi';
+
+// ---------------------------------------------------------------------------
+// Business-date helpers (IST). Never toISOString() a local-midnight Date.
+// ---------------------------------------------------------------------------
+
+const IST_OFFSET_MS = 5.5 * 3600 * 1000;
+
+/** Today in IST as YYYY-MM-DD. */
+export function istToday(): string {
+  return new Date(Date.now() + IST_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+/** Add whole days to a YYYY-MM-DD string (pure calendar arithmetic). */
+export function addDaysYmd(ymd: string, days: number): string {
+  const d = new Date(`${ymd}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** First day of the calendar month `offset` months from the month of `ymd`. */
+export function monthStartYmd(ymd: string, offset = 0): string {
+  const [y, m] = ymd.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1 + offset, 1)).toISOString().slice(0, 10);
+}
+
+/** Last day of the calendar month `offset` months from the month of `ymd`. */
+export function monthEndYmd(ymd: string, offset = 0): string {
+  const [y, m] = ymd.split('-').map(Number);
+  return new Date(Date.UTC(y, m + offset, 0)).toISOString().slice(0, 10);
+}
+
+/**
+ * Active DG tariff per generator on `date` (same rule as web pickActiveTariffs /
+ * get_active_dg_tariff: effective_from <= date and effective_to null or >= date).
+ */
+export function pickActiveTariffs(allTariffs: DGTariff[] | unknown, date: string): Record<string, DGTariff> {
+  const active: Record<string, DGTariff> = {};
+  if (!Array.isArray(allTariffs)) return active;
+  const sorted = [...allTariffs].sort((a, b) => String(b?.effective_from ?? '').localeCompare(String(a?.effective_from ?? '')));
+  for (const t of sorted) {
+    if (!t?.generator_id || !t.id || active[t.generator_id]) continue;
+    const from = String(t.effective_from ?? '').slice(0, 10);
+    const to = t.effective_to == null ? null : String(t.effective_to).slice(0, 10);
+    if (from && from <= date && (to === null || to >= date)) active[t.generator_id] = t;
+  }
+  return active;
+}
+
+/** Web DieselStaffDashboard: 'warning' when litres exceed 1.25x the 30-day average. */
+export function computeDieselAlertStatus(litres: number, average: number | null | undefined): 'normal' | 'warning' {
+  return average && litres && litres > average * 1.25 ? 'warning' : 'normal';
+}
+
+/** Consumed litres like web: (opening + added) - closing, never below 0. */
+export function computeConsumedLitres(opening: number, added: number, closing: number): number {
+  return Math.max(0, (Number(opening) || 0) + (Number(added) || 0) - (Number(closing) || 0));
+}
+
+/** Property-scoped readings via the mobile server (no row cap of 100). */
+async function fetchReadingsRange(
+  propertyId: string,
+  opts: { fromDate?: string; toDate?: string; generatorId?: string } = {}
+): Promise<DieselReading[]> {
+  const query: Record<string, string> = { propertyId };
+  if (opts.fromDate) query.fromDate = opts.fromDate;
+  if (opts.toDate) query.toDate = opts.toDate;
+  if (opts.generatorId) query.generatorId = opts.generatorId;
+  const res = await serverApi.get<{ readings: DieselReading[] }>('/api/diesel/readings', query);
+  if (res.error) throw new Error(res.error.message);
+  return res.data?.readings ?? [];
+}
+
+/** All DG tariffs of the property's generators via the scoped server route. */
+async function fetchPropertyTariffs(propertyId: string): Promise<DGTariff[]> {
+  const res = await serverApi.get<{ tariffs: DGTariff[] }>('/api/diesel/tariffs', { propertyId });
+  if (res.error) return [];
+  return res.data?.tariffs ?? [];
+}
 
 // ---------------------------------------------------------------------------
 // Types
@@ -84,6 +161,7 @@ export interface DieselDashboardData {
   previousClosings: Record<string, { hours: number; kwh: number; diesel: number }>;
   averages: Record<string, number>;
   activeTariffs: Record<string, DGTariff>;
+  tariffs: DGTariff[];
 }
 
 export interface PrefetchResult {
@@ -104,7 +182,7 @@ export const dieselApi = {
   async fetchAll(propertyId: string): Promise<PrefetchResult> {
     try {
       // Launch all fetches in parallel
-      const [genRes, readingsRes, tariffsRes] = await Promise.all([
+      const [genRes, readings, tariffs] = await Promise.all([
         // 1. Fetch all generators for this property
         serverApi.query<Generator[]>({
           table: 'generators',
@@ -113,43 +191,29 @@ export const dieselApi = {
           filters: [{ op: 'eq', column: 'property_id', value: propertyId }],
         }),
 
-        // 2. Fetch recent readings (last 100, sorted by date desc)
-        // This covers yesterday's reading for carry-forward and ~3 months of history
-        serverApi.query<DieselReading[]>({
-          table: 'diesel_readings',
-          action: 'select',
-          select: '*',
-          filters: [{ op: 'eq', column: 'property_id', value: propertyId }],
-          orders: [{ column: 'reading_date', ascending: false }],
-          limit: 100,
-        }),
+        // 2. The property's full reading list (web loads the full list too), so
+        //    period totals are not limited to the latest 100 rows.
+        fetchReadingsRange(propertyId),
 
-        // 3. Fetch all active tariffs for all generators
-        serverApi.query<DGTariff[]>({
-          table: 'dg_tariffs',
-          action: 'select',
-          select: '*',
-          filters: [
-            { op: 'eq', column: 'property_id', value: propertyId },
-            { op: 'is', column: 'effective_to', value: null }, // Only active tariffs
-          ],
-        }),
+        // 3. Every tariff version of the property's generators (scoped server route;
+        //    dg_tariffs has no property_id column)
+        fetchPropertyTariffs(propertyId),
       ]);
 
       if (genRes.error) throw new Error(genRes.error.message);
-      if (readingsRes.error) throw new Error(readingsRes.error.message);
 
       const generators: Generator[] = genRes.data ?? [];
-      const readings: DieselReading[] = readingsRes.data ?? [];
+      const today = istToday();
 
       // Process carry-forward: get latest closing for each generator
       const previousClosings = processPreviousClosings(generators, readings);
 
-      // Process averages: compute monthly average consumption per generator
-      const averages = processAverages(readings);
+      // 30-day average consumption per generator (web DieselStaffDashboard)
+      const monthAgo = addDaysYmd(today, -30);
+      const averages = processAverages(readings.filter((r) => (r.reading_date || '') >= monthAgo));
 
-      // Process active tariffs: map by generator_id
-      const activeTariffs = processTariffs(tariffsRes.data ?? [], generators);
+      // Active tariff per generator for today (IST)
+      const activeTariffs = pickActiveTariffs(tariffs, today);
 
       return {
         success: true,
@@ -159,6 +223,7 @@ export const dieselApi = {
           previousClosings,
           averages,
           activeTariffs,
+          tariffs,
         },
       };
     } catch (err: any) {
@@ -277,14 +342,10 @@ export const dieselApi = {
    */
   async fetchTariffs(generatorId: string): Promise<{ success: boolean; data: DGTariff[]; error?: string }> {
     try {
-      const res = await serverApi.query<DGTariff[]>({
-        table: 'dg_tariffs',
-        action: 'select',
-        filters: [{ op: 'eq', column: 'generator_id', value: generatorId }],
-        orders: [{ column: 'effective_from', ascending: false }],
-      });
+      // Scoped server route (the generator's property is access-checked there)
+      const res = await serverApi.get<{ tariffs: DGTariff[] }>('/api/diesel/tariffs', { generatorId });
       if (res.error) throw new Error(res.error.message);
-      return { success: true, data: res.data ?? [] };
+      return { success: true, data: res.data?.tariffs ?? [] };
     } catch (err: any) {
       return { success: false, data: [], error: err.message };
     }
@@ -304,15 +365,22 @@ export const dieselApi = {
   },
 
   /**
-   * Fetch analytics summary (optimized single query)
+   * Analytics data (web DieselAnalyticsDashboard): today, this calendar month,
+   * previous calendar month, last 30 days, optional custom range — all IST dates —
+   * plus the property's tariffs so the active rate can be picked per generator.
    */
-  async fetchAnalytics(propertyId: string, generatorId?: string): Promise<{
+  async fetchAnalytics(
+    propertyId: string,
+    opts: { generatorId?: string; dateFrom?: string; dateTo?: string } = {}
+  ): Promise<{
     success: boolean;
     data: {
       today: DieselReading[];
       month: DieselReading[];
       previousMonth: DieselReading[];
       trend: DieselReading[];
+      custom: DieselReading[];
+      activeTariffs: Record<string, DGTariff>;
       summary: {
         totalConsumption: number;
         totalCost: number;
@@ -323,52 +391,27 @@ export const dieselApi = {
     error?: string;
   }> {
     try {
-      const today = new Date().toISOString().split('T')[0];
-      const monthStart = format(subMonths(new Date(), 1), 'yyyy-MM-dd');
-      const prevMonthStart = format(subMonths(new Date(), 2), 'yyyy-MM-dd');
-      const thirtyDaysAgo = format(subDays(new Date(), 30), 'yyyy-MM-dd');
+      const today = istToday();
+      const monthStart = monthStartYmd(today, 0);
+      const prevMonthStart = monthStartYmd(today, -1);
+      const prevMonthEnd = monthEndYmd(today, -1);
+      const thirtyDaysAgo = addDaysYmd(today, -30);
+      const recentStart = [monthStart, thirtyDaysAgo, today].sort()[0];
+      const generatorId = opts.generatorId;
+      const wantsCustom = !!(opts.dateFrom && opts.dateTo);
 
-      const baseFilters: QueryFilter[] = generatorId
-        ? [
-            { op: 'eq', column: 'property_id', value: propertyId },
-            { op: 'eq', column: 'generator_id', value: generatorId },
-          ]
-        : [{ op: 'eq', column: 'property_id', value: propertyId }];
-
-      // Parallel fetch for all periods
-      const [todayRes, monthRes, prevMonthRes, trendRes] = await Promise.all([
-        serverApi.query<DieselReading[]>({
-          table: 'diesel_readings',
-          action: 'select',
-          select: '*',
-          filters: [...baseFilters, { op: 'eq' as const, column: 'reading_date', value: today }],
-        }),
-        serverApi.query<DieselReading[]>({
-          table: 'diesel_readings',
-          action: 'select',
-          select: '*',
-          filters: [...baseFilters, { op: 'gte' as const, column: 'reading_date', value: monthStart }],
-          orders: [{ column: 'reading_date', ascending: false }],
-        }),
-        serverApi.query<DieselReading[]>({
-          table: 'diesel_readings',
-          action: 'select',
-          select: '*',
-          filters: [
-            ...baseFilters,
-            { op: 'gte' as const, column: 'reading_date', value: prevMonthStart },
-            { op: 'lt' as const, column: 'reading_date', value: monthStart },
-          ],
-          orders: [{ column: 'reading_date', ascending: false }],
-        }),
-        serverApi.query<DieselReading[]>({
-          table: 'diesel_readings',
-          action: 'select',
-          select: '*',
-          filters: [...baseFilters, { op: 'gte' as const, column: 'reading_date', value: thirtyDaysAgo }],
-          orders: [{ column: 'reading_date', ascending: false }],
-        }),
+      const [recent, previousMonth, custom, tariffs] = await Promise.all([
+        fetchReadingsRange(propertyId, { fromDate: recentStart, generatorId }),
+        fetchReadingsRange(propertyId, { fromDate: prevMonthStart, toDate: prevMonthEnd, generatorId }),
+        wantsCustom
+          ? fetchReadingsRange(propertyId, { fromDate: opts.dateFrom, toDate: opts.dateTo, generatorId })
+          : Promise.resolve([] as DieselReading[]),
+        fetchPropertyTariffs(propertyId),
       ]);
+
+      const todayRows = recent.filter((r) => r.reading_date === today);
+      const monthRows = recent.filter((r) => r.reading_date >= monthStart);
+      const trendRows = recent.filter((r) => r.reading_date >= thirtyDaysAgo);
 
       const computeSummary = (readings: DieselReading[]) => {
         const total = readings.reduce((sum, r) => sum + (r.computed_consumed_litres ?? 0), 0);
@@ -384,11 +427,13 @@ export const dieselApi = {
       return {
         success: true,
         data: {
-          today: todayRes.data ?? [],
-          month: monthRes.data ?? [],
-          previousMonth: prevMonthRes.data ?? [],
-          trend: trendRes.data ?? [],
-          summary: computeSummary(trendRes.data ?? []),
+          today: todayRows,
+          month: monthRows,
+          previousMonth,
+          trend: trendRows,
+          custom,
+          activeTariffs: pickActiveTariffs(tariffs, today),
+          summary: computeSummary(trendRows),
         },
       };
     } catch (err: any) {
@@ -462,26 +507,4 @@ function processAverages(readings: DieselReading[]): Record<string, number> {
   });
 
   return averages;
-}
-
-/**
- * Process active tariffs: map to generators, prefer active ones
- */
-function processTariffs(tariffs: DGTariff[], generators: Generator[]): Record<string, DGTariff> {
-  const result: Record<string, DGTariff> = {};
-
-  // Sort tariffs by effective_from (newest first)
-  const sortedTariffs = [...tariffs].sort(
-    (a, b) => new Date(b.effective_from).getTime() - new Date(a.effective_from).getTime()
-  );
-
-  // Take the first (most recent) active tariff per generator
-  generators.forEach((gen) => {
-    const activeTariff = sortedTariffs.find((t) => t.generator_id === gen.id);
-    if (activeTariff) {
-      result[gen.id] = activeTariff;
-    }
-  });
-
-  return result;
 }

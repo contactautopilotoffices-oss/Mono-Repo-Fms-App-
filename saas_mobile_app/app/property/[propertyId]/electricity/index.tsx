@@ -24,7 +24,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme, useAuth } from "@/context";
 import { Colors } from "@/constants/Colors";
 
-import { electricityService } from "@/services/electricityService";
+import { electricityService, istToday, addDaysYmd, computeAlertStatus } from "@/services/electricityService";
 import { serverApi } from "@/lib/serverApi";
 
 import { LoggersMenu } from "@/components/shared/LoggersMenu";
@@ -90,19 +90,15 @@ const PERIODS: { label: string; value: Period }[] = [
 ];
 
 function getPeriodDates(period: Period): { start: string; end: string } {
-  const now = new Date();
-  const end = now.toISOString().split("T")[0];
+  // Business dates are IST (never toISOString() a local Date)
+  const end = istToday();
   let start: string;
   if (period === "today") {
     start = end;
   } else if (period === "week") {
-    const d = new Date(now);
-    d.setDate(d.getDate() - 7);
-    start = d.toISOString().split("T")[0];
+    start = addDaysYmd(end, -7);
   } else {
-    const d = new Date(now);
-    d.setDate(d.getDate() - 30);
-    start = d.toISOString().split("T")[0];
+    start = addDaysYmd(end, -30);
   }
   return { start, end };
 }
@@ -145,7 +141,7 @@ function CustomDatePicker({
     "Dec",
   ];
 
-  const today = new Date().toISOString().split("T")[0];
+  const today = istToday();
 
   const getDaysInMonth = (year: number, month: number) =>
     new Date(year, month + 1, 0).getDate();
@@ -528,7 +524,7 @@ function LogReadingModal({
   const [showMeterPicker, setShowMeterPicker] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showCustomDatePicker, setShowCustomDatePicker] = useState(false);
-  const today = new Date().toISOString().split("T")[0];
+  const today = istToday();
   const [readingDate, setReadingDate] = useState<string>(today);
 
   const selectedMeter = meters.find((m) => m.id === selectedMeterId);
@@ -570,11 +566,11 @@ function LogReadingModal({
     { label: "Today", value: today },
     {
       label: "Yesterday",
-      value: new Date(Date.now() - 86400000).toISOString().split("T")[0],
+      value: addDaysYmd(istToday(), -1),
     },
     {
       label: "2 days ago",
-      value: new Date(Date.now() - 172800000).toISOString().split("T")[0],
+      value: addDaysYmd(istToday(), -2),
     },
     { label: "Custom...", value: "__custom__" },
   ];
@@ -770,14 +766,10 @@ function LogReadingModal({
                     {readingDate === today
                       ? "Today"
                       : readingDate ===
-                          new Date(Date.now() - 86400000)
-                            .toISOString()
-                            .split("T")[0]
+                          addDaysYmd(istToday(), -1)
                         ? "Yesterday"
                         : readingDate ===
-                            new Date(Date.now() - 172800000)
-                              .toISOString()
-                              .split("T")[0]
+                            addDaysYmd(istToday(), -2)
                           ? "2 days ago"
                           : new Date(
                               readingDate + "T00:00:00",
@@ -1082,9 +1074,7 @@ function TariffModal({
   const { user: authUser } = useAuth();
   const [rate, setRate] = useState("");
   const [provider, setProvider] = useState("");
-  const [effectiveFrom, setEffectiveFrom] = useState(
-    new Date().toISOString().split("T")[0],
-  );
+  const [effectiveFrom, setEffectiveFrom] = useState(istToday());
   const [tariffs, setTariffs] = useState<StoredTariff[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -1178,7 +1168,7 @@ function TariffModal({
     );
   };
 
-  const today = new Date().toISOString().split("T")[0];
+  const today = istToday();
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
@@ -1562,7 +1552,6 @@ function MeterConfigModal({
     setIsSubmitting(true);
     setError(null);
     try {
-      const multValue = computedMultiplier();
       const res = await electricityService.createMeter({
         property_id: propertyId,
         name: name.trim(),
@@ -1576,17 +1565,16 @@ function MeterConfigModal({
           pt_ratio_primary: parseFloat(ptPrimary) || 0,
           pt_ratio_secondary: parseFloat(ptSecondary) || 0,
           meter_constant: parseFloat(meterConstant) || 0,
-          multiplier_value: multValue,
-          effective_from: new Date().toISOString().split("T")[0],
-          created_by: authUser?.id,
+          effective_from: istToday(),
         },
         } as any);
-      if (!res.success)
+      if (!res.success) {
         console.error(
           "[MeterConfig] Meter creation failed:",
           String(res.error || 'Unknown error'),
         );
-      else await onSuccess();
+        setError(String(res.error || "Failed to add meter"));
+      } else await onSuccess();
     } catch (e: any) {
       setError(e.message || "Failed to add meter");
     } finally {
@@ -1908,8 +1896,8 @@ export default function ElectricityScreen() {
   const [editingMeter, setEditingMeter] = useState<ElectricityMeter | null>(null);
 
   const [historyPeriod, setHistoryPeriod] = useState<Period | "all" | "custom">("all");
-  const [historyStartDateStr, setHistoryStartDateStr] = useState<string>(new Date().toISOString().split("T")[0]);
-  const [historyEndDateStr, setHistoryEndDateStr] = useState<string>(new Date().toISOString().split("T")[0]);
+  const [historyStartDateStr, setHistoryStartDateStr] = useState<string>(istToday());
+  const [historyEndDateStr, setHistoryEndDateStr] = useState<string>(istToday());
   const [historyMeterFilter, setHistoryMeterFilter] = useState<string>("all");
   const [showHistoryStartDatePicker, setShowHistoryStartDatePicker] = useState(false);
   const [showHistoryEndDatePicker, setShowHistoryEndDatePicker] = useState(false);
@@ -2050,22 +2038,23 @@ export default function ElectricityScreen() {
   const fetchData = useCallback(async () => {
     if (!propertyId) return { meters: [] as ElectricityMeter[], readings: [] as ElectricityReading[], previousClosings: {} as Record<string, number>, activeTariff: null as GridTariff | null, multipliers: {} as Record<string, any[]>, spreadsheets: [] as any[], meterIdsBySpreadsheet: {} as Record<string, string[]> };
     try {
-      const [metersRes, readingsRes, tariffsRes, categoriesRes, groupsRes, facilityMetersRes] = await Promise.all([
+      // Facility layout and multipliers come from property-scoped server routes
+      // (the old unfiltered /api/query reads returned every org's rows).
+      const [metersRes, readingsRes, tariffsRes, layoutRes, multipliersRes] = await Promise.all([
         electricityService.fetchMeters(propertyId),
         electricityService.fetchReadings(propertyId),
         electricityService.fetchTariffs(propertyId),
-        serverApi.query<any[]>({ table: 'facility_meter_categories', action: 'select', select: '*', filters: [{ op: 'eq', column: 'property_id', value: propertyId }], orders: [{ column: 'order_index', ascending: true }] }),
-        serverApi.query<any[]>({ table: 'facility_meter_groups', action: 'select', select: '*' }),
-        serverApi.query<any[]>({ table: 'facility_meters', action: 'select', select: '*' })
+        electricityService.fetchFacilityLayout(propertyId),
+        electricityService.fetchPropertyMultipliers(propertyId),
       ]);
 
       const metersData = (metersRes.success ? metersRes.data : []) ?? [];
       const readingsData = (readingsRes.success ? readingsRes.data : []) ?? [];
       const tariffsData = (tariffsRes.success ? tariffsRes.data : []) ?? [];
 
-      const spreadsheets = categoriesRes.data || [];
-      const spreadsheetGroups = groupsRes.data || [];
-      const spreadsheetMeters = facilityMetersRes.data || [];
+      const spreadsheets = layoutRes.data.categories || [];
+      const spreadsheetGroups = layoutRes.data.groups || [];
+      const spreadsheetMeters = layoutRes.data.meters || [];
 
       const meterIdsBySpreadsheet: Record<string, string[]> = {};
       spreadsheets.forEach(sheet => {
@@ -2086,19 +2075,7 @@ export default function ElectricityScreen() {
         }
       });
 
-      let allMultipliers: any[] = [];
-      if (metersData.length > 0) {
-        const multRes = await serverApi.query<any[]>({
-          table: "meter_multipliers",
-          action: "select",
-          select: "*",
-          filters: [{ op: "in", column: "meter_id", value: metersData.map(m => m.id) }],
-          orders: [{ column: "effective_from", ascending: false }]
-        });
-        if (multRes.data) {
-          allMultipliers = multRes.data;
-        }
-      }
+      const allMultipliers: any[] = multipliersRes.success ? multipliersRes.data : [];
 
       const multipliersByMeter: Record<string, any[]> = {};
       metersData.forEach(m => {
@@ -2115,13 +2092,26 @@ export default function ElectricityScreen() {
         }
       });
 
-      // Set active tariff
+      // 30-day average units per meter (web ElectricityStaffDashboard) for alert_status
+      const todayStr = istToday();
+      const monthAgo = addDaysYmd(todayStr, -30);
+      const unitsByMeter: Record<string, number[]> = {};
+      readingsData.forEach((r: any) => {
+        if ((r.reading_date || "") < monthAgo) return;
+        const u = r.final_units ?? r.computed_units;
+        if (u) (unitsByMeter[r.meter_id] = unitsByMeter[r.meter_id] || []).push(Number(u));
+      });
+      const averages: Record<string, number> = {};
+      Object.entries(unitsByMeter).forEach(([meterId, vals]) => {
+        if (vals.length > 0) averages[meterId] = Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
+      });
+
+      // Active tariff for today (IST)
       let currentTariff = null;
-      const todayStr = new Date().toISOString().split("T")[0];
       if (tariffsData.length > 0) {
         currentTariff =
           tariffsData.find(
-            (t: any) => !t.effective_to && t.effective_from <= todayStr,
+            (t: any) => t.effective_from <= todayStr && (!t.effective_to || t.effective_to >= todayStr),
           ) || tariffsData[0];
       }
       return {
@@ -2133,7 +2123,8 @@ export default function ElectricityScreen() {
         spreadsheets,
         meterIdsBySpreadsheet,
         meterLocations,
-        meterSheets
+        meterSheets,
+        averages,
       };
     } catch (e) {
       console.error("Electricity fetch error:", e);
@@ -2156,6 +2147,7 @@ export default function ElectricityScreen() {
   const activeTariff = data?.activeTariff ?? null;
   const spreadsheets = data?.spreadsheets ?? [];
   const meterIdsBySpreadsheet = data?.meterIdsBySpreadsheet ?? {};
+  const averages: Record<string, number> = data?.averages ?? {};
 
   const meters = useMemo(() => {
     if (!selectedSpreadsheetId) return rawMeters;
@@ -2190,7 +2182,13 @@ const totalUnits = filteredReadings.reduce(
     0
 );
   const tariffRate = activeTariff?.rate_per_unit ?? 0;
-  const totalCost = totalUnits * tariffRate;
+  // Web: sum the stored computed_cost; tariff fallback only when it is 0
+  const readingCost = (r: ElectricityReading) => {
+    const c = Number(r.computed_cost) || 0;
+    if (c === 0 && tariffRate > 0) return (r.final_units ?? r.computed_units ?? 0) * tariffRate;
+    return c;
+  };
+  const totalCost = filteredReadings.reduce((s, r) => s + readingCost(r), 0);
 
   const periodMeterStats = useMemo(() => {
     const stats: Record<string, { units: number; cost: number }> = {};
@@ -2201,9 +2199,7 @@ const totalUnits = filteredReadings.reduce(
       if (stats[r.meter_id]) {
         const u = r.final_units ?? r.computed_units ?? 0;
         stats[r.meter_id].units += u;
-        // Simplified cost calculation using active tariff.
-        // Real logic might need to check tariff history if readings span multiple tariffs.
-        stats[r.meter_id].cost += u * tariffRate;
+        stats[r.meter_id].cost += readingCost(r);
       }
     });
     return stats;
@@ -2501,12 +2497,17 @@ const totalUnits = filteredReadings.reduce(
                 locationName={data?.meterLocations?.[m.id]}
                 sheetName={data?.meterSheets?.[m.id]}
                 onSaveReading={async (payload) => {
-                  const res = await electricityService.submitReading(propertyId as string, payload);
+                  const picked = (multipliers[m.id] || []).find((x: any) => x.id === payload.multiplier_id);
+                  const units = (payload.closing_reading - payload.opening_reading) * (Number(picked?.multiplier_value) || 1);
+                  const res = await electricityService.submitReading(propertyId as string, {
+                    ...payload,
+                    alert_status: computeAlertStatus(units, averages[m.id]),
+                  });
                   if (!res.success) throw new Error(String(res.error || 'Failed to save reading'));
                   await refetch();
                 }}
                 onMultiplierSave={async (meterId, payload) => {
-                  const res = await electricityService.createMultiplier(payload);
+                  const res = await electricityService.createMultiplier({ ...payload, property_id: propertyId as string });
                   if (!res.success) throw new Error(String(res.error || 'Failed to save multiplier'));
                   await refetch();
                 }}
@@ -2814,33 +2815,7 @@ const totalUnits = filteredReadings.reduce(
         propertyId={propertyId!}
         colors={colors}
         onTariffChange={async () => {
-          const todayStr = new Date().toISOString().split("T")[0];
-          try {
-            const rpcRes = await serverApi.rpc("get_active_grid_tariff", {
-              p_property_id: propertyId,
-              p_date: todayStr,
-            });
-            if (rpcRes.data && (rpcRes.data as any[]).length > 0) {
-              setActiveTariff((rpcRes.data as any[])[0]);
-              return;
-            }
-            const allRes = await serverApi.query<any[]>({
-              table: "grid_tariffs",
-              action: "select",
-              select: "*",
-              filters: [{ op: "eq", column: "property_id", value: propertyId }],
-              orders: [{ column: "effective_from", ascending: false }],
-            });
-            if (allRes.data && allRes.data.length > 0) {
-              const active =
-                allRes.data.find(
-                  (t: any) => !t.effective_to && t.effective_from <= todayStr,
-                ) || allRes.data[0];
-              setActiveTariff(active as any);
-            }
-          } catch (e) {
-            console.error("Error refreshing tariff:", e);
-          }
+          await refetch();
         }}
       />
 
@@ -2852,7 +2827,7 @@ const totalUnits = filteredReadings.reduce(
         colors={colors}
         onSuccess={async () => {
           setShowMeterModal(false);
-          await fetchData();
+          await refetch();
         }}
       />
 

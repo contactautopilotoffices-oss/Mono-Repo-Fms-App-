@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
 import { canManageProperty } from "@/lib/authorization";
+import { addDaysYmd } from "../_lib/facility";
 
 export async function GET(request: NextRequest) {
   try {
@@ -37,9 +38,7 @@ export async function POST(request: NextRequest) {
 
     const admin = createAdminClient();
     const effectiveFrom = String(body.effective_from);
-    const dayBefore = new Date(effectiveFrom);
-    dayBefore.setDate(dayBefore.getDate() - 1);
-    const dayBeforeStr = dayBefore.toISOString().split("T")[0];
+    const dayBeforeStr = addDaysYmd(effectiveFrom, -1);
 
     await admin
       .from("grid_tariffs")

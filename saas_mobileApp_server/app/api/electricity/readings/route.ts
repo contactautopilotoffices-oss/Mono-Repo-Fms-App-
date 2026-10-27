@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
-import { canManageProperty } from "@/lib/authorization";
+import { ensureFacilityMeter } from "../_lib/facility";
 
 export async function GET(request: NextRequest) {
   try {
@@ -73,19 +73,60 @@ export async function POST(request: NextRequest) {
 
     const admin = createAdminClient();
 
-    // 1. Look up active multiplier and tariff
-    const [{ data: multData }, { data: tariffData }] = await Promise.all([
-      admin.rpc("get_active_multiplier", { p_meter_id: body.meter_id, p_date: body.reading_date }),
-      admin.rpc("get_active_grid_tariff", { p_property_id: propertyId, p_date: body.reading_date }),
-    ]);
+    // The meter must belong to this property
+    const { data: meterRow } = await admin
+      .from("electricity_meters")
+      .select("id, name")
+      .eq("id", body.meter_id)
+      .eq("property_id", propertyId)
+      .maybeSingle();
+    if (!meterRow) return NextResponse.json({ error: "Meter not found in this property" }, { status: 404 });
+    if (!Number.isFinite(Number(body.closing_reading))) {
+      return NextResponse.json({ error: "closing_reading must be a number" }, { status: 400 });
+    }
 
-    const multiplierValue = (multData as any)?.[0]?.multiplier_value ?? 1;
-    const multiplierId = (multData as any)?.[0]?.id ?? null;
-    const tariffRate = (tariffData as any)?.[0]?.rate_per_unit ?? 0;
+    // 1. Multiplier: honour the picked one like web electricity-readings computeReadingWithCost
+    let multiplierValue = 1;
+    let multiplierId: string | null = body.multiplier_id || null;
+    if (body.multiplier_value_used !== undefined && body.multiplier_value_used !== null && Number.isFinite(Number(body.multiplier_value_used))) {
+      multiplierValue = Number(body.multiplier_value_used);
+      if (multiplierId) {
+        const { data: owned } = await admin
+          .from("meter_multipliers")
+          .select("id")
+          .eq("id", multiplierId)
+          .eq("meter_id", body.meter_id)
+          .maybeSingle();
+        if (!owned) multiplierId = null;
+      }
+    } else if (multiplierId) {
+      const { data: mult } = await admin
+        .from("meter_multipliers")
+        .select("id, multiplier_value")
+        .eq("id", multiplierId)
+        .eq("meter_id", body.meter_id)
+        .maybeSingle();
+      if (mult) {
+        multiplierValue = Number(mult.multiplier_value) || 1;
+      } else {
+        multiplierId = null;
+      }
+    }
+    if (!multiplierId && (body.multiplier_value_used === undefined || body.multiplier_value_used === null)) {
+      const { data: multData } = await admin.rpc("get_active_multiplier", { p_meter_id: body.meter_id, p_date: body.reading_date });
+      const active = (multData as any[] | null)?.[0];
+      if (active) {
+        multiplierId = active.id;
+        multiplierValue = Number(active.multiplier_value) || 1;
+      }
+    }
+
+    const { data: tariffData } = await admin.rpc("get_active_grid_tariff", { p_property_id: propertyId, p_date: body.reading_date });
+    const tariffRate = Number((tariffData as any)?.[0]?.rate_per_unit) || 0;
     const tariffId = (tariffData as any)?.[0]?.id ?? null;
 
     // 2. Compute values
-    const rawUnits = Number(body.closing_reading) - Number(body.opening_reading);
+    const rawUnits = Number(body.closing_reading) - Number(body.opening_reading || 0);
     const finalUnits = rawUnits * multiplierValue;
     const computedCost = finalUnits * tariffRate;
 
@@ -101,8 +142,8 @@ export async function POST(request: NextRequest) {
       property_id: propertyId,
       meter_id: body.meter_id,
       reading_date: body.reading_date,
-      opening_reading: body.opening_reading,
-      closing_reading: body.closing_reading,
+      opening_reading: Number(body.opening_reading || 0),
+      closing_reading: Number(body.closing_reading),
       final_units: finalUnits,
       computed_cost: computedCost,
       multiplier_id: multiplierId,
@@ -112,7 +153,7 @@ export async function POST(request: NextRequest) {
       notes: body.notes ?? null,
       photo_url: body.photo_url ?? null,
       created_by: auth.user.id,
-      alert_status: body.alert_status ?? "normal",
+      alert_status: ["normal", "warning", "critical"].includes(body.alert_status) ? body.alert_status : "normal",
     };
 
     let result;
@@ -136,7 +177,7 @@ export async function POST(request: NextRequest) {
     }
 
     // 4. Dual write to facility_meter_readings
-    // Heal missing facility_meters on-the-fly to prevent FK constraint errors
+    // Heal a missing facility_meters row (same shape as the web dual-write) so the FK holds
     const { data: existingFacilityMeter } = await admin
       .from("facility_meters")
       .select("id")
@@ -144,21 +185,7 @@ export async function POST(request: NextRequest) {
       .maybeSingle();
 
     if (!existingFacilityMeter) {
-      const { data: elecMeter } = await admin
-        .from("electricity_meters")
-        .select("name, meter_number")
-        .eq("id", body.meter_id)
-        .single();
-        
-      if (elecMeter) {
-        await admin.from("facility_meters").insert({
-          id: body.meter_id,
-          property_id: propertyId,
-          name: elecMeter.name,
-          meter_number: elecMeter.meter_number,
-          created_by: auth.user.id
-        });
-      }
+      await ensureFacilityMeter(admin, propertyId, { id: meterRow.id, name: meterRow.name }, multiplierValue);
     }
 
     const { error: fwError } = await admin.from("facility_meter_readings").upsert({
@@ -168,6 +195,9 @@ export async function POST(request: NextRequest) {
       final_reading: body.closing_reading,
       consumption: finalUnits,
       meter_constant_used: multiplierValue,
+      is_rollover: false,
+      created_by: auth.user.id,
+      updated_at: new Date().toISOString(),
     }, {
       onConflict: "meter_id,reading_date"
     });

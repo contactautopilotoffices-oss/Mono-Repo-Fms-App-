@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getAuthenticatedUser } from "@/lib/auth";
+import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
 import { canManageProperty } from "@/lib/authorization";
 
 export async function GET(request: NextRequest) {
@@ -10,13 +10,40 @@ export async function GET(request: NextRequest) {
       return auth.response ?? NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
     const generatorId = request.nextUrl.searchParams.get("generatorId");
-    if (!generatorId) return NextResponse.json({ error: "Missing generatorId" }, { status: 400 });
+    const propertyIdParam = request.nextUrl.searchParams.get("propertyId");
+    if (!generatorId && !propertyIdParam) {
+      return NextResponse.json({ error: "Missing generatorId or propertyId" }, { status: 400 });
+    }
 
     const admin = createAdminClient();
+
+    // dg_tariffs has no property_id: scope through the generator's property
+    let generatorIds: string[] = [];
+    let propertyId: string;
+    if (generatorId) {
+      const { data: generator } = await admin.from("generators").select("id, property_id").eq("id", generatorId).maybeSingle();
+      if (!generator || (propertyIdParam && propertyIdParam !== generator.property_id)) {
+        return NextResponse.json({ error: "Generator not found" }, { status: 404 });
+      }
+      propertyId = generator.property_id;
+      generatorIds = [generator.id];
+    } else {
+      propertyId = propertyIdParam as string;
+    }
+
+    const access = await getPropertyAccess(auth.user.id, propertyId);
+    if (!access.authorized) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+    if (!generatorId) {
+      const { data: gens } = await admin.from("generators").select("id").eq("property_id", propertyId);
+      generatorIds = (gens ?? []).map((g: { id: string }) => g.id);
+      if (generatorIds.length === 0) return NextResponse.json({ tariffs: [] });
+    }
+
     const { data, error } = await admin
       .from("dg_tariffs")
       .select("*")
-      .eq("generator_id", generatorId)
+      .in("generator_id", generatorIds)
       .order("effective_from", { ascending: false });
 
     if (error) return NextResponse.json({ error: "Failed to fetch tariffs" }, { status: 500 });

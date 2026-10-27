@@ -4,7 +4,7 @@ import { View, Text, StyleSheet, TextInput, TouchableOpacity, ActivityIndicator 
 import Animated, { useAnimatedStyle, useSharedValue, withTiming, interpolate, interpolateColor } from 'react-native-reanimated';
 import { Settings2, RotateCcw, Save, Trash2, Pencil } from 'lucide-react-native';
 import { Colors } from '@/constants/Colors';
-import { ElectricityMeter, MeterMultiplier, ElectricityReading } from '@/services/electricityService';
+import { ElectricityMeter, MeterMultiplier, ElectricityReading, istToday, localDateFromYmd, ymdFromLocalDate } from '@/services/electricityService';
 import { CustomDatePicker } from '@/components/shared/CustomDatePicker';
 
 interface MobileElectricityLoggerCardProps {
@@ -35,7 +35,8 @@ export function MobileElectricityLoggerCard({
   isDark
 }: MobileElectricityLoggerCardProps) {
   const [closingReading, setClosingReading] = useState('');
-  const [readingDate, setReadingDate] = useState(new Date());
+  // Default to today's IST business date (local-midnight Date so the picker fields line up)
+  const [readingDate, setReadingDate] = useState(() => localDateFromYmd(istToday()));
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -92,19 +93,17 @@ export function MobileElectricityLoggerCard({
 
   const activeMultiplier = multipliers.length > 0 ? multipliers[0] : null;
 
+  // Pre-fill the editor like web ElectricityLoggerCard (safe defaults CT 200/5, PT 11000/110, constant 1)
   useEffect(() => {
-    if (activeMultiplier) {
-      setEditCtPrimary(activeMultiplier.ct_ratio_primary != null ? String(activeMultiplier.ct_ratio_primary) : '');
-      setEditCtSecondary(activeMultiplier.ct_ratio_secondary != null ? String(activeMultiplier.ct_ratio_secondary) : '');
-      setEditPtPrimary(activeMultiplier.pt_ratio_primary != null ? String(activeMultiplier.pt_ratio_primary) : '');
-      setEditPtSecondary(activeMultiplier.pt_ratio_secondary != null ? String(activeMultiplier.pt_ratio_secondary) : '');
-      setEditMeterConstant(activeMultiplier.meter_constant != null ? String(activeMultiplier.meter_constant) : '');
-    }
-  }, [activeMultiplier]);
+    const a = activeMultiplier;
+    setEditCtPrimary(a?.ct_ratio_primary != null ? String(a.ct_ratio_primary) : '200');
+    setEditCtSecondary(a?.ct_ratio_secondary != null ? String(a.ct_ratio_secondary) : '5');
+    setEditPtPrimary(a?.pt_ratio_primary != null ? String(a.pt_ratio_primary) : '11000');
+    setEditPtSecondary(a?.pt_ratio_secondary != null ? String(a.pt_ratio_secondary) : '110');
+    setEditMeterConstant(a?.meter_constant != null && !isNaN(Number(a.meter_constant)) ? String(a.meter_constant) : '1');
+  }, [activeMultiplier?.id, activeMultiplier?.ct_ratio_primary, activeMultiplier?.ct_ratio_secondary, activeMultiplier?.pt_ratio_primary, activeMultiplier?.pt_ratio_secondary, activeMultiplier?.meter_constant]);
 
-  const getLocalDateStr = (d: Date) => {
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  };
+  const getLocalDateStr = ymdFromLocalDate;
 
   const { opening } = useMemo(() => {
     const meterReadings = readings
@@ -160,6 +159,8 @@ export function MobileElectricityLoggerCard({
         reading_date: getLocalDateStr(readingDate),
         opening_reading: opening,
         closing_reading: numericClosing,
+        // Log against the selected (most recent) multiplier version, like web
+        multiplier_id: activeMultiplier?.id ?? null,
       });
       setClosingReading('');
       
@@ -178,11 +179,12 @@ export function MobileElectricityLoggerCard({
     if (!onMultiplierSave) return;
     setIsSavingMultiplier(true);
     try {
-      const cP = editCtPrimary ? parseFloat(editCtPrimary) : null;
-      const cS = editCtSecondary ? parseFloat(editCtSecondary) : null;
-      const pP = editPtPrimary ? parseFloat(editPtPrimary) : null;
-      const pS = editPtSecondary ? parseFloat(editPtSecondary) : null;
-      const mC = editMeterConstant ? parseFloat(editMeterConstant) : null;
+      // Web defaults when a field is blank / invalid (columns are NOT NULL)
+      const cP = parseFloat(editCtPrimary) || 200;
+      const cS = parseFloat(editCtSecondary) || 5;
+      const pP = parseFloat(editPtPrimary) || 11000;
+      const pS = parseFloat(editPtSecondary) || 110;
+      const mC = parseFloat(editMeterConstant) || 1;
 
       await onMultiplierSave(meter.id, {
         meter_id: meter.id,
@@ -191,8 +193,8 @@ export function MobileElectricityLoggerCard({
         pt_ratio_primary: pP,
         pt_ratio_secondary: pS,
         meter_constant: mC,
-        effective_from: readingDate.toISOString().split('T')[0],
-        updateExistingId: activeMultiplier?.id,
+        effective_from: getLocalDateStr(readingDate),
+        updateExistingId: activeMultiplier?.id ?? null,
         retroactivelyUpdate: true,
       });
       toggleFlip();
@@ -250,7 +252,7 @@ export function MobileElectricityLoggerCard({
           </View>
           <CustomDatePicker
             visible={showDatePicker}
-            selectedDate={readingDate.toISOString().split('T')[0]}
+            selectedDate={getLocalDateStr(readingDate)}
             onSelect={(date) => {
               setReadingDate(new Date(date + "T00:00:00"));
               setShowDatePicker(false);

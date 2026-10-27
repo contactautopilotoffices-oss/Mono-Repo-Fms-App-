@@ -2,6 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
 import { canManageOrganization, canManageProperty, getPropertyOrganizationId } from "@/lib/authorization";
+import { loadEscalationEmployeePool } from "./_lib/employees";
+
+const HIERARCHY_SELECT = `
+  *,
+  levels:escalation_levels(
+    id, hierarchy_id, level_number, employee_id, escalation_time_minutes, notification_channels,
+    employee:users!escalation_levels_employee_id_fkey(id, full_name, email, phone)
+  )
+`;
 
 export async function GET(request: NextRequest) {
   try {
@@ -17,30 +26,32 @@ export async function GET(request: NextRequest) {
     if (!access.authorized) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const admin = createAdminClient();
+    // Levels joined with their employee, like web /api/escalation/hierarchies GET
     const { data: hierarchies, error } = await admin
       .from("escalation_hierarchies")
-      .select("*, levels:escalation_levels(*)")
+      .select(HIERARCHY_SELECT)
       .eq("property_id", propertyId)
       .order("created_at", { ascending: false });
     if (error) return NextResponse.json({ error: "Failed to fetch hierarchies" }, { status: 500 });
 
+    const normalized = (hierarchies ?? []).map((h: any) => ({
+      ...h,
+      levels: (h.levels ?? []).slice().sort((a: any, b: any) => (a.level_number ?? 0) - (b.level_number ?? 0)),
+    }));
+
     let users: any[] = [];
     if (includeUsers) {
-      const { data: members } = await admin
-        .from("property_memberships")
-        .select("user_id, users:user_id(full_name, email)")
-        .eq("property_id", propertyId)
-        .eq("is_active", true);
-      users = (members ?? [])
-        .map((m: any) => ({
-          id: m.user_id,
-          full_name: m.users?.full_name ?? "Unknown",
-          email: m.users?.email ?? "",
-        }))
-        .filter((u: any) => u.id);
+      const organizationId = await getPropertyOrganizationId(propertyId);
+      if (organizationId) {
+        const pool = await loadEscalationEmployeePool(admin, auth.user.id, organizationId, propertyId);
+        users = pool.employees;
+      }
     }
 
-    return NextResponse.json({ hierarchies: hierarchies ?? [], users });
+    // Same gate the write routes use, so the app can show/hide the builder consistently
+    const canManage = await canManageProperty(auth.user.id, propertyId);
+
+    return NextResponse.json({ hierarchies: normalized, users, canManage });
   } catch (error) {
     console.error("[saas-mobile-server] escalation hierarchies GET error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
@@ -136,7 +147,7 @@ export async function POST(request: NextRequest) {
 
     const { data: fullHierarchy } = await admin
       .from("escalation_hierarchies")
-      .select("*, levels:escalation_levels(*)")
+      .select(HIERARCHY_SELECT)
       .eq("id", hierarchy.id)
       .single();
 

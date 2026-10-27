@@ -19,7 +19,7 @@ import { Colors } from '@/constants/Colors';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { queryKeys } from '@/utils/queryKeys';
 import { LinearGradient } from 'expo-linear-gradient';
-import { dieselApi } from '@/services/dieselApi';
+import { dieselApi, istToday, addDaysYmd, monthStartYmd } from '@/services/dieselApi';
 import SafeBlurView from '@/components/ui/SafeBlurView';
 import {
   Fuel,
@@ -58,14 +58,11 @@ interface TrendPoint {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function getPeriodDates(days: number): { start: string; days: number } {
-  const now = new Date();
-  const d = new Date(now);
-  d.setDate(d.getDate() - days);
-  return { start: d.toISOString().split('T')[0], days };
+  return { start: addDaysYmd(istToday(), -days), days };
 }
 
 function formatDateLabel(dateStr: string): string {
-  const d = new Date(dateStr);
+  const d = new Date(`${dateStr}T00:00:00`);
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
@@ -268,7 +265,7 @@ export default function DieselAnalyticsScreen() {
   // Data State
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = istToday();
 
   // FAST: Use optimized parallel dieselApi for analytics
   const fetchData = useCallback(async () => {
@@ -279,16 +276,23 @@ export default function DieselAnalyticsScreen() {
     };
     try {
       // Use dieselApi.fetchAnalytics for parallel data fetching (4 queries at once)
+      const customRange = isCustomRange && dateFrom && dateTo ? { dateFrom, dateTo } : {};
       const [gensRes, analyticsResult] = await Promise.all([
         dieselApi.fetchGenerators(propertyId),
-        dieselApi.fetchAnalytics(propertyId),
+        dieselApi.fetchAnalytics(propertyId, customRange),
       ]);
 
       const gens = gensRes.success ? gensRes.data : [];
-      // Get active tariff from generators' tariffs
-      const activeTariff = gens.length > 0
-        ? (analyticsResult.data?.today[0]?.tariff_rate_used ?? 0)
-        : 0;
+      // Web: the first generator (list order) with an active dg_tariffs price today wins, else 0
+      const activeTariffs = analyticsResult.success ? analyticsResult.data.activeTariffs || {} : {};
+      let activeTariff = 0;
+      for (const g of gens) {
+        const t = activeTariffs[g.id];
+        if (t && t.cost_per_litre) {
+          activeTariff = Number(t.cost_per_litre) || 0;
+          break;
+        }
+      }
 
       return {
         generators: gens,
@@ -298,7 +302,8 @@ export default function DieselAnalyticsScreen() {
           month: (analyticsResult.success ? analyticsResult.data.month : []),
           prevMonth: (analyticsResult.success ? analyticsResult.data.previousMonth : []),
           trend: (analyticsResult.success ? analyticsResult.data.trend : []),
-          custom: (analyticsResult.success ? analyticsResult.data.trend : []), // Reuse trend for custom
+          // The custom range is fetched for its own dates (was a copy of the 30-day trend)
+          custom: (analyticsResult.success && isCustomRange && dateFrom && dateTo ? analyticsResult.data.custom : []),
         }
       };
     } catch (e) {
@@ -309,7 +314,7 @@ export default function DieselAnalyticsScreen() {
         rawReadings: { today: [] as DieselReading[], month: [] as DieselReading[], prevMonth: [] as DieselReading[], trend: [] as DieselReading[], custom: [] as DieselReading[] }
       };
     }
-  }, [propertyId]);
+  }, [propertyId, isCustomRange, dateFrom, dateTo]);
 
   const { data, isLoading, refetch } = useServerQuery(
     queryKeys.property.dieselAnalytics(propertyId),
@@ -340,11 +345,8 @@ export default function DieselAnalyticsScreen() {
     const calc = (readings: DieselReading[]) => {
       return readings.filter(filterFn).reduce(
         (acc, r) => {
-          let cost = r.computed_cost || 0;
-          const rate = r.tariff_rate_used || activeTariff || 0;
-          if (cost === 0 && rate > 0) {
-            cost = (r.computed_consumed_litres || 0) * rate;
-          }
+          // Web: cost is the stored computed_cost only
+          const cost = r.computed_cost || 0;
           return {
             cost: acc.cost + cost,
             litres: acc.litres + (r.computed_consumed_litres || 0),
@@ -381,20 +383,12 @@ export default function DieselAnalyticsScreen() {
     if (isCustomRange && dateFrom && dateTo) {
       const result: TrendPoint[] = [];
       const relevant = rawReadings.custom.filter(filterFn);
-      const start = new Date(dateFrom);
-      const end = new Date(dateTo);
-      const dayMs = 24 * 60 * 60 * 1000;
-      const totalDays = Math.round((end.getTime() - start.getTime()) / dayMs) + 1;
-      for (let i = 0; i < totalDays; i++) {
-        const d = new Date(start.getTime() + i * dayMs);
-        const dateStr = d.toISOString().split('T')[0];
+      for (let dateStr = dateFrom; dateStr <= dateTo; dateStr = addDaysYmd(dateStr, 1)) {
         const label = formatDateLabel(dateStr);
         const dayReadings = relevant.filter((r) => r.reading_date === dateStr);
         const dayTotals = dayReadings.reduce(
           (acc, r) => {
-            let cost = r.computed_cost || 0;
-            const rate = r.tariff_rate || r.tariff_rate_used || activeTariff || 0;
-            if (cost === 0 && rate > 0) cost = (r.computed_consumed_litres || 0) * rate;
+            const cost = r.computed_cost || 0;
             return { cost: acc.cost + cost, litres: acc.litres + (r.computed_consumed_litres || 0) };
           },
           { cost: 0, litres: 0 }
@@ -406,20 +400,15 @@ export default function DieselAnalyticsScreen() {
 
     const days = trendPeriod === '7D' ? 7 : 30;
     const result: TrendPoint[] = [];
-    const now = new Date();
     const relevant = rawReadings.trend.filter(filterFn);
 
     for (let i = days - 1; i >= 0; i--) {
-      const d = new Date(now);
-      d.setDate(d.getDate() - i);
-      const dateStr = d.toISOString().split('T')[0];
+      const dateStr = addDaysYmd(todayStr, -i);
       const label = formatDateLabel(dateStr);
       const dayReadings = relevant.filter((r) => r.reading_date === dateStr);
       const dayTotals = dayReadings.reduce(
         (acc, r) => {
-          let cost = r.computed_cost || 0;
-          const rate = r.tariff_rate || r.tariff_rate_used || activeTariff || 0;
-          if (cost === 0 && rate > 0) cost = (r.computed_consumed_litres || 0) * rate;
+          const cost = r.computed_cost || 0;
           return { cost: acc.cost + cost, litres: acc.litres + (r.computed_consumed_litres || 0) };
         },
         { cost: 0, litres: 0 }
@@ -740,7 +729,7 @@ export default function DieselAnalyticsScreen() {
               {[
                 { label: 'Last 7 Days', from: getPeriodDates(7).start, to: todayStr },
                 { label: 'Last 30 Days', from: getPeriodDates(30).start, to: todayStr },
-                { label: 'This Month', from: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0], to: todayStr },
+                { label: 'This Month', from: monthStartYmd(todayStr, 0), to: todayStr },
               ].map((preset) => (
                 <TouchableOpacity
                   key={preset.label}

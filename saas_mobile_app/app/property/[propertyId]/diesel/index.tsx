@@ -21,7 +21,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme, useAuth } from "@/context";
 import { Colors } from "@/constants/Colors";
 import { serverApi } from '@/lib/serverApi';
-import { dieselService } from "@/services/dieselService";
+import { dieselService, istToday, addDaysYmd, computeConsumedLitres, computeDieselAlertStatus } from "@/services/dieselService";
 import { LoggersMenu } from "@/components/shared/LoggersMenu";
 import GeneratorConfigModal from "@/components/diesel/GeneratorConfigModal";
 import DGTariffModal from "@/components/diesel/DGTariffModal";
@@ -92,19 +92,15 @@ const PERIODS: { label: string; value: Period }[] = [
 ];
 
 function getPeriodDates(period: Period): { start: string; end: string } {
-  const now = new Date();
-  const end = now.toISOString().split("T")[0];
+  // Business dates are IST (never toISOString() a local Date)
+  const end = istToday();
   let start: string;
   if (period === "today") {
     start = end;
   } else if (period === "week") {
-    const d = new Date(now);
-    d.setDate(d.getDate() - 7);
-    start = d.toISOString().split("T")[0];
+    start = addDaysYmd(end, -7);
   } else {
-    const d = new Date(now);
-    d.setDate(d.getDate() - 30);
-    start = d.toISOString().split("T")[0];
+    start = addDaysYmd(end, -30);
   }
   return { start, end };
 }
@@ -147,7 +143,7 @@ function CustomDatePicker({
     "Dec",
   ];
 
-  const today = new Date().toISOString().split("T")[0];
+  const today = istToday();
 
   const getDaysInMonth = (year: number, month: number) =>
     new Date(year, month + 1, 0).getDate();
@@ -551,18 +547,18 @@ function LogReadingModal({
   >({});
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showCustomDatePicker, setShowCustomDatePicker] = useState(false);
-  const today = new Date().toISOString().split("T")[0];
+  const today = istToday();
   const [readingDate, setReadingDate] = useState<string>(today);
 
   const dateOptions = [
     { label: "Today", value: today },
     {
       label: "Yesterday",
-      value: new Date(Date.now() - 86400000).toISOString().split("T")[0],
+      value: addDaysYmd(istToday(), -1),
     },
     {
       label: "2 days ago",
-      value: new Date(Date.now() - 172800000).toISOString().split("T")[0],
+      value: addDaysYmd(istToday(), -2),
     },
     { label: "Custom...", value: "__custom__" },
   ];
@@ -859,14 +855,10 @@ function LogReadingModal({
                     {readingDate === today
                       ? "Today"
                       : readingDate ===
-                          new Date(Date.now() - 86400000)
-                            .toISOString()
-                            .split("T")[0]
+                          addDaysYmd(istToday(), -1)
                         ? "Yesterday"
                         : readingDate ===
-                            new Date(Date.now() - 172800000)
-                              .toISOString()
-                              .split("T")[0]
+                            addDaysYmd(istToday(), -2)
                           ? "2 days ago"
                           : new Date(
                               readingDate + "T00:00:00",
@@ -1270,8 +1262,8 @@ export default function DieselScreen() {
   const [showTariffModal, setShowTariffModal] = useState(false);
 
   const [historyPeriod, setHistoryPeriod] = useState<Period | "all" | "custom">("all");
-  const [historyStartDateStr, setHistoryStartDateStr] = useState<string>(new Date().toISOString().split("T")[0]);
-  const [historyEndDateStr, setHistoryEndDateStr] = useState<string>(new Date().toISOString().split("T")[0]);
+  const [historyStartDateStr, setHistoryStartDateStr] = useState<string>(istToday());
+  const [historyEndDateStr, setHistoryEndDateStr] = useState<string>(istToday());
   const [historyGenFilter, setHistoryGenFilter] = useState<string>("all");
   const [showHistoryStartDatePicker, setShowHistoryStartDatePicker] = useState(false);
   const [showHistoryEndDatePicker, setShowHistoryEndDatePicker] = useState(false);
@@ -1409,27 +1401,15 @@ export default function DieselScreen() {
   };
 
   const fetchData = useCallback(async () => {
-    if (!propertyId) return { generators: [] as Generator[], readings: [] as DieselReading[], lastClosings: {} as Record<string, LastClosing>, tariffs: [] as any[] };
+    if (!propertyId) return { generators: [] as Generator[], readings: [] as DieselReading[], lastClosings: {} as Record<string, LastClosing>, tariffs: [] as any[], averages: {} as Record<string, number> };
     try {
+      // One scoped request for the property's tariffs (was one per generator)
       const result = await dieselService.fetchAll(propertyId);
       if (!result.success) throw new Error(String(result.error ?? 'Failed to fetch diesel data'));
-      
-      const generators = result.data.generators || [];
-      const tariffsRes = await Promise.all(
-        generators.map(g => dieselService.fetchTariffs(g.id))
-      );
-      
-      let allTariffs: any[] = [];
-      tariffsRes.forEach(tRes => {
-        if (tRes.success && tRes.data) {
-          allTariffs = allTariffs.concat(tRes.data);
-        }
-      });
-
-      return { ...result.data, tariffs: allTariffs };
+      return { ...result.data, tariffs: result.data.tariffs || [], averages: result.data.averages || {} };
     } catch (e) {
       console.error("Diesel fetch error:", e);
-      return { generators: [] as Generator[], readings: [] as DieselReading[], lastClosings: {} as Record<string, LastClosing>, tariffs: [] as any[] };
+      return { generators: [] as Generator[], readings: [] as DieselReading[], lastClosings: {} as Record<string, LastClosing>, tariffs: [] as any[], averages: {} as Record<string, number> };
     }
   }, [propertyId]);
 
@@ -1443,6 +1423,7 @@ export default function DieselScreen() {
   const readings = data?.readings ?? [];
   const lastClosings = data?.lastClosings ?? {};
   const tariffs = data?.tariffs ?? [];
+  const averages: Record<string, number> = data?.averages ?? {};
 
   const handleRefresh = useCallback(() => {
     setIsRefreshing(true);
@@ -1451,7 +1432,11 @@ export default function DieselScreen() {
 
   const handleSaveReading = async (payload: any) => {
     try {
-      const res = await dieselService.submitReading(payload);
+      const litres = computeConsumedLitres(payload.opening_diesel_level, payload.diesel_added_litres, payload.closing_diesel_level);
+      const res = await dieselService.submitReading({
+        ...payload,
+        alert_status: computeDieselAlertStatus(litres, averages[payload.generator_id]),
+      });
       if (!res.success) throw new Error(String(res.error || 'Failed to save reading'));
       refetch();
     } catch (e: any) {

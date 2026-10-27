@@ -17,6 +17,7 @@ import { useTheme } from '@/context';
 import { Colors } from '@/constants/Colors';
 
 import { serverApi } from '@/lib/serverApi';
+import { istToday, addDaysYmd, monthStartYmd, monthEndYmd } from '@/services/electricityService';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { queryKeys } from '@/utils/queryKeys';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -81,14 +82,11 @@ interface TrendPoint {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function getPeriodDates(days: number): { start: string; days: number } {
-  const now = new Date();
-  const d = new Date(now);
-  d.setDate(d.getDate() - days);
-  return { start: d.toISOString().split('T')[0], days };
+  return { start: addDaysYmd(istToday(), -days), days };
 }
 
 function formatDateLabel(dateStr: string): string {
-  const d = new Date(dateStr);
+  const d = new Date(`${dateStr}T00:00:00`);
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
@@ -267,7 +265,7 @@ export default function ElectricityAnalyticsScreen() {
   // Data State
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = istToday();
 
   const fetchData = useCallback(async () => {
     if (!propertyId) return { meters: [] as ElectricityMeter[], activeTariff: 0, rawReadings: { today: [] as ElectricityReading[], month: [] as ElectricityReading[], prevMonth: [] as ElectricityReading[], trend: [] as ElectricityReading[], custom: [] as ElectricityReading[] } };
@@ -302,10 +300,11 @@ export default function ElectricityAnalyticsScreen() {
         currentTariff = tariffs[0].rate_per_unit || 0;
       }
 
-      const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0];
-      const prevMonthStart = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1).toISOString().split('T')[0];
-      const prevMonthEnd = new Date(new Date().getFullYear(), new Date().getMonth(), 0).toISOString().split('T')[0];
-      const trendStart = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+      // Calendar-month boundaries of the IST business date (string arithmetic, no TZ shift)
+      const monthStart = monthStartYmd(todayStr, 0);
+      const prevMonthStart = monthStartYmd(todayStr, -1);
+      const prevMonthEnd = monthEndYmd(todayStr, -1);
+      const trendStart = addDaysYmd(todayStr, -30);
 
       const baseFilters = [{ op: 'eq' as const, column: 'property_id', value: propertyId }];
 
@@ -351,6 +350,10 @@ export default function ElectricityAnalyticsScreen() {
   const meters = data?.meters ?? [];
   const activeTariff = data?.activeTariff ?? 0;
   const rawReadings = data?.rawReadings ?? { today: [], month: [], prevMonth: [], trend: [], custom: [] };
+  const mainMeterIds = useMemo(
+    () => new Set(meters.filter((m) => m.meter_type === 'main').map((m) => m.id)),
+    [meters]
+  );
 
   useEffect(() => {
     refetch();
@@ -363,8 +366,9 @@ export default function ElectricityAnalyticsScreen() {
 
   // Derived Metrics
   const metrics = useMemo(() => {
+    // Web: the main view counts only meter_type 'main' (no double counting of sub/DG/solar)
     const filterFn = (r: ElectricityReading) => {
-      if (viewMode === 'combined') return true;
+      if (viewMode === 'combined') return mainMeterIds.has(r.meter_id);
       return r.meter_id === selectedMeterId;
     };
 
@@ -397,25 +401,20 @@ export default function ElectricityAnalyticsScreen() {
     const customAvgs = isCustomRange ? avgCalc(rawReadings.custom) : monthAvgs;
 
     return { today, month, prevMonth, custom, averages: isCustomRange ? customAvgs : monthAvgs };
-  }, [rawReadings, viewMode, selectedMeterId, isCustomRange, activeTariff]);
+  }, [rawReadings, viewMode, selectedMeterId, isCustomRange, activeTariff, mainMeterIds]);
 
   // Chart Data
   const chartData = useMemo(() => {
+    // Web: the main view counts only meter_type 'main' (no double counting of sub/DG/solar)
     const filterFn = (r: ElectricityReading) => {
-      if (viewMode === 'combined') return true;
+      if (viewMode === 'combined') return mainMeterIds.has(r.meter_id);
       return r.meter_id === selectedMeterId;
     };
 
     if (isCustomRange && dateFrom && dateTo) {
       const result: TrendPoint[] = [];
       const relevant = rawReadings.custom.filter(filterFn);
-      const start = new Date(dateFrom);
-      const end = new Date(dateTo);
-      const dayMs = 24 * 60 * 60 * 1000;
-      const totalDays = Math.round((end.getTime() - start.getTime()) / dayMs) + 1;
-      for (let i = 0; i < totalDays; i++) {
-        const d = new Date(start.getTime() + i * dayMs);
-        const dateStr = d.toISOString().split('T')[0];
+      for (let dateStr = dateFrom; dateStr <= dateTo; dateStr = addDaysYmd(dateStr, 1)) {
         const label = formatDateLabel(dateStr);
         const dayReadings = relevant.filter((r) => r.reading_date === dateStr);
         const dayTotals = dayReadings.reduce(
@@ -434,13 +433,10 @@ export default function ElectricityAnalyticsScreen() {
 
     const days = trendPeriod === '7D' ? 7 : 30;
     const result: TrendPoint[] = [];
-    const now = new Date();
     const relevant = rawReadings.trend.filter(filterFn);
 
     for (let i = days - 1; i >= 0; i--) {
-      const d = new Date(now);
-      d.setDate(d.getDate() - i);
-      const dateStr = d.toISOString().split('T')[0];
+      const dateStr = addDaysYmd(todayStr, -i);
       const label = formatDateLabel(dateStr);
       const dayReadings = relevant.filter((r) => r.reading_date === dateStr);
       const dayTotals = dayReadings.reduce(
@@ -455,7 +451,7 @@ export default function ElectricityAnalyticsScreen() {
       result.push({ date: label, cost: dayTotals.cost, units: dayTotals.units });
     }
     return result;
-  }, [rawReadings.trend, rawReadings.custom, trendPeriod, viewMode, selectedMeterId, isCustomRange, dateFrom, dateTo, activeTariff]);
+  }, [rawReadings.trend, rawReadings.custom, trendPeriod, viewMode, selectedMeterId, isCustomRange, dateFrom, dateTo, activeTariff, mainMeterIds]);
 
   const trendChartData = useMemo(() => {
     return chartData.map((d) => ({ label: d.date, value: trendMetric === 'cost' ? d.cost : d.units }));
@@ -475,16 +471,14 @@ export default function ElectricityAnalyticsScreen() {
   // Daily stats
   const dailyStats = useMemo(() => {
     const buckets: Record<string, number[]> = {};
-    const now = new Date();
     const days = trendPeriod === '7D' ? 7 : 30;
     for (let i = days - 1; i >= 0; i--) {
-      const d = new Date(now);
-      d.setDate(d.getDate() - i);
-      buckets[d.toISOString().split('T')[0]] = [];
+      buckets[addDaysYmd(todayStr, -i)] = [];
     }
     rawReadings.trend.forEach((r) => {
       const d = r.reading_date;
-      if (d && buckets[d]) {
+      const inScope = viewMode === 'combined' ? mainMeterIds.has(r.meter_id) : r.meter_id === selectedMeterId;
+      if (d && buckets[d] && inScope) {
         buckets[d].push(r.final_units ?? r.computed_units ?? 0);
       }
     });
@@ -495,7 +489,7 @@ export default function ElectricityAnalyticsScreen() {
       avg: dailyTotals.reduce((a, b) => a + b, 0) / dailyTotals.length,
       low: Math.min(...dailyTotals.filter((v) => v > 0)) || 0,
     };
-  }, [rawReadings.trend, trendPeriod]);
+  }, [rawReadings.trend, trendPeriod, viewMode, selectedMeterId, mainMeterIds, todayStr]);
 
   const selectedMeterName = meters.find((m) => m.id === selectedMeterId)?.name || 'All Meters';
 
@@ -540,7 +534,7 @@ export default function ElectricityAnalyticsScreen() {
               onPress={() => { setViewMode('combined'); setSelectedMeterId('all'); }}
               style={[styles.scopeBtn, viewMode === 'combined' && styles.scopeBtnActive]}
             >
-              <Text style={[styles.scopeText, viewMode === 'combined' && styles.scopeTextActive]}>Combined</Text>
+              <Text style={[styles.scopeText, viewMode === 'combined' && styles.scopeTextActive]}>Main</Text>
             </TouchableOpacity>
             <TouchableOpacity
               onPress={() => { setViewMode('meter'); if (meters.length) setSelectedMeterId(meters[0].id); }}
@@ -823,7 +817,7 @@ export default function ElectricityAnalyticsScreen() {
               {[
                 { label: 'Last 7 Days', from: getPeriodDates(7).start, to: todayStr },
                 { label: 'Last 30 Days', from: getPeriodDates(30).start, to: todayStr },
-                { label: 'This Month', from: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0], to: todayStr },
+                { label: 'This Month', from: monthStartYmd(todayStr, 0), to: todayStr },
               ].map((preset) => (
                 <TouchableOpacity
                   key={preset.label}

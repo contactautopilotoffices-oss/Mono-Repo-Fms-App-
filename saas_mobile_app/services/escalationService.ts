@@ -3,8 +3,12 @@
  *
  * Handles escalation_hierarchies and escalation_levels CRUD.
  * DB schema (saas_one):
- *   escalation_hierarchies: id, organization_id, property_id, name, description, is_active, created_by
+ *   escalation_hierarchies: id, organization_id, property_id, name, description, is_active, is_default,
+ *                           trigger_after_minutes, created_by
  *   escalation_levels: id, hierarchy_id, level_number, employee_id, escalation_time_minutes, notification_channels
+ *
+ * All reads go through the property-scoped mobile server route (/api/escalation),
+ * which joins each level's employee like the web hierarchies GET.
  */
 
 import { serverApi } from '@/lib/serverApi';
@@ -25,7 +29,27 @@ export interface EscalationLevel {
   role?: string;
   user_id?: string;
   user_name?: string;
-  employee?: { id: string; full_name: string; email: string; role?: string };
+  employee?: { id: string; full_name: string; email: string; phone?: string; role?: string } | null;
+}
+
+/** Channels the web builder offers per level. */
+export const NOTIFICATION_CHANNELS = ['push', 'email'] as const;
+export const DEFAULT_NOTIFICATION_CHANNELS: string[] = ['push', 'email'];
+
+export interface EscalationEmployee {
+  id: string;
+  full_name: string;
+  email: string;
+  phone?: string;
+  membership_role?: string | null;
+  property_id?: string | null;
+  department?: string | null;
+}
+
+export interface EscalationLevelInput {
+  employee_id?: string | null;
+  escalation_time_minutes: number;
+  notification_channels?: string[];
 }
 
 export interface EscalationHierarchy {
@@ -36,6 +60,7 @@ export interface EscalationHierarchy {
   description?: string | null;
   is_active?: boolean;
   is_default?: boolean;
+  trigger_after_minutes?: number | null;
   created_by?: string | null;
   created_at?: string;
   updated_at?: string;
@@ -48,51 +73,50 @@ export interface EscalationHierarchy {
 
 export async function fetchEscalationHierarchies(
   propertyId: string,
-  organizationId?: string | null
-): Promise<{ hierarchies?: EscalationHierarchy[]; error?: string }> {
+  _organizationId?: string | null
+): Promise<{ hierarchies?: EscalationHierarchy[]; users?: EscalationEmployee[]; canManage?: boolean; error?: string }> {
   try {
-    const { data, error } = await serverApi.query<EscalationHierarchy[]>({
-      table: 'escalation_hierarchies',
-      action: 'select',
-      select: '*',
-      filters: [{ op: 'eq', column: 'property_id', value: propertyId }],
-      orders: [{ column: 'created_at', ascending: false }],
-    });
+    // Scoped server route: hierarchies + levels + level employee, the employee pool
+    // (web /api/escalation/employees rules) and the server's manage permission.
+    const { data, error } = await serverApi.get<{
+      hierarchies?: EscalationHierarchy[];
+      users?: EscalationEmployee[];
+      canManage?: boolean;
+    }>('/api/escalation', { propertyId, includeUsers: 'true' });
 
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(routeErrorMessage(error));
 
-    const hierarchies = (data ?? []) as EscalationHierarchy[];
-
-    // Fetch levels for each hierarchy
-    if (hierarchies.length > 0) {
-      const hierarchyIds = hierarchies.map((h) => h.id);
-      const { data: levelsData, error: levelsError } = await serverApi.query<EscalationLevel[]>({
-        table: 'escalation_levels',
-        action: 'select',
-        select: '*',
-        filters: [{ op: 'in', column: 'hierarchy_id', value: hierarchyIds }],
-        orders: [{ column: 'level_number', ascending: true }],
-      });
-
-      if (levelsError) console.warn('[escalationService] levels fetch warning:', levelsError);
-
-      const levelsMap: Record<string, EscalationLevel[]> = {};
-      (levelsData ?? []).forEach((level: any) => {
-        const hid = level.hierarchy_id;
-        if (!levelsMap[hid]) levelsMap[hid] = [];
-        levelsMap[hid].push(level);
-      });
-
-      hierarchies.forEach((h) => {
-        h.levels = levelsMap[h.id] ?? [];
-      });
-    }
-
-    return { hierarchies };
+    const hierarchies = (data?.hierarchies ?? []).map((h) => ({
+      ...h,
+      levels: (h.levels ?? []).slice().sort((a, b) => (a.level_number ?? 0) - (b.level_number ?? 0)),
+    }));
+    return { hierarchies, users: data?.users ?? [], canManage: !!data?.canManage };
   } catch (err: any) {
     console.error('[escalationService] fetchEscalationHierarchies:', err);
     return { error: err.message };
   }
+}
+
+// ---------------------------------------------------------------------------
+// Employee pool (web /api/escalation/employees rules)
+// ---------------------------------------------------------------------------
+
+export async function fetchEscalationEmployees(
+  propertyId: string
+): Promise<{ employees?: EscalationEmployee[]; error?: string }> {
+  try {
+    const { data, error } = await serverApi.get<{ employees?: EscalationEmployee[] }>('/api/escalation/employees', { propertyId });
+    if (error) throw new Error(routeErrorMessage(error));
+    return { employees: data?.employees ?? [] };
+  } catch (err: any) {
+    console.error('[escalationService] fetchEscalationEmployees:', err);
+    return { error: err.message };
+  }
+}
+
+/** Keep a level's channels exactly as stored; only fall back to the web default when none were ever set. */
+function levelChannels(l: EscalationLevelInput): string[] {
+  return Array.isArray(l.notification_channels) ? l.notification_channels : DEFAULT_NOTIFICATION_CHANNELS;
 }
 
 // serverApi surfaces non-2xx responses as "Server error <status>: <body>"; pull out the route's `error` text.
@@ -118,11 +142,9 @@ export async function createEscalationHierarchy(payload: {
   organizationId: string;
   name: string;
   description?: string | null;
-  levels: Array<{
-    employee_id?: string | null;
-    escalation_time_minutes: number;
-    notification_channels?: string[];
-  }>;
+  trigger_after_minutes?: number;
+  is_default?: boolean;
+  levels: EscalationLevelInput[];
 }): Promise<{ hierarchy?: EscalationHierarchy; error?: string }> {
   try {
     const { data, error } = await serverApi.post<{ hierarchy?: EscalationHierarchy }>('/api/escalation', {
@@ -130,11 +152,13 @@ export async function createEscalationHierarchy(payload: {
       organizationId: payload.organizationId || undefined,
       name: payload.name,
       description: payload.description ?? null,
+      trigger_after_minutes: payload.trigger_after_minutes ?? 30,
+      is_default: payload.is_default ?? false,
       levels: payload.levels.map((l, idx) => ({
         level_number: idx + 1,
         employee_id: l.employee_id ?? null,
         escalation_time_minutes: l.escalation_time_minutes,
-        notification_channels: l.notification_channels ?? ['push', 'email'],
+        notification_channels: levelChannels(l),
       })),
     });
 
@@ -159,21 +183,21 @@ export async function updateEscalationHierarchy(payload: {
   propertyId: string;
   name: string;
   description?: string | null;
-  levels: Array<{
-    employee_id?: string | null;
-    escalation_time_minutes: number;
-    notification_channels?: string[];
-  }>;
+  trigger_after_minutes?: number;
+  is_default?: boolean;
+  levels: EscalationLevelInput[];
 }): Promise<{ error?: string }> {
   try {
     const { error } = await serverApi.patch(`/api/escalation/${payload.hierarchyId}`, {
       name: payload.name,
       description: payload.description ?? null,
+      ...(payload.trigger_after_minutes !== undefined ? { trigger_after_minutes: payload.trigger_after_minutes } : {}),
+      ...(payload.is_default !== undefined ? { is_default: payload.is_default } : {}),
       levels: payload.levels.map((l, idx) => ({
         level_number: idx + 1,
         employee_id: l.employee_id ?? null,
         escalation_time_minutes: l.escalation_time_minutes,
-        notification_channels: l.notification_channels ?? ['push', 'email'],
+        notification_channels: levelChannels(l),
       })),
     });
 

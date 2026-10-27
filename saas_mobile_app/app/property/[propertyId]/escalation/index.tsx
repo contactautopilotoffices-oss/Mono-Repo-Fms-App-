@@ -7,13 +7,13 @@ import {
 import { useGlobalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/context';
+import { Colors } from '@/constants/Colors';
 import { useAuth } from '@/hooks/useAuth';
-import { serverApi } from '@/lib/serverApi';
 import { LinearGradient } from 'expo-linear-gradient';
 import SafeBlurView from '@/components/ui/SafeBlurView';
 import {
   ArrowUpCircle, Plus, ChevronRight, X, ArrowUp, Clock, Users,
-  Save, Trash2, ChevronLeft, Shield, Zap, Timer, User,
+  Save, Trash2, ChevronLeft, Shield, Zap, Timer, User, Bell, Mail, Star,
 } from 'lucide-react-native';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
@@ -22,11 +22,20 @@ import {
   fetchEscalationHierarchies, createEscalationHierarchy,
   updateEscalationHierarchy, deleteEscalationHierarchy,
   EscalationHierarchy, EscalationLevel,
+  NOTIFICATION_CHANNELS, DEFAULT_NOTIFICATION_CHANNELS,
 } from '@/services/escalationService';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-interface UserOption { id: string; full_name: string; email: string; role?: string }
+interface UserOption { id: string; full_name: string; email: string; role?: string; membership_role?: string | null }
+
+interface FormLevel { employee_id: string; escalation_time_minutes: number; notification_channels: string[] }
+
+const newLevel = (): FormLevel => ({ employee_id: '', escalation_time_minutes: 30, notification_channels: [...DEFAULT_NOTIFICATION_CHANNELS] });
+
+// Mirrors the server's canManageProperty role sets (used only until the server's answer arrives)
+const MANAGE_PROPERTY_ROLES = ['mst', 'master_admin', 'super_admin', 'property_admin', 'admin', 'manager', 'property_manager', 'facility_manager', 'spoc', 'administrator'];
+const MANAGE_ORG_ROLES = ['org_super_admin', 'org_admin', 'admin', 'owner', 'mst', 'master_admin', 'super_admin'];
 
 // ─── Utility ───────────────────────────────────────────────────────────────────
 
@@ -122,32 +131,21 @@ export default function EscalationScreen() {
   const [isSaving, setIsSaving] = useState(false);
   const [formName, setFormName] = useState('');
   const [formDescription, setFormDescription] = useState('');
-  const [formLevels, setFormLevels] = useState<{ employee_id: string; escalation_time_minutes: number }[]>([
-    { employee_id: '', escalation_time_minutes: 30 },
-  ]);
-
-  const isAdmin = useMemo(() => {
-    if (!membership || !propertyId) return false;
-    const prop = membership.properties.find((p: any) => p.id === propertyId);
-    return prop ? ['property_admin', 'org_admin', 'org_super_admin', 'master_admin'].includes(prop.role?.toLowerCase()) : false;
-  }, [membership, propertyId]);
+  const [formLevels, setFormLevels] = useState<FormLevel[]>([newLevel()]);
+  // Web builder: "Escalate if MST idle for N minutes" (1-1440) and "Set as default for this property"
+  const [formTrigger, setFormTrigger] = useState('30');
+  const [formIsDefault, setFormIsDefault] = useState(false);
 
   const fetchAll = useCallback(async () => {
-    if (!propertyId) return { hierarchies: [] as EscalationHierarchy[], users: [] as UserOption[] };
-    const [hRes, mRes] = await Promise.all([
-      fetchEscalationHierarchies(propertyId, membership?.org_id ?? undefined),
-      serverApi.query<any[]>({
-        table: 'property_memberships',
-        action: 'select',
-        select: 'users:user_id(id, full_name, email, role)',
-        filters: [{ op: 'eq', column: 'property_id', value: propertyId }],
-      }),
-    ]);
-    const hierarchies = (hRes.hierarchies || []) as EscalationHierarchy[];
-    const users = ((mRes.data || []) as any[])
-      .map((m) => m.users)
-      .filter(Boolean) as UserOption[];
-    return { hierarchies, users };
+    if (!propertyId) return { hierarchies: [] as EscalationHierarchy[], users: [] as UserOption[], canManage: false };
+    // One scoped server call: hierarchies (levels + employee joined), the web employee pool and the manage gate
+    const hRes = await fetchEscalationHierarchies(propertyId, membership?.org_id ?? undefined);
+    if (hRes.error) throw new Error(hRes.error);
+    return {
+      hierarchies: (hRes.hierarchies || []) as EscalationHierarchy[],
+      users: (hRes.users || []) as UserOption[],
+      canManage: !!hRes.canManage,
+    };
   }, [propertyId, membership?.org_id]);
 
   const { data, isLoading, isFetching, refetch } = useServerQuery(
@@ -162,6 +160,77 @@ export default function EscalationScreen() {
 
   const hierarchies = data?.hierarchies ?? [];
   const users = data?.users ?? [];
+
+  // Same gate as the write routes (server canManageProperty) — includes MST, like web
+  const roleFallback = useMemo(() => {
+    if (!membership || !propertyId) return false;
+    const prop = membership.properties.find((p: any) => p.id === propertyId);
+    const pr = prop?.role?.toLowerCase();
+    const or = membership.org_role?.toLowerCase();
+    return (!!pr && MANAGE_PROPERTY_ROLES.includes(pr)) || (!!or && MANAGE_ORG_ROLES.includes(or));
+  }, [membership, propertyId]);
+  const isAdmin = data ? !!data.canManage : roleFallback;
+
+  const parsedTrigger = () => Math.min(1440, Math.max(1, parseInt(formTrigger, 10) || 1));
+
+  const resetForm = () => {
+    setFormName(''); setFormDescription('');
+    setFormTrigger('30'); setFormIsDefault(false);
+    setFormLevels([newLevel()]);
+  };
+
+  const toggleChannel = (levelIndex: number, channel: string) => {
+    setFormLevels((p) => p.map((l, j) => {
+      if (j !== levelIndex) return l;
+      const has = l.notification_channels.includes(channel);
+      return { ...l, notification_channels: has ? l.notification_channels.filter((c) => c !== channel) : [...l.notification_channels, channel] };
+    }));
+  };
+
+  const renderSettings = () => (
+    <View style={styles.settingsBox}>
+      <View style={styles.settingsRow}>
+        <Timer size={16} color="#F59E0B" />
+        <Text style={styles.settingsLabel}>Escalate if MST idle for</Text>
+        <TextInput
+          style={styles.triggerInput}
+          keyboardType="number-pad"
+          value={formTrigger}
+          onChangeText={(t) => setFormTrigger(t.replace(/[^0-9]/g, ''))}
+          onBlur={() => setFormTrigger(String(parsedTrigger()))}
+          maxLength={4}
+        />
+        <Text style={styles.settingsUnit}>min</Text>
+      </View>
+      <TouchableOpacity
+        style={[styles.defaultToggle, formIsDefault && styles.defaultToggleActive]}
+        onPress={() => setFormIsDefault((v) => !v)}
+        activeOpacity={0.8}
+      >
+        <Star size={14} color={formIsDefault ? '#FFFFFF' : '#94A3B8'} />
+        <Text style={[styles.defaultToggleText, formIsDefault && { color: '#FFFFFF' }]}>Set as default for this property</Text>
+      </TouchableOpacity>
+      {formIsDefault && <Text style={styles.defaultHint}>New tickets will auto-attach this hierarchy.</Text>}
+    </View>
+  );
+
+  const renderChannels = (lvl: FormLevel, i: number) => (
+    <View style={[styles.timeRow, { marginTop: 8 }]}>
+      <Bell size={14} color="#708F96" />
+      <View style={{ flexDirection: 'row', marginLeft: 8 }}>
+        {NOTIFICATION_CHANNELS.map((ch) => {
+          const on = lvl.notification_channels.includes(ch);
+          const Icon = ch === 'email' ? Mail : Bell;
+          return (
+            <TouchableOpacity key={ch} style={[styles.timeChip, styles.channelChip, on && styles.channelChipActive]} onPress={() => toggleChannel(i, ch)}>
+              <Icon size={12} color={on ? '#FFFFFF' : '#94A3B8'} />
+              <Text style={[styles.timeChipText, on && styles.timeChipTextActive]}>{ch === 'push' ? 'Push' : 'Email'}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+    </View>
+  );
 
   // ── Stats ────────────────────────────────────────────────────────────────
   const stats = useMemo(() => ({
@@ -181,15 +250,17 @@ export default function EscalationScreen() {
         organizationId: membership?.org_id || '',
         name: formName.trim(),
         description: formDescription.trim() || null,
+        trigger_after_minutes: parsedTrigger(),
+        is_default: formIsDefault,
         levels: formLevels.map((l) => ({
           employee_id: l.employee_id || null,
           escalation_time_minutes: l.escalation_time_minutes,
+          notification_channels: l.notification_channels,
         })),
       });
       if (res.error) throw new Error(res.error);
       setShowCreateModal(false);
-      setFormName(''); setFormDescription('');
-      setFormLevels([{ employee_id: '', escalation_time_minutes: 30 }]);
+      resetForm();
       await refetch();
       Alert.alert('✅ Created', 'Escalation hierarchy created');
     } catch (err: any) { Alert.alert('Error', err.message); }
@@ -199,6 +270,7 @@ export default function EscalationScreen() {
   // ── Update ──────────────────────────────────────────────────────────────
   const handleUpdate = async () => {
     if (!selectedHierarchy || !formName.trim()) { Alert.alert('Error', 'Name is required'); return; }
+    if (!formLevels.some((l) => l.employee_id)) { Alert.alert('Error', 'Assign at least one employee to an escalation level'); return; }
     setIsSaving(true);
     try {
       const res = await updateEscalationHierarchy({
@@ -206,15 +278,18 @@ export default function EscalationScreen() {
         propertyId,
         name: formName.trim(),
         description: formDescription.trim() || null,
+        trigger_after_minutes: parsedTrigger(),
+        is_default: formIsDefault,
+        // Per-level channels are sent back as stored/edited (never reset to push+email)
         levels: formLevels.map((l) => ({
           employee_id: l.employee_id || null,
           escalation_time_minutes: l.escalation_time_minutes,
+          notification_channels: l.notification_channels,
         })),
       });
       if (res.error) throw new Error(res.error);
       setShowEditModal(false); setSelectedHierarchy(null);
-      setFormName(''); setFormDescription('');
-      setFormLevels([{ employee_id: '', escalation_time_minutes: 30 }]);
+      resetForm();
       await refetch();
       Alert.alert('✅ Updated', 'Escalation hierarchy updated');
     } catch (err: any) { Alert.alert('Error', err.message); }
@@ -241,10 +316,15 @@ export default function EscalationScreen() {
     setSelectedHierarchy(h);
     setFormName(h.name);
     setFormDescription(h.description || '');
-    setFormLevels(h.levels?.map((l) => ({
-      employee_id: l.employee_id || '',
-      escalation_time_minutes: l.escalation_time_minutes,
-    })) ?? [{ employee_id: '', escalation_time_minutes: 30 }]);
+    setFormTrigger(String(h.trigger_after_minutes ?? 30));
+    setFormIsDefault(!!h.is_default);
+    setFormLevels(h.levels && h.levels.length > 0
+      ? h.levels.map((l) => ({
+          employee_id: l.employee?.id || l.employee_id || '',
+          escalation_time_minutes: l.escalation_time_minutes,
+          notification_channels: Array.isArray(l.notification_channels) ? [...l.notification_channels] : [...DEFAULT_NOTIFICATION_CHANNELS],
+        }))
+      : [newLevel()]);
     setShowEditModal(true);
   };
 
@@ -322,6 +402,18 @@ export default function EscalationScreen() {
                   <View>
                     <Text style={styles.hCardName}>{item.name}</Text>
                     {item.description && <Text style={styles.hCardDesc}>{item.description}</Text>}
+                    <View style={styles.badgeRow}>
+                      {item.is_default && (
+                        <View style={[styles.badge, { backgroundColor: '#708F9633' }]}>
+                          <Star size={10} color="#A5C3C9" />
+                          <Text style={[styles.badgeText, { color: '#A5C3C9' }]}>Default</Text>
+                        </View>
+                      )}
+                      <View style={[styles.badge, { backgroundColor: '#F59E0B22' }]}>
+                        <Clock size={10} color="#F59E0B" />
+                        <Text style={[styles.badgeText, { color: '#F59E0B' }]}>{item.trigger_after_minutes ?? 30}m trigger</Text>
+                      </View>
+                    </View>
                   </View>
                 </View>
                 {isAdmin && (
@@ -337,7 +429,7 @@ export default function EscalationScreen() {
                     <View key={lvl.id || i} style={styles.levelPreview}>
                       <View style={[styles.levelDot, { backgroundColor: ['#3B82F6', '#F59E0B', '#EF4444', '#8B5CF6'][i % 4] }]} />
                       <Text style={styles.levelPreviewText}>
-                        {lvl.employee?.full_name || 'Unassigned'} · {formatResponseTime(lvl.escalation_time_minutes)}
+                        {lvl.employee?.full_name || users.find((u) => u.id === lvl.employee_id)?.full_name || 'Unassigned'} · {formatResponseTime(lvl.escalation_time_minutes)}
                       </Text>
                     </View>
                   ))}
@@ -353,7 +445,7 @@ export default function EscalationScreen() {
 
       {/* FAB */}
       {isAdmin && (
-        <TouchableOpacity style={styles.fab} onPress={() => { setFormName(''); setFormDescription(''); setFormLevels([{ employee_id: '', escalation_time_minutes: 30 }]); setShowCreateModal(true); }}>
+        <TouchableOpacity style={styles.fab} onPress={() => { resetForm(); setShowCreateModal(true); }}>
           <Plus size={24} color="#FFFFFF" />
         </TouchableOpacity>
       )}
@@ -373,6 +465,7 @@ export default function EscalationScreen() {
                 <TextInput style={styles.input} placeholder="e.g. Critical Ticket Escalation" placeholderTextColor="#64748B" value={formName} onChangeText={setFormName} />
                 <Text style={styles.inputLabel}>DESCRIPTION</Text>
                 <TextInput style={[styles.input, { height: 60 }]} placeholder="Optional description" placeholderTextColor="#64748B" value={formDescription} onChangeText={setFormDescription} multiline />
+                {renderSettings()}
                 <Text style={[styles.inputLabel, { marginTop: 12 }]}>LEVELS</Text>
                 {formLevels.map((lvl, i) => (
                   <View key={i} style={styles.formLevel}>
@@ -404,9 +497,10 @@ export default function EscalationScreen() {
                         ))}
                       </ScrollView>
                     </View>
+                    {renderChannels(lvl, i)}
                   </View>
                 ))}
-                <TouchableOpacity style={styles.addLevelBtn} onPress={() => setFormLevels((p) => [...p, { employee_id: '', escalation_time_minutes: 30 }])}>
+                <TouchableOpacity style={styles.addLevelBtn} onPress={() => setFormLevels((p) => (p.length >= 10 ? p : [...p, newLevel()]))}>
                   <Plus size={16} color="#708F96" /><Text style={styles.addLevelText}>Add Level</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={[styles.submitBtn, { opacity: isSaving ? 0.6 : 1 }]} onPress={handleCreate} disabled={isSaving}>
@@ -433,6 +527,7 @@ export default function EscalationScreen() {
                 <TextInput style={styles.input} placeholder="Hierarchy name" placeholderTextColor="#64748B" value={formName} onChangeText={setFormName} />
                 <Text style={styles.inputLabel}>DESCRIPTION</Text>
                 <TextInput style={[styles.input, { height: 60 }]} placeholder="Optional" placeholderTextColor="#64748B" value={formDescription} onChangeText={setFormDescription} multiline />
+                {renderSettings()}
                 <Text style={[styles.inputLabel, { marginTop: 12 }]}>LEVELS</Text>
                 {formLevels.map((lvl, i) => (
                   <View key={i} style={styles.formLevel}>
@@ -464,9 +559,10 @@ export default function EscalationScreen() {
                         ))}
                       </ScrollView>
                     </View>
+                    {renderChannels(lvl, i)}
                   </View>
                 ))}
-                <TouchableOpacity style={styles.addLevelBtn} onPress={() => setFormLevels((p) => [...p, { employee_id: '', escalation_time_minutes: 30 }])}>
+                <TouchableOpacity style={styles.addLevelBtn} onPress={() => setFormLevels((p) => (p.length >= 10 ? p : [...p, newLevel()]))}>
                   <Plus size={16} color="#708F96" /><Text style={styles.addLevelText}>Add Level</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={[styles.submitBtn, { opacity: isSaving ? 0.6 : 1 }]} onPress={handleUpdate} disabled={isSaving}>
@@ -537,6 +633,20 @@ const styles = StyleSheet.create({
   addLevelText: { fontSize: 14, fontFamily: 'Urbanist-SemiBold', color: '#708F96' },
   submitBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#708F96', borderRadius: 12, paddingVertical: 16, marginTop: 16 },
   submitText: { fontSize: 16, fontFamily: 'Poppins-Bold', color: '#FFFFFF' },
+  badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
+  badge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 },
+  badgeText: { fontSize: 10, fontFamily: 'Urbanist-Bold' },
+  settingsBox: { marginTop: 12, padding: 12, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.04)', gap: 10 },
+  settingsRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  settingsLabel: { flex: 1, fontSize: 12, fontFamily: 'Urbanist-SemiBold', color: '#94A3B8' },
+  settingsUnit: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: '#94A3B8' },
+  triggerInput: { width: 64, textAlign: 'center', backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 8, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', paddingVertical: 6, color: '#FFFFFF', fontFamily: 'Poppins-Bold' },
+  defaultToggle: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', backgroundColor: 'rgba(255,255,255,0.04)' },
+  defaultToggleActive: { backgroundColor: '#708F96', borderColor: '#708F96' },
+  defaultToggleText: { fontSize: 12, fontFamily: 'Urbanist-Bold', color: '#94A3B8' },
+  defaultHint: { fontSize: 11, fontFamily: 'Urbanist-Medium', color: '#A5C3C9' },
+  channelChip: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  channelChipActive: { backgroundColor: '#3B82F6' },
   // unused
   levelRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
   levelLeft: { flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: 12 },

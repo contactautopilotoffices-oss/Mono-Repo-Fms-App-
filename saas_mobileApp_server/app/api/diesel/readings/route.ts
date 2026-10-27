@@ -96,8 +96,26 @@ export async function POST(request: NextRequest) {
     const closingDiesel = toNum(body.closing_diesel_level, null);
     const addedLitres = Number(body.diesel_added_litres) || 0;
 
-    const consumedLitres = body.computed_consumed_litres !== undefined && body.computed_consumed_litres !== null
+    if (addedLitres < 0) {
+      return NextResponse.json({ error: "diesel_added_litres cannot be negative" }, { status: 400 });
+    }
+    if (closingDiesel !== null && (!Number.isFinite(closingDiesel) || closingDiesel < 0)) {
+      return NextResponse.json({ error: "closing_diesel_level must be a non-negative number" }, { status: 400 });
+    }
+    // The tank cannot hold more at closing than it had (opening + added)
+    if (closingDiesel !== null && closingDiesel > openingDiesel + addedLitres + 1e-9) {
+      return NextResponse.json(
+        { error: `Closing level (${closingDiesel} L) cannot exceed opening + added (${openingDiesel + addedLitres} L)` },
+        { status: 400 },
+      );
+    }
+
+    // Consumption is never negative (web clamps with Math.max(0, ...))
+    const suppliedConsumed = body.computed_consumed_litres !== undefined && body.computed_consumed_litres !== null
       ? Number(body.computed_consumed_litres)
+      : NaN;
+    const consumedLitres = Number.isFinite(suppliedConsumed)
+      ? Math.max(0, suppliedConsumed)
       : (closingDiesel !== null ? Math.max(0, (openingDiesel + addedLitres) - closingDiesel) : 0);
 
     let tariffRate = 0;
@@ -128,7 +146,7 @@ export async function POST(request: NextRequest) {
       diesel_added_litres: addedLitres,
       computed_consumed_litres: consumedLitres,
       notes: body.notes || null,
-      alert_status: body.alert_status || "normal",
+      alert_status: ["normal", "warning", "critical"].includes(body.alert_status) ? body.alert_status : "normal",
       created_by: auth.user.id,
       tariff_id: tariffId,
       tariff_rate_used: tariffRate,

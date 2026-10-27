@@ -733,3 +733,13 @@ Commits: 5d2bac6 reports · 074fd1d flow map · 96d77cd visitors · 212b9bc wate
 - Reports: exec summary/requests counts like web, snag import status, placeholder redirect
 QA: tsc server 0 errors; app 5 errors (pre-existing). Not run on device / live DB.
 Risk: PPM QR scan relies on assets/asset_events tables (used by web, missing from generated types).
+
+=== 2026-10-27 — Second module bug pass vs web (branch parity/bugfixes) ===
+Commits: a4a545d settings/profile · 4a27c42 ticket delete perms · 8bfb34f checklist+tickets ·
+3d6604f meeting rooms · 29e502d users · 410f992 stock+procurement · (this) electricity+diesel+escalation
+- Electricity: facility_meters dual-write, multiplier defaults/edit-in-place, IST dates, main-meter view,
+  stored cost, multiplier honoured, alert_status, scoped facility/multiplier reads, allow-listed PATCHes
+- Diesel: no negative consumption, custom range fetch, calendar months, active tariffs, alert_status,
+  full-period totals, stored cost, tank warning, IST, legacy POST removed, tariffs GET access check
+- Escalation: is_default, trigger minutes, per-level channels kept, employee names, web employee pool, MST
+QA: tsc server 0 errors; app 5 errors (pre-existing). Not run on device / live DB.

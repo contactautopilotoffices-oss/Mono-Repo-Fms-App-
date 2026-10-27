@@ -79,6 +79,78 @@ export interface ReadingPayload {
   notes?: string | null;
   photo_url?: string | null;
   created_by?: string | null;
+  /** The multiplier version the user logged against (web sends the selected one). */
+  multiplier_id?: string | null;
+  multiplier_value_used?: number | null;
+  /** 'warning' when units exceed 1.25x the 30-day average (web ElectricityStaffDashboard). */
+  alert_status?: 'normal' | 'warning' | 'critical';
+}
+
+export interface MultiplierSavePayload {
+  meter_id: string;
+  property_id?: string;
+  ct_ratio_primary: number;
+  ct_ratio_secondary: number;
+  pt_ratio_primary: number;
+  pt_ratio_secondary: number;
+  meter_constant: number;
+  effective_from: string;
+  effective_to?: string | null;
+  reason?: string | null;
+  /** When set, that version is edited in place (web behaviour). */
+  updateExistingId?: string | null;
+  retroactivelyUpdate?: boolean;
+}
+
+export interface FacilityLayout {
+  categories: any[];
+  groups: any[];
+  meters: any[];
+}
+
+// ---------------------------------------------------------------------------
+// Business-date helpers (IST). Never toISOString() a local-midnight Date.
+// ---------------------------------------------------------------------------
+
+const IST_OFFSET_MS = 5.5 * 3600 * 1000;
+
+/** Today in IST as YYYY-MM-DD. */
+export function istToday(): string {
+  return new Date(Date.now() + IST_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+/** Add whole days to a YYYY-MM-DD string (pure calendar arithmetic). */
+export function addDaysYmd(ymd: string, days: number): string {
+  const d = new Date(`${ymd}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** First day of the month `offset` months from the month of `ymd`. */
+export function monthStartYmd(ymd: string, offset = 0): string {
+  const [y, m] = ymd.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1 + offset, 1)).toISOString().slice(0, 10);
+}
+
+/** Last day of the month `offset` months from the month of `ymd`. */
+export function monthEndYmd(ymd: string, offset = 0): string {
+  const [y, m] = ymd.split('-').map(Number);
+  return new Date(Date.UTC(y, m + offset, 0)).toISOString().slice(0, 10);
+}
+
+/** YYYY-MM-DD of a Date using its local calendar fields (for picker Dates). */
+export function ymdFromLocalDate(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Local-midnight Date for a YYYY-MM-DD string (round-trips with ymdFromLocalDate). */
+export function localDateFromYmd(ymd: string): Date {
+  return new Date(`${ymd}T00:00:00`);
+}
+
+/** Web rule: 'warning' when units exceed 1.25x the meter's 30-day average. */
+export function computeAlertStatus(units: number, average: number | null | undefined): 'normal' | 'warning' {
+  return average && units && units > average * 1.25 ? 'warning' : 'normal';
 }
 
 // ---------------------------------------------------------------------------
@@ -156,13 +228,34 @@ export const electricityService = {
 
   // ── Fetch Meter Multipliers ───────────────────────────────────────────────
   async fetchMultipliers(meterId: string) {
-    const res = await serverApi.get<{ data: MeterMultiplier[] }>('/api/electricity/meter-multipliers', { meterId });
-    return { success: !res.error, data: res.data?.data ?? [], error: res.error };
+    // serverApi unwraps a top-level `data` key, so res.data is the array itself
+    const res = await serverApi.get<MeterMultiplier[]>('/api/electricity/meter-multipliers', { meterId });
+    return { success: !res.error, data: Array.isArray(res.data) ? res.data : [], error: res.error };
   },
 
-  // ── Create Multiplier (closes previous active) ────────────────────────────
-  async createMultiplier(payload: Partial<MeterMultiplier>) {
-    const res = await serverApi.post<{ data: MeterMultiplier }>('/api/electricity/meter-multipliers', payload);
-    return { success: !res.error, data: res.data?.data ?? null, error: res.error };
+  // ── Fetch all multipliers for the property's meters (scoped server route) ─
+  async fetchPropertyMultipliers(propertyId: string) {
+    const res = await serverApi.get<MeterMultiplier[]>('/api/electricity/meter-multipliers', { propertyId });
+    return { success: !res.error, data: Array.isArray(res.data) ? res.data : [], error: res.error };
+  },
+
+  // ── Facility spreadsheet layout (scoped server route) ─────────────────────
+  async fetchFacilityLayout(propertyId: string) {
+    const res = await serverApi.get<FacilityLayout>('/api/electricity/facility-meters', { propertyId });
+    return {
+      success: !res.error,
+      data: {
+        categories: res.data?.categories ?? [],
+        groups: res.data?.groups ?? [],
+        meters: res.data?.meters ?? [],
+      } as FacilityLayout,
+      error: res.error,
+    };
+  },
+
+  // ── Save Multiplier (edit in place via updateExistingId, else new version) ─
+  async createMultiplier(payload: MultiplierSavePayload) {
+    const res = await serverApi.post<MeterMultiplier>('/api/electricity/meter-multipliers', payload);
+    return { success: !res.error, data: res.data ?? null, error: res.error };
   },
 };
