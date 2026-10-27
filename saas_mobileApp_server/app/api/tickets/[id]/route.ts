@@ -170,11 +170,50 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
     if (!id) return NextResponse.json({ error: "Missing ticket id" }, { status: 400 });
 
     const admin = createAdminClient();
-    const { data: ticket, error: fetchError } = await admin.from("tickets").select("property_id").eq("id", id).single();
+    const { data: ticket, error: fetchError } = await admin
+      .from("tickets")
+      .select("property_id, organization_id, raised_by")
+      .eq("id", id)
+      .single();
     if (fetchError || !ticket) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
 
     const access = await getPropertyAccess(auth.user.id, ticket.property_id);
     if (!access.authorized) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+    // Same rule as web DELETE /api/tickets/[id]: master admin, the creator, or an
+    // admin/manager/staff/MST role at the ticket's property or organization
+    const DELETE_ROLES = ["property_admin", "org_admin", "org_super_admin", "admin", "manager", "manager_executive", "super_admin", "staff", "mst"];
+    const { data: profile } = await admin.from("users").select("is_master_admin").eq("id", auth.user.id).maybeSingle();
+    let canDelete = profile?.is_master_admin === true || ticket.raised_by === auth.user.id;
+    if (!canDelete && ticket.property_id) {
+      const { data: pms } = await admin
+        .from("property_memberships")
+        .select("role")
+        .eq("user_id", auth.user.id)
+        .eq("property_id", ticket.property_id);
+      canDelete = (pms ?? []).some((m: any) => DELETE_ROLES.includes(String(m.role).toLowerCase()));
+    }
+    if (!canDelete && ticket.organization_id) {
+      const { data: oms } = await admin
+        .from("organization_memberships")
+        .select("role")
+        .eq("user_id", auth.user.id)
+        .eq("organization_id", ticket.organization_id);
+      canDelete = (oms ?? []).some((m: any) => DELETE_ROLES.includes(String(m.role).toLowerCase()));
+    }
+    if (!canDelete) {
+      return NextResponse.json({ error: "You do not have permission to delete this ticket" }, { status: 403 });
+    }
+
+    // Like web: remove the ticket's notifications first (FK), clearing their deliveries if needed
+    const { error: notifDeleteError } = await admin.from("notifications").delete().eq("ticket_id", id);
+    if (notifDeleteError && notifDeleteError.code === "23503") {
+      const { data: notifIds } = await admin.from("notifications").select("id").eq("ticket_id", id);
+      if (notifIds && notifIds.length > 0) {
+        await admin.from("notification_delivery").delete().in("notification_id", notifIds.map((n: any) => n.id));
+        await admin.from("notifications").delete().eq("ticket_id", id);
+      }
+    }
 
     const { data, error } = await admin.from("tickets").delete().eq("id", id).select().single();
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
