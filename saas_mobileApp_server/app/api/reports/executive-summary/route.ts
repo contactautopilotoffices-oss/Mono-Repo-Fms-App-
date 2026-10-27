@@ -25,9 +25,8 @@ export async function GET(request: NextRequest) {
 
     const { data: tickets, error: ticketsError } = await admin
       .from("tickets")
-      .select("id, category, status, created_at, resolved_at, issue_category:category_id(name)")
+      .select("id, category, status, created_at, resolved_at, internal, issue_category:category_id(name)")
       .eq("property_id", propertyId)
-      .eq("internal", false)
       .order("created_at", { ascending: false });
 
     if (ticketsError) {
@@ -41,7 +40,8 @@ export async function GET(request: NextRequest) {
       .eq("id", propertyId)
       .single();
 
-    const normalised = (tickets || []).map((t: any) => ({
+    // Web excludes internal tickets in JS (`!t.internal`), so NULL counts as not internal
+    const normalised = (tickets || []).filter((t: any) => !t.internal).map((t: any) => ({
       id: t.id,
       category: t.issue_category?.name || t.category || "Other",
       status: t.status,
@@ -55,36 +55,41 @@ export async function GET(request: NextRequest) {
 
     const fmtMonth = (d: Date) => d.toLocaleDateString("en-US", { month: "long", year: "numeric" });
 
+    // Same rules as web ExecutiveSummaryPanel: pending_validation counts as closed (and is
+    // reported as pending); open is every other non-closed status.
     const getStats = (arr: typeof normalised) => {
       const total = arr.length;
-      const closed = arr.filter(t => t.status === "resolved" || t.status === "closed").length;
-      const open = total - closed;
+      const isClosed = (s: string) => s === "resolved" || s === "closed" || s === "pending_validation";
+      const closed = arr.filter(t => isClosed(t.status)).length;
+      const pending = arr.filter(t => t.status === "pending_validation").length;
+      const open = arr.filter(t => !isClosed(t.status)).length;
       const rate = total > 0 ? Math.round((closed / total) * 100) : 0;
-      return { total, closed, open, closureRate: rate };
+      return { total, closed, open, pending, closureRate: rate };
     };
 
-    const prevTickets = normalised.filter(t => {
-      const d = new Date(t.created_at);
-      return d.getMonth() === prevMonthStart.getMonth() && d.getFullYear() === prevMonthStart.getFullYear();
-    });
-    const currTickets = normalised.filter(t => {
-      const d = new Date(t.created_at);
-      return d.getMonth() === currMonthStart.getMonth() && d.getFullYear() === currMonthStart.getFullYear();
-    });
+    // Web filters months with UTC getters; do the same so both apps agree
+    const inMonth = (iso: string, month: Date) => {
+      const d = new Date(iso);
+      return d.getUTCMonth() === month.getMonth() && d.getUTCFullYear() === month.getFullYear();
+    };
+    const prevTickets = normalised.filter(t => inMonth(t.created_at, prevMonthStart));
+    const currTickets = normalised.filter(t => inMonth(t.created_at, currMonthStart));
 
     const prevStats = getStats(prevTickets);
     const currStats = getStats(currTickets);
 
+    // Top categories over the reporting period (both months), like web's period view
     const cats: Record<string, number> = {};
-    normalised.forEach(t => { const c = t.category || "Other"; cats[c] = (cats[c] || 0) + 1; });
+    [...prevTickets, ...currTickets].forEach(t => { const c = t.category || "Other"; cats[c] = (cats[c] || 0) + 1; });
     const topCategories = Object.entries(cats).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count).slice(0, 5);
 
+    // One slot per calendar day of the month (was a fixed 30, which dropped the 31st)
+    const daysInMonth = (m: Date) => new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
     const getDailyTrend = (arr: typeof normalised, start: Date, days: number) => {
       const trend = new Array(days).fill(0);
       arr.forEach(t => {
-        const d = new Date(t.created_at);
-        const diff = Math.floor((d.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
-        if (diff >= 0 && diff < days) trend[diff]++;
+        const day = new Date(t.created_at).getUTCDate();
+        if (day >= 1 && day <= days) trend[day - 1]++;
       });
       return trend;
     };
@@ -96,8 +101,8 @@ export async function GET(request: NextRequest) {
       currMonth: { label: fmtMonth(currMonthStart), ...currStats },
       topCategories,
       trends: {
-        prev: getDailyTrend(prevTickets, prevMonthStart, 30),
-        curr: getDailyTrend(currTickets, currMonthStart, 30),
+        prev: getDailyTrend(prevTickets, prevMonthStart, daysInMonth(prevMonthStart)),
+        curr: getDailyTrend(currTickets, currMonthStart, daysInMonth(currMonthStart)),
       },
     });
   } catch (error) {

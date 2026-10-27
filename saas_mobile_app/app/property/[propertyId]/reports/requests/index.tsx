@@ -25,13 +25,13 @@ function getLast6Months(): string[] {
   return months;
 }
 
-const MONTHS = getLast6Months();
-
-const MONTH_LABELS: Record<string, string> = MONTHS.reduce((acc, m, i) => {
-  const d = new Date(m + '-01');
-  acc[m] = d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
-  return acc;
-}, {} as Record<string, string>);
+function monthLabels(months: string[]): Record<string, string> {
+  return months.reduce((acc, m) => {
+    const d = new Date(m + '-01');
+    acc[m] = d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+    return acc;
+  }, {} as Record<string, string>);
+}
 
 const STATUS_COLORS: Record<string, string> = {
   open: '#F97316',
@@ -89,6 +89,9 @@ function TicketRow({ ticket }: { ticket: SnagTicket }) {
 }
 
 export default function RequestsReportScreen() {
+  // Built per mount (not at module load) so the list doesn't go stale across a month boundary
+  const MONTHS = React.useMemo(() => getLast6Months(), []);
+  const MONTH_LABELS = React.useMemo(() => monthLabels(MONTHS), [MONTHS]);
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const router = useRouter();
   const { theme } = useTheme();
@@ -205,6 +208,18 @@ export default function RequestsReportScreen() {
                 color="#22C55E"
               />
             </View>
+            {/* Same as web: when validation is on, tickets awaiting client approval are shown on their own
+                (they are neither open nor closed, so Total = Closed + Open + Pending) */}
+            {reportData.kpis.isValidationEnabled && (
+              <View style={styles.kpiGrid}>
+                <KPICard
+                  label="Pending Validation"
+                  value={reportData.kpis.pendingValidationCount ?? 0}
+                  sub="awaiting client approval"
+                  color="#A855F7"
+                />
+              </View>
+            )}
 
             {/* Floor Chart */}
             {reportData.charts.floor.labels.length > 0 && (

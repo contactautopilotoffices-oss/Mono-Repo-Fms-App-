@@ -17,6 +17,7 @@ interface SnagImport {
   filename: string;
   created_at: string;
   completed_at: string | null;
+  status: 'pending' | 'processing' | 'completed' | 'failed' | null;
   total_rows: number;
   valid_rows: number;
 }
@@ -33,7 +34,7 @@ export default function SnagsReportScreen() {
     const { data, error } = await serverApi.query<SnagImport[]>({
       table: 'snag_imports',
       action: 'select',
-      select: 'id, filename, created_at, completed_at, total_rows, valid_rows',
+      select: 'id, filename, created_at, completed_at, status, total_rows, valid_rows',
       filters: [{ op: 'eq', column: 'property_id', value: propertyId }],
       orders: [{ column: 'created_at', ascending: false }],
       limit: 20,
@@ -108,11 +109,17 @@ export default function SnagsReportScreen() {
               const validPct = imp.total_rows > 0
                 ? Math.round((imp.valid_rows / imp.total_rows) * 100)
                 : 0;
+              // snag_imports.status is the source of truth (web ImportReportsView); completed_at alone
+              // made failed imports look like they were still processing
+              const isFailed = imp.status === 'failed';
+              const isDone = imp.status ? imp.status === 'completed' : !!imp.completed_at;
               return (
                 <TouchableOpacity
                   key={imp.id}
                   style={[styles.importCard, { backgroundColor: cardBg, borderColor: border }]}
-                  onPress={() => router.push(`/property/${propertyId}/reports/snags/${imp.id}`)}
+                  // Like web: only a completed import has a report to open
+                  onPress={() => isDone && router.push(`/property/${propertyId}/reports/snags/${imp.id}`)}
+                  disabled={!isDone}
                   activeOpacity={0.7}
                 >
                   <View style={styles.importLeft}>
@@ -126,7 +133,11 @@ export default function SnagsReportScreen() {
                       </Text>
                       <Text style={[styles.importMeta, { color: isDark ? '#708F96' : '#708F96' }]}>
                         {format(new Date(imp.created_at), 'dd MMM yyyy, HH:mm')}
-                        {imp.completed_at ? ' · ' + format(new Date(imp.completed_at), 'dd MMM') : ' · Processing…'}
+                        {isFailed
+                          ? ' · Failed'
+                          : isDone
+                            ? (imp.completed_at ? ' · ' + format(new Date(imp.completed_at), 'dd MMM') : ' · Completed')
+                            : ' · Processing…'}
                       </Text>
                     </View>
                   </View>
@@ -145,7 +156,7 @@ export default function SnagsReportScreen() {
                         backgroundColor: validPct >= 80 ? '#22C55E18' : validPct >= 50 ? '#EAB30818' : '#EF444418',
                       }
                     ]}>
-                      {imp.completed_at
+                      {isDone
                         ? <CheckCircle size={12} color="#22C55E" strokeWidth={2} />
                         : <Clock size={12} color="#708F96" strokeWidth={2} />
                       }
