@@ -115,4 +115,117 @@ export const userService = {
   },
 };
 
+// ─── Property user directory (Users screen) ─────────────────────────────────
+// All writes go through mobile-server routes that mirror the web user-management APIs.
+
+export interface DirectoryUser {
+  id: string;
+  full_name: string;
+  email: string;
+  user_photo_url?: string | null;
+  phone?: string | null;
+  propertyRole?: string;
+  orgRole?: string;
+  designation?: string | null;
+  propertyId?: string;
+  organizationId?: string;
+  is_active: boolean;
+  joined_at?: string;
+  is_approved?: boolean;
+  approval_status?: string | null;
+}
+
+export interface UserActionResult {
+  success: boolean;
+  message?: string;
+  error?: string;
+  status?: number;
+}
+
+/** serverApi errors read "Server error <status>: <json body>"; surface the route's own message. */
+function readServerError(message: string): { message: string; status?: number } {
+  const statusMatch = message.match(/Server error (\d{3})/);
+  const status = statusMatch ? Number(statusMatch[1]) : undefined;
+  const jsonStart = message.indexOf("{");
+  if (jsonStart >= 0) {
+    try {
+      const parsed = JSON.parse(message.slice(jsonStart));
+      if (parsed?.error) return { message: parsed.error, status };
+    } catch { /* keep raw */ }
+  }
+  return { message, status };
+}
+
+export function isPendingApproval(user: Pick<DirectoryUser, "is_active" | "approval_status">): boolean {
+  return !user.is_active && (user.approval_status === "pending" || user.approval_status === "pending_approval");
+}
+
+/** Web GET /api/users/list?propertyId= — active + pending members; managers only. */
+export async function fetchPropertyDirectory(propertyId: string): Promise<{ users: DirectoryUser[]; error?: string; status?: number }> {
+  const res = await serverApi.get<{ users?: DirectoryUser[] }>("/api/users/list", { propertyId });
+  if (res.error) {
+    const { message, status } = readServerError(res.error.message);
+    return { users: [], error: message, status };
+  }
+  const users = (res.data?.users ?? []).filter((u) => !!u?.id);
+  return { users };
+}
+
+/** Web POST /api/users/remove-membership (soft remove + audit log). */
+export async function removePropertyMember(userId: string, propertyId: string): Promise<UserActionResult> {
+  const res = await serverApi.post<{ success?: boolean; message?: string }>("/api/users/remove-membership", { userId, propertyId });
+  if (res.error) {
+    const { message, status } = readServerError(res.error.message);
+    return { success: false, error: message, status };
+  }
+  return { success: true, message: res.data?.message };
+}
+
+/** Deactivate a property membership (soft, audited). Activation goes through approval on web. */
+export async function deactivatePropertyMember(userId: string, propertyId: string): Promise<UserActionResult> {
+  const res = await serverApi.patch<{ success?: boolean }>("/api/property-memberships", { userId, propertyId, is_active: false });
+  if (res.error) {
+    const { message, status } = readServerError(res.error.message);
+    return { success: false, error: message, status };
+  }
+  return { success: true };
+}
+
+/** Add an existing user to the property (POST /api/members/add). 404 = no account for that email. */
+export async function addExistingMember(params: {
+  email: string;
+  propertyId: string;
+  organizationId: string;
+  role: string;
+}): Promise<UserActionResult> {
+  const res = await serverApi.post<{ success?: boolean; message?: string; error?: string }>("/api/members/add", {
+    email: params.email.toLowerCase().trim(),
+    property_id: params.propertyId,
+    organization_id: params.organizationId,
+    role: params.role,
+  });
+  if (res.error) {
+    const { message, status } = readServerError(res.error.message);
+    return { success: false, error: message, status };
+  }
+  if (res.data && res.data.success === false) {
+    return { success: false, error: res.data.error || "Failed to add member" };
+  }
+  return { success: true, message: res.data?.message };
+}
+
+/** Web POST /api/users/invite — email invitation to the organization (role member). */
+export async function inviteOrganizationMember(email: string, organizationId: string): Promise<UserActionResult> {
+  const res = await serverApi.post<{ success?: boolean; message?: string }>("/api/users/invite", {
+    email: email.toLowerCase().trim(),
+    organization_id: organizationId,
+    role: "member",
+  });
+  if (res.error) {
+    const { message, status } = readServerError(res.error.message);
+    return { success: false, error: message, status };
+  }
+  return { success: true, message: res.data?.message };
+}
+
 export default userService;

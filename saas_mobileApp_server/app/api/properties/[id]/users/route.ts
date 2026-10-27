@@ -1,8 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAuthenticatedUser } from "@/lib/auth";
-import { getPropertyAccess } from "@/lib/auth";
+import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { checkPropertyUserManager } from "@/app/api/users/_lib/managementRoles";
 
+/**
+ * GET /api/properties/[id]/users
+ * Lightweight active-member list used by pickers (ticket @mentions, meeting-room credits).
+ * Any property member may read names/roles; contact details (email, phone) are only returned
+ * to user managers, matching who can read the web user directory (web users/list:73-76).
+ * The Users screen itself reads GET /api/users/list (manager-only, includes pending users).
+ */
 export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
     const auth = await getAuthenticatedUser(request);
@@ -20,9 +27,11 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
+    const manager = await checkPropertyUserManager(auth.user.id, propertyId);
+    const includeContact = manager.ok;
+
     const admin = createAdminClient();
 
-    // Fetch property users with roles
     const { data: members, error } = await admin
       .from("property_memberships")
       .select(`
@@ -34,7 +43,8 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
           full_name,
           email,
           phone,
-          user_photo_url
+          user_photo_url,
+          deleted_at
         )
       `)
       .eq("property_id", propertyId)
@@ -46,17 +56,19 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       return NextResponse.json({ error: "Failed to fetch users" }, { status: 500 });
     }
 
-    // Transform to flat structure
-    const users = (members ?? []).map((m: any) => ({
-      role: m.role,
-      is_active: m.is_active,
-      created_at: m.created_at,
-      user_id: m.user?.id,
-      full_name: m.user?.full_name,
-      email: m.user?.email,
-      phone: m.user?.phone,
-      user_photo_url: m.user?.user_photo_url,
-    }));
+    // Flat structure; soft-deleted users are dropped like the web directory.
+    const users = ((members ?? []) as any[])
+      .filter((m) => m.user?.id && !m.user?.deleted_at)
+      .map((m: any) => ({
+        role: m.role,
+        is_active: m.is_active,
+        created_at: m.created_at,
+        user_id: m.user.id,
+        full_name: m.user.full_name,
+        email: includeContact ? m.user.email : undefined,
+        phone: includeContact ? m.user.phone : undefined,
+        user_photo_url: m.user.user_photo_url,
+      }));
 
     return NextResponse.json({
       success: true,
@@ -67,4 +79,3 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }
-

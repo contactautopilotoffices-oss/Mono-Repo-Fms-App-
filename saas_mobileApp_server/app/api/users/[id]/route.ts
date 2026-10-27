@@ -315,6 +315,14 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
   }
 }
 
+/**
+ * DELETE /api/users/[id]
+ * Mirrors web POST /api/users/delete: master admins only; soft delete that keeps the user's data.
+ * Marks users.deleted_at + online_status offline, deactivates every membership, unlinks the
+ * employee profile (so re-onboarding can auto-link) and writes user_management_audit_logs.
+ * The auth user is never deleted; ?hard=true is refused (web has no hard delete).
+ * Removing someone from one property/org is POST /api/users/remove-membership.
+ */
 export async function DELETE(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
     const auth = await getAuthenticatedUser(request);
@@ -323,86 +331,51 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
     }
 
     const { id } = await context.params;
-    const hardDelete = request.nextUrl.searchParams.get("hard") === "true";
-    const organizationId = request.nextUrl.searchParams.get("organizationId");
-    const propertyId = request.nextUrl.searchParams.get("propertyId");
-
     if (!id) {
       return NextResponse.json({ error: "User id is required" }, { status: 400 });
     }
 
-    const profile = await getUserProfile(auth.user.id);
-    const canManage = await canManageTargetUser(auth.user.id, id);
-
-    if (hardDelete) {
-      if (!profile?.is_master_admin) {
-        return NextResponse.json({ error: "Only master admins can hard delete users" }, { status: 403 });
-      }
-    } else if (!canManage) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (request.nextUrl.searchParams.get("hard") === "true") {
+      return NextResponse.json({ error: "Hard delete is not supported. Users are soft-deleted." }, { status: 400 });
     }
 
-    if (!hardDelete && (organizationId || propertyId)) {
-      const canManageScope = organizationId
-        ? await canManageOrganization(auth.user.id, organizationId)
-        : propertyId
-        ? await canManageProperty(auth.user.id, propertyId)
-        : false;
-      if (!canManageScope) {
-        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-      }
+    const profile = await getUserProfile(auth.user.id);
+    if (!profile?.is_master_admin) {
+      return NextResponse.json({ error: "Forbidden. Only Master Admins can delete users." }, { status: 403 });
     }
 
     const admin = createAdminClient();
 
-    if (hardDelete) {
-      const { error: authDeleteError } = await admin.auth.admin.deleteUser(id);
-      if (authDeleteError) {
-        return NextResponse.json({ error: authDeleteError.message }, { status: 500 });
-      }
-
-      await admin.from("users").delete().eq("id", id);
-      await admin.from("property_memberships").delete().eq("user_id", id);
-      await admin.from("organization_memberships").delete().eq("user_id", id);
-      await admin.from("mst_skills").delete().eq("user_id", id);
-      await admin.from("resolver_stats").delete().eq("user_id", id);
-
-      return NextResponse.json({ success: true, hardDeleted: true });
+    // Step 1: mark deleted + offline (preserves all their data).
+    const now = new Date().toISOString();
+    const { error: softDeleteError } = await admin
+      .from("users")
+      .update({ online_status: "offline", deleted_at: now })
+      .eq("id", id);
+    if (softDeleteError) {
+      // Same fallback as web when deleted_at is unavailable.
+      await admin.from("users").update({ online_status: "offline" }).eq("id", id);
     }
 
-    await admin.from("users").update({ is_active: false }).eq("id", id);
+    // Step 2: deactivate all memberships so the user disappears from every user management view.
+    await admin.from("organization_memberships").update({ is_active: false }).eq("user_id", id);
+    await admin.from("property_memberships").update({ is_active: false }).eq("user_id", id);
 
-    if (propertyId) {
-      await admin
-        .from("property_memberships")
-        .update({ is_active: false })
-        .eq("user_id", id)
-        .eq("property_id", propertyId);
-    } else if (organizationId) {
-      await admin
-        .from("organization_memberships")
-        .update({ is_active: false })
-        .eq("user_id", id)
-        .eq("organization_id", organizationId);
+    // Step 2.2: unlink the employee profile so re-onboarding can auto-link.
+    await admin
+      .from("employee_profiles")
+      .update({ user_id: null, reconciliation_status: "unlinked" })
+      .eq("user_id", id);
 
-      const { data: properties } = await admin
-        .from("properties")
-        .select("id")
-        .eq("organization_id", organizationId);
+    // Step 2.5: audit log.
+    await admin.from("user_management_audit_logs").insert({
+      action: "delete_user",
+      target_user_id: id,
+      admin_user_id: auth.user.id,
+      details: { reason: "Deleted via admin dashboard" },
+    });
 
-      if (properties?.length) {
-        await admin
-          .from("property_memberships")
-          .update({ is_active: false })
-          .eq("user_id", id)
-          .in("property_id", properties.map((property) => property.id));
-      }
-    } else {
-      await admin.from("organization_memberships").update({ is_active: false }).eq("user_id", id);
-      await admin.from("property_memberships").update({ is_active: false }).eq("user_id", id);
-    }
-
-    return NextResponse.json({ success: true, deleted: true });
+    return NextResponse.json({ success: true, message: "User deleted successfully" });
   } catch (error: any) {
     console.error("[saas-mobile-server] users/[id] DELETE error:", error);
     return NextResponse.json({ error: error.message || "Internal server error" }, { status: 500 });

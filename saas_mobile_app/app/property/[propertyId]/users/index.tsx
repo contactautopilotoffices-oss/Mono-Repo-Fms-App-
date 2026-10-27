@@ -19,7 +19,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/context';
 import { Colors } from '@/constants/Colors';
 import { apiFetch } from '@/utils/api/mobileApi';
-import { fetchUsersList, createMemberUser, updateMemberRole } from '@/utils/api/mobileApi';
+import { updateMemberRole } from '@/utils/api/mobileApi';
+import {
+  fetchPropertyDirectory,
+  removePropertyMember,
+  deactivatePropertyMember,
+  addExistingMember,
+  inviteOrganizationMember,
+  isPendingApproval,
+} from '@/services/userService';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -70,6 +78,14 @@ interface UserWithMembership {
   joined_at: string;
   role: string;
   is_accepted: boolean;
+  approval_status?: string | null;
+}
+
+// Matches the web directory status badge (UserDirectory.tsx): Pending Approval / Active / Inactive.
+function getStatusDisplay(user: UserWithMembership): { label: string; color: string; bg: string } {
+  if (isPendingApproval(user)) return { label: 'Pending Approval', color: '#F59E0B', bg: 'rgba(245,158,11,0.15)' };
+  if (user.is_active) return { label: 'Active', color: '#10B981', bg: 'rgba(16,185,129,0.15)' };
+  return { label: 'Inactive', color: '#EF4444', bg: 'rgba(239,68,68,0.15)' };
 }
 
 interface UserSkills {
@@ -183,6 +199,7 @@ function UserCard({
   colors: typeof Colors.light;
 }) {
   const roleBadge = getRoleBadgeColor(user.propertyRole || user.role || 'staff');
+  const status = getStatusDisplay(user);
   const initials = user.full_name
     ? user.full_name
         .split(' ')
@@ -259,12 +276,12 @@ function UserCard({
               style={[
                 styles.statusDot,
                 {
-                  backgroundColor: user.is_active ? '#10B981' : '#94A3B8',
+                  backgroundColor: status.label === 'Inactive' ? '#94A3B8' : status.color,
                 },
               ]}
             />
-            <Text style={[styles.statusText, { color: '#94A3B8' }]}>
-              {user.is_active ? 'Active' : 'Inactive'}
+            <Text style={[styles.statusText, { color: isPendingApproval(user) ? status.color : '#94A3B8' }]}>
+              {status.label}
             </Text>
             {user.joined_at && (
               <>
@@ -407,16 +424,8 @@ function UserDetailSheet({
   async function handleToggleActive() {
     setIsLoading(true);
     try {
-      // Find membership id for this user
-      const membershipRes = await apiFetch<{ success: boolean; data: any[] }>(`/api/properties/${propertyId}/users`);
-      if (!membershipRes.success) throw new Error('Failed to fetch users');
-      const membership = membershipRes.data?.find((u: any) => u.user_id === user.id);
-      if (!membership) throw new Error('Membership not found');
-
-      const response = await apiFetch<{ success: boolean; error?: string }>('/api/property-memberships', {
-        method: 'PATCH',
-        body: JSON.stringify({ membershipId: membership.membership_id, is_active: !user.is_active }),
-      });
+      // Deactivation only (soft, audited server-side); activation is the approval flow on web.
+      const response = await deactivatePropertyMember(user.id, propertyId);
       if (!response.success) throw new Error(response.error);
       onUpdate();
       bottomSheetRef.current?.dismiss();
@@ -435,15 +444,8 @@ function UserDetailSheet({
   async function handleRemoveUser() {
     setIsLoading(true);
     try {
-      // Find membership id for this user
-      const membershipRes = await apiFetch<{ success: boolean; data: any[] }>(`/api/properties/${propertyId}/users`);
-      if (!membershipRes.success) throw new Error('Failed to fetch users');
-      const membership = membershipRes.data?.find((u: any) => u.user_id === user.id);
-      if (!membership) throw new Error('Membership not found');
-
-      const response = await apiFetch(`/api/property-memberships?membershipId=${membership.membership_id}&propertyId=${propertyId}`, {
-        method: 'DELETE',
-      });
+      // Web POST /api/users/remove-membership: membership set inactive + audit log (never hard-deleted).
+      const response = await removePropertyMember(user.id, propertyId);
       if (!response.success) throw new Error(response.error);
       onUpdate();
       bottomSheetRef.current?.dismiss();
@@ -464,6 +466,7 @@ function UserDetailSheet({
     : 'U';
 
   const roleBadge = getRoleBadgeColor(user.propertyRole || user.role || 'staff');
+  const status = getStatusDisplay(user);
 
   return (
     <BottomSheetModal
@@ -490,9 +493,9 @@ function UserDetailSheet({
             <View style={[styles.sheetRoleBadge, { backgroundColor: roleBadge.bg + '22', borderColor: roleBadge.border + '88' }]}>
               <Text style={[styles.sheetRoleBadgeText, { color: roleBadge.border }]}>{formatRole(user.propertyRole || user.role)}</Text>
             </View>
-            <View style={[styles.sheetStatusBadge, { backgroundColor: user.is_active ? 'rgba(16,185,129,0.15)' : 'rgba(239,68,68,0.15)' }]}>
-              <View style={[styles.sheetStatusDot, { backgroundColor: user.is_active ? '#10B981' : '#EF4444', shadowColor: user.is_active ? '#10B981' : '#EF4444', shadowOpacity: 0.8, shadowRadius: 4 }]} />
-              <Text style={[styles.sheetStatusText, { color: user.is_active ? '#10B981' : '#EF4444' }]}>{user.is_active ? 'Active' : 'Inactive'}</Text>
+            <View style={[styles.sheetStatusBadge, { backgroundColor: status.bg }]}>
+              <View style={[styles.sheetStatusDot, { backgroundColor: status.color, shadowColor: status.color, shadowOpacity: 0.8, shadowRadius: 4 }]} />
+              <Text style={[styles.sheetStatusText, { color: status.color }]}>{status.label}</Text>
             </View>
           </View>
         </LinearGradient>
@@ -575,14 +578,16 @@ function UserDetailSheet({
             <ChevronRight size={16} color="rgba(255,255,255,0.25)" />
           </TouchableOpacity>
 
-          {/* Deactivate / Activate */}
-          <TouchableOpacity style={styles.actionButton} onPress={handleToggleActive} activeOpacity={0.75} disabled={isLoading}>
-            <View style={styles.actionLeft}>
-              <View style={[styles.actionIconWrap, { backgroundColor: user.is_active ? 'rgba(239,68,68,0.12)' : 'rgba(16,185,129,0.12)' }]}><RefreshCw size={16} color={user.is_active ? '#EF4444' : '#10B981'} /></View>
-              <Text style={[styles.actionText, { color: user.is_active ? '#EF4444' : '#10B981' }]}>{user.is_active ? 'Deactivate' : 'Activate'}</Text>
-            </View>
-            <ChevronRight size={16} color="rgba(255,255,255,0.25)" />
-          </TouchableOpacity>
+          {/* Deactivate (active members only; pending members go through the approval flow) */}
+          {user.is_active && (
+            <TouchableOpacity style={styles.actionButton} onPress={handleToggleActive} activeOpacity={0.75} disabled={isLoading}>
+              <View style={styles.actionLeft}>
+                <View style={[styles.actionIconWrap, { backgroundColor: 'rgba(239,68,68,0.12)' }]}><RefreshCw size={16} color="#EF4444" /></View>
+                <Text style={[styles.actionText, { color: '#EF4444' }]}>Deactivate</Text>
+              </View>
+              <ChevronRight size={16} color="rgba(255,255,255,0.25)" />
+            </TouchableOpacity>
+          )}
 
           {/* Remove */}
           {showConfirmDelete ? (
@@ -723,26 +728,28 @@ function InviteMemberSheet({
 
     setIsLoading(true);
     try {
-      const response = await createMemberUser({
-        email: email.trim().toLowerCase(),
-        password: password.trim() || undefined,
-        full_name: fullName.trim() || email.trim().split('@')[0] || 'User',
-        phone: phone.trim() || undefined,
-        organization_id: organizationId!,
-        role: role,
-        property_id: propertyId ?? '',
-        specialization: role === 'staff' ? (specialization || undefined) : undefined,
-        skills: (role === 'staff' || role === 'mst') ? selectedSkills : undefined,
+      const normalizedEmail = email.trim().toLowerCase();
+      // Existing accounts are added to this property with the selected role (POST /api/members/add).
+      const added = await addExistingMember({
+        email: normalizedEmail,
+        propertyId: propertyId ?? '',
+        organizationId: organizationId!,
+        role,
       });
 
-      if (response.error) {
-        throw new Error(response.error);
+      let successMessage: string;
+      if (added.success) {
+        successMessage = added.message || 'Member added successfully';
+      } else if (mode === 'invite' && added.status === 404) {
+        // No account for this email: send the web email invitation (POST /api/users/invite).
+        const invited = await inviteOrganizationMember(normalizedEmail, organizationId!);
+        if (!invited.success) throw new Error(invited.error || 'Failed to send invitation');
+        successMessage = `${invited.message || `Invitation sent to ${normalizedEmail}`}. They join the organization as a member; add them to this property once they have signed in.`;
+      } else {
+        throw new Error(added.error || 'Failed to add member');
       }
 
-      setSuccess(mode === 'invite'
-        ? 'Invitation sent successfully'
-        : `Account created${(response as any).temp_password ? `. Temp password: ${(response as any).temp_password}` : ''}`
-      );
+      setSuccess(successMessage);
 
       setTimeout(() => {
         bottomSheetRef.current?.dismiss();
@@ -778,7 +785,7 @@ function InviteMemberSheet({
             </View>
             <Text style={styles.inviteTitle}>Add Team Member</Text>
             <Text style={styles.inviteSubtitle}>
-              {mode === 'invite' ? 'Send an email invitation to join.' : 'Create a direct account for this property.'}
+              {mode === 'invite' ? 'Add an existing account, or email an invitation to a new one.' : 'Add an existing account to this property.'}
             </Text>
           </LinearGradient>
         </View>
@@ -1053,24 +1060,34 @@ export default function UsersScreen() {
     }
   }, [propertyId]);
 
+  const [listError, setListError] = useState<string | null>(null);
+
   async function fetchUsers() {
     if (!propertyId) return [] as UserWithMembership[];
 
     try {
-      const response = await apiFetch<{ success: boolean; data: any[] }>(`/api/properties/${propertyId}/users`);
-      if (!response.success) throw new Error('Failed to fetch users');
+      // Web GET /api/users/list?propertyId= : flat users (active + pending approval), managers only.
+      const response = await fetchPropertyDirectory(propertyId);
+      if (response.error) {
+        setListError(response.status === 403
+          ? 'You do not have permission to manage users for this property.'
+          : response.error);
+        return [] as UserWithMembership[];
+      }
+      setListError(null);
 
-      const mapped: UserWithMembership[] = (response.data || []).map((m: any) => ({
-        id: m.user?.id || '',
-        full_name: m.user?.full_name || 'Unknown',
-        email: m.user?.email || '',
-        user_photo_url: m.user?.user_photo_url,
-        phone: m.user?.phone,
-        propertyRole: m.role,
-        role: m.role,
-        is_active: m.is_active ?? true,
-        is_accepted: true,
-        joined_at: m.created_at || new Date().toISOString(),
+      const mapped: UserWithMembership[] = response.users.map((u) => ({
+        id: u.id,
+        full_name: u.full_name || 'Unknown',
+        email: u.email || '',
+        user_photo_url: u.user_photo_url ?? undefined,
+        phone: u.phone ?? undefined,
+        propertyRole: u.propertyRole,
+        role: u.propertyRole || u.orgRole || '',
+        is_active: u.is_active === true,
+        is_accepted: u.is_active === true,
+        approval_status: u.approval_status ?? null,
+        joined_at: u.joined_at || new Date().toISOString(),
       }));
 
       return mapped;
@@ -1155,6 +1172,7 @@ export default function UsersScreen() {
 
   const totalCount = users.length;
   const activeCount = users.filter((u) => u.is_active).length;
+  const pendingCount = users.filter((u) => isPendingApproval(u)).length;
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -1177,7 +1195,7 @@ export default function UsersScreen() {
           <View style={styles.headerTitleWrap}>
             <Text style={[styles.headerTitleMain, { color: '#FFFFFF' }]}>Team</Text>
             <Text style={[styles.headerSubtitleMain, { color: '#94A3B8' }]}>
-              {totalCount} members · {activeCount} active
+              {totalCount} members · {activeCount} active{pendingCount > 0 ? ` · ${pendingCount} pending` : ''}
             </Text>
           </View>
           <TouchableOpacity
@@ -1257,7 +1275,15 @@ export default function UsersScreen() {
           style={{ flex: 1 }}
           contentContainerStyle={styles.listContent}
           ItemSeparatorComponent={() => <View style={styles.separator} />}
-          ListEmptyComponent={<EmptyState colors={colors} />}
+          ListEmptyComponent={
+            listError ? (
+              <View style={styles.emptyState}>
+                <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>{listError}</Text>
+              </View>
+            ) : (
+              <EmptyState colors={colors} />
+            )
+          }
           refreshControl={
             <RefreshControl
               refreshing={pullRefreshing}
