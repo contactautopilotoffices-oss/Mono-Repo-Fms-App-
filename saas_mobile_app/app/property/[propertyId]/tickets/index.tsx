@@ -13,11 +13,13 @@ import {
   ScrollView,
   TextInput,
   Image,
+  Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useGlobalSearchParams, useRouter, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { FlashList } from '@shopify/flash-list';
+import Toast from 'react-native-toast-message';
 import { serverApi } from '@/lib/serverApi';
 
 import { useAuth } from '@/hooks/useAuth';
@@ -34,11 +36,21 @@ import { useServerQuery } from '@/hooks/useServerQuery';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { queryKeys } from '@/utils/queryKeys';
 import { queryClient } from '@/utils/queryClient';
+import {
+  ticketService,
+  canEditTicketContent,
+  canDeleteTicket,
+  floorLabel,
+  type TicketPermissionContext,
+} from '@/services/ticketService';
+import TicketActionsSheet from '@/components/tickets/list/TicketActionsSheet';
+import TicketEditModal from '@/components/tickets/list/TicketEditModal';
+import DateRangeSheet from '@/components/tickets/list/DateRangeSheet';
 
 
 
-type StatusFilter = 'all' | 'mine' | 'open' | 'pending' | 'sla' | 'closed';
-type DateRangeFilter = 'all' | 'today' | 'week' | 'month';
+type StatusFilter = 'all' | 'mine' | 'open' | 'waitlist' | 'pending' | 'sla' | 'closed';
+type DateRangeFilter = 'all' | 'today' | 'week' | 'month' | 'custom';
 type SortBy = 'newest' | 'oldest' | 'priority_high' | 'priority_low';
 type MaterialFilter = 'all' | 'with_material' | 'without_material';
 type TicketTypeFilter = 'all' | 'has_material' | 'internal' | 'client_raised';
@@ -68,6 +80,7 @@ const FILTER_TABS: { key: StatusFilter; label: string }[] = [
   { key: 'all',                label: 'All' },
   { key: 'mine',               label: 'My Tickets' },
   { key: 'open',               label: 'Opened' },
+  { key: 'waitlist',           label: 'Waitlist' },
   { key: 'pending',            label: 'Pending Approval' },
   { key: 'sla',                label: 'SLA Breached' },
   { key: 'closed',             label: 'Closed' },
@@ -91,7 +104,55 @@ const DATE_RANGES: { key: DateRangeFilter; label: string }[] = [
   { key: 'today', label: 'Today' },
   { key: 'week', label: 'This Week' },
   { key: 'month', label: 'This Month' },
+  { key: 'custom', label: 'Custom Range…' },
 ];
+
+/** IST calendar date `offsetDays` before today, YYYY-MM-DD. */
+function istDay(offsetDays: number): string {
+  return new Date(Date.now() + 5.5 * 3600 * 1000 - offsetDays * 86400000).toISOString().slice(0, 10);
+}
+
+/**
+ * created_at bounds for the date filter. Plain dates become IST day boundaries,
+ * exactly like web's dateFrom / dateTo (`T00:00:00+05:30` / `T23:59:59+05:30`).
+ * Either bound may be missing for an open-ended custom range.
+ */
+function dateBounds(range: DateRangeFilter, from: string, to: string): { gte?: string; lte?: string } {
+  if (range === 'all') return {};
+  if (range === 'custom') {
+    return {
+      gte: from ? `${from}T00:00:00+05:30` : undefined,
+      lte: to ? `${to}T23:59:59+05:30` : undefined,
+    };
+  }
+  const startDay = range === 'today' ? istDay(0) : range === 'week' ? istDay(7) : istDay(30);
+  return { gte: `${startDay}T00:00:00+05:30`, lte: `${istDay(0)}T23:59:59+05:30` };
+}
+
+function dateBoundFilters(range: DateRangeFilter, from: string, to: string): any[] {
+  const { gte, lte } = dateBounds(range, from, to);
+  const out: any[] = [];
+  if (gte) out.push({ op: 'gte', column: 'created_at', value: gte });
+  if (lte) out.push({ op: 'lte', column: 'created_at', value: lte });
+  return out;
+}
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function shortDate(d: string): string {
+  const [, m, day] = d.split('-').map(Number);
+  return `${day} ${SHORT_MONTHS[(m ?? 1) - 1]}`;
+}
+
+/** Label for the date pill, e.g. "12 Oct – 20 Oct", "From 12 Oct". */
+function customRangeLabel(from: string, to: string): string {
+  if (from && to) return from === to ? shortDate(from) : `${shortDate(from)} – ${shortDate(to)}`;
+  if (from) return `From ${shortDate(from)}`;
+  if (to) return `Until ${shortDate(to)}`;
+  return 'All Time';
+}
+
+/** Web TicketsView hides its "Live Flow Map" button for these org roles. */
+const FLOW_MAP_HIDDEN_ORG_ROLES = ['org_super_admin', 'master_admin', 'owner'];
 
 const MATERIAL_FILTERS: { key: MaterialFilter; label: string }[] = [
   { key: 'all', label: 'All' },
@@ -121,6 +182,7 @@ const INTERNAL_FILTERS: { key: InternalFilter; label: string }[] = [
   { key: 'external_only', label: 'External' },
 ];
 
+// Fallback floor options, used only until (or if) the property's own floors load.
 const FLOOR_FILTERS: { key: FloorFilter; label: string }[] = [
   { key: 'all', label: 'All Floors' },
   { key: 'unspecified', label: 'Not Set' },
@@ -152,15 +214,27 @@ interface Ticket {
   property_id: string;
   organization_id: string;
   assignee: { id: string; full_name: string; user_photo_url?: string | null } | null;
-  creator:  { id: string; full_name: string; property_memberships?: { role: string }[] } | null;
+  creator:  {
+    id: string;
+    full_name: string;
+    user_photo_url?: string | null;
+    property_memberships?: { role: string; property_id?: string | null }[];
+  } | null;
   photo_before_url?: string | null;
   internal?: boolean | null;
   raised_by?: string | null;
+  resolved_at?: string | null;
+  sla_deadline?: string | null;
+  sla_breached?: boolean | null;
+  floor_number?: number | string | null;
+  property?: { name: string | null } | null;
   ticket_escalation_logs?: TicketEscalationLog[];
   material_requests?: { id: string; status: string }[];
 }
 
 const PAGE_SIZE = 20;
+/** Delay between closing one modal and opening the next (see TicketActionsSheet usage). */
+const MODAL_HANDOFF_MS = Platform.OS === 'ios' ? 350 : 0;
 
 export default function TicketsScreen() {
   const { propertyId, filter } = useGlobalSearchParams<{ propertyId: string; filter?: string }>();
@@ -192,12 +266,78 @@ export default function TicketsScreen() {
   const [ticketTypeFilter, setTicketTypeFilter] = useState<TicketTypeFilter>('all');
   const [showTypeFilter, setShowTypeFilter] = useState(false);
   const [allUsers, setAllUsers] = useState<{ id: string; full_name: string }[]>([]);
+  // Custom date range (web dateFrom / dateTo), YYYY-MM-DD; used when dateRange === 'custom'
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [showDateRangeSheet, setShowDateRangeSheet] = useState(false);
+  // Floor filter (web floorNumber): 'all' | 'unspecified' | floor value
+  const [floorFilter, setFloorFilter] = useState<FloorFilter>('all');
+  const [floorOptions, setFloorOptions] = useState<{ floors: string[]; hasUnspecified: boolean } | null>(null);
+  // Card actions (web onEdit / onDelete)
+  const [actionTicketId, setActionTicketId] = useState<string | null>(null);
+  const [editingTicket, setEditingTicket] = useState<Ticket | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
   const orgId = membership?.org_id ?? '';
 
-  const hasActiveFilters = categoryFilter !== 'all' || searchQuery.trim() !== '' || sortBy !== 'newest' || raisedByFilter !== 'all' || assignedToFilter !== 'all';
+  const hasActiveFilters = categoryFilter !== 'all' || searchQuery.trim() !== '' || sortBy !== 'newest' || raisedByFilter !== 'all' || assignedToFilter !== 'all' || floorFilter !== 'all';
 
   const isValidProperty = Boolean(propertyId && propertyId !== 'undefined' && propertyId !== 'null');
+
+  // Client-side hint for which card actions to offer; the server re-checks both.
+  const permissionCtx = useMemo<TicketPermissionContext>(() => ({
+    userId: authUser?.id,
+    isMasterAdmin: authUser?.user_metadata?.is_master_admin === true,
+    orgId: membership?.org_id ?? null,
+    orgRole: membership?.org_role ?? null,
+    properties: membership?.properties ?? [],
+  }), [authUser?.id, authUser?.user_metadata?.is_master_admin, membership?.org_id, membership?.org_role, membership?.properties]);
+
+  // "Live Flow Map" shortcut: same rule as web TicketsView (a single property, and not
+  // an org super admin / master admin / owner). Requesters use their own requests screen.
+  const propertyRole = String(membership?.properties?.find((p: any) => p.id === propertyId)?.role ?? '').toLowerCase();
+  const canSeeFlowMap = isValidProperty && propertyId !== 'all' && !isTenant && propertyRole !== 'super_tenant' &&
+    !FLOW_MAP_HIDDEN_ORG_ROLES.includes(String(membership?.org_role ?? '').toLowerCase());
+
+  // Distinct floors of the shown properties' tickets, like web /api/tickets/filter-options
+  useEffect(() => {
+    if (!isValidProperty) return;
+    const propIds = propertyId === 'all' ? (membership?.properties?.map(p => p.id) ?? []) : [propertyId];
+    if (propIds.length === 0) return;
+    let cancelled = false;
+    serverApi
+      .query<{ floor_number: number | string | null }[]>({
+        table: 'tickets',
+        action: 'select',
+        select: 'floor_number',
+        filters: [
+          propertyId === 'all'
+            ? { op: 'in', column: 'property_id', values: propIds }
+            : { op: 'eq', column: 'property_id', value: propertyId },
+        ],
+        limit: 5000,
+      })
+      .then((res) => {
+        if (cancelled || res.error) return;
+        const rows = res.data ?? [];
+        const isUnset = (v: unknown) => v === null || v === undefined || v === '';
+        const floors = Array.from(new Set(rows.map((r) => r.floor_number).filter((v) => !isUnset(v)).map(String)))
+          .sort((a, b) => Number(a) - Number(b));
+        setFloorOptions({ floors, hasUnspecified: rows.some((r) => isUnset(r.floor_number)) });
+      })
+      .catch(() => { /* keep the fallback options */ });
+    return () => { cancelled = true; };
+  }, [propertyId, membership?.properties, isValidProperty]);
+
+  const floorChoices = useMemo<{ key: FloorFilter; label: string }[]>(() => {
+    if (!floorOptions) return FLOOR_FILTERS;
+    return [
+      { key: 'all', label: 'All Floors' },
+      ...(floorOptions.hasUnspecified ? [{ key: 'unspecified', label: 'Unspecified' }] : []),
+      ...floorOptions.floors.map((f) => ({ key: f, label: floorLabel(f) })),
+    ];
+  }, [floorOptions]);
 
   // Tenant / super-tenant users of the shown properties, for the "Client Raised" filter (web raisedByRole)
   const [tenantUserIds, setTenantUserIds] = useState<string[]>([]);
@@ -249,6 +389,9 @@ export default function TicketsScreen() {
       }
     } else if (statusFilter === 'open') {
       queryFilters.push({ op: 'in', column: 'status', values: OPEN_STATUSES });
+    } else if (statusFilter === 'waitlist') {
+      // Web status=waitlist
+      queryFilters.push({ op: 'eq', column: 'status', value: 'waitlist' });
     } else if (statusFilter === 'pending') {
       queryFilters.push({ op: 'eq', column: 'status', value: 'pending_validation' });
     } else if (statusFilter === 'sla') {
@@ -259,13 +402,15 @@ export default function TicketsScreen() {
       queryFilters.push({ op: 'eq', column: 'status', value: statusFilter });
     }
 
-    if (dateRange !== 'all') {
-      // IST calendar days, like web (plain dates are treated as 00:00 / 23:59 IST)
-      const istDay = (offsetDays: number) =>
-        new Date(Date.now() + 5.5 * 3600 * 1000 - offsetDays * 86400000).toISOString().slice(0, 10);
-      const startDay = dateRange === 'today' ? istDay(0) : dateRange === 'week' ? istDay(7) : istDay(30);
-      queryFilters.push({ op: 'gte', column: 'created_at', value: `${startDay}T00:00:00+05:30` });
-      queryFilters.push({ op: 'lte', column: 'created_at', value: `${istDay(0)}T23:59:59+05:30` });
+    // IST calendar days, like web (plain dates are treated as 00:00 / 23:59 IST)
+    queryFilters.push(...dateBoundFilters(dateRange, dateFrom, dateTo));
+
+    // Floor (web floorNumber). floor_number is an integer column, so "unspecified"
+    // is NULL; web's extra `eq.""` arm can only ever match on a text column.
+    if (floorFilter === 'unspecified') {
+      queryFilters.push({ op: 'is', column: 'floor_number', value: null });
+    } else if (floorFilter !== 'all') {
+      queryFilters.push({ op: 'eq', column: 'floor_number', value: floorFilter });
     }
 
     // Advanced filters
@@ -304,9 +449,11 @@ export default function TicketsScreen() {
       action: 'select',
       select: `id, title, description, status, priority, ticket_number, created_at, updated_at,
                property_id, organization_id, photo_before_url, internal, raised_by, assigned_to,
+               resolved_at, sla_deadline, sla_breached, floor_number,
+               property:properties(name),
                skill_group:skill_groups${categoryInner}(name, code),
                assignee:users!assigned_to(id, full_name, user_photo_url),
-               creator:users!raised_by(id, full_name, property_memberships!property_memberships_user_id_fkey(role)),
+               creator:users!raised_by(id, full_name, user_photo_url, property_memberships!property_memberships_user_id_fkey(role, property_id)),
                ticket_escalation_logs(from_level, to_level, escalated_at,
                  from_employee:users!from_employee_id(full_name, user_photo_url),
                  to_employee:users!to_employee_id(full_name, user_photo_url)),
@@ -316,10 +463,10 @@ export default function TicketsScreen() {
       limit,
       offset,
     };
-  }, [propertyId, statusFilter, dateRange, authUser?.id, membership?.properties, isNeedsAttentionMode, categoryFilter, raisedByFilter, assignedToFilter, sortBy, isTenant, debouncedSearch, ticketTypeFilter, tenantUserIds]);
+  }, [propertyId, statusFilter, dateRange, dateFrom, dateTo, floorFilter, authUser?.id, membership?.properties, isNeedsAttentionMode, categoryFilter, raisedByFilter, assignedToFilter, sortBy, isTenant, debouncedSearch, ticketTypeFilter, tenantUserIds]);
 
 const defaultCounts: Record<StatusFilter, number> = {
-  all: 0, mine: 0, open: 0, pending: 0, sla: 0, closed: 0,
+  all: 0, mine: 0, open: 0, waitlist: 0, pending: 0, sla: 0, closed: 0,
 };
 
 const getStatusCounts = useCallback(async () => {
@@ -333,21 +480,8 @@ const getStatusCounts = useCallback(async () => {
 
     if (propIds.length === 0) return counts;
 
-    const getDateRange = (range: DateRangeFilter) => {
-      const now = new Date();
-      const end = now.toISOString().split('T')[0] + 'T23:59:59';
-      if (range === 'today') return { start: now.toISOString().split('T')[0], end };
-      if (range === 'week') { const d = new Date(now); d.setDate(d.getDate() - 7); return { start: d.toISOString().split('T')[0], end }; }
-      if (range === 'month') { const d = new Date(now); d.setDate(d.getDate() - 30); return { start: d.toISOString().split('T')[0], end }; }
-      return { start: '1970-01-01', end };
-    };
-    const { start, end } = getDateRange(dateRange);
-
-    const baseFilters: any[] = [];
-    if (dateRange !== 'all') {
-      baseFilters.push({ op: 'gte', column: 'created_at', value: start });
-      baseFilters.push({ op: 'lte', column: 'created_at', value: end });
-    }
+    // Same IST bounds as the list itself (presets and custom range)
+    const baseFilters: any[] = [...dateBoundFilters(dateRange, dateFrom, dateTo)];
     if (propertyId === 'all') {
       baseFilters.push({ op: 'in', column: 'property_id', values: propIds });
     } else {
@@ -372,12 +506,13 @@ const getStatusCounts = useCallback(async () => {
     // These four counts are independent, so they run concurrently. Awaiting them
     // one by one meant the list waited on four serialised round trips (on top of
     // the ticket query itself) before it could paint.
-    const [all, mine, open, pending, sla, closed] = await Promise.all([
+    const [all, mine, open, waitlist, pending, sla, closed] = await Promise.all([
       fetchCount([]),
       authUser?.id
         ? fetchCount([{ op: 'or', expression: `assigned_to.eq.${authUser.id},raised_by.eq.${authUser.id}` }])
         : Promise.resolve(0),
       fetchCount([{ op: 'in', column: 'status', values: OPEN_STATUSES }]),
+      fetchCount([{ op: 'eq', column: 'status', value: 'waitlist' }]),
       fetchCount([{ op: 'eq', column: 'status', value: 'pending_validation' }]),
       fetchCount(slaBreachedFilters()),
       fetchCount([{ op: 'in', column: 'status', values: CLOSED_STATUSES }]),
@@ -386,6 +521,7 @@ const getStatusCounts = useCallback(async () => {
     counts.all = all;
     counts.mine = mine;
     counts.open = open;
+    counts.waitlist = waitlist;
     counts.pending = pending;
     counts.sla = sla;
     counts.closed = closed;
@@ -395,7 +531,7 @@ const getStatusCounts = useCallback(async () => {
     console.error('Error fetching status counts:', err);
     return defaultCounts;
   }
-}, [propertyId, dateRange, authUser?.id, membership?.properties, isTenant]);
+}, [propertyId, dateRange, dateFrom, dateTo, authUser?.id, membership?.properties, isTenant]);
 
 const fetchTickets = useCallback(async () => {
   if (!isValidProperty) return { tickets: [] as Ticket[], hasMore: false };
@@ -446,6 +582,12 @@ const { data, isLoading, isFetching, isError, refetch } = useServerQuery(
     assignedToFilter,
     sortBy,
     debouncedSearch,
+    // These also change the server query, so they belong in the key too
+    // (type filter and the client-raised id list were missing before).
+    dateRange === 'custom' ? `${dateFrom}|${dateTo}` : '',
+    String(floorFilter),
+    ticketTypeFilter,
+    ticketTypeFilter === 'client_raised' ? tenantUserIds.join(',') : '',
   ],
   fetchTickets,
   {
@@ -468,6 +610,7 @@ const { data: statusCountsData } = useServerQuery(
     ...queryKeys.property.tickets(propertyId),
     'status-counts',
     dateRange,
+    dateRange === 'custom' ? `${dateFrom}|${dateTo}` : '',
     authUser?.id ?? 'anon',
   ],
   getStatusCounts,
@@ -646,6 +789,68 @@ const onRefresh = useCallback(async () => {
     }
   }, [isNeedsAttentionMode]);
 
+  // ---- Card actions: Edit / Delete (web TicketsView handleEditSubmit / handleDelete) ----
+  const actionTicket = useMemo(
+    () => (actionTicketId ? (data?.tickets ?? []).find((t: Ticket) => t.id === actionTicketId) ?? null : null),
+    [actionTicketId, data]
+  );
+
+  /** Apply `fn` to every cached list page of this screen (status-count entries are skipped). */
+  const updateCachedLists = useCallback((fn: (rows: Ticket[]) => Ticket[]) => {
+    queryClient.setQueriesData(
+      { queryKey: queryKeys.property.tickets(propertyId) },
+      (old: any) => (old && Array.isArray(old.tickets) ? { ...old, tickets: fn(old.tickets) } : old)
+    );
+  }, [propertyId]);
+
+  const handleEditSave = useCallback(async (title: string, description: string) => {
+    if (!editingTicket) return;
+    setSavingEdit(true);
+    setEditError(null);
+    const res = await ticketService.updateTicket(editingTicket.id, { title, description });
+    setSavingEdit(false);
+    if (res.error) {
+      setEditError(res.error instanceof Error ? res.error.message : String(res.error));
+      return;
+    }
+    const id = editingTicket.id;
+    const patch = { title, ...(description ? { description } : {}) };
+    updateCachedLists((rows) => rows.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+    queryClient.setQueryData(queryKeys.property.ticketDetail(id), (old: any) =>
+      old?.ticket ? { ...old, ticket: { ...old.ticket, ...patch } } : old
+    );
+    setEditingTicket(null);
+    // Revalidate every ticket list (other properties / "all" included)
+    queryClient.invalidateQueries({ queryKey: ['tickets'] });
+    Toast.show({ type: 'success', text1: 'Request updated' });
+  }, [editingTicket, updateCachedLists]);
+
+  const confirmDelete = useCallback((ticket: Ticket) => {
+    Alert.alert(
+      'Delete request',
+      `Are you sure you want to delete ${ticket.ticket_number ? `#${ticket.ticket_number}` : 'this ticket'}? This cannot be undone.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            const res = await ticketService.deleteTicket(ticket.id);
+            if (res.error) {
+              Alert.alert('Could not delete', res.error instanceof Error ? res.error.message : String(res.error));
+              return;
+            }
+            updateCachedLists((rows) => rows.filter((t) => t.id !== ticket.id));
+            queryClient.removeQueries({ queryKey: queryKeys.property.ticketDetail(ticket.id) });
+            // Lists and status counts
+            queryClient.invalidateQueries({ queryKey: ['tickets'] });
+            Toast.show({ type: 'success', text1: 'Request deleted' });
+          },
+        },
+      ]
+    );
+  }, [updateCachedLists]);
+
   // useCallback: a fresh renderItem identity on every render defeats FlashList's
   // own memoisation, so any of this screen's many useState values changing
   // re-rendered every visible row. `router` and `propertyId` are the only things
@@ -670,6 +875,11 @@ const onRefresh = useCallback(async () => {
     }
     const hasMaterial = (item.material_requests?.length ?? 0) > 0;
     const materialCount = item.material_requests?.length ?? 0;
+    // Web TicketsView: creator is a tenant / super tenant of this ticket's property
+    const raisedByTenant = (item.creator?.property_memberships ?? []).some(
+      (m) => m.property_id === item.property_id && ['tenant', 'super_tenant'].includes(String(m.role ?? '').toLowerCase())
+    );
+    const hasActions = canEditTicketContent(permissionCtx, item) || canDeleteTicket(permissionCtx, item);
     return (
       <TicketListItem
         id={item.id}
@@ -685,10 +895,17 @@ const onRefresh = useCallback(async () => {
         escalationChain={escalationChain}
         hasMaterial={hasMaterial}
         materialCount={materialCount}
+        raisedBy={item.creator?.full_name}
+        raisedByPhotoUrl={item.creator?.user_photo_url}
+        slaDeadline={item.sla_deadline}
+        slaBreached={item.sla_breached}
+        raisedByTenant={raisedByTenant}
+        propertyName={propertyId === 'all' ? item.property?.name : undefined}
         onPress={() => router.push(`/property/${propertyId}/tickets/${item.id}`)}
+        onMorePress={hasActions ? () => setActionTicketId(item.id) : undefined}
       />
     );
-  }, [propertyId, router]);
+  }, [propertyId, router, permissionCtx]);
 
   const cardBg = isDark ? 'rgba(30,38,55,0.88)' : 'rgba(255,255,255,0.88)';
   const textPrimary = isDark ? '#F0F4F8' : '#1A2332';
@@ -713,20 +930,32 @@ const onRefresh = useCallback(async () => {
             <Text style={[styles.headerTitleMain, { color: textPrimary }]}>
               {isNeedsAttentionMode ? 'Needs Attention' : 'Requests'}
             </Text>
-            <TouchableOpacity onPress={() => setShowFilterModal(true)} style={styles.headerAddBtn}>
-              <Ionicons name="options-outline" size={22} color={textPrimary} />
-              {hasActiveFilters && (
-                <View style={{
-                  position: 'absolute',
-                  top: 2,
-                  right: 2,
-                  width: 8,
-                  height: 8,
-                  borderRadius: 4,
-                  backgroundColor: '#F59E0B',
-                }} />
+            <View style={styles.headerActions}>
+              {canSeeFlowMap && (
+                <TouchableOpacity
+                  onPress={() => router.push(`/property/${propertyId}/flow-map`)}
+                  style={styles.headerAddBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel="Live Flow Map"
+                >
+                  <Ionicons name="pulse-outline" size={22} color="#7CB9A8" />
+                </TouchableOpacity>
               )}
-            </TouchableOpacity>
+              <TouchableOpacity onPress={() => setShowFilterModal(true)} style={styles.headerAddBtn}>
+                <Ionicons name="options-outline" size={22} color={textPrimary} />
+                {hasActiveFilters && (
+                  <View style={{
+                    position: 'absolute',
+                    top: 2,
+                    right: 2,
+                    width: 8,
+                    height: 8,
+                    borderRadius: 4,
+                    backgroundColor: '#F59E0B',
+                  }} />
+                )}
+              </TouchableOpacity>
+            </View>
           </View>
 
           {/* Filter Tabs - Glass Style */}
@@ -783,9 +1012,11 @@ const onRefresh = useCallback(async () => {
             onPress={() => { setShowDateFilter(!showDateFilter); setShowTypeFilter(false); }}
             activeOpacity={0.7}
           >
-            <Ionicons name="calendar-outline" size={15} color={textSecondary} />
-            <Text style={[styles.dateFilterLabel, { color: textSecondary }]}>
-              {DATE_RANGES.find(d => d.key === dateRange)?.label ?? 'All Time'}
+            <Ionicons name="calendar-outline" size={15} color={dateRange === 'custom' ? '#7CB9A8' : textSecondary} />
+            <Text style={[styles.dateFilterLabel, { color: dateRange === 'custom' ? '#7CB9A8' : textSecondary }]}>
+              {dateRange === 'custom'
+                ? customRangeLabel(dateFrom, dateTo)
+                : (DATE_RANGES.find(d => d.key === dateRange)?.label ?? 'All Time')}
             </Text>
             <Ionicons
               name={showDateFilter ? 'chevron-up' : 'chevron-down'}
@@ -821,13 +1052,21 @@ const onRefresh = useCallback(async () => {
                   styles.dateFilterOption,
                   dateRange === opt.key && { backgroundColor: isDark ? 'rgba(124,185,168,0.12)' : 'rgba(124,185,168,0.08)' },
                 ]}
-                onPress={() => { setDateRange(opt.key); setShowDateFilter(false); }}
+                onPress={() => {
+                  setShowDateFilter(false);
+                  if (opt.key === 'custom') {
+                    setShowDateRangeSheet(true);
+                  } else {
+                    setDateRange(opt.key);
+                    setLimit(PAGE_SIZE);
+                  }
+                }}
               >
                 <Text style={[styles.dateFilterOptionText, {
                   color: dateRange === opt.key ? '#7CB9A8' : textSecondary,
                   fontWeight: dateRange === opt.key ? '700' : '500',
                 }]}>
-                  {opt.label}
+                  {opt.key === 'custom' && dateRange === 'custom' ? `Custom: ${customRangeLabel(dateFrom, dateTo)}` : opt.label}
                 </Text>
                 {dateRange === opt.key && (
                   <Ionicons name="checkmark" size={16} color="#7CB9A8" />
@@ -1089,6 +1328,43 @@ const onRefresh = useCallback(async () => {
                     </View>
                   </View>
 
+                  {/* Floor (web floorNumber filter) */}
+                  {floorChoices.length > 1 && (
+                    <View style={{ marginBottom: 16 }}>
+                      <Text style={[styles.filterLabel, { color: textSecondary }]}>Floor</Text>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                        {floorChoices.map(opt => {
+                          const active = floorFilter === opt.key;
+                          return (
+                            <TouchableOpacity
+                              key={opt.key}
+                              style={{
+                                flexDirection: 'row', alignItems: 'center', gap: 4,
+                                paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20,
+                                backgroundColor: active
+                                  ? (isDark ? 'rgba(124,185,168,0.2)' : 'rgba(124,185,168,0.1)')
+                                  : (isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9'),
+                                borderWidth: 1,
+                                borderColor: active ? '#7CB9A8' : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
+                              }}
+                              onPress={() => setFloorFilter(opt.key)}
+                            >
+                              {opt.key !== 'all' && (
+                                <Ionicons name="business-outline" size={12} color={active ? '#7CB9A8' : textSecondary} />
+                              )}
+                              <Text style={{
+                                fontSize: 12, fontWeight: active ? '700' : '500',
+                                color: active ? '#7CB9A8' : textSecondary
+                              }}>
+                                {opt.label}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  )}
+
                   {/* Raised By */}
                   {allUsers.length > 0 && (
                     <View style={{ marginBottom: 16 }}>
@@ -1189,6 +1465,7 @@ const onRefresh = useCallback(async () => {
                       setRaisedByFilter('all');
                       setAssignedToFilter('all');
                       setMaterialFilter('all');
+                      setFloorFilter('all');
                     }}
                   >
                     <Text style={{ color: '#64748B', fontWeight: '700', fontSize: 14 }}>Clear All</Text>
@@ -1207,6 +1484,63 @@ const onRefresh = useCallback(async () => {
             </View>
           </KeyboardAvoidingView>
         </Modal>
+
+        {/* Custom date range (web dateFrom / dateTo) */}
+        <DateRangeSheet
+          visible={showDateRangeSheet}
+          isDark={isDark}
+          colors={colors}
+          initialFrom={dateFrom}
+          initialTo={dateTo}
+          onClose={() => setShowDateRangeSheet(false)}
+          onApply={(from, to) => {
+            setShowDateRangeSheet(false);
+            setDateFrom(from);
+            setDateTo(to);
+            // An empty range is the same as "All Time"
+            setDateRange(from || to ? 'custom' : 'all');
+            setLimit(PAGE_SIZE);
+          }}
+        />
+
+        {/* Card actions: overflow button / long-press */}
+        <TicketActionsSheet
+          visible={!!actionTicket}
+          isDark={isDark}
+          ticketNumber={actionTicket?.ticket_number}
+          title={actionTicket?.title}
+          canEdit={!!actionTicket && canEditTicketContent(permissionCtx, actionTicket)}
+          canDelete={!!actionTicket && canDeleteTicket(permissionCtx, actionTicket)}
+          onClose={() => setActionTicketId(null)}
+          onView={() => {
+            const id = actionTicket?.id;
+            setActionTicketId(null);
+            if (id) router.push(`/property/${propertyId}/tickets/${id}`);
+          }}
+          // iOS cannot present a modal / alert while another modal is still
+          // dismissing, so the follow-up waits for the sheet's slide-out.
+          onEdit={() => {
+            const t = actionTicket;
+            setActionTicketId(null);
+            if (t) setTimeout(() => { setEditError(null); setEditingTicket(t); }, MODAL_HANDOFF_MS);
+          }}
+          onDelete={() => {
+            const t = actionTicket;
+            setActionTicketId(null);
+            if (t) setTimeout(() => confirmDelete(t), MODAL_HANDOFF_MS);
+          }}
+        />
+
+        <TicketEditModal
+          visible={!!editingTicket}
+          isDark={isDark}
+          initialTitle={editingTicket?.title ?? ''}
+          initialDescription={editingTicket?.description ?? ''}
+          saving={savingEdit}
+          error={editError}
+          onClose={() => { if (!savingEdit) setEditingTicket(null); }}
+          onSave={handleEditSave}
+        />
 
     </View>
   );
@@ -1238,6 +1572,11 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '900',
     letterSpacing: 0.5,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   headerAddBtn: {
     width: 40,

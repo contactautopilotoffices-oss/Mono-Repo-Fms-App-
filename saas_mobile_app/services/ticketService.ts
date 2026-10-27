@@ -56,6 +56,92 @@ async function mapError(error: unknown, defaultMsg: string): Promise<Error> {
   return new Error(defaultMsg);
 }
 
+// ============================================
+// List-card permission hints
+// ============================================
+// These only decide whether the list shows Edit / Delete. The mobile server's
+// PATCH / DELETE /api/tickets/[id] re-check the same rules and stay the authority.
+
+/** Minimal shape of the signed-in user's memberships (see types/membership.ts). */
+export interface TicketPermissionContext {
+  userId: string | null | undefined;
+  isMasterAdmin?: boolean;
+  orgId?: string | null;
+  orgRole?: string | null;
+  properties?: { id: string; role: string }[];
+}
+
+/** Minimal ticket fields the rules need. */
+export interface TicketPermissionTarget {
+  raised_by?: string | null;
+  property_id?: string | null;
+  organization_id?: string | null;
+}
+
+/** Property roles that may edit title/description (server PATCH, same as web). */
+const EDIT_CONTENT_PROPERTY_ROLES = ['property_admin', 'mst', 'staff'];
+/** Org roles that may edit title/description (server PATCH, same as web). */
+const EDIT_CONTENT_ORG_ROLES = ['org_super_admin'];
+/** Roles at the ticket's property or org that may delete (server DELETE, same as web). */
+const DELETE_ROLES = [
+  'property_admin', 'org_admin', 'org_super_admin', 'admin', 'manager',
+  'manager_executive', 'super_admin', 'staff', 'mst',
+];
+
+function roleAtProperty(ctx: TicketPermissionContext, propertyId?: string | null): string {
+  if (!propertyId) return '';
+  return String(ctx.properties?.find((p) => p.id === propertyId)?.role ?? '').toLowerCase();
+}
+
+function roleAtOrg(ctx: TicketPermissionContext, organizationId?: string | null): string {
+  if (!organizationId || !ctx.orgId || ctx.orgId !== organizationId) return '';
+  return String(ctx.orgRole ?? '').toLowerCase();
+}
+
+/** Web PATCH rule for title/description: creator, property admin / MST / staff, or org super admin. */
+export function canEditTicketContent(ctx: TicketPermissionContext, ticket: TicketPermissionTarget): boolean {
+  if (!ctx.userId) return false;
+  if (ticket.raised_by && ticket.raised_by === ctx.userId) return true;
+  if (EDIT_CONTENT_PROPERTY_ROLES.includes(roleAtProperty(ctx, ticket.property_id))) return true;
+  return EDIT_CONTENT_ORG_ROLES.includes(roleAtOrg(ctx, ticket.organization_id));
+}
+
+/** Web DELETE rule: master admin, creator, or an admin/manager/staff/MST role at the property or org. */
+export function canDeleteTicket(ctx: TicketPermissionContext, ticket: TicketPermissionTarget): boolean {
+  if (!ctx.userId) return false;
+  if (ctx.isMasterAdmin) return true;
+  if (ticket.raised_by && ticket.raised_by === ctx.userId) return true;
+  if (DELETE_ROLES.includes(roleAtProperty(ctx, ticket.property_id))) return true;
+  return DELETE_ROLES.includes(roleAtOrg(ctx, ticket.organization_id));
+}
+
+/**
+ * Same rule as web's live SLA badge (TicketCard): flagged, or past the deadline
+ * while still being worked on. Pending validation and closed tickets stop the clock.
+ */
+export function isTicketSlaBreached(
+  status: string | null | undefined,
+  slaDeadline: string | null | undefined,
+  slaBreached: boolean | null | undefined,
+  now: number = Date.now(),
+): boolean {
+  if (slaBreached) return true;
+  if (!slaDeadline) return false;
+  const s = String(status ?? '').toLowerCase();
+  if (['pending_validation', 'resolved', 'closed', 'completed'].includes(s)) return false;
+  const deadline = new Date(slaDeadline).getTime();
+  return Number.isFinite(deadline) && deadline < now;
+}
+
+/** Web floor labels (TicketsView floor filter). */
+export function floorLabel(floor: string | number): string {
+  const n = Number(floor);
+  if (n === 0) return 'Ground Floor';
+  if (n === -1) return 'Basement 1';
+  if (n === -2) return 'Basement 2';
+  return `Floor ${floor}`;
+}
+
 export const ticketService = {
   // Get all tickets with filters
   async getTickets(
@@ -147,9 +233,14 @@ export const ticketService = {
       if (data.priority !== undefined) body.priority = data.priority;
       if (data.assignedTo !== undefined) body.assigned_to = data.assignedTo;
 
-      const res = await serverApi.patch<{ ticket?: Ticket }>(`/api/tickets/${id}`, body);
+      // The server answers `{ success, ticket, data }`; serverApi.patch unwraps `data`,
+      // so `res.data` is normally the updated row itself.
+      const res = await serverApi.patch<Ticket | { ticket?: Ticket }>(`/api/tickets/${id}`, body);
       if (res.error) throw new Error(res.error.message ?? 'Failed to update ticket');
-      return { data: res.data?.ticket ?? null, error: null, status: 200 };
+      const row = res.data && typeof res.data === 'object' && 'ticket' in res.data
+        ? (res.data as { ticket?: Ticket }).ticket ?? null
+        : (res.data as Ticket | null);
+      return { data: row, error: null, status: 200 };
     } catch (error) {
       return { data: null, error: await mapError(error, 'Failed to update ticket'), status: 500 };
     }

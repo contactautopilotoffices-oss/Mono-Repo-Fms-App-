@@ -11,6 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import StatusBadge from './StatusBadge';
 import { useSharedTicker } from '@/hooks/useSharedTicker';
 import SafeBlurView from '@/components/ui/SafeBlurView';
+import { isTicketSlaBreached } from '@/services/ticketService';
 
 interface TicketListItemProps {
   id: string;
@@ -26,7 +27,18 @@ interface TicketListItemProps {
   escalationChain?: { name: string; avatar?: string | null }[];
   hasMaterial?: boolean;
   materialCount?: number;
+  /** Creator's name, shown as "Raised by" (web TicketCard). */
+  raisedBy?: string | null;
+  raisedByPhotoUrl?: string | null;
+  slaDeadline?: string | null;
+  slaBreached?: boolean | null;
+  /** Creator is a tenant / super tenant of the ticket's property: amber border + CLIENT badge. */
+  raisedByTenant?: boolean;
+  /** Shown when the list spans all properties. */
+  propertyName?: string | null;
   onPress: () => void;
+  /** When set, the card gets an overflow button and long-press opens the same actions. */
+  onMorePress?: () => void;
 }
 
 const PRIORITY_CONFIG: Record<string, { bg: string; text: string; dot: string }> = {
@@ -35,6 +47,21 @@ const PRIORITY_CONFIG: Record<string, { bg: string; text: string; dot: string }>
   medium:   { bg: 'rgba(245,158,11,0.12)', text: '#F59E0B', dot: '#F59E0B' },
   low:      { bg: 'rgba(148,163,184,0.12)', text: '#94A3B8', dot: '#94A3B8' },
 };
+
+/** Compact "time left" for a future SLA deadline, e.g. "3h 20m", "2d 4h". */
+function formatTimeLeft(deadlineMs: number, now: number): string {
+  const sec = Math.max(0, Math.floor((deadlineMs - now) / 1000));
+  const d = Math.floor(sec / 86400);
+  const h = Math.floor((sec % 86400) / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  if (d > 0) return `${d}d ${h}h`;
+  if (h > 0) return `${h}h ${m}m`;
+  return `${m}m`;
+}
+
+function initialsOf(name: string): string {
+  return name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase();
+}
 
 function formatTimeAgo(dateStr: string): string {
   const now = Date.now();
@@ -53,7 +80,8 @@ function formatTimeAgo(dateStr: string): string {
 function TicketListItem({
   id, title, status, priority, ticketNumber,
   createdAt, resolvedAt, assignedTo, assigneePhotoUrl, photoUrl,
-  escalationChain, hasMaterial, materialCount, onPress,
+  escalationChain, hasMaterial, materialCount, raisedBy, raisedByPhotoUrl,
+  slaDeadline, slaBreached, raisedByTenant, propertyName, onPress, onMorePress,
 }: TicketListItemProps) {
   const isClosed = ['resolved', 'closed', 'completed'].includes(status?.toLowerCase() || '');
 
@@ -94,14 +122,39 @@ function TicketListItem({
 
   const pCfg = PRIORITY_CONFIG[priority?.toLowerCase()] ?? PRIORITY_CONFIG.low;
 
+  // Live SLA state, same rule as web's SLABadge; re-evaluated on the shared tick.
+  const isPendingValidation = status?.toLowerCase() === 'pending_validation';
+  const slaState = React.useMemo(
+    () => {
+      if (!slaDeadline && !slaBreached) return null;
+      const now = Date.now();
+      if (isTicketSlaBreached(status, slaDeadline, slaBreached, now)) {
+        return { breached: true, label: 'LATE / BREACHED' };
+      }
+      const deadlineMs = slaDeadline ? new Date(slaDeadline).getTime() : NaN;
+      const showLeft = !isClosed && !isPendingValidation && Number.isFinite(deadlineMs) && deadlineMs > now;
+      return { breached: false, label: showLeft ? `WITHIN SLA · ${formatTimeLeft(deadlineMs, now)}` : 'WITHIN SLA' };
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [status, slaDeadline, slaBreached, isClosed, isPendingValidation, tick]
+  );
+
+  const isCritical = priority?.toLowerCase() === 'critical' && !isClosed;
+
   return (
     <TouchableOpacity
       style={styles.cardWrapper}
       onPress={onPress}
+      onLongPress={onMorePress}
+      delayLongPress={350}
       activeOpacity={0.7}
     >
-      <View 
-        style={[styles.card, priority?.toLowerCase() === 'critical' && !isClosed && styles.criticalCard]}
+      <View
+        style={[
+          styles.card,
+          // As on web: critical wins, otherwise a client-raised ticket gets the amber border
+          isCritical ? styles.criticalCard : raisedByTenant ? styles.clientCard : null,
+        ]}
       >
         {/* Left accent bar for priority */}
         <View style={[styles.priorityBar, { backgroundColor: pCfg.dot }]} />
@@ -110,7 +163,20 @@ function TicketListItem({
           {/* Top row: ticket number + time */}
           <View style={styles.topRow}>
             <Text style={styles.ticketNumber}>{ticketNumber}</Text>
-            <Text style={styles.timeAgo}>{timeAgo}</Text>
+            <View style={styles.topRowRight}>
+              <Text style={styles.timeAgo}>{timeAgo}</Text>
+              {onMorePress && (
+                <TouchableOpacity
+                  onPress={onMorePress}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  style={styles.moreBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel="Request actions"
+                >
+                  <Ionicons name="ellipsis-horizontal" size={16} color="#94A3B8" />
+                </TouchableOpacity>
+              )}
+            </View>
           </View>
 
           {/* Title */}
@@ -119,6 +185,30 @@ function TicketListItem({
           {/* Badges row */}
           <View style={styles.badgesRow}>
             <StatusBadge status={status} size="sm" />
+            {slaState && (
+              <View style={[styles.slaBadge, slaState.breached ? styles.slaBadgeBreached : styles.slaBadgeOk]}>
+                <Ionicons
+                  name={slaState.breached ? 'alert-circle' : 'shield-checkmark-outline'}
+                  size={10}
+                  color={slaState.breached ? '#F87171' : '#34D399'}
+                />
+                <Text style={[styles.slaText, { color: slaState.breached ? '#F87171' : '#34D399' }]}>
+                  {slaState.label}
+                </Text>
+              </View>
+            )}
+            {raisedByTenant && (
+              <View style={styles.clientBadge}>
+                <Ionicons name="person-outline" size={10} color="#F59E0B" />
+                <Text style={styles.clientText}>CLIENT</Text>
+              </View>
+            )}
+            {!!propertyName && (
+              <View style={styles.propertyBadge}>
+                <Ionicons name="business-outline" size={10} color="#A5B4FC" />
+                <Text style={styles.propertyText} numberOfLines={1}>{propertyName}</Text>
+              </View>
+            )}
             <View style={[styles.priorityBadge, { backgroundColor: pCfg.bg }]}>
               <View style={[styles.priorityDot, { backgroundColor: pCfg.dot }]} />
               <Text style={[styles.priorityText, { color: pCfg.text }]}>
@@ -140,6 +230,21 @@ function TicketListItem({
               </View>
             )}
           </View>
+
+          {/* Raised by (web TicketCard) */}
+          {!!raisedBy && (
+            <View style={styles.assigneeRow}>
+              <Text style={styles.rowLabel}>Raised by</Text>
+              {raisedByPhotoUrl ? (
+                <Image source={{ uri: raisedByPhotoUrl }} style={styles.assigneeAvatar} />
+              ) : (
+                <View style={[styles.assigneeInitials, styles.raisedByInitials]}>
+                  <Text style={[styles.assigneeInitialsText, { color: '#A5B4FC' }]}>{initialsOf(raisedBy)}</Text>
+                </View>
+              )}
+              <Text style={[styles.assigneeName, { flexShrink: 1 }]} numberOfLines={1}>{raisedBy}</Text>
+            </View>
+          )}
 
           {/* Assignee row */}
           {assignedTo && (
@@ -234,6 +339,10 @@ const styles = StyleSheet.create({
     borderColor: '#F43F5E',
     borderWidth: 1.5,
   },
+  clientCard: {
+    borderColor: '#F59E0B',
+    borderWidth: 1.5,
+  },
   priorityBar: {
     width: 4,
   },
@@ -258,6 +367,79 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '600',
     color: '#94A3B8',
+  },
+  topRowRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  moreBtn: {
+    paddingHorizontal: 2,
+  },
+  slaBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  slaBadgeBreached: {
+    backgroundColor: 'rgba(239,68,68,0.18)',
+    borderColor: 'rgba(239,68,68,0.35)',
+  },
+  slaBadgeOk: {
+    backgroundColor: 'rgba(16,185,129,0.15)',
+    borderColor: 'rgba(16,185,129,0.25)',
+  },
+  slaText: {
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.3,
+  },
+  clientBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: 'rgba(245,158,11,0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(245,158,11,0.35)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  clientText: {
+    fontSize: 9,
+    fontWeight: '700',
+    color: '#F59E0B',
+    letterSpacing: 0.3,
+  },
+  propertyBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    maxWidth: 160,
+    backgroundColor: 'rgba(99,102,241,0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(99,102,241,0.3)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  propertyText: {
+    fontSize: 9,
+    fontWeight: '700',
+    color: '#A5B4FC',
+    flexShrink: 1,
+  },
+  rowLabel: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: 'rgba(255,255,255,0.45)',
+  },
+  raisedByInitials: {
+    backgroundColor: 'rgba(99,102,241,0.15)',
   },
   title: {
     fontSize: 15,
@@ -468,5 +650,13 @@ export default React.memo(TicketListItem, (prev, next) =>
   prev.photoUrl === next.photoUrl &&
   prev.hasMaterial === next.hasMaterial &&
   prev.materialCount === next.materialCount &&
+  prev.raisedBy === next.raisedBy &&
+  prev.raisedByPhotoUrl === next.raisedByPhotoUrl &&
+  prev.slaDeadline === next.slaDeadline &&
+  prev.slaBreached === next.slaBreached &&
+  prev.raisedByTenant === next.raisedByTenant &&
+  prev.propertyName === next.propertyName &&
+  // Only whether actions exist matters: the handler only ever acts on this row's id.
+  !!prev.onMorePress === !!next.onMorePress &&
   escalationChainEqual(prev.escalationChain, next.escalationChain)
 );
