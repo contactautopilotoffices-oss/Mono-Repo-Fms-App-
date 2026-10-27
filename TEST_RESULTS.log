@@ -711,3 +711,12 @@ write actions, no supabase-js table writes remain). Routes aligned with web whil
 - Dead code removed: vendorService.ts, onboardingService.ts, unused write methods in property/sop/user/stock/
   voiceEnrollment/auth services
 QA: tsc server 0 errors; app 5 errors before/after (pre-existing). Not run against live DB or device.
+
+=== 2026-10-27 — Ticket page: Tag Vendor + Mark Material Delivered (branch parity/bugfixes) ===
+- New POST/DELETE /api/tickets/:id/tag-vendor (mirrors web; email via vendor procurement outbox trigger)
+- New POST /api/procurement/requests/:id/upload (multipart, procurement_quotations bucket, like web)
+- PATCH /api/procurement/requests/:id: requester/procurement can mark delivered; sets delivered_at/by,
+  delivery_photos; web's MATERIAL_REQUEST_STATUS_CHANGE push+in-app recipients
+- App: VendorProcurementCard (status card + tag/edit/remove modal, procurement user picker);
+  Mark as Delivered with received-item photos in Material Requests sheet; vendor entries in timeline
+QA: tsc server 0; app 5 (pre-existing). Not run on device / live DB.

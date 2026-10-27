@@ -38,8 +38,10 @@ import MediaActionsSheet from '@/components/shared/MediaActionsSheet';
 import ImagePreviewModal from '@/components/shared/ImagePreviewModal';
 import VideoPreviewModal from '@/components/shared/VideoPreviewModal';
 import ProcurementCatalogModal from '@/components/procurement/ProcurementCatalogModal';
+import VendorProcurementCard from '@/components/tickets/VendorProcurementCard';
 import { compressImage, getStoragePath, getStoragePathForSlot, readFileAsArrayBuffer } from '@/utils/mediaUtils';
-import { MOBILE_API_BASE, uploadTicketMedia, deleteTicketMedia } from '@/utils/api/mobileApi';
+import { MOBILE_API_BASE, uploadTicketMedia, deleteTicketMedia, markMaterialRequestDelivered } from '@/utils/api/mobileApi';
+import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -259,6 +261,9 @@ export default function TicketDetailScreen() {
   const [showMaterialModal, setShowMaterialModal] = useState(false);
   const [showMaterialRequestsModal, setShowMaterialRequestsModal] = useState(false);
   const [expandedMaterialRequests, setExpandedMaterialRequests] = useState<Set<string>>(new Set());
+  // Mark Delivered: photos picked per request, and which request is being saved
+  const [deliveryPhotos, setDeliveryPhotos] = useState<Record<string, string[]>>({});
+  const [deliveringReqId, setDeliveringReqId] = useState<string | null>(null);
   const [validationEnabled, setValidationEnabled] = useState(false);
   const [userNameMap, setUserNameMap] = useState<Record<string, string>>({});
   const [showLoggersMenu, setShowLoggersMenu] = useState(false);
@@ -1059,6 +1064,40 @@ export default function TicketDetailScreen() {
   const isTenant = !!currentUserRole && REQUESTER_ROLES.includes(currentUserRole);
   // The validate route accepts tenant/client only (web: tenant only).
   const canValidate = currentUserRole === 'tenant' || currentUserRole === 'client';
+
+  // Same rule as web: admins, procurement users and the requester can mark an
+  // approved/ordered request as delivered (received).
+  const isAdminLike =
+    currentUserRole === 'property_admin' ||
+    ['org_admin', 'org_super_admin', 'master_admin', 'admin'].includes(membership?.org_role ?? '');
+  const isProcurementRole = currentUserRole === 'procurement' || membership?.org_role === 'procurement';
+  const canMarkDelivered = (req: any) =>
+    ['ordered', 'approved'].includes(req.status) && (isAdminLike || isProcurementRole || req.requested_by === authUser?.id);
+
+  const pickDeliveryPhotos = async (requestId: string) => {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert('Permission needed', 'Allow photo access to attach received-item photos.');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, quality: 0.7 });
+    if (result.canceled) return;
+    setDeliveryPhotos(prev => ({ ...prev, [requestId]: result.assets.map(a => a.uri) }));
+  };
+
+  const handleMarkDelivered = async (requestId: string) => {
+    setDeliveringReqId(requestId);
+    try {
+      await markMaterialRequestDelivered(requestId, deliveryPhotos[requestId] ?? []);
+      setDeliveryPhotos(prev => ({ ...prev, [requestId]: [] }));
+      Toast.show({ type: 'success', text1: 'Order delivered', text2: 'Marked as delivered / received.' });
+      refetch();
+    } catch (err) {
+      Toast.show({ type: 'error', text1: 'Failed to update order', text2: err instanceof Error ? err.message : 'Please try again.' });
+    } finally {
+      setDeliveringReqId(null);
+    }
+  };
   const bg = isDark ? '#0F1521' : '#F8FAFC';
   const cardBg = isDark ? '#1E2633' : '#FFFFFF';
   const textPrimary = isDark ? '#F0F4F8' : '#1A2332';
@@ -1371,6 +1410,18 @@ export default function TicketDetailScreen() {
             </View>
           )}
 
+          {/* Tag Procurement (Vendor Needed) — same as web, hidden for requester roles */}
+          <VendorProcurementCard
+            ticket={ticket as any}
+            canTag={!isTenant}
+            isDark={isDark}
+            textPrimary={textPrimary}
+            textSecondary={textSecondary}
+            cardBg={cardBg}
+            borderColor={borderColor}
+            onChanged={refetch}
+          />
+
           {canValidate && ticket.status === 'pending_validation' && (
             <View style={[styles.card, { backgroundColor: 'rgba(139,92,246,0.08)', borderColor: 'rgba(139,92,246,0.3)' }]}>
               <View style={styles.validationHeader}>
@@ -1599,6 +1650,16 @@ export default function TicketDetailScreen() {
                     iconName = 'warning';
                     dotColor = '#F43F5E';
                     actionLabel = 'SLA Breached';
+                  } else if (act.action?.startsWith('vendor_procurement_')) {
+                    iconName = 'bag-handle';
+                    dotColor = '#F59E0B';
+                    actionLabel = ({
+                      vendor_procurement_tagged: 'Procurement Tagged for Vendor',
+                      vendor_procurement_updated: 'Vendor Request Updated',
+                      vendor_procurement_removed: 'Vendor Request Removed',
+                      vendor_procurement_arranged: 'Vendor Arranged',
+                      vendor_procurement_arranged_updated: 'Vendor Details Updated',
+                    } as Record<string, string>)[act.action] ?? actionLabel;
                   }
 
                   // For reassignments, resolve user names
@@ -1692,6 +1753,11 @@ export default function TicketDetailScreen() {
                                 </Text>
                               </View>
                             </View>
+                          )}
+
+                          {/* Free-text note (vendor procurement entries carry their text in `notes`) */}
+                          {!detailObj?.new_value && !!(act as any).notes && (
+                            <Text style={[styles.seqChangeLabel, { color: textSecondary }]}>{(act as any).notes}</Text>
                           )}
 
                           {/* Status change detail (non-reassign) */}
@@ -2487,6 +2553,32 @@ export default function TicketDetailScreen() {
                               </View>
                             );
                           })}
+                        </View>
+                      )}
+                      {canMarkDelivered(req) && (
+                        <View style={{ marginTop: 12, gap: 8 }}>
+                          <TouchableOpacity
+                            onPress={() => pickDeliveryPhotos(req.id)}
+                            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderStyle: 'dashed', borderColor }}
+                          >
+                            <Ionicons name="images-outline" size={16} color={textSecondary} />
+                            <Text style={{ color: textSecondary, fontSize: 12, fontWeight: '700' }}>
+                              {(deliveryPhotos[req.id]?.length ?? 0) > 0
+                                ? `${deliveryPhotos[req.id].length} photo(s) selected`
+                                : 'Upload Received Item Photos'}
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() => handleMarkDelivered(req.id)}
+                            disabled={deliveringReqId === req.id}
+                            style={{ backgroundColor: '#10B981', paddingVertical: 12, borderRadius: 10, alignItems: 'center', opacity: deliveringReqId === req.id ? 0.6 : 1 }}
+                          >
+                            {deliveringReqId === req.id ? (
+                              <ActivityIndicator size="small" color="#FFF" />
+                            ) : (
+                              <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 13 }}>MARK AS DELIVERED / RECEIVED</Text>
+                            )}
+                          </TouchableOpacity>
                         </View>
                       )}
                     </View>

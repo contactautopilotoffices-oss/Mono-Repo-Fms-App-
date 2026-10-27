@@ -829,6 +829,61 @@ export async function updateMaterialRequestStatus(
   return res.data as MaterialRequest;
 }
 
+/**
+ * Mark an approved/ordered material request as delivered (received), with optional
+ * photos of the received items. Mirrors web handleTicketMarkDelivered: each photo is
+ * uploaded to /api/procurement/requests/<id>/upload, then the request is PATCHed.
+ */
+export async function markMaterialRequestDelivered(requestId: string, photoUris: string[] = []): Promise<MaterialRequest> {
+  const token = await getSupabaseToken();
+  const uploadedUrls: string[] = [];
+  for (const uri of photoUris) {
+    const filename = uri.split('/').pop() || `delivery_${Date.now()}.jpg`;
+    const ext = /\.(\w+)$/.exec(filename)?.[1] ?? 'jpeg';
+    const formData = new FormData();
+    formData.append('file', { uri, name: filename, type: `image/${ext === 'jpg' ? 'jpeg' : ext}` } as any);
+    try {
+      const response = await fetch(`${MOBILE_API_BASE}/api/procurement/requests/${requestId}/upload`, {
+        method: 'POST',
+        body: formData,
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (response.ok) {
+        const json = await response.json();
+        if (json.url) uploadedUrls.push(json.url);
+      } else {
+        console.error('[markMaterialRequestDelivered] photo upload failed:', response.status);
+      }
+    } catch (err) {
+      console.error('[markMaterialRequestDelivered] photo upload error:', err);
+    }
+  }
+
+  const res = await serverApi.patch<MaterialRequest>(`/api/procurement/requests/${requestId}`, {
+    status: 'delivered',
+    delivery_photos: uploadedUrls,
+  });
+  if (res.error) throw new Error(res.error.message ?? 'Failed to mark as delivered');
+  return res.data as MaterialRequest;
+}
+
+/** Tag (or edit) a Procurement request to arrange an external vendor for a ticket. */
+export async function tagTicketVendor(ticketId: string, note: string, assignedProcurementUserId?: string | null) {
+  const res = await serverApi.post<{ success: boolean; message?: string }>(`/api/tickets/${ticketId}/tag-vendor`, {
+    note,
+    assignedProcurementUserId: assignedProcurementUserId || null,
+  });
+  if (res.error) throw new Error(res.error.message ?? 'Failed to tag procurement for vendor');
+  return res.data;
+}
+
+/** Remove the vendor procurement tag from a ticket. */
+export async function removeTicketVendorTag(ticketId: string) {
+  const res = await serverApi.delete<{ success: boolean; message?: string }>(`/api/tickets/${ticketId}/tag-vendor`);
+  if (res.error) throw new Error(res.error.message ?? 'Failed to remove vendor request');
+  return res.data;
+}
+
 export async function createTicketMaterialRequest(
   ticketId: string,
   payload: {
