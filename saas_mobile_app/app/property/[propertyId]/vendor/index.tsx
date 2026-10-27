@@ -38,18 +38,17 @@ import { useServerQuery } from '@/hooks/useServerQuery';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { queryKeys } from '@/utils/queryKeys';
 
+// Real vendors columns (database.types.ts): shop_name / vendor_name, no name / service_type.
 interface Vendor {
   id: string;
   property_id: string;
-  name: string;
-  email?: string;
-  phone?: string;
-  service_type: string;
-  contract_start_date?: string;
-  contract_end_date?: string;
-  monthly_rent?: number;
+  organization_id?: string;
+  shop_name: string;
+  vendor_name?: string;
+  user_id?: string;
   commission_rate?: number;
-  status: string;
+  status: string | null;
+  created_at?: string | null;
 }
 
 interface CommissionCycle {
@@ -60,7 +59,9 @@ interface CommissionCycle {
   cycle_end: string;
   commission_rate: number;
   total_revenue: number;
-  commission_amount: number;
+  /** Web reads and writes commission_due (= total_revenue x rate / 100). */
+  commission_due?: number | null;
+  commission_amount?: number | null;
   status: 'in_progress' | 'payable' | 'paid' | 'overdue';
   paid_at?: string;
 }
@@ -86,42 +87,35 @@ export default function VendorRevenueScreen() {
     return prop ? ['property_admin', 'org_admin', 'org_super_admin', 'master_admin'].includes(prop.role.toLowerCase()) : false;
   }, [membership, propertyId]);
 
+  // All vendors of the property (web includes inactive ones), ordered by shop_name.
+  // Errors are surfaced to the query instead of being swallowed into an empty list.
   const fetchVendors = useCallback(async () => {
     if (!propertyId) return [];
-    try {
-      const { data, error } = await serverApi.query<Vendor[]>({
-        table: 'vendors',
-        action: 'select',
-        select: '*',
-        filters: [{ op: 'eq', column: 'property_id', value: propertyId }],
-        orders: [{ column: 'name', ascending: true }],
-      });
-      if (error) throw new Error(error.message || 'Failed to fetch vendors');
-      return data || [];
-    } catch (err) {
-      console.error('Error fetching vendors:', err);
-      return [];
-    }
+    const { data, error } = await serverApi.get<{ vendors: Vendor[] }>(`/api/vendors?propertyId=${propertyId}`);
+    if (error) throw new Error(error.message || 'Failed to fetch vendors');
+    return data?.vendors ?? [];
   }, [propertyId]);
 
+  // Cycles are read through the vendor endpoint, which checks property access
+  // (the generic /api/query read let any user read any vendor's cycles).
   const fetchVendorData = async (vendorId: string) => {
     setIsVendorLoading(true);
+    setVendorCycles([]);
+    setCurrentCycle(null);
+    setDailyBreakdown([]);
     try {
-      const { data: cycles, error } = await serverApi.query<CommissionCycle[]>({
-        table: 'commission_cycles',
-        action: 'select',
-        select: '*',
-        filters: [{ op: 'eq', column: 'vendor_id', value: vendorId }],
-        orders: [{ column: 'cycle_number', ascending: false }],
-      });
+      const { data, error } = await serverApi.get<{
+        cycles: CommissionCycle[];
+        current_cycle: CommissionCycle | null;
+        daily_breakdown: any[];
+      }>(`/api/vendors/${vendorId}/commission-cycles`);
 
       if (error) throw new Error(error.message || 'Failed to fetch vendor data');
 
-      const allCycles = (cycles || []) as CommissionCycle[];
-      const current = allCycles.find((c) => c.status === 'in_progress') ?? allCycles[0] ?? null;
+      const allCycles = (data?.cycles || []) as CommissionCycle[];
       setVendorCycles(allCycles);
-      setCurrentCycle(current);
-      setDailyBreakdown([]);
+      setCurrentCycle(data?.current_cycle ?? null);
+      setDailyBreakdown(data?.daily_breakdown ?? []);
     } catch (err) {
       console.error('Error fetching vendor data:', err);
     } finally {
@@ -129,7 +123,7 @@ export default function VendorRevenueScreen() {
     }
   };
 
-  const { data: vendors = [], isLoading, isFetching, refetch } = useServerQuery<Vendor[]>(
+  const { data: vendors = [], isLoading, isFetching, refetch, error: vendorsError } = useServerQuery<Vendor[]>(
     queryKeys.property.vendor(propertyId),
     fetchVendors,
     { staleTime: 1000 * 60 * 5 }
@@ -138,6 +132,9 @@ export default function VendorRevenueScreen() {
   // Pull-to-refresh spinner is driven by the gesture, not by isFetching:
   // bound to isFetching, every background revalidation looked like a full reload.
   const { refreshing: pullRefreshing, onRefresh: onPullRefresh } = usePullToRefresh(refetch);
+
+  const cycleCommission = (cycle: CommissionCycle) =>
+    Number(cycle.commission_due ?? cycle.commission_amount ?? 0) || 0;
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('en-IN', {
@@ -196,7 +193,7 @@ export default function VendorRevenueScreen() {
           </TouchableOpacity>
           <View style={styles.headerTitleWrap}>
             <Text style={[styles.headerTitle, { color: isDark ? '#FFFFFF' : '#0f172a' }]}>Vendor Revenue</Text>
-            <Text style={[styles.headerSubtitle, { color: isDark ? 'rgba(255,255,255,0.5)' : '#64748B' }]}>{vendors.length} Active Vendors</Text>
+            <Text style={[styles.headerSubtitle, { color: isDark ? 'rgba(255,255,255,0.5)' : '#64748B' }]}>{vendors.length} Vendors</Text>
           </View>
         </View>
       </SafeBlurView>
@@ -209,7 +206,9 @@ export default function VendorRevenueScreen() {
         ListEmptyComponent={
           <View style={styles.emptyState}>
             <Store size={48} color={colors.textTertiary} />
-            <Text style={[styles.emptyTitle, { color: colors.text }]}>No vendors found</Text>
+            <Text style={[styles.emptyTitle, { color: colors.text }]}>
+              {vendorsError ? `Could not load vendors: ${vendorsError.message}` : 'No vendors found'}
+            </Text>
           </View>
         }
         renderItem={({ item: vendor }) => (
@@ -222,8 +221,8 @@ export default function VendorRevenueScreen() {
                 <Store size={20} color={colors.primary} />
               </View>
               <View style={styles.vendorInfo}>
-                <Text style={[styles.vendorName, { color: colors.text }]}>{vendor.name}</Text>
-                <Text style={[styles.vendorType, { color: colors.textSecondary }]}>{vendor.service_type || 'Vendor'}</Text>
+                <Text style={[styles.vendorName, { color: colors.text }]}>{vendor.shop_name}</Text>
+                <Text style={[styles.vendorType, { color: colors.textSecondary }]}>{vendor.vendor_name || 'Vendor'}</Text>
               </View>
               <ChevronRight size={20} color={colors.textTertiary} />
             </View>
@@ -234,8 +233,8 @@ export default function VendorRevenueScreen() {
                 <Text style={[styles.statValue, { color: colors.text }]}>{vendor.commission_rate || 0}%</Text>
               </View>
               <View style={styles.statItem}>
-                <Text style={[styles.statLabel, { color: colors.textSecondary }]}>MONTHLY RENT</Text>
-                <Text style={[styles.statValue, { color: colors.text }]}>{formatCurrency(vendor.monthly_rent || 0)}</Text>
+                <Text style={[styles.statLabel, { color: colors.textSecondary }]}>STATUS</Text>
+                <Text style={[styles.statValue, { color: colors.text, textTransform: 'capitalize' }]}>{vendor.status || '-'}</Text>
               </View>
             </View>
           </TouchableOpacity>
@@ -247,7 +246,7 @@ export default function VendorRevenueScreen() {
           <View style={[styles.modalSheet, { backgroundColor: colors.background, paddingBottom: insets.bottom }]}>
             <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
               <View style={{ flex: 1 }}>
-                <Text style={[styles.modalTitle, { color: colors.text }]}>{selectedVendor?.name}</Text>
+                <Text style={[styles.modalTitle, { color: colors.text }]}>{selectedVendor?.shop_name}</Text>
                 <Text style={[styles.modalSubtitle, { color: colors.textSecondary }]}>Revenue Dashboard</Text>
               </View>
               <TouchableOpacity style={[styles.closeBtn, { backgroundColor: colors.surface }]} onPress={() => setSelectedVendor(null)}>
@@ -287,7 +286,7 @@ export default function VendorRevenueScreen() {
                       <View style={[styles.moneyDivider, { backgroundColor: colors.border }]} />
                       <View style={styles.moneyBox}>
                         <Text style={[styles.moneyLabel, { color: colors.textSecondary }]}>OUR COMMISSION ({currentCycle.commission_rate}%)</Text>
-                        <Text style={[styles.moneyValue, { color: colors.primary }]}>{formatCurrency(currentCycle.commission_amount || 0)}</Text>
+                        <Text style={[styles.moneyValue, { color: colors.primary }]}>{formatCurrency(cycleCommission(currentCycle))}</Text>
                       </View>
                     </View>
                   </View>
@@ -312,7 +311,7 @@ export default function VendorRevenueScreen() {
                       </Text>
                       <View style={styles.historyMoneyRow}>
                         <Text style={[styles.historyRevenue, { color: colors.textSecondary }]}>Rev: {formatCurrency(cycle.total_revenue || 0)}</Text>
-                        <Text style={[styles.historyCommission, { color: colors.text }]}>Fee: {formatCurrency(cycle.commission_amount || 0)}</Text>
+                        <Text style={[styles.historyCommission, { color: colors.text }]}>Fee: {formatCurrency(cycleCommission(cycle))}</Text>
                       </View>
                     </View>
                   ))

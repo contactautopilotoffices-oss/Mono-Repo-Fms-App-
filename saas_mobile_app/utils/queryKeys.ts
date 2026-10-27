@@ -76,12 +76,18 @@ const property = {
   water: (propertyId: string) => ['water', propertyId] as const,
   /** Water analytics for a property */
   waterAnalytics: (propertyId: string) => ['water-analytics', propertyId] as const,
+  /** Water analytics for a property and custom range ('' when no range); prefix-matches waterAnalytics */
+  waterAnalyticsRange: (propertyId: string, dateFrom: string, dateTo: string) =>
+    ['water-analytics', propertyId, dateFrom, dateTo] as const,
   /** Cafeteria revenue for a property */
   cafeteria: (propertyId: string) => ['cafeteria', propertyId] as const,
   /** Cafeteria revenue history for a property */
   cafeteriaHistory: (propertyId: string) => ['cafeteria-history', propertyId] as const,
   /** Cafeteria analytics for a property */
   cafeteriaAnalytics: (propertyId: string) => ['cafeteria-analytics', propertyId] as const,
+  /** Cafeteria analytics for a property and custom range ('' when no range); prefix-matches cafeteriaAnalytics */
+  cafeteriaAnalyticsRange: (propertyId: string, dateFrom: string, dateTo: string) =>
+    ['cafeteria-analytics', propertyId, dateFrom, dateTo] as const,
   /** Request reports for a property and month */
   reportsRequests: (propertyId: string, month: string) => ['reports-requests', propertyId, month] as const,
   /** Snag reports for a property */

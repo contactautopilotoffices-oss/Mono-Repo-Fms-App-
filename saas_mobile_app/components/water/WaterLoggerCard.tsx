@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Trash2, AlertTriangle, Save, Pencil, Clock, ChevronDown, Droplets } from 'lucide-react-native';
 import { Colors } from '@/constants/Colors';
-import { WaterSource, WaterReading, WaterTariff, computeReadingCost, toDateStr } from '@/services/waterService';
+import { WaterSource, WaterReading, WaterTariff, computeReadingCost, toDateStr, istToday, addDaysToDateStr } from '@/services/waterService';
 import { CustomDatePicker } from '@/components/shared/CustomDatePicker';
 
 interface WaterLoggerCardProps {
@@ -26,7 +26,10 @@ export function WaterLoggerCard({
   colors,
   isDark
 }: WaterLoggerCardProps) {
-  const todayStr = new Date().toISOString().split("T")[0];
+  // All reading dates are IST calendar dates; the picker never goes past today.
+  const todayStr = istToday();
+  const yesterdayStr = addDaysToDateStr(todayStr, -1);
+  const twoDaysAgoStr = addDaysToDateStr(todayStr, -2);
   const [readingDateStr, setReadingDateStr] = useState(todayStr);
   const [showDatePickerDropdown, setShowDatePickerDropdown] = useState(false);
   const [showCustomDatePicker, setShowCustomDatePicker] = useState(false);
@@ -39,7 +42,9 @@ export function WaterLoggerCard({
     const sorted = [...sourceTariffs].sort((a, b) =>
       toDateStr(a.effective_from) < toDateStr(b.effective_from) ? 1 : -1
     );
-    return sorted.find(t => toDateStr(t.effective_from) <= readingDateStr) || sorted[0] || null;
+    // Only a tariff already effective on the reading date counts (as on the server);
+    // a future tariff never prices an earlier reading.
+    return sorted.find(t => toDateStr(t.effective_from) <= readingDateStr) || null;
   }, [sourceTariffs, readingDateStr]);
 
   const unitLabel = source.source_type === 'jar' ? 'Jars' : 'Loads';
@@ -56,8 +61,8 @@ export function WaterLoggerCard({
   );
 
   const mtdCost = useMemo(() =>
-    mtdReadings.reduce((sum, r) => sum + computeReadingCost(r, sourceTariffs), 0),
-    [mtdReadings, sourceTariffs]
+    mtdReadings.reduce((sum, r) => sum + computeReadingCost(r), 0),
+    [mtdReadings]
   );
 
   // Pre-fill if current reading exists
@@ -87,9 +92,9 @@ export function WaterLoggerCard({
         quantity: nQuantity,
       });
       setQuantity('');
-      const nextDate = new Date(readingDateStr + "T00:00:00");
-      nextDate.setDate(nextDate.getDate() + 1);
-      setReadingDateStr(nextDate.toISOString().split("T")[0]);
+      // Move on to the next calendar day, but never past today (IST).
+      const nextDate = addDaysToDateStr(readingDateStr, 1);
+      setReadingDateStr(nextDate > todayStr ? todayStr : nextDate);
     } catch (e) {
       console.error(e);
     } finally {
@@ -99,14 +104,8 @@ export function WaterLoggerCard({
 
   const dateOptions = [
     { label: "Today", value: todayStr },
-    {
-      label: "Yesterday",
-      value: new Date(Date.now() - 86400000).toISOString().split("T")[0],
-    },
-    {
-      label: "2 days ago",
-      value: new Date(Date.now() - 172800000).toISOString().split("T")[0],
-    },
+    { label: "Yesterday", value: yesterdayStr },
+    { label: "2 days ago", value: twoDaysAgoStr },
     { label: "Custom Date...", value: "__custom__" },
   ];
 
@@ -168,15 +167,9 @@ export function WaterLoggerCard({
                 <Text style={[styles.pickerText, { color: colors.text }]}>
                   {readingDateStr === todayStr
                     ? "Today"
-                    : readingDateStr ===
-                        new Date(Date.now() - 86400000)
-                          .toISOString()
-                          .split("T")[0]
+                    : readingDateStr === yesterdayStr
                       ? "Yesterday"
-                      : readingDateStr ===
-                          new Date(Date.now() - 172800000)
-                            .toISOString()
-                            .split("T")[0]
+                      : readingDateStr === twoDaysAgoStr
                         ? "2 days ago"
                         : new Date(readingDateStr + "T00:00:00").toLocaleDateString(
                             "en-GB",
@@ -224,7 +217,8 @@ export function WaterLoggerCard({
             visible={showCustomDatePicker}
             selectedDate={readingDateStr}
             onSelect={(date) => {
-              setReadingDateStr(date);
+              // Future dates are not allowed (web max = today).
+              setReadingDateStr(date > todayStr ? todayStr : date);
               setShowCustomDatePicker(false);
             }}
             onClose={() => setShowCustomDatePicker(false)}

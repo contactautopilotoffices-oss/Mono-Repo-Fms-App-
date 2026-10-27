@@ -12,7 +12,8 @@ import { useGlobalSearchParams, useRouter, Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/context';
 import { Colors } from '@/constants/Colors';
-import { waterService, WaterReading, computeReadingCost } from '@/services/waterService';
+import { waterService, WaterReading, computeReadingCost, istToday, addDaysToDateStr } from '@/services/waterService';
+import { useQueryClient } from '@tanstack/react-query';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { queryKeys } from '@/utils/queryKeys';
 import { Ionicons } from '@expo/vector-icons';
@@ -30,6 +31,12 @@ export default function WaterHistoryScreen() {
 
   const [selectedSourceId, setSelectedSourceId] = useState<string>('all');
   const [showSourcePicker, setShowSourcePicker] = useState(false);
+  const queryClient = useQueryClient();
+
+  // Web history defaults to the last 30 days (IST) instead of all-time, which
+  // also keeps the list under the 1000-row API cap.
+  const toDate = istToday();
+  const fromDate = addDaysToDateStr(toDate, -30);
 
   const {
     data,
@@ -37,11 +44,11 @@ export default function WaterHistoryScreen() {
     isFetching,
     refetch,
   } = useServerQuery(
-    queryKeys.property.water(propertyId),
+    [...queryKeys.property.water(propertyId), 'sources'],
     async () => {
-      const res = await waterService.fetchAll(propertyId);
-      if (!res.success || !res.data) throw new Error(String(res.error || 'Failed to load water data'));
-      return res.data;
+      const res = await waterService.fetchSources(propertyId);
+      if (!res.success) throw new Error(String(res.error || 'Failed to load water sources'));
+      return { sources: res.data ?? [] };
     },
     { staleTime: 1000 * 60 * 2, refetchOnMount: true }
   );
@@ -54,10 +61,12 @@ export default function WaterHistoryScreen() {
     isFetching: readingsFetching,
     refetch: refetchReadings,
   } = useServerQuery(
-    [...queryKeys.property.water(propertyId), 'history', selectedSourceId],
+    [...queryKeys.property.water(propertyId), 'history', selectedSourceId, fromDate, toDate],
     async () => {
       const res = await waterService.fetchReadings(propertyId, {
         sourceId: selectedSourceId === 'all' ? undefined : selectedSourceId,
+        fromDate,
+        toDate,
       });
       if (!res.success || !res.data) throw new Error(String(res.error || 'Failed to load readings'));
       return res.data;
@@ -85,6 +94,9 @@ export default function WaterHistoryScreen() {
             if (!res.success) Alert.alert('Error', String(res.error));
             refetchReadings();
             refetch();
+            // A deleted reading changes the dashboard and analytics totals too.
+            queryClient.invalidateQueries({ queryKey: queryKeys.property.water(propertyId) });
+            queryClient.invalidateQueries({ queryKey: queryKeys.property.waterAnalytics(propertyId) });
           }
         }
       ]
@@ -93,8 +105,8 @@ export default function WaterHistoryScreen() {
 
   const renderItem = ({ item }: { item: WaterReading }) => {
     const sourceName = item.source?.name || sources.find(s => s.id === item.source_id)?.name || 'Unknown';
-    // Recompute display cost so existing readings with computed_cost=0 still show a value when a tariff exists.
-    const displayCost = computeReadingCost(item, sources.flatMap(s => s.water_tariffs ?? []));
+    // Stored cost, as the web shows it (0 when no tariff was effective on that date).
+    const displayCost = computeReadingCost(item);
     return (
       <View style={[styles.row, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <View style={styles.rowLeft}>
@@ -109,7 +121,7 @@ export default function WaterHistoryScreen() {
         <View style={styles.rowRight}>
           <View style={styles.rowMeta}>
             <Text style={[styles.rowQty, { color: colors.text }]}>{item.quantity} units</Text>
-            <Text style={[styles.rowCost, { color: '#10B981' }]}>₹{Math.round(displayCost).toLocaleString()}</Text>
+            <Text style={[styles.rowCost, { color: '#10B981' }]}>{displayCost ? `₹${Math.round(displayCost).toLocaleString()}` : '-'}</Text>
           </View>
           <TouchableOpacity onPress={() => handleDelete(item)} style={styles.deleteBtn}>
             <Trash2 size={16} color="#ef4444" />
@@ -181,6 +193,11 @@ export default function WaterHistoryScreen() {
               onRefresh={() => { refetch(); refetchReadings(); }}
               tintColor={colors.primary}
             />
+          }
+          ListHeaderComponent={
+            <Text style={[styles.emptyText, { color: colors.textSecondary, marginBottom: 8 }]}>
+              Last 30 days ({fromDate} to {toDate})
+            </Text>
           }
           ListEmptyComponent={
             <View style={styles.empty}>

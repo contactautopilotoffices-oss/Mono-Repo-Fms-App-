@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { X, ChevronDown } from 'lucide-react-native';
 import { Colors } from '@/constants/Colors';
-import { WaterSource } from '@/services/waterService';
+import { WaterSource, istToday } from '@/services/waterService';
 import { CustomDatePicker } from '@/components/shared/CustomDatePicker';
 
 interface WaterTariffModalProps {
@@ -29,7 +29,7 @@ interface WaterTariffModalProps {
 export function WaterTariffModal({ visible, onClose, propertyId, sources, onSave, colors, isDark }: WaterTariffModalProps) {
   const [selectedSourceId, setSelectedSourceId] = useState('');
   const [rate, setRate] = useState('');
-  const [effectiveFrom, setEffectiveFrom] = useState(new Date().toISOString().split('T')[0]);
+  const [effectiveFrom, setEffectiveFrom] = useState(istToday());
   const [showSourcePicker, setShowSourcePicker] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -38,7 +38,7 @@ export function WaterTariffModal({ visible, onClose, propertyId, sources, onSave
     if (visible) {
       setSelectedSourceId(sources[0]?.id || '');
       setRate('');
-      setEffectiveFrom(new Date().toISOString().split('T')[0]);
+      setEffectiveFrom(istToday());
     }
   }, [visible, sources]);
 

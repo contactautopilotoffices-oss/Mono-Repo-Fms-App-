@@ -126,6 +126,7 @@ export default function WaterLoggerScreen() {
     setEditingSource(null);
     setShowSourceModal(false);
     refetch();
+    queryClient.invalidateQueries({ queryKey: queryKeys.property.waterAnalytics(propertyId) });
   };
 
   const handleDeleteSource = (sourceId: string) => {
@@ -141,6 +142,7 @@ export default function WaterLoggerScreen() {
             const res = await waterService.deleteSource(sourceId);
             if (!res.success) Alert.alert('Error', String(res.error));
             refetch();
+            queryClient.invalidateQueries({ queryKey: queryKeys.property.waterAnalytics(propertyId) });
           }
         }
       ]
@@ -152,6 +154,7 @@ export default function WaterLoggerScreen() {
     if (!res.success) throw new Error(String(res.error));
     setShowTariffModal(false);
     refetch();
+    queryClient.invalidateQueries({ queryKey: queryKeys.property.waterAnalytics(propertyId) });
   };
 
   const openAddSource = () => {

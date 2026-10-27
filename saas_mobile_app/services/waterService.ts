@@ -70,25 +70,35 @@ export function toDateStr(value: string | null | undefined): string {
   return value ? value.split('T')[0] : '';
 }
 
-export function computeReadingCost(reading: WaterReading, allTariffs: WaterTariff[]): number {
-  const quantity = Number(reading.quantity) || 0;
-  const computedCost = Number(reading.computed_cost);
-  if (computedCost > 0) return computedCost;
+/**
+ * Cost of a reading, exactly as the web app shows it: the cost stored on the
+ * reading when it was saved (`computed_cost`). The server stores 0 when no tariff
+ * was effective on the reading date, so it is never recomputed here — doing so
+ * made the chart and the tiles disagree. The tariffs argument is kept for call
+ * compatibility and ignored.
+ */
+export function computeReadingCost(reading: WaterReading, _allTariffs?: WaterTariff[]): number {
+  return Number(reading.computed_cost) || 0;
+}
 
-  // Fallback to the rate that was stored on the reading itself
-  const storedRate = Number(reading.tariff_rate_used);
-  if (storedRate > 0 && quantity > 0) return quantity * storedRate;
+/** Today's date (YYYY-MM-DD) in IST, independent of the device timezone. */
+export function istToday(): string {
+  return new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+}
 
-  const sourceTariffs = allTariffs.filter(t => t.source_id === reading.source_id);
-  if (sourceTariffs.length === 0 || quantity === 0) return 0;
+/** Shift a YYYY-MM-DD string by whole days (calendar arithmetic, no timezone drift). */
+export function addDaysToDateStr(dateStr: string, days: number): string {
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
 
-  const rDate = toDateStr(reading.reading_date);
-  const sorted = [...sourceTariffs].sort((a, b) =>
-    toDateStr(a.effective_from) < toDateStr(b.effective_from) ? 1 : -1
-  );
-  const active = sorted.find(t => toDateStr(t.effective_from) <= rDate) || sorted[0];
-  const rate = Number(active?.rate_per_unit) || 0;
-  return quantity * rate;
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "Oct 27" style label for a YYYY-MM-DD string. */
+export function shortDateLabel(dateStr: string): string {
+  const [, m, d] = dateStr.split('-').map(Number);
+  return `${SHORT_MONTHS[(m || 1) - 1]} ${d || ''}`.trim();
 }
 
 // ---------------------------------------------------------------------------

@@ -55,7 +55,8 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
   const [vendor, setVendor] = useState<VendorProfile | null>(null);
   
   const [revenue, setRevenue] = useState('');
-  const [entryDate, setEntryDate] = useState(new Date().toISOString().split('T')[0]);
+  // Entry date is the IST calendar day.
+  const [entryDate, setEntryDate] = useState(() => new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10));
   
   const [currentCycle, setCurrentCycle] = useState<CommissionCycle | null>(null);
   const [history, setHistory] = useState<any[]>([]);
@@ -140,21 +141,9 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
 
     setSubmitting(true);
     try {
-      // Direct supabase insert for mobile (could use serverApi as well)
-      // We will check if it already exists
-      const { data: existing } = await supabase
-        .from('vendor_daily_revenue')
-        .select('id')
-        .eq('vendor_id', vendor.id)
-        .eq('entry_date', entryDate)
-        .maybeSingle();
-        
-      if (existing) {
-        Alert.alert('Already Submitted', `Revenue for ${new Date(entryDate).toLocaleDateString()} has already been recorded.`);
-        setSubmitting(false);
-        return;
-      }
-
+      // No "already submitted" block: like the web, a second entry for the same
+      // day overwrites it (the server upserts on vendor + entry_date and moves the
+      // cycle total by the difference).
       // Through the mobile server: it checks the vendor owns this row, fills
       // organization/property and updates the running commission cycle
       const { error } = await serverApi.post('/api/cafeteria/revenue', {
@@ -259,7 +248,7 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
                 <View style={styles.statBox}>
                   <Text style={styles.statLabel}>Commission ({vendor?.commission_rate}%)</Text>
                   <Text style={[styles.statValue, { color: '#F87171' }]}>
-                    ₹{currentCycle.commission_due.toLocaleString('en-IN')}
+                    ₹{(Number(currentCycle.commission_due) || 0).toLocaleString('en-IN')}
                   </Text>
                 </View>
               </View>

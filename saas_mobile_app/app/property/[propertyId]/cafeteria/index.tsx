@@ -59,7 +59,8 @@ export default function CafeteriaRevenueScreen() {
     return prop?.role?.toLowerCase() || '';
   }, [membership, propertyId]);
 
-  const isVendor = userRole === 'vendor';
+  // food_vendor users are vendors too (web always isolates them by user_id).
+  const isVendor = userRole === 'vendor' || userRole === 'food_vendor';
 
   const {
     data,

@@ -14,7 +14,7 @@ import { useGlobalSearchParams, useRouter, Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/context';
 import { Colors } from '@/constants/Colors';
-import { waterService, WaterReading, WaterSource, WaterTariff, computeReadingCost } from '@/services/waterService';
+import { waterService, WaterReading, WaterSource, WaterTariff, computeReadingCost, istToday, addDaysToDateStr, shortDateLabel } from '@/services/waterService';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { queryKeys } from '@/utils/queryKeys';
 import { Ionicons } from '@expo/vector-icons';
@@ -38,6 +38,11 @@ export default function WaterAnalyticsScreen() {
   const [showFromPicker, setShowFromPicker] = useState(false);
   const [showToPicker, setShowToPicker] = useState(false);
   const [trendPeriod, setTrendPeriod] = useState<'7D' | '30D'>('7D');
+  const todayStr = istToday();
+  // A custom range is only applied once both ends are picked (web behaviour).
+  const rangeActive = isCustomRange && !!dateFrom && !!dateTo;
+  const rangeFrom = rangeActive ? dateFrom : '';
+  const rangeTo = rangeActive ? dateTo : '';
 
   const {
     data,
@@ -45,12 +50,13 @@ export default function WaterAnalyticsScreen() {
     isFetching,
     refetch,
   } = useServerQuery(
-    queryKeys.property.waterAnalytics(propertyId),
+    // The range is part of the key so picking a custom range actually refetches.
+    queryKeys.property.waterAnalyticsRange(propertyId, rangeFrom, rangeTo),
     async () => {
       const res = await waterService.fetchAnalytics(
         propertyId,
-        isCustomRange && dateFrom ? dateFrom : undefined,
-        isCustomRange && dateTo ? dateTo : undefined
+        rangeFrom || undefined,
+        rangeTo || undefined
       );
       if (!res.success || !res.data) throw new Error(String(res.error || 'Failed to load analytics'));
       return res.data;
@@ -109,14 +115,8 @@ export default function WaterAnalyticsScreen() {
 
     if (isCustomRange && dateFrom && dateTo) {
       const result: { date: string; cost: number; quantity: number }[] = [];
-      const start = new Date(dateFrom);
-      const end = new Date(dateTo);
-      const dayMs = 24 * 60 * 60 * 1000;
-      const totalDays = Math.round((end.getTime() - start.getTime()) / dayMs) + 1;
-      for (let i = 0; i < totalDays; i++) {
-        const d = new Date(start.getTime() + i * dayMs);
-        const dateStr = d.toISOString().split('T')[0];
-        const label = d.toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
+      for (let dateStr = dateFrom; dateStr <= dateTo; dateStr = addDaysToDateStr(dateStr, 1)) {
+        const label = shortDateLabel(dateStr);
         const dayTotals = relevantReadings.filter(r => r.reading_date === dateStr).reduce(
           (acc, r) => ({
             cost: acc.cost + computeReadingCost(r, tariffs),
@@ -131,20 +131,17 @@ export default function WaterAnalyticsScreen() {
 
     const days = trendPeriod === '7D' ? 7 : 30;
     const result: { date: string; cost: number; quantity: number }[] = [];
-    const now = new Date();
     for (let i = days - 1; i >= 0; i--) {
-      const d = new Date(now);
-      d.setDate(d.getDate() - i);
-      const dateStr = d.toISOString().split('T')[0];
-      const label = d.toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
+      const dateStr = addDaysToDateStr(todayStr, -i);
+      const label = shortDateLabel(dateStr);
       const dayTotals = relevantReadings.filter(r => r.reading_date === dateStr).reduce(
-        (acc, r) => ({ cost: acc.cost + (r.computed_cost || 0), quantity: acc.quantity + (r.quantity || 0) }),
+        (acc, r) => ({ cost: acc.cost + computeReadingCost(r), quantity: acc.quantity + (Number(r.quantity) || 0) }),
         { cost: 0, quantity: 0 }
       );
       result.push({ date: label, ...dayTotals });
     }
     return result;
-  }, [rawReadings, filterFn, isCustomRange, dateFrom, dateTo, trendPeriod]);
+  }, [rawReadings, filterFn, isCustomRange, dateFrom, dateTo, trendPeriod, todayStr]);
 
   const maxChartValue = useMemo(() => {
     return Math.max(...chartData.map(d => d.cost), 1);
@@ -343,15 +340,26 @@ export default function WaterAnalyticsScreen() {
 
       <CustomDatePicker
         visible={showFromPicker}
-        selectedDate={dateFrom || new Date().toISOString().split('T')[0]}
-        onSelect={(date) => { setDateFrom(date); setShowFromPicker(false); }}
+        selectedDate={dateFrom || todayStr}
+        onSelect={(date) => {
+          // Web caps "from" at the chosen "to" (or today).
+          const max = dateTo && dateTo < todayStr ? dateTo : todayStr;
+          setDateFrom(date > max ? max : date);
+          setShowFromPicker(false);
+        }}
         onClose={() => setShowFromPicker(false)}
         colors={colors}
       />
       <CustomDatePicker
         visible={showToPicker}
-        selectedDate={dateTo || new Date().toISOString().split('T')[0]}
-        onSelect={(date) => { setDateTo(date); setShowToPicker(false); }}
+        selectedDate={dateTo || todayStr}
+        onSelect={(date) => {
+          // Web caps "to" at today and never lets it precede "from".
+          let next = date > todayStr ? todayStr : date;
+          if (dateFrom && next < dateFrom) next = dateFrom;
+          setDateTo(next);
+          setShowToPicker(false);
+        }}
         onClose={() => setShowToPicker(false)}
         colors={colors}
       />

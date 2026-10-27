@@ -147,3 +147,31 @@ export async function canManageStock(userId: string, propertyId: string): Promis
 
   return false;
 }
+
+/**
+ * Write gate for property-member data (e.g. water sources, tariffs, readings).
+ *
+ * Mirrors the web app, whose RLS lets any ACTIVE property member write this data
+ * (staff, security, soft_service_manager, ... not just managers). Master admins and
+ * org-level admin / MST roles keep the access they already have via
+ * canManageProperty, so this is a strict superset of that check for members only.
+ */
+export async function canWritePropertyMemberData(userId: string, propertyId: string): Promise<boolean> {
+  if (!propertyId) return false;
+  const profile = await getUserProfile(userId);
+  if (profile?.is_master_admin) return true;
+
+  const propertyRole = await getPropertyRole(userId, propertyId);
+  if (propertyRole) return true;
+
+  const organizationId = await getPropertyOrganizationId(propertyId);
+  if (organizationId) {
+    const orgRole = await getOrganizationRole(userId, organizationId);
+    if (orgRole) {
+      const normOrg = orgRole.toLowerCase();
+      if (ORG_ADMIN_ROLES.has(normOrg) || MST_ROLES.has(normOrg)) return true;
+    }
+  }
+
+  return false;
+}

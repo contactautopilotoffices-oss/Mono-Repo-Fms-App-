@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
 import { canManageProperty } from "@/lib/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isVendorRole } from "@/app/api/cafeteria/_shared";
 
 export async function GET(request: NextRequest, context: { params: Promise<{ vendorId: string }> }) {
   try {
@@ -19,7 +20,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ ven
     // Auth check: get vendor's property_id
     const { data: vendor } = await admin
       .from("vendors")
-      .select("property_id")
+      .select("property_id, user_id")
       .eq("id", vendorId)
       .single();
 
@@ -27,6 +28,11 @@ export async function GET(request: NextRequest, context: { params: Promise<{ ven
 
     const access = await getPropertyAccess(auth.user.id, vendor.property_id);
     if (!access.authorized) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    // Vendor isolation: a vendor / food_vendor user may only read their own vendor's cycles.
+    if (isVendorRole(access.role) && vendor.user_id !== auth.user.id) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

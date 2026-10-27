@@ -15,6 +15,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { Colors } from '@/constants/Colors';
 import { cafeteriaService, CafeteriaRevenue } from '@/services/cafeteriaService';
 import { useServerQuery } from '@/hooks/useServerQuery';
+import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/utils/queryKeys';
 import { Ionicons } from '@expo/vector-icons';
 import { FlashList } from '@shopify/flash-list';
@@ -39,7 +40,9 @@ export default function CafeteriaHistoryScreen() {
     return prop?.role?.toLowerCase() || '';
   }, [membership, propertyId]);
 
-  const isVendor = userRole === 'vendor';
+  // food_vendor users are vendors too (web always isolates them by user_id).
+  const isVendor = userRole === 'vendor' || userRole === 'food_vendor';
+  const queryClient = useQueryClient();
 
   const {
     data: vendorsData,
@@ -96,6 +99,9 @@ export default function CafeteriaHistoryScreen() {
             const res = await cafeteriaService.deleteRevenue(revenue.id);
             if (!res.success) Alert.alert('Error', String(res.error));
             refetchRevenues();
+            // The deletion also changes the logger totals and analytics.
+            queryClient.invalidateQueries({ queryKey: queryKeys.property.cafeteria(propertyId) });
+            queryClient.invalidateQueries({ queryKey: queryKeys.property.cafeteriaAnalytics(propertyId) });
           }
         }
       ]

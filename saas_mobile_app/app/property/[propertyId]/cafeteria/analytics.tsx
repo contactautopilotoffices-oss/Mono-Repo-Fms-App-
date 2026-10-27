@@ -20,6 +20,19 @@ import { Ionicons } from '@expo/vector-icons';
 import { IndianRupee, TrendingUp, Calendar, Store } from 'lucide-react-native';
 import { CustomDatePicker } from '@/components/shared/CustomDatePicker';
 
+// IST calendar-date helpers (device-timezone independent).
+const istToday = () => new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+const addDays = (dateStr: string, days: number) => {
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const shortLabel = (dateStr: string) => {
+  const [, m, d] = dateStr.split('-').map(Number);
+  return `${SHORT_MONTHS[(m || 1) - 1]} ${d || ''}`.trim();
+};
+
 export default function CafeteriaAnalyticsScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const router = useRouter();
@@ -33,6 +46,11 @@ export default function CafeteriaAnalyticsScreen() {
   const [showFromPicker, setShowFromPicker] = useState(false);
   const [showToPicker, setShowToPicker] = useState(false);
   const [trendPeriod, setTrendPeriod] = useState<'7D' | '30D'>('7D');
+  const todayStr = istToday();
+  // The range is applied (and refetched) once both ends are picked.
+  const rangeActive = isCustomRange && !!dateFrom && !!dateTo;
+  const rangeFrom = rangeActive ? dateFrom : '';
+  const rangeTo = rangeActive ? dateTo : '';
 
   const {
     data,
@@ -40,12 +58,13 @@ export default function CafeteriaAnalyticsScreen() {
     isFetching,
     refetch,
   } = useServerQuery(
-    queryKeys.property.cafeteriaAnalytics(propertyId),
+    // The range is part of the key so a custom range actually refetches.
+    queryKeys.property.cafeteriaAnalyticsRange(propertyId, rangeFrom, rangeTo),
     async () => {
       const res = await cafeteriaService.fetchAnalytics(
         propertyId,
-        isCustomRange && dateFrom ? dateFrom : undefined,
-        isCustomRange && dateTo ? dateTo : undefined
+        rangeFrom || undefined,
+        rangeTo || undefined
       );
       if (!res.success || !res.data) throw new Error(String(res.error || 'Failed to load analytics'));
       return res.data;
@@ -61,14 +80,8 @@ export default function CafeteriaAnalyticsScreen() {
   const chartData = useMemo(() => {
     if (isCustomRange && dateFrom && dateTo) {
       const result: { date: string; revenue: number; commission: number }[] = [];
-      const start = new Date(dateFrom);
-      const end = new Date(dateTo);
-      const dayMs = 24 * 60 * 60 * 1000;
-      const totalDays = Math.round((end.getTime() - start.getTime()) / dayMs) + 1;
-      for (let i = 0; i < totalDays; i++) {
-        const d = new Date(start.getTime() + i * dayMs);
-        const dateStr = d.toISOString().split('T')[0];
-        const label = d.toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
+      for (let dateStr = dateFrom; dateStr <= dateTo; dateStr = addDays(dateStr, 1)) {
+        const label = shortLabel(dateStr);
         const dayData = (data?.trend ?? []).find(t => t.date === dateStr);
         result.push({ date: label, revenue: dayData?.revenue || 0, commission: dayData?.commission || 0 });
       }
@@ -77,17 +90,14 @@ export default function CafeteriaAnalyticsScreen() {
 
     const days = trendPeriod === '7D' ? 7 : 30;
     const result: { date: string; revenue: number; commission: number }[] = [];
-    const now = new Date();
     for (let i = days - 1; i >= 0; i--) {
-      const d = new Date(now);
-      d.setDate(d.getDate() - i);
-      const dateStr = d.toISOString().split('T')[0];
-      const label = d.toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
+      const dateStr = addDays(todayStr, -i);
+      const label = shortLabel(dateStr);
       const dayData = (data?.trend ?? []).find(t => t.date === dateStr);
       result.push({ date: label, revenue: dayData?.revenue || 0, commission: dayData?.commission || 0 });
     }
     return result;
-  }, [data?.trend, isCustomRange, dateFrom, dateTo, trendPeriod]);
+  }, [data?.trend, isCustomRange, dateFrom, dateTo, trendPeriod, todayStr]);
 
   const maxChartValue = useMemo(() => {
     return Math.max(...chartData.map(d => d.revenue), 1);
@@ -258,15 +268,24 @@ export default function CafeteriaAnalyticsScreen() {
 
       <CustomDatePicker
         visible={showFromPicker}
-        selectedDate={dateFrom || new Date().toISOString().split('T')[0]}
-        onSelect={(date) => { setDateFrom(date); setShowFromPicker(false); }}
+        selectedDate={dateFrom || todayStr}
+        onSelect={(date) => {
+          const max = dateTo && dateTo < todayStr ? dateTo : todayStr;
+          setDateFrom(date > max ? max : date);
+          setShowFromPicker(false);
+        }}
         onClose={() => setShowFromPicker(false)}
         colors={colors}
       />
       <CustomDatePicker
         visible={showToPicker}
-        selectedDate={dateTo || new Date().toISOString().split('T')[0]}
-        onSelect={(date) => { setDateTo(date); setShowToPicker(false); }}
+        selectedDate={dateTo || todayStr}
+        onSelect={(date) => {
+          let next = date > todayStr ? todayStr : date;
+          if (dateFrom && next < dateFrom) next = dateFrom;
+          setDateTo(next);
+          setShowToPicker(false);
+        }}
         onClose={() => setShowToPicker(false)}
         colors={colors}
       />

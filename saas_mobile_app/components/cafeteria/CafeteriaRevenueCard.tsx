@@ -13,6 +13,14 @@ interface CafeteriaRevenueCardProps {
   isDark?: boolean;
 }
 
+// IST calendar-date helpers (device-timezone independent).
+const istToday = () => new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+const addDays = (dateStr: string, days: number) => {
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+
 export function CafeteriaRevenueCard({
   vendor,
   revenues,
@@ -20,7 +28,9 @@ export function CafeteriaRevenueCard({
   colors,
   isDark
 }: CafeteriaRevenueCardProps) {
-  const todayStr = new Date().toISOString().split("T")[0];
+  const todayStr = istToday();
+  const yesterdayStr = addDays(todayStr, -1);
+  const twoDaysAgoStr = addDays(todayStr, -2);
   const [revenueDateStr, setRevenueDateStr] = useState(todayStr);
   const [showDatePickerDropdown, setShowDatePickerDropdown] = useState(false);
   const [showCustomDatePicker, setShowCustomDatePicker] = useState(false);
@@ -56,11 +66,12 @@ export function CafeteriaRevenueCard({
   }, [revenueDateStr, vendor.id]);
 
   const nAmount = amount === '' ? NaN : parseFloat(amount);
-  const commissionPreview = !isNaN(nAmount) && nAmount >= 0
+  const commissionPreview = !isNaN(nAmount) && nAmount > 0
     ? Math.round(nAmount * (commissionRate / 100) * 100) / 100
     : 0;
 
-  const hasValidAmount = !isNaN(nAmount) && nAmount >= 0;
+  // Web requires a revenue amount greater than 0.
+  const hasValidAmount = !isNaN(nAmount) && nAmount > 0;
 
   const handleSaveEntry = async () => {
     if (!hasValidAmount) return;
@@ -72,9 +83,11 @@ export function CafeteriaRevenueCard({
         revenue_amount: nAmount,
       });
       setAmount('');
-      const nextDate = new Date(revenueDateStr + "T00:00:00");
-      nextDate.setDate(nextDate.getDate() + 1);
-      setRevenueDateStr(nextDate.toISOString().split("T")[0]);
+      // Next calendar day (pure date arithmetic, so it really moves on in IST),
+      // never past today — the old local-midnight + toISOString gave the same day
+      // back on IST devices, so the next save overwrote this one.
+      const nextDate = addDays(revenueDateStr, 1);
+      setRevenueDateStr(nextDate > todayStr ? todayStr : nextDate);
     } catch (e) {
       console.error(e);
     } finally {
@@ -84,14 +97,8 @@ export function CafeteriaRevenueCard({
 
   const dateOptions = [
     { label: "Today", value: todayStr },
-    {
-      label: "Yesterday",
-      value: new Date(Date.now() - 86400000).toISOString().split("T")[0],
-    },
-    {
-      label: "2 days ago",
-      value: new Date(Date.now() - 172800000).toISOString().split("T")[0],
-    },
+    { label: "Yesterday", value: yesterdayStr },
+    { label: "2 days ago", value: twoDaysAgoStr },
     { label: "Custom Date...", value: "__custom__" },
   ];
 
@@ -109,7 +116,7 @@ export function CafeteriaRevenueCard({
                 <Text style={[styles.vendorName, { color: colors.text }]} numberOfLines={1}>{vendor.shop_name}</Text>
               </View>
               <Text style={[styles.vendorMeta, { color: colors.textTertiary }]} numberOfLines={1}>
-                {vendor.service_type || 'Food Vendor'} · Commission {commissionRate}%
+                {(vendor as { vendor_name?: string }).vendor_name || 'Food Vendor'} · Commission {commissionRate}%
               </Text>
             </View>
           </View>
@@ -132,15 +139,9 @@ export function CafeteriaRevenueCard({
                 <Text style={[styles.pickerText, { color: colors.text }]}>
                   {revenueDateStr === todayStr
                     ? "Today"
-                    : revenueDateStr ===
-                        new Date(Date.now() - 86400000)
-                          .toISOString()
-                          .split("T")[0]
+                    : revenueDateStr === yesterdayStr
                       ? "Yesterday"
-                      : revenueDateStr ===
-                          new Date(Date.now() - 172800000)
-                            .toISOString()
-                            .split("T")[0]
+                      : revenueDateStr === twoDaysAgoStr
                         ? "2 days ago"
                         : new Date(revenueDateStr + "T00:00:00").toLocaleDateString(
                             "en-GB",
@@ -188,7 +189,7 @@ export function CafeteriaRevenueCard({
             visible={showCustomDatePicker}
             selectedDate={revenueDateStr}
             onSelect={(date) => {
-              setRevenueDateStr(date);
+              setRevenueDateStr(date > todayStr ? todayStr : date);
               setShowCustomDatePicker(false);
             }}
             onClose={() => setShowCustomDatePicker(false)}
