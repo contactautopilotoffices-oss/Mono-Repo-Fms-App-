@@ -126,28 +126,30 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Upsert by vendor_id + revenue_date
+    // Upsert by vendor_id + entry_date — entry_date carries the unique constraint (same as web vendor-revenue POST)
     const { data: existing } = await admin
       .from("vendor_daily_revenue")
       .select("id")
       .eq("vendor_id", vendor_id)
-      .eq("revenue_date", revenue_date)
+      .eq("entry_date", revenue_date)
       .maybeSingle();
 
+    const { data: propData } = await admin.from("properties").select("organization_id").eq("id", property_id).maybeSingle();
+
     const payload = {
+      organization_id: propData?.organization_id ?? null,
       property_id,
       vendor_id,
       revenue_date,
+      entry_date: revenue_date,
       revenue_amount: Number(revenue_amount),
-      updated_by: auth.user.id,
-      created_by: auth.user.id,
     };
 
     let result;
     if (existing?.id) {
       const { data, error } = await admin
         .from("vendor_daily_revenue")
-        .update(payload)
+        .update({ revenue_amount: payload.revenue_amount, revenue_date, updated_at: new Date().toISOString() })
         .eq("id", existing.id)
         .select("*, vendor:vendors(id, name, commission_rate)")
         .single();

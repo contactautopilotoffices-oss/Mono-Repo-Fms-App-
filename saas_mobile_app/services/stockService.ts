@@ -195,284 +195,41 @@ export const stockService = {
   },
 
   // ── Create item ───────────────────────────────────────────────────────────
+  // POST /api/stock/items mirrors web: item_code/barcode/QR data, initial movement, requisition-list lock.
   async createItem(payload: CreateItemPayload): Promise<ApiResponse<StockItem>> {
     try {
-      // Generate item_code if not provided
-      const item_code = payload.item_code || `ITEM-${Date.now()}`;
-
-      // Generate barcode (UUID for uniqueness)
-      const barcode = `${payload.property_id.slice(0, 8)}-${item_code}`;
-
-      // QR code data (cross-platform compatible)
-      const qr_code_data: QRCodeData = {
-        id: '', // Will be updated after insert
-        item_code,
+      const res = await serverApi.post<{ success: boolean; item: StockItem }>('/api/stock/items', {
+        property_id: payload.property_id,
         name: payload.name,
-        category: payload.category,
-      };
-
-      const res = await serverApi.query<StockItem>({
-        table: 'stock_items',
-        action: 'insert',
-        values: {
-          property_id: payload.property_id,
-          item_code,
-          name: payload.name,
-          category: payload.category ?? null,
-          unit: payload.unit ?? 'units',
-          quantity: payload.quantity ?? 0,
-          min_threshold: payload.min_threshold ?? 10,
-          per_unit_cost: payload.per_unit_cost ?? 0,
-          location: payload.location ?? null,
-          description: payload.description ?? null,
-          barcode,
-          barcode_format: 'CODE128',
-          qr_code_data,
-          barcode_generated_at: new Date().toISOString(),
-        },
-        select: '*',
-        single: true,
+        item_code: payload.item_code,
+        category: payload.category ?? null,
+        unit: payload.unit ?? 'units',
+        quantity: payload.quantity ?? 0,
+        min_threshold: payload.min_threshold ?? 10,
+        per_unit_cost: payload.per_unit_cost ?? 0,
+        location: payload.location ?? null,
+        description: payload.description ?? null,
       });
 
       if (res.error) throw new Error(res.error.message);
-
-      // Update qr_code_data with actual ID
-      const item = res.data as any;
-      if (item?.id) {
-        qr_code_data.id = item.id;
-        await serverApi.query({
-          table: 'stock_items',
-          action: 'update',
-          values: { qr_code_data },
-          filters: [{ op: 'eq', column: 'id', value: item.id }],
-        });
-      }
-
-      return { success: true, data: item, status: 201 };
+      return { success: true, data: res.data?.item ?? null, status: 201 };
     } catch (err: any) {
       return { success: false, data: null, error: err.message, status: 500 };
     }
   },
 
   // ── Update item ───────────────────────────────────────────────────────────
+  // Like web PUT, only name/category/unit/min_threshold/location/description are editable;
+  // quantity changes go through recordMovement so they are logged.
   async updateItem(itemId: string, propertyId: string, payload: Partial<StockItem>): Promise<ApiResponse<StockItem>> {
     try {
-      const res = await serverApi.query<StockItem>({
-        table: 'stock_items',
-        action: 'update',
-        values: {
-          ...payload,
-          updated_at: new Date().toISOString(),
-        },
-        filters: [
-          { op: 'eq', column: 'id', value: itemId },
-          { op: 'eq', column: 'property_id', value: propertyId },
-        ],
-        select: '*',
-        single: true,
-      });
+      const res = await serverApi.patch<{ success: boolean; item: StockItem }>(
+        `/api/stock/items/${itemId}?propertyId=${propertyId}`,
+        payload
+      );
 
       if (res.error) throw new Error(res.error.message);
-      return { success: true, data: res.data as any, status: 200 };
-    } catch (err: any) {
-      return { success: false, data: null, error: err.message, status: 500 };
-    }
-  },
-
-  // ── Delete item ───────────────────────────────────────────────────────────
-  async deleteItem(itemId: string, propertyId: string): Promise<ApiResponse<void>> {
-    try {
-      const res = await serverApi.query({
-        table: 'stock_items',
-        action: 'delete',
-        filters: [
-          { op: 'eq', column: 'id', value: itemId },
-          { op: 'eq', column: 'property_id', value: propertyId },
-        ],
-      });
-
-      if (res.error) throw new Error(res.error.message);
-      return { success: true, data: undefined, status: 200 };
-    } catch (err: any) {
-      return { success: false, data: undefined, error: err.message, status: 500 };
-    }
-  },
-
-  // ── Stock Movement: Add ────────────────────────────────────────────────────
-  async addStock(propertyId: string, itemId: string, quantity: number, notes?: string): Promise<ApiResponse<StockItem>> {
-    try {
-      // Get current item
-      const itemRes = await serverApi.query<StockItem[]>({
-        table: 'stock_items',
-        action: 'select',
-        select: 'id, quantity, name, item_code, unit',
-        filters: [
-          { op: 'eq', column: 'id', value: itemId },
-          { op: 'eq', column: 'property_id', value: propertyId },
-        ],
-        limit: 1,
-      });
-
-      if (itemRes.error) throw new Error(itemRes.error.message);
-      if (!itemRes.data || itemRes.data.length === 0) {
-        return { success: false, data: null, error: 'Item not found', status: 404 };
-      }
-
-      const currentItem = itemRes.data[0];
-      const newQuantity = currentItem.quantity + quantity;
-
-      // Update quantity
-      await serverApi.query({
-        table: 'stock_items',
-        action: 'update',
-        values: { quantity: newQuantity, updated_at: new Date().toISOString() },
-        filters: [{ op: 'eq', column: 'id', value: itemId }],
-      });
-
-      // Record movement
-      await serverApi.query({
-        table: 'stock_movements',
-        action: 'insert',
-        values: {
-          item_id: itemId,
-          property_id: propertyId,
-          action: 'add',
-          quantity_change: quantity,
-          quantity_before: currentItem.quantity,
-          quantity_after: newQuantity,
-          notes: notes ?? null,
-        },
-      });
-
-      // Return updated item
-      const updatedRes = await serverApi.query<StockItem[]>({
-        table: 'stock_items',
-        action: 'select',
-        filters: [{ op: 'eq', column: 'id', value: itemId }],
-        limit: 1,
-      });
-
-      return { success: true, data: updatedRes.data?.[0] ?? null, status: 200 };
-    } catch (err: any) {
-      return { success: false, data: null, error: err.message, status: 500 };
-    }
-  },
-
-  // ── Stock Movement: Remove ────────────────────────────────────────────────
-  async removeStock(propertyId: string, itemId: string, quantity: number, notes?: string): Promise<ApiResponse<StockItem>> {
-    try {
-      // Get current item
-      const itemRes = await serverApi.query<StockItem[]>({
-        table: 'stock_items',
-        action: 'select',
-        select: 'id, quantity, name, item_code, unit',
-        filters: [
-          { op: 'eq', column: 'id', value: itemId },
-          { op: 'eq', column: 'property_id', value: propertyId },
-        ],
-        limit: 1,
-      });
-
-      if (itemRes.error) throw new Error(itemRes.error.message);
-      if (!itemRes.data || itemRes.data.length === 0) {
-        return { success: false, data: null, error: 'Item not found', status: 404 };
-      }
-
-      const currentItem = itemRes.data[0];
-      const newQuantity = Math.max(0, currentItem.quantity - quantity);
-
-      // Update quantity
-      await serverApi.query({
-        table: 'stock_items',
-        action: 'update',
-        values: { quantity: newQuantity, updated_at: new Date().toISOString() },
-        filters: [{ op: 'eq', column: 'id', value: itemId }],
-      });
-
-      // Record movement
-      await serverApi.query({
-        table: 'stock_movements',
-        action: 'insert',
-        values: {
-          item_id: itemId,
-          property_id: propertyId,
-          action: 'remove',
-          quantity_change: quantity,
-          quantity_before: currentItem.quantity,
-          quantity_after: newQuantity,
-          notes: notes ?? null,
-        },
-      });
-
-      // Return updated item
-      const updatedRes = await serverApi.query<StockItem[]>({
-        table: 'stock_items',
-        action: 'select',
-        filters: [{ op: 'eq', column: 'id', value: itemId }],
-        limit: 1,
-      });
-
-      return { success: true, data: updatedRes.data?.[0] ?? null, status: 200 };
-    } catch (err: any) {
-      return { success: false, data: null, error: err.message, status: 500 };
-    }
-  },
-
-  // ── Stock Movement: Adjust ─────────────────────────────────────────────────
-  async adjustStock(propertyId: string, itemId: string, newQuantity: number, notes?: string): Promise<ApiResponse<StockItem>> {
-    try {
-      // Get current item
-      const itemRes = await serverApi.query<StockItem[]>({
-        table: 'stock_items',
-        action: 'select',
-        select: 'id, quantity, name, item_code, unit',
-        filters: [
-          { op: 'eq', column: 'id', value: itemId },
-          { op: 'eq', column: 'property_id', value: propertyId },
-        ],
-        limit: 1,
-      });
-
-      if (itemRes.error) throw new Error(itemRes.error.message);
-      if (!itemRes.data || itemRes.data.length === 0) {
-        return { success: false, data: null, error: 'Item not found', status: 404 };
-      }
-
-      const currentItem = itemRes.data[0];
-      const quantityChange = newQuantity - currentItem.quantity;
-
-      // Update quantity
-      await serverApi.query({
-        table: 'stock_items',
-        action: 'update',
-        values: { quantity: newQuantity, updated_at: new Date().toISOString() },
-        filters: [{ op: 'eq', column: 'id', value: itemId }],
-      });
-
-      // Record movement
-      await serverApi.query({
-        table: 'stock_movements',
-        action: 'insert',
-        values: {
-          item_id: itemId,
-          property_id: propertyId,
-          action: 'adjust',
-          quantity_change: quantityChange,
-          quantity_before: currentItem.quantity,
-          quantity_after: newQuantity,
-          notes: notes ?? null,
-        },
-      });
-
-      // Return updated item
-      const updatedRes = await serverApi.query<StockItem[]>({
-        table: 'stock_items',
-        action: 'select',
-        filters: [{ op: 'eq', column: 'id', value: itemId }],
-        limit: 1,
-      });
-
-      return { success: true, data: updatedRes.data?.[0] ?? null, status: 200 };
+      return { success: true, data: res.data?.item ?? null, status: 200 };
     } catch (err: any) {
       return { success: false, data: null, error: err.message, status: 500 };
     }
@@ -756,51 +513,25 @@ export const stockService = {
     item_code: string;
   }>> {
     try {
-      // Get current item
-      const itemRes = await serverApi.query<StockItem[]>({
-        table: 'stock_items',
-        action: 'select',
-        select: 'id, name, item_code',
-        filters: [{ op: 'eq', column: 'id', value: itemId }],
-        limit: 1,
-      });
+      const res = await serverApi.post<{
+        barcode: string;
+        barcode_format?: string | null;
+        qr_code_data: QRCodeData | null;
+        item_name: string;
+        item_code: string;
+      }>(`/api/stock/items/${itemId}/barcode`);
 
-      if (itemRes.error) throw new Error(itemRes.error.message);
-      if (!itemRes.data || itemRes.data.length === 0) {
-        return { success: false, data: null, error: 'Item not found', status: 404 };
-      }
-
-      const item = itemRes.data[0];
-
-      // Generate new barcode
-      const newBarcode = `${item.id.slice(0, 8)}-${item.item_code || item.id.slice(-8)}`;
-      const newQRData: QRCodeData = {
-        id: item.id,
-        item_code: item.item_code,
-        name: item.name,
-      };
-
-      // Update item
-      await serverApi.query({
-        table: 'stock_items',
-        action: 'update',
-        values: {
-          barcode: newBarcode,
-          barcode_format: 'CODE128',
-          qr_code_data: newQRData,
-          barcode_generated_at: new Date().toISOString(),
-        },
-        filters: [{ op: 'eq', column: 'id', value: itemId }],
-      });
+      if (res.error) throw new Error(res.error.message);
+      if (!res.data?.barcode) throw new Error('Failed to regenerate barcode');
 
       return {
         success: true,
         data: {
-          barcode: newBarcode,
-          barcode_format: 'CODE128',
-          qr_code_data: newQRData,
-          item_name: item.name,
-          item_code: item.item_code,
+          barcode: res.data.barcode,
+          barcode_format: res.data.barcode_format ?? 'CODE128',
+          qr_code_data: res.data.qr_code_data ?? null,
+          item_name: res.data.item_name,
+          item_code: res.data.item_code,
         },
         status: 200,
       };

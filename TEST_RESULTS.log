@@ -692,3 +692,22 @@ Module: Requests/Tickets — In-Progress
 - No direct writes to ticket tables remain in saas_mobile_app
 QA: tsc saas_mobileApp_server 0 errors; saas_mobile_app 5 errors before/after (pre-existing).
 Not run against a live DB, FCM or device.
+
+=== 2026-10-27 — Remove direct DB writes from mobile app (branch parity/bugfixes) ===
+All writes from saas_mobile_app now go through dedicated saas_mobileApp_server routes (no serverApi.query
+write actions, no supabase-js table writes remain). Routes aligned with web while doing so:
+- Diesel: generators/readings/tariffs routes mirror web (tariff cost calc, perms on tariffs, field allow-lists);
+  delete-reading no longer overwrites generator initial values
+- Stock: items create/update/delete + barcode mirror web (requisition-list lock, quantity only via movements)
+- Escalation: POST/PATCH/DELETE rewritten to real schema (level_number, employee_id, escalation_time_minutes)
+- Meeting rooms: web permission rules; booking cancel uses refund_meeting_room_credit RPC, activity + notify;
+  credits route used (old client upsert sent camelCase columns)
+- Users/members/onboarding: members/add + users/onboarding mirror web (onboarding now pending approval);
+  auth/profile POST writes only caller's row; property create/edit with permission + field allow-list
+- Notifications mark-read scoped to caller; push-tokens register/deactivate (new) routes
+- Procurement request status PATCH stamps approver server-side and logs ticket activity
+- Cafeteria vendor revenue: FoodVendorDashboard via /api/cafeteria/revenue; route keys on entry_date and
+  writes web's columns (organization_id, entry_date), drops created_by/updated_by
+- Dead code removed: vendorService.ts, onboardingService.ts, unused write methods in property/sop/user/stock/
+  voiceEnrollment/auth services
+QA: tsc server 0 errors; app 5 errors before/after (pre-existing). Not run against live DB or device.

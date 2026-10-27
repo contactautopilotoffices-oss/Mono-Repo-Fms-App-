@@ -143,20 +143,8 @@ export default function OAuthCallback() {
 
         if (isMounted) setStatus('Setting up your account...');
 
-        // Ensure user profile exists in our users table
-        const { error: profileError } = await serverApi.query({
-          table: 'users',
-          action: 'upsert',
-          values: {
-            id: sessionUser.id,
-            full_name: sessionUser.user_metadata?.full_name || sessionUser.email?.split('@')[0] || 'User',
-            email: sessionUser.email || '',
-            phone: sessionUser.phone || sessionUser.user_metadata?.phone || null,
-            user_photo_url: sessionUser.user_metadata?.avatar_url || null,
-            metadata: sessionUser.user_metadata,
-          },
-          mutationOptions: { onConflict: 'id' },
-        });
+        // Ensure user profile exists in our users table (server writes only the caller's own row)
+        const { error: profileError } = await serverApi.post('/api/auth/profile');
 
         if (profileError) {
           console.error('[OAuth Callback] Profile upsert error:', profileError);

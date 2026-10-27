@@ -1,6 +1,20 @@
 import { serverApi } from '@/lib/serverApi';
 import { getCurrentUserId } from '@/utils/api/mobileApi';
 
+// serverApi surfaces non-2xx responses as "Server error <status>: <body>"; pull out the route's `error` text.
+function routeErrorMessage(error: { message: string }): string {
+  const match = /^Server error \d+: ([\s\S]*)$/.exec(error.message);
+  if (match) {
+    try {
+      const body = JSON.parse(match[1]);
+      if (body?.error) return String(body.error);
+    } catch {
+      // body was not JSON; fall through to the raw message
+    }
+  }
+  return error.message;
+}
+
 // ---------------------------------------------------------------------------
 // Types (aligned with mobileApi.ts for drop-in replacement)
 // ---------------------------------------------------------------------------
@@ -232,14 +246,10 @@ export async function createMeetingRoomBooking(input: CreateBookingInput): Promi
 
 export async function cancelMeetingRoomBookingApi(bookingId: string): Promise<{ success?: boolean; error?: string }> {
   try {
-    const { error } = await serverApi.query<unknown>({
-      table: 'meeting_room_bookings',
-      action: 'update',
-      values: { status: 'cancelled' },
-      filters: [{ op: 'eq', column: 'id', value: bookingId }],
-    });
+    // Route refunds credits, logs the activity and notifies property admins, like web.
+    const { error } = await serverApi.patch(`/api/meeting-room-bookings/${bookingId}`, { status: 'cancelled' });
 
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(routeErrorMessage(error));
     return { success: true };
   } catch (err: any) {
     return { error: err.message };
@@ -259,28 +269,19 @@ export interface CreateMeetingRoomInput {
 
 export async function createMeetingRoomApi(input: CreateMeetingRoomInput): Promise<{ success?: boolean; room?: MeetingRoom; error?: string }> {
   try {
-    const userId = await getCurrentUserId();
-
-    const { data, error } = await serverApi.query<MeetingRoom>({
-      table: 'meeting_rooms',
-      action: 'insert',
-      values: {
-        name: input.name,
-        property_id: input.propertyId,
-        location: input.location ?? null,
-        capacity: input.capacity,
-        size: input.size ?? null,
-        amenities: input.amenities ?? [],
-        photo_url: input.photo_url ?? null,
-        status: input.status ?? 'active',
-        created_by: userId ?? null,
-      },
-      select: '*',
-      single: true,
+    const { data, error } = await serverApi.post<{ room?: MeetingRoom }>('/api/meeting-rooms', {
+      name: input.name,
+      propertyId: input.propertyId,
+      location: input.location ?? null,
+      capacity: input.capacity,
+      size: input.size ?? null,
+      amenities: input.amenities ?? [],
+      photo_url: input.photo_url ?? null,
+      status: input.status ?? 'active',
     });
 
-    if (error) throw new Error(error.message);
-    return { success: true, room: data as MeetingRoom };
+    if (error) throw new Error(routeErrorMessage(error));
+    return { success: true, room: data?.room as MeetingRoom };
   } catch (err: any) {
     return { error: err.message };
   }
@@ -296,18 +297,12 @@ export async function updateMeetingRoomApi(id: string, input: Partial<CreateMeet
     if (input.amenities !== undefined) updatePayload.amenities = input.amenities;
     if (input.photo_url !== undefined) updatePayload.photo_url = input.photo_url;
     if (input.status !== undefined) updatePayload.status = input.status;
+    if (input.propertyId !== undefined) updatePayload.propertyId = input.propertyId;
 
-    const { data, error } = await serverApi.query<MeetingRoom>({
-      table: 'meeting_rooms',
-      action: 'update',
-      values: updatePayload,
-      filters: [{ op: 'eq', column: 'id', value: id }],
-      select: '*',
-      single: true,
-    });
+    const { data, error } = await serverApi.patch<{ room?: MeetingRoom }>(`/api/meeting-rooms/${id}`, updatePayload);
 
-    if (error) throw new Error(error.message);
-    return { success: true, room: data as MeetingRoom };
+    if (error) throw new Error(routeErrorMessage(error));
+    return { success: true, room: data?.room as MeetingRoom };
   } catch (err: any) {
     return { error: err.message };
   }
@@ -315,14 +310,10 @@ export async function updateMeetingRoomApi(id: string, input: Partial<CreateMeet
 
 export async function deleteMeetingRoomApi(id: string): Promise<{ success?: boolean; error?: string }> {
   try {
-    const { error } = await serverApi.query<unknown>({
-      table: 'meeting_rooms',
-      action: 'update',
-      values: { status: 'inactive' },
-      filters: [{ op: 'eq', column: 'id', value: id }],
-    });
+    // Soft delete: the route sets status to 'inactive'.
+    const { error } = await serverApi.delete(`/api/meeting-rooms/${id}`);
 
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(routeErrorMessage(error));
     return { success: true };
   } catch (err: any) {
     return { error: err.message };
@@ -358,18 +349,17 @@ export async function uploadMeetingRoomPhoto(photoUri: string): Promise<{ succes
 
 export async function updateMeetingRoomCreditsApi(payload: any): Promise<{ success?: boolean; credit?: any; error?: string }> {
   try {
-    // Upsert credits record — conflict on property_id + user_id (or company_id)
-    const { data, error } = await serverApi.query<any>({
-      table: 'meeting_room_credits',
-      action: 'upsert',
-      values: payload,
-      mutationOptions: { onConflict: payload.company_id ? 'property_id,company_id' : 'property_id,user_id' },
-      select: '*',
-      single: true,
+    // Route keeps quota/balance consistent, resets the cycle and writes meeting_room_credit_log, like web.
+    const { data, error } = await serverApi.post<{ credit?: any }>('/api/meeting-room-credits', {
+      propertyId: payload.propertyId ?? payload.property_id,
+      userId: payload.userId ?? payload.user_id,
+      companyId: payload.companyId ?? payload.company_id,
+      monthlyHours: payload.monthlyHours ?? payload.monthly_hours,
+      remainingHours: payload.remainingHours ?? payload.remaining_hours,
     });
 
-    if (error) throw new Error(error.message);
-    return { success: true, credit: data };
+    if (error) throw new Error(routeErrorMessage(error));
+    return { success: true, credit: data?.credit ?? null };
   } catch (err: any) {
     return { error: err.message };
   }

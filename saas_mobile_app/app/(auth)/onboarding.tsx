@@ -362,97 +362,24 @@ export default function OnboardingScreen() {
         throw new Error('Invalid property ID. Please contact support.');
       }
 
-      const finalRole = (selectedRole === 'staff' && selectedSkills.includes('soft_service_manager'))
-        ? 'soft_service_manager'
-        : selectedRole;
-
-      // Insert property membership via API
-      const memRes = await apiFetch<{ success: boolean; error?: string }>('/api/memberships/property', {
-        method: 'POST',
-        body: JSON.stringify({
-          user_id: authUser.id,
-          organization_id: targetOrgId,
-          property_id: finalPropId,
-          role: finalRole,
-          is_active: true,
-        }),
-      });
-
-      if (memRes.error && !memRes.error.toLowerCase().includes('duplicate')) {
-        throw new Error(memRes.error);
-      }
-
-      // Vendor record
-      if (selectedRole === 'vendor') {
-        const dbUserRes = await serverApi.query<{ full_name: string }>({ table: 'users', action: 'select', select: 'full_name', filters: [{ op: 'eq', column: 'id', value: authUser.id }], maybeSingle: true });
-        try {
-          await serverApi.query({
-            table: 'vendors',
-            action: 'insert',
-            values: {
-              user_id: authUser.id,
-              property_id: finalPropId,
-              shop_name: `${userName}'s Shop`,
-              vendor_name: dbUserRes.data?.full_name || userName,
-              commission_rate: 10,
-              status: 'active',
-            },
-          });
-        } catch { /* Ignore dupes */ }
-      }
-
-      // MST skills
-      if (selectedSkills.length > 0) {
-        const skillsToInsert = selectedSkills.map(code => ({ user_id: authUser.id, skill_code: code }));
-        try {
-          await serverApi.query({ table: 'mst_skills', action: 'insert', values: skillsToInsert });
-        } catch { /* Ignore */ }
-
-        // Resolver stats
-        const VALID_MST_SKILLS = ['technical', 'plumbing', 'vendor_coord'];
-        const VALID_STAFF_SKILLS = ['soft_services'];
-        const skillsForResolver = selectedRole === 'mst'
-          ? selectedSkills.filter(s => VALID_MST_SKILLS.includes(s))
-          : (selectedRole === 'staff' ? selectedSkills.filter(s => VALID_STAFF_SKILLS.includes(s)) : []);
-
-        if (skillsForResolver.length > 0) {
-          const sgRes = await serverApi.query<{ id: string; code: string }[]>({ table: 'skill_groups', action: 'select', select: 'id, code', filters: [{ op: 'eq', column: 'is_active', value: true }, { op: 'in', column: 'code', values: skillsForResolver }] });
-          if (sgRes.data?.length) {
-            const stats = sgRes.data.map(sg => ({
-              user_id: authUser.id,
-              property_id: finalPropId,
-              skill_group_id: sg.id,
-              current_floor: 1,
-              avg_resolution_minutes: 60,
-              total_resolved: 0,
-              is_available: true,
-            }));
-            try {
-              await serverApi.query({ table: 'resolver_stats', action: 'insert', values: stats });
-            } catch { /* Ignore */ }
-          }
-        }
-      }
-
-      // Upsert user profile via API (upsert = safety net in case the row doesn't exist yet,
-      // e.g. signup happened through a path that didn't create the users row)
+      // Memberships, vendor row, skills, resolver stats and the profile are all written
+      // server-side (mirrors web POST /api/onboarding/complete; memberships stay pending approval).
       const cleanPhone = phoneNumber.trim();
-      const profileUpsert: Record<string, string> = {};
-      if (cleanPhone.length >= 10) profileUpsert.phone = cleanPhone;
-      profileUpsert.full_name = authUser.user_metadata?.full_name ?? userName;
-
-      const userRes = await serverApi.query({
-        table: 'users',
-        action: 'upsert',
-        values: {
-          id: authUser.id,
-          email: authUser.email ?? '',
-          onboarding_completed: true,
-          ...profileUpsert,
-        },
-        mutationOptions: { onConflict: 'id' },
+      const completeRes = await serverApi.post<{ success?: boolean; error?: string }>('/api/users/onboarding', {
+        selectedPropertyId: finalPropId,
+        selectedRole,
+        selectedSkills,
+        phoneNumber: cleanPhone.length >= 10 ? cleanPhone : undefined,
+        userName: userName || authUser.user_metadata?.full_name,
+        orgId: targetOrgId,
       });
-      if (userRes.error) throw new Error(userRes.error.message);
+      if (completeRes.error) {
+        // serverApi errors read "Server error <status>: <json body>"; show the route's own message.
+        const raw = completeRes.error.message;
+        let message = raw;
+        try { message = JSON.parse(raw.slice(raw.indexOf('{'))).error || raw; } catch { /* keep raw */ }
+        throw new Error(message);
+      }
 
       await supabase.auth.updateUser({ data: { onboarding_completed: true } });
 

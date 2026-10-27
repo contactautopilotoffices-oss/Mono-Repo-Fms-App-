@@ -72,29 +72,80 @@ export async function POST(request: NextRequest) {
     }
 
     const admin = createAdminClient();
-    
-    // Ensure we DO NOT manually insert computed_run_hours
-    const insertPayload = {
+
+    const { data: generator } = await admin
+      .from("generators")
+      .select("id")
+      .eq("id", body.generator_id)
+      .eq("property_id", propertyId)
+      .maybeSingle();
+    if (!generator) {
+      return NextResponse.json({ error: "Generator not found in this property" }, { status: 404 });
+    }
+
+    // Mirrors computeReadingWithCost in web POST /api/properties/[propertyId]/diesel-readings.
+    // computed_run_hours is a generated column, so it is never written.
+    const toNum = (v: unknown, fallback: number | null) =>
+      v !== "" && v !== null && v !== undefined ? Number(v) : fallback;
+    const readingDate = body.reading_date;
+    const openingHours = toNum(body.opening_hours, 0);
+    const closingHours = toNum(body.closing_hours, null);
+    const openingKwh = toNum(body.opening_kwh, 0);
+    const closingKwh = toNum(body.closing_kwh, null);
+    const openingDiesel = toNum(body.opening_diesel_level, 0) as number;
+    const closingDiesel = toNum(body.closing_diesel_level, null);
+    const addedLitres = Number(body.diesel_added_litres) || 0;
+
+    const consumedLitres = body.computed_consumed_litres !== undefined && body.computed_consumed_litres !== null
+      ? Number(body.computed_consumed_litres)
+      : (closingDiesel !== null ? Math.max(0, (openingDiesel + addedLitres) - closingDiesel) : 0);
+
+    let tariffRate = 0;
+    let tariffId: string | null = null;
+    const { data: tariffData } = await admin.rpc("get_active_dg_tariff", {
+      p_generator_id: body.generator_id,
+      p_date: readingDate,
+    });
+    if (Array.isArray(tariffData) && tariffData.length > 0) {
+      tariffId = tariffData[0].id;
+      tariffRate = tariffData[0].cost_per_litre || 0;
+    }
+
+    // Cost = units x DG rate (litres consumed, falling back to kWh)
+    const consumedKwh = closingKwh !== null && openingKwh !== null ? Math.max(0, closingKwh - openingKwh) : 0;
+    const units = consumedLitres > 0 ? consumedLitres : (consumedKwh > 0 ? consumedKwh : 0);
+
+    const readingPayload = {
       property_id: propertyId,
       generator_id: body.generator_id,
-      reading_date: body.reading_date,
-      opening_hours: body.opening_hours,
-      closing_hours: body.closing_hours,
-      opening_kwh: body.opening_kwh ?? null,
-      closing_kwh: body.closing_kwh ?? null,
-      opening_diesel_level: body.opening_diesel_level,
-      closing_diesel_level: body.closing_diesel_level,
-      diesel_added_litres: body.diesel_added_litres,
-      computed_consumed_litres: body.computed_consumed_litres,
-      notes: body.notes ?? null,
-      created_by: auth.user.id
+      reading_date: readingDate,
+      opening_hours: openingHours,
+      closing_hours: closingHours,
+      opening_kwh: openingKwh,
+      closing_kwh: closingKwh,
+      opening_diesel_level: openingDiesel,
+      closing_diesel_level: closingDiesel,
+      diesel_added_litres: addedLitres,
+      computed_consumed_litres: consumedLitres,
+      notes: body.notes || null,
+      alert_status: body.alert_status || "normal",
+      created_by: auth.user.id,
+      tariff_id: tariffId,
+      tariff_rate_used: tariffRate,
+      computed_cost: units * tariffRate,
     };
 
-    const { data, error } = await admin
+    // One reading per generator per day: update the existing one, like web.
+    const { data: existing } = await admin
       .from("diesel_readings")
-      .insert(insertPayload)
-      .select("*")
-      .single();
+      .select("id")
+      .eq("generator_id", body.generator_id)
+      .eq("reading_date", readingDate)
+      .maybeSingle();
+
+    const { data, error } = existing
+      ? await admin.from("diesel_readings").update(readingPayload).eq("id", existing.id).select("*").maybeSingle()
+      : await admin.from("diesel_readings").insert(readingPayload).select("*").maybeSingle();
 
     if (error) {
       console.error("[saas-mobile-server] diesel readings POST error:", error);

@@ -483,16 +483,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         // ─── Create users profile row (mirrors web app auth callback) ───
         // This must exist before onboarding tries to .update() it.
-        await serverApi.query({
-          table: 'users',
-          action: 'upsert',
-          values: {
-            id: data.session.user.id,
-            email: email,
-            full_name: fullName,
-          },
-          mutationOptions: { onConflict: 'id' },
-        });
+        // Server takes id/email/full_name from the verified auth user (full_name is in signUp metadata).
+        await serverApi.post('/api/auth/profile');
 
         await fetchMembership(data.session.user.id);
       }

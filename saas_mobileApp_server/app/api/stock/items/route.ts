@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
 import { canManageStock } from "@/lib/authorization";
+import { getPropertyStockSource, REQUISITION_LIST_LOCKED_MESSAGE } from "../_lib/stockSource";
 
 export async function GET(request: NextRequest) {
   try {
@@ -83,9 +84,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
+    if ((await getPropertyStockSource(propertyId)) === "catalog") {
+      return NextResponse.json({ error: REQUISITION_LIST_LOCKED_MESSAGE }, { status: 409 });
+    }
+
     const admin = createAdminClient();
 
-    // Get organization_id from property
     const { data: property } = await admin
       .from("properties")
       .select("organization_id, code")
@@ -93,21 +97,14 @@ export async function POST(request: NextRequest) {
       .single();
 
     const organizationId = property?.organization_id;
-    const propCode = property?.code?.toUpperCase() || "STK";
+    const quantity = body.quantity ?? 0;
 
     // Generate item_code if not provided
     const finalItemCode = body.item_code || `ITEM-${Date.now()}`;
 
-    // Auto-generate barcode
-    const newBarcode = `${propCode}-ITEM-${(Date.now() * 1000 + Math.floor(Math.random() * 1000)).toString().substring(0, 13)}`;
-    const qrCodeData = {
-      item_id: null, // will be set after insert
-      item_code: finalItemCode,
-      name: body.name,
-      property_id: propertyId,
-      barcode: newBarcode,
-      generated_at: new Date().toISOString(),
-    };
+    // Same barcode format as web POST /api/properties/[propertyId]/stock/items
+    const propCode = property?.code?.toUpperCase() || "PROP";
+    const newBarcode = `${propCode}-${finalItemCode}-${Date.now().toString(36).toUpperCase()}`;
 
     const { data: item, error: insertError } = await admin
       .from("stock_items")
@@ -118,15 +115,11 @@ export async function POST(request: NextRequest) {
         item_code: finalItemCode,
         description: body.description ?? null,
         category: body.category ?? null,
-        quantity: body.quantity ?? 0,
-        unit: body.unit ?? null,
+        quantity,
+        unit: body.unit ?? "units",
         min_threshold: body.min_threshold ?? 10,
         per_unit_cost: body.per_unit_cost ?? 0,
         location: body.location ?? null,
-        barcode: newBarcode,
-        barcode_format: "CODE128",
-        qr_code_data: { ...qrCodeData, item_id: null },
-        barcode_generated_at: new Date().toISOString(),
         created_by: auth.user.id,
       })
       .select("*")
@@ -136,36 +129,44 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: insertError.message }, { status: 500 });
     }
 
-    // Update qr_code_data with the actual item_id
-    await admin
-      .from("stock_items")
-      .update({
-        qr_code_data: {
-          ...qrCodeData,
-          item_id: item.id,
-        },
-      })
-      .eq("id", item.id);
-
-    // Record initial movement if quantity > 0
-    if ((body.quantity ?? 0) > 0) {
+    // Record initial movement
+    if (quantity > 0) {
       await admin.from("stock_movements").insert({
         item_id: item.id,
         property_id: propertyId,
-        organization_id: organizationId,
+        organization_id: item.organization_id,
         action: "initial",
-        quantity_change: body.quantity,
+        quantity_change: quantity,
         quantity_before: 0,
-        quantity_after: body.quantity,
+        quantity_after: quantity,
         user_id: auth.user.id,
         notes: "Initial stock entry",
       });
     }
 
+    const qrCodeData = {
+      item_id: item.id,
+      item_code: finalItemCode,
+      name: body.name,
+      property_id: propertyId,
+      barcode: newBarcode,
+      generated_at: new Date().toISOString(),
+    };
+
+    await admin
+      .from("stock_items")
+      .update({
+        barcode: newBarcode,
+        barcode_format: "CODE128",
+        qr_code_data: qrCodeData,
+        barcode_generated_at: new Date().toISOString(),
+      })
+      .eq("id", item.id);
+
     return NextResponse.json(
       {
         success: true,
-        item: { ...item, qr_code_data: { ...qrCodeData, item_id: item.id } },
+        item: { ...item, barcode: newBarcode, barcode_format: "CODE128", qr_code_data: qrCodeData },
       },
       { status: 201 }
     );
@@ -202,6 +203,9 @@ export async function DELETE(request: NextRequest) {
 
     if (!(await canManageStock(auth.user.id, propertyId))) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    if ((await getPropertyStockSource(propertyId)) === "catalog") {
+      return NextResponse.json({ error: REQUISITION_LIST_LOCKED_MESSAGE }, { status: 409 });
     }
 
     const admin = createAdminClient();

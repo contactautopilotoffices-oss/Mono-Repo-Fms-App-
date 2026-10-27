@@ -95,6 +95,20 @@ export async function fetchEscalationHierarchies(
   }
 }
 
+// serverApi surfaces non-2xx responses as "Server error <status>: <body>"; pull out the route's `error` text.
+function routeErrorMessage(error: { message: string }): string {
+  const match = /^Server error \d+: ([\s\S]*)$/.exec(error.message);
+  if (match) {
+    try {
+      const body = JSON.parse(match[1]);
+      if (body?.error) return String(body.error);
+    } catch {
+      // body was not JSON; fall through to the raw message
+    }
+  }
+  return error.message;
+}
+
 // ---------------------------------------------------------------------------
 // Create hierarchy + levels
 // ---------------------------------------------------------------------------
@@ -111,45 +125,25 @@ export async function createEscalationHierarchy(payload: {
   }>;
 }): Promise<{ hierarchy?: EscalationHierarchy; error?: string }> {
   try {
-    // 1. Create hierarchy
-    const { data: hData, error: hErr } = await serverApi.query<EscalationHierarchy>({
-      table: 'escalation_hierarchies',
-      action: 'insert',
-      select: '*',
-      values: {
-        property_id: payload.propertyId,
-        organization_id: payload.organizationId,
-        name: payload.name,
-        description: payload.description ?? null,
-        is_active: true,
-      },
-      single: true,
-    });
-
-    if (hErr) throw new Error(hErr.message);
-    const hierarchy = hData as EscalationHierarchy;
-
-    // 2. Insert levels
-    if (payload.levels.length > 0) {
-      const levelRows = payload.levels.map((l, idx) => ({
-        hierarchy_id: hierarchy.id,
+    const { data, error } = await serverApi.post<{ hierarchy?: EscalationHierarchy }>('/api/escalation', {
+      propertyId: payload.propertyId,
+      organizationId: payload.organizationId || undefined,
+      name: payload.name,
+      description: payload.description ?? null,
+      levels: payload.levels.map((l, idx) => ({
         level_number: idx + 1,
         employee_id: l.employee_id ?? null,
         escalation_time_minutes: l.escalation_time_minutes,
         notification_channels: l.notification_channels ?? ['push', 'email'],
-      }));
+      })),
+    });
 
-      const { error: lErr } = await serverApi.query({
-        table: 'escalation_levels',
-        action: 'insert',
-        values: levelRows,
-      });
+    if (error) throw new Error(routeErrorMessage(error));
+    if (!data?.hierarchy) throw new Error('Failed to create hierarchy');
 
-      if (lErr) console.warn('[escalationService] level insert warning:', lErr);
-    }
-
-    const mappedLevels = payload.levels.map((l: any, idx: number) => ({ level_number: idx + 1, employee_id: l.employee_id, escalation_time_minutes: l.escalation_time_minutes, notification_channels: l.notification_channels }));
-    return { hierarchy: { ...hierarchy, levels: mappedLevels } };
+    const hierarchy = data.hierarchy;
+    const levels = (hierarchy.levels ?? []).slice().sort((a, b) => (a.level_number ?? 0) - (b.level_number ?? 0));
+    return { hierarchy: { ...hierarchy, levels } };
   } catch (err: any) {
     console.error('[escalationService] createEscalationHierarchy:', err);
     return { error: err.message };
@@ -172,48 +166,18 @@ export async function updateEscalationHierarchy(payload: {
   }>;
 }): Promise<{ error?: string }> {
   try {
-    // 1. Update hierarchy metadata
-    const { error: hErr } = await serverApi.query({
-      table: 'escalation_hierarchies',
-      action: 'update',
-      values: {
-        name: payload.name,
-        description: payload.description ?? null,
-        updated_at: new Date().toISOString(),
-      },
-      filters: [{ op: 'eq', column: 'id', value: payload.hierarchyId }],
-    });
-
-    if (hErr) throw new Error(hErr.message);
-
-    // 2. Delete existing levels
-    const { error: delErr } = await serverApi.query({
-      table: 'escalation_levels',
-      action: 'delete',
-      filters: [{ op: 'eq', column: 'hierarchy_id', value: payload.hierarchyId }],
-    });
-
-    if (delErr) console.warn('[escalationService] level delete warning:', delErr);
-
-    // 3. Insert new levels
-    if (payload.levels.length > 0) {
-      const levelRows = payload.levels.map((l, idx) => ({
-        hierarchy_id: payload.hierarchyId,
+    const { error } = await serverApi.patch(`/api/escalation/${payload.hierarchyId}`, {
+      name: payload.name,
+      description: payload.description ?? null,
+      levels: payload.levels.map((l, idx) => ({
         level_number: idx + 1,
         employee_id: l.employee_id ?? null,
         escalation_time_minutes: l.escalation_time_minutes,
         notification_channels: l.notification_channels ?? ['push', 'email'],
-      }));
+      })),
+    });
 
-      const { error: lErr } = await serverApi.query({
-        table: 'escalation_levels',
-        action: 'insert',
-        values: levelRows,
-      });
-
-      if (lErr) console.warn('[escalationService] level insert warning:', lErr);
-    }
-
+    if (error) throw new Error(routeErrorMessage(error));
     return {};
   } catch (err: any) {
     console.error('[escalationService] updateEscalationHierarchy:', err);
@@ -227,19 +191,13 @@ export async function updateEscalationHierarchy(payload: {
 
 export async function deleteEscalationHierarchy(
   hierarchyId: string,
-  propertyId: string
+  _propertyId: string
 ): Promise<{ error?: string }> {
   try {
-    const { error } = await serverApi.query({
-      table: 'escalation_hierarchies',
-      action: 'delete',
-      filters: [
-        { op: 'eq', column: 'id', value: hierarchyId },
-        { op: 'eq', column: 'property_id', value: propertyId },
-      ],
-    });
+    // The route resolves the hierarchy's property itself and checks permission on it.
+    const { error } = await serverApi.delete(`/api/escalation/${hierarchyId}`);
 
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(routeErrorMessage(error));
     return {};
   } catch (err: any) {
     console.error('[escalationService] deleteEscalationHierarchy:', err);

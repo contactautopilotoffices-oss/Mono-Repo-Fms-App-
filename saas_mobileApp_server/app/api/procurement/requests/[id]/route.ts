@@ -20,7 +20,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const admin = createAdminClient();
     const { data: current, error: fetchError } = await admin
       .from("material_requests")
-      .select("id, property_id, organization_id")
+      .select("id, property_id, organization_id, ticket_id")
       .eq("id", id)
       .maybeSingle();
 
@@ -46,6 +46,17 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
     const { data, error } = await admin.from("material_requests").update(patch).eq("id", id).select("*").single();
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+    // Trace log on the parent ticket, as web PATCH /api/procurement/requests/[id] does.
+    if (current.ticket_id) {
+      const { error: logError } = await admin.from("ticket_activity_log").insert({
+        ticket_id: current.ticket_id,
+        user_id: auth.user.id,
+        action: `procurement_${status}`,
+        new_value: notes || `${status} the procurement request.`,
+      });
+      if (logError) console.error("[saas-mobile-server] procurement activity log failed:", logError);
+    }
 
     // ── Push notification: inform the requester of an approval/rejection ──────
     // Non-blocking — a notification failure must never fail the status update.

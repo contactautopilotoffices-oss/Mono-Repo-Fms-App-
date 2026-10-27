@@ -165,30 +165,6 @@ export class VoiceEnrollmentService {
     }
   }
 
-  /**
-   * Delete the user's current voice enrollment (for re-enrollment).
-   */
-  async deleteEnrollment(): Promise<void> {
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.user) return;
-
-      await serverApi.query({
-        table: 'user_voice_embeddings',
-        action: 'update',
-        values: { status: 'revoked' },
-        filters: [
-          { op: 'eq', column: 'user_id', value: session.user.id },
-          { op: 'eq', column: 'status', value: 'enrolled' },
-        ],
-      });
-
-      this.reset();
-    } catch {
-      // Non-fatal
-    }
-  }
-
   private async callEnrollApi(
     audioBase64: string,
     uri: string

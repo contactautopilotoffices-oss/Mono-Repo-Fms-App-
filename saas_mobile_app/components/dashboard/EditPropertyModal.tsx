@@ -42,15 +42,9 @@ export default function EditPropertyModal({ property, isOpen, onClose, onSuccess
     setIsSubmitting(true);
 
     try {
-      const { error: updateError } = await serverApi.query({
-        table: 'properties',
-        action: 'update',
-        values: {
-          name: name.trim(),
-          status: status,
-        },
-        filters: [{ op: 'eq', column: 'id', value: property.id }],
-        single: true,
+      const { error: updateError } = await serverApi.patch(`/api/properties/${property.id}`, {
+        name: name.trim(),
+        status: status,
       });
 
       if (updateError) throw updateError;

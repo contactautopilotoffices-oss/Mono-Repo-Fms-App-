@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
-import { canManageProperty } from "@/lib/authorization";
+import { canManageOrganization, canManageProperty, getPropertyOrganizationId } from "@/lib/authorization";
 
 export async function GET(request: NextRequest) {
   try {
@@ -54,34 +54,84 @@ export async function POST(request: NextRequest) {
       return auth.response ?? NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
     const body = await request.json();
-    const propertyId = body.propertyId || body.property_id;
+    const propertyId = body.propertyId || body.property_id || null;
+    const { name, description, trigger_after_minutes, is_default } = body;
     const levels = Array.isArray(body.levels) ? body.levels : [];
-    if (!propertyId || !body.name) return NextResponse.json({ error: "Missing hierarchy fields" }, { status: 400 });
-    if (!(await canManageProperty(auth.user.id, propertyId))) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!name || !String(name).trim()) return NextResponse.json({ error: "name is required" }, { status: 400 });
+    if (!propertyId && !(body.organizationId || body.organization_id)) {
+      return NextResponse.json({ error: "organizationId or propertyId is required" }, { status: 400 });
+    }
+    if (levels.length === 0) {
+      return NextResponse.json({ error: "At least one escalation level is required" }, { status: 400 });
+    }
+    if (levels.length > 10) {
+      return NextResponse.json({ error: "A hierarchy may have at most 10 escalation levels" }, { status: 400 });
+    }
+
+    // The property's organization wins over a client-supplied id so a hierarchy can't be filed under another org.
+    const organizationId = propertyId
+      ? await getPropertyOrganizationId(propertyId)
+      : body.organizationId || body.organization_id;
+    if (!organizationId) return NextResponse.json({ error: "Property not found" }, { status: 404 });
+
+    const allowed = propertyId
+      ? await canManageProperty(auth.user.id, propertyId)
+      : await canManageOrganization(auth.user.id, organizationId);
+    if (!allowed) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const admin = createAdminClient();
+
+    const employeeIds = levels.map((l: any) => l.employee_id).filter(Boolean) as string[];
+    if (employeeIds.length > 0) {
+      const { data: foundUsers } = await admin.from("users").select("id").in("id", employeeIds);
+      const foundIds = new Set((foundUsers ?? []).map((u: any) => u.id));
+      const missing = employeeIds.filter((id) => !foundIds.has(id));
+      if (missing.length > 0) {
+        return NextResponse.json({ error: `Employee(s) not found: ${missing.join(", ")}` }, { status: 400 });
+      }
+    }
+
+    if (is_default) {
+      const unsetQuery = admin
+        .from("escalation_hierarchies")
+        .update({ is_default: false })
+        .eq("organization_id", organizationId)
+        .eq("is_default", true);
+      propertyId ? await unsetQuery.eq("property_id", propertyId) : await unsetQuery.is("property_id", null);
+    }
+
     const { data: hierarchy, error } = await admin
       .from("escalation_hierarchies")
-      .insert({ property_id: propertyId, name: body.name, description: body.description ?? null })
+      .insert({
+        organization_id: organizationId,
+        property_id: propertyId,
+        name: String(name).trim(),
+        description: description?.trim() || null,
+        created_by: auth.user.id,
+        is_active: true,
+        trigger_after_minutes: trigger_after_minutes ?? 30,
+        is_default: is_default ?? false,
+      })
       .select("*")
       .single();
-    if (error) return NextResponse.json({ error: "Failed to create hierarchy" }, { status: 500 });
+    if (error || !hierarchy) {
+      return NextResponse.json({ error: `Hierarchy Create Error: ${error?.message ?? "unknown"}` }, { status: 500 });
+    }
 
-    if (levels.length > 0) {
-      const rows = levels
-        .filter((level: any) => level.role || level.user_id)
-        .map((level: any, index: number) => ({
-          hierarchy_id: hierarchy.id,
-          level: index + 1,
-          role: level.role || null,
-          user_id: level.user_id || null,
-          user_name: level.user_name || null,
-          response_time_minutes: level.response_time_minutes ?? 30,
-        }));
-      if (rows.length > 0) {
-        const { error: levelsError } = await admin.from("escalation_levels").insert(rows);
-        if (levelsError) return NextResponse.json({ error: "Failed to create escalation levels" }, { status: 500 });
+    const levelRows = levels.map((level: any, index: number) => ({
+      hierarchy_id: hierarchy.id,
+      level_number: level.level_number ?? index + 1,
+      employee_id: level.employee_id || null,
+      escalation_time_minutes: level.escalation_time_minutes ?? 30,
+      notification_channels: level.notification_channels ?? ["push", "email"],
+    }));
+    const { error: levelsError } = await admin.from("escalation_levels").insert(levelRows);
+    if (levelsError) {
+      const { error: rollbackError } = await admin.from("escalation_hierarchies").delete().eq("id", hierarchy.id);
+      if (rollbackError) {
+        console.error("[saas-mobile-server] escalation ROLLBACK FAILED, orphaned hierarchy:", hierarchy.id, rollbackError.message);
       }
+      return NextResponse.json({ error: `Levels Create Error: ${levelsError.message}` }, { status: 500 });
     }
 
     const { data: fullHierarchy } = await admin
@@ -90,7 +140,7 @@ export async function POST(request: NextRequest) {
       .eq("id", hierarchy.id)
       .single();
 
-    return NextResponse.json({ success: true, hierarchy: fullHierarchy }, { status: 201 });
+    return NextResponse.json({ success: true, hierarchy: fullHierarchy ?? { ...hierarchy, levels: levelRows } }, { status: 201 });
   } catch (error) {
     console.error("[saas-mobile-server] escalation hierarchies POST error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

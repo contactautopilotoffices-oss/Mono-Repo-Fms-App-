@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/hooks/useAuth';
 import { createClient } from '@/utils/supabase/client';
+import { serverApi } from '@/lib/serverApi';
 import { GlassTile } from './DashboardComponents';
 import WeatherBackground from './WeatherBackground';
 import GlobalNavigationDrawer from '@/components/shared/GlobalNavigationDrawer';
@@ -154,17 +155,16 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
         return;
       }
 
-      const { error } = await supabase
-        .from('vendor_daily_revenue')
-        .insert({
-          vendor_id: vendor.id,
-          revenue_amount: Number(revenue),
-          revenue_date: entryDate,
-          entry_date: entryDate,
-          status: 'recorded'
-        });
+      // Through the mobile server: it checks the vendor owns this row, fills
+      // organization/property and updates the running commission cycle
+      const { error } = await serverApi.post('/api/cafeteria/revenue', {
+        property_id: vendor.property_id,
+        vendor_id: vendor.id,
+        revenue_amount: Number(revenue),
+        revenue_date: entryDate,
+      });
 
-      if (error) throw error;
+      if (error) throw new Error(error.message);
       
       Alert.alert('Success', 'Revenue recorded successfully!');
       setRevenue('');

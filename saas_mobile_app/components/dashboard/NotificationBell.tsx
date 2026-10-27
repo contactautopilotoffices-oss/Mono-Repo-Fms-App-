@@ -530,7 +530,7 @@ export default function NotificationBell({ style, iconColor, iconSize }: { style
   }, [supabase, authUser?.id]);
 
   const markAsRead = async (id: string) => {
-    const { error } = await serverApi.query({ table: 'notifications', action: 'update', values: { is_read: true }, filters: [{ op: 'eq', column: 'id', value: id }] });
+    const { error } = await serverApi.patch(`/api/notifications/${id}/read`);
     if (!error) {
       setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)));
       setUnreadCount((count) => Math.max(0, count - 1));
@@ -539,7 +539,7 @@ export default function NotificationBell({ style, iconColor, iconSize }: { style
 
   const markAllAsRead = async () => {
     if (!authUser?.id) return;
-    const { error } = await serverApi.query({ table: 'notifications', action: 'update', values: { is_read: true }, filters: [{ op: 'eq', column: 'user_id', value: authUser.id }, { op: 'not', column: 'is_read', operator: 'eq', value: true }] });
+    const { error } = await serverApi.post('/api/notifications/read-all', { userId: authUser.id });
     if (!error) {
       setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
       setUnreadCount(0);

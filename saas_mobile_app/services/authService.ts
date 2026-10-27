@@ -273,49 +273,6 @@ export const authService = {
     }
   },
 
-  // Check if there's an OAuth callback URL to process
-  async handleOAuthCallback(url: string): Promise<ApiResponse<{ user: any }>> {
-    try {
-      const supabase = createClient();
-
-      // Parse the URL
-      const urlObj = new URL(url);
-      const code = urlObj.searchParams.get('code');
-      const error = urlObj.searchParams.get('error');
-
-      if (error) {
-        throw new Error(urlObj.searchParams.get('error_description') || error);
-      }
-
-      if (code) {
-        // Exchange the code for a session
-        const { data: { user }, error: sessionError } = await supabase.auth.exchangeCodeForSession(code);
-        if (sessionError) throw sessionError;
-
-        // Ensure user profile exists
-        if (user) {
-          await serverApi.query({
-            table: 'users',
-            action: 'upsert',
-            values: {
-              id: user.id,
-              full_name: user.user_metadata?.full_name || user.email?.split('@')[0],
-              email: user.email!,
-              phone: user.phone || user.user_metadata?.phone || null,
-              metadata: user.user_metadata,
-            },
-            mutationOptions: { onConflict: 'id' },
-          });
-        }
-
-        return { data: { user }, error: null, status: 200 };
-      }
-
-      throw new Error('No authorization code in callback URL');
-    } catch (error) {
-      return { data: null, error: error as Error, status: 400 };
-    }
-  },
 };
 
 export default authService;

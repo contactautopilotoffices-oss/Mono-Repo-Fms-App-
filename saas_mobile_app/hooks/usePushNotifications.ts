@@ -204,49 +204,25 @@ async function storePushToken(
     console.log('[Push] Storing token for user:', userId);
     console.log('[Push] Token:', token?.substring(0, 30) + '...');
 
-    // Primary: upsert via /api/query (goes through serverApi with auth)
-    const { error } = await serverApi.query({
-      table: 'push_tokens',
-      action: 'upsert',
-      values: {
-        user_id: userId,
+    // Server binds the token to the authenticated user (never a body-supplied userId).
+    const { error } = await serverApi.post<{ success: boolean }>(
+      '/api/push-tokens/register',
+      {
         token,
-        property_id: propertyId || null,
-        device_info: `${Platform.OS} ${Device.modelName || 'unknown'}`,
+        propertyId: propertyId || null,
+        organizationId,
+        deviceInfo: `${Platform.OS} ${Device.modelName || 'unknown'}`,
         browser: `fcm-${Platform.OS}`,
-        is_active: true,
-        updated_at: new Date().toISOString(),
-      },
-      mutationOptions: { onConflict: 'token' },
-    });
+      }
+    );
 
     if (error) {
       if (error.message?.includes('401') || error.message?.includes('Missing bearer token')) {
-        console.warn('[Push] Primary store failed (unauthenticated), skipping fallback.');
-        return false;
+        console.warn('[Push] Mobile server store failed (unauthenticated):', error.message);
+      } else {
+        console.error('[Push] ❌ Mobile server store failed:', error.message);
       }
-      console.warn('[Push] Primary store failed, trying /api/push-tokens/register:', error.message);
-
-      // Fallback: use serverApi.post() — this attaches the bearer token automatically
-      const { error: fallbackError } = await serverApi.post<{ success: boolean }>(
-        '/api/push-tokens/register',
-        {
-          userId,
-          token,
-          propertyId,
-          organizationId,
-          deviceInfo: `${Platform.OS} ${Device.modelName || 'unknown'}`,
-        }
-      );
-
-      if (fallbackError) {
-        if (fallbackError.message?.includes('401') || fallbackError.message?.includes('Missing bearer token')) {
-          console.warn('[Push] Mobile server store failed (unauthenticated):', fallbackError.message);
-        } else {
-          console.error('[Push] ❌ Mobile server store failed:', fallbackError.message);
-        }
-        return false;
-      }
+      return false;
     }
 
     console.log('[Push] ✅ Token stored successfully!');
@@ -344,15 +320,7 @@ export function usePushNotifications() {
         console.log('[Push] Skipping token registration — user is off-shift (resolver_stats.is_available=false)');
         // If we had a previous token, deactivate it so off-shift staff aren't pinged
         if (tokenRef.current) {
-          await serverApi.query({
-            table: 'push_tokens',
-            action: 'update',
-            values: { is_active: false },
-            filters: [
-              { column: 'token', op: 'eq', value: tokenRef.current },
-              { column: 'user_id', op: 'eq', value: user.id },
-            ],
-          });
+          await serverApi.post('/api/push-tokens/deactivate', { token: tokenRef.current });
           tokenRef.current = null;
           registeredRef.current = false;
         }
@@ -457,12 +425,7 @@ export function usePushNotifications() {
   useEffect(() => {
     if (!user && tokenRef.current) {
       serverApi
-        .query({
-          table: 'push_tokens',
-          action: 'update',
-          values: { is_active: false },
-          filters: [{ column: 'token', op: 'eq', value: tokenRef.current }],
-        })
+        .post('/api/push-tokens/deactivate', { token: tokenRef.current })
         .then(() => {
           console.log('[Push] Token deactivated on logout');
           tokenRef.current = null;

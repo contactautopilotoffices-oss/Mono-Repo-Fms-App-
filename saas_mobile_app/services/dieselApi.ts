@@ -194,19 +194,13 @@ export const dieselApi = {
   },
 
   /**
-   * Create a new generator
+   * Create a new generator (POST /api/diesel/generators — also records the initial setup reading)
    */
   async createGenerator(payload: Partial<Generator>): Promise<{ success: boolean; data: Generator | null; error?: string }> {
     try {
-      const res = await serverApi.query<Generator>({
-        table: 'generators',
-        action: 'insert',
-        values: payload,
-        select: '*',
-        single: true,
-      });
+      const res = await serverApi.post<{ generator: Generator }>('/api/diesel/generators', payload);
       if (res.error) throw new Error(res.error.message);
-      return { success: true, data: res.data as any };
+      return { success: true, data: res.data?.generator ?? null };
     } catch (err: any) {
       return { success: false, data: null, error: err.message };
     }
@@ -217,16 +211,9 @@ export const dieselApi = {
    */
   async updateGenerator(generatorId: string, payload: Partial<Generator>): Promise<{ success: boolean; data: Generator | null; error?: string }> {
     try {
-      const res = await serverApi.query<Generator>({
-        table: 'generators',
-        action: 'update',
-        values: payload,
-        filters: [{ op: 'eq', column: 'id', value: generatorId }],
-        select: '*',
-        single: true,
-      });
+      const res = await serverApi.patch<{ generator: Generator }>(`/api/diesel/generators/${generatorId}`, payload);
       if (res.error) throw new Error(res.error.message);
-      return { success: true, data: res.data as any };
+      return { success: true, data: res.data?.generator ?? null };
     } catch (err: any) {
       return { success: false, data: null, error: err.message };
     }
@@ -237,11 +224,7 @@ export const dieselApi = {
    */
   async deleteGenerator(generatorId: string): Promise<{ success: boolean; error?: string }> {
     try {
-      const res = await serverApi.query({
-        table: 'generators',
-        action: 'delete',
-        filters: [{ op: 'eq', column: 'id', value: generatorId }],
-      });
+      const res = await serverApi.delete(`/api/diesel/generators/${generatorId}`);
       if (res.error) throw new Error(res.error.message);
       return { success: true };
     } catch (err: any) {
@@ -250,36 +233,26 @@ export const dieselApi = {
   },
 
   /**
-   * Submit a reading with computed values
+   * Submit a reading. The server computes consumed litres, tariff and cost (same as web),
+   * and updates the existing reading if one exists for that generator and date.
    */
   async submitReading(payload: ReadingPayload): Promise<{ success: boolean; data: DieselReading | null; error?: string }> {
     try {
-      const computed_run_hours = payload.closing_hours - payload.opening_hours;
-      const computed_consumed_litres = payload.opening_diesel_level + payload.diesel_added_litres - payload.closing_diesel_level;
-
-      const res = await serverApi.query<DieselReading>({
-        table: 'diesel_readings',
-        action: 'insert',
-        values: {
-          property_id: payload.property_id,
-          generator_id: payload.generator_id,
-          reading_date: payload.reading_date,
-          opening_hours: payload.opening_hours,
-          closing_hours: payload.closing_hours,
-          opening_kwh: payload.opening_kwh ?? null,
-          closing_kwh: payload.closing_kwh ?? null,
-          opening_diesel_level: payload.opening_diesel_level,
-          closing_diesel_level: payload.closing_diesel_level,
-          diesel_added_litres: payload.diesel_added_litres,
-          computed_run_hours,
-          computed_consumed_litres,
-          notes: payload.notes ?? null,
-        },
-        select: '*',
-        single: true,
+      const res = await serverApi.post<{ reading: DieselReading }>('/api/diesel/readings', {
+        property_id: payload.property_id,
+        generator_id: payload.generator_id,
+        reading_date: payload.reading_date,
+        opening_hours: payload.opening_hours,
+        closing_hours: payload.closing_hours,
+        opening_kwh: payload.opening_kwh ?? null,
+        closing_kwh: payload.closing_kwh ?? null,
+        opening_diesel_level: payload.opening_diesel_level,
+        closing_diesel_level: payload.closing_diesel_level,
+        diesel_added_litres: payload.diesel_added_litres,
+        notes: payload.notes ?? null,
       });
       if (res.error) throw new Error(res.error.message);
-      return { success: true, data: res.data as any };
+      return { success: true, data: res.data?.reading ?? null };
     } catch (err: any) {
       console.error('[dieselApi.submitReading] Error:', err);
       return { success: false, data: null, error: err.message };
@@ -291,14 +264,7 @@ export const dieselApi = {
    */
   async deleteReading(readingId: string, propertyId: string): Promise<{ success: boolean; error?: string }> {
     try {
-      const res = await serverApi.query({
-        table: 'diesel_readings',
-        action: 'delete',
-        filters: [
-          { op: 'eq', column: 'id', value: readingId },
-          { op: 'eq', column: 'property_id', value: propertyId },
-        ],
-      });
+      const res = await serverApi.delete(`/api/diesel/readings/${readingId}?propertyId=${propertyId}`);
       if (res.error) throw new Error(res.error.message);
       return { success: true };
     } catch (err: any) {
@@ -325,33 +291,13 @@ export const dieselApi = {
   },
 
   /**
-   * Create or update tariff
+   * Create a tariff version (the server closes the previous active tariff)
    */
   async createTariff(payload: Partial<DGTariff>): Promise<{ success: boolean; data: DGTariff | null; error?: string }> {
     try {
-      // Close previous active tariff
-      if (payload.generator_id && payload.effective_from) {
-        const prevDate = new Date(payload.effective_from);
-        prevDate.setDate(prevDate.getDate() - 1);
-        await serverApi.query({
-          table: 'dg_tariffs',
-          action: 'update',
-          values: { effective_to: prevDate.toISOString().split('T')[0] },
-          filters: [
-            { op: 'eq', column: 'generator_id', value: payload.generator_id },
-            { op: 'is', column: 'effective_to', value: null },
-          ],
-        });
-      }
-
-      const res = await serverApi.query<DGTariff>({
-        table: 'dg_tariffs',
-        action: 'insert',
-        values: payload,
-        single: true,
-      });
+      const res = await serverApi.post<{ tariff: DGTariff }>('/api/diesel/tariffs', payload);
       if (res.error) throw new Error(res.error.message);
-      return { success: true, data: res.data as any };
+      return { success: true, data: res.data?.tariff ?? null };
     } catch (err: any) {
       return { success: false, data: null, error: err.message };
     }

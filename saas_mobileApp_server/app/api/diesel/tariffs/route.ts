@@ -35,35 +35,47 @@ export async function POST(request: NextRequest) {
     }
     const body = await request.json();
     if (!body.generator_id || !body.effective_from || !body.cost_per_litre) {
-      return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+      return NextResponse.json({ error: "generator_id, cost_per_litre, and effective_from are required" }, { status: 400 });
     }
 
     const admin = createAdminClient();
 
-    // Close previous active tariff
-    const prevDate = new Date(body.effective_from);
-    prevDate.setDate(prevDate.getDate() - 1);
+    // Generator must exist (and belong to property_id when the client sends it, like web)
+    let generatorQuery = admin.from("generators").select("id, property_id").eq("id", body.generator_id);
+    if (body.property_id) generatorQuery = generatorQuery.eq("property_id", body.property_id);
+    const { data: generator } = await generatorQuery.maybeSingle();
+    if (!generator) {
+      return NextResponse.json({ error: "Generator not found in this property" }, { status: 404 });
+    }
+    if (!(await canManageProperty(auth.user.id, generator.property_id))) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    // Close any existing active tariff that started before this one
+    const dayBefore = new Date(body.effective_from);
+    dayBefore.setDate(dayBefore.getDate() - 1);
     await admin
       .from("dg_tariffs")
-      .update({ effective_to: prevDate.toISOString().split("T")[0] })
+      .update({ effective_to: dayBefore.toISOString().split("T")[0] })
       .eq("generator_id", body.generator_id)
-      .is("effective_to", null);
+      .is("effective_to", null)
+      .lt("effective_from", body.effective_from);
 
-    // Insert new tariff
+    // Insert new tariff version
     const { data, error } = await admin
       .from("dg_tariffs")
       .insert({
         generator_id: body.generator_id,
         cost_per_litre: body.cost_per_litre,
         effective_from: body.effective_from,
-        effective_to: body.effective_to ?? null,
+        effective_to: body.effective_to || null,
         created_by: auth.user.id,
       })
       .select("*")
       .single();
 
-    if (error) return NextResponse.json({ error: "Failed to create tariff" }, { status: 500 });
-    return NextResponse.json({ tariff: data }, { status: 201 });
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ success: true, tariff: data }, { status: 201 });
   } catch (error) {
     console.error("[saas-mobile-server] diesel tariffs POST error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

@@ -41,22 +41,18 @@ export default function CreatePropertyModal({ organizationId, isOpen, onClose, o
     setIsSubmitting(true);
 
     try {
-      const { data, error: insertError } = await serverApi.query({
-        table: 'properties',
-        action: 'insert',
-        values: {
-          organization_id: organizationId,
-          name: name.trim(),
-          address: address || null,
-          city: city || null,
-          total_seats: capacity ? parseInt(capacity) : null,
-          is_active: isActive,
-        },
-        single: true,
+      // Mirrors web POST /api/properties (generated code, status from is_active, org-manager check).
+      const { data, error: insertError } = await serverApi.post<{ property: any }>('/api/properties', {
+        organization_id: organizationId,
+        name: name.trim(),
+        address: address || null,
+        city: city || null,
+        capacity: capacity ? parseInt(capacity) : null,
+        is_active: isActive,
       });
 
       if (insertError) throw insertError;
-      onSuccess(data);
+      onSuccess(data?.property);
       onClose();
       // Reset
       setName(''); setAddress(''); setCity(''); setCapacity('');

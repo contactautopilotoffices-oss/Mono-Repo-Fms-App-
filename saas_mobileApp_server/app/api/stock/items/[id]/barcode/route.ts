@@ -91,10 +91,14 @@ export async function POST(
       .eq("id", item.property_id)
       .single();
 
-    const propCode = property?.code?.toUpperCase() || "STK";
+    if (propError || !property) {
+      return NextResponse.json({ error: "Property not found" }, { status: 404 });
+    }
 
-    // Generate new barcode
-    const newBarcode = `${propCode}-ITEM-${(Date.now() * 1000 + Math.floor(Math.random() * 1000)).toString().substring(0, 13)}`;
+    // Same format as web POST /api/properties/[propertyId]/stock/items/[itemId]/barcode
+    const newBarcode = property.code
+      ? `${property.code.toUpperCase()}-ITEM-${(Date.now() * 1000 + Math.random()).toString().substring(0, 13)}`
+      : `ITEM-${(Date.now() * 1000 + Math.random()).toString().substring(0, 13)}`;
 
     // Generate new QR code data
     const qrCodeData = {
@@ -124,7 +128,10 @@ export async function POST(
     return NextResponse.json({
       success: true,
       barcode: newBarcode,
+      barcode_format: "CODE128",
       qr_code_data: qrCodeData,
+      item_name: item.name,
+      item_code: item.item_code,
       message: "Barcode regenerated successfully",
     });
   } catch (err) {

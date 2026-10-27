@@ -819,19 +819,11 @@ export async function updateMaterialRequestStatus(
   status: 'approved' | 'rejected' | 'escalated',
   notes?: string
 ): Promise<MaterialRequest> {
-  const updatePayload: Record<string, any> = { status };
-  if (notes !== undefined) updatePayload.notes = notes;
-  const now = new Date().toISOString();
-  if (status === 'approved') { updatePayload.approved_by = await getCurrentUserId(); updatePayload.approved_at = now; }
-  if (status === 'rejected') { updatePayload.rejected_by = await getCurrentUserId(); updatePayload.rejected_at = now; }
-  if (status === 'escalated') { updatePayload.escalated_by = await getCurrentUserId(); updatePayload.escalated_at = now; }
+  // Server stamps approved_by/rejected_by/escalated_by and checks the caller may decide.
+  const body: Record<string, any> = { status };
+  if (notes !== undefined) body.notes = notes;
 
-  const res = await serverApi.query<MaterialRequest>({
-    table: 'material_requests',
-    action: 'update',
-    values: updatePayload,
-    filters: [{ op: 'eq', column: 'id', value: requestId }],
-  });
+  const res = await serverApi.patch<MaterialRequest>(`/api/procurement/requests/${requestId}`, body);
 
   if (res.error) throw new Error(res.error.message ?? 'Failed to update material request');
   return res.data as MaterialRequest;
@@ -1067,58 +1059,24 @@ export async function fetchUsersList(orgId?: string, propertyId?: string): Promi
  */
 export async function createMemberUser(data: CreateUserRequest): Promise<CreateUserResponse> {
   try {
-    // Check if user exists by email
-    const { data: existingUser, error: lookupError } = await serverApi.query<{ id: string; full_name: string; email: string }>({
-      table: 'users',
-      action: 'select',
-      select: 'id, full_name, email',
-      filters: [{ op: 'eq', column: 'email', value: data.email.toLowerCase().trim() }],
-      maybeSingle: true,
+    // Server looks the user up by email, checks the caller manages the property/org,
+    // and writes the memberships (mirrors web POST /api/users/create membership rules).
+    const { data: result, error } = await serverApi.post<CreateUserResponse>('/api/members/add', {
+      email: data.email.toLowerCase().trim(),
+      property_id: data.property_id || undefined,
+      organization_id: data.organization_id,
+      role: data.role || 'staff',
     });
-
-    if (lookupError) throw new Error(lookupError.message);
-    if (!existingUser) {
-      return { success: false, error: 'User not found. Ask the user to sign up first, then add them here.' };
+    if (error) {
+      // serverApi errors read "Server error <status>: <json body>"; surface the route's own message.
+      const jsonStart = error.message.indexOf('{');
+      let message = error.message;
+      if (jsonStart >= 0) {
+        try { message = JSON.parse(error.message.slice(jsonStart)).error || message; } catch { /* keep raw */ }
+      }
+      return { success: false, error: message };
     }
-
-    // Add to property membership if propertyId given
-    if (data.property_id) {
-      const { error: memError } = await serverApi.query({
-        table: 'property_memberships',
-        action: 'upsert',
-        values: {
-          user_id: existingUser.id,
-          property_id: data.property_id,
-          organization_id: data.organization_id,
-          role: data.role || 'staff',
-          is_active: true,
-          joined_at: new Date().toISOString(),
-        },
-        mutationOptions: { onConflict: 'user_id,property_id' },
-      });
-      if (memError) throw new Error(memError.message);
-    }
-
-    // Always add to org membership
-    const { error: orgMemError } = await serverApi.query({
-      table: 'organization_memberships',
-      action: 'upsert',
-      values: {
-        user_id: existingUser.id,
-        organization_id: data.organization_id,
-        role: data.role || 'staff',
-        is_active: true,
-        joined_at: new Date().toISOString(),
-      },
-      mutationOptions: { onConflict: 'user_id,organization_id' },
-    });
-    if (orgMemError) throw new Error(orgMemError.message);
-
-    return {
-      success: true,
-      message: `${existingUser.full_name} added successfully`,
-      user: { id: existingUser.id, email: existingUser.email, full_name: existingUser.full_name, role: data.role || 'staff' },
-    };
+    return result ?? { success: false, error: 'Failed to add member' };
   } catch (err: any) {
     console.error('[createMemberUser] Error:', err);
     return { success: false, error: err.message || 'Failed to add member' };
@@ -1140,34 +1098,19 @@ export interface UpdateRoleResponse {
 }
 
 /**
- * Update a user's role directly via Supabase.
- * Replaces the Vercel API call.
+ * Update a user's role via the mobile server (POST /api/users/update-role).
  */
 export async function updateMemberRole(data: UpdateRoleRequest): Promise<UpdateRoleResponse> {
   try {
-    if (data.propertyId) {
-      const { error } = await serverApi.query({
-        table: 'property_memberships',
-        action: 'update',
-        values: { role: data.newRole },
-        filters: [
-          { op: 'eq', column: 'user_id', value: data.userId },
-          { op: 'eq', column: 'property_id', value: data.propertyId },
-        ],
-      });
-      if (error) throw new Error(error.message);
-    }
-    if (data.organizationId) {
-      const { error } = await serverApi.query({
-        table: 'organization_memberships',
-        action: 'update',
-        values: { role: data.newRole },
-        filters: [
-          { op: 'eq', column: 'user_id', value: data.userId },
-          { op: 'eq', column: 'organization_id', value: data.organizationId },
-        ],
-      });
-      if (error) throw new Error(error.message);
+    // Mirrors web POST /api/users/update-role: permission check, cross-level moves, skills/resolver_stats sync.
+    const { error } = await serverApi.post<UpdateRoleResponse>('/api/users/update-role', data);
+    if (error) {
+      const jsonStart = error.message.indexOf('{');
+      let message = error.message;
+      if (jsonStart >= 0) {
+        try { message = JSON.parse(error.message.slice(jsonStart)).error || message; } catch { /* keep raw */ }
+      }
+      throw new Error(message);
     }
     return { success: true };
   } catch (err: any) {
