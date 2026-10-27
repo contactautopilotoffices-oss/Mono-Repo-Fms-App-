@@ -151,7 +151,7 @@ export async function POST(request: NextRequest) {
         .from("vendor_daily_revenue")
         .update({ revenue_amount: payload.revenue_amount, revenue_date, updated_at: new Date().toISOString() })
         .eq("id", existing.id)
-        .select("*, vendor:vendors(id, name, commission_rate)")
+        .select("*, vendor:vendors(id, shop_name, commission_rate)")
         .single();
 
       if (error) {
@@ -163,7 +163,7 @@ export async function POST(request: NextRequest) {
       const { data, error } = await admin
         .from("vendor_daily_revenue")
         .insert(payload)
-        .select("*, vendor:vendors(id, name, commission_rate)")
+        .select("*, vendor:vendors(id, shop_name, commission_rate)")
         .single();
 
       if (error) {

@@ -24,6 +24,13 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       return NextResponse.json({ error: "User id is required" }, { status: 400 });
     }
 
+    // Same as web /api/users/profile: you can only read your own profile (master admins excepted).
+    // Every app caller requests its own id; this stops anyone reading others' email/phone/memberships.
+    if (id !== auth.user.id) {
+      const profile = await getUserProfile(auth.user.id);
+      if (!profile?.is_master_admin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
     const admin = createAdminClient();
 
     // Fetch user profile

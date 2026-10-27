@@ -61,6 +61,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "table and action are required" }, { status: 400 });
     }
 
+    // Reads only. Every app write goes through a dedicated route that applies the web
+    // app's rules and side effects; generic writes would bypass them.
+    if (body.action !== "select") {
+      return NextResponse.json(
+        { error: "Writes are not allowed through /api/query; use the module's API route" },
+        { status: 405 }
+      );
+    }
+
     let client = auth.client;
 
     // ── SELECT: bypass RLS, enforce explicit property/user scoping ─────────

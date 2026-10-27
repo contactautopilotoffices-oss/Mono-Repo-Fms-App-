@@ -28,15 +28,22 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ properties: [] }, { status: 200 });
     }
 
-    let query = admin
-      .from("properties")
-      .select("id, organization_id, code, name, created_at")
-      .in("id", propertyIds)
-      .order("name", { ascending: true });
+    // Query builders mutate in place, so build a fresh one per attempt
+    const buildQuery = () => {
+      let query = admin
+        .from("properties")
+        .select("id, organization_id, code, name, created_at")
+        .in("id", propertyIds)
+        .order("name", { ascending: true });
+      if (orgId) query = query.eq("organization_id", orgId);
+      return query;
+    };
 
-    if (orgId) query = query.eq("organization_id", orgId);
-
-    const { data: properties, error } = await query;
+    // Hide soft-deleted properties like web; fall back if deleted_at doesn't exist yet
+    let { data: properties, error } = await buildQuery().is("deleted_at", null);
+    if (error && (error.code === "42703" || error.message?.includes("deleted_at"))) {
+      ({ data: properties, error } = await buildQuery());
+    }
     
     if (error) {
       console.error("[GET /api/properties] error:", error);
