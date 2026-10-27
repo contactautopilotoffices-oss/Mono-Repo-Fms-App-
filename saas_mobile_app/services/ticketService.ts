@@ -119,58 +119,37 @@ export const ticketService = {
     }
   },
 
-  // Create ticket
+  // Create ticket — server route runs classification, escalation, auto-assignment and notifications
   async createTicket(data: CreateTicketData): Promise<ApiResponse<Ticket>> {
     try {
-      const userId = await getCurrentUserId();
-      const res = await serverApi.query<Ticket>({
-        table: 'tickets',
-        action: 'insert',
-        values: {
-          title: data.title,
-          description: data.description,
-          category: data.category,
-          subcategory: data.subcategory,
-          priority: data.priority,
-          status: 'open',
-          property_id: data.propertyId,
-          organization_id: data.organizationId,
-          assigned_to: data.assignedTo,
-          raised_by: userId,
-          photo_before_url: data.photoBeforeUrl,
-        },
-        single: true,
+      const res = await serverApi.post<{ ticket?: Ticket }>('/api/tickets', {
+        title: data.title,
+        description: data.description || data.title,
+        priority: data.priority,
+        property_id: data.propertyId,
+        organization_id: data.organizationId,
+        assignedTo: data.assignedTo,
       });
       if (res.error) throw new Error(res.error.message ?? 'Failed to create ticket');
-      return { data: res.data ?? null, error: null, status: 201 };
+      return { data: res.data?.ticket ?? null, error: null, status: 201 };
     } catch (error) {
       return { data: null, error: await mapError(error, 'Failed to create ticket'), status: 500 };
     }
   },
 
-  // Update ticket
+  // Update ticket — server PATCH applies the same status/assignment/edit rules as web
   async updateTicket(id: string, data: UpdateTicketData): Promise<ApiResponse<Ticket>> {
     try {
-      const updateData: Record<string, unknown> = {};
-      if (data.title !== undefined) updateData.title = data.title;
-      if (data.description !== undefined) updateData.description = data.description;
-      if (data.status !== undefined) updateData.status = data.status;
-      if (data.priority !== undefined) updateData.priority = data.priority;
-      if (data.assignedTo !== undefined) updateData.assigned_to = data.assignedTo;
-      if (data.category !== undefined) updateData.category = data.category;
-      if (data.subcategory !== undefined) updateData.subcategory = data.subcategory;
-      updateData.updated_at = new Date().toISOString();
-      if (data.status === 'resolved') updateData.resolved_at = new Date().toISOString();
+      const body: Record<string, unknown> = {};
+      if (data.title !== undefined) body.title = data.title;
+      if (data.description !== undefined) body.description = data.description;
+      if (data.status !== undefined) body.status = data.status;
+      if (data.priority !== undefined) body.priority = data.priority;
+      if (data.assignedTo !== undefined) body.assigned_to = data.assignedTo;
 
-      const res = await serverApi.query<Ticket>({
-        table: 'tickets',
-        action: 'update',
-        values: updateData,
-        filters: [{ op: 'eq', column: 'id', value: id }],
-        single: true,
-      });
+      const res = await serverApi.patch<{ ticket?: Ticket }>(`/api/tickets/${id}`, body);
       if (res.error) throw new Error(res.error.message ?? 'Failed to update ticket');
-      return { data: res.data ?? null, error: null, status: 200 };
+      return { data: res.data?.ticket ?? null, error: null, status: 200 };
     } catch (error) {
       return { data: null, error: await mapError(error, 'Failed to update ticket'), status: 500 };
     }
@@ -179,11 +158,7 @@ export const ticketService = {
   // Delete ticket
   async deleteTicket(id: string): Promise<ApiResponse<Ticket>> {
     try {
-      const res = await serverApi.query({
-        table: 'tickets',
-        action: 'delete',
-        filters: [{ op: 'eq', column: 'id', value: id }],
-      });
+      const res = await serverApi.delete(`/api/tickets/${id}`);
       if (res.error) throw new Error(res.error.message ?? 'Failed to delete ticket');
       return { data: null, error: null, status: 200 };
     } catch (error) {
@@ -204,12 +179,7 @@ export const ticketService = {
   // Bulk assign tickets
   async bulkAssign(ticketIds: string[], assignedTo: string): Promise<ApiResponse<void>> {
     try {
-      const res = await serverApi.query({
-        table: 'tickets',
-        action: 'update',
-        values: { assigned_to: assignedTo, updated_at: new Date().toISOString() },
-        filters: [{ op: 'in', column: 'id', values: ticketIds }],
-      });
+      const res = await serverApi.patch('/api/tickets', { ticketIds, assignedTo });
       if (res.error) throw new Error(res.error.message ?? 'Bulk assign failed');
       return { data: null, error: null, status: 200 };
     } catch (error) {
@@ -237,20 +207,12 @@ export const ticketService = {
   // Add comment
   async addComment(ticketId: string, content: string, isInternal: boolean = false): Promise<ApiResponse<TicketComment>> {
     try {
-      const userId = await getCurrentUserId();
-      const res = await serverApi.query<TicketComment>({
-        table: 'ticket_comments',
-        action: 'insert',
-        values: {
-          ticket_id: ticketId,
-          user_id: userId,
-          comment: content,
-          is_internal: isInternal,
-        },
-        single: true,
+      const res = await serverApi.post<{ data?: TicketComment }>(`/api/tickets/${ticketId}/comments`, {
+        comment: content,
+        is_internal: isInternal,
       });
       if (res.error) throw new Error(res.error.message ?? 'Failed to add comment');
-      return { data: res.data ?? null, error: null, status: 201 };
+      return { data: res.data?.data ?? null, error: null, status: 201 };
     } catch (error) {
       return { data: null, error: await mapError(error, 'Failed to add comment'), status: 500 };
     }

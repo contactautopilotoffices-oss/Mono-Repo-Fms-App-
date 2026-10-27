@@ -4,6 +4,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
 import { classifyTicketEnhanced, logClassification, resolveClassification } from "@/lib/ticketing";
 import { deleteCache } from "@/lib/cache";
+import { processIntelligentAssignment } from "@/lib/ticketing/assignment";
+import { afterCriticalTicketCreated, afterTicketCreated } from "@/lib/ticketing/notifications";
 
 function extractFloorNumber(description: string): number | null {
   const lowerDesc = description.toLowerCase();
@@ -312,7 +314,62 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: error?.message || "Failed to create ticket" }, { status: 500 });
   }
 
+  // ── Same post-create steps as web POST /api/tickets ──
+  // 1. Attach the default escalation hierarchy (property-specific first, then org-wide)
+  let { data: defaultHierarchy } = await admin
+    .from("escalation_hierarchies")
+    .select("id")
+    .eq("organization_id", organizationId)
+    .eq("property_id", propertyId)
+    .eq("is_default", true)
+    .eq("is_active", true)
+    .maybeSingle();
+  if (!defaultHierarchy) {
+    const { data: orgWideHierarchy } = await admin
+      .from("escalation_hierarchies")
+      .select("id")
+      .eq("organization_id", organizationId)
+      .is("property_id", null)
+      .eq("is_default", true)
+      .eq("is_active", true)
+      .maybeSingle();
+    defaultHierarchy = orgWideHierarchy;
+  }
+  if (defaultHierarchy) {
+    await admin
+      .from("tickets")
+      .update({
+        hierarchy_id: defaultHierarchy.id,
+        current_escalation_level: 0,
+        escalation_last_action_at: new Date().toISOString(),
+      })
+      .eq("id", ticket.id);
+  }
+
+  // Re-fetch for trigger updates
+  const { data: updatedTicket } = await admin.from("tickets").select("*").eq("id", ticket.id).single();
+  const finalTicket = updatedTicket || ticket;
+
+  // 2. Auto-assign to a resolver if nobody was picked
+  if (!assignedTo && finalTicket.status === "open") {
+    try {
+      await processIntelligentAssignment(
+        admin,
+        [{ id: finalTicket.id, property_id: propertyId, skill_group_code: resolution.skill_group, title: finalTicket.title, description: finalTicket.description }],
+        propertyId,
+      );
+      const { data: assignedTicket } = await admin.from("tickets").select("*").eq("id", ticket.id).single();
+      if (assignedTicket) Object.assign(finalTicket, assignedTicket);
+    } catch (assignErr) {
+      console.error("[saas-mobile-server] ticket auto-assignment error:", assignErr);
+    }
+  }
+
   await logClassification(ticket.id, resolution);
+
+  // 3. Push + in-app, same as web (WhatsApp/email go via the tickets outbox trigger)
+  await afterTicketCreated(finalTicket.id);
+  if (finalTicket.priority === "critical") await afterCriticalTicketCreated(finalTicket.id);
 
   // Invalidate cache for dashboard
   await deleteCache(`dashboard:${propertyId}:${auth.user.id}`);
@@ -320,7 +377,7 @@ export async function POST(request: NextRequest) {
   return NextResponse.json(
     {
       success: true,
-      ticket,
+      ticket: finalTicket,
       classification: {
         issue_code: resolution.issue_code,
         skill_group: resolution.skill_group,

@@ -100,6 +100,45 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     if (photo_after_url !== undefined) updates.photo_after_url = photo_after_url;
     if (rating) updates.rating = rating;
 
+    // Title/description: creator, property admin/MST/staff, or org super admin (same as web)
+    const { title, description } = body;
+    if (title || description) {
+      let canEditContent = ticket.raised_by === auth.user.id;
+      if (!canEditContent) {
+        const { data: member } = await admin
+          .from("property_memberships")
+          .select("role")
+          .eq("user_id", auth.user.id)
+          .eq("property_id", ticket.property_id)
+          .eq("is_active", true)
+          .maybeSingle();
+        if (member && ["property_admin", "mst", "staff"].includes(String(member.role).toLowerCase())) canEditContent = true;
+      }
+      if (!canEditContent && ticket.organization_id) {
+        const { data: om } = await admin
+          .from("organization_memberships")
+          .select("role")
+          .eq("user_id", auth.user.id)
+          .eq("organization_id", ticket.organization_id)
+          .eq("is_active", true)
+          .in("role", ["ORG_SUPER_ADMIN", "org_super_admin"])
+          .maybeSingle();
+        if (om) canEditContent = true;
+      }
+      if (!canEditContent) {
+        return NextResponse.json({ error: "You do not have permission to edit the ticket content" }, { status: 403 });
+      }
+      if (title) updates.title = title;
+      if (description) updates.description = description;
+      activity.push({
+        ticket_id: id,
+        user_id: auth.user.id,
+        action: "ticket_edited",
+        old_value: "Content updated",
+        new_value: title || ticket.title,
+      });
+    }
+
     const { data, error } = await admin.from("tickets").update(updates).eq("id", id).select().single();
     if (error) {
       console.error("[saas-mobile-server] tickets/[id] PATCH update error:", error);

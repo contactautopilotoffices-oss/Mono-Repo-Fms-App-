@@ -268,6 +268,7 @@ export default function SecurityDashboard() {
             try {
               await ticketService.createTicket({
                 propertyId: propertyId!,
+                organizationId: membership?.org_id || '',
                 title: 'EMERGENCY - Security Alert',
                 description: 'Emergency SOS triggered from mobile app',
                 category: 'security_incident',

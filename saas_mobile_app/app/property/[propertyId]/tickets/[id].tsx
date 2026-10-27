@@ -613,19 +613,13 @@ export default function TicketDetailScreen() {
     setComments(prev => [...prev, optimisticComment]);
     if (activeTab !== 'chat') useUnreadStore.getState().incrementTicketChat();
 
-    // Background sync
-    const userId = authUser?.id;
-    serverApi.query<Comment>({
-      table: 'ticket_comments',
-      action: 'insert',
-      values: { ticket_id: id, comment: commentText, user_id: userId, is_internal: false },
-      select: `*, user:users(full_name, user_photo_url)`,
-      single: true,
-    })
+    // Background sync through the mobile server's comment route (same rules as web)
+    serverApi.post<{ data: Comment }>(`/api/tickets/${id}/comments`, { comment: commentText, is_internal: false })
       .then(({ data, error }) => {
         if (error) throw new Error(error.message);
         // Replace temp comment with actual server data to get real ID
-        setComments(prev => prev.map(c => c.id === optimisticComment.id ? (data as Comment) : c));
+        const saved = data?.data;
+        if (saved) setComments(prev => prev.map(c => c.id === optimisticComment.id ? saved : c));
       })
       .catch((err) => {
         console.error('Error sending comment:', err);
@@ -2743,17 +2737,10 @@ export default function TicketDetailScreen() {
                   }
                   setIsUpdatingContent(true);
                   try {
-                    const updateRes = await serverApi.query({
-                      table: 'tickets',
-                      action: 'update',
-                      values: {
-                        title: editTitle.trim(),
-                        description: editDescription.trim(),
-                      },
-                      filters: [
-                        { op: 'eq', column: 'id', value: id },
-                        { op: 'eq', column: 'property_id', value: propertyId },
-                      ],
+                    // Server PATCH checks edit permission and logs 'ticket_edited', like web
+                    const updateRes = await serverApi.patch(`/api/tickets/${id}`, {
+                      title: editTitle.trim(),
+                      description: editDescription.trim(),
                     });
                     if (updateRes.error) {
                       throw new Error(updateRes.error.message ?? 'Update failed');

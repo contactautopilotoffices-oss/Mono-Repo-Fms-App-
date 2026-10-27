@@ -45,6 +45,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (!id) return NextResponse.json({ error: "Missing ticket id" }, { status: 400 });
 
     const body = await request.json();
+    if (!body.comment || !String(body.comment).trim()) {
+      return NextResponse.json({ error: "Comment is required" }, { status: 400 });
+    }
 
     const admin = createAdminClient();
 
@@ -54,15 +57,19 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const access = await getPropertyAccess(auth.user.id, ticket.property_id);
     if (!access.authorized) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
+    // Same rule as web: only a master admin can post an internal comment
+    const { data: userRecord } = await admin.from("users").select("is_master_admin").eq("id", auth.user.id).single();
+    const isInternal = body.is_internal === true && userRecord?.is_master_admin === true;
+
     const { data, error } = await admin
       .from("ticket_comments")
       .insert({
         ticket_id: id,
         user_id: auth.user.id,
         comment: body.comment,
-        is_internal: body.is_internal ?? false,
+        is_internal: isInternal,
       })
-      .select()
+      .select("*, user:users(id, full_name, email, user_photo_url)")
       .single();
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });

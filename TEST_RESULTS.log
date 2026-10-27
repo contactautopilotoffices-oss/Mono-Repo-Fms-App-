@@ -678,3 +678,17 @@ Module: Requests/Tickets — In-Progress
 QA: tsc saas_mobileApp_server 0 errors; saas_mobile_app 5 errors before/after (pre-existing).
 Not run against a live DB, FCM or device.
 Open: comments and title/description edits still write directly; create flow (escalation, auto-assign) not ported.
+
+=== 2026-10-27 — Ticket create/comments/edit through server (branch parity/bugfixes) ===
+Module: Requests/Tickets — In-Progress
+- POST /api/tickets now runs web's post-create steps: default escalation hierarchy (property, then
+  org-wide), intelligent auto-assignment when unassigned, afterTicketCreated + afterCriticalTicketCreated
+- Comments: app posts to /api/tickets/:id/comments (web rules: comment required, internal only for
+  master admin, returns user embed); was a direct ticket_comments insert
+- Title/description edit: app PATCHes /api/tickets/:id; server applies web's edit permission check
+  and logs 'ticket_edited'; was a direct tickets update
+- ticketService create/update/delete/bulkAssign/addComment now call server routes (no direct writes);
+  Security SOS passes organization_id
+- No direct writes to ticket tables remain in saas_mobile_app
+QA: tsc saas_mobileApp_server 0 errors; saas_mobile_app 5 errors before/after (pre-existing).
+Not run against a live DB, FCM or device.

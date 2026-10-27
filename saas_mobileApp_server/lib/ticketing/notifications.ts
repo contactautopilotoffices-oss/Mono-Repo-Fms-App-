@@ -20,7 +20,7 @@ async function loadTicket(ticketId: string) {
   const admin = createAdminClient();
   const { data } = await admin
     .from('tickets')
-    .select('id, title, property_id, organization_id, raised_by, assigned_to, properties(name), assignee:users!assigned_to(full_name)')
+    .select('id, title, property_id, organization_id, raised_by, assigned_to, internal, properties(name), assignee:users!assigned_to(full_name)')
     .eq('id', ticketId)
     .single();
   return data as any;
@@ -53,6 +53,89 @@ async function notify(userIds: string[], ticket: any, type: string, title: strin
     message,
     deepLink: ticketLink(ticket.id),
   });
+}
+
+// New ticket: team (+ org super admins) is told; the assignee gets a personal message.
+// Tenants only hear about tickets they raised, and never about internal ones.
+export async function afterTicketCreated(ticketId: string) {
+  try {
+    const ticket = await loadTicket(ticketId);
+    if (!ticket) return;
+    const assigneeId = ticket.assigned_to ? String(ticket.assigned_to) : null;
+    const assigneeName = ticket.assignee?.full_name || 'a team member';
+    const creatorId = ticket.raised_by ? String(ticket.raised_by) : null;
+
+    let recipients = await teamRecipients(ticket.property_id, creatorId);
+    if (ticket.internal) {
+      const admin = createAdminClient();
+      const { data: tenants } = await admin
+        .from('property_memberships')
+        .select('user_id')
+        .eq('property_id', ticket.property_id)
+        .eq('role', 'tenant');
+      const tenantIds = new Set((tenants || []).map((t: any) => String(t.user_id)));
+      recipients = recipients.filter((id) => !tenantIds.has(id));
+    }
+    if (ticket.organization_id) {
+      const admin = createAdminClient();
+      const { data: orgAdmins } = await admin
+        .from('organization_memberships')
+        .select('user_id')
+        .eq('organization_id', ticket.organization_id)
+        .eq('role', 'org_super_admin');
+      (orgAdmins || []).forEach((m: any) => recipients.push(String(m.user_id)));
+    }
+
+    if (assigneeId) {
+      await notify(
+        [assigneeId],
+        ticket,
+        'TICKET_ASSIGNED',
+        'New Ticket Created & Assigned',
+        `A new ticket "${ticket.title}" has been created and assigned to you.`,
+      );
+      await notify(
+        recipients.filter((id) => id !== assigneeId),
+        ticket,
+        'TICKET_CREATED',
+        'New Ticket Created & Assigned',
+        `A new ticket "${ticket.title}" has been created and assigned to ${assigneeName}.`,
+      );
+    } else {
+      await notify(recipients, ticket, 'TICKET_CREATED', 'New Ticket Created', `A new ticket "${ticket.title}" has been raised at ${ticket.properties?.name}.`);
+    }
+  } catch (error) {
+    console.error('[ticketNotifications] afterTicketCreated error:', error);
+  }
+}
+
+// Critical priority: urgent alert to admins / staff / MST / security (not tenants)
+export async function afterCriticalTicketCreated(ticketId: string) {
+  try {
+    const admin = createAdminClient();
+    const { data: ticket } = await admin
+      .from('tickets')
+      .select('id, title, property_id, organization_id, properties(name), creator:users!raised_by(full_name)')
+      .eq('id', ticketId)
+      .single();
+    if (!ticket) return;
+    const creatorName = (ticket as any).creator?.full_name || 'A client';
+    const propertyName = (ticket as any).properties?.name || 'the property';
+    const { data: members } = await admin
+      .from('property_memberships')
+      .select('user_id')
+      .eq('property_id', ticket.property_id)
+      .in('role', ['property_admin', 'staff', 'mst', 'security']);
+    await notify(
+      (members || []).map((m: any) => String(m.user_id)),
+      ticket,
+      'TICKET_CRITICAL',
+      'Critical Request — Immediate Action Required',
+      `${creatorName} raised a CRITICAL request at ${propertyName}: "${ticket.title}". Please resolve this urgently.`,
+    );
+  } catch (error) {
+    console.error('[ticketNotifications] afterCriticalTicketCreated error:', error);
+  }
 }
 
 export async function afterTicketAssigned(ticketId: string, isAutoAssigned = false) {
