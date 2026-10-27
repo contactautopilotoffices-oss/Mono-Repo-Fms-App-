@@ -75,6 +75,15 @@ import {
   Paperclip,
   Maximize2,
   Star,
+  QrCode,
+  Settings as SettingsIcon,
+  ShieldCheck,
+  ThumbsUp,
+  ThumbsDown,
+  Minus,
+  XCircle,
+  Search,
+  Image as ImageIcon,
 } from "lucide-react-native";
 import * as ImagePicker from "expo-image-picker";
 import * as FileSystem from "expo-file-system";
@@ -83,6 +92,10 @@ import * as MediaLibrary from "expo-media-library";
 import Svg, { Circle as SvgCircle } from "react-native-svg";
 import * as ExpoAV from "expo-av";
 import MediaViewerModal from "@/components/shared/MediaViewerModal";
+import * as Sharing from "expo-sharing";
+import ChecklistQRModal from "@/components/checklist/ChecklistQRModal";
+import ChecklistDateField from "@/components/checklist/ChecklistDateField";
+import ChecklistSettingsPanel from "@/components/checklist/ChecklistSettingsPanel";
 import { useServerQuery } from "@/hooks/useServerQuery";
 import { queryKeys } from "@/utils/queryKeys";
 
@@ -117,9 +130,18 @@ interface ChecklistItem {
   is_optional: boolean;
   start_time?: string;
   end_time?: string;
-  // Step checkpoints set on web (yes_no / checkbox / number / text)
-  parameters?: { id: string; name: string; type?: string; is_required?: boolean }[] | null;
+  // Step checkpoints (yes_no / checkbox / number / text)
+  parameters?: StepParam[] | null;
+  // Clean-standard reference photos (sop_checklist_items.reference_photos, primary in reference_photo_url)
+  reference_photos?: RefPhoto[] | null;
+  reference_photo_url?: string | null;
 }
+
+type ParamType = "yes_no" | "checkbox" | "number" | "text";
+interface StepParam { id: string; name: string; type?: ParamType | string; is_required?: boolean }
+interface RefPhoto { id: string; label?: string; url: string; source?: string; created_at?: string }
+// sop_completion_items.photos entries (web stores { id, url, captured_at }; older rows may be strings)
+interface ItemPhoto { id: string; url: string; captured_at?: string | null }
 
 type ParamValues = Record<string, { value: any; checked: boolean }>;
 
@@ -135,8 +157,14 @@ interface SOPCompletionItem {
   checklist_item_id: string;
   checked_by_user?: { full_name: string } | { full_name: string }[];
   parameter_values?: ParamValues | null;
-  // Admin rating 1-3 (sop_completion_items.satisfaction_rating), set from the web app
+  // Admin rating 1-3 (sop_completion_items.satisfaction_rating)
   satisfaction_rating?: number | null;
+  satisfaction_at?: string | null;
+  photos?: (ItemPhoto | string)[] | null;
+  // Checker sign-off per step
+  step_approval_status?: "pending" | "approved" | "rejected" | "not_required" | null;
+  step_approval_notes?: string | null;
+  step_approved_at?: string | null;
 }
 
 interface SOPCompletion {
@@ -152,6 +180,8 @@ interface SOPCompletion {
   created_at: string;
   items: SOPCompletionItem[];
   user?: { id: string; full_name: string };
+  approval_status?: "pending" | "approved" | "rejected" | "not_required" | null;
+  approved_at?: string | null;
 }
 
 interface SOPTemplate {
@@ -346,6 +376,60 @@ function getSlotWindow(
   return `${fmt12h(slotTime)} – ${fmt12h(endSlot)}`;
 }
 
+// photos[] is the source of truth (web), photo_url its first entry; older rows only have photo_url
+function normalizeItemPhotos(ci?: { photos?: (ItemPhoto | string)[] | null; photo_url?: string | null; checked_at?: string | null } | null): ItemPhoto[] {
+  if (!ci) return [];
+  if (Array.isArray(ci.photos) && ci.photos.length > 0) {
+    return ci.photos
+      .map((p, i) => (typeof p === "string" ? { id: `p${i}`, url: p } : { ...p, id: p.id || `p${i}` }))
+      .filter((p) => !!p.url);
+  }
+  return ci.photo_url ? [{ id: "p0", url: ci.photo_url, captured_at: ci.checked_at ?? null }] : [];
+}
+
+// Same fallback as web runner/form: reference_photos, else the single reference_photo_url
+function getRefPhotos(item?: { reference_photos?: RefPhoto[] | null; reference_photo_url?: string | null } | null): RefPhoto[] {
+  if (!item) return [];
+  if (Array.isArray(item.reference_photos) && item.reference_photos.length > 0) return item.reference_photos;
+  return item.reference_photo_url ? [{ id: "ref_1", label: "Clean Standard Benchmark", url: item.reference_photo_url }] : [];
+}
+
+// Port of web SOPChecklistRunner windowStatus: the run's window on its own completion date, in IST
+function getRunnerWindowStatus(
+  template: { start_time?: string | null; end_time?: string | null } | null | undefined,
+  completion: { completion_date?: string | null } | null | undefined,
+  now: Date,
+): { isWindowClosed: boolean; isLate: boolean; isUpcoming: boolean } {
+  if (!template?.end_time || !completion?.completion_date) return { isWindowClosed: false, isLate: false, isUpcoming: false };
+  const dateStr = String(completion.completion_date).slice(0, 10);
+  const startStr = (template.start_time ?? "00:00").slice(0, 5);
+  const endStr = template.end_time.slice(0, 5);
+  const windowStart = new Date(`${dateStr}T${startStr}:00+05:30`);
+  const windowEnd = new Date(`${dateStr}T${endStr}:00+05:30`);
+  const [sH, sM] = startStr.split(":").map(Number);
+  const [eH, eM] = endStr.split(":").map(Number);
+  if (eH < sH || (eH === sH && eM < sM)) windowEnd.setTime(windowEnd.getTime() + 24 * 3600000); // overnight
+  const isUpcoming = now < windowStart;
+  const isLate = now > windowEnd;
+  return { isWindowClosed: isUpcoming || isLate, isLate, isUpcoming };
+}
+
+const RATINGS = [
+  { value: 1 as const, label: "Needs Work", color: "#EF4444", bg: "#FEE2E2", Icon: ThumbsDown },
+  { value: 2 as const, label: "Acceptable", color: "#F59E0B", bg: "#FEF3C7", Icon: Minus },
+  { value: 3 as const, label: "Excellent", color: "#10B981", bg: "#DCFCE7", Icon: ThumbsUp },
+];
+
+const PARAM_TYPES: { value: ParamType; label: string }[] = [
+  { value: "yes_no", label: "Yes/No" },
+  { value: "checkbox", label: "Check" },
+  { value: "number", label: "Number" },
+  { value: "text", label: "Text" },
+];
+
+// Same quick labels as web SOPTemplateFormModal COMMON_BENCHMARK_TAGS
+const BENCHMARK_TAGS = ["Washbasin", "Commode / Toilet", "Floor & Drain", "Mirror & Counter", "Soap Dispenser", "Urinal", "Dustbin / Trash", "Overall View"];
+
 // ─── Circular Progress Component ───────────────────────────────────────────────
 
 function CircularProgress({
@@ -420,7 +504,7 @@ function CircularProgress({
 
 // ─── Main Screen ───────────────────────────────────────────────────────────────
 
-type SubView = "history" | "templates" | "runner" | "detail";
+type SubView = "history" | "templates" | "settings" | "runner" | "detail";
 type HistoryFilter = "all" | "due" | "missed" | "completed";
 type DueStatusEntry = { due: boolean; label: string; status: DueStatus };
 type HistoryItem =
@@ -652,6 +736,7 @@ const HistoryListCard = ({
     );
   }
 
+  if (item.type === "date_header") return null;
   const missed = item.data;
   return (
     <View style={[styles.historyCard, { marginBottom: 12, backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -714,7 +799,7 @@ export default function ChecklistScreen() {
       string,
       {
         checked: boolean;
-        photo?: string;
+        photos?: ItemPhoto[];
         video?: string;
         value?: string;
         comment?: string;
@@ -729,6 +814,22 @@ export default function ChecklistScreen() {
   const [isStarting, setIsStarting] = useState(false);
   const [liveNow, setLiveNow] = useState(() => new Date());
   const [adminUnlocked, setAdminUnlocked] = useState(false);
+  // Template QR (web SOPTemplateManager QR button)
+  const [qrTemplate, setQrTemplate] = useState<SOPTemplate | null>(null);
+  // History filters (web SOPCompletionHistory: date picker, All time, search). All time is web's default.
+  const [historyAllTime, setHistoryAllTime] = useState(true);
+  const [historyDate, setHistoryDate] = useState(() => getISTDateParts(new Date()).isoDate);
+  const [historySearch, setHistorySearch] = useState("");
+  const [historyRemote, setHistoryRemote] = useState<{ key: string; completions: SOPCompletion[] }>({ key: "", completions: [] });
+  // Property checklist settings (approver for step sign-off)
+  const [checklistSettings, setChecklistSettings] = useState<any>(null);
+  // Detail view actions
+  const [ratingLoading, setRatingLoading] = useState<string | null>(null);
+  const [approvingItemId, setApprovingItemId] = useState<string | null>(null);
+  const [stepNotes, setStepNotes] = useState<Record<string, string>>({});
+  // Reports (web sop/report CSV)
+  const [reportDate, setReportDate] = useState(() => getISTDateParts(new Date()).isoDate);
+  const [reportBusy, setReportBusy] = useState<string | null>(null);
 
   // History detail
   const [historyCompletion, setHistoryCompletion] =
@@ -789,8 +890,14 @@ export default function ChecklistScreen() {
       section_title: string;
       start_time: string;
       end_time: string;
+      parameters: StepParam[];
+      reference_photos: RefPhoto[];
     }[]
   >([]);
+  // Template form: checkpoint drafts and reference photo label/upload per item index
+  const [paramDrafts, setParamDrafts] = useState<Record<number, { name: string; type: ParamType }>>({});
+  const [refLabelDrafts, setRefLabelDrafts] = useState<Record<number, string>>({});
+  const [refUploading, setRefUploading] = useState<Record<number, boolean>>({});
 
   // UI state
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all");
@@ -832,6 +939,43 @@ export default function ChecklistScreen() {
       "master_admin",
     ].includes(prop.role.toLowerCase());
   }, [membership, propertyId]);
+
+  // Step sign-off: admins, or the approver set in checklist settings (same rule as the server route)
+  const canApproveSteps = isAdmin || (!!user?.id && checklistSettings?.approver_user_id === user.id);
+
+  useEffect(() => {
+    if (!propertyId) return;
+    let cancelled = false;
+    checklistService
+      .getSettings(propertyId as string)
+      .then(({ settings }) => {
+        if (!cancelled) setChecklistSettings(settings);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [propertyId]);
+
+  // History beyond the ~8 days the list endpoint returns: all completed runs (All time)
+  // or every run on the picked date.
+  const historyKey = historyAllTime ? "all" : `date:${historyDate}`;
+  const loadHistoryRemote = useCallback(async () => {
+    if (!propertyId) return;
+    try {
+      const res = await checklistService.fetchHistory(
+        propertyId as string,
+        historyAllTime ? { limit: 200 } : { date: historyDate },
+      );
+      setHistoryRemote({ key: historyKey, completions: (res.completions || []) as SOPCompletion[] });
+    } catch (err) {
+      console.warn("[checklist] history fetch failed:", err);
+    }
+  }, [propertyId, historyAllTime, historyDate, historyKey]);
+
+  useEffect(() => {
+    loadHistoryRemote();
+  }, [loadHistoryRemote]);
 
   // ── Fetch ───────────────────────────────────────────────────────────────────
   const fetchData = useCallback(async () => {
@@ -937,6 +1081,21 @@ export default function ChecklistScreen() {
   }, [filteredCompletions, liveNow, filteredTemplates]);
 
   function getHistoryGroups() {
+    const todayIso = getISTDateParts(liveNow).isoDate;
+    const isHistoryToday = historyDate === todayIso;
+    // Runs fetched for the history filter (all time / picked date), same visibility as filteredCompletions
+    const remote = (historyRemote.key === historyKey ? historyRemote.completions : []).filter(
+      (c) => isAdmin || c.completed_by === user?.id,
+    );
+    const remoteByTemplate: Record<string, SOPCompletion[]> = {};
+    remote.forEach((c) => {
+      (remoteByTemplate[c.template_id] ??= []).push(c);
+    });
+    // Web filterBySearch: template title / description
+    const q = historySearch.trim().toLowerCase();
+    const matchesSearch = (t?: SOPTemplate | null) =>
+      !q || (!!t && ((t.title || "").toLowerCase().includes(q) || (t.description || "").toLowerCase().includes(q)));
+
     const dueTemplates: SOPTemplate[] = [];
     const upcomingTemplates: SOPTemplate[] = [];
     const pausedTemplates: SOPTemplate[] = [];
@@ -966,12 +1125,22 @@ export default function ChecklistScreen() {
         t.completions,
         liveNow,
       );
-      if (ds.due) dueTemplates.push(t);
-      else if (ds.status === "upcoming") upcomingTemplates.push(t);
+      // Like web, due/upcoming only exist for today
+      if (historyAllTime || isHistoryToday) {
+        if (ds.due) dueTemplates.push(t);
+        else if (ds.status === "upcoming") upcomingTemplates.push(t);
+      }
 
-      // Calculate specific gaps
-      const gaps = getTemplateGaps(t, t.completions || [], liveNow);
-      missedOccurrences.push(...gaps);
+      // Calculate specific gaps (web historicalMissed); a picked date shows only that day's gaps
+      if (historyAllTime || isHistoryToday) {
+        const gaps = getTemplateGaps(t, t.completions || [], liveNow);
+        missedOccurrences.push(...(historyAllTime ? gaps : gaps.filter((g) => g.date === historyDate)));
+      } else {
+        const endOfDay = new Date(`${historyDate}T23:59:59+05:30`);
+        const ref = endOfDay < liveNow ? endOfDay : liveNow;
+        const known = [...(t.completions || []), ...(remoteByTemplate[t.id] || [])];
+        missedOccurrences.push(...getTemplateGaps(t, known, ref).filter((g) => g.date === historyDate));
+      }
     }
 
     // All completed completions + today's completed
@@ -1022,6 +1191,37 @@ export default function ChecklistScreen() {
       }
     });
 
+    // Older completed runs from the history endpoint (All time list / picked date)
+    const seen = new Set(allCompletedCompletions.map((c) => c.id));
+    remote.forEach((c) => {
+      if (c.status === "completed" && !seen.has(c.id)) {
+        seen.add(c.id);
+        allCompletedCompletions.push(c);
+      }
+    });
+
+    // Picked date: only that day's runs (web doneList uses completion_date)
+    if (!historyAllTime) {
+      const kept = allCompletedCompletions.filter((c) => c.completion_date === historyDate);
+      allCompletedCompletions.length = 0;
+      allCompletedCompletions.push(...kept);
+    }
+
+    // Search
+    if (q) {
+      const byId = (id: string) => templates.find((t) => t.id === id);
+      const keep = <T,>(arr: T[], pick: (x: T) => SOPTemplate | null | undefined) => {
+        const kept = arr.filter((x) => matchesSearch(pick(x)));
+        arr.length = 0;
+        arr.push(...kept);
+      };
+      keep(dueTemplates, (t) => t);
+      keep(upcomingTemplates, (t) => t);
+      keep(pausedTemplates, (t) => t);
+      keep(missedOccurrences, (m) => m.template);
+      keep(allCompletedCompletions, (c) => byId(c.template_id));
+    }
+
     // Sort completed by most recent first
     allCompletedCompletions.sort(
       (a, b) =>
@@ -1047,7 +1247,7 @@ export default function ChecklistScreen() {
       missed: missedOccurrences.length,
       completed: allCompletedCompletions.length,
     };
-  }, [filteredCompletions, liveNow, filteredTemplates, templates]);
+  }, [filteredCompletions, liveNow, filteredTemplates, templates, historyAllTime, historyDate, historySearch, historyRemote, historyKey]);
 
   const filteredHistoryList = useMemo((): HistoryItem[] => {
     const {
@@ -1134,6 +1334,11 @@ export default function ChecklistScreen() {
     liveNow,
     filteredTemplates,
     templates,
+    historyAllTime,
+    historyDate,
+    historySearch,
+    historyRemote,
+    historyKey,
   ]);
 
   // ── Live clock ──────────────────────────────────────────────────────────────
@@ -1164,7 +1369,7 @@ export default function ChecklistScreen() {
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
-    await refetch();
+    await Promise.all([refetch(), loadHistoryRemote()]);
     setIsRefreshing(false);
   };
 
@@ -1305,7 +1510,7 @@ export default function ChecklistScreen() {
       string,
       {
         checked: boolean;
-        photo?: string;
+        photos?: ItemPhoto[];
         video?: string;
         value?: string;
         comment?: string;
@@ -1318,7 +1523,7 @@ export default function ChecklistScreen() {
       );
       states[item.id] = {
         checked: compItem?.is_checked || false,
-        photo: compItem?.photo_url,
+        photos: normalizeItemPhotos(compItem),
         video: compItem?.video_url,
         value: compItem?.value,
         comment: compItem?.comment,
@@ -1517,8 +1722,16 @@ export default function ChecklistScreen() {
       const checkedAt = new Date().toISOString();
 
       const updateData: any = { checked_at: checkedAt };
-      if (type === "photo") updateData.photo_url = publicUrl;
-      else updateData.video_url = publicUrl;
+      let updatedPhotos: ItemPhoto[] | null = null;
+      if (type === "photo") {
+        // Same as web: append to photos[] (several photos per step), photo_url stays the first one
+        const existing = normalizeItemPhotos(
+          activeCompletion.items?.find((ci) => ci.id === compItem.id) || compItem,
+        );
+        updatedPhotos = [...existing, { id: `photo-${Date.now()}`, url: publicUrl, captured_at: checkedAt }];
+        updateData.photos = updatedPhotos;
+        updateData.photo_url = updatedPhotos[0].url;
+      } else updateData.video_url = publicUrl;
 
       await checklistService.updateCompletion(activeCompletion.id, {
         item: {
@@ -1532,7 +1745,7 @@ export default function ChecklistScreen() {
         ...prev,
         [item.id]: {
           ...prev[item.id],
-          [type === "photo" ? "photo" : "video"]: publicUrl,
+          ...(type === "photo" ? { photos: updatedPhotos || [] } : { video: publicUrl }),
           [stateKey]: false,
         },
       }));
@@ -1557,8 +1770,8 @@ export default function ChecklistScreen() {
   const handleRemoveMedia = async (
     item: ChecklistItem,
     type: "photo" | "video",
+    photoIndex?: number,
   ) => {
-    const bucket = type === "photo" ? "sop_photos" : "sop_videos";
     Alert.alert("Remove Media", `Delete this ${type}?`, [
       { text: "Cancel", style: "cancel" },
       {
@@ -1569,31 +1782,45 @@ export default function ChecklistScreen() {
             const compItem = activeCompletion?.items?.find(
               (ci) => ci.checklist_item_id === item.id,
             );
-            if (!compItem) return;
+            if (!compItem || !activeCompletion) return;
 
-            const updateData: any = {};
-            if (type === "photo") updateData.photo_url = null;
-            else updateData.video_url = null;
-
-            if (activeCompletion) {
-              await checklistService.updateCompletion(activeCompletion.id, {
-                item: { completionItemId: compItem.id, ...updateData },
-              });
+            // Same as web handleRemoveMedia: drop one entry from photos[], photo_url follows the first
+            let updateData: any = {};
+            let removedUrl: string | null | undefined = null;
+            let remainingPhotos: ItemPhoto[] = [];
+            if (type === "video") {
+              updateData = { video_url: null };
+              removedUrl = compItem.video_url;
+            } else {
+              const current = itemStates[item.id]?.photos ?? normalizeItemPhotos(compItem);
+              if (photoIndex !== undefined && photoIndex >= 0 && photoIndex < current.length) {
+                removedUrl = current[photoIndex]?.url;
+                remainingPhotos = current.filter((_, i) => i !== photoIndex);
+              } else {
+                removedUrl = current[0]?.url;
+              }
+              updateData = { photos: remainingPhotos, photo_url: remainingPhotos[0]?.url ?? null };
             }
 
+            await checklistService.updateCompletion(activeCompletion.id, {
+              item: { completionItemId: compItem.id, ...updateData },
+            });
+
             // Delete from storage via server API
-            const mediaUrl = type === "photo" ? compItem.photo_url : compItem.video_url;
-            if (mediaUrl) {
-              await checklistService.deleteMedia(type, mediaUrl, activeCompletion?.id);
+            if (removedUrl) {
+              await checklistService.deleteMedia(type, removedUrl, activeCompletion.id).catch(() => {});
             }
 
             setItemStates((prev) => ({
               ...prev,
               [item.id]: {
                 ...prev[item.id],
-                [type === "photo" ? "photo" : "video"]: undefined,
+                ...(type === "photo" ? { photos: remainingPhotos } : { video: undefined }),
               },
             }));
+            setActiveCompletion((prev) =>
+              prev ? { ...prev, items: prev.items.map((ci) => (ci.id === compItem.id ? { ...ci, ...updateData } : ci)) } : prev,
+            );
           } catch (err: any) {
             Alert.alert("Error", err.message || "Failed to remove media");
           }
@@ -1652,6 +1879,10 @@ export default function ChecklistScreen() {
         }
       }
 
+      // Past the window on the run's own date (backfills, late entries) is late too, like web's
+      // server-side check on submit
+      if (getRunnerWindowStatus(activeTemplate, activeCompletion, now).isLate) isLate = true;
+
       await checklistService.updateCompletion(activeCompletion!.id, {
         status: "completed",
         completed_at: now.toISOString(),
@@ -1682,6 +1913,9 @@ export default function ChecklistScreen() {
     setTplEndTime("");
     setTplAssignedTo([]);
     setTplItems([]);
+    setParamDrafts({});
+    setRefLabelDrafts({});
+    setRefUploading({});
     setEditingTemplate(null);
   };
 
@@ -1705,8 +1939,19 @@ export default function ChecklistScreen() {
         section_title: item.section_title || "",
         start_time: item.start_time || "",
         end_time: item.end_time || "",
+        parameters: Array.isArray(item.parameters)
+          ? item.parameters.map((p, pIdx) => ({
+              id: p.id || `param_${pIdx}_${Date.now()}`,
+              name: p.name,
+              type: (p.type as ParamType) || "yes_no",
+              is_required: p.is_required !== false,
+            }))
+          : [],
+        reference_photos: getRefPhotos(item),
       })),
     );
+    setParamDrafts({});
+    setRefLabelDrafts({});
     setEditingTemplate(template);
     setShowCreateTemplate(true);
   };
@@ -1744,6 +1989,8 @@ export default function ChecklistScreen() {
             : idx,
           start_time: item.start_time || null,
           end_time: item.end_time || null,
+          // Step checkpoints (web SOPTemplateFormModal parameters); server sanitizes like web
+          parameters: item.parameters || [],
         };
       });
 
@@ -1870,18 +2117,200 @@ export default function ChecklistScreen() {
         section_title: "",
         start_time: "",
         end_time: "",
+        parameters: [],
+        reference_photos: [],
       },
     ]);
   };
 
   const removeTemplateItem = (idx: number) => {
     setTplItems((prev) => prev.filter((_, i) => i !== idx));
+    const shift = <T,>(rec: Record<number, T>) => {
+      const next: Record<number, T> = {};
+      Object.keys(rec).forEach((k) => {
+        const i = Number(k);
+        if (i < idx) next[i] = rec[i];
+        else if (i > idx) next[i - 1] = rec[i];
+      });
+      return next;
+    };
+    setParamDrafts((prev) => shift(prev));
+    setRefLabelDrafts((prev) => shift(prev));
+    setRefUploading((prev) => shift(prev));
+  };
+
+  // ── Step checkpoints (web handleAddParam / handleRemoveParam) ─────────────
+  const addTplParam = (idx: number) => {
+    const draft = paramDrafts[idx] || { name: "", type: "yes_no" as ParamType };
+    if (!draft.name.trim()) {
+      Alert.alert("Checkpoint", "Checkpoint name is required");
+      return;
+    }
+    const newParam: StepParam = {
+      id: `param_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      name: draft.name.trim(),
+      type: draft.type,
+      is_required: true,
+    };
+    setTplItems((prev) => prev.map((it, i) => (i === idx ? { ...it, parameters: [...(it.parameters || []), newParam] } : it)));
+    setParamDrafts((prev) => ({ ...prev, [idx]: { name: "", type: draft.type } }));
+  };
+
+  const removeTplParam = (idx: number, paramId: string) => {
+    setTplItems((prev) =>
+      prev.map((it, i) => (i === idx ? { ...it, parameters: (it.parameters || []).filter((p) => p.id !== paramId) } : it)),
+    );
+  };
+
+  // ── Reference photos per step (web checklist-items/[itemId]/reference-photo) ──
+  const uploadRefPhoto = async (idx: number, source: "camera" | "gallery") => {
+    const item = tplItems[idx];
+    if (!item?.id) {
+      Alert.alert("Save First", "Save the template first to add clean benchmark photos to this new step.");
+      return;
+    }
+    const granted = source === "camera" ? await requestCameraPermissionWithSettings() : await requestMediaLibraryPermissionWithSettings();
+    if (!granted) return;
+    const result =
+      source === "camera"
+        ? await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.7, allowsEditing: false })
+        : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.7, allowsEditing: false, allowsMultipleSelection: true, selectionLimit: 6 });
+    if (result.canceled || !result.assets?.length) return;
+
+    setRefUploading((prev) => ({ ...prev, [idx]: true }));
+    try {
+      const baseLabel = (refLabelDrafts[idx] || "").trim();
+      let latest: RefPhoto[] | null = null;
+      for (let a = 0; a < result.assets.length; a++) {
+        const asset = result.assets[a];
+        const existingCount = (latest ?? item.reference_photos ?? []).length;
+        const label =
+          baseLabel && result.assets.length > 1 ? `${baseLabel} ${a + 1}` : baseLabel || `Clean Benchmark ${existingCount + 1}`;
+        const res = await checklistService.uploadReferencePhoto(item.id, asset.uri, {
+          label,
+          fileName: asset.fileName || `reference-${Date.now()}.jpg`,
+          contentType: asset.mimeType || "image/jpeg",
+        });
+        latest = res.referencePhotos || latest;
+      }
+      if (latest) {
+        const photos = latest;
+        setTplItems((prev) => prev.map((it, i) => (i === idx ? { ...it, reference_photos: photos } : it)));
+      }
+      setRefLabelDrafts((prev) => ({ ...prev, [idx]: "" }));
+    } catch (err: any) {
+      Alert.alert("Upload Failed", err.message || "Could not upload the reference photo");
+    } finally {
+      setRefUploading((prev) => ({ ...prev, [idx]: false }));
+    }
+  };
+
+  const removeRefPhoto = (idx: number, photo: RefPhoto) => {
+    const item = tplItems[idx];
+    if (!item?.id) return;
+    Alert.alert("Remove Photo", `Remove "${photo.label || "reference photo"}"?`, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Remove",
+        style: "destructive",
+        onPress: async () => {
+          try {
+            const res = await checklistService.deleteReferencePhoto(item.id!, photo.id || photo.url);
+            setTplItems((prev) => prev.map((it, i) => (i === idx ? { ...it, reference_photos: res.referencePhotos || [] } : it)));
+          } catch (err: any) {
+            Alert.alert("Error", err.message || "Could not remove the reference photo");
+          }
+        },
+      },
+    ]);
   };
 
   const updateTplItem = (idx: number, field: string, value: any) => {
     setTplItems((prev) =>
       prev.map((item, i) => (i === idx ? { ...item, [field]: value } : item)),
     );
+  };
+
+  // ── Completion detail actions ─────────────────────────────────────────────
+  const patchHistoryItem = (completionItemId: string, patch: Partial<SOPCompletionItem>) => {
+    setHistoryCompletion((prev) =>
+      prev ? { ...prev, items: (prev.items || []).map((ci) => (ci.id === completionItemId ? { ...ci, ...patch } : ci)) } : prev,
+    );
+  };
+
+  // Web SOPCompletionDetail handleRate (admin satisfaction rating 1-3)
+  const handleRate = async (completionItemId: string, rating: 1 | 2 | 3) => {
+    if (!historyCompletion) return;
+    setRatingLoading(completionItemId);
+    try {
+      await checklistService.rateItem(historyCompletion.id, completionItemId, rating);
+      patchHistoryItem(completionItemId, { satisfaction_rating: rating, satisfaction_at: new Date().toISOString() });
+    } catch (err: any) {
+      Alert.alert("Error", err.message || "Failed to save rating");
+    } finally {
+      setRatingLoading(null);
+    }
+  };
+
+  // Web SOPCompletionDetail handleStepApproval (checker sign-off per step)
+  const handleStepApproval = async (completionItemId: string, status: "approved" | "rejected") => {
+    if (!historyCompletion) return;
+    const ci = historyCompletion.items?.find((c) => c.id === completionItemId);
+    const notes = stepNotes[completionItemId] !== undefined ? stepNotes[completionItemId] : ci?.step_approval_notes || "";
+    setApprovingItemId(completionItemId);
+    try {
+      const res = await checklistService.approveStep(historyCompletion.id, completionItemId, status, notes);
+      patchHistoryItem(completionItemId, {
+        step_approval_status: res.item?.step_approval_status ?? status,
+        step_approval_notes: res.item?.step_approval_notes ?? notes,
+        step_approved_at: res.item?.step_approved_at ?? new Date().toISOString(),
+      });
+      setHistoryCompletion((prev) =>
+        prev ? { ...prev, approval_status: (res.overallApprovalStatus as any) || prev.approval_status, approved_at: res.approved_at ?? prev.approved_at } : prev,
+      );
+    } catch (err: any) {
+      Alert.alert("Error", err.message || "Error updating approval");
+    } finally {
+      setApprovingItemId(null);
+    }
+  };
+
+  // Edit after submit: open the saved run in the runner (web runner is never read-only)
+  const handleEditCompletion = (completion: SOPCompletion) => {
+    const template = templates.find((t) => t.id === completion.template_id);
+    if (!template) {
+      Alert.alert("Unavailable", "This checklist template is no longer active.");
+      return;
+    }
+    setHistoryCompletion(null);
+    setActiveTemplate(template);
+    setActiveCompletion(completion);
+    initItemStates(template, completion);
+    setView("runner");
+  };
+
+  // ── Reports (web sop/report CSV, saved and shared) ─────────────────────────
+  const handleDownloadReport = async (templateId?: string) => {
+    if (!propertyId) return;
+    setReportBusy(templateId || "all");
+    try {
+      const { filename, csv } = await checklistService.fetchReport(propertyId as string, reportDate, templateId);
+      if (!csv) throw new Error("Empty report");
+      const file = new File(Paths.cache, filename || `Checklist_Report_${reportDate}.csv`);
+      if (file.exists) file.delete();
+      file.create();
+      file.write(csv);
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(file.uri, { mimeType: "text/csv", dialogTitle: filename, UTI: "public.comma-separated-values-text" });
+      } else {
+        Alert.alert("Report Saved", `Saved as ${filename}`);
+      }
+    } catch (err: any) {
+      const msg = String(err?.message || "");
+      Alert.alert("Report Failed", msg.includes("No active templates") ? "No active templates for this property." : msg || "Could not create the report.");
+    } finally {
+      setReportBusy(null);
+    }
   };
 
   // ── Runner computed ──────────────────────────────────────────────────────────
@@ -1918,7 +2347,15 @@ export default function ChecklistScreen() {
     return liveNow.getTime() > slotEnd.getTime();
   }, [activeTemplate, activeCompletion, liveNow, runnerWindowClosed]);
 
-  const runnerIsReadOnly = activeCompletion?.status === "completed";
+  // Same as web runner (SOPChecklistRunner isReadOnly = false): a run stays editable after submit;
+  // the server PATCH lets the completer and admins edit it
+  const runnerIsReadOnly = false;
+
+  // Web windowStatus on the run's completion date (IST): drives the Not Started / Late Entry banners
+  const runnerWindowStatus = useMemo(
+    () => getRunnerWindowStatus(activeTemplate, activeCompletion, liveNow),
+    [activeTemplate, activeCompletion, liveNow],
+  );
 
   const runnerCheckedCount = useMemo(() => {
     if (!activeCompletion || !activeTemplate) return 0;
@@ -2004,23 +2441,7 @@ export default function ChecklistScreen() {
                   </Text>
                 )}
               </View>
-              {isAdmin &&
-                (activeCompletion?.status === "completed" ||
-                  runnerWindowClosed) ? (
-                  <TouchableOpacity
-                    style={{ padding: 4 }}
-                    onPress={() => setAdminUnlocked((v) => !v)}
-                  >
-                    <Lock
-                      size={18}
-                      color={
-                        adminUnlocked ? "#FBBF24" : "rgba(255,255,255,0.7)"
-                      }
-                    />
-                  </TouchableOpacity>
-                ) : (
-                  <View style={{ width: 28 }} /> // Placeholder for balance
-                )}
+              <View style={{ width: 28 }} />
             </View>
 
             {/* Meta bar */}
@@ -2082,34 +2503,24 @@ export default function ChecklistScreen() {
             </View>
           </View>
 
-          {/* Status Banner */}
-          {false && adminUnlocked && (
-            <View style={runnerStyles.bannerAmber}>
-              <Lock size={12} color="#B45309" />
-              <Text style={runnerStyles.bannerAmberText}>
-                Admin Override Active — Edits are allowed
-              </Text>
-            </View>
-          )}
-          {false && runnerWindowClosed && !adminUnlocked && (
-            <View style={runnerStyles.bannerRed}>
-              <Lock size={12} color="#B91C1C" />
-              <Text style={runnerStyles.bannerRedText}>
-                Time Window Closed — Read-only
-              </Text>
-            </View>
-          )}
-          {false &&
-            runnerSlotOverdue &&
-            !runnerWindowClosed &&
-            !adminUnlocked && (
-              <View style={runnerStyles.bannerAmber}>
-                <Lock size={12} color="#B45309" />
-                <Text style={runnerStyles.bannerAmberText}>
-                  Overdue — Submit Now
-                </Text>
+          {/* Status Banner (web SOPChecklistRunner BANNERS) */}
+          {runnerWindowStatus.isUpcoming && activeCompletion?.status !== "completed" ? (
+            <View style={[runnerStyles.bannerAmber, { backgroundColor: "#EFF6FF" }]}>
+              <Clock size={12} color="#2563EB" />
+              <View style={{ flex: 1 }}>
+                <Text style={[runnerStyles.bannerAmberText, { color: "#1D4ED8" }]}>CHECKLIST NOT STARTED</Text>
+                <Text style={{ fontSize: 11, fontFamily: "Urbanist-Medium", color: "#2563EB" }}>Please wait for the start time.</Text>
               </View>
-            )}
+            </View>
+          ) : runnerWindowStatus.isLate && activeCompletion?.status !== "completed" ? (
+            <View style={runnerStyles.bannerRed}>
+              <Clock size={12} color="#B91C1C" />
+              <View style={{ flex: 1 }}>
+                <Text style={runnerStyles.bannerRedText}>LATE ENTRY MODE</Text>
+                <Text style={{ fontSize: 11, fontFamily: "Urbanist-Medium", color: "#DC2626" }}>The time for this checklist has passed.</Text>
+              </View>
+            </View>
+          ) : null}
           {activeCompletion?.status === "completed" && (
             <View
               style={[
@@ -2513,23 +2924,70 @@ export default function ChecklistScreen() {
                         </View>
                       )}
 
+                      {/* Clean standard targets (web runner "Benchmark Clean Standards Targets Guide") */}
+                      {(() => {
+                        const refPhotos = getRefPhotos(checkItem);
+                        if (refPhotos.length === 0) return null;
+                        const captured = (state.photos || []).length;
+                        return (
+                          <View style={{ marginTop: 12, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, gap: 8 }}>
+                            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                              <Text style={{ fontSize: 10, fontFamily: "Urbanist-Bold", color: colors.text, textTransform: "uppercase", letterSpacing: 0.5 }}>
+                                Clean Standard Targets ({Math.min(captured, refPhotos.length)}/{refPhotos.length})
+                              </Text>
+                              <Text style={{ fontSize: 10, fontFamily: "Urbanist-Bold", color: captured >= refPhotos.length ? colors.success : colors.textTertiary }}>
+                                {captured >= refPhotos.length ? "✓ All areas covered" : `${refPhotos.length - captured} more needed`}
+                              </Text>
+                            </View>
+                            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                              {refPhotos.map((ref, rIdx) => {
+                                const done = rIdx < captured;
+                                return (
+                                  <TouchableOpacity
+                                    key={ref.id || rIdx}
+                                    activeOpacity={0.85}
+                                    onPress={() => ref.url && setMediaViewer({ uri: ref.url, type: "photo", title: ref.label || "Reference Benchmark" })}
+                                    style={{ width: 96, borderRadius: 10, overflow: "hidden", borderWidth: 1, borderColor: done ? colors.success : colors.border, backgroundColor: colors.card }}
+                                  >
+                                    <Image source={{ uri: ref.url }} style={{ width: "100%", height: 64 }} resizeMode="cover" />
+                                    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, paddingVertical: 4 }}>
+                                      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: done ? colors.success : colors.textTertiary }} />
+                                      <Text style={{ flex: 1, fontSize: 9, fontFamily: "Urbanist-Bold", color: done ? colors.success : colors.textSecondary }} numberOfLines={1}>
+                                        {ref.label || `Area #${rIdx + 1}`}
+                                      </Text>
+                                    </View>
+                                  </TouchableOpacity>
+                                );
+                              })}
+                            </ScrollView>
+                          </View>
+                        );
+                      })()}
+
                       {/* Media Thumbnails and Actions */}
                       <View style={{ marginTop: 16 }}>
-                        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: state.photo || state.video ? 10 : 0 }}>
-                          {state.photo && (
-                            <View style={{ width: 100, height: 75, borderRadius: 12, overflow: "hidden", backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}>
-                              <Image source={{ uri: state.photo }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
+                        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: (state.photos?.length ?? 0) > 0 || state.video ? 10 : 0 }}>
+                          {(state.photos || []).map((photo, pIdx) => (
+                            <TouchableOpacity
+                              key={photo.id || pIdx}
+                              activeOpacity={0.9}
+                              onPress={() => setMediaViewer({ uri: photo.url, type: "photo", timestamp: photo.captured_at, title: checkItem.title })}
+                              style={{ width: 100, height: 75, borderRadius: 12, overflow: "hidden", backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}
+                            >
+                              <Image source={{ uri: photo.url }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
                               <View style={{ position: "absolute", bottom: 4, left: 4, paddingHorizontal: 4, paddingVertical: 2, backgroundColor: "rgba(0,0,0,0.6)", borderRadius: 4 }}>
-                                <Text style={{ color: "white", fontSize: 7, fontWeight: "bold" }}>PHOTO</Text>
+                                <Text style={{ color: "white", fontSize: 7, fontWeight: "bold" }}>
+                                  {(state.photos?.length ?? 0) > 1 ? `PHOTO ${pIdx + 1}` : "PHOTO"}
+                                </Text>
                               </View>
                               <TouchableOpacity
-                                onPress={() => handleRemoveMedia(checkItem, "photo")}
+                                onPress={() => handleRemoveMedia(checkItem, "photo", pIdx)}
                                 style={{ position: "absolute", top: 4, right: 4, width: 20, height: 20, borderRadius: 10, backgroundColor: "rgba(239, 68, 68, 0.9)", justifyContent: "center", alignItems: "center" }}
                               >
                                 <X size={12} color="white" />
                               </TouchableOpacity>
-                            </View>
-                          )}
+                            </TouchableOpacity>
+                          ))}
                           {state.video && (
                             <View style={{ width: 100, height: 75, borderRadius: 12, overflow: "hidden", backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, justifyContent: "center", alignItems: "center" }}>
                               <Play size={20} color="white" fill="rgba(255,255,255,0.4)" />
@@ -2558,7 +3016,7 @@ export default function ChecklistScreen() {
                           >
                             {state.photoUploading ? <ActivityIndicator size="small" color={colors.textTertiary} /> : <Camera size={18} color={colors.textTertiary} />}
                             <Text style={{ fontSize: 10, fontFamily: "Urbanist-Bold", color: colors.textTertiary, textTransform: "uppercase", letterSpacing: 1, marginTop: 8 }}>
-                              {state.photoUploading ? "UPLOADING..." : "CAPTURE"}
+                              {state.photoUploading ? "UPLOADING..." : (state.photos?.length ?? 0) > 0 ? "+ ADD PHOTO" : "CAPTURE"}
                             </Text>
                           </TouchableOpacity>
                           <TouchableOpacity
@@ -2755,6 +3213,54 @@ export default function ChecklistScreen() {
                 </View>
               </View>
 
+              {/* Overall checker review banner (web SOPCompletionDetail) */}
+              {(() => {
+                const items = historyCompletion.items || [];
+                const approvedCount = items.filter((i) => i.step_approval_status === "approved").length;
+                const st = historyCompletion.approval_status;
+                const tone =
+                  st === "approved"
+                    ? { bg: "#ECFDF5", border: "#A7F3D0", fg: "#065F46", icon: "#059669" }
+                    : st === "rejected"
+                    ? { bg: "#FFF1F2", border: "#FECDD3", fg: "#9F1239", icon: "#E11D48" }
+                    : { bg: "#FFFBEB", border: "#FDE68A", fg: "#92400E", icon: "#F59E0B" };
+                return (
+                  <View style={{ flexDirection: "row", gap: 12, padding: 12, borderRadius: 14, borderWidth: 1, backgroundColor: tone.bg, borderColor: tone.border, marginBottom: 20 }}>
+                    <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: tone.icon, justifyContent: "center", alignItems: "center" }}>
+                      {st === "approved" ? <ShieldCheck size={18} color="#FFF" /> : st === "rejected" ? <XCircle size={18} color="#FFF" /> : <Clock size={18} color="#FFF" />}
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 11, fontFamily: "Urbanist-ExtraBold", color: tone.fg, letterSpacing: 0.5, textTransform: "uppercase" }}>
+                        {st === "approved" ? "Checklist Approved" : st === "rejected" ? "Checklist Needs Rework" : "Checker Review Pending"}
+                      </Text>
+                      <Text style={{ fontSize: 10, fontFamily: "Urbanist-Bold", color: tone.fg, marginTop: 2 }}>
+                        {approvedCount} of {items.length} Steps Approved
+                      </Text>
+                      <Text style={{ fontSize: 11, fontFamily: "Urbanist-Medium", color: tone.fg, opacity: 0.8, marginTop: 2 }}>
+                        {st === "approved"
+                          ? `Signed off on ${historyCompletion.approved_at ? new Date(historyCompletion.approved_at).toLocaleDateString() : "all standards met"}.`
+                          : st === "rejected"
+                          ? "One or more steps were rejected by the checker. Please review notes below."
+                          : "Awaiting checker sign-off. Approvers can review each step below."}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })()}
+
+              {/* Edit after submit (completer or admin; same rule as the server PATCH) */}
+              {(isAdmin || historyCompletion.completed_by === user?.id) && (
+                <TouchableOpacity
+                  onPress={() => handleEditCompletion(historyCompletion)}
+                  style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 12, borderRadius: 24, borderWidth: 1, borderColor: colors.border, marginBottom: 20 }}
+                >
+                  {historyCompletion.status === "completed" ? <Edit3 size={14} color={colors.text} /> : <Play size={14} color={colors.text} />}
+                  <Text style={{ fontSize: 12, fontFamily: "Urbanist-Bold", color: colors.text, textTransform: "uppercase", letterSpacing: 1 }}>
+                    {historyCompletion.status === "completed" ? "Edit Checklist" : "Resume Checklist"}
+                  </Text>
+                </TouchableOpacity>
+              )}
+
               {/* Breakdown Label */}
               <Text style={{ fontSize: 10, fontFamily: "Urbanist-Bold", color: colors.textSecondary, textTransform: "uppercase", letterSpacing: 1 }}>
                 Audit Breakdown
@@ -2855,40 +3361,42 @@ export default function ChecklistScreen() {
                   </View>
 
                   {/* Photo Proof */}
-                  {compItem?.photo_url && (
-                    <View style={{ marginTop: 16, marginLeft: 36 }}>
+                  {normalizeItemPhotos(compItem).map((photo, pIdx, allPhotos) => (
+                    <View key={photo.id || pIdx} style={{ marginTop: 16, marginLeft: 36 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 }}>
                         <Eye size={12} color={colors.textSecondary} />
-                        <Text style={{ fontSize: 10, fontFamily: "Urbanist-Bold", color: colors.textSecondary, letterSpacing: 0.5 }}>VISUAL PROOF</Text>
+                        <Text style={{ fontSize: 10, fontFamily: "Urbanist-Bold", color: colors.textSecondary, letterSpacing: 0.5 }}>
+                          {allPhotos.length > 1 ? `VISUAL PROOF ${pIdx + 1}/${allPhotos.length}` : "VISUAL PROOF"}
+                        </Text>
                       </View>
 
                       <TouchableOpacity
                         activeOpacity={0.92}
-                        onPress={() => compItem.photo_url && setMediaViewer({ uri: compItem.photo_url, type: 'photo', timestamp: itemTimestamp, title: 'Photo Proof' })}
+                        onPress={() => setMediaViewer({ uri: photo.url, type: 'photo', timestamp: photo.captured_at || itemTimestamp, title: 'Photo Proof' })}
                       >
                         <View style={{ borderRadius: 12, overflow: 'hidden', height: 180 }}>
-                          <Image source={{ uri: compItem.photo_url }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
+                          <Image source={{ uri: photo.url }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
                           <View style={{ position: "absolute", bottom: 8, left: 8, backgroundColor: "rgba(0,0,0,0.6)", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                             <Camera size={10} color="#FFF" />
                             <Text style={{ color: "#FFF", fontSize: 10, fontFamily: "Urbanist-Bold" }}>Photo</Text>
                           </View>
-                          {itemTimestamp && (
+                          {(photo.captured_at || itemTimestamp) && (
                             <View style={{ position: "absolute", bottom: 8, right: 8, backgroundColor: "rgba(0,0,0,0.6)", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}>
                               <Text style={{ color: "#FFF", fontSize: 9, fontFamily: "Urbanist-Medium" }}>
-                                {new Date(itemTimestamp).toLocaleString("en-US", { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}
+                                {new Date(photo.captured_at || itemTimestamp).toLocaleString("en-US", { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}
                               </Text>
                             </View>
                           )}
                           <View style={{ position: "absolute", top: 8, right: 8, flexDirection: 'row', gap: 6 }}>
                             <TouchableOpacity
-                              onPress={() => compItem.photo_url && setMediaViewer({ uri: compItem.photo_url, type: 'photo' })}
+                              onPress={() => setMediaViewer({ uri: photo.url, type: 'photo' })}
                               style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: 'center', alignItems: 'center' }}
                               activeOpacity={0.7}
                             >
                               <Maximize2 size={14} color="#FFF" />
                             </TouchableOpacity>
                             <TouchableOpacity
-                              onPress={() => compItem.photo_url && handleDownloadMedia(compItem.photo_url, 'photo')}
+                              onPress={() => handleDownloadMedia(photo.url, 'photo')}
                               style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: 'center', alignItems: 'center' }}
                               activeOpacity={0.7}
                             >
@@ -2898,7 +3406,7 @@ export default function ChecklistScreen() {
                         </View>
                       </TouchableOpacity>
                     </View>
-                  )}
+                  ))}
 
                   {/* Video Proof */}
                   {compItem?.video_url && (
@@ -2956,25 +3464,102 @@ export default function ChecklistScreen() {
                     </View>
                   )}
 
-                  {compItem?.satisfaction_rating && (
-                    <View style={{ marginTop: 16, marginLeft: 36 }}>
+                  {/* Satisfaction rating (web SOPCompletionDetail): admins rate completed steps 1-3 */}
+                  {compItem && itemCompleted && (isAdmin || !!compItem.satisfaction_rating) && (
+                    <View style={{ marginTop: 16, marginLeft: 36, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.border }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 }}>
                         <Star size={12} color={colors.textSecondary} />
                         <Text style={{ fontSize: 10, fontFamily: "Urbanist-Bold", color: colors.textSecondary, letterSpacing: 0.5 }}>RATING</Text>
+                        {ratingLoading === compItem.id && <ActivityIndicator size="small" color={colors.textSecondary} />}
                       </View>
-                      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                        <View style={{ 
-                          paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16,
-                          backgroundColor: compItem.satisfaction_rating === 1 ? "#FEE2E2" : compItem.satisfaction_rating === 2 ? "#FEF3C7" : "#DCFCE7",
-                        }}>
-                          <Text style={{ 
-                            fontSize: 10, fontFamily: "Urbanist-Bold",
-                            color: compItem.satisfaction_rating === 1 ? "#EF4444" : compItem.satisfaction_rating === 2 ? "#F59E0B" : "#10B981" 
-                          }}>
-                            {compItem.satisfaction_rating === 1 ? "NEEDS WORK" : compItem.satisfaction_rating === 2 ? "ACCEPTABLE" : "EXCELLENT"}
+                      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+                        {RATINGS.filter((r) => isAdmin || r.value === compItem.satisfaction_rating).map(({ value, label, color, bg, Icon }) => {
+                          const active = compItem.satisfaction_rating === value;
+                          return (
+                            <TouchableOpacity
+                              key={value}
+                              disabled={!isAdmin || ratingLoading === compItem.id}
+                              onPress={() => handleRate(compItem.id, value)}
+                              style={{
+                                flexDirection: "row", alignItems: "center", gap: 4,
+                                paddingHorizontal: 10, paddingVertical: 6, borderRadius: 16, borderWidth: 1,
+                                backgroundColor: active ? color : bg,
+                                borderColor: active ? color : bg,
+                                opacity: ratingLoading === compItem.id ? 0.5 : 1,
+                              }}
+                            >
+                              <Icon size={11} color={active ? "#FFF" : color} />
+                              <Text style={{ fontSize: 10, fontFamily: "Urbanist-Bold", color: active ? "#FFF" : color, textTransform: "uppercase" }}>{label}</Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                        {!!compItem.satisfaction_rating && !!compItem.satisfaction_at && (
+                          <Text style={{ fontSize: 9, fontFamily: "Urbanist-Medium", color: colors.textTertiary }}>
+                            {new Date(compItem.satisfaction_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
                           </Text>
-                        </View>
+                        )}
                       </View>
+                    </View>
+                  )}
+
+                  {/* Checker / approver step sign-off (web SOPCompletionDetail) */}
+                  {compItem && itemCompleted && (
+                    <View style={{ marginTop: 16, marginLeft: 36, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.border }}>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                        <ShieldCheck size={12} color={colors.primary} />
+                        <Text style={{ fontSize: 10, fontFamily: "Urbanist-Bold", color: colors.textSecondary, letterSpacing: 0.5 }}>CHECKER SIGN-OFF</Text>
+                        {(() => {
+                          const st = compItem.step_approval_status;
+                          const tone = st === "approved" ? ["#DCFCE7", "#15803D"] : st === "rejected" ? ["#FFE4E6", "#BE123C"] : ["#FEF3C7", "#B45309"];
+                          return (
+                            <View style={{ backgroundColor: tone[0], paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10 }}>
+                              <Text style={{ fontSize: 9, fontFamily: "Urbanist-ExtraBold", color: tone[1], textTransform: "uppercase" }}>
+                                {st === "approved" ? "Approved" : st === "rejected" ? "Rejected" : "Pending Review"}
+                              </Text>
+                            </View>
+                          );
+                        })()}
+                      </View>
+                      {!!compItem.step_approved_at && (
+                        <Text style={{ fontSize: 10, fontFamily: "Urbanist-Medium", color: colors.textTertiary, marginTop: 4 }}>
+                          Reviewed {new Date(compItem.step_approved_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+                        </Text>
+                      )}
+                      {!!compItem.step_approval_notes && (
+                        <View style={{ marginTop: 8, padding: 8, borderRadius: 8, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}>
+                          <Text style={{ fontSize: 9, fontFamily: "Urbanist-ExtraBold", color: colors.text, textTransform: "uppercase" }}>Checker Note:</Text>
+                          <Text style={{ fontSize: 12, fontFamily: "Urbanist-Medium", color: colors.textSecondary, marginTop: 2 }}>{compItem.step_approval_notes}</Text>
+                        </View>
+                      )}
+                      {canApproveSteps && (
+                        <View style={{ marginTop: 8, gap: 8 }}>
+                          <TextInput
+                            value={stepNotes[compItem.id] !== undefined ? stepNotes[compItem.id] : compItem.step_approval_notes || ""}
+                            onChangeText={(t) => setStepNotes((prev) => ({ ...prev, [compItem.id]: t }))}
+                            placeholder="Add checker feedback or rejection reason..."
+                            placeholderTextColor={colors.textTertiary}
+                            style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, fontSize: 12, fontFamily: "Urbanist-Medium", color: colors.text, backgroundColor: colors.surface }}
+                          />
+                          <View style={{ flexDirection: "row", gap: 8 }}>
+                            <TouchableOpacity
+                              disabled={approvingItemId === compItem.id || compItem.step_approval_status === "approved"}
+                              onPress={() => handleStepApproval(compItem.id, "approved")}
+                              style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, paddingVertical: 9, borderRadius: 8, backgroundColor: "#059669", opacity: approvingItemId === compItem.id || compItem.step_approval_status === "approved" ? 0.4 : 1 }}
+                            >
+                              {approvingItemId === compItem.id ? <ActivityIndicator size="small" color="#FFF" /> : <Check size={12} color="#FFF" />}
+                              <Text style={{ fontSize: 10, fontFamily: "Urbanist-ExtraBold", color: "#FFF", textTransform: "uppercase" }}>Approve Step</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              disabled={approvingItemId === compItem.id || compItem.step_approval_status === "rejected"}
+                              onPress={() => handleStepApproval(compItem.id, "rejected")}
+                              style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, paddingVertical: 9, borderRadius: 8, borderWidth: 1, borderColor: "#FECDD3", backgroundColor: "#FFF1F2", opacity: approvingItemId === compItem.id || compItem.step_approval_status === "rejected" ? 0.4 : 1 }}
+                            >
+                              {approvingItemId === compItem.id ? <ActivityIndicator size="small" color="#BE123C" /> : <XCircle size={12} color="#BE123C" />}
+                              <Text style={{ fontSize: 10, fontFamily: "Urbanist-ExtraBold", color: "#BE123C", textTransform: "uppercase" }}>Reject Step</Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      )}
                     </View>
                   )}
                 </View>
@@ -2995,45 +3580,7 @@ export default function ChecklistScreen() {
   }
 
   // ── Main View ──
-  return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <Stack.Screen options={{ headerShown: false }} />
-
-      {/* Top nav */}
-      <View style={[styles.topNav, { paddingTop: Math.max(insets.top, 16), borderBottomColor: colors.border, borderBottomWidth: 1 }]}>
-        <TouchableOpacity
-          onPress={() => router.back()}
-          style={[styles.navIconBtn, { backgroundColor: colors.surface }]}
-        >
-          <Ionicons name="chevron-back" size={22} color={colors.text} />
-        </TouchableOpacity>
-        <Text style={[styles.topNavTitle, { color: colors.text }]}>Checklists</Text>
-        <TouchableOpacity
-          onPress={() =>
-            router.push(`/property/${propertyId}/checklist/scan` as any)
-          }
-          style={[styles.navIconBtn, { backgroundColor: colors.surface }]}
-        >
-          <Maximize2 size={20} color={colors.text} />
-        </TouchableOpacity>
-      </View>
-
-      {isLoading ? (
-        <View
-          style={{ flex: 1, justifyContent: "center", alignItems: "center" }}
-        >
-          <ActivityIndicator size="large" color={colors.primary} />
-        </View>
-      ) : view === "templates" && isAdmin ? (
-        <FlashList
-          style={{ flex: 1 }}
-          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 200 }}
-          data={filteredTemplates as SOPTemplate[]}
-          keyExtractor={(item) => (item as SOPTemplate).id}
-          estimatedItemSize={120}
-          refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.primary} />}
-          ListHeaderComponent={
-            <View style={{ marginBottom: 16 }}>
+  const headerCard = (
               <View style={[styles.headerCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
                 <View style={styles.headerTop}>
                   <View style={styles.headerLeft}>
@@ -3082,8 +3629,156 @@ export default function ChecklistScreen() {
                       <Text style={[styles.toggleTabText, { color: view === "templates" ? colors.primary : colors.text }]}>Templates</Text>
                     </TouchableOpacity>
                   )}
+                  {isAdmin && (
+                    <TouchableOpacity
+                      style={[
+                        styles.toggleTab,
+                        { backgroundColor: colors.surface },
+                        view === "settings" && [styles.toggleTabActive, { backgroundColor: colors.primary + "20", borderColor: colors.primary }],
+                      ]}
+                      onPress={() => setView("settings")}
+                    >
+                      <SettingsIcon size={12} color={colors.textSecondary} />
+                      <Text style={[styles.toggleTabText, { color: view === "settings" ? colors.primary : colors.text }]}>Settings</Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
               </View>
+  );
+
+  // History date picker / All time / search (web SOPCompletionHistory)
+  const todayIstIso = getISTDateParts(liveNow).isoDate;
+  const historyFilterBar = (
+    <View style={{ gap: 10, marginBottom: 12 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <ChecklistDateField
+          value={historyDate}
+          onChange={setHistoryDate}
+          maxDate={todayIstIso}
+          disabled={historyAllTime}
+          style={{ flex: 1 }}
+        />
+        <TouchableOpacity
+          onPress={() => setHistoryAllTime((v) => !v)}
+          style={{
+            flexDirection: "row", alignItems: "center", gap: 6,
+            paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, borderWidth: 1,
+            backgroundColor: historyAllTime ? colors.text : colors.surface,
+            borderColor: historyAllTime ? colors.text : colors.border,
+          }}
+        >
+          <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: historyAllTime ? "#34D399" : colors.border }} />
+          <Text style={{ fontSize: 11, fontFamily: "Urbanist-Bold", letterSpacing: 0.5, color: historyAllTime ? colors.background : colors.textSecondary }}>
+            ALL TIME
+          </Text>
+        </TouchableOpacity>
+        {!historyAllTime && historyDate !== todayIstIso && (
+          <TouchableOpacity
+            onPress={() => setHistoryDate(todayIstIso)}
+            style={{ padding: 10, borderRadius: 12, backgroundColor: colors.text }}
+          >
+            <History size={14} color={colors.background} />
+          </TouchableOpacity>
+        )}
+      </View>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}>
+        <Search size={14} color={colors.textTertiary} />
+        <TextInput
+          value={historySearch}
+          onChangeText={setHistorySearch}
+          placeholder="Search checklists..."
+          placeholderTextColor={colors.textTertiary}
+          style={{ flex: 1, paddingVertical: 10, fontSize: 13, fontFamily: "Urbanist-Medium", color: colors.text }}
+        />
+        {!!historySearch && (
+          <TouchableOpacity onPress={() => setHistorySearch("")} hitSlop={8}>
+            <X size={14} color={colors.textTertiary} />
+          </TouchableOpacity>
+        )}
+      </View>
+    </View>
+  );
+
+  // Daily CSV report (web sop/report), consolidated or per template
+  const reportCard = (
+    <View style={[styles.headerCard, { backgroundColor: colors.card, borderColor: colors.border, padding: 14 }]}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 }}>
+        <FileText size={16} color={colors.text} />
+        <Text style={{ fontSize: 14, fontFamily: "Urbanist-Bold", color: colors.text, flex: 1 }}>Daily Report</Text>
+        <Text style={{ fontSize: 10, fontFamily: "Urbanist-Medium", color: colors.textTertiary }}>CSV · items × slots</Text>
+      </View>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <ChecklistDateField value={reportDate} onChange={setReportDate} maxDate={todayIstIso} style={{ flex: 1 }} />
+        <TouchableOpacity
+          onPress={() => handleDownloadReport()}
+          disabled={!!reportBusy}
+          style={[styles.startBtn, { backgroundColor: colors.primary, paddingVertical: 10, opacity: reportBusy ? 0.6 : 1 }]}
+        >
+          {reportBusy === "all" ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Download size={14} color="#FFFFFF" />}
+          <Text style={styles.startBtnText}>Download</Text>
+        </TouchableOpacity>
+      </View>
+      <Text style={{ fontSize: 10, fontFamily: "Urbanist-Medium", color: colors.textTertiary, marginTop: 8 }}>
+        All active templates. Use the download icon on a template for just that one.
+      </Text>
+    </View>
+  );
+
+  return (
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <Stack.Screen options={{ headerShown: false }} />
+
+      {/* Top nav */}
+      <View style={[styles.topNav, { paddingTop: Math.max(insets.top, 16), borderBottomColor: colors.border, borderBottomWidth: 1 }]}>
+        <TouchableOpacity
+          onPress={() => router.back()}
+          style={[styles.navIconBtn, { backgroundColor: colors.surface }]}
+        >
+          <Ionicons name="chevron-back" size={22} color={colors.text} />
+        </TouchableOpacity>
+        <Text style={[styles.topNavTitle, { color: colors.text }]}>Checklists</Text>
+        <TouchableOpacity
+          onPress={() =>
+            router.push(`/property/${propertyId}/checklist/scan` as any)
+          }
+          style={[styles.navIconBtn, { backgroundColor: colors.surface }]}
+        >
+          <Maximize2 size={20} color={colors.text} />
+        </TouchableOpacity>
+      </View>
+
+      {isLoading ? (
+        <View
+          style={{ flex: 1, justifyContent: "center", alignItems: "center" }}
+        >
+          <ActivityIndicator size="large" color={colors.primary} />
+        </View>
+      ) : view === "settings" && isAdmin ? (
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120 }}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={{ marginBottom: 4 }}>{headerCard}</View>
+          <ChecklistSettingsPanel
+            propertyId={propertyId as string}
+            members={propertyMembers}
+            onSaved={(saved) => setChecklistSettings(saved)}
+          />
+        </ScrollView>
+      ) : view === "templates" && isAdmin ? (
+        <FlashList
+          style={{ flex: 1 }}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 200 }}
+          data={filteredTemplates as SOPTemplate[]}
+          keyExtractor={(item) => (item as SOPTemplate).id}
+          estimatedItemSize={120}
+          refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.primary} />}
+          ListHeaderComponent={
+            <View style={{ marginBottom: 16 }}>
+              {headerCard}
+              {reportCard}
             </View>
           }
           ListEmptyComponent={
@@ -3141,6 +3836,16 @@ export default function ChecklistScreen() {
                         </Text>
                       </TouchableOpacity>
                       <View style={{ flexDirection: "row", gap: 8 }}>
+                        <TouchableOpacity onPress={() => setQrTemplate(template)} hitSlop={6}>
+                          <QrCode size={16} color={colors.textSecondary} />
+                        </TouchableOpacity>
+                        <TouchableOpacity onPress={() => handleDownloadReport(template.id)} disabled={!!reportBusy} hitSlop={6}>
+                          {reportBusy === template.id ? (
+                            <ActivityIndicator size="small" color={colors.textSecondary} />
+                          ) : (
+                            <Download size={16} color={colors.textSecondary} />
+                          )}
+                        </TouchableOpacity>
                         <TouchableOpacity
                           onPress={() => openEditTemplate(template)}
                         >
@@ -3186,56 +3891,8 @@ export default function ChecklistScreen() {
           estimatedItemSize={120}
           ListHeaderComponent={
             <View style={{ marginBottom: 16 }}>
-              <View style={[styles.headerCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                <View style={styles.headerTop}>
-                  <View style={styles.headerLeft}>
-                    <View style={[styles.headerIconWrap, { backgroundColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.06)' }]}>
-                      <ClipboardList size={18} color={colors.text} />
-                    </View>
-                    <Text style={[styles.headerTitle, { color: colors.text }]}>
-                      {isAdmin ? "Checklist Manager" : "My Checklists"}
-                    </Text>
-                  </View>
-                  {isAdmin && (
-                    <TouchableOpacity
-                      style={[styles.addBtn, { backgroundColor: colors.primary }]}
-                      onPress={() => {
-                        resetTemplateForm();
-                        setShowCreateTemplate(true);
-                      }}
-                    >
-                      <Plus size={18} color="#FFFFFF" />
-                    </TouchableOpacity>
-                  )}
-                </View>
-
-                <View style={styles.viewToggle}>
-                  <TouchableOpacity
-                    style={[
-                      styles.toggleTab,
-                      { backgroundColor: colors.surface },
-                      view === "history" && [styles.toggleTabActive, { backgroundColor: colors.primary + "20", borderColor: colors.primary }],
-                    ]}
-                    onPress={() => setView("history")}
-                  >
-                    <History size={12} color={colors.textSecondary} />
-                    <Text style={[styles.toggleTabText, { color: view === "history" ? colors.primary : colors.text }]}>History</Text>
-                  </TouchableOpacity>
-                  {isAdmin && (
-                    <TouchableOpacity
-                      style={[
-                        styles.toggleTab,
-                        { backgroundColor: colors.surface },
-                        view === "templates" && [styles.toggleTabActive, { backgroundColor: colors.primary + "20", borderColor: colors.primary }],
-                      ]}
-                      onPress={() => setView("templates")}
-                    >
-                      <LayoutGrid size={12} color={colors.textSecondary} />
-                      <Text style={[styles.toggleTabText, { color: view === "templates" ? colors.primary : colors.text }]}>Templates</Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-              </View>
+              {headerCard}
+              {historyFilterBar}
               <View style={styles.filterRow}>
                 {(
                   [
@@ -3372,8 +4029,11 @@ export default function ChecklistScreen() {
                 </Text>
                 <TouchableOpacity
                   onPress={() => {
+                    const wasEditing = !!editingTemplate;
                     setShowCreateTemplate(false);
                     resetTemplateForm();
+                    // Reference photos are saved on upload, so refresh even when the form is discarded
+                    if (wasEditing) fetchTemplates();
                   }}
                 >
                   <X size={20} color={colors.textSecondary} />
@@ -3822,6 +4482,151 @@ export default function ChecklistScreen() {
                       />
                     </View>
                   </View>
+                  {/* Step checkpoints (web SOPTemplateFormModal "Step Parameters") */}
+                  <View style={{ marginTop: 10, paddingHorizontal: 10, gap: 6 }}>
+                    <Text style={[modalStyles.subLabel, { color: colors.textTertiary, marginBottom: 0 }]}>
+                      Step Checkpoints ({(item.parameters || []).length})
+                    </Text>
+                    {(item.parameters || []).map((param) => (
+                      <View
+                        key={param.id}
+                        style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}
+                      >
+                        <Text style={{ flex: 1, fontSize: 12, fontFamily: "Urbanist-Bold", color: colors.text }} numberOfLines={1}>
+                          {param.name}
+                        </Text>
+                        <Text style={{ fontSize: 9, fontFamily: "Urbanist-Bold", color: colors.textTertiary, textTransform: "uppercase" }}>
+                          {PARAM_TYPES.find((t) => t.value === param.type)?.label || "Yes/No"}
+                        </Text>
+                        <TouchableOpacity onPress={() => removeTplParam(idx, param.id)} hitSlop={8}>
+                          <X size={14} color={colors.error || colors.warning} />
+                        </TouchableOpacity>
+                      </View>
+                    ))}
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                      <TextInput
+                        style={[modalStyles.input, { flex: 1, backgroundColor: colors.card, borderColor: colors.border, color: colors.text, paddingVertical: 6, fontSize: 12 }]}
+                        placeholder="Checkpoint (e.g. Floor, Tables, Dustbin)"
+                        placeholderTextColor={colors.textTertiary}
+                        value={paramDrafts[idx]?.name || ""}
+                        onChangeText={(v) =>
+                          setParamDrafts((prev) => ({ ...prev, [idx]: { name: v, type: prev[idx]?.type || "yes_no" } }))
+                        }
+                        onSubmitEditing={() => addTplParam(idx)}
+                        returnKeyType="done"
+                      />
+                      <TouchableOpacity
+                        style={[modalStyles.addItemBtn, { backgroundColor: colors.primary, paddingVertical: 7 }]}
+                        onPress={() => addTplParam(idx)}
+                      >
+                        <Plus size={12} color="#FFFFFF" />
+                        <Text style={modalStyles.addItemBtnText}>Add</Text>
+                      </TouchableOpacity>
+                    </View>
+                    <View style={modalStyles.typeRow}>
+                      {PARAM_TYPES.map((pt) => {
+                        const active = (paramDrafts[idx]?.type || "yes_no") === pt.value;
+                        return (
+                          <TouchableOpacity
+                            key={pt.value}
+                            style={[
+                              modalStyles.typeChip,
+                              active
+                                ? { backgroundColor: colors.primary + "18", borderColor: colors.primary }
+                                : { backgroundColor: "transparent", borderColor: colors.border },
+                            ]}
+                            onPress={() =>
+                              setParamDrafts((prev) => ({ ...prev, [idx]: { name: prev[idx]?.name || "", type: pt.value } }))
+                            }
+                          >
+                            <Text style={[modalStyles.typeChipText, { color: active ? colors.primary : colors.textTertiary }]}>{pt.label}</Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  </View>
+
+                  {/* Clean standard benchmark photos (web reference-photo upload per step) */}
+                  <View style={{ marginTop: 10, paddingHorizontal: 10, paddingBottom: 10, gap: 6 }}>
+                    <Text style={[modalStyles.subLabel, { color: colors.textTertiary, marginBottom: 0 }]}>
+                      Clean Benchmark Photos ({(item.reference_photos || []).length})
+                    </Text>
+                    {!item.id ? (
+                      <Text style={{ fontSize: 11, fontFamily: "Urbanist-Medium", color: colors.textTertiary }}>
+                        Save the template first to add clean benchmark photos to this new step.
+                      </Text>
+                    ) : (
+                      <>
+                        {(item.reference_photos || []).length > 0 && (
+                          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                            {(item.reference_photos || []).map((ref, rIdx) => (
+                              <View
+                                key={ref.id || rIdx}
+                                style={{ width: 90, borderRadius: 10, overflow: "hidden", borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}
+                              >
+                                <Image source={{ uri: ref.url }} style={{ width: "100%", height: 60 }} resizeMode="cover" />
+                                <Text style={{ fontSize: 9, fontFamily: "Urbanist-Bold", color: colors.textSecondary, paddingHorizontal: 6, paddingVertical: 4 }} numberOfLines={1}>
+                                  {ref.label || `Benchmark #${rIdx + 1}`}
+                                </Text>
+                                <TouchableOpacity
+                                  onPress={() => removeRefPhoto(idx, ref)}
+                                  style={{ position: "absolute", top: 4, right: 4, width: 18, height: 18, borderRadius: 9, backgroundColor: "rgba(239, 68, 68, 0.9)", justifyContent: "center", alignItems: "center" }}
+                                >
+                                  <X size={10} color="white" />
+                                </TouchableOpacity>
+                              </View>
+                            ))}
+                          </ScrollView>
+                        )}
+                        <TextInput
+                          style={[modalStyles.input, { backgroundColor: colors.card, borderColor: colors.border, color: colors.text, paddingVertical: 6, fontSize: 12 }]}
+                          placeholder="Area label (e.g. Washbasin)"
+                          placeholderTextColor={colors.textTertiary}
+                          value={refLabelDrafts[idx] || ""}
+                          onChangeText={(v) => setRefLabelDrafts((prev) => ({ ...prev, [idx]: v }))}
+                        />
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 4 }}>
+                          {BENCHMARK_TAGS.map((tag) => {
+                            const active = (refLabelDrafts[idx] || "").toLowerCase() === tag.toLowerCase();
+                            return (
+                              <TouchableOpacity
+                                key={tag}
+                                style={[
+                                  modalStyles.typeChip,
+                                  active
+                                    ? { backgroundColor: colors.primary + "18", borderColor: colors.primary }
+                                    : { backgroundColor: "transparent", borderColor: colors.border },
+                                ]}
+                                onPress={() => setRefLabelDrafts((prev) => ({ ...prev, [idx]: tag }))}
+                              >
+                                <Text style={[modalStyles.typeChipText, { color: active ? colors.primary : colors.textTertiary }]}>{tag}</Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </ScrollView>
+                        <View style={{ flexDirection: "row", gap: 6 }}>
+                          <TouchableOpacity
+                            disabled={!!refUploading[idx]}
+                            onPress={() => uploadRefPhoto(idx, "camera")}
+                            style={[modalStyles.optionToggle, { flex: 1, justifyContent: "center", paddingVertical: 8, borderColor: colors.border }]}
+                          >
+                            {refUploading[idx] ? <ActivityIndicator size="small" color={colors.textTertiary} /> : <Camera size={12} color={colors.textTertiary} />}
+                            <Text style={[modalStyles.optionToggleText, { color: colors.textTertiary }]}>
+                              {refUploading[idx] ? "Uploading..." : "Capture"}
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            disabled={!!refUploading[idx]}
+                            onPress={() => uploadRefPhoto(idx, "gallery")}
+                            style={[modalStyles.optionToggle, { flex: 1, justifyContent: "center", paddingVertical: 8, borderColor: colors.border }]}
+                          >
+                            <ImageIcon size={12} color={colors.textTertiary} />
+                            <Text style={[modalStyles.optionToggleText, { color: colors.textTertiary }]}>Gallery</Text>
+                          </TouchableOpacity>
+                        </View>
+                      </>
+                    )}
+                  </View>
                 </View>
                 ))}
 
@@ -3875,6 +4680,14 @@ export default function ChecklistScreen() {
         timestamp={mediaViewer?.timestamp}
         title={mediaViewer?.title}
         onClose={() => setMediaViewer(null)}
+      />
+
+      <ChecklistQRModal
+        visible={!!qrTemplate}
+        templateId={qrTemplate?.id || null}
+        title={qrTemplate?.title}
+        subtitle="Print and place at the location. Scan with the app or web scanner to open this checklist."
+        onClose={() => setQrTemplate(null)}
       />
     </View>
   );

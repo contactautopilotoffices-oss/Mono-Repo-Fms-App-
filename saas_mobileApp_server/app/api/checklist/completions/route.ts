@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
     const admin = createAdminClient();
     let query = admin
       .from("sop_completions")
-      .select("*, user:users(id, full_name), items:sop_completion_items(*)")
+      .select("*, user:users!completed_by(id, full_name), items:sop_completion_items(*)")
       .eq("property_id", propertyId)
       .order("completed_at", { ascending: false })
       .limit(50);
@@ -54,7 +54,7 @@ export async function POST(request: NextRequest) {
 
     const admin = createAdminClient();
     const templateId = body.template_id;
-    const completionSelect = "*, user:users(id, full_name), items:sop_completion_items(*)";
+    const completionSelect = "*, user:users!completed_by(id, full_name), items:sop_completion_items(*)";
 
     // Mirrors web POST /api/properties/[propertyId]/sop/completions: the server works out the
     // slot and due_at in IST, resumes the pre-generated slot if one exists, and only creates one

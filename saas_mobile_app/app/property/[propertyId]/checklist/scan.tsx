@@ -53,6 +53,15 @@ export default function ChecklistScanScreen() {
     try {
       // Try parsing as URL first (e.g., autopilot://checklist/xyz or https://.../checklist/xyz)
       let templateId = code.trim();
+      // JSON payload: what the app's template QR encodes, and what web's scanner reads
+      // ({ type: 'checklist', template_id }, also templateId / id)
+      try {
+        const parsed = JSON.parse(templateId);
+        const tid = parsed?.template_id || (parsed?.type === 'checklist' ? parsed?.templateId || parsed?.id : null);
+        if (tid) templateId = String(tid);
+      } catch {
+        // Not JSON
+      }
       try {
         if (code.includes('://') || code.startsWith('http')) {
           const url = new URL(code);

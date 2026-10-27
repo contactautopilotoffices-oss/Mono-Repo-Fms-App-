@@ -41,7 +41,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         .from("sop_completions")
         .update(updatePayload)
         .eq("id", id)
-        .select("*, user:users(id, full_name)")
+        .select("*, user:users!completed_by(id, full_name)")
         .single();
       if (error) return NextResponse.json({ error: "Failed to update checklist completion" }, { status: 500 });
       completionData = data;

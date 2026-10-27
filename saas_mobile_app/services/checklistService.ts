@@ -2,6 +2,7 @@ import { serverApi } from '@/lib/serverApi';
 import { apiFetch } from '@/utils/api/mobileApi';
 import { ApiResponse } from '@/types';
 import { File as FSFile } from 'expo-file-system';
+import * as ImageManipulator from 'expo-image-manipulator';
 
 // ---------------------------------------------------------------------------
 // Types (aligned with saas_one schema)
@@ -75,6 +76,31 @@ export interface SOPCompletionItem {
   value?: string | null;
   checked_by?: string | null;
   updated_at?: string | null;
+}
+
+export interface ReferencePhoto {
+  id: string;
+  label?: string;
+  url: string;
+  source?: string;
+  created_at?: string;
+}
+
+/** checklist_property_settings row (web SOPChecklistSettingsSection) */
+export interface ChecklistSettings {
+  property_id: string;
+  organization_id?: string | null;
+  checklist_mode: 'basic' | 'advanced';
+  reminder_enabled: boolean;
+  reminder_lead_time_mins: number;
+  reminder_channels: string[];
+  approver_required: boolean;
+  approver_user_id: string | null;
+  ai_scoring_enabled: boolean;
+  ai_scoring_threshold: number | null;
+  cad_enabled: boolean;
+  timezone?: string;
+  approver?: { id: string; full_name: string; email?: string } | null;
 }
 
 export interface ChecklistFilters {
@@ -226,6 +252,101 @@ export const checklistService = {
 
     if (res.error) throw new Error(res.error);
     return { url: res.url || '' };
+  },
+
+  // ── History for a date / all time (history date picker, "All time") ─────
+  async fetchHistory(propertyId: string, opts: { date?: string; limit?: number }) {
+    const params: Record<string, string> = { propertyId };
+    if (opts.date) params.date = opts.date;
+    if (opts.limit) params.limit = String(opts.limit);
+    const { data, error } = await serverApi.get<{ completions: any[] }>('/api/checklist/history', params);
+    if (error) throw new Error(error.message);
+    return { completions: (data as any)?.completions ?? [] };
+  },
+
+  // ── Admin satisfaction rating 1-3 (web sop/completions/[id]/rate) ─────────
+  async rateItem(completionId: string, completionItemId: string, rating: 1 | 2 | 3) {
+    return apiFetch<{ success: boolean; item?: any }>(`/api/checklist/completions/${completionId}/rate`, {
+      method: 'POST',
+      body: JSON.stringify({ completionItemId, rating }),
+    });
+  },
+
+  // ── Checker sign-off per step (web sop/completions/[id]/approve-step) ─────
+  async approveStep(
+    completionId: string,
+    completionItemId: string,
+    status: 'approved' | 'rejected' | 'pending',
+    notes?: string,
+  ) {
+    return apiFetch<{ success: boolean; item: any; overallApprovalStatus: string; approved_at: string | null }>(
+      `/api/checklist/completions/${completionId}/approve-step`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ completionItemId, step_approval_status: status, step_approval_notes: notes ?? '' }),
+      },
+    );
+  },
+
+  // ── Checklist property settings (web checklist-settings) ──────────────────
+  async getSettings(propertyId: string) {
+    const { data, error } = await serverApi.get<{ settings: ChecklistSettings }>('/api/checklist/settings', { propertyId });
+    if (error) throw new Error(error.message);
+    return { settings: ((data as any)?.settings ?? null) as ChecklistSettings | null };
+  },
+
+  async saveSettings(propertyId: string, payload: Partial<ChecklistSettings>) {
+    const res = await apiFetch<{ success: boolean; settings: ChecklistSettings }>('/api/checklist/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ ...payload, propertyId }),
+    });
+    return { settings: res.settings };
+  },
+
+  // ── Reference (clean standard) photos per step ────────────────────────────
+  async uploadReferencePhoto(itemId: string, fileUri: string, opts: { label?: string; fileName?: string; contentType?: string } = {}) {
+    // Web resizes reference photos to 1280px wide before storing; do the same on the device
+    let uri = fileUri;
+    let contentType = opts.contentType || 'image/jpeg';
+    try {
+      const out = await ImageManipulator.manipulateAsync(fileUri, [{ resize: { width: 1280 } }], {
+        compress: 0.85,
+        format: ImageManipulator.SaveFormat.JPEG,
+      });
+      uri = out.uri;
+      contentType = 'image/jpeg';
+    } catch {
+      // Keep the original file if resizing fails
+    }
+    const fileBase64 = await new FSFile(uri).base64();
+    return apiFetch<{ success: boolean; referencePhotoUrl: string; referencePhotos: ReferencePhoto[] }>(
+      `/api/checklist/items/${itemId}/reference-photo`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          fileBase64,
+          fileName: opts.fileName,
+          contentType,
+          label: opts.label,
+        }),
+      },
+    );
+  },
+
+  async deleteReferencePhoto(itemId: string, photoId: string) {
+    return apiFetch<{ success: boolean; referencePhotos: ReferencePhoto[]; referencePhotoUrl: string | null }>(
+      `/api/checklist/items/${itemId}/reference-photo?photoId=${encodeURIComponent(photoId)}`,
+      { method: 'DELETE' },
+    );
+  },
+
+  // ── CSV report (web sop/report) ───────────────────────────────────────────
+  async fetchReport(propertyId: string, date: string, templateId?: string) {
+    const params: Record<string, string> = { propertyId, date };
+    if (templateId) params.templateId = templateId;
+    const { data, error } = await serverApi.get<{ filename: string; csv: string }>('/api/checklist/report', params);
+    if (error) throw new Error(error.message);
+    return { filename: (data as any)?.filename as string, csv: (data as any)?.csv as string };
   },
 
   // ── Delete media ──────────────────────────────────────────────────────────

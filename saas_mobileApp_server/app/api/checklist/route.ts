@@ -52,7 +52,7 @@ export async function GET(request: NextRequest) {
       for (let from = 0; ; from += PAGE) {
         const { data: page, error: completionsError } = await admin
           .from("sop_completions")
-          .select("*, user:users(id, full_name), items:sop_completion_items(*, checked_by_user:users(full_name))")
+          .select("*, user:users!completed_by(id, full_name), items:sop_completion_items(*, checked_by_user:users!checked_by(full_name))")
           .in("template_id", templateIds)
           .or(
             weeklyIds.length > 0

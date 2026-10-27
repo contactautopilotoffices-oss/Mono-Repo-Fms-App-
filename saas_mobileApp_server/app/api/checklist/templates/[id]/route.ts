@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { canManageProperty } from "@/lib/authorization";
+import { sanitizeStepParams } from "../../_lib";
 
 async function getTemplatePropertyId(id: string) {
   const admin = createAdminClient();
@@ -36,15 +37,16 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (Array.isArray(body.items)) {
       // Same approach as the web PUT route: update kept items in place so their ids (and the
       // completion records that reference them) survive, insert new ones, delete only removed ones.
-      // Only the fields mobile edits are written, so web-only fields (parameters, reference photos,
-      // CAD area) set on web are left untouched.
+      // Only the fields mobile edits are written, so web-only fields (reference photos, CAD area)
+      // set on web are left untouched. Step checkpoints (parameters) are written when sent,
+      // sanitized like web PUT sop/templates/[templateId].
       const { data: existingItems } = await admin.from("sop_checklist_items").select("id").eq("template_id", id);
       const existingIds = new Set((existingItems || []).map((i: any) => i.id));
       const submittedIds = new Set(body.items.map((i: any) => i.id).filter(Boolean));
 
       const toInsert: Record<string, any>[] = [];
       for (const item of body.items) {
-        const itemData = {
+        const itemData: Record<string, any> = {
           template_id: id,
           title: item.title,
           description: item.description ?? null,
@@ -56,6 +58,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
           start_time: item.start_time ?? null,
           end_time: item.end_time ?? null,
         };
+        if (item.parameters !== undefined) itemData.parameters = sanitizeStepParams(item.parameters);
         if (item.id && existingIds.has(item.id)) {
           const { error: updateError } = await admin.from("sop_checklist_items").update(itemData).eq("id", item.id);
           if (updateError) console.error(`[saas-mobile-server] checklist item ${item.id} update error:`, updateError);
