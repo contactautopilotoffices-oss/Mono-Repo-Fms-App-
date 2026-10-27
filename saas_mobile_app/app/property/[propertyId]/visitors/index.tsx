@@ -28,7 +28,7 @@ import { requestCameraPermissionWithSettings } from '@/utils/permissions';
 import { LinearGradient } from 'expo-linear-gradient';
 import SkeletonLoader from '@/components/ui/SkeletonLoader';
 import SafeBlurView from '@/components/ui/SafeBlurView';
-import { vmsService, DateFilter, VisitorLog } from '@/services/vmsService';
+import { vmsService, DateFilter, VisitorLog, purposeToCategory, toISTDateString } from '@/services/vmsService';
 
 import { formatDateTime } from '@/lib/utils';
 import {
@@ -97,13 +97,15 @@ type DateFilterExtended = DateFilter | 'all_time';
 const CATEGORY_ICONS: Record<string, React.ReactNode> = {
   visitor: <User size={12} color="#708F96" />,
   vendor: <Truck size={12} color="#FF9F0A" />,
-  delivery: <Building2 size={12} color="#6B7280" />,
+  other: <Building2 size={12} color="#6B7280" />,
+  delivery: <Building2 size={12} color="#6B7280" />, // legacy rows
 };
 
 const CATEGORY_COLORS: Record<string, { bg: string; text: string }> = {
   visitor: { bg: 'rgba(112,143,150,0.15)', text: '#708F96' },
   vendor: { bg: 'rgba(255,159,10,0.15)', text: '#FF9F0A' },
-  delivery: { bg: 'rgba(255,255,255,0.08)', text: '#6B7280' },
+  other: { bg: 'rgba(255,255,255,0.08)', text: '#6B7280' },
+  delivery: { bg: 'rgba(255,255,255,0.08)', text: '#6B7280' }, // legacy rows
 };
 
 function getDuration(checkin: string, checkout: string | null): string {
@@ -503,7 +505,7 @@ function VisitorCard({
 }) {
   const { theme } = useTheme();
   const colors = Colors[theme];
-  const catColor = CATEGORY_COLORS[visitor.category] ?? CATEGORY_COLORS.delivery;
+  const catColor = CATEGORY_COLORS[visitor.category] ?? CATEGORY_COLORS.other;
 
   return (
     <TouchableOpacity
@@ -798,16 +800,16 @@ function CheckInForm({
         propertyId,
         name: name.trim(),
         mobile: mobile.trim() || undefined,
-        category: purpose === 'delivery' || purpose === 'vendor' ? purpose : 'visitor',
+        category: purposeToCategory(purpose),
         whom_to_meet: hostName.trim(),
-        whom_to_meet_uid: hostUid || undefined,
+        host_id: hostUid || undefined,
         purpose: purpose,
       });
 
       if (res.success && res.data) {
         // Upload photo after check-in so we have the visitorId
         if (photoUri) {
-          const uploadRes = await vmsService.uploadPhoto(photoUri, res.data.visitorId, propertyId);
+          const uploadRes = await vmsService.uploadPhoto(photoUri, res.data.visitor_id, propertyId);
           if (!uploadRes.success) {
             console.warn('Photo upload failed:', uploadRes.error);
           }
@@ -855,11 +857,12 @@ function CheckInForm({
         <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Phone (optional)</Text>
         <TextInput
           style={[styles.input, { backgroundColor: 'rgba(255,255,255,0.06)', borderColor: 'rgba(255,255,255,0.15)', color: colors.text }]}
-          placeholder="Mobile number"
+          placeholder="10-digit mobile number"
           placeholderTextColor={colors.textTertiary}
           value={mobile}
-          onChangeText={setMobile}
+          onChangeText={(val) => setMobile(val.replace(/\D/g, '').slice(0, 10))}
           keyboardType="phone-pad"
+          maxLength={10}
         />
 
         {/* Host */}
@@ -1018,9 +1021,9 @@ function KioskMode({ propertyId, onExit }: { propertyId: string; onExit: () => v
         propertyId,
         name: name.trim(),
         mobile: mobile.trim() || undefined,
-        category: purpose === 'delivery' || purpose === 'vendor' ? purpose : 'visitor',
+        category: purposeToCategory(purpose),
         whom_to_meet: hostName.trim(),
-        whom_to_meet_uid: hostUid || undefined,
+        host_id: hostUid || undefined,
         purpose,
       });
 
@@ -1102,11 +1105,12 @@ function KioskMode({ propertyId, onExit }: { propertyId: string; onExit: () => v
           <Text style={[styles.kioskFieldLabel, { color: colors.textSecondary }]}>Phone (optional)</Text>
           <TextInput
             style={[styles.kioskInput, { backgroundColor: 'rgba(255,255,255,0.06)', borderColor: 'rgba(255,255,255,0.15)', color: colors.text }]}
-            placeholder="Mobile number"
+            placeholder="10-digit mobile number"
             placeholderTextColor={colors.textTertiary}
             value={mobile}
-            onChangeText={setMobile}
+            onChangeText={(val) => setMobile(val.replace(/\D/g, '').slice(0, 10))}
             keyboardType="phone-pad"
+            maxLength={10}
           />
 
           <Text style={[styles.kioskFieldLabel, { color: colors.textSecondary }]}>Whom to Meet *</Text>
@@ -1194,6 +1198,7 @@ export default function VisitorsScreen() {
   const insets = useSafeAreaInsets();
   const [activeTab, setActiveTab] = useState<TabKey>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [dateFilter, setDateFilter] = useState<DateFilter | 'all_time'>('today');
   const [customFromDate, setCustomFromDate] = useState<Date>(() => {
@@ -1210,6 +1215,14 @@ export default function VisitorsScreen() {
   // Kiosk mode
   const [kioskMode, setKioskMode] = useState(false);
 
+  // Debounce server-side search (web VMSAdminDashboard debounces too)
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 400);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
+
+  const customRange = `${toISTDateString(customFromDate)},${toISTDateString(customToDate)}`;
+
   // Fetch visitors via API layer
   const fetchVisitors = useCallback(async () => {
     if (!propertyId) return { visitors: [] as VisitorLog[], stats: { total: 0, checked_in: 0, checked_out: 0 } };
@@ -1217,10 +1230,10 @@ export default function VisitorsScreen() {
       const res = await vmsService.fetchVisitors(propertyId, {
         dateFilter: dateFilter === 'all_time' ? 'custom' : dateFilter,
         customDate: dateFilter === 'all_time' ? 'all_time' : dateFilter === 'custom'
-          ? `${customFromDate.toISOString().split('T')[0]},${customToDate.toISOString().split('T')[0]}`
+          ? customRange
           : undefined,
         status: statusFilter,
-        search: searchQuery,
+        search: debouncedSearch,
       });
 
       if (res.success && res.data) {
@@ -1238,10 +1251,10 @@ export default function VisitorsScreen() {
       console.error('Error fetching visitors:', err);
       return { visitors: [] as VisitorLog[], stats: { total: 0, checked_in: 0, checked_out: 0 } };
     }
-  }, [propertyId, statusFilter, searchQuery, dateFilter]);
+  }, [propertyId, statusFilter, debouncedSearch, dateFilter, customRange]);
 
   const { data, isLoading, isFetching, refetch } = useServerQuery(
-    [...queryKeys.property.visitors(propertyId), statusFilter, dateFilter, customFromDate.toISOString(), customToDate.toISOString()],
+    [...queryKeys.property.visitors(propertyId), statusFilter, dateFilter, dateFilter === 'custom' ? customRange : '', debouncedSearch],
     fetchVisitors,
     { staleTime: 1000 * 60 * 5, refetchOnMount: true }
   );
@@ -1257,7 +1270,8 @@ export default function VisitorsScreen() {
     if (!selectedVisitor) return;
     setCheckoutLoading(true);
     try {
-      const res = await vmsService.checkOut(selectedVisitor.visitor_id, propertyId);
+      // Web admin dashboard uses force-checkout (writes property_activities audit)
+      const res = await vmsService.forceCheckout(selectedVisitor.id, propertyId);
       if (res.success) {
         toast.success(`${selectedVisitor.name} checked out`);
         setIsVisitorDetailVisible(false);

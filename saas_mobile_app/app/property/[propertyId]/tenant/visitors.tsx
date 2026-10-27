@@ -498,9 +498,14 @@ export default function TenantVisitorsPage() {
   const [visitTime, setVisitTime] = useState('');
   const [purpose, setPurpose] = useState('');
 
-  // Fetch visitors for this tenant
+  const hostName = String(user?.user_metadata?.full_name || (user as any)?.full_name || '').trim();
+  // Picker returns a local calendar date; send that date as-is
+  const customDateStr = format(customSelectedDate, 'yyyy-MM-dd');
+
+  // Fetch visitors hosted by this tenant — host filtering is server-side, like web
+  // TenantVisitorManagement (host_id / whom_to_meet_uid / whom_to_meet name).
   const { data: rawVisitors, isLoading: isLoadingVisitors, refetch, isRefetching } = useQuery({
-    queryKey: ['tenant_visitors', propertyId, user?.id, dateFilter, customSelectedDate.toISOString()],
+    queryKey: ['tenant_visitors', propertyId, user?.id, hostName, dateFilter, dateFilter === 'custom_date' ? customDateStr : ''],
     queryFn: async () => {
       // Map filter to server params
       let serverDateFilter: DateFilter;
@@ -508,11 +513,10 @@ export default function TenantVisitorsPage() {
 
       if (dateFilter === 'all_time') {
         serverDateFilter = 'custom';
-        customDate = '2000-01-01,2100-01-01';
+        customDate = 'all_time';
       } else if (dateFilter === 'custom_date') {
         serverDateFilter = 'custom';
-        const dateStr = format(customSelectedDate, 'yyyy-MM-dd');
-        customDate = dateStr;
+        customDate = customDateStr;
       } else {
         serverDateFilter = dateFilter as DateFilter;
         customDate = undefined;
@@ -521,26 +525,11 @@ export default function TenantVisitorsPage() {
       const res = await vmsService.fetchVisitors(propertyId!, {
         dateFilter: serverDateFilter,
         customDate,
+        hostId: user!.id,
+        hostName: hostName || undefined,
       });
-      const allVisitors = res.data?.visitors || [];
-
-      // Filter client-side for this tenant
-      const userId = String(user?.id || '').trim();
-      const userName = String(
-        user?.user_metadata?.full_name || (user as any)?.full_name || ''
-      ).trim().toLowerCase();
-      const userEmail = String(user?.email || '').trim().toLowerCase();
-
-      return allVisitors.filter((v) => {
-        const whomToMeet = String(v.whom_to_meet || '').trim().toLowerCase();
-        const uidMatch = !!v.whom_to_meet_uid && String(v.whom_to_meet_uid).trim() === userId;
-        const nameMatch =
-          !!userName &&
-          whomToMeet &&
-          (whomToMeet === userName || whomToMeet.includes(userName) || userName.includes(whomToMeet));
-        const emailMatch = !!userEmail && whomToMeet && whomToMeet.includes(userEmail);
-        return uidMatch || nameMatch || emailMatch;
-      });
+      if (!res.success) throw new Error(String(res.error || 'Failed to fetch visitors'));
+      return res.data?.visitors || [];
     },
     enabled: !!propertyId && !!user?.id,
     refetchOnMount: true,

@@ -1,18 +1,25 @@
 /**
  * vmsService — Visitor Management System
- * Routes through server/src/routes/vms.ts
+ * Routes through saas_mobileApp_server app/api/visitors/**
  * Mirrors web app VMS API using same visitor_logs table & columns.
  */
 
+import * as ImageManipulator from 'expo-image-manipulator';
+import { File } from 'expo-file-system';
 import { serverApi } from '@/lib/serverApi';
 import { ApiResponse } from '@/types';
-import { whatsappService } from './whatsappService';
+import { MOBILE_API_BASE, getSupabaseToken } from '@/utils/api/mobileApi';
+
+// Host WhatsApp/email notifications are sent by the DB event_outbox trigger
+// (trg_vms_visitors_outbox) on visitor_logs insert/update — never from the device.
 
 // ---------------------------------------------------------------------------
 // Types — mirror DB columns exactly
 // ---------------------------------------------------------------------------
 
 export type DateFilter = 'today' | 'yesterday' | 'week' | 'month' | 'custom';
+
+export type VisitorCategory = 'visitor' | 'vendor' | 'other';
 
 export interface VisitorLog {
   id: string;
@@ -21,16 +28,82 @@ export interface VisitorLog {
   organization_id: string;
   name: string;
   mobile: string | null;
-  category: string;          // visitor | vendor | delivery | interview | other
+  category: string;          // visitor | vendor | other (web); legacy rows may hold delivery
   coming_from: string | null;
   whom_to_meet: string;
   whom_to_meet_uid: string | null;
+  host_id?: string | null;
+  created_by?: string | null;
+  approval_status?: 'pending' | 'approved' | 'rejected' | null;
   purpose: string | null;
   photo_url: string | null;
   checkin_time: string;
   checkout_time: string | null;
   status: 'checked_in' | 'checked_out';
   created_at: string;
+}
+
+// Web photo route caps uploads at 100KB after compression.
+const MAX_PHOTO_BYTES = 100 * 1024;
+
+/** Calendar date (YYYY-MM-DD) of an instant in IST. */
+export function toISTDateString(date: Date = new Date()): string {
+  return new Date(date.getTime() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+/** Normalise a phone number the way web does: digits only, prefixed with +91. */
+export function normalizeVisitorMobile(mobile?: string | null): string | undefined {
+  if (!mobile) return undefined;
+  let digits = mobile.replace(/\D/g, '');
+  if (digits.length === 12 && digits.startsWith('91')) digits = digits.slice(2);
+  else if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);
+  if (!digits) return undefined;
+  return `+91${digits.slice(0, 10)}`;
+}
+
+/** Map the mobile "purpose" chip to web's category values (visitor | vendor | other). */
+export function purposeToCategory(purpose?: string | null): VisitorCategory {
+  switch (purpose) {
+    case 'delivery':
+    case 'vendor':
+      return 'vendor';
+    case 'interview':
+    case 'other':
+      return 'other';
+    default:
+      return 'visitor';
+  }
+}
+
+function fileSizeOf(uri: string): number {
+  try {
+    return new File(uri).size ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Compress on device until the JPEG is within the server's 100KB cap. */
+async function compressVisitorPhoto(uri: string): Promise<string> {
+  const attempts: Array<{ width: number; compress: number }> = [
+    { width: 640, compress: 0.6 },
+    { width: 480, compress: 0.5 },
+    { width: 400, compress: 0.4 },
+    { width: 320, compress: 0.35 },
+    { width: 240, compress: 0.3 },
+  ];
+  let lastUri = uri;
+  for (const a of attempts) {
+    const result = await ImageManipulator.manipulateAsync(
+      uri,
+      [{ resize: { width: a.width } }],
+      { compress: a.compress, format: ImageManipulator.SaveFormat.JPEG }
+    );
+    lastUri = result.uri;
+    const size = fileSizeOf(lastUri);
+    if (size > 0 && size <= MAX_PHOTO_BYTES) return lastUri;
+  }
+  return lastUri;
 }
 
 export interface HostResult {
@@ -60,6 +133,11 @@ export const vmsService = {
       customDate?: string;
       status?: 'checked_in' | 'checked_out' | 'all';
       search?: string;
+      /** Restrict to visitors hosted by this user (host_id / whom_to_meet_uid) — web host filter */
+      hostId?: string;
+      /** Also match whom_to_meet by name (web host_name filter) */
+      hostName?: string;
+      approvalStatus?: 'pending' | 'approved' | 'rejected' | 'all';
     }
   ): Promise<ApiResponse<{ visitors: VisitorLog[]; stats: VisitorStats }>> {
     try {
@@ -69,7 +147,10 @@ export const vmsService = {
           propertyId: propertyId,
           date: options?.dateFilter === 'custom' ? options?.customDate : (options?.dateFilter ?? 'today'),
           status: options?.status ?? 'all',
-          search: options?.search,
+          search: options?.search?.trim() || undefined,
+          host_id: options?.hostId || undefined,
+          host_name: options?.hostName?.trim() || undefined,
+          approval_status: options?.approvalStatus && options.approvalStatus !== 'all' ? options.approvalStatus : undefined,
         }
       );
 
@@ -99,48 +180,50 @@ export const vmsService = {
   },
 
   // ── Check In ────────────────────────────────────────────────────────────────
-  // POST /api/vms/check-in — generates visitor_id server-side
+  // POST /api/visitors — mirrors web POST /api/vms/[propertyId]; visitor_id,
+  // created_by and approval_status are set server-side.
   async checkIn(payload: {
     propertyId: string;
     name: string;
     mobile?: string;
     category?: string;
     whom_to_meet: string;
+    /** Selected host user id (web: host_id) */
+    host_id?: string;
+    /** @deprecated alias of host_id */
     whom_to_meet_uid?: string;
     coming_from?: string;
     purpose?: string;
     photo_url?: string;
   }): Promise<ApiResponse<{ visitor: VisitorLog; visitorId: string; visitor_id: string }>> {
     try {
-      const result = await serverApi.post<VisitorLog>('/api/visitors', {
-        propertyId: payload.propertyId,
-        name: payload.name,
-        mobile: payload.mobile,
-        category: payload.category ?? 'visitor',
-        coming_from: payload.coming_from,
-        whom_to_meet: payload.whom_to_meet,
-        whom_to_meet_uid: payload.whom_to_meet_uid,
-        purpose: payload.purpose,
-        photo_url: payload.photo_url,
-      });
+      const hostId = payload.host_id || payload.whom_to_meet_uid || undefined;
+      // Server responds { success, visitor_id, visitor, message } (no `data` key),
+      // so serverApi hands back the whole body.
+      const result = await serverApi.post<{ success?: boolean; visitor_id?: string; visitor?: VisitorLog; message?: string }>(
+        '/api/visitors',
+        {
+          propertyId: payload.propertyId,
+          name: payload.name,
+          mobile: normalizeVisitorMobile(payload.mobile) ?? null,
+          category: payload.category ?? 'visitor',
+          coming_from: payload.coming_from,
+          whom_to_meet: payload.whom_to_meet,
+          host_id: hostId ?? null,
+          purpose: payload.purpose,
+          photo_url: payload.photo_url,
+        }
+      );
 
       if (result.error) throw new Error(result.error.message);
 
-      const visitor = result.data!;
-
-      // Send WhatsApp notification to host
-      if (payload.whom_to_meet_uid) {
-        whatsappService.notifyHostOnVisitorCheckIn({
-          visitorName: payload.name,
-          checkInTime: new Date().toLocaleString(),
-          purpose: payload.purpose,
-          hostUserId: payload.whom_to_meet_uid,
-        }).catch(err => console.warn('[VMS] WhatsApp notification failed:', err));
-      }
+      const visitor = result.data?.visitor;
+      const visitorHumanId = result.data?.visitor_id ?? visitor?.visitor_id;
+      if (!visitor || !visitorHumanId) throw new Error('Check-in failed');
 
       return {
         success: true,
-        data: { visitor, visitorId: visitor.id, visitor_id: visitor.visitor_id },
+        data: { visitor, visitorId: visitor.id, visitor_id: visitorHumanId },
         status: 201,
       };
     } catch (err: any) {
@@ -152,10 +235,14 @@ export const vmsService = {
   // PATCH /api/vms/check-out
   async checkOut(visitorId: string, propertyId: string): Promise<ApiResponse<VisitorLog>> {
     try {
-      const result = await serverApi.patch<VisitorLog>(`/api/visitors/${visitorId}/checkout?propertyId=${propertyId}`, {});
+      // visitorId may be the row UUID or the human visitor_id (server accepts both)
+      const result = await serverApi.patch<{ visitor?: VisitorLog }>(
+        `/api/visitors/${encodeURIComponent(visitorId)}/checkout?propertyId=${encodeURIComponent(propertyId)}`,
+        {}
+      );
 
       if (result.error) throw new Error(result.error.message);
-      return { success: true, data: result.data!, status: 200 };
+      return { success: true, data: (result.data?.visitor ?? null) as VisitorLog, status: 200 };
     } catch (err: any) {
       return { success: false, data: null as any, error: err.message, status: 500 };
     }
@@ -168,13 +255,17 @@ export const vmsService = {
     reason?: string
   ): Promise<ApiResponse<VisitorLog>> {
     try {
-      const result = await serverApi.post<VisitorLog>(`/api/visitors/force-checkout?propertyId=${propertyId || ''}`, {
-        visitor_log_id: visitorLogId,
-        reason,
-      });
+      if (!propertyId) throw new Error('Missing propertyId');
+      const result = await serverApi.post<{ visitor?: VisitorLog }>(
+        `/api/visitors/force-checkout?propertyId=${encodeURIComponent(propertyId)}`,
+        {
+          visitor_log_id: visitorLogId,
+          reason,
+        }
+      );
 
       if (result.error) throw new Error(result.error.message);
-      return { success: true, data: result.data!, status: 200 };
+      return { success: true, data: (result.data?.visitor ?? null) as VisitorLog, status: 200 };
     } catch (err: any) {
       return { success: false, data: null as any, error: err.message, status: 500 };
     }
@@ -215,55 +306,47 @@ export const vmsService = {
   },
 
   // ── Upload Photo ─────────────────────────────────────────────────────────────
+  // Mirrors web VMSKiosk: multipart { file, visitor_id } after check-in, using the
+  // human visitor_id returned by check-in. Compressed on device to <= 100KB.
   async uploadPhoto(
     uri: string,
     visitorId: string,
     propertyId?: string
   ): Promise<ApiResponse<string>> {
     try {
-      // Import media processor dynamically to avoid blocking app startup
-      const { compressImageForUpload } = require('@/utils/mediaProcessor');
+      if (!visitorId) throw new Error('visitor_id required');
+      if (!propertyId) throw new Error('Missing propertyId');
 
-      // Compress image before upload
-      const compressedUri = await compressImageForUpload(uri);
-      if (!compressedUri) {
-        throw new Error('Failed to compress image');
+      const compressedUri = await compressVisitorPhoto(uri);
+      const size = fileSizeOf(compressedUri);
+      if (size > MAX_PHOTO_BYTES) {
+        throw new Error('Image still too large after compression (max 100KB)');
       }
 
-      // Read compressed file and convert to base64
-      const response = await fetch(compressedUri);
-      const blob = await response.blob();
-      const reader = new FileReader();
+      const formData = new FormData();
+      formData.append('file', {
+        uri: compressedUri,
+        name: `${visitorId}.jpg`,
+        type: 'image/jpeg',
+      } as any);
+      formData.append('visitor_id', visitorId);
 
-      const base64Data = await new Promise<string>((resolve, reject) => {
-        reader.onload = () => {
-          const result = reader.result as string;
-          // Remove data URL prefix if present
-          const base64 = result.includes(',') ? result.split(',')[1] : result;
-          resolve(base64);
-        };
-        reader.onerror = reject;
-        reader.readAsDataURL(blob);
-      });
+      const token = await getSupabaseToken();
+      const response = await fetch(
+        `${MOBILE_API_BASE}/api/visitors/photos?propertyId=${encodeURIComponent(propertyId)}`,
+        {
+          method: 'POST',
+          body: formData,
+          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        }
+      );
 
-      // Check file size
-      const fileSizeKB = (base64Data.length * 3) / 4 / 1024;
-      console.log(`[uploadPhoto] File size: ${fileSizeKB.toFixed(1)} KB`);
-
-      if (fileSizeKB > 5000) {
-        throw new Error('Image still too large after compression');
+      const json = await response.json().catch(() => ({} as any));
+      if (!response.ok) {
+        throw new Error(json?.error || response.statusText || 'Photo upload failed');
       }
 
-      // Use /api/visitors/photos endpoint with base64
-      const res = await serverApi.post<{ url?: string; success?: boolean }>(`/api/visitors/photos?propertyId=${propertyId}`, {
-        visitor_id: visitorId,
-        fileBase64: base64Data,
-        contentType: 'image/jpeg',
-      });
-
-      if (res.error) throw new Error(typeof res.error === 'string' ? res.error : JSON.stringify(res.error));
-
-      return { success: true, data: res.data?.url ?? '', status: 201 };
+      return { success: true, data: json?.url ?? '', status: 201 };
     } catch (err: any) {
       console.error('[uploadPhoto] Error:', err);
       return { success: false, data: '', error: err.message, status: 500 };
