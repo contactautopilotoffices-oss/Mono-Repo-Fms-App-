@@ -23,7 +23,7 @@ import { useTheme } from '@/context';
 import { GlassCard } from '@/constants/designSystem';
 import {
   listPendingApprovals,
-  updateMaterialRequestStatus,
+  actOnMaterialRequestComparative,
   type MaterialRequest,
 } from '@/utils/api/mobileApi';
 
@@ -86,7 +86,8 @@ function getIconColor(type: string): string {
 
 function convertDeepLink(deepLink: string, pid?: string): string {
   if (deepLink.includes('/procurement')) {
-    return pid ? `/property/${pid}/stock` : '/property/all/dashboard';
+    // Web sends material-request links to /procurement?tab=orders: open the procurement screen.
+    return pid ? `/property/${pid}/procurement` : '/property/all/dashboard';
   }
   if (deepLink.includes('/tickets/')) {
     const match = deepLink.match(/\/tickets\/([^?]+)/);
@@ -167,7 +168,7 @@ function InlineApprovalSheet({
                       {item.ticket?.ticket_number || 'Request'}
                     </Text>
                     <Text style={[styles.approvalItemMeta, { color: isDark ? 'rgba(230,235,238,0.4)' : 'rgba(26,35,50,0.4)' }]}>
-                      {item.requester?.full_name || 'Unknown'} · ₹{item.total_amount?.toLocaleString() ?? 0}
+                      {item.requester?.full_name || 'Unknown'} · ₹{(item.actionable_comparative?.total_cost ?? item.total_amount)?.toLocaleString() ?? 0}
                     </Text>
                   </View>
                   <View style={styles.approvalItemActions}>
@@ -564,10 +565,9 @@ export default function NotificationBell({ style, iconColor, iconSize }: { style
 
     try {
       const orgId = membership?.org_id ?? undefined;
-      const requests = await listPendingApprovals(authUser.id, propertyId, orgId);
-      const pending = requests.filter((r) =>
-        r.status === 'pending_approval' || r.status === 'pending' || r.status === 'pending_quotation'
-      );
+      // Like web, the decision is made on a comparative the user may act on
+      // (requests/[id]/comparatives PATCH), not by setting the request status directly.
+      const pending = await listPendingApprovals(authUser.id, propertyId, orgId);
       setPendingRequests(pending);
 
       if (pending.length === 1) {
@@ -575,7 +575,7 @@ export default function NotificationBell({ style, iconColor, iconSize }: { style
         setShowApprovalSheet(false);
         Alert.alert(
           status === 'approved' ? 'Approve Request' : 'Reject Request',
-          `${req.ticket?.ticket_number || 'Request'} — ₹${req.total_amount?.toLocaleString() ?? 0}\n\nAre you sure?`,
+          `${req.ticket?.ticket_number || 'Request'} — ₹${(req.actionable_comparative?.total_cost ?? req.total_amount)?.toLocaleString() ?? 0}\n\n${status === 'approved' ? 'Approve this comparative?' : 'Reject this comparative and send the request back to negotiation?'}`,
           [
             { text: 'Cancel', style: 'cancel', onPress: () => setActionLoading(null) },
             {
@@ -583,7 +583,7 @@ export default function NotificationBell({ style, iconColor, iconSize }: { style
               style: status === 'approved' ? 'default' : 'destructive',
               onPress: async () => {
                 try {
-                  await updateMaterialRequestStatus(req.id, status);
+                  await actOnMaterialRequestComparative(req.id, req.actionable_comparative!.id, status);
                   markAsRead(notif.id);
                   setNotifications((prev) => prev.filter((n) => n.id !== notif.id));
                   setUnreadCount((c) => Math.max(0, c - 1));
@@ -601,7 +601,7 @@ export default function NotificationBell({ style, iconColor, iconSize }: { style
 
       if (pending.length === 0) {
         setShowApprovalSheet(false);
-        Alert.alert('No Pending Requests', 'There are no material requests waiting for your approval.');
+        Alert.alert('No Pending Requests', 'There are no comparatives waiting for your approval.');
         setActionLoading(null);
       }
     } catch (err: any) {
@@ -613,9 +613,15 @@ export default function NotificationBell({ style, iconColor, iconSize }: { style
     }
   };
 
+  const actOnSheetRequest = async (reqId: string, status: 'approved' | 'rejected') => {
+    const req = pendingRequests.find((r) => r.id === reqId);
+    if (!req?.actionable_comparative) throw new Error('No comparative waiting for your approval on this request.');
+    await actOnMaterialRequestComparative(reqId, req.actionable_comparative.id, status);
+  };
+
   const handleSheetApprove = async (reqId: string) => {
     try {
-      await updateMaterialRequestStatus(reqId, 'approved');
+      await actOnSheetRequest(reqId, 'approved');
       setShowApprovalSheet(false);
       setActionLoading(null);
       LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
@@ -629,7 +635,7 @@ export default function NotificationBell({ style, iconColor, iconSize }: { style
 
   const handleSheetReject = async (reqId: string) => {
     try {
-      await updateMaterialRequestStatus(reqId, 'rejected');
+      await actOnSheetRequest(reqId, 'rejected');
       setShowApprovalSheet(false);
       setActionLoading(null);
       LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);

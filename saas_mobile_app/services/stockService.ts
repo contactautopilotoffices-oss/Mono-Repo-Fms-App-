@@ -27,7 +27,6 @@ export interface StockItem {
   unit?: string | null;
   min_threshold: number;
   per_unit_cost: number;
-  unit_price: number;
   location?: string | null;
   barcode?: string | null;
   barcode_format?: string | null;
@@ -36,7 +35,13 @@ export interface StockItem {
   created_by?: string;
   created_at: string;
   updated_at: string;
+  /** 'legacy' | 'catalog' (stock_items.item_source; generated DB types are stale here). */
+  item_source?: string | null;
+  catalog_item_id?: string | null;
 }
+
+/** Which stock list a property uses (property_stock_settings.item_source), like web. */
+export type StockItemSource = 'legacy' | 'catalog';
 
 export interface QRCodeData {
   id: string;
@@ -114,53 +119,42 @@ export const UNIT_OPTIONS = [
 
 export const stockService = {
   // ── Fetch all items ──────────────────────────────────────────────────────
+  // GET /api/stock/items returns only the list the property currently uses
+  // (web GET /api/properties/[id]/stock/items: liveItems by item_source).
   async getItems(propertyId: string, filters?: {
     category?: string;
     lowStockOnly?: boolean;
     search?: string;
-  }): Promise<ApiResponse<StockItem[]>> {
+  }): Promise<ApiResponse<StockItem[]> & { itemSource?: StockItemSource }> {
     try {
-      const filters_list = [
-        { op: 'eq' as const, column: 'property_id', value: propertyId },
-      ];
-
-      if (filters?.category) {
-        filters_list.push({ op: 'eq', column: 'category', value: filters.category });
-      }
-
-      if (filters?.search) {
-        // Search in name or item_code
-        const searchFilter = filters.search.toLowerCase();
-        // Note: serverApi doesn't support OR, so we'll filter client-side
-      }
-
-      const res = await serverApi.query<StockItem[]>({
-        table: 'stock_items',
-        action: 'select',
-        select: '*',
-        filters: filters_list,
-        orders: [{ column: 'name', ascending: true }],
+      const res = await serverApi.get<{ items: StockItem[]; item_source?: StockItemSource }>('/api/stock/items', {
+        propertyId,
+        category: filters?.category || undefined,
+        search: filters?.search || undefined,
+        lowStockOnly: filters?.lowStockOnly ? 'true' : undefined,
       });
 
       if (res.error) throw new Error(res.error.message);
 
-      let items = res.data ?? [];
+      const items = res.data?.items ?? [];
+      const itemSource: StockItemSource = res.data?.item_source === 'catalog' ? 'catalog' : 'legacy';
+      return { success: true, data: items, status: 200, itemSource };
+    } catch (err: any) {
+      return { success: false, data: null, error: err.message, status: 500 };
+    }
+  },
 
-      // Client-side search filter
-      if (filters?.search) {
-        const q = filters.search.toLowerCase();
-        items = items.filter(i =>
-          i.name.toLowerCase().includes(q) ||
-          (i.item_code || '').toLowerCase().includes(q)
-        );
-      }
-
-      // Low stock filter
-      if (filters?.lowStockOnly) {
-        items = items.filter(i => i.quantity < (i.min_threshold || 10));
-      }
-
-      return { success: true, data: items, status: 200 };
+  // ── Requisition items → stock ─────────────────────────────────────────────
+  // Like web StockDashboard: when a requisition-list property opens stock, add a
+  // quantity-0 row for any requisition item procurement added since the last visit.
+  async syncRequisitionItems(propertyId: string): Promise<ApiResponse<{ added: number; total: number }>> {
+    try {
+      const res = await serverApi.post<{ success: boolean; added: number; total: number }>(
+        '/api/stock/requisition-items',
+        { propertyId }
+      );
+      if (res.error) throw new Error(res.error.message);
+      return { success: true, data: { added: res.data?.added ?? 0, total: res.data?.total ?? 0 }, status: 200 };
     } catch (err: any) {
       return { success: false, data: null, error: err.message, status: 500 };
     }
@@ -236,75 +230,58 @@ export const stockService = {
   },
 
   // ── Fetch movements ────────────────────────────────────────────────────────
-  async getMovements(propertyId: string, limit = 50): Promise<ApiResponse<StockMovement[]>> {
+  // GET /api/stock/movements returns only movements of the list the property uses
+  // (web StockDashboard movementsForItems), with item name/code/unit and who made it.
+  async getMovements(
+    propertyId: string,
+    limit = 50,
+    range?: { startDate?: string; endDate?: string; itemId?: string }
+  ): Promise<ApiResponse<StockMovement[]>> {
     try {
-      const res = await serverApi.query<StockMovement[]>({
-        table: 'stock_movements',
-        action: 'select',
-        select: '*',
-        filters: [{ op: 'eq', column: 'property_id', value: propertyId }],
-        orders: [{ column: 'created_at', ascending: false }],
+      const res = await serverApi.get<{ movements: StockMovement[] }>('/api/stock/movements', {
+        propertyId,
         limit,
+        itemId: range?.itemId,
+        startDate: range?.startDate,
+        endDate: range?.endDate,
       });
 
       if (res.error) throw new Error(res.error.message);
-
-      // Fetch related item names
-      const movements = res.data ?? [];
-      const itemIds = [...new Set(movements.map(m => m.item_id).filter(Boolean))];
-
-      if (itemIds.length > 0) {
-        const itemsRes = await serverApi.query<any[]>({
-          table: 'stock_items',
-          action: 'select',
-          select: 'id, name, item_code, unit',
-          filters: [{ op: 'in', column: 'id', value: itemIds }],
-        });
-
-        const itemsMap = new Map((itemsRes.data ?? []).map(i => [i.id, i]));
-
-        movements.forEach(m => {
-          if (m.item_id && itemsMap.has(m.item_id)) {
-            m.stock_items = itemsMap.get(m.item_id);
-          }
-        });
-      }
-
-      return { success: true, data: movements, status: 200 };
+      return { success: true, data: res.data?.movements ?? [], status: 200 };
     } catch (err: any) {
       return { success: false, data: null, error: err.message, status: 500 };
     }
   },
 
   // ── Bulk Import ───────────────────────────────────────────────────────────
-  async bulkImport(propertyId: string, items: CreateItemPayload[]): Promise<ApiResponse<{ imported: number; failed: number; errors: string[] }>> {
-    const errors: string[] = [];
-    let imported = 0;
-    let failed = 0;
+  // POST /api/stock/items/bulk-import (port of web items/bulk-import): validated and
+  // inserted server-side, all-or-nothing on duplicate item codes.
+  async bulkImport(
+    propertyId: string,
+    items: (Omit<CreateItemPayload, 'property_id'> & { property_id?: string })[]
+  ): Promise<ApiResponse<{ imported: number; skipped: number; errors: string[] }>> {
+    try {
+      const res = await serverApi.post<{
+        success: boolean;
+        imported?: number;
+        skipped?: number;
+        errors?: { row: number; field: string; message: string }[];
+        error?: string;
+      }>('/api/stock/items/bulk-import', {
+        propertyId,
+        items: items.map(({ property_id: _p, ...rest }) => rest),
+      });
 
-    for (const item of items) {
-      try {
-        const result = await this.createItem({
-          ...item,
-          property_id: propertyId,
-        });
-        if (result.success) {
-          imported++;
-        } else {
-          failed++;
-          errors.push(`${item.name}: ${result.error}`);
-        }
-      } catch (e: any) {
-        failed++;
-        errors.push(`${item.name}: ${e.message}`);
-      }
+      if (res.error) throw new Error(res.error.message);
+      const errors = (res.data?.errors ?? []).map(e => `Row ${e.row} ${e.field}: ${e.message}`);
+      return {
+        success: true,
+        data: { imported: res.data?.imported ?? 0, skipped: res.data?.skipped ?? 0, errors },
+        status: 200,
+      };
+    } catch (err: any) {
+      return { success: false, data: null, error: err.message, status: 500 };
     }
-
-    return {
-      success: true,
-      data: { imported, failed, errors },
-      status: 200,
-    };
   },
 
   // ── Get QR Code Data ─────────────────────────────────────────────────────

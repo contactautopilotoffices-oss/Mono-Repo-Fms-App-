@@ -667,6 +667,24 @@ export interface MaterialRequest {
   rejecter?: { full_name: string } | null;
   target_approver?: { full_name: string } | null;
   assignee?: { full_name: string } | null;
+  comparatives?: MaterialRequestComparative[];
+  /** Set by listPendingApprovals: the comparative this user may approve / negotiate. */
+  actionable_comparative?: MaterialRequestComparative | null;
+}
+
+export interface MaterialRequestComparative {
+  id: string;
+  request_id: string;
+  file_url?: string | null;
+  total_cost?: number | null;
+  vendor_details?: string | null;
+  notes?: string | null;
+  approver_uid?: string | null;
+  approver_user?: { full_name: string } | null;
+  status: string;
+  created_at?: string;
+  /** Server-computed: may the caller approve / negotiate it (same rule as the comparatives PATCH). */
+  can_act?: boolean;
 }
 
 export interface MaterialRequestListResponse {
@@ -680,22 +698,20 @@ export async function listMaterialRequests(input: {
   ticketId?: string;
   approverId?: string;
 }): Promise<MaterialRequest[]> {
-  const filters: any[] = [];
-  if (input.propertyId) filters.push({ op: 'eq', column: 'property_id', value: input.propertyId });
-  if (input.organizationId) filters.push({ op: 'eq', column: 'organization_id', value: input.organizationId });
-  if (input.ticketId) filters.push({ op: 'eq', column: 'ticket_id', value: input.ticketId });
-  if (input.approverId) filters.push({ op: 'eq', column: 'target_approver_id', value: input.approverId });
+  // GET /api/procurement/requests applies web's visibility and price-masking rules and
+  // includes line items and comparatives; /api/query would read the table unmasked.
+  // The route is property-scoped, so without a property there is nothing to list.
+  if (!input.propertyId || input.propertyId === 'undefined' || input.propertyId === 'all') return [];
 
-  const res = await serverApi.query<MaterialRequest[]>({
-    table: 'material_requests',
-    action: 'select',
-    select: '*, ticket:ticket_id(ticket_number, title, floor_number), requester:requested_by(full_name), approver:approved_by(full_name), rejecter:rejected_by(full_name), target_approver:target_approver_id(full_name), assignee:assignee_uid(full_name)',
-    filters,
-    orders: [{ column: 'created_at', ascending: false }],
+  const res = await serverApi.get<MaterialRequest[]>('/api/procurement/requests', {
+    propertyId: input.propertyId,
+    organizationId: input.organizationId,
+    ticketId: input.ticketId,
+    approverId: input.approverId,
   });
 
   if (res.error) throw new Error(res.error.message ?? 'Failed to load material requests');
-  return (res.data ?? []) as MaterialRequest[];
+  return Array.isArray(res.data) ? (res.data as MaterialRequest[]) : [];
 }
 
 export async function getProcurementCatalogItems(input: {
@@ -710,10 +726,13 @@ export async function getProcurementCatalogItems(input: {
   if (input.search) query.search = input.search;
   if (input.category) query.category = input.category;
 
-  const res = await serverApi.get<{ items: any[]; error?: string }>('/api/procurement/catalog', query);
-  
+  // The route returns a bare array (like web), not { items }.
+  const res = await serverApi.get<any[] | { items?: any[] }>('/api/procurement/catalog', query);
+
   if (res.error) throw new Error(res.error.message ?? 'Failed to load procurement catalog');
-  return res.data?.items ?? [];
+  const data = res.data as any;
+  if (Array.isArray(data)) return data;
+  return Array.isArray(data?.items) ? data.items : [];
 }
 
 export async function addProcurementCatalogItem(input: {
@@ -799,15 +818,45 @@ export async function getProcurementUsers(input: {
 }
 
 /**
- * List material requests pending approval for a specific approver.
- * Mirrors GET /api/procurement/requests?approverId=<id>&propertyId=<id>
+ * Material requests with a comparative waiting for this user's decision.
+ *
+ * On web, approval happens on the comparative (requests/[id]/comparatives PATCH), and the
+ * Approve / Negotiate buttons only show on a 'pending_approval' comparative the user may act
+ * on (the assigned approver, anyone when none is set, or an org / property admin). The server
+ * computes that as comparative.can_act; each returned request carries the comparative in
+ * actionable_comparative.
  */
 export async function listPendingApprovals(
-  approverId: string,
+  _approverId: string,
   propertyId?: string,
   organizationId?: string
 ): Promise<MaterialRequest[]> {
-  return listMaterialRequests({ approverId, propertyId, organizationId });
+  const requests = await listMaterialRequests({ propertyId, organizationId });
+  const pending: MaterialRequest[] = [];
+  for (const r of requests) {
+    const actionable = (r.comparatives ?? [])
+      .filter((c) => c.status === 'pending_approval' && c.can_act)
+      .sort((a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')))[0];
+    if (actionable) pending.push({ ...r, actionable_comparative: actionable });
+  }
+  return pending;
+}
+
+/**
+ * Approve or negotiate/reject a comparative. Mirrors web
+ * PATCH /api/procurement/requests/<id>/comparatives: approving sets the request to
+ * 'approved'; rejecting sets it to 'negotiating' and logs a ticket comment + activity.
+ */
+export async function actOnMaterialRequestComparative(
+  requestId: string,
+  comparativeId: string,
+  status: 'approved' | 'rejected',
+  approverComment?: string
+): Promise<void> {
+  const body: Record<string, any> = { comparative_id: comparativeId, status };
+  if (approverComment !== undefined) body.approver_comment = approverComment || null;
+  const res = await serverApi.patch<{ success: boolean }>(`/api/procurement/requests/${requestId}/comparatives`, body);
+  if (res.error) throw new Error(res.error.message ?? 'Failed to update comparative');
 }
 
 /**
@@ -896,6 +945,7 @@ export async function createTicketMaterialRequest(
       catalog_item_id?: string | null;
       name: string;
       quantity: number;
+      unit?: string;
       unit_price?: number;
       photo_url?: string;
       description?: string;
@@ -912,7 +962,8 @@ export async function createTicketMaterialRequest(
         property_id: payload.property_id,
         organization_id: payload.organization_id,
         assignee_uid: payload.assignee_uid,
-        budget_type: payload.budget_type ?? 'general',
+        // Web ProcurementCatalogModal defaults the budget to R&M.
+        budget_type: payload.budget_type ?? 'rnm',
         has_custom_items: payload.has_custom_items ?? false,
         items: payload.items,
       }),

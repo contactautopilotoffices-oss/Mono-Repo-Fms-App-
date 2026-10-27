@@ -456,7 +456,7 @@ export async function notifyMaterialRequestCreated(
     type: NOTIFICATION_TYPES.MATERIAL_REQUEST_CREATED,
     title: 'Material Request Pending',
     message: `${requestedBy} has requested: ${itemName}`,
-    deepLink: `/property/${propertyId}/stock/${requestId}`,
+    deepLink: `/procurement?tab=orders`, // same as web material-request notifications
     priority: 'NORMAL',
   });
 }
@@ -476,7 +476,7 @@ export async function notifyMaterialRequestApproved(
     type: NOTIFICATION_TYPES.MATERIAL_REQUEST_APPROVED,
     title: 'Request Approved',
     message: `Your request for ${itemName} has been approved`,
-    deepLink: `/property/${propertyId}/stock/${requestId}`,
+    deepLink: `/procurement?tab=orders`, // same as web material-request notifications
     priority: 'NORMAL',
   });
 }

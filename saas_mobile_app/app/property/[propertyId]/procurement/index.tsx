@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
   FlatList,
   Platform,
+  Alert,
 } from 'react-native';
 import { useGlobalSearchParams, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -18,6 +19,11 @@ import SafeBlurView from '@/components/ui/SafeBlurView';
 import { useTheme } from '@/context';
 import { useAuth } from '@/hooks/useAuth';
 import { LinearGradient } from 'expo-linear-gradient';
+import { actOnMaterialRequestComparative } from '@/utils/api/mobileApi';
+
+// Statuses still waiting on procurement / approval (everything before ordered/delivered,
+// and not rejected/cancelled).
+const PENDING_STATUSES = new Set(['pending', 'pending_quotation', 'pending_approval', 'negotiating', 'quoted', 'approved']);
 
 type Tab = 'overview' | 'requests' | 'history';
 
@@ -25,12 +31,25 @@ export default function ProcurementDashboard() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const { theme } = useTheme();
   const isDark = theme === 'dark';
-  const { membership } = useAuth();
+  const { membership, user } = useAuth();
 
+  // Gates procurement-only actions (web's order workflow: quotation, comparative upload,
+  // Mark Ordered — not on mobile yet). Same role hierarchy as web ProcurementModule (isProcurementUser): org role (or the
+  // user's metadata role, or property_admin/manager membership), super admins and org_admin
+  // count, as does any role containing "procurement".
   const isProcurementRole = useMemo(() => {
-    const prop = membership?.properties?.find(p => p.id === propertyId);
-    return prop?.role === 'procurement' || membership?.org_role === 'procurement';
-  }, [membership, propertyId]);
+    const hasPropertyAdminMembership = Boolean(
+      membership?.properties?.some(p => p.role === 'property_admin' || p.role === 'property_manager')
+    );
+    const propRole = membership?.properties?.find(p => p.id === propertyId)?.role || '';
+    const userRole = String(
+      membership?.org_role || (user?.user_metadata?.role as string) || (hasPropertyAdminMembership ? 'property_admin' : '')
+    ).toLowerCase();
+    const isSuperAdmin = userRole === 'master_admin' || userRole === 'org_super_admin' || userRole === 'owner';
+    return isSuperAdmin || userRole.includes('procurement') || userRole === 'org_admin' || propRole.toLowerCase().includes('procurement');
+  }, [membership, propertyId, user]);
+
+  const [actingComparativeId, setActingComparativeId] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<Tab>('overview');
   const [requests, setRequests] = useState<MaterialRequest[]>([]);
@@ -41,12 +60,15 @@ export default function ProcurementDashboard() {
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [reqData, logData] = await Promise.all([
+      // One failing source must not blank the other.
+      const [reqRes, logRes] = await Promise.allSettled([
         procurementService.fetchRequests(propertyId as string),
         procurementService.fetchLogs(propertyId as string),
       ]);
-      setRequests(reqData);
-      setLogs(logData);
+      if (reqRes.status === 'fulfilled') setRequests(reqRes.value);
+      else console.error(reqRes.reason);
+      if (logRes.status === 'fulfilled') setLogs(logRes.value);
+      else console.error(logRes.reason);
     } catch (err) {
       console.error(err);
     } finally {
@@ -60,10 +82,38 @@ export default function ProcurementDashboard() {
     }
   }, [propertyId]);
 
+  // Web ProcurementComparativeFlow: approve / negotiate a comparative (server checks the approver).
+  const handleComparativeAction = (requestId: string, comparativeId: string, status: 'approved' | 'rejected') => {
+    Alert.alert(
+      status === 'approved' ? 'Approve Cost' : 'Negotiate / Reject',
+      status === 'approved'
+        ? 'Approve this comparative? The request will be marked approved.'
+        : 'Reject this comparative? The request goes back to negotiation.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: status === 'approved' ? 'Approve' : 'Reject',
+          style: status === 'approved' ? 'default' : 'destructive',
+          onPress: async () => {
+            setActingComparativeId(comparativeId);
+            try {
+              await actOnMaterialRequestComparative(requestId, comparativeId, status);
+              await fetchData();
+            } catch (err: any) {
+              Alert.alert('Error', err.message || 'Failed to update comparative');
+            } finally {
+              setActingComparativeId(null);
+            }
+          },
+        },
+      ]
+    );
+  };
+
   const stats = useMemo(() => {
     return {
       total: requests.length,
-      pending: requests.filter(r => r.status === 'pending_quotation' || r.status === 'pending').length,
+      pending: requests.filter(r => PENDING_STATUSES.has(r.status)).length,
       ordered: requests.filter(r => r.status === 'ordered').length,
       delivered: requests.filter(r => r.status === 'delivered').length,
     };
@@ -205,12 +255,35 @@ export default function ProcurementDashboard() {
                             >
                               <Text style={[styles.actionBtnText, { color: textColor }]}>View Ticket</Text>
                             </TouchableOpacity>
-                            {isProcurementRole && (
-                              <TouchableOpacity style={styles.actionBtnPrimary} onPress={() => {}}>
-                                <Text style={styles.actionBtnText}>Update Status</Text>
-                              </TouchableOpacity>
-                            )}
                           </View>
+                          {(req.comparatives || [])
+                            .filter(c => c.status === 'pending_approval' && c.can_act)
+                            .map(c => (
+                              <View key={c.id} style={styles.detailSection}>
+                                <Text style={[styles.detailTitle, { color: textColor }]}>
+                                  Comparative{c.total_cost ? ` — ₹${Number(c.total_cost).toLocaleString('en-IN')}` : ''}
+                                </Text>
+                                {!!c.vendor_details && (
+                                  <Text style={[styles.detailText, { color: subtextColor }]}>{c.vendor_details}</Text>
+                                )}
+                                <View style={styles.actionButtons}>
+                                  <TouchableOpacity
+                                    disabled={actingComparativeId === c.id}
+                                    style={[styles.actionBtnPrimary, { backgroundColor: '#F43F5E', marginRight: 8 }]}
+                                    onPress={() => handleComparativeAction(req.id, c.id, 'rejected')}
+                                  >
+                                    <Text style={styles.actionBtnText}>Negotiate / Reject</Text>
+                                  </TouchableOpacity>
+                                  <TouchableOpacity
+                                    disabled={actingComparativeId === c.id}
+                                    style={[styles.actionBtnPrimary, { backgroundColor: '#10B981' }]}
+                                    onPress={() => handleComparativeAction(req.id, c.id, 'approved')}
+                                  >
+                                    <Text style={styles.actionBtnText}>Approve Cost</Text>
+                                  </TouchableOpacity>
+                                </View>
+                              </View>
+                            ))}
                         </View>
                       )}
                     </SafeBlurView>

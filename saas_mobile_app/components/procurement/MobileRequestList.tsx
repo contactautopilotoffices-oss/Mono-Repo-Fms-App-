@@ -32,6 +32,7 @@ import {
 import {
   type MaterialRequest,
   updateMaterialRequestStatus,
+  actOnMaterialRequestComparative,
 } from '@/utils/api/mobileApi';
 import { useTheme } from '@/context';
 
@@ -150,11 +151,21 @@ function RequestCard({
 
   const status = request.status;
   const isPending = status === 'pending' || status === 'pending_approval' || status === 'pending_quotation';
+  // Like web, approve / reject is a decision on a comparative this user may act on
+  // (server-computed can_act); the request status follows (approved / negotiating).
+  const actionableComparative = (request.comparatives ?? []).find(
+    (c) => c.status === 'pending_approval' && c.can_act
+  );
 
   const handleAction = async (action: 'approved' | 'rejected' | 'escalated', notes?: string) => {
     setActionLoading(action);
     try {
-      await updateMaterialRequestStatus(request.id, action, notes);
+      if (action === 'escalated') {
+        await updateMaterialRequestStatus(request.id, action, notes);
+      } else {
+        if (!actionableComparative) throw new Error('No comparative waiting for your approval on this request.');
+        await actOnMaterialRequestComparative(request.id, actionableComparative.id, action, notes);
+      }
       onUpdated?.(request.id);
     } catch (err: any) {
       Alert.alert('Error', err.message || 'Failed to update request');
@@ -240,6 +251,7 @@ function RequestCard({
             {/* Approval Actions (only for pending) */}
             {canApprove && isPending && (
               <View style={sCard.actionsRow}>
+                {!!actionableComparative && (
                 <TouchableOpacity
                   style={[sCard.actionBtn, sCard.rejectBtn]}
                   onPress={() => confirmAction('rejected')}
@@ -251,6 +263,7 @@ function RequestCard({
                     : <><XCircle size={15} color="#EF4444" /><Text style={sCard.rejectText}>Reject</Text></>
                   }
                 </TouchableOpacity>
+                )}
 
                 {canEscalate && (
                   <TouchableOpacity
@@ -266,6 +279,7 @@ function RequestCard({
                   </TouchableOpacity>
                 )}
 
+                {!!actionableComparative && (
                 <TouchableOpacity
                   style={[sCard.actionBtn, sCard.approveBtn]}
                   onPress={() => handleAction('approved')}
@@ -277,6 +291,7 @@ function RequestCard({
                     : <><CheckCircle size={15} color="#10B981" /><Text style={sCard.approveText}>Approve</Text></>
                   }
                 </TouchableOpacity>
+                )}
               </View>
             )}
 

@@ -43,6 +43,8 @@ interface StockItem {
 interface QueuedItem extends StockItem {
   action: 'IN' | 'OUT';
   qty: number;
+  /** Raw text while the quantity is being typed, so "1." / "0.5" survive (web: parseFloat, step any). */
+  qtyText?: string;
   notes: string;
   scanMode: string;
   error?: string;
@@ -184,6 +186,7 @@ export default function StockScannerModal({
         updated[existingIdx] = {
           ...updated[existingIdx],
           qty: updated[existingIdx].qty + 1,
+          qtyText: undefined,
         };
         return updated;
       }
@@ -208,6 +211,7 @@ export default function StockScannerModal({
         updated[existingIdx] = {
           ...updated[existingIdx],
           qty: updated[existingIdx].qty + 1,
+          qtyText: undefined,
         };
         return updated;
       }
@@ -320,7 +324,7 @@ export default function StockScannerModal({
 
     // Validate all items
     for (const item of queue) {
-      if (item.qty < 1) {
+      if (!(item.qty > 0)) {
         Alert.alert('Invalid Quantity', `"${item.name}" has invalid quantity. Please fix before submitting.`);
         return;
       }
@@ -496,23 +500,25 @@ export default function StockScannerModal({
             <View style={styles.queueQtyInputRow}>
               <TouchableOpacity
                 style={styles.queueQtyBtnLarge}
-                onPress={() => updateQueueItem(item.id, { qty: Math.max(1, item.qty - 1) })}
+                onPress={() => updateQueueItem(item.id, { qty: Math.max(1, item.qty - 1), qtyText: undefined })}
               >
                 <Ionicons name="remove" size={18} color="#10B981" />
               </TouchableOpacity>
               <TextInput
                 style={[styles.queueQtyInput, { color: isDark ? '#FFF' : '#111827', borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)', backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : 'transparent' }]}
-                value={String(item.qty)}
+                value={item.qtyText ?? String(item.qty)}
                 onChangeText={v => {
-                  const n = parseInt(v);
-                  if (!isNaN(n) && n >= 1) updateQueueItem(item.id, { qty: n });
-                  else if (v === '' || v === '0') updateQueueItem(item.id, { qty: 1 });
+                  // Decimal quantities allowed, like web (parseFloat, step "any").
+                  const text = v.replace(',', '.');
+                  if (!/^\d*\.?\d*$/.test(text)) return;
+                  const n = parseFloat(text);
+                  updateQueueItem(item.id, { qtyText: text, qty: isNaN(n) ? 0 : n });
                 }}
-                keyboardType="number-pad"
+                keyboardType="decimal-pad"
               />
               <TouchableOpacity
                 style={styles.queueQtyBtnLarge}
-                onPress={() => updateQueueItem(item.id, { qty: item.qty + 1 })}
+                onPress={() => updateQueueItem(item.id, { qty: item.qty + 1, qtyText: undefined })}
               >
                 <Ionicons name="add" size={18} color="#10B981" />
               </TouchableOpacity>

@@ -31,6 +31,7 @@ interface BulkImportModalProps {
 interface ImportRow {
   id: string;
   name: string;
+  item_code?: string;
   category: string;
   unit: string;
   quantity: string;
@@ -40,9 +41,9 @@ interface ImportRow {
   error?: string;
 }
 
-const CSV_TEMPLATE = `name,category,unit,quantity,min_threshold,per_unit_cost,location
-Hand Sanitizer,HK Chemical,litre,50,10,250,Store Room A
-Tissue Paper,Tissue Paper Expenses,pieces,100,20,50,Reception`;
+const CSV_TEMPLATE = `name,item_code,category,unit,quantity,min_threshold,per_unit_cost,location
+Hand Sanitizer,HS-001,HK Chemical,litre,50,10,250,Store Room A
+Tissue Paper,TP-001,Tissue Paper Expenses,pieces,100,20,50,Reception`;
 
 const CATEGORY_OPTIONS = [
   'HK Material Equipment', 'HK Chemical', 'Mineral Water Expenses Sources',
@@ -97,7 +98,8 @@ export default function BulkImportModal({ visible, onClose, onSuccess, propertyI
       header.forEach((col, idx) => {
         const val = values[idx] || '';
         switch (col) {
-          case 'name': row.name = val; break;
+          case 'name': case 'item_name': case 'item name': row.name = val; break;
+          case 'item_code': case 'code': case 'item code': row.item_code = val; break;
           case 'category': row.category = val; break;
           case 'unit': row.unit = val || 'units'; break;
           case 'quantity': row.quantity = val; break;
@@ -159,23 +161,29 @@ export default function BulkImportModal({ visible, onClose, onSuccess, propertyI
 
     setIsImporting(true);
     try {
+      // Raw field text goes to the server, which validates and converts it exactly like
+      // web items/bulk-import (and rejects the whole import on duplicate item codes).
       const items = validRows.map(row => ({
-        property_id: propertyId,
         name: row.name,
+        item_code: row.item_code || undefined,
         category: row.category || undefined,
         unit: row.unit,
-        quantity: parseFloat(row.quantity) || 0,
-        min_threshold: parseFloat(row.min_threshold) || 10,
-        per_unit_cost: parseFloat(row.per_unit_cost) || 0,
+        quantity: row.quantity,
+        min_threshold: row.min_threshold,
+        per_unit_cost: row.per_unit_cost,
         location: row.location || undefined,
-      }));
+      })) as any[];
 
       const result = await stockService.bulkImport(propertyId, items);
 
       if (result.success && result.data) {
-        const { imported, failed } = result.data;
-        if (failed > 0) {
-          Alert.alert('Partial Import', `Imported ${imported} items. ${failed} items failed.`);
+        const { imported, skipped, errors } = result.data;
+        if (skipped > 0) {
+          Alert.alert(
+            'Partial Import',
+            `Imported ${imported} items. ${skipped} rows skipped.` +
+              (errors.length ? `\n${errors.slice(0, 5).join('\n')}` : '')
+          );
         } else {
           Alert.alert('Success', `Imported ${imported} items successfully!`);
         }
@@ -183,7 +191,7 @@ export default function BulkImportModal({ visible, onClose, onSuccess, propertyI
         onSuccess(imported);
         onClose();
       } else {
-        Alert.alert('Error', result.error || 'Import failed');
+        Alert.alert('Error', String(result.error || 'Import failed'));
       }
     } catch (e: any) {
       Alert.alert('Error', e.message || 'Something went wrong');

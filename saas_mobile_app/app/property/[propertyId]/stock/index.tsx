@@ -70,8 +70,9 @@ interface StockItem {
   quantity: number;
   min_threshold: number;
   unit: string;
-  unit_price: number;
+  per_unit_cost?: number | null;
   property_id: string;
+  item_source?: string | null;
   created_at: string;
   barcode?: string | null;
   location?: string | null;
@@ -215,7 +216,7 @@ export default function StockScreen() {
 
   // ── Fetch ───────────────────────────────────────────────────────────────────
   const fetchAll = useCallback(async () => {
-    if (!propertyId) return { items: [] as StockItem[], movements: [] as StockMovement[], categories: [] as string[] };
+    if (!propertyId) return { items: [] as StockItem[], movements: [] as StockMovement[], categories: [] as string[], itemSource: 'legacy' as const };
     try {
       const [itemsRes, movementsRes] = await Promise.all([
         stockService.getItems(propertyId, {
@@ -225,6 +226,7 @@ export default function StockScreen() {
         stockService.getMovements(propertyId),
       ]);
       let itemsData: StockItem[] = [];
+      const itemSource: 'legacy' | 'catalog' = itemsRes.itemSource === 'catalog' ? 'catalog' : 'legacy';
       let categoriesData: string[] = [];
       let movementsData: StockMovement[] = [];
       if (itemsRes.success && itemsRes.data) {
@@ -238,10 +240,10 @@ export default function StockScreen() {
       } else {
         console.error("[Stock] getMovements error:", movementsRes.error);
       }
-      return { items: itemsData, movements: movementsData, categories: categoriesData };
+      return { items: itemsData, movements: movementsData, categories: categoriesData, itemSource };
     } catch (err) {
       console.error("Error fetching stock:", err);
-      return { items: [] as StockItem[], movements: [] as StockMovement[], categories: [] as string[] };
+      return { items: [] as StockItem[], movements: [] as StockMovement[], categories: [] as string[], itemSource: 'legacy' as const };
     }
   }, [propertyId, searchQuery, selectedCategory]);
 
@@ -249,6 +251,7 @@ export default function StockScreen() {
     items: StockItem[];
     movements: StockMovement[];
     categories: string[];
+    itemSource: 'legacy' | 'catalog';
   }>(
     queryKeys.property.stock(propertyId),
     fetchAll,
@@ -262,6 +265,21 @@ export default function StockScreen() {
   const items = data?.items ?? [];
   const movements = data?.movements ?? [];
   const categories: string[] = data?.categories ?? [];
+  // Requisition-item lists are owned by procurement: no adding or bulk import (web StockItemList).
+  const isRequisitionList = data?.itemSource === 'catalog';
+
+  // Items procurement added to this property's requisition list since the last visit
+  // (web StockDashboard requisition-items POST, once per property while on that list).
+  const syncedRequisitionRef = React.useRef<string | null>(null);
+  useEffect(() => {
+    if (!propertyId || !isRequisitionList || syncedRequisitionRef.current === propertyId) return;
+    syncedRequisitionRef.current = propertyId as string;
+    let cancelled = false;
+    stockService.syncRequisitionItems(propertyId as string).then((res) => {
+      if (!cancelled && res.success && (res.data?.added ?? 0) > 0) refetch();
+    }).catch(() => { /* the list still shows what is there */ });
+    return () => { cancelled = true; };
+  }, [propertyId, isRequisitionList]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Computed ────────────────────────────────────────────────────────────────
   const filteredItems = useMemo(() => {
@@ -282,12 +300,14 @@ export default function StockScreen() {
 
   const stats = useMemo(() => {
     const total = items.length;
+    // Web counts low stock as quantity < threshold, so empty items are included.
     const lowStock = items.filter(
-      (i) => i.quantity > 0 && i.quantity < (i.min_threshold || 10),
+      (i) => i.quantity < (i.min_threshold || 10),
     ).length;
-    const outOfStock = items.filter((i) => i.quantity === 0).length;
+    const outOfStock = items.filter((i) => i.quantity <= 0).length;
+    // stock_items has no unit_price; the cost column is per_unit_cost (web form + reports).
     const totalValue = items.reduce(
-      (sum, i) => sum + i.quantity * (i.unit_price || 0),
+      (sum, i) => sum + Number(i.quantity || 0) * Number(i.per_unit_cost || 0),
       0,
     );
     return { total, lowStock, outOfStock, totalValue };
@@ -316,8 +336,9 @@ export default function StockScreen() {
         name: formName.trim(),
         item_code: formCode.trim() || undefined,
         category: formCategory.trim() || undefined,
-        quantity: parseInt(formQuantity) || 0,
-        min_threshold: parseInt(formMinThreshold) || 10,
+        quantity: parseFloat(formQuantity) || 0,
+        min_threshold: parseFloat(formMinThreshold) || 10,
+        per_unit_cost: parseFloat(formPrice) || 0,
         unit: formUnit.trim() || undefined,
       });
       if (!res.success) throw new Error(String(res.error) || "Failed to add item");
@@ -337,7 +358,8 @@ export default function StockScreen() {
       Alert.alert("Error", "Please fill in quantity");
       return;
     }
-    const qty = parseInt(moveQty);
+    // Decimal quantities allowed, like web (parseFloat, step "any").
+    const qty = parseFloat(moveQty.replace(",", "."));
     if (isNaN(qty) || qty <= 0) {
       Alert.alert("Error", "Quantity must be a positive number");
       return;
@@ -488,6 +510,7 @@ export default function StockScreen() {
               >
                 <History size={isCompact ? 16 : 18} color="rgba(255,255,255,0.8)" />
               </TouchableOpacity>
+              {!isRequisitionList && (
               <TouchableOpacity
                 style={[styles.headerIconBtn, isCompact && { width: 34, height: 34, borderRadius: 17 }]}
                 onPress={() => setShowBulkImportModal(true)}
@@ -495,6 +518,8 @@ export default function StockScreen() {
               >
                 <Upload size={isCompact ? 16 : 18} color="rgba(255,255,255,0.8)" />
               </TouchableOpacity>
+              )}
+              {!isRequisitionList && (
               <TouchableOpacity
                 style={[
                   styles.headerIconBtn,
@@ -509,6 +534,7 @@ export default function StockScreen() {
               >
                 <Plus size={isCompact ? 18 : 20} color="#FFFFFF" />
               </TouchableOpacity>
+              )}
             </View>
           </View>
         </Animated.View>
@@ -761,7 +787,7 @@ export default function StockScreen() {
                       style={styles.input}
                       placeholder="0"
                       placeholderTextColor={TOKENS.text.tertiary}
-                      keyboardType="numeric"
+                      keyboardType="decimal-pad"
                       value={formQuantity}
                       onChangeText={setFormQuantity}
                     />
@@ -870,7 +896,7 @@ export default function StockScreen() {
                   </View>
                   <View style={styles.detailStatCard}>
                     <Text style={styles.detailStatValue}>
-                      {formatCurrency(selectedItem.unit_price || 0)}
+                      {formatCurrency(Number(selectedItem.per_unit_cost || 0))}
                     </Text>
                     <Text style={styles.detailStatLabel}>Unit price</Text>
                   </View>
@@ -891,7 +917,7 @@ export default function StockScreen() {
                   </Text>
                   <Text style={[styles.valueBannerValue, { color: "#60A5FA" }]}>
                     {formatCurrency(
-                      selectedItem.quantity * (selectedItem.unit_price || 0),
+                      Number(selectedItem.quantity || 0) * Number(selectedItem.per_unit_cost || 0),
                     )}
                   </Text>
                 </View>
@@ -1074,7 +1100,7 @@ export default function StockScreen() {
                     style={styles.input}
                     placeholder="Enter quantity"
                     placeholderTextColor={TOKENS.text.tertiary}
-                    keyboardType="numeric"
+                    keyboardType="decimal-pad"
                     value={moveQty}
                     onChangeText={setMoveQty}
                   />

@@ -16,7 +16,7 @@ import { useCapabilities } from '@/hooks/useCapabilities';
 import { useTheme } from '@/context';
 import {
   listPendingApprovals,
-  updateMaterialRequestStatus,
+  actOnMaterialRequestComparative,
   type MaterialRequest,
 } from '@/utils/api/mobileApi';
 
@@ -41,11 +41,8 @@ export default function PendingApprovals() {
     try {
       setLoading(true);
       const orgId = membership?.org_id ?? undefined;
-      const data = await listPendingApprovals(user.id, propertyId, orgId);
-      // Only show pending_approval status items
-      const pending = data.filter(
-        (r) => r.status === 'pending_approval' || r.status === 'pending' || r.status === 'pending_quotation'
-      );
+      // Requests with a comparative this user may approve / negotiate (web comparatives flow).
+      const pending = await listPendingApprovals(user.id, propertyId, orgId);
       setRequests(pending);
     } catch (err: any) {
       console.error('[PendingApprovals] fetch error:', err);
@@ -62,9 +59,12 @@ export default function PendingApprovals() {
     requestId: string,
     status: 'approved' | 'rejected'
   ) => {
+    const comparative = requests.find((r) => r.id === requestId)?.actionable_comparative;
+    if (!comparative) return;
     setActionLoading(requestId);
     try {
-      await updateMaterialRequestStatus(requestId, status);
+      // Web: approve marks the comparative (request -> approved); reject -> request 'negotiating'.
+      await actOnMaterialRequestComparative(requestId, comparative.id, status);
       setRequests((prev) => prev.filter((r) => r.id !== requestId));
     } catch (err: any) {
       Alert.alert('Error', err.message || 'Failed to update request');

@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { canManageOrganization, canManageProperty, getOrganizationRole, getPropertyRole } from "@/lib/authorization";
 import { sendPushNotification } from "@/lib/notificationService";
+import { afterMaterialRequestEscalated } from "../../_lib/notifications";
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -72,7 +73,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     // requester + assignee; for ordered/delivered also property admins and procurement users.
     // Non-blocking — a notification failure must never fail the status update.
     try {
-      if (status !== "escalated") {
+      if (status === "escalated") {
+        // Web: NotificationService.afterMaterialRequestEscalated (target approvers, property
+        // admins/procurement, org procurement; the requester is told separately).
+        await afterMaterialRequestEscalated(id);
+      } else {
         const recipientIds = new Set<string>();
         if (data?.requested_by) recipientIds.add(String(data.requested_by));
         if (data?.assignee_uid) recipientIds.add(String(data.assignee_uid));

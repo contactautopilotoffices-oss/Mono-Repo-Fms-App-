@@ -54,7 +54,7 @@ export default function ProcurementCatalogModal({
   const [procurementUsers, setProcurementUsers] = useState<any[]>([]);
   const [selectedProcurementId, setSelectedProcurementId] = useState<string | null>(null);
   const [showProcurementDropdown, setShowProcurementDropdown] = useState(false);
-  const [budgetType, setBudgetType] = useState<'rnm' | 'general'>('general');
+  const [budgetType, setBudgetType] = useState<'rnm' | 'general'>('rnm');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -81,7 +81,8 @@ export default function ProcurementCatalogModal({
     if (isOpen) {
       fetchData();
       setSelectedProcurementId(null);
-      setBudgetType('general');
+      // Web ProcurementCatalogModal defaults the budget to R&M.
+      setBudgetType('rnm');
       setItems([{ id: '1', name: '', unit: 'pcs', quantity: '1', description: '', links: '', photo: null }]);
     }
   }, [isOpen]);
@@ -168,6 +169,7 @@ export default function ProcurementCatalogModal({
           catalog_item_id: null,
           name: item.name.trim(),
           quantity: parseInt(item.quantity, 10) || 1,
+          unit: item.unit?.trim() || 'pcs',
           unit_price: 0,
           photo_url: photoUrl,
           description: item.description.trim(),

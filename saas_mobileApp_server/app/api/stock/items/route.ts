@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
 import { canManageStock } from "@/lib/authorization";
-import { getPropertyStockSource, REQUISITION_LIST_LOCKED_MESSAGE } from "../_lib/stockSource";
+import { getPropertyStockSource, liveItems, REQUISITION_LIST_LOCKED_MESSAGE, toItemSource } from "../_lib/stockSource";
 
 export async function GET(request: NextRequest) {
   try {
@@ -16,6 +16,8 @@ export async function GET(request: NextRequest) {
     const category = request.nextUrl.searchParams.get("category");
     const lowStockOnly = request.nextUrl.searchParams.get("lowStockOnly") === "true";
     const barcode = request.nextUrl.searchParams.get("barcode");
+    // ?source=legacy reads the Old Stock list; default is the list the property uses (web stock/items GET).
+    const requestedSource = request.nextUrl.searchParams.get("source");
 
     if (!propertyId) {
       return NextResponse.json({ error: "Missing propertyId" }, { status: 400 });
@@ -25,6 +27,8 @@ export async function GET(request: NextRequest) {
     if (!access.authorized) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
+
+    const source = requestedSource ? toItemSource(requestedSource) : await getPropertyStockSource(propertyId);
 
     const admin = createAdminClient();
     let query = admin
@@ -50,7 +54,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Filter low stock if requested
-    let filteredItems = data || [];
+    let filteredItems = liveItems(data || [], source);
     if (lowStockOnly) {
       filteredItems = filteredItems.filter(
         (item) => item.quantity < (item.min_threshold || 10)
@@ -59,6 +63,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
+      item_source: source,
       items: filteredItems,
       total: filteredItems.length,
     });
