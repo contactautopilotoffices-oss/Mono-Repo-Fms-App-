@@ -23,6 +23,16 @@ import { useServerQuery } from '@/hooks/useServerQuery';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { queryKeys } from '@/utils/queryKeys';
 import { queryClient } from '@/utils/queryClient';
+import MstLanesView from '@/components/flowmap/MstLanesView';
+import useFlowRealtime from '@/components/flowmap/useFlowRealtime';
+
+/**
+ * Two views of the same tickets:
+ *  - 'lanes' (default): web's Flow Map layout, waitlist lane + one lane per MST with
+ *    assign / unassign via /api/tickets/batch-assign (components/flowmap/MstLanesView)
+ *  - 'board': the status board below (ASSIGNED / IN PROGRESS / VALIDATION / COMPLETED)
+ */
+type ViewMode = 'lanes' | 'board';
 
 const { width: FLOWMAP_WIDTH, height: FLOWMAP_HEIGHT } = Dimensions.get('window');
 
@@ -190,6 +200,15 @@ export default function LiveFlowMap() {
   const router = useRouter();
 
   const [isDragging, setIsDragging] = useState(false);
+  const [viewMode, setViewMode] = useState<ViewMode>('lanes');
+  const [lanesPropertyName, setLanesPropertyName] = useState<string | null>(null);
+
+  // Realtime: any ticket change at this property refreshes both views (web ~298-311).
+  useFlowRealtime(propertyId, () => {
+    if (!propertyId) return;
+    queryClient.invalidateQueries({ queryKey: ['flow-lanes', propertyId] });
+    queryClient.invalidateQueries({ queryKey: queryKeys.property.flowMap(propertyId) });
+  });
   
   // Layout tracking for drop zones
   const sectionLayouts = useSharedValue<Record<string, { y: number, height: number }>>({});
@@ -210,7 +229,8 @@ export default function LiveFlowMap() {
   const { data, isLoading, isFetching, refetch } = useServerQuery<FlowMapData>(
     queryKeys.property.flowMap(propertyId),
     fetchFlowData,
-    { staleTime: 1000 * 60 * 5 }
+    // Only the board view loads this; the lanes view has its own query.
+    { staleTime: 1000 * 60 * 5, enabled: !!propertyId && viewMode === 'board' }
   );
 
   // Pull-to-refresh spinner is driven by the gesture, not by isFetching:
@@ -218,7 +238,7 @@ export default function LiveFlowMap() {
   const { refreshing: pullRefreshing, onRefresh: onPullRefresh } = usePullToRefresh(refetch);
 
   const tickets = data?.tickets ?? [];
-  const propertyName = data?.propertyName ?? 'Property';
+  const propertyName = data?.propertyName ?? lanesPropertyName ?? 'Property';
   // Web defaults validation to on when the property has no feature row.
   const validationEnabled = data?.validationEnabled ?? true;
   const viewerId = data?.viewerId ?? null;
@@ -522,14 +542,6 @@ export default function LiveFlowMap() {
     );
   }
 
-  if (isLoading) {
-    return (
-      <View style={[styles.container, { backgroundColor: colors.background, justifyContent: 'center' }]}>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
-    );
-  }
-
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -545,13 +557,52 @@ export default function LiveFlowMap() {
               <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>Live Flow Map</Text>
               <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>{propertyName.toUpperCase()}</Text>
             </View>
-            <TouchableOpacity onPress={onRefresh} style={styles.refreshIcon}>
+            <TouchableOpacity
+              onPress={() => {
+                if (viewMode === 'lanes') {
+                  if (propertyId) queryClient.invalidateQueries({ queryKey: ['flow-lanes', propertyId] });
+                } else {
+                  onRefresh();
+                }
+              }}
+              style={styles.refreshIcon}
+              accessibilityLabel="Refresh"
+            >
               <Ionicons name="refresh" size={22} color={colors.primary} />
             </TouchableOpacity>
           </View>
+          <View style={[styles.viewToggle, { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : '#e2e8f0' }]}>
+            {([
+              { key: 'lanes', label: 'MST Lanes', icon: 'git-network-outline' },
+              { key: 'board', label: 'Status Board', icon: 'albums-outline' },
+            ] as const).map((opt) => {
+              const active = viewMode === opt.key;
+              return (
+                <TouchableOpacity
+                  key={opt.key}
+                  onPress={() => setViewMode(opt.key)}
+                  style={[styles.viewToggleBtn, active && { backgroundColor: colors.primary }]}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
+                >
+                  <Ionicons name={opt.icon} size={14} color={active ? colors.textInverse : colors.textSecondary} />
+                  <Text style={[styles.viewToggleText, { color: active ? colors.textInverse : colors.textSecondary }]}>
+                    {opt.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
         </LinearGradient>
 
-        <ScrollView 
+        {viewMode === 'lanes' && propertyId ? (
+          <MstLanesView propertyId={propertyId} onPropertyName={setLanesPropertyName} />
+        ) : isLoading ? (
+          <View style={{ flex: 1, justifyContent: 'center' }}>
+            <ActivityIndicator size="large" color={colors.primary} />
+          </View>
+        ) : (
+        <ScrollView
           style={styles.content}
           scrollEnabled={!isDragging}
           contentContainerStyle={{ paddingBottom: 100 }}
@@ -595,6 +646,7 @@ export default function LiveFlowMap() {
             );
           })}
         </ScrollView>
+        )}
       </View>
 
     </GestureHandlerRootView>
@@ -638,6 +690,25 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 1,
     marginTop: 1,
+  },
+  viewToggle: {
+    flexDirection: 'row',
+    borderRadius: 10,
+    padding: 3,
+    marginTop: 12,
+  },
+  viewToggleBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 7,
+    borderRadius: 8,
+  },
+  viewToggleText: {
+    fontSize: 12,
+    fontWeight: '800',
   },
   refreshIcon: {
     width: 40,
