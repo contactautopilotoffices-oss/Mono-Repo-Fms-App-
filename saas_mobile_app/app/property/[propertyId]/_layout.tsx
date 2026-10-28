@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/hooks/useAuth';
+import { isAwaitingApproval } from '@/types/membership';
 import { Colors } from '@/constants/Colors';
 import { useTheme } from '@/context';
 import {
@@ -387,6 +388,15 @@ export default function PropertyLayout() {
       if (!user) {
         if (isMounted && currentVersion === versionRef.current) {
           router.replace('/login');
+        }
+        return;
+      }
+
+      // USER APPROVAL GATE (web property layout 1.5): a non-master-admin who is not approved
+      // goes to the waiting room instead of into the workspace.
+      if (isAwaitingApproval(membership)) {
+        if (isMounted && currentVersion === versionRef.current) {
+          router.replace('/waiting-approval');
         }
         return;
       }

@@ -151,7 +151,6 @@ export default function OnboardingScreen() {
   const [voiceEnrolled, setVoiceEnrolled] = useState(false);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [showFireworks, setShowFireworks] = useState(false);
   const [error, setError] = useState('');
   const [resolvedOrgId, setResolvedOrgId] = useState<string | null>(null);
 
@@ -383,20 +382,16 @@ export default function OnboardingScreen() {
 
       await supabase.auth.updateUser({ data: { onboarding_completed: true } });
 
-      // Refresh membership cache so the app sees the new property membership
+      // Refresh membership cache so the app sees the pending application
       await refreshMembership();
 
-      setShowFireworks(true);
+      // Web onboarding ends on /waiting-approval: memberships stay pending until an admin approves.
+      router.replace('/waiting-approval' as any);
     } catch (err: any) {
       console.error('Onboarding complete error:', err);
       setError(err.message || 'Failed to complete setup.');
       setSubmitting(false);
     }
-  };
-
-  const handleFireworksDone = () => {
-    setShowFireworks(false);
-    router.replace('/');
   };
 
   const toggleSkill = (code: string) => {
@@ -436,18 +431,6 @@ export default function OnboardingScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      {/* Fireworks overlay */}
-      {showFireworks && (
-        <View style={styles.fireworksOverlay}>
-          <Text style={styles.fireworksEmoji}>🎉</Text>
-          <Text style={styles.fireworksTitle}>Welcome Aboard!</Text>
-          <Text style={styles.fireworksSubtitle}>Your workspace is ready</Text>
-          <TouchableOpacity style={styles.fireworksButton} onPress={handleFireworksDone}>
-            <Text style={styles.fireworksButtonText}>Get Started</Text>
-          </TouchableOpacity>
-        </View>
-      )}
-
       <ScrollView
         contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom + 24, 40) }]}
         keyboardShouldPersistTaps="handled"
@@ -1039,43 +1022,6 @@ const styles = StyleSheet.create({
     maxWidth: 200,
   },
   nextText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '700',
-    fontFamily: 'Urbanist-Bold',
-  },
-
-  // Fireworks
-  fireworksOverlay: {
-    position: 'absolute',
-    inset: 0,
-    backgroundColor: 'rgba(0,0,0,0.92)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    zIndex: 100,
-    padding: 24,
-  },
-  fireworksEmoji: { fontSize: 72, marginBottom: 16 },
-  fireworksTitle: {
-    fontSize: 32,
-    fontWeight: '900',
-    color: '#fff',
-    fontFamily: 'Urbanist-Bold',
-    marginBottom: 8,
-  },
-  fireworksSubtitle: {
-    fontSize: 17,
-    color: 'rgba(255,255,255,0.7)',
-    fontFamily: 'Urbanist-Medium',
-    marginBottom: 32,
-  },
-  fireworksButton: {
-    backgroundColor: '#708F96',
-    paddingHorizontal: 36,
-    paddingVertical: 14,
-    borderRadius: 12,
-  },
-  fireworksButtonText: {
     color: '#fff',
     fontSize: 16,
     fontWeight: '700',

@@ -5,6 +5,7 @@
 import { serverApi } from '@/lib/serverApi';
 import { supabase } from '@/utils/supabase/client';
 import { ApiResponse, User, UserRole } from '@/types';
+import type { ApprovalStatus } from '@/types/membership';
 
 export interface CreateUserData {
   email: string;
@@ -133,6 +134,7 @@ export interface DirectoryUser {
   joined_at?: string;
   is_approved?: boolean;
   approval_status?: string | null;
+  rejection_reason?: string | null;
 }
 
 export interface UserActionResult {
@@ -220,6 +222,70 @@ export async function inviteOrganizationMember(email: string, organizationId: st
     email: email.toLowerCase().trim(),
     organization_id: organizationId,
     role: "member",
+  });
+  if (res.error) {
+    const { message, status } = readServerError(res.error.message);
+    return { success: false, error: message, status };
+  }
+  return { success: true, message: res.data?.message };
+}
+
+// ─── Registration approval (web /api/users/approve + /waiting-approval) ─────
+
+/** Caller's own approval state (GET /api/users/approval-status). Null when it could not be read. */
+export async function fetchApprovalStatus(): Promise<ApprovalStatus | null> {
+  const res = await serverApi.get<ApprovalStatus>("/api/users/approval-status");
+  if (res.error || !res.data) return null;
+  return res.data;
+}
+
+/**
+ * Web UserDirectory approve-button rule (server re-checks): master admin, an active organization
+ * user approver (org_super_admin, ops_super_admin, admin, owner, bd_super_admin), or the
+ * property_admin of the property being managed.
+ */
+export function canApproveRegistrations(params: {
+  isMasterAdmin?: boolean;
+  orgRole?: string | null;
+  propertyRole?: string | null;
+}): boolean {
+  if (params.isMasterAdmin) return true;
+  if (params.orgRole && ["org_super_admin", "ops_super_admin", "admin", "owner", "bd_super_admin"].includes(params.orgRole)) return true;
+  return params.propertyRole === "property_admin";
+}
+
+/** Web POST /api/users/approve { action: 'approve' } scoped to the property (and its organization). */
+export async function approveRegistration(params: {
+  userId: string;
+  propertyId?: string;
+  organizationId?: string | null;
+}): Promise<UserActionResult & { approvedBy?: string; approvedAt?: string }> {
+  const res = await serverApi.post<{ success?: boolean; message?: string; approvedBy?: string; approvedAt?: string }>("/api/users/approve", {
+    userId: params.userId,
+    action: "approve",
+    organizationId: params.organizationId || undefined,
+    propertyId: params.propertyId,
+  });
+  if (res.error) {
+    const { message, status } = readServerError(res.error.message);
+    return { success: false, error: message, status };
+  }
+  return { success: true, message: res.data?.message, approvedBy: res.data?.approvedBy, approvedAt: res.data?.approvedAt };
+}
+
+/** Web POST /api/users/approve { action: 'reject', reason }. Server defaults an empty reason. */
+export async function rejectRegistration(params: {
+  userId: string;
+  propertyId?: string;
+  organizationId?: string | null;
+  reason?: string;
+}): Promise<UserActionResult> {
+  const res = await serverApi.post<{ success?: boolean; message?: string }>("/api/users/approve", {
+    userId: params.userId,
+    action: "reject",
+    organizationId: params.organizationId || undefined,
+    reason: params.reason?.trim() || undefined,
+    propertyId: params.propertyId,
   });
   if (res.error) {
     const { message, status } = readServerError(res.error.message);

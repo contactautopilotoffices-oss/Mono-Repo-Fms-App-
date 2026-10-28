@@ -743,3 +743,13 @@ Commits: a4a545d settings/profile · 4a27c42 ticket delete perms · 8bfb34f chec
   full-period totals, stored cost, tank warning, IST, legacy POST removed, tariffs GET access check
 - Escalation: is_default, trigger minutes, per-level channels kept, employee names, web employee pool, MST
 QA: tsc server 0 errors; app 5 errors (pre-existing). Not run on device / live DB.
+
+=== 2026-10-28 — Onboarding approval flow + feature passes (branch parity/bugfixes) ===
+Commits: 165c16a/3240356 tickets · 46ff4e1/416cd68 checklist (+AI) · 8d94bc9 visitors · 53b42fa ppm · (this) approval flow
+- Sign-up → pending → waiting-approval screen (realtime + 15s poll), gates at entry/login/OAuth/property layout,
+  onboarding ends on the waiting screen; POST /api/users/approve ported from web (same approver rules,
+  accounts case, employee profile link); GET /api/users/approval-status; Users screen Pending tab +
+  Approve/Reject with reason. Notifications come from the DB outbox triggers (none sent by the app).
+QA: tsc server 0 errors; app 5 errors (pre-existing). Not run on device / live DB.
+Watch: legacy users with is_approved NULL + approval_status NULL + onboarding_completed will now be held
+on mobile (web does the same).

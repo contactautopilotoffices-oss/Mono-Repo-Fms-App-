@@ -39,6 +39,8 @@ import { z } from 'zod';
 import { useAuth } from '@/hooks/useAuth';
 import { apiFetch } from '@/utils/api/mobileApi';
 import { authService } from '@/services/authService';
+import { fetchApprovalStatus } from '@/services/userService';
+import { isAwaitingApproval } from '@/types/membership';
 import { supabase } from '@/utils/supabase/client';
 import { Colors } from '@/constants/Colors';
 import { AutopilotLogo, AutopilotIcon } from '@/components/ui/AutopilotLogo';
@@ -287,6 +289,14 @@ export default function LoginScreen() {
   const resolveAndRedirect = async (authUserId: string) => {
     if (authUserId?.toLowerCase() === 'sanyog@gmail.com') {
       router.replace('/super-admin' as any);
+      return;
+    }
+
+    // Approval gate (web login handler): master admins skip it; any other user who is not
+    // approved (is_approved === true || approval_status === 'approved') waits for an admin.
+    const approval = await fetchApprovalStatus();
+    if (approval?.profile_exists && isAwaitingApproval(approval)) {
+      router.replace('/waiting-approval' as any);
       return;
     }
 

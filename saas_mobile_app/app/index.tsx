@@ -7,6 +7,7 @@ import SkeletonLoader from '@/components/dashboard/lovable/SkeletonLoader';
 import WeatherBackground from '@/components/dashboard/WeatherBackground';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StyleSheet } from 'react-native';
+import { isAwaitingApproval } from '@/types/membership';
 
 export default function Index() {
   const { user, isLoading, membership, isMembershipLoading, signOut } = useAuth();
@@ -54,6 +55,13 @@ export default function Index() {
         <SkeletonLoader />
       </View>
     );
+  }
+
+  // Approval gate (web app/page.tsx 1.6): runs before any workspace routing. A non-master-admin
+  // who is not approved waits on /waiting-approval. Approved users with no property still fall
+  // through to "No Properties Assigned" below.
+  if (isAwaitingApproval(membership)) {
+    return <Redirect href="/waiting-approval" />;
   }
 
   // Route org super admin to the Lovable Super Admin Dashboard

@@ -20,6 +20,7 @@ import { clearToken } from '@/services/cassandra/cassandraAuthService';
 import { queryClient } from '@/utils/queryClient';
 import { prefetchCriticalOnLogin, prefetchImportantOnLogin } from '@/services/prefetchService';
 import { useDashboardStore } from '@/stores/dashboardStore';
+import { fetchApprovalStatus } from '@/services/userService';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -127,6 +128,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // Prevents duplicate parallel membership fetches within the same render pass
   const fetchingRef = useRef(false);
+  // A fetch requested while one is in flight (e.g. refreshMembership right after approval) is
+  // re-run once the current one settles instead of being dropped, so the caller sees fresh state.
+  const queuedFetchRef = useRef<string | null>(null);
+  const fetchMembershipRef = useRef<((userId: string) => Promise<void>) | null>(null);
 
   const supabase = useMemo(() => createClient(), []);
 
@@ -134,8 +139,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // fetchMembership — queries org + property memberships, caches result
   // ---------------------------------------------------------------------------
   const fetchMembership = useCallback(
-    async (userId: string) => {
-      if (fetchingRef.current) return;
+    async (userId: string): Promise<void> => {
+      if (fetchingRef.current) {
+        queuedFetchRef.current = userId;
+        return;
+      }
       fetchingRef.current = true;
 
       // Fast path: return cached data without a loading state flash
@@ -163,6 +171,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const [
           { data: orgData, error: orgError },
           { data: propData, error: propError },
+          approval,
         ] = await Promise.all([
           serverApi.query<any>({
             table: 'organization_memberships',
@@ -198,6 +207,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               { op: 'or', expression: 'is_active.eq.true,is_active.is.null' },
             ],
           }),
+          // Caller's own approval state (web AuthContext reads users.is_approved / approval_status).
+          // A failed read must not fail the membership fetch; the cached state is kept instead.
+          fetchApprovalStatus().catch(() => null),
         ]);
 
         if (orgError) {
@@ -283,6 +295,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           org_name: orgFromJoin?.name ?? null,
           org_role: (orgData as any)?.role ?? null,
           properties: builtProperties,
+          ...(approval
+            ? {
+                is_master_admin: approval.is_master_admin,
+                is_approved: approval.is_approved,
+                approval_status: approval.approval_status,
+                rejection_reason: approval.rejection_reason,
+                onboarding_completed: approval.onboarding_completed,
+              }
+            : cached
+              ? {
+                  is_master_admin: cached.is_master_admin,
+                  is_approved: cached.is_approved,
+                  approval_status: cached.approval_status,
+                  rejection_reason: cached.rejection_reason,
+                  onboarding_completed: cached.onboarding_completed,
+                }
+              : {}),
         };
 
         // Validate or initialize dashboardStore selectedPropertyId
@@ -309,10 +338,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } finally {
         fetchingRef.current = false;
         setIsMembershipLoading(false);
+        const queued = queuedFetchRef.current;
+        queuedFetchRef.current = null;
+        if (queued) {
+          // Only for the still-signed-in user: a sign-out may have happened meanwhile.
+          supabase.auth.getSession().then(({ data }) => {
+            if (data.session?.user?.id === queued) fetchMembershipRef.current?.(queued);
+          }).catch(() => {});
+        }
       }
     },
     [supabase]
   );
+  fetchMembershipRef.current = fetchMembership;
 
   // ---------------------------------------------------------------------------
   // refreshMembership — clears cache and re-fetches

@@ -15,6 +15,8 @@ import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
 import { createClient } from '@/utils/supabase/client';
 import { serverApi } from '@/lib/serverApi';
+import { fetchApprovalStatus } from '@/services/userService';
+import { isAwaitingApproval } from '@/types/membership';
 
 // Configure WebBrowser to complete the OAuth session
 WebBrowser.maybeCompleteAuthSession();
@@ -149,6 +151,14 @@ export default function OAuthCallback() {
         if (profileError) {
           console.error('[OAuth Callback] Profile upsert error:', profileError);
           // Don't fail the login for this
+        }
+
+        // Approval gate (web login handler): master admins skip it; any other user who is not
+        // approved waits on /waiting-approval instead of being routed into a workspace.
+        const approval = await fetchApprovalStatus();
+        if (approval?.profile_exists && isAwaitingApproval(approval)) {
+          router.replace('/waiting-approval');
+          return;
         }
 
         // Fetch user profile and memberships

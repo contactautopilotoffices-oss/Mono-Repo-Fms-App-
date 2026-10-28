@@ -13,7 +13,9 @@ import {
   Keyboard,
   ScrollView,
   Image,
+  Modal,
 } from 'react-native';
+import Toast from 'react-native-toast-message';
 import { useGlobalSearchParams, useRouter, Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/context';
@@ -27,6 +29,9 @@ import {
   addExistingMember,
   inviteOrganizationMember,
   isPendingApproval,
+  canApproveRegistrations,
+  approveRegistration,
+  rejectRegistration,
 } from '@/services/userService';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -79,6 +84,8 @@ interface UserWithMembership {
   role: string;
   is_accepted: boolean;
   approval_status?: string | null;
+  rejection_reason?: string | null;
+  organizationId?: string;
 }
 
 // Matches the web directory status badge (UserDirectory.tsx): Pending Approval / Active / Inactive.
@@ -193,10 +200,18 @@ function UserCard({
   user,
   onPress,
   colors,
+  canApprove = false,
+  isActing = false,
+  onApprove,
+  onReject,
 }: {
   user: UserWithMembership;
   onPress: () => void;
   colors: typeof Colors.light;
+  canApprove?: boolean;
+  isActing?: boolean;
+  onApprove?: () => void;
+  onReject?: () => void;
 }) {
   const roleBadge = getRoleBadgeColor(user.propertyRole || user.role || 'staff');
   const status = getStatusDisplay(user);
@@ -295,6 +310,28 @@ function UserCard({
               </>
             )}
           </View>
+
+          {/* Quick inline approval actions (web UserDirectory: pending users only) */}
+          {canApprove && isPendingApproval(user) && (
+            <View style={styles.approvalRow}>
+              <TouchableOpacity
+                style={[styles.approveBtn, isActing && { opacity: 0.5 }]}
+                onPress={onApprove}
+                disabled={isActing}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.approveBtnText}>{isActing ? 'Approving...' : 'Approve'}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.rejectBtn, isActing && { opacity: 0.5 }]}
+                onPress={onReject}
+                disabled={isActing}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.rejectBtnText}>Reject</Text>
+              </TouchableOpacity>
+            </View>
+          )}
         </View>
 
         {/* Chevron */}
@@ -1027,7 +1064,57 @@ function InviteMemberSheet({
   );
 }
 
+// ─── Reject Reason Modal ─────────────────────────────────────────────────────
+
+const DEFAULT_REJECTION_REASON = 'Application requirements not met';
+
+function RejectReasonModal({
+  target,
+  onCancel,
+  onConfirm,
+}: {
+  target: UserWithMembership | null;
+  onCancel: () => void;
+  onConfirm: (reason: string) => void;
+}) {
+  const [reason, setReason] = useState(DEFAULT_REJECTION_REASON);
+  useEffect(() => {
+    if (target) setReason(DEFAULT_REJECTION_REASON);
+  }, [target]);
+
+  return (
+    <Modal visible={!!target} transparent animationType="fade" onRequestClose={onCancel}>
+      <View style={styles.modalBackdrop}>
+        <View style={styles.modalCard}>
+          <Text style={styles.modalTitle}>Reject registration</Text>
+          <Text style={styles.modalSubtitle}>
+            Enter reason for rejecting {target?.full_name || 'this user'} (optional):
+          </Text>
+          <TextInput
+            style={styles.modalInput}
+            value={reason}
+            onChangeText={setReason}
+            placeholder="Reason"
+            placeholderTextColor="#64748B"
+            multiline
+          />
+          <View style={styles.modalActions}>
+            <TouchableOpacity style={styles.modalCancelBtn} onPress={onCancel} activeOpacity={0.8}>
+              <Text style={styles.modalCancelText}>Cancel</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.modalRejectBtn} onPress={() => onConfirm(reason)} activeOpacity={0.8}>
+              <Text style={styles.modalRejectText}>Reject</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
 // ─── Main Screen ─────────────────────────────────────────────────────────────
+
+const PENDING_TAB = '__pending__';
 
 export default function UsersScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
@@ -1087,6 +1174,8 @@ export default function UsersScreen() {
         is_active: u.is_active === true,
         is_accepted: u.is_active === true,
         approval_status: u.approval_status ?? null,
+        rejection_reason: u.rejection_reason ?? null,
+        organizationId: u.organizationId,
         joined_at: u.joined_at || new Date().toISOString(),
       }));
 
@@ -1118,9 +1207,12 @@ export default function UsersScreen() {
     }
 
     const activeRoles = Array.from(unique);
+    const pending = safeUsers.filter((u) => isPendingApproval(u)).length;
 
     return [
       { key: 'all', label: 'All' },
+      // Web UserDirectory "Pending Approval" tab with its count.
+      { key: PENDING_TAB, label: pending > 0 ? `Pending (${pending})` : 'Pending' },
       ...activeRoles.map((r) => {
         let label = formatRole(r);
         if (r === 'property_admin') label = 'Admins';
@@ -1146,6 +1238,59 @@ export default function UsersScreen() {
     }
   }, [availableRoles, selectedTab]);
 
+  // -- Registration approval (web UserDirectory handleApproveUser / handleRejectUser) --
+  // Buttons follow web's approver rule; the server (POST /api/users/approve) re-checks it.
+  const { membership } = useAuth();
+  const canApprove = useMemo(() => {
+    const propertyRole = membership?.properties?.find((p) => p.id === propertyId)?.role ?? null;
+    // org_role belongs to the primary organization; only count it for this property's organization.
+    const orgRole = organizationId && membership?.org_id === organizationId ? membership?.org_role : null;
+    return canApproveRegistrations({ isMasterAdmin: membership?.is_master_admin, orgRole, propertyRole });
+  }, [membership, propertyId, organizationId]);
+
+  const [actingUserId, setActingUserId] = useState<string | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<UserWithMembership | null>(null);
+
+  async function handleApprove(target: UserWithMembership) {
+    if (!propertyId) return;
+    setActingUserId(target.id);
+    try {
+      const res = await approveRegistration({
+        userId: target.id,
+        propertyId,
+        organizationId: organizationId || target.organizationId,
+      });
+      if (!res.success) throw new Error(res.error || 'Failed to approve user');
+      Toast.show({ type: 'success', text1: `User ${target.full_name} approved! Access unlocked.` });
+      await refetch();
+    } catch (err: any) {
+      Toast.show({ type: 'error', text1: err?.message || 'Error approving user' });
+    } finally {
+      setActingUserId(null);
+    }
+  }
+
+  async function handleReject(target: UserWithMembership, reason: string) {
+    if (!propertyId) return;
+    setRejectTarget(null);
+    setActingUserId(target.id);
+    try {
+      const res = await rejectRegistration({
+        userId: target.id,
+        propertyId,
+        organizationId: organizationId || target.organizationId,
+        reason,
+      });
+      if (!res.success) throw new Error(res.error || 'Failed to reject user');
+      Toast.show({ type: 'success', text1: `User ${target.full_name} application rejected` });
+      await refetch();
+    } catch (err: any) {
+      Toast.show({ type: 'error', text1: err?.message || 'Error rejecting user' });
+    } finally {
+      setActingUserId(null);
+    }
+  }
+
   function handleUserPress(user: UserWithMembership) {
     setSelectedUser(user);
     userDetailSheetRef.current?.present();
@@ -1164,8 +1309,9 @@ export default function UsersScreen() {
 
     const matchesTab =
       selectedTab === 'all' ||
-      (u.propertyRole || u.role) === selectedTab ||
-      u.role === selectedTab;
+      (selectedTab === PENDING_TAB
+        ? isPendingApproval(u)
+        : (u.propertyRole || u.role) === selectedTab || u.role === selectedTab);
 
     return matchesSearch && matchesTab;
   });
@@ -1270,6 +1416,10 @@ export default function UsersScreen() {
               user={item}
               onPress={() => handleUserPress(item)}
               colors={colors}
+              canApprove={canApprove}
+              isActing={actingUserId === item.id}
+              onApprove={() => handleApprove(item)}
+              onReject={() => setRejectTarget(item)}
             />
           )}
           style={{ flex: 1 }}
@@ -1307,6 +1457,13 @@ export default function UsersScreen() {
         />
       )}
 
+      {/* Reject reason (web: prompt with a default reason; cancel aborts) */}
+      <RejectReasonModal
+        target={rejectTarget}
+        onCancel={() => setRejectTarget(null)}
+        onConfirm={(reason) => rejectTarget && handleReject(rejectTarget, reason)}
+      />
+
       {/* Invite Member Bottom Sheet */}
       {propertyId && (
         <InviteMemberSheet
@@ -1329,6 +1486,44 @@ export default function UsersScreen() {
 // ─── Styles ────────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
+  approvalRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
+  approveBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: '#059669' },
+  approveBtnText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800', letterSpacing: 0.5, textTransform: 'uppercase' },
+  rejectBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: 'rgba(244,63,94,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(244,63,94,0.35)',
+  },
+  rejectBtnText: { color: '#FB7185', fontSize: 11, fontWeight: '800', letterSpacing: 0.5, textTransform: 'uppercase' },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 24 },
+  modalCard: {
+    backgroundColor: '#0f172a',
+    borderRadius: 20,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+  },
+  modalTitle: { color: '#FFFFFF', fontSize: 17, fontWeight: '800', marginBottom: 6 },
+  modalSubtitle: { color: '#94A3B8', fontSize: 13, marginBottom: 12 },
+  modalInput: {
+    minHeight: 72,
+    color: '#FFFFFF',
+    fontSize: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.15)',
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    padding: 12,
+    textAlignVertical: 'top',
+  },
+  modalActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 16 },
+  modalCancelBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.08)' },
+  modalCancelText: { color: '#CBD5E1', fontSize: 14, fontWeight: '600' },
+  modalRejectBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, backgroundColor: '#E11D48' },
+  modalRejectText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
   container: {
     flex: 1,
   },
