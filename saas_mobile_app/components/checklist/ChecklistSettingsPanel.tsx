@@ -8,7 +8,7 @@ import { checklistService, ChecklistSettings } from '@/services/checklistService
 /**
  * Port of web SOPChecklistSettingsSection: operating mode (basic/advanced, which also switches
  * AI scoring and CAD like web), AI passing threshold, checker/approver sign-off, reminders.
- * The web-only AI Vision Testing Lab (org super admin) is not included.
+ * The AI Vision Testing Lab (org super admins) opens from a card above this panel on the Settings tab.
  */
 
 interface Member {

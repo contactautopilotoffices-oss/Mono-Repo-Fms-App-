@@ -1,6 +1,10 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
+import { scoreUnscoredItemsForCompletion } from "@/lib/sop/scorePhoto";
+
+// Background AI scoring on submit runs after the response (see after() below)
+export const maxDuration = 60;
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -84,6 +88,15 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
           console.error("[saas-mobile-server] completion item update error:", itemError);
         }
       }
+    }
+
+    // AI scoring for photo steps that have no score yet, once the run is submitted. Web tries this
+    // by calling its own score-photo URL without auth (always 401); here the scoring core is called
+    // directly after the response is sent, so the submit never waits. scoreUnscoredItemsForCompletion
+    // checks the property's settings (basic mode / AI scoring off → nothing runs) and never throws.
+    if (updatePayload.status === "completed") {
+      const propertyIdForScoring = existing.property_id;
+      after(() => scoreUnscoredItemsForCompletion(id, propertyIdForScoring));
     }
 
     return NextResponse.json({ success: true, completion: completionData });

@@ -84,6 +84,7 @@ import {
   XCircle,
   Search,
   Image as ImageIcon,
+  Sparkles,
 } from "lucide-react-native";
 import * as ImagePicker from "expo-image-picker";
 import * as FileSystem from "expo-file-system";
@@ -96,6 +97,10 @@ import * as Sharing from "expo-sharing";
 import ChecklistQRModal from "@/components/checklist/ChecklistQRModal";
 import ChecklistDateField from "@/components/checklist/ChecklistDateField";
 import ChecklistSettingsPanel from "@/components/checklist/ChecklistSettingsPanel";
+import AIScoreCard from "@/components/checklist/AIScoreCard";
+import VisionLabModal from "@/components/checklist/VisionLabModal";
+import LayoutAnalyzerModal from "@/components/checklist/LayoutAnalyzerModal";
+import Toast from "react-native-toast-message";
 import { useServerQuery } from "@/hooks/useServerQuery";
 import { queryKeys } from "@/utils/queryKeys";
 
@@ -157,6 +162,13 @@ interface SOPCompletionItem {
   checklist_item_id: string;
   checked_by_user?: { full_name: string } | { full_name: string }[];
   parameter_values?: ParamValues | null;
+  // AI cleanliness audit (score-photo; same columns as web)
+  ai_cleanliness_score?: number | null;
+  ai_cleanliness_reason?: string | null;
+  ai_parameter_scores?: any[] | string | null;
+  ai_reference_used?: "cad" | "uploaded" | null;
+  ai_photo_matches?: any[] | string | null;
+  ai_analyzed_at?: string | null;
   // Admin rating 1-3 (sop_completion_items.satisfaction_rating)
   satisfaction_rating?: number | null;
   satisfaction_at?: string | null;
@@ -827,6 +839,12 @@ export default function ChecklistScreen() {
   const [ratingLoading, setRatingLoading] = useState<string | null>(null);
   const [approvingItemId, setApprovingItemId] = useState<string | null>(null);
   const [stepNotes, setStepNotes] = useState<Record<string, string>>({});
+  // AI checklist features (web score-photo / test-vision / analyze-layout)
+  const [aiScoring, setAiScoring] = useState<Record<string, boolean>>({});
+  const [showVisionLab, setShowVisionLab] = useState(false);
+  const [visionLabAllowed, setVisionLabAllowed] = useState(false);
+  const [showLayoutAnalyzer, setShowLayoutAnalyzer] = useState(false);
+  const detailAutoEvaluatedRef = useRef<Set<string>>(new Set());
   // Reports (web sop/report CSV)
   const [reportDate, setReportDate] = useState(() => getISTDateParts(new Date()).isoDate);
   const [reportBusy, setReportBusy] = useState<string | null>(null);
@@ -956,6 +974,98 @@ export default function ChecklistScreen() {
       cancelled = true;
     };
   }, [propertyId]);
+
+  // AI gate, same as web: basic mode = no AI. (Web client: advanced || ai_scoring_enabled; the server
+  // skips basic mode either way and re-checks ai_scoring_enabled, so advanced is the effective rule.)
+  const aiEnabled = checklistSettings?.checklist_mode === "advanced";
+  const aiThreshold: number = checklistSettings?.ai_scoring_threshold ?? 70;
+
+  // Vision Lab entry: org super admins only (server decides, same RBAC as web test-vision)
+  useEffect(() => {
+    if (!isAdmin) return;
+    let cancelled = false;
+    checklistService
+      .getVisionLabAccess()
+      .then((allowed) => {
+        if (!cancelled) setVisionLabAllowed(allowed);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdmin]);
+
+  // Port of web triggerAIScoring (runner + completion detail): score one step's photos and
+  // merge the result into whichever view holds that completion.
+  const runAIScoring = useCallback(
+    async (completionId: string, completionItemId: string, opts: { notify?: boolean } = {}) => {
+      setAiScoring((prev) => ({ ...prev, [completionItemId]: true }));
+      try {
+        const data = await checklistService.scorePhoto(completionId, completionItemId);
+        if (data?.skipped || typeof data?.score !== "number") return;
+        const patch = {
+          ai_cleanliness_score: data.score,
+          ai_cleanliness_reason: data.reason ?? null,
+          ai_parameter_scores: data.parameters || data.parameterScores || [],
+          ai_reference_used: data.referenceUsed ?? null,
+          ai_photo_matches: data.matches ?? null,
+          ai_analyzed_at: new Date().toISOString(),
+        };
+        const apply = (prev: SOPCompletion | null) =>
+          prev && prev.id === completionId
+            ? { ...prev, items: (prev.items || []).map((ci) => (ci.id === completionItemId ? { ...ci, ...patch } : ci)) }
+            : prev;
+        setActiveCompletion(apply);
+        setHistoryCompletion(apply);
+
+        if (opts.notify && (data.pass === false || data.score < aiThreshold)) {
+          Toast.show({
+            type: "error",
+            text1: "AI Audit",
+            text2: data.is_stale_image
+              ? data.timestamp_detected
+                ? `Outdated photo detected (${data.timestamp_detected}). Please capture a fresh photo for today's inspection.`
+                : "Outdated photo detected. Please tap Retake to capture a fresh photo for today."
+              : "Action needed: Please review AI feedback and tap Retake.",
+            position: "top",
+            visibilityTime: 5000,
+            topOffset: 50,
+          });
+        }
+      } catch (err: any) {
+        console.warn("[AI Score] Scoring skipped:", err?.message || err);
+      } finally {
+        setAiScoring((prev) => ({ ...prev, [completionItemId]: false }));
+      }
+    },
+    [aiThreshold],
+  );
+
+  // Web SOPCompletionDetail auto-evaluation: with AI on, a not-yet-completed run's photo steps that
+  // were never scored are evaluated once each, one at a time. Completed runs were scored on submit.
+  useEffect(() => {
+    if (view !== "detail" || !aiEnabled || !historyCompletion?.items) return;
+    if (historyCompletion.status === "completed") return;
+    const unscored = historyCompletion.items.filter(
+      (it) =>
+        normalizeItemPhotos(it).length > 0 &&
+        (it.ai_cleanliness_score === null || it.ai_cleanliness_score === undefined) &&
+        !it.ai_analyzed_at &&
+        !detailAutoEvaluatedRef.current.has(it.id),
+    );
+    if (unscored.length === 0) return;
+    let cancelled = false;
+    (async () => {
+      for (const it of unscored) {
+        if (cancelled) break;
+        detailAutoEvaluatedRef.current.add(it.id);
+        await runAIScoring(historyCompletion.id, it.id);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [view, aiEnabled, historyCompletion?.id, historyCompletion?.status, historyCompletion?.items, runAIScoring]);
 
   // History beyond the ~8 days the list endpoint returns: all completed runs (All time)
   // or every run on the picked date.
@@ -1758,6 +1868,11 @@ export default function ChecklistScreen() {
         });
         return { ...prev, items: newItems };
       });
+
+      // Web runner: score the step right after a photo is saved (fire-and-forget)
+      if (type === "photo" && aiEnabled) {
+        runAIScoring(activeCompletion.id, compItem.id, { notify: true });
+      }
     } catch (err: any) {
       setItemStates((prev) => ({
         ...prev,
@@ -1954,6 +2069,38 @@ export default function ChecklistScreen() {
     setRefLabelDrafts({});
     setEditingTemplate(template);
     setShowCreateTemplate(true);
+  };
+
+  // Web SOPTemplateManager handleSelectAITemplate → SOPTemplateFormModal initialData: the AI suggestion
+  // opens the normal create form prefilled (09:00-17:00 window like web) for review before saving.
+  const handleLayoutTemplateSelected = (t: { title: string; description: string; category: string; frequency: string; items: { title: string; type: string }[] }) => {
+    resetTemplateForm();
+    setTplTitle(t.title || "");
+    setTplDesc(t.description || "");
+    setTplCategory(t.category || "general");
+    setTplFrequency((FREQUENCY_OPTIONS.some((f) => f.value === t.frequency) ? t.frequency : "daily") as Frequency);
+    setTplStartTime("09:00");
+    setTplEndTime("17:00");
+    setTplItems(
+      (t.items || [])
+        .filter((it) => it && typeof it.title === "string" && it.title.trim())
+        .map((it) => ({
+          title: it.title.trim(),
+          description: "",
+          type: (["checkbox", "text", "number", "yes_no"].includes(it.type) ? it.type : "checkbox") as ItemType,
+          requires_photo: false,
+          requires_comment: false,
+          is_optional: false,
+          section_title: "",
+          start_time: "",
+          end_time: "",
+          parameters: [],
+          reference_photos: [],
+        })),
+    );
+    setShowLayoutAnalyzer(false);
+    // iOS cannot present a modal while another is still dismissing
+    setTimeout(() => setShowCreateTemplate(true), Platform.OS === "ios" ? 450 : 0);
   };
 
   const handleCreateTemplate = async () => {
@@ -3041,6 +3188,29 @@ export default function ChecklistScreen() {
                           </TouchableOpacity>
                         </View>
                       </View>
+
+                      {/* AI Cleanliness & Timestamp Audit Card (web SOPChecklistRunner) */}
+                      {(() => {
+                        const aiItem = activeCompletion?.items?.find((ci) => ci.checklist_item_id === checkItem.id);
+                        if (!aiItem || (state.photos?.length ?? 0) === 0) return null;
+                        const scoring = !!aiScoring[aiItem.id];
+                        const hasScore = typeof aiItem.ai_cleanliness_score === "number";
+                        if (!scoring && !hasScore) return null;
+                        return (
+                          <View style={{ marginTop: 12 }}>
+                            <AIScoreCard
+                              variant="runner"
+                              isScoring={scoring}
+                              score={aiItem.ai_cleanliness_score}
+                              reason={aiItem.ai_cleanliness_reason}
+                              parameterScores={aiItem.ai_parameter_scores}
+                              referenceUsed={aiItem.ai_reference_used}
+                              threshold={aiThreshold}
+                              onRetake={runnerIsReadOnly ? undefined : () => handlePhotoCapture(checkItem)}
+                            />
+                          </View>
+                        );
+                      })()}
                     </View>
                   );
                 })}
@@ -3212,6 +3382,38 @@ export default function ChecklistScreen() {
                   }} />
                 </View>
               </View>
+
+              {/* AI Vision Inspection summary (web SOPCompletionDetail; only when AI is on and there are photos) */}
+              {aiEnabled && (() => {
+                const photoItems = (historyCompletion.items || []).filter((it) => normalizeItemPhotos(it).length > 0);
+                if (photoItems.length === 0) return null;
+                const evaluated = photoItems.filter((it) => typeof it.ai_cleanliness_score === "number");
+                const avg = evaluated.length > 0
+                  ? Math.round(evaluated.reduce((acc, it) => acc + Number(it.ai_cleanliness_score || 0), 0) / evaluated.length)
+                  : null;
+                const evaluating = photoItems.some((it) => aiScoring[it.id]);
+                return (
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 14, borderWidth: 1, backgroundColor: "#F5F3FF", borderColor: "#DDD6FE", marginBottom: 20 }}>
+                    <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: "#7C3AED", justifyContent: "center", alignItems: "center" }}>
+                      {evaluating ? <ActivityIndicator size="small" color="#FFF" /> : <Eye size={18} color="#FFF" />}
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 11, fontFamily: "Urbanist-ExtraBold", color: "#2E1065", letterSpacing: 0.5, textTransform: "uppercase" }}>
+                        AI Vision Inspection
+                      </Text>
+                      <Text style={{ fontSize: 11, fontFamily: "Urbanist-Medium", color: "#5B21B6", marginTop: 2 }}>
+                        {evaluated.length} of {photoItems.length} photo steps evaluated{evaluating ? " · evaluating..." : ""}
+                      </Text>
+                    </View>
+                    {avg !== null && (
+                      <View style={{ alignItems: "flex-end" }}>
+                        <Text style={{ fontSize: 20, fontFamily: "Poppins-Bold", color: avg >= 80 ? "#059669" : avg >= 50 ? "#D97706" : "#E11D48" }}>{avg}</Text>
+                        <Text style={{ fontSize: 9, fontFamily: "Urbanist-Bold", color: "#6D28D9", textTransform: "uppercase" }}>Avg Score</Text>
+                      </View>
+                    )}
+                  </View>
+                );
+              })()}
 
               {/* Overall checker review banner (web SOPCompletionDetail) */}
               {(() => {
@@ -3407,6 +3609,22 @@ export default function ChecklistScreen() {
                       </TouchableOpacity>
                     </View>
                   ))}
+
+                  {/* AI Cleanliness Score & Parameter Evaluation (web SOPCompletionDetail) */}
+                  {compItem && normalizeItemPhotos(compItem).length > 0 &&
+                    (aiEnabled || typeof compItem.ai_cleanliness_score === "number") && (
+                    <View style={{ marginTop: 12, marginLeft: 36 }}>
+                      <AIScoreCard
+                        variant="detail"
+                        isScoring={!!aiScoring[compItem.id]}
+                        score={compItem.ai_cleanliness_score}
+                        reason={compItem.ai_cleanliness_reason}
+                        parameterScores={compItem.ai_parameter_scores}
+                        referenceUsed={compItem.ai_reference_used}
+                        onEvaluateNow={aiEnabled ? () => runAIScoring(historyCompletion.id, compItem.id) : undefined}
+                      />
+                    </View>
+                  )}
 
                   {/* Video Proof */}
                   {compItem?.video_url && (
@@ -3699,6 +3917,25 @@ export default function ChecklistScreen() {
     </View>
   );
 
+  // Web SOPTemplateManager "AI Layout": templates suggested from a floor plan photo
+  const aiLayoutButton = (
+    <TouchableOpacity
+      onPress={() => setShowLayoutAnalyzer(true)}
+      style={[styles.headerCard, { backgroundColor: colors.card, borderColor: colors.border, padding: 14, flexDirection: "row", alignItems: "center", gap: 10 }]}
+    >
+      <View style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: colors.primary + "20", justifyContent: "center", alignItems: "center" }}>
+        <Sparkles size={16} color={colors.primary} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontSize: 14, fontFamily: "Urbanist-Bold", color: colors.text }}>AI Layout</Text>
+        <Text style={{ fontSize: 11, fontFamily: "Urbanist-Medium", color: colors.textTertiary }}>
+          Generate checklist templates from a floor plan photo
+        </Text>
+      </View>
+      <ChevronRight size={16} color={colors.textTertiary} />
+    </TouchableOpacity>
+  );
+
   // Daily CSV report (web sop/report), consolidated or per template
   const reportCard = (
     <View style={[styles.headerCard, { backgroundColor: colors.card, borderColor: colors.border, padding: 14 }]}>
@@ -3761,6 +3998,23 @@ export default function ChecklistScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <View style={{ marginBottom: 4 }}>{headerCard}</View>
+          {visionLabAllowed && (
+            <TouchableOpacity
+              onPress={() => setShowVisionLab(true)}
+              style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: "#DDD6FE", backgroundColor: "#F5F3FF", marginTop: 12 }}
+            >
+              <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: "#7C3AED", justifyContent: "center", alignItems: "center" }}>
+                <Eye size={18} color="#FFF" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 13, fontFamily: "Urbanist-ExtraBold", color: "#2E1065" }}>Vision Lab</Text>
+                <Text style={{ fontSize: 11, fontFamily: "Urbanist-Medium", color: "#5B21B6", marginTop: 2 }}>
+                  Test AI cleanliness & timestamp scoring on sample photos (Org Super Admin only)
+                </Text>
+              </View>
+              <ChevronRight size={16} color="#7C3AED" />
+            </TouchableOpacity>
+          )}
           <ChecklistSettingsPanel
             propertyId={propertyId as string}
             members={propertyMembers}
@@ -3778,6 +4032,7 @@ export default function ChecklistScreen() {
           ListHeaderComponent={
             <View style={{ marginBottom: 16 }}>
               {headerCard}
+              {aiLayoutButton}
               {reportCard}
             </View>
           }
@@ -3804,6 +4059,15 @@ export default function ChecklistScreen() {
                   }}
                 >
                   Create Template
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.startBtn, { backgroundColor: colors.primary + "20" }]}
+                onPress={() => setShowLayoutAnalyzer(true)}
+              >
+                <Sparkles size={14} color={colors.primary} />
+                <Text style={{ color: colors.primary, fontSize: 12, fontWeight: "700", marginLeft: 6 }}>
+                  Generate from Layout (AI)
                 </Text>
               </TouchableOpacity>
             </View>
@@ -4015,6 +4279,13 @@ export default function ChecklistScreen() {
       )}
 
       {/* Create/Edit Template Modal */}
+      <VisionLabModal visible={showVisionLab} onClose={() => setShowVisionLab(false)} />
+      <LayoutAnalyzerModal
+        visible={showLayoutAnalyzer}
+        propertyId={propertyId as string}
+        onClose={() => setShowLayoutAnalyzer(false)}
+        onSelectTemplate={handleLayoutTemplateSelected}
+      />
       <Modal visible={showCreateTemplate} animationType="slide" transparent>
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : "height"}

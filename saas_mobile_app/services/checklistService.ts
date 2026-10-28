@@ -1,5 +1,7 @@
 import { serverApi } from '@/lib/serverApi';
-import { apiFetch } from '@/utils/api/mobileApi';
+import { apiFetch, MOBILE_API_BASE } from '@/utils/api/mobileApi';
+import { fetchWithRetry } from '@/utils/api/fetchWithRetry';
+import { createClient } from '@/utils/supabase/client';
 import { ApiResponse } from '@/types';
 import { File as FSFile } from 'expo-file-system';
 import * as ImageManipulator from 'expo-image-manipulator';
@@ -76,6 +78,53 @@ export interface SOPCompletionItem {
   value?: string | null;
   checked_by?: string | null;
   updated_at?: string | null;
+  // AI cleanliness audit (written by /api/checklist/completions/[id]/score-photo, same columns as web)
+  ai_cleanliness_score?: number | null;
+  ai_cleanliness_reason?: string | null;
+  ai_parameter_scores?: AIParameterScore[] | string | null;
+  ai_reference_used?: 'cad' | 'uploaded' | null;
+  ai_photo_matches?: any[] | string | null;
+  ai_analyzed_at?: string | null;
+}
+
+/** One entry of sop_completion_items.ai_parameter_scores (web score-photo response "parameters") */
+export interface AIParameterScore {
+  name: string;
+  is_assessable?: boolean;
+  score?: number | null;
+  status?: 'pass' | 'needs_attention' | 'fail' | 'not_in_frame' | string;
+  reason?: string;
+}
+
+/** Response of score-photo (web shape) */
+export interface AIScoreResult {
+  success?: boolean;
+  skipped?: boolean;
+  already_evaluated?: boolean;
+  reason?: string;
+  score?: number;
+  pass?: boolean;
+  is_stale_image?: boolean;
+  timestamp_detected?: string | null;
+  parameters?: AIParameterScore[];
+  parameterScores?: AIParameterScore[];
+  matches?: any[];
+  referenceUsed?: 'cad' | 'uploaded';
+  modelUsed?: string;
+  error?: string;
+}
+
+/** web analyze-layout suggestion shape */
+export interface LayoutAreaSuggestion {
+  area: string;
+  floor: string;
+  category: string;
+  templates: {
+    title: string;
+    description: string;
+    frequency: string;
+    items: { title: string; type: string }[];
+  }[];
 }
 
 export interface ReferencePhoto {
@@ -109,6 +158,41 @@ export interface ChecklistFilters {
   completionDate?: string;
   userId?: string;
   limit?: number;
+}
+
+/**
+ * AI routes (vision scoring, Vision Lab, layout analyzer) take 10-60s, far past apiFetch's 8s
+ * timeout, and must not be replayed. Same auth header as apiFetch, one attempt, long timeout,
+ * no slow-network toast.
+ */
+async function aiFetch<T>(endpoint: string, body: unknown, method: 'POST' | 'GET' = 'POST'): Promise<T> {
+  const { data: sessionData } = await createClient().auth.getSession();
+  const token = sessionData?.session?.access_token;
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  const response = await fetchWithRetry(
+    `${MOBILE_API_BASE}${endpoint}`,
+    { method, headers, ...(method === 'POST' ? { body: JSON.stringify(body ?? {}) } : {}) },
+    { maxRetries: 1, timeoutMs: 90_000, silent: true },
+  );
+  const json = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error((json as any)?.error || `API ${response.status}`);
+  return json as T;
+}
+
+/** Resize on the device (keeps request bodies well under the server's upload limit) and read as base64. */
+async function imageToBase64(uri: string, width: number, compress: number): Promise<string> {
+  let out = uri;
+  try {
+    const res = await ImageManipulator.manipulateAsync(uri, [{ resize: { width } }], {
+      compress,
+      format: ImageManipulator.SaveFormat.JPEG,
+    });
+    out = res.uri;
+  } catch {
+    // Keep the original file if resizing fails
+  }
+  return new FSFile(out).base64();
 }
 
 // ---------------------------------------------------------------------------
@@ -347,6 +431,53 @@ export const checklistService = {
     const { data, error } = await serverApi.get<{ filename: string; csv: string }>('/api/checklist/report', params);
     if (error) throw new Error(error.message);
     return { filename: (data as any)?.filename as string, csv: (data as any)?.csv as string };
+  },
+
+  // ── AI cleanliness scoring (web sop/completions/[id]/score-photo) ──────────
+  async scorePhoto(completionId: string, completionItemId: string, force = false) {
+    return aiFetch<AIScoreResult>(`/api/checklist/completions/${completionId}/score-photo`, {
+      completionItemId,
+      ...(force ? { force: true } : {}),
+    });
+  },
+
+  // ── AI Vision Lab (web sop/test-vision, org super admins only) ────────────
+  async getVisionLabAccess() {
+    const res = await aiFetch<{ allowed?: boolean }>('/api/checklist/test-vision', undefined, 'GET');
+    return !!res.allowed;
+  },
+
+  async testVision(payload: {
+    referenceUri: string;
+    fieldUri: string;
+    parameters: { name: string }[];
+    stepTitle: string;
+    expectedDate: string;
+    fieldFileName?: string | null;
+    fieldFileLastModified?: number | null;
+  }) {
+    const [ref64, field64] = await Promise.all([
+      imageToBase64(payload.referenceUri, 1280, 0.8),
+      imageToBase64(payload.fieldUri, 1280, 0.8),
+    ]);
+    return aiFetch<AIScoreResult & { expectedDateStr?: string }>('/api/checklist/test-vision', {
+      referenceImage: `data:image/jpeg;base64,${ref64}`,
+      fieldImage: `data:image/jpeg;base64,${field64}`,
+      parameters: payload.parameters,
+      stepTitle: payload.stepTitle,
+      expectedDate: payload.expectedDate,
+      fieldFileName: payload.fieldFileName ?? null,
+      fieldFileLastModified: payload.fieldFileLastModified ?? null,
+    });
+  },
+
+  // ── AI layout analyzer (web sop/analyze-layout) ───────────────────────────
+  async analyzeLayout(propertyId: string, imageUri: string) {
+    const imageBase64 = await imageToBase64(imageUri, 1600, 0.8);
+    return aiFetch<{ success: boolean; suggestions: LayoutAreaSuggestion[]; total: number }>(
+      '/api/checklist/analyze-layout',
+      { propertyId, imageBase64, contentType: 'image/jpeg' },
+    );
   },
 
   // ── Delete media ──────────────────────────────────────────────────────────
