@@ -1354,18 +1354,16 @@ export default function DieselScreen() {
     refetch().finally(() => setIsRefreshing(false));
   }, [refetch]);
 
+  // Throws on failure so DieselLoggerCard keeps the inputs and shows the error inline
+  // (same contract as the water / cafeteria / electricity save handlers).
   const handleSaveReading = async (payload: any) => {
-    try {
-      const litres = computeConsumedLitres(payload.opening_diesel_level, payload.diesel_added_litres, payload.closing_diesel_level);
-      const res = await dieselService.submitReading({
-        ...payload,
-        alert_status: computeDieselAlertStatus(litres, averages[payload.generator_id]),
-      });
-      if (!res.success) throw new Error(String(res.error || 'Failed to save reading'));
-      refetch();
-    } catch (e: any) {
-      Alert.alert("Error", e.message || "Failed to save reading");
-    }
+    const litres = computeConsumedLitres(payload.opening_diesel_level, payload.diesel_added_litres, payload.closing_diesel_level);
+    const res = await dieselService.submitReading({
+      ...payload,
+      alert_status: computeDieselAlertStatus(litres, averages[payload.generator_id]),
+    });
+    if (!res.success) throw new Error(String(res.error || 'Failed to save reading'));
+    refetch();
   };
 
   const handleOpenSheet = () => {

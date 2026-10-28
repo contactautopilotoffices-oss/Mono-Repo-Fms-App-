@@ -104,7 +104,9 @@ export async function saveReadingEdit(
     opening_diesel_level: openingLevel,
     closing_diesel_level: closingLevel,
     diesel_added_litres: added,
-    notes: values.notes.trim() ? values.notes.trim() : original.notes ?? null,
+    // The field starts with the saved notes (startEditValues), so a blank value means the user
+    // cleared it: send null like web saves the empty value (server stores `notes ?? null`).
+    notes: values.notes.trim() || null,
     alert_status: computeDieselAlertStatus(litres, opts.average),
   });
   if (!res.success) {

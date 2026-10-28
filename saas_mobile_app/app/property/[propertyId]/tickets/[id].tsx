@@ -423,13 +423,13 @@ export default function TicketDetailScreen() {
           ],
         }),
 
-        serverApi.query<any[]>({
-          table: 'material_requests',
-          action: 'select',
-          select: `*, items:material_request_items(*), requester:users!requested_by(full_name), assignee:users!assignee_uid(full_name)`,
-          filters: [{ op: 'eq', column: 'ticket_id', value: id }],
-          orders: [{ column: 'created_at', ascending: false }],
-        }),
+        // Material requests come from the procurement route, NOT /api/query: the
+        // route applies canUserSeePrices server-side (unit_price / total_price /
+        // estimated_cost / total_amount are nulled for callers who may not see
+        // prices), so un-permitted prices never reach the phone. It returns the
+        // requests newest-first with `items` (line items), requester, assignee
+        // and comparatives, scoped by the caller's property access.
+        serverApi.get<any[]>('/api/procurement/requests', { propertyId, ticketId: id as string }),
 
         ticketOrgId
           ? serverApi.query<ProcurementPriceVisibilitySetting[]>({
@@ -496,7 +496,13 @@ export default function TicketDetailScreen() {
         .filter((u: any) => u.id && u.full_name);
 
       if (procurementRes.error) console.error('[fetchTicket] Procurement error:', procurementRes.error);
-      const procurementRequestsData = procurementRes.data ?? [];
+      const procurementRequestsData: any[] = Array.isArray(procurementRes.data)
+        ? procurementRes.data.map((r: any) => ({
+            ...r,
+            // The page renders `req.items`; the route already merges line items into it.
+            items: Array.isArray(r.items) ? r.items : [],
+          }))
+        : [];
 
       if (visRes.error) console.error('[fetchTicket] Price visibility error:', visRes.error);
       const priceVisibilityData = (visRes.data ?? []) as ProcurementPriceVisibilitySetting[];

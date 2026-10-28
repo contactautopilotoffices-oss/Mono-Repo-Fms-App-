@@ -11,6 +11,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Dimensions,
+  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
@@ -66,6 +67,9 @@ export function TicketCreateModal({
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [showMediaModal, setShowMediaModal] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Synchronous guard: state updates are async, so two taps in the same frame
+  // could both see isSubmitting === false. The ref closes that window.
+  const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const [inputLayout, setInputLayout] = useState({ width: 0, height: 0 });
@@ -196,13 +200,16 @@ export function TicketCreateModal({
   };
 
   const handleSubmit = async () => {
+    if (submittingRef.current) return;
     if (!description.trim()) { setError('Please describe the issue'); return; }
+    submittingRef.current = true;
     setIsSubmitting(true);
     setError(null);
     const finalOrgId = isAdminMode ? selectedOrgId : organizationId;
     const finalPropId = isAdminMode ? selectedPropId : propertyId;
     if (!finalOrgId || !finalPropId) {
       setError('Please select organization and property');
+      submittingRef.current = false;
       setIsSubmitting(false);
       return;
     }
@@ -235,21 +242,33 @@ export function TicketCreateModal({
             if (currentMedia.type === 'image') {
               uriToUpload = await compressImage(currentMedia.uri);
             }
-            await uploadTicketMedia(newTicketId, uriToUpload, 'before', currentMedia.type);
+            // uploadTicketMedia reports failure via { success: false } rather than throwing.
+            const uploadRes = await uploadTicketMedia(newTicketId, uriToUpload, 'before', currentMedia.type);
+            if (!uploadRes?.success) throw new Error(uploadRes?.error || 'Upload failed');
           } catch (uploadError) {
             console.error('Failed to upload media for ticket:', uploadError);
+            // The modal has usually closed by now, so its inline error banner
+            // would never be seen. A native alert is shown regardless.
+            Alert.alert(
+              'Attachment not uploaded',
+              `Your ticket was created, but the attached ${currentMedia.type === 'video' ? 'video' : 'photo'} could not be uploaded. You can add it from the ticket's details.`,
+            );
           }
         })();
       }
 
-      // Quick 350ms checkmark transition then instant close
+      // Quick 350ms checkmark transition then instant close. The submit buttons
+      // stay disabled (isSubmitting / submittingRef) until the modal has closed,
+      // so a second tap in this window cannot create a duplicate ticket.
       setTimeout(() => {
         handleReset();
         onClose();
+        submittingRef.current = false;
+        setIsSubmitting(false);
       }, 350);
     } catch (err: any) {
       setError(err.message || 'Failed to create ticket');
-    } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };

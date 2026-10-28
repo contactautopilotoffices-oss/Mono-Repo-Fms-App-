@@ -25,6 +25,7 @@ import {
 } from '@/utils/api/mobileApi';
 import { compressImage } from '@/utils/mediaUtils';
 import { serverApi } from '@/lib/serverApi';
+import { getCurrentUserId } from '@/utils/supabase/mobile-auth';
 
 interface Props {
   isOpen: boolean;
@@ -219,11 +220,21 @@ export default function ProcurementCatalogModal({
 
   const uploadPhoto = async (photoUri: string): Promise<string | null> => {
     try {
-      const fileRes = await fetch(photoUri);
-      const blob = await fileRes.blob();
-      const filename = `custom-${Date.now()}.jpg`;
-      const path = `procurement-items/${filename}`;
-      const { error: uploadError } = await serverApi.upload('procurement-items', path, blob, 'image/jpeg');
+      const filename = `custom-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+      // The upload route only accepts procurement-items paths of the form
+      // <propertyId>/<userId>/<file> (a property the caller can access, their own user id).
+      const userId = await getCurrentUserId();
+      if (!userId || !propertyId) throw new Error('Missing user or property for photo upload');
+      const path = `${propertyId}/${userId}/${filename}`;
+      // serverApi.uploadFile (the old serverApi.upload never existed, so every
+      // custom-item photo was silently dropped). The { uri } form takes the
+      // React Native branch, which reads the local file and base64-encodes it.
+      const { error: uploadError } = await serverApi.uploadFile(
+        'procurement-items',
+        path,
+        { uri: photoUri, name: filename, type: 'image/jpeg' },
+        'image/jpeg',
+      );
       if (uploadError) throw new Error(uploadError.message);
       const { data: urlData } = await serverApi.getPublicUrl('procurement-items', path);
       return urlData?.publicUrl ?? null;
@@ -246,12 +257,29 @@ export default function ProcurementCatalogModal({
 
     setIsSubmitting(true);
     try {
-      // Upload photos and prepare items
-      const preparedItems = await Promise.all(validItems.map(async (item) => {
-        let photoUrl = '';
-        if (item.photo) {
-          photoUrl = await uploadPhoto(item.photo) || '';
-        }
+      // Upload photos first so a failure can be surfaced before the request is created.
+      const photoUrls = await Promise.all(
+        validItems.map(async (item) => (item.photo ? (await uploadPhoto(item.photo)) || '' : ''))
+      );
+      const failedPhotoItems = validItems.filter((item, i) => !!item.photo && !photoUrls[i]);
+      if (failedPhotoItems.length > 0) {
+        const names = failedPhotoItems.map((item) => item.name.trim()).join(', ');
+        const proceed = await new Promise<boolean>((resolve) => {
+          Alert.alert(
+            'Photo upload failed',
+            `The photo for ${names} could not be uploaded. Submit the request without ${failedPhotoItems.length > 1 ? 'these photos' : 'this photo'}, or cancel and try again?`,
+            [
+              { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+              { text: 'Submit without photo', onPress: () => resolve(true) },
+            ],
+            { cancelable: true, onDismiss: () => resolve(false) },
+          );
+        });
+        if (!proceed) return;
+      }
+
+      const preparedItems = validItems.map((item, i) => {
+        const photoUrl = photoUrls[i] || '';
         const links = item.links.split(',').map(l => l.trim()).filter(Boolean);
         // material_request_items has no unit column (web never stores one), so a
         // non-default unit is kept in the description instead of being dropped.
@@ -269,7 +297,7 @@ export default function ProcurementCatalogModal({
           links,
           attachments: [],
         };
-      }));
+      });
 
       // Catalog picks, same payload as web (catalog_item_id + estimated price).
       const catalogItems = cart.map(c => ({

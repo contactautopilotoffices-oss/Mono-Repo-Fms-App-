@@ -321,7 +321,11 @@ export async function uploadMeetingRoomPhoto(photoUri: string): Promise<{ succes
 
     const fileRes = await fetch(photoUri);
     const blob = await fileRes.blob();
-    const path = `${Date.now()}.${ext}`;
+    // Same layout as web /api/meeting-rooms/photos: <userId>/<timestamp>.<ext>. The upload
+    // route only accepts meeting-rooms paths under the caller's own user id.
+    const userId = await getCurrentUserId();
+    if (!userId) throw new Error('Not signed in');
+    const path = `${userId}/${Date.now()}.${ext}`;
 
     const { error: uploadError } = await serverApi.uploadFile('meeting-rooms', path, blob, type);
 

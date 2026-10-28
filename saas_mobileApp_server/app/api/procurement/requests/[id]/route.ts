@@ -24,6 +24,12 @@ function isProcurementRole(role: string | null | undefined): boolean {
 
 /** Statuses that need the order desk (procurement / assignee / admin), as on web's request list. */
 const ORDER_DESK_STATUSES = new Set(["quoted", "ordered"]);
+/**
+ * Site team that may confirm receipt ("Mark as Received"): the role list of web's
+ * ProcurementRequestList canMarkDelivered gate, which the mobile procurement screen mirrors.
+ */
+const SITE_TEAM_DELIVERY_ROLES = new Set(["org_super_admin", "master_admin", "org_admin", "property_admin", "staff", "mst"]);
+
 /** Decisions that stay with property / org managers. */
 const DECISION_STATUSES = new Set(["approved", "rejected", "escalated"]);
 
@@ -38,7 +44,8 @@ const DECISION_STATUSES = new Set(["approved", "rejected", "escalated"]);
  * - acknowledge / quotation / items / vendor fields / quoted / ordered: procurement users
  *   (org or property role), the request's assignee (with property access), or managers;
  * - approved / rejected / escalated and any other status: property / org managers;
- * - delivered: managers, procurement users or the requester (web ticket page rule).
+ * - delivered: managers, procurement users, the requester (web ticket page rule), or the site
+ *   team (web canMarkDelivered roles: staff, mst, property_admin, org admins) with property access.
  */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -96,7 +103,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
     let allowed: boolean;
     if (status === "delivered") {
-      allowed = canManage || isProcurementUser || current.requested_by === userId;
+      const isSiteTeam =
+        access.authorized &&
+        [propRole, orgRole].some((r) => !!r && SITE_TEAM_DELIVERY_ROLES.has(String(r).toLowerCase()));
+      allowed = canManage || isProcurementUser || current.requested_by === userId || isSiteTeam;
     } else if (status && DECISION_STATUSES.has(status)) {
       allowed = canManage;
     } else if (!status || ORDER_DESK_STATUSES.has(status)) {

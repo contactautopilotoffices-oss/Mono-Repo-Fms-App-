@@ -1675,7 +1675,13 @@ export default function ChecklistScreen() {
         ...prev,
         [item.id]: { ...prev[item.id], checked: current },
       }));
+      notifyStepSaveFailed();
     }
+  };
+
+  // The completion PATCH returns an error when a step isn't stored; say so instead of looking saved.
+  const notifyStepSaveFailed = () => {
+    Toast.show({ type: "error", text1: "Not saved", text2: "This step couldn't be saved. Check your connection and try again." });
   };
 
   const handleItemComment = async (item: ChecklistItem, comment: string) => {
@@ -1692,7 +1698,9 @@ export default function ChecklistScreen() {
       await checklistService.updateCompletion(activeCompletion.id, {
         item: { completionItemId: compItem.id, checklist_item_id: item.id, comment },
       });
-    } catch {}
+    } catch {
+      notifyStepSaveFailed();
+    }
   };
 
   const handleItemValue = async (item: ChecklistItem, value: string) => {
@@ -1709,7 +1717,9 @@ export default function ChecklistScreen() {
       await checklistService.updateCompletion(activeCompletion.id, {
         item: { completionItemId: compItem.id, checklist_item_id: item.id, value },
       });
-    } catch {}
+    } catch {
+      notifyStepSaveFailed();
+    }
   };
 
   // Same rule as web handleParameterToggle: the step counts as done once every checkpoint has an answer.
@@ -1730,6 +1740,7 @@ export default function ChecklistScreen() {
       });
     } catch {
       setItemStates((prev) => ({ ...prev, [item.id]: { ...prev[item.id], params: current, checked: itemStates[item.id]?.checked || false } }));
+      notifyStepSaveFailed();
     }
   };
 
@@ -3021,7 +3032,7 @@ export default function ChecklistScreen() {
                                         checked_at: new Date().toISOString(),
                                         checked_by: user?.id,
                                       },
-                                    });
+                                    }).catch(notifyStepSaveFailed);
                                   }
                                 }}
                                 disabled={runnerIsReadOnly}

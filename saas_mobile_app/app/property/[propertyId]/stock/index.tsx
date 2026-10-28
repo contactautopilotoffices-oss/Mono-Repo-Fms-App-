@@ -74,8 +74,13 @@ import {
 import { useServerQuery } from "@/hooks/useServerQuery";
 import { queryKeys } from '@/utils/queryKeys';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 
 Dimensions.get("window");
+
+// Properties whose requisition list was synced this app session (web StockDashboard runs the
+// requisition-items POST once per property). Module-level so remounting the screen doesn't re-POST.
+const syncedRequisitionProperties = new Set<string>();
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -241,14 +246,13 @@ export default function StockScreen() {
   const [isSubmittingMovement, setIsSubmittingMovement] = useState(false);
 
   // ── Fetch ───────────────────────────────────────────────────────────────────
+  // Base query: the full (unfiltered) list + movements. Stats, categories and the requisition
+  // flag come from here so they don't shrink when a search or category filter is applied.
   const fetchAll = useCallback(async () => {
     if (!propertyId) return { items: [] as StockItem[], movements: [] as StockMovement[], categories: [] as string[], itemSource: 'legacy' as const };
     try {
       const [itemsRes, movementsRes] = await Promise.all([
-        stockService.getItems(propertyId, {
-          search: searchQuery || undefined,
-          category: selectedCategory || undefined,
-        }),
+        stockService.getItems(propertyId),
         stockService.getMovements(propertyId),
       ]);
       let itemsData: StockItem[] = [];
@@ -271,9 +275,9 @@ export default function StockScreen() {
       console.error("Error fetching stock:", err);
       return { items: [] as StockItem[], movements: [] as StockMovement[], categories: [] as string[], itemSource: 'legacy' as const };
     }
-  }, [propertyId, searchQuery, selectedCategory]);
+  }, [propertyId]);
 
-  const { data, isLoading, isFetching, refetch } = useServerQuery<{
+  const { data, isLoading, refetch: refetchBase } = useServerQuery<{
     items: StockItem[];
     movements: StockMovement[];
     categories: string[];
@@ -283,6 +287,36 @@ export default function StockScreen() {
     fetchAll,
     { staleTime: 1000 * 60 * 5 }
   );
+
+  // Filtered query: server-side search/category, keyed by both (debounced search, so typing
+  // doesn't fire a request per keystroke). Under the base key so stock invalidation covers it.
+  const debouncedSearch = useDebouncedValue(searchQuery.trim(), 350);
+  const serverFilterActive = activeTab === "inventory" && (!!debouncedSearch || !!selectedCategory);
+  const {
+    data: serverFilteredItems,
+    isPlaceholderData: serverFilterIsPlaceholder,
+    refetch: refetchFiltered,
+  } = useServerQuery<StockItem[]>(
+    [...queryKeys.property.stock(propertyId), "filtered", debouncedSearch, selectedCategory],
+    async () => {
+      const res = await stockService.getItems(propertyId as string, {
+        search: debouncedSearch || undefined,
+        category: selectedCategory || undefined,
+      });
+      if (!res.success) throw new Error(String(res.error || "Failed to load stock items"));
+      return (res.data ?? []) as StockItem[];
+    },
+    {
+      staleTime: 1000 * 60 * 5,
+      enabled: !!propertyId && serverFilterActive,
+      // Keep the previous result while the next filter loads instead of flashing empty
+      placeholderData: (prev) => prev,
+    }
+  );
+
+  const refetch = useCallback(async () => {
+    await Promise.all([refetchBase(), serverFilterActive ? refetchFiltered() : Promise.resolve()]);
+  }, [refetchBase, refetchFiltered, serverFilterActive]);
 
   // Pull-to-refresh spinner is driven by the gesture, not by isFetching:
   // bound to isFetching, every background revalidation looked like a full reload.
@@ -335,21 +369,30 @@ export default function StockScreen() {
 
   // Items procurement added to this property's requisition list since the last visit
   // (web StockDashboard requisition-items POST, once per property while on that list).
-  const syncedRequisitionRef = React.useRef<string | null>(null);
+  // Runs at most once per property per app session, not on every mount.
   useEffect(() => {
-    if (!propertyId || !isRequisitionList || syncedRequisitionRef.current === propertyId) return;
-    syncedRequisitionRef.current = propertyId as string;
-    let cancelled = false;
+    if (!propertyId || !isRequisitionList || syncedRequisitionProperties.has(propertyId as string)) return;
+    syncedRequisitionProperties.add(propertyId as string);
     stockService.syncRequisitionItems(propertyId as string).then((res) => {
-      if (!cancelled && res.success && (res.data?.added ?? 0) > 0) refetch();
+      // Refetch even if the screen was left meanwhile: the sync won't run again this session,
+      // so the cached list must pick up the added rows now.
+      if (res.success && (res.data?.added ?? 0) > 0) refetch();
     }).catch(() => { /* the list still shows what is there */ });
-    return () => { cancelled = true; };
   }, [propertyId, isRequisitionList]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Computed ────────────────────────────────────────────────────────────────
-  const listItems = activeTab === "old" ? oldItems : items;
+  // Inventory with a filter: show the server's result once it is for the current filter.
+  // Until then (debounce / loading), filter the full list locally so the list stays visible.
+  const serverResultIsCurrent =
+    serverFilterActive && !!serverFilteredItems && !serverFilterIsPlaceholder && debouncedSearch === searchQuery.trim();
+  const listItems = activeTab === "old"
+    ? oldItems
+    : serverResultIsCurrent
+      ? serverFilteredItems
+      : items.length > 0 || !serverFilteredItems ? items : serverFilteredItems;
   const filteredItems = useMemo(() => {
     let result = listItems;
+    if (serverResultIsCurrent) return result;
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       result = result.filter(
@@ -362,7 +405,7 @@ export default function StockScreen() {
       result = result.filter((i) => i.category === selectedCategory);
     }
     return result;
-  }, [listItems, searchQuery, selectedCategory]);
+  }, [listItems, searchQuery, selectedCategory, serverResultIsCurrent]);
   const oldCategories = useMemo(
     () => [...new Set(oldItems.map((i) => i.category).filter(Boolean))] as string[],
     [oldItems]
@@ -408,7 +451,11 @@ export default function StockScreen() {
         item_code: formCode.trim() || undefined,
         category: formCategory.trim() || undefined,
         quantity: parseFloat(formQuantity) || 0,
-        min_threshold: parseFloat(formMinThreshold) || 10,
+        // An explicit 0 is a real threshold; only an empty (or non-numeric) field gets the default 10
+        min_threshold:
+          formMinThreshold.trim() === "" || isNaN(parseFloat(formMinThreshold))
+            ? 10
+            : parseFloat(formMinThreshold),
         per_unit_cost: parseFloat(formPrice) || 0,
         unit: formUnit.trim() || undefined,
       });
@@ -570,7 +617,16 @@ export default function StockScreen() {
   };
 
   // ─── Render ─────────────────────────────────────────────────────────────────
-  if (isLoading && items.length === 0) {
+  const showSkeleton = isLoading && items.length === 0;
+  // Header entering animations play only on the header's first mount; after that a section that
+  // re-appears (e.g. search after leaving Reports) shows without replaying the fade.
+  const headerEnteredRef = React.useRef(false);
+  useEffect(() => {
+    if (!showSkeleton) headerEnteredRef.current = true;
+  });
+  const enterOnce = (anim: any) => (headerEnteredRef.current ? undefined : anim);
+
+  if (showSkeleton) {
     return (
       <View
         style={[
@@ -585,11 +641,14 @@ export default function StockScreen() {
     );
   }
 
-  const renderHeader = () => (
+  // Passed to FlashList as an element, not a function: a function recreated every render is
+  // treated as a new component type and remounted, which dropped focus from the search input
+  // on each keystroke and replayed the entering animations.
+  const listHeader = (
     <>
   {/* ── Header ── */}
         <Animated.View
-          entering={FadeInUp.duration(400)}
+          entering={enterOnce(FadeInUp.duration(400))}
           style={styles.headerWrap}
         >
           <View style={styles.headerTop}>
@@ -664,7 +723,7 @@ export default function StockScreen() {
   
         {/* ── KPI Tinted Glass Cards ── */}
         <Animated.View
-          entering={FadeInUp.delay(100).duration(500)}
+          entering={enterOnce(FadeInUp.delay(100).duration(500))}
           style={styles.kpiWrap}
         >
           <View style={styles.kpiRow}>
@@ -757,7 +816,7 @@ export default function StockScreen() {
         {/* ── Search + Filter ── */}
         {activeTab !== "reports" && (
         <Animated.View
-          entering={FadeInUp.delay(300).duration(500)}
+          entering={enterOnce(FadeInUp.delay(300).duration(500))}
           style={styles.searchWrap}
         >
           <View style={styles.searchRow}>
@@ -871,7 +930,7 @@ export default function StockScreen() {
 
 {/* ── Item List ── */}
       <FlashList
-        ListHeaderComponent={renderHeader}
+        ListHeaderComponent={listHeader}
         data={activeTab === "reports" ? [] : filteredItems}
         extraData={activeTab}
         keyExtractor={(item) => item.id}

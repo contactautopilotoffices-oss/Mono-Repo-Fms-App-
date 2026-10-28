@@ -543,9 +543,9 @@ export const CassandraSessionModal: React.FC<CassandraSessionModalProps> = ({
       const arrayBuffer = await readFileAsArrayBuffer(compressed.uri);
       // Store under the same bucket/path structure the FMS uses for ticket before-photos:
       // ticket_photos/{propertyId}/{userId}/{timestamp}.jpg
-      const propId = selectedPropertyId ?? 'no-property';
-      const uid = user?.id ?? 'anon';
-      const path = `before-photos/${propId}/${uid}/${Date.now()}.jpg`;
+      // The upload route only accepts paths under a property the user can access and their own user id.
+      if (!selectedPropertyId || !user?.id) throw new Error('Select a property before attaching a photo');
+      const path = `before-photos/${selectedPropertyId}/${user.id}/${Date.now()}.jpg`;
       const { error } = await serverApi.uploadFile('ticket_photos', path, arrayBuffer, 'image/jpeg');
       if (error) throw new Error(error.message);
       const { data: publicUrlData } = await serverApi.getPublicUrl('ticket_photos', path);

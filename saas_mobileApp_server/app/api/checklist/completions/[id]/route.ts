@@ -85,7 +85,12 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         }
         const { error: itemError } = await itemQuery.eq("completion_id", id);
         if (itemError) {
+          // Web returns 500 here too; never report success when the step was not saved.
           console.error("[saas-mobile-server] completion item update error:", itemError);
+          return NextResponse.json(
+            { error: "Failed to save this checklist step. Please try again." },
+            { status: 500 }
+          );
         }
       }
     }

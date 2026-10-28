@@ -12,11 +12,9 @@
  * Tier 1 (Critical — prefetched immediately on login):
  *   - Full dashboard data (via useDashboardQuery's fetchDashboardData)
  *
- * Tier 2 (Important — prefetched after UI settles):
- *   - Checklist, Diesel, Electricity, Users, Stock
+ * (The former Tier 2 "important" prefetch was removed — see bottom of file.)
  */
 
-import { serverApi } from '@/lib/serverApi';
 import { queryClient } from '@/utils/queryClient';
 import { queryKeys } from '@/utils/queryKeys';
 import { fetchDashboardData, type DashboardData } from '@/hooks/useDashboardQuery';
@@ -92,93 +90,15 @@ export async function prefetchCriticalOnLogin(
 }
 
 // ---------------------------------------------------------------------------
-// Important Prefetch (runs after UI settles)
+// Important Prefetch — removed
 // ---------------------------------------------------------------------------
-
-export async function prefetchImportantOnLogin(propertyId: string): Promise<void> {
-  if (!propertyId || propertyId === 'all') return;
-
-  await Promise.allSettled([
-    // Primary Tickets List
-    queryClient.prefetchQuery({
-      queryKey: [...queryKeys.property.tickets(propertyId), 'all', 'all', 'false', '50'],
-      queryFn: async () => {
-        const res = await serverApi.query({
-          table: 'tickets',
-          action: 'select',
-          select: `*, category:issue_categories(name, code), skill_group:skill_groups(name, code), assignee:users!assigned_to(id, full_name, user_photo_url, property_memberships!property_memberships_user_id_fkey(role, property_id)), creator:users!raised_by(id, full_name, email, property_memberships!property_memberships_user_id_fkey(role, property_id)), material_requests:procurement_material_requests(id, status)`,
-          filters: [{ op: 'eq', column: 'property_id', value: propertyId }],
-          orders: [{ column: 'created_at', ascending: false }],
-          limit: 50,
-        });
-        const items = (res.data ?? []) as any[];
-        return { tickets: items, hasMore: false, statusCounts: { all: items.length } };
-      },
-      staleTime: 5 * 60 * 1000,
-    }),
-    // Checklist
-    queryClient.prefetchQuery({
-      queryKey: queryKeys.property.checklist(propertyId),
-      queryFn: async () => {
-        const res = await serverApi.get('/api/checklist', { propertyId });
-        return res;
-      },
-      staleTime: 5 * 60 * 1000,
-    }),
-    // Diesel
-    queryClient.prefetchQuery({
-      queryKey: queryKeys.property.diesel(propertyId),
-      queryFn: async () => {
-        const res = await serverApi.query({
-          table: 'generators',
-          action: 'select',
-          filters: [{ op: 'eq', column: 'property_id', value: propertyId }],
-        });
-        return res;
-      },
-      staleTime: 5 * 60 * 1000,
-    }),
-    // Electricity
-    queryClient.prefetchQuery({
-      queryKey: queryKeys.property.electricity(propertyId),
-      queryFn: async () => {
-        const res = await serverApi.query({
-          table: 'electricity_readings',
-          action: 'select',
-          filters: [{ op: 'eq', column: 'property_id', value: propertyId }],
-          limit: 100,
-        });
-        return res;
-      },
-      staleTime: 5 * 60 * 1000,
-    }),
-    // Users
-    queryClient.prefetchQuery({
-      queryKey: queryKeys.property.users(propertyId),
-      queryFn: async () => {
-        const res = await serverApi.query({
-          table: 'property_memberships',
-          action: 'select',
-          select: 'role, users!user_id(id,full_name,user_photo_url)',
-          filters: [{ op: 'eq', column: 'property_id', value: propertyId }],
-        });
-        return res;
-      },
-      staleTime: 5 * 60 * 1000,
-    }),
-    // Stock
-    queryClient.prefetchQuery({
-      queryKey: queryKeys.property.stock(propertyId),
-      queryFn: async () => {
-        const res = await serverApi.query({
-          table: 'stock_items',
-          action: 'select',
-          filters: [{ op: 'eq', column: 'property_id', value: propertyId }],
-          limit: 100,
-        });
-        return res;
-      },
-      staleTime: 5 * 60 * 1000,
-    }),
-  ]);
-}
+//
+// `prefetchImportantOnLogin` used to warm checklist, diesel, electricity, users
+// and stock (plus a tickets list). Every one of those wrote the raw
+// `serverApi` `{ data, error }` envelope under the screens' live query keys and
+// marked it fresh for 5 minutes, while the screens cache entirely different
+// shapes (checklist `{ templates, ... }`, users an array, stock
+// `{ items, movements }`, ...). The result was empty screens for up to five
+// minutes after login. The tickets entry used a key no screen reads. None of
+// them reused the screen's own fetcher, so they were removed; each screen
+// fetches its own data on first visit.

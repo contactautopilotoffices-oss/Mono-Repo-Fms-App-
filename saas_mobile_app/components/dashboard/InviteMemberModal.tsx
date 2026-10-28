@@ -1,6 +1,6 @@
 // @ts-nocheck
 import React, { useState } from 'react';
-import { serverApi } from '@/lib/serverApi';
+import { createUserAccount } from '@/services/userService';
 import {
   View,
   Text,
@@ -71,18 +71,19 @@ export default function InviteMemberModal({ isOpen, onClose, orgId, orgName, pro
     setError(null);
 
     try {
-      // Direct Supabase admin creation via RPC or edge function
-      const { data, error: createError } = await serverApi.rpc('create_user_with_membership', {
-        p_email: email,
-        p_password: password,
-        p_full_name: fullName,
-        p_organization_id: orgId,
-        p_role: role,
-        p_property_id: selectedPropertyId || null,
-        p_skills: selectedSkills,
+      // Web POST /api/users/create (permission-checked server route). The generic /api/rpc
+      // proxy no longer runs write functions such as create_user_with_membership.
+      const result = await createUserAccount({
+        email,
+        password,
+        fullName,
+        organizationId: orgId,
+        role,
+        propertyId: selectedPropertyId || null,
+        skills: selectedSkills,
       });
 
-      if (createError) throw createError;
+      if (!result.success) throw new Error(result.error || 'Failed to create user.');
 
       onSuccess?.();
       onClose();

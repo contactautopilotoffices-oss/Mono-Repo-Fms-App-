@@ -2590,13 +2590,16 @@ const totalUnits = filteredReadings.reduce(
             >
               <Zap size={36} color={colors.textTertiary} />
               <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-                No meters configured
+                No meters set up yet
               </Text>
-              <Text
-                style={[styles.emptySubtext, { color: colors.textTertiary }]}
-              >
-                Add meters from the web dashboard
-              </Text>
+              {/* The + header button (add meter) is only shown to canManage roles */}
+              {canManage && (
+                <Text
+                  style={[styles.emptySubtext, { color: colors.textTertiary }]}
+                >
+                  Tap the + button at the top to add a meter
+                </Text>
+              )}
             </View>
           }
           ListFooterComponent={
@@ -2670,7 +2673,8 @@ const totalUnits = filteredReadings.reduce(
                     ...payload,
                     alert_status: computeAlertStatus(units, averages[m.id]),
                   });
-                  if (!res.success) throw new Error(String(res.error || 'Failed to save reading'));
+                  // res.error is the serverApi error object; throw its message so the card can show it
+                  if (!res.success) throw new Error(String(res.error?.message || 'Failed to save reading'));
                   await refetch();
                 }}
                 onMultiplierSave={async (meterId, payload) => {

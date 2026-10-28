@@ -5,6 +5,29 @@ import { Colors } from '@/constants/Colors';
 import { WaterSource, WaterReading, WaterTariff, computeReadingCost, toDateStr, istToday, addDaysToDateStr } from '@/services/waterService';
 import { CustomDatePicker } from '@/components/shared/CustomDatePicker';
 
+// Short, human text for a failed save. Adds the server's own `error` string only when it is readable
+// (never a raw status line, JSON body, or JS exception text).
+function saveErrorText(err: any): string {
+  const raw = typeof err?.message === 'string' ? err.message : typeof err === 'string' ? err : '';
+  if (/network|internet|timed? ?out|failed to fetch|aborted/i.test(raw)) {
+    return "Couldn't save the entry. Check your connection and try again.";
+  }
+  let reason = raw;
+  const m = raw.match(/^Server error \d+:\s*([\s\S]*)$/);
+  if (m) {
+    reason = '';
+    try {
+      const parsed = JSON.parse(m[1]);
+      if (typeof parsed?.error === 'string') reason = parsed.error;
+    } catch { /* not JSON: no readable reason */ }
+  }
+  reason = reason.trim();
+  const readable = !!reason && reason.length <= 140 && !/[\n{}<>[\]]/.test(reason)
+    && !/^(save failed|failed to save|unknown error|request failed)/i.test(reason)
+    && !/(TypeError|SyntaxError|ReferenceError|JSON|undefined|\[object)/i.test(reason);
+  return readable ? `Couldn't save the entry: ${reason}` : "Couldn't save the entry. Please try again.";
+}
+
 interface WaterLoggerCardProps {
   source: WaterSource;
   readings: WaterReading[];
@@ -35,6 +58,8 @@ export function WaterLoggerCard({
   const [showCustomDatePicker, setShowCustomDatePicker] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [quantity, setQuantity] = useState('');
+  // Inline error for a failed save; cleared on edit or retry
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const sourceTariffs = useMemo(() => tariffs.filter(t => t.source_id === source.id), [tariffs, source.id]);
 
@@ -85,6 +110,7 @@ export function WaterLoggerCard({
   const handleSaveEntry = async () => {
     if (!hasValidReading) return;
     setIsSubmitting(true);
+    setSaveError(null);
     try {
       await onSaveReading({
         source_id: source.id,
@@ -96,7 +122,9 @@ export function WaterLoggerCard({
       const nextDate = addDaysToDateStr(readingDateStr, 1);
       setReadingDateStr(nextDate > todayStr ? todayStr : nextDate);
     } catch (e) {
+      // Keep the typed quantity and date so the user can retry
       console.error(e);
+      setSaveError(saveErrorText(e));
     } finally {
       setIsSubmitting(false);
     }
@@ -204,6 +232,7 @@ export function WaterLoggerCard({
                       onPress={() => {
                         setReadingDateStr(opt.value);
                         setShowDatePickerDropdown(false);
+                        setSaveError(null);
                       }}
                     >
                       <Text style={[styles.pickerOptionText, { color: colors.text }]}>{opt.label}</Text>
@@ -220,6 +249,7 @@ export function WaterLoggerCard({
               // Future dates are not allowed (web max = today).
               setReadingDateStr(date > todayStr ? todayStr : date);
               setShowCustomDatePicker(false);
+              setSaveError(null);
             }}
             onClose={() => setShowCustomDatePicker(false)}
             colors={colors}
@@ -240,7 +270,7 @@ export function WaterLoggerCard({
               placeholderTextColor={colors.textTertiary}
               keyboardType="decimal-pad"
               value={quantity}
-              onChangeText={setQuantity}
+              onChangeText={(t) => { setQuantity(t); setSaveError(null); }}
             />
             <Text style={[styles.unitLabel, { color: colors.textSecondary }]}>{unitLabel}</Text>
           </View>
@@ -258,6 +288,13 @@ export function WaterLoggerCard({
             <Text style={[styles.mtdLabel, { color: colors.textSecondary }]}>MTD EXPENSE</Text>
             <Text style={[styles.mtdValue, { color: colors.text }]}>₹{mtdCost.toLocaleString()}</Text>
           </View>
+
+          {saveError && (
+            <View style={[styles.saveErrorBox, { backgroundColor: isDark ? 'rgba(239,68,68,0.1)' : '#fef2f2', borderColor: isDark ? 'rgba(239,68,68,0.25)' : '#fecaca' }]}>
+              <AlertTriangle size={14} color="#ef4444" />
+              <Text style={styles.saveErrorText}>{saveError}</Text>
+            </View>
+          )}
 
           {/* Submit Button */}
           <TouchableOpacity
@@ -473,6 +510,21 @@ const styles = StyleSheet.create({
   mtdValue: {
     fontSize: 15,
     fontWeight: '800',
+  },
+  saveErrorBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginTop: 16,
+  },
+  saveErrorText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#ef4444',
   },
   submitBtn: {
     flexDirection: 'row',

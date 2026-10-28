@@ -5,6 +5,29 @@ import { Colors } from '@/constants/Colors';
 import { Generator, DieselReading, DGTariff, istToday, addDaysYmd, computeConsumedLitres, pickActiveTariffs } from '@/services/dieselService';
 import { CustomDatePicker } from '@/components/shared/CustomDatePicker';
 
+// Short, human text for a failed save. Adds the server's own `error` string only when it is readable
+// (never a raw status line, JSON body, or JS exception text).
+function saveErrorText(err: any): string {
+  const raw = typeof err?.message === 'string' ? err.message : typeof err === 'string' ? err : '';
+  if (/network|internet|timed? ?out|failed to fetch|aborted/i.test(raw)) {
+    return "Couldn't save the reading. Check your connection and try again.";
+  }
+  let reason = raw;
+  const m = raw.match(/^Server error \d+:\s*([\s\S]*)$/);
+  if (m) {
+    reason = '';
+    try {
+      const parsed = JSON.parse(m[1]);
+      if (typeof parsed?.error === 'string') reason = parsed.error;
+    } catch { /* not JSON: no readable reason */ }
+  }
+  reason = reason.trim();
+  const readable = !!reason && reason.length <= 140 && !/[\n{}<>[\]]/.test(reason)
+    && !/^(save failed|failed to save|unknown error|request failed)/i.test(reason)
+    && !/(TypeError|SyntaxError|ReferenceError|JSON|undefined|\[object)/i.test(reason);
+  return readable ? `Couldn't save the reading: ${reason}` : "Couldn't save the reading. Please try again.";
+}
+
 interface DieselLoggerCardProps {
   generator: Generator;
   readings: DieselReading[];
@@ -37,6 +60,9 @@ export function DieselLoggerCard({
   const [closingKwh, setClosingKwh] = useState('');
   const [closingDiesel, setClosingDiesel] = useState('');
   const [dieselAdded, setDieselAdded] = useState('');
+  // Inline error for a failed save; cleared on edit or retry
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const edit = (setter: (v: string) => void) => (v: string) => { setter(v); setSaveError(null); };
 
   // Tariff active on the reading date (effective_from <= date <= effective_to), like get_active_dg_tariff
   const activeTariff = useMemo(
@@ -112,6 +138,7 @@ export function DieselLoggerCard({
   const handleSaveEntry = async () => {
     if (!hasValidReading) return;
     setIsSubmitting(true);
+    setSaveError(null);
     try {
       await onSaveReading({
         generator_id: generator.id,
@@ -132,7 +159,9 @@ export function DieselLoggerCard({
       
       setReadingDateStr(addDaysYmd(readingDateStr, 1));
     } catch (e) {
+      // Keep every typed value and the date so the user can retry
       console.error(e);
+      setSaveError(saveErrorText(e));
     } finally {
       setIsSubmitting(false);
     }
@@ -238,6 +267,7 @@ export function DieselLoggerCard({
                       onPress={() => {
                         setReadingDateStr(opt.value);
                         setShowDatePickerDropdown(false);
+                        setSaveError(null);
                       }}
                     >
                       <Text style={[styles.pickerOptionText, { color: colors.text }]}>{opt.label}</Text>
@@ -253,6 +283,7 @@ export function DieselLoggerCard({
             onSelect={(date) => {
               setReadingDateStr(date);
               setShowCustomDatePicker(false);
+              setSaveError(null);
             }}
             onClose={() => setShowCustomDatePicker(false)}
             colors={colors}
@@ -272,7 +303,7 @@ export function DieselLoggerCard({
             placeholderTextColor={colors.textTertiary}
             keyboardType="decimal-pad"
             value={closingHours}
-            onChangeText={setClosingHours}
+            onChangeText={edit(setClosingHours)}
           />
 
           {/* Energy kWh */}
@@ -289,7 +320,7 @@ export function DieselLoggerCard({
             placeholderTextColor={colors.textTertiary}
             keyboardType="decimal-pad"
             value={closingKwh}
-            onChangeText={setClosingKwh}
+            onChangeText={edit(setClosingKwh)}
           />
 
           {/* Diesel Level & Added */}
@@ -309,7 +340,7 @@ export function DieselLoggerCard({
                   placeholderTextColor={colors.textTertiary}
                   keyboardType="decimal-pad"
                   value={closingDiesel}
-                  onChangeText={setClosingDiesel}
+                  onChangeText={edit(setClosingDiesel)}
                 />
                 <Text style={[styles.unitLabel, { color: colors.textSecondary }]}>L</Text>
               </View>
@@ -342,7 +373,7 @@ export function DieselLoggerCard({
                   placeholderTextColor={colors.textTertiary}
                   keyboardType="decimal-pad"
                   value={dieselAdded}
-                  onChangeText={setDieselAdded}
+                  onChangeText={edit(setDieselAdded)}
                 />
                 <Text style={[styles.unitLabel, { color: colors.textSecondary }]}>L</Text>
               </View>
@@ -354,6 +385,13 @@ export function DieselLoggerCard({
               Consumed: {consumedLitres.toFixed(1)} L
               {activeTariff ? ` · ₹${(consumedLitres * (activeTariff.cost_per_litre || 0)).toFixed(0)}` : ''}
             </Text>
+          )}
+
+          {saveError && (
+            <View style={[styles.saveErrorBox, { backgroundColor: isDark ? 'rgba(239,68,68,0.1)' : '#fef2f2', borderColor: isDark ? 'rgba(239,68,68,0.25)' : '#fecaca' }]}>
+              <AlertTriangle size={14} color="#ef4444" />
+              <Text style={styles.saveErrorText}>{saveError}</Text>
+            </View>
           )}
 
           {/* Submit Button */}
@@ -532,6 +570,22 @@ const styles = StyleSheet.create({
     right: 14,
     fontSize: 14,
     fontWeight: '700',
+  },
+  saveErrorBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginTop: 8,
+    marginBottom: 8,
+  },
+  saveErrorText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#ef4444',
   },
   submitBtn: {
     flexDirection: 'row',

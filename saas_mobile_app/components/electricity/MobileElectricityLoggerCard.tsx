@@ -12,6 +12,29 @@ import {
 } from '@/services/electricityService';
 import { CustomDatePicker } from '@/components/shared/CustomDatePicker';
 
+// Short, human text for a failed save. Adds the server's own `error` string only when it is readable
+// (never a raw status line, JSON body, or JS exception text).
+function saveErrorText(err: any): string {
+  const raw = typeof err?.message === 'string' ? err.message : typeof err === 'string' ? err : '';
+  if (/network|internet|timed? ?out|failed to fetch|aborted/i.test(raw)) {
+    return "Couldn't save the reading. Check your connection and try again.";
+  }
+  let reason = raw;
+  const m = raw.match(/^Server error \d+:\s*([\s\S]*)$/);
+  if (m) {
+    reason = '';
+    try {
+      const parsed = JSON.parse(m[1]);
+      if (typeof parsed?.error === 'string') reason = parsed.error;
+    } catch { /* not JSON: no readable reason */ }
+  }
+  reason = reason.trim();
+  const readable = !!reason && reason.length <= 140 && !/[\n{}<>[\]]/.test(reason)
+    && !/^(save failed|failed to save|unknown error|request failed)/i.test(reason)
+    && !/(TypeError|SyntaxError|ReferenceError|JSON|undefined|\[object)/i.test(reason);
+  return readable ? `Couldn't save the reading: ${reason}` : "Couldn't save the reading. Please try again.";
+}
+
 interface MobileElectricityLoggerCardProps {
   meter: ElectricityMeter;
   readings: ElectricityReading[];
@@ -61,6 +84,8 @@ export function MobileElectricityLoggerCard({
   }, [retakeTask?.id, retakeTask?.reading_date]);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Inline error for a failed "Save Entry"; cleared on edit or retry
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   // Multiplier State
   const [isSavingMultiplier, setIsSavingMultiplier] = useState(false);
@@ -192,6 +217,7 @@ export function MobileElectricityLoggerCard({
       const picked = source === 'camera' ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
       if (picked.canceled || !picked.assets?.[0]?.uri) return;
 
+      setSaveError(null);
       setPhotoBusy('upload');
       setStatusMessage({ text: 'Compressing image...', type: 'info' });
       const asset = picked.assets[0];
@@ -235,6 +261,7 @@ export function MobileElectricityLoggerCard({
   const handleSaveEntry = async () => {
     if (!hasValidReading) return;
     setIsSubmitting(true);
+    setSaveError(null);
     try {
       // Web sends the photo + OCR fields only when an OCR result exists for the entry.
       const ocrFields = ocrResult
@@ -264,7 +291,9 @@ export function MobileElectricityLoggerCard({
         setReadingDate(nextDate);
       }
     } catch (e) {
+      // Keep the typed reading and photo so the user can retry
       console.error(e);
+      setSaveError(saveErrorText(e));
     } finally {
       setIsSubmitting(false);
     }
@@ -367,6 +396,7 @@ export function MobileElectricityLoggerCard({
             onSelect={(date) => {
               setReadingDate(new Date(date + "T00:00:00"));
               setShowDatePicker(false);
+              setSaveError(null);
             }}
             onClose={() => setShowDatePicker(false)}
             colors={colors}
@@ -407,7 +437,7 @@ export function MobileElectricityLoggerCard({
             <View style={styles.closingInputContainer}>
               <TextInput
                 value={closingReading}
-                onChangeText={setClosingReading}
+                onChangeText={(t) => { setClosingReading(t); setSaveError(null); }}
                 keyboardType="decimal-pad"
                 placeholder="Reading"
                 placeholderTextColor={colors.textTertiary}
@@ -457,6 +487,13 @@ export function MobileElectricityLoggerCard({
                 {((numericClosing - opening) * currentMultVal).toFixed(1)} <Text style={styles.previewValUnit}>kWh</Text>
               </Text>
               <Text style={[styles.previewRaw, { color: colors.textTertiary }]}>Raw: {(numericClosing - opening).toFixed(1)} kWh</Text>
+            </View>
+          )}
+
+          {saveError && (
+            <View style={styles.saveErrorRow}>
+              <AlertCircle size={14} color="#ef4444" />
+              <Text style={styles.saveErrorText}>{saveError}</Text>
             </View>
           )}
 
@@ -552,6 +589,8 @@ const styles = StyleSheet.create({
   pfChipText: { fontSize: 9, fontFamily: 'Poppins-Bold', color: '#3b82f6' },
   cameraBtn: { marginLeft: 6, width: 32, height: 32, borderRadius: 8, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   statusText: { fontSize: 11, fontFamily: 'Urbanist-SemiBold', marginTop: 6 },
+  saveErrorRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: 'rgba(239,68,68,0.25)', backgroundColor: 'rgba(239,68,68,0.08)', marginBottom: 12 },
+  saveErrorText: { flex: 1, fontSize: 12, fontFamily: 'Urbanist-Bold', color: '#ef4444' },
   photoRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
   photoThumb: { width: 44, height: 44, borderRadius: 8, backgroundColor: '#0002' },
   card: {

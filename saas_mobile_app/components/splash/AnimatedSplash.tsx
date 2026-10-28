@@ -22,7 +22,7 @@ import Animated, {
 import { LinearGradient } from 'expo-linear-gradient';
 import { useAuth } from '@/hooks/useAuth';
 import { useDashboardStore } from '@/stores/dashboardStore';
-import { prefetchDashboard, prefetchImportantOnLogin } from '@/services/prefetchService';
+import { prefetchDashboard } from '@/services/prefetchService';
 
 const MIN_DISPLAY_MS = 300; // Fast minimum time before exiting
 const HOLD_DURATION = 80;   // Short hold time for smooth handoff
@@ -123,7 +123,6 @@ export function AnimatedSplash({ onAnimationComplete, startupComplete }: Animate
 
     Promise.allSettled([
       prefetchDashboard(propertyId),
-      prefetchImportantOnLogin(propertyId),
     ]).then(() => {
       console.log('[AnimatedSplash] Background prefetch complete');
     });

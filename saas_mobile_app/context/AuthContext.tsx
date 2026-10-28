@@ -18,7 +18,7 @@ import { serverApi } from '@/lib/serverApi';
 import { UserMembership, PropertyInfo } from '@/types/membership';
 import { clearToken } from '@/services/cassandra/cassandraAuthService';
 import { queryClient } from '@/utils/queryClient';
-import { prefetchCriticalOnLogin, prefetchImportantOnLogin } from '@/services/prefetchService';
+import { prefetchCriticalOnLogin } from '@/services/prefetchService';
 import { useDashboardStore } from '@/stores/dashboardStore';
 import { fetchApprovalStatus } from '@/services/userService';
 
@@ -468,8 +468,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       // Immediately warm critical caches (dashboard counts + ticket list)
       await prefetchCriticalOnLogin(propertyId);
-      // Defer non-critical screens until UI settles
-      setTimeout(() => prefetchImportantOnLogin(propertyId), 2000);
     } catch (err) {
       console.warn('[AuthContext] prefetch error:', err);
     }

@@ -1,9 +1,32 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, ActivityIndicator } from 'react-native';
-import { Save, Store, Clock, ChevronDown } from 'lucide-react-native';
+import { Save, Store, Clock, ChevronDown, AlertTriangle } from 'lucide-react-native';
 import { Colors } from '@/constants/Colors';
 import { CafeteriaVendor, CafeteriaRevenue } from '@/services/cafeteriaService';
 import { CustomDatePicker } from '@/components/shared/CustomDatePicker';
+
+// Short, human text for a failed save. Adds the server's own `error` string only when it is readable
+// (never a raw status line, JSON body, or JS exception text).
+function saveErrorText(err: any): string {
+  const raw = typeof err?.message === 'string' ? err.message : typeof err === 'string' ? err : '';
+  if (/network|internet|timed? ?out|failed to fetch|aborted/i.test(raw)) {
+    return "Couldn't save the revenue entry. Check your connection and try again.";
+  }
+  let reason = raw;
+  const m = raw.match(/^Server error \d+:\s*([\s\S]*)$/);
+  if (m) {
+    reason = '';
+    try {
+      const parsed = JSON.parse(m[1]);
+      if (typeof parsed?.error === 'string') reason = parsed.error;
+    } catch { /* not JSON: no readable reason */ }
+  }
+  reason = reason.trim();
+  const readable = !!reason && reason.length <= 140 && !/[\n{}<>[\]]/.test(reason)
+    && !/^(save failed|failed to save|unknown error|request failed)/i.test(reason)
+    && !/(TypeError|SyntaxError|ReferenceError|JSON|undefined|\[object)/i.test(reason);
+  return readable ? `Couldn't save the revenue entry: ${reason}` : "Couldn't save the revenue entry. Please try again.";
+}
 
 interface CafeteriaRevenueCardProps {
   vendor: CafeteriaVendor;
@@ -36,6 +59,8 @@ export function CafeteriaRevenueCard({
   const [showCustomDatePicker, setShowCustomDatePicker] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [amount, setAmount] = useState('');
+  // Inline error for a failed save; cleared on edit or retry
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const commissionRate = vendor.commission_rate || 0;
 
@@ -76,6 +101,7 @@ export function CafeteriaRevenueCard({
   const handleSaveEntry = async () => {
     if (!hasValidAmount) return;
     setIsSubmitting(true);
+    setSaveError(null);
     try {
       await onSaveRevenue({
         vendor_id: vendor.id,
@@ -89,7 +115,9 @@ export function CafeteriaRevenueCard({
       const nextDate = addDays(revenueDateStr, 1);
       setRevenueDateStr(nextDate > todayStr ? todayStr : nextDate);
     } catch (e) {
+      // Keep the typed amount and date so the user can retry
       console.error(e);
+      setSaveError(saveErrorText(e));
     } finally {
       setIsSubmitting(false);
     }
@@ -176,6 +204,7 @@ export function CafeteriaRevenueCard({
                       onPress={() => {
                         setRevenueDateStr(opt.value);
                         setShowDatePickerDropdown(false);
+                        setSaveError(null);
                       }}
                     >
                       <Text style={[styles.pickerOptionText, { color: colors.text }]}>{opt.label}</Text>
@@ -191,6 +220,7 @@ export function CafeteriaRevenueCard({
             onSelect={(date) => {
               setRevenueDateStr(date > todayStr ? todayStr : date);
               setShowCustomDatePicker(false);
+              setSaveError(null);
             }}
             onClose={() => setShowCustomDatePicker(false)}
             colors={colors}
@@ -211,7 +241,7 @@ export function CafeteriaRevenueCard({
               placeholderTextColor={colors.textTertiary}
               keyboardType="decimal-pad"
               value={amount}
-              onChangeText={setAmount}
+              onChangeText={(t) => { setAmount(t); setSaveError(null); }}
             />
             <Text style={[styles.unitLabel, { color: colors.textSecondary }]}>₹</Text>
           </View>
@@ -229,6 +259,13 @@ export function CafeteriaRevenueCard({
             <Text style={[styles.mtdLabel, { color: colors.textSecondary }]}>MTD COMMISSION</Text>
             <Text style={[styles.mtdValue, { color: colors.text }]}>₹{mtdCommission.toLocaleString()}</Text>
           </View>
+
+          {saveError && (
+            <View style={[styles.saveErrorBox, { backgroundColor: isDark ? 'rgba(239,68,68,0.1)' : '#fef2f2', borderColor: isDark ? 'rgba(239,68,68,0.25)' : '#fecaca' }]}>
+              <AlertTriangle size={14} color="#ef4444" />
+              <Text style={styles.saveErrorText}>{saveError}</Text>
+            </View>
+          )}
 
           {/* Submit Button */}
           <TouchableOpacity
@@ -419,6 +456,21 @@ const styles = StyleSheet.create({
   mtdValue: {
     fontSize: 15,
     fontWeight: '800',
+  },
+  saveErrorBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginTop: 16,
+  },
+  saveErrorText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#ef4444',
   },
   submitBtn: {
     flexDirection: 'row',
