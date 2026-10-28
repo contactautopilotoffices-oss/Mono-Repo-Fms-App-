@@ -19,6 +19,8 @@ import { MOBILE_API_BASE, getSupabaseToken } from '@/utils/api/mobileApi';
 
 export type DateFilter = 'today' | 'yesterday' | 'week' | 'month' | 'custom';
 
+export type ApprovalStatus = 'pending' | 'approved' | 'rejected';
+
 export type VisitorCategory = 'visitor' | 'vendor' | 'other';
 
 export interface VisitorLog {
@@ -41,6 +43,18 @@ export interface VisitorLog {
   checkout_time: string | null;
   status: 'checked_in' | 'checked_out';
   created_at: string;
+  /** GET enrichment (web): user who logged the entry; absent = gate / kiosk */
+  creator?: { id: string; full_name?: string | null; email?: string | null } | null;
+  /** GET enrichment: web isUserHost() evaluated server-side for the caller */
+  can_approve?: boolean;
+  /** Org route only: joined property */
+  properties?: { id: string; name: string } | null;
+}
+
+export interface OrgVisitorStats {
+  total_visitors: number;
+  checked_in: number;
+  checked_out: number;
 }
 
 // Web photo route caps uploads at 100KB after compression.
@@ -195,6 +209,8 @@ export const vmsService = {
     coming_from?: string;
     purpose?: string;
     photo_url?: string;
+    /** Custom badge / visitor ID (web kiosk "customVisitorId"); server generates one when empty */
+    visitor_id?: string;
   }): Promise<ApiResponse<{ visitor: VisitorLog; visitorId: string; visitor_id: string }>> {
     try {
       const hostId = payload.host_id || payload.whom_to_meet_uid || undefined;
@@ -207,11 +223,12 @@ export const vmsService = {
           name: payload.name,
           mobile: normalizeVisitorMobile(payload.mobile) ?? null,
           category: payload.category ?? 'visitor',
-          coming_from: payload.coming_from,
+          coming_from: payload.coming_from?.trim() || null,
           whom_to_meet: payload.whom_to_meet,
           host_id: hostId ?? null,
           purpose: payload.purpose,
           photo_url: payload.photo_url,
+          visitor_id: payload.visitor_id?.trim() || null,
         }
       );
 
@@ -266,6 +283,74 @@ export const vmsService = {
 
       if (result.error) throw new Error(result.error.message);
       return { success: true, data: (result.data?.visitor ?? null) as VisitorLog, status: 200 };
+    } catch (err: any) {
+      return { success: false, data: null as any, error: err.message, status: 500 };
+    }
+  },
+
+  // ── Approve / Reject entry ──────────────────────────────────────────────────
+  // PATCH /api/visitors/:id/approval — port of web PATCH /api/vms/[propertyId]
+  // { action: 'approval', approval_status }. Host-role rule enforced server-side.
+  async updateApproval(
+    visitorId: string,
+    propertyId: string,
+    approvalStatus: ApprovalStatus
+  ): Promise<ApiResponse<VisitorLog>> {
+    try {
+      const result = await serverApi.patch<{ visitor?: VisitorLog; message?: string }>(
+        `/api/visitors/${encodeURIComponent(visitorId)}/approval?propertyId=${encodeURIComponent(propertyId)}`,
+        { approval_status: approvalStatus }
+      );
+      if (result.error) throw new Error(result.error.message);
+      return { success: true, data: (result.data?.visitor ?? null) as VisitorLog, status: 200 };
+    } catch (err: any) {
+      return { success: false, data: null as any, error: err.message, status: 500 };
+    }
+  },
+
+  // ── Kiosk link (web ClientQRGeneratorModal 'visitor-kiosk') ────────────────
+  async getKioskLink(propertyId: string): Promise<ApiResponse<{ url: string; property_name: string }>> {
+    try {
+      const result = await serverApi.get<{ url: string; property_name: string }>('/api/visitors/kiosk-link', { propertyId });
+      if (result.error) throw new Error(result.error.message);
+      if (!result.data?.url) throw new Error('Kiosk link unavailable');
+      return { success: true, data: result.data, status: 200 };
+    } catch (err: any) {
+      return { success: false, data: null as any, error: err.message, status: 500 };
+    }
+  },
+
+  // ── Org-wide visitors (web GET /api/vms/org/[orgId]) ───────────────────────
+  async fetchOrgVisitors(
+    orgId: string,
+    options?: {
+      /** today | yesterday | week | month | all, or a custom "YYYY-MM-DD" / "from,to" */
+      date?: string;
+      status?: 'checked_in' | 'checked_out' | 'all';
+      search?: string;
+      propertyId?: string;
+    }
+  ): Promise<ApiResponse<{ visitors: VisitorLog[]; stats: OrgVisitorStats; properties: { id: string; name: string }[] }>> {
+    try {
+      const result = await serverApi.get<{ visitors: VisitorLog[]; stats: OrgVisitorStats; properties: { id: string; name: string }[] }>(
+        `/api/visitors/org/${encodeURIComponent(orgId)}`,
+        {
+          date: options?.date ?? 'today',
+          status: options?.status ?? 'all',
+          search: options?.search?.trim() || undefined,
+          propertyId: options?.propertyId || undefined,
+        }
+      );
+      if (result.error) throw new Error(result.error.message);
+      return {
+        success: true,
+        data: {
+          visitors: result.data?.visitors ?? [],
+          stats: result.data?.stats ?? { total_visitors: 0, checked_in: 0, checked_out: 0 },
+          properties: result.data?.properties ?? [],
+        },
+        status: 200,
+      };
     } catch (err: any) {
       return { success: false, data: null as any, error: err.message, status: 500 };
     }

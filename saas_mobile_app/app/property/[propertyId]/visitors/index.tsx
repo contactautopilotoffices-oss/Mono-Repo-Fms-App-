@@ -28,7 +28,12 @@ import { requestCameraPermissionWithSettings } from '@/utils/permissions';
 import { LinearGradient } from 'expo-linear-gradient';
 import SkeletonLoader from '@/components/ui/SkeletonLoader';
 import SafeBlurView from '@/components/ui/SafeBlurView';
-import { vmsService, DateFilter, VisitorLog, purposeToCategory, toISTDateString } from '@/services/vmsService';
+import { vmsService, DateFilter, VisitorLog, ApprovalStatus, purposeToCategory, toISTDateString } from '@/services/vmsService';
+import { useAuth } from '@/hooks/useAuth';
+import { ApproveRejectButtons, StatusPill, getAdminStatusDisplay, loggedByLabel } from '@/components/vms/mobile/approval';
+import { shareVisitorsCsv } from '@/components/vms/mobile/visitorCsv';
+import KioskLinkModal from '@/components/vms/mobile/KioskLinkModal';
+import OrgVisitorDashboard from '@/components/vms/mobile/OrgVisitorDashboard';
 
 import { formatDateTime } from '@/lib/utils';
 import {
@@ -51,6 +56,11 @@ import {
   ClipboardList,
   Calendar,
   ChevronDown,
+  FileDown,
+  QrCode,
+  Globe,
+  ArrowLeft,
+  CheckCircle2,
 } from 'lucide-react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useServerQuery } from '@/hooks/useServerQuery';
@@ -499,13 +509,20 @@ function StatCard({
 function VisitorCard({
   visitor,
   onPress,
+  onApproval,
+  approvalLoading,
 }: {
   visitor: VisitorLog;
   onPress: () => void;
+  onApproval?: (status: ApprovalStatus) => void;
+  approvalLoading?: boolean;
 }) {
   const { theme } = useTheme();
   const colors = Colors[theme];
   const catColor = CATEGORY_COLORS[visitor.category] ?? CATEGORY_COLORS.other;
+  const statusDisplay = getAdminStatusDisplay(visitor);
+  // Web VMSAdminDashboard.tsx:598 — inline actions only on pending, on-premise rows the caller may approve
+  const showApproval = !!onApproval && visitor.approval_status === 'pending' && visitor.status === 'checked_in' && !!visitor.can_approve;
 
   return (
     <TouchableOpacity
@@ -557,6 +574,17 @@ function VisitorCard({
               ? ` · Out: ${new Date(visitor.checkout_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
               : ` · (${getDuration(visitor.checkin_time, null)})`}
           </Text>
+          {!!visitor.coming_from && (
+            <Text style={[styles.visitorTime, { color: colors.textTertiary }]} numberOfLines={1}>
+              From: {visitor.coming_from}
+            </Text>
+          )}
+          <Text style={[styles.visitorTime, { color: colors.textTertiary }]} numberOfLines={1}>
+            Logged by: {loggedByLabel(visitor)}
+          </Text>
+          <View style={{ marginTop: 6 }}>
+            <StatusPill {...statusDisplay} />
+          </View>
         </View>
 
         {/* Status */}
@@ -564,23 +592,13 @@ function VisitorCard({
           <View
             style={[
               styles.statusDot,
-              {
-                backgroundColor:
-                  visitor.status === 'checked_in'
-                    ? colors.success
-                    : colors.textTertiary,
-              },
+              { backgroundColor: statusDisplay.text },
             ]}
           />
           <Text
             style={[
               styles.statusLabel,
-              {
-                color:
-                  visitor.status === 'checked_in'
-                    ? colors.success
-                    : colors.textTertiary,
-              },
+              { color: visitor.status === 'checked_in' ? colors.success : colors.textTertiary },
             ]}
           >
             {STATUS_LABELS[visitor.status] ?? visitor.status}
@@ -588,6 +606,11 @@ function VisitorCard({
           <ChevronRight size={14} color={colors.textTertiary} style={{ marginTop: 4 }} />
         </View>
       </View>
+      {showApproval && (
+        <View style={{ marginTop: 10 }}>
+          <ApproveRejectButtons loading={approvalLoading} onDecide={(st) => onApproval!(st)} />
+        </View>
+      )}
     </TouchableOpacity>
   );
 }
@@ -601,11 +624,15 @@ function VisitorDetailSheet({
   onClose,
   onCheckout,
   loading,
+  onApproval,
+  approvalLoading,
 }: {
   visitor: VisitorLog;
   onClose: () => void;
   onCheckout: () => void;
   loading: boolean;
+  onApproval: (status: ApprovalStatus) => void;
+  approvalLoading: boolean;
 }) {
   const { theme } = useTheme();
   const colors = Colors[theme];
@@ -632,6 +659,9 @@ function VisitorDetailSheet({
           <View style={styles.detailNameCol}>
             <Text style={styles.detailName}>{visitor.name}</Text>
             <Text style={styles.detailVisitorId}>{visitor.visitor_id}</Text>
+            <View style={{ marginTop: 6 }}>
+              <StatusPill {...getAdminStatusDisplay(visitor)} />
+            </View>
           </View>
         </View>
       </View>
@@ -643,6 +673,7 @@ function VisitorDetailSheet({
         <DetailRow label="Coming From" value={visitor.coming_from || '-'} icon={<MapPin size={14} />} />
         <DetailRow label="Host" value={visitor.whom_to_meet} icon={<UserCheck size={14} />} />
         <DetailRow label="Purpose" value={visitor.purpose || '-'} icon={<ClipboardList size={14} />} />
+        <DetailRow label="Logged by" value={loggedByLabel(visitor)} icon={<User size={14} />} />
         <DetailRow
           label="Check-in"
           value={formatDateTime(visitor.checkin_time)}
@@ -663,6 +694,13 @@ function VisitorDetailSheet({
           icon={<Clock size={14} />}
         />
       </View>
+
+      {/* Approve / Reject (web VMSAdminDashboard.tsx:826 — pending or unset, host-role rule) */}
+      {(visitor.approval_status === 'pending' || !visitor.approval_status) && !!visitor.can_approve && (
+        <View style={{ marginHorizontal: 20, marginTop: 8 }}>
+          <ApproveRejectButtons large loading={approvalLoading} onDecide={onApproval} />
+        </View>
+      )}
 
       {/* Action Button */}
       {visitor.status === 'checked_in' && (
@@ -724,6 +762,8 @@ function CheckInForm({
 
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
+  const [comingFrom, setComingFrom] = useState('');
+  const [badgeId, setBadgeId] = useState('');
   const [hostName, setHostName] = useState('');
   const [hostUid, setHostUid] = useState<string | null>(null);
   const [hostSuggestions, setHostSuggestions] = useState<StaffMember[]>([]);
@@ -804,6 +844,8 @@ function CheckInForm({
         whom_to_meet: hostName.trim(),
         host_id: hostUid || undefined,
         purpose: purpose,
+        coming_from: comingFrom.trim() || undefined,
+        visitor_id: badgeId.trim() || undefined,
       });
 
       if (res.success && res.data) {
@@ -814,9 +856,11 @@ function CheckInForm({
             console.warn('Photo upload failed:', uploadRes.error);
           }
         }
-        toast.success(`Welcome ${name.trim()}! Visit logged.`);
+        toast.success(`Welcome ${name.trim()}! Visitor ID: ${res.data.visitor_id}`);
         setName('');
         setMobile('');
+        setComingFrom('');
+        setBadgeId('');
         setHostName('');
         setHostUid(null);
         setPurpose('meeting');
@@ -863,6 +907,28 @@ function CheckInForm({
           onChangeText={(val) => setMobile(val.replace(/\D/g, '').slice(0, 10))}
           keyboardType="phone-pad"
           maxLength={10}
+        />
+
+        {/* Coming From (web kiosk) */}
+        <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Coming From</Text>
+        <TextInput
+          style={[styles.input, { backgroundColor: 'rgba(255,255,255,0.06)', borderColor: 'rgba(255,255,255,0.15)', color: colors.text }]}
+          placeholder="Company or address"
+          placeholderTextColor={colors.textTertiary}
+          value={comingFrom}
+          onChangeText={setComingFrom}
+        />
+
+        {/* Custom badge / visitor ID (web kiosk "Visitor / Badge ID") */}
+        <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Visitor ID (Optional / Custom)</Text>
+        <TextInput
+          style={[styles.input, { backgroundColor: 'rgba(255,255,255,0.06)', borderColor: 'rgba(255,255,255,0.15)', color: colors.text }]}
+          placeholder="Any ID or leave for auto"
+          placeholderTextColor={colors.textTertiary}
+          value={badgeId}
+          onChangeText={setBadgeId}
+          autoCapitalize="characters"
+          autoCorrect={false}
         />
 
         {/* Host */}
@@ -980,17 +1046,23 @@ function CheckInForm({
 function KioskMode({ propertyId, onExit }: { propertyId: string; onExit: () => void }) {
   const { theme } = useTheme();
   const colors = Colors[theme];
-  const insets = useSafeAreaInsets();
 
+  // Web VMSKiosk steps: home (IN / OUT) -> form -> success, or checkout -> checkout_success
+  const [step, setStep] = useState<'home' | 'form' | 'success' | 'checkout' | 'checkout_success'>('home');
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
+  const [comingFrom, setComingFrom] = useState('');
+  const [badgeId, setBadgeId] = useState('');
   const [hostName, setHostName] = useState('');
   const [hostUid, setHostUid] = useState<string | null>(null);
   const [hostSuggestions, setHostSuggestions] = useState<StaffMember[]>([]);
   const [purpose, setPurpose] = useState('meeting');
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [step, setStep] = useState<'form' | 'success'>('form');
   const [confirmedName, setConfirmedName] = useState('');
+  const [confirmedVisitorId, setConfirmedVisitorId] = useState('');
+  const [checkoutId, setCheckoutId] = useState('');
+  const [checkoutName, setCheckoutName] = useState('');
 
   useEffect(() => {
     const fetchHosts = async () => {
@@ -1012,6 +1084,33 @@ function KioskMode({ propertyId, onExit }: { propertyId: string; onExit: () => v
     return () => clearTimeout(debounce);
   }, [hostName, propertyId]);
 
+  const resetForm = useCallback(() => {
+    setName(''); setMobile(''); setComingFrom(''); setBadgeId(''); setHostName(''); setHostUid(null);
+    setPurpose('meeting'); setPhotoUri(null); setHostSuggestions([]);
+    setConfirmedName(''); setConfirmedVisitorId(''); setCheckoutId(''); setCheckoutName('');
+    setStep('home');
+  }, []);
+
+  // Web: success screens go back to home after 30s
+  useEffect(() => {
+    if (step !== 'success' && step !== 'checkout_success') return;
+    const t = setTimeout(resetForm, 30000);
+    return () => clearTimeout(t);
+  }, [step, resetForm]);
+
+  const handleTakePhoto = async () => {
+    const isGranted = await requestCameraPermissionWithSettings();
+    if (!isGranted) { Alert.alert('Camera', 'Camera permission required'); return; }
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.6,
+      cameraType: ImagePicker.CameraType.front,
+    });
+    if (!result.canceled && result.assets[0]) setPhotoUri(result.assets[0].uri);
+  };
+
   const handleCheckIn = async () => {
     if (!name.trim()) { Alert.alert('Required', 'Please enter your name'); return; }
     if (!hostName.trim()) { Alert.alert('Required', 'Please enter the host name'); return; }
@@ -1025,10 +1124,19 @@ function KioskMode({ propertyId, onExit }: { propertyId: string; onExit: () => v
         whom_to_meet: hostName.trim(),
         host_id: hostUid || undefined,
         purpose,
+        coming_from: comingFrom.trim() || undefined,
+        visitor_id: badgeId.trim() || undefined,
       });
 
       if (res.success && res.data) {
+        // Web: photo upload after check-in, non-blocking
+        if (photoUri) {
+          vmsService.uploadPhoto(photoUri, res.data.visitor_id, propertyId).then((up) => {
+            if (!up.success) console.warn('Kiosk photo upload failed:', up.error);
+          });
+        }
         setConfirmedName(name.trim());
+        setConfirmedVisitorId(res.data.visitor_id);
         setStep('success');
       } else {
         Alert.alert('Error', String(res.error || 'Check-in failed'));
@@ -1040,35 +1148,130 @@ function KioskMode({ propertyId, onExit }: { propertyId: string; onExit: () => v
     }
   };
 
-  const resetForm = () => {
-    setName(''); setMobile(''); setHostName(''); setHostUid(null); setPurpose('meeting');
-    setHostSuggestions([]); setStep('form');
+  // Web VMSKiosk.tsx:135-150: self check-out by visitor ID
+  const handleCheckOut = async () => {
+    const id = checkoutId.trim();
+    if (!id) { Alert.alert('Required', 'Please enter your Visitor ID'); return; }
+    setLoading(true);
+    try {
+      const res = await vmsService.checkOut(id, propertyId);
+      if (res.success) {
+        setCheckoutName(res.data?.name || 'Visitor');
+        setStep('checkout_success');
+      } else {
+        Alert.alert('Check-out failed', String(res.error || 'Visitor ID not found. Please check and try again.'));
+      }
+    } catch (err: any) {
+      Alert.alert('Check-out failed', err.message || 'Visitor ID not found. Please check and try again.');
+    } finally {
+      setLoading(false);
+    }
   };
 
-  if (step === 'success') {
+  if (step === 'success' || step === 'checkout_success') {
+    const isIn = step === 'success';
     return (
-      <View style={[styles.kioskSuccess, { backgroundColor: colors.primary }]}>
+      <View style={[styles.kioskSuccess, { backgroundColor: isIn ? colors.primary : '#be123c' }]}>
         <View style={styles.kioskSuccessContent}>
           <View style={styles.kioskCheckCircle}>
-            <LogIn size={48} color="#fff" />
+            {isIn ? <CheckCircle2 size={48} color="#fff" /> : <LogOut size={48} color="#fff" />}
           </View>
-          <Text style={styles.kioskWelcomeText}>Welcome!</Text>
-          <Text style={styles.kioskSuccessName}>{confirmedName}</Text>
-          <Text style={styles.kioskSuccessSub}>
-            Your host has been notified.{'\n'}Please wait in the reception area.
-          </Text>
-          <TouchableOpacity
-            style={styles.kioskNewVisitorBtn}
-            onPress={resetForm}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.kioskNewVisitorText}>New Visitor</Text>
+          <Text style={styles.kioskWelcomeText}>{isIn ? 'Welcome!' : 'Goodbye!'}</Text>
+          <Text style={styles.kioskSuccessName}>{isIn ? confirmedName : checkoutName}</Text>
+          {isIn ? (
+            <>
+              <Text style={[styles.kioskSuccessSub, { marginBottom: 16 }]}>Your visit has been logged.</Text>
+              <View style={styles.kioskIdBox}>
+                <Text style={styles.kioskIdLabel}>YOUR VISITOR ID</Text>
+                <Text style={styles.kioskIdValue} selectable>{confirmedVisitorId}</Text>
+              </View>
+              <Text style={styles.kioskSuccessSub}>Please remember this ID for check-out.</Text>
+            </>
+          ) : (
+            <Text style={styles.kioskSuccessSub}>Your visit has been completed.</Text>
+          )}
+          <TouchableOpacity style={styles.kioskNewVisitorBtn} onPress={resetForm} activeOpacity={0.8}>
+            <Text style={styles.kioskNewVisitorText}>Done</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.kioskExitBtn} onPress={onExit}>
             <Text style={styles.kioskExitText}>Exit Kiosk</Text>
           </TouchableOpacity>
         </View>
       </View>
+    );
+  }
+
+  const header = (title: string, onBack?: () => void) => (
+    <View style={[styles.kioskHeader, { backgroundColor: colors.primary }]}>
+      {onBack ? (
+        <TouchableOpacity style={styles.kioskCloseBtn} onPress={onBack}>
+          <ArrowLeft size={20} color="#fff" />
+        </TouchableOpacity>
+      ) : (
+        <View style={{ width: 32 }} />
+      )}
+      <Text style={styles.kioskTitle}>{title}</Text>
+      <TouchableOpacity style={styles.kioskCloseBtn} onPress={onExit}>
+        <X size={20} color="#fff" />
+      </TouchableOpacity>
+    </View>
+  );
+
+  if (step === 'home') {
+    return (
+      <View style={styles.kioskContainer}>
+        <LinearGradient colors={['#0f172a', '#1e1b4b', '#0f172a']} style={StyleSheet.absoluteFillObject} />
+        {header('Visitor Management')}
+        <View style={styles.kioskHomeBody}>
+          <Text style={[styles.kioskHomeHint, { color: colors.textSecondary }]}>Tap IN to check in, OUT to check out</Text>
+          <View style={styles.kioskHomeRow}>
+            <TouchableOpacity style={[styles.kioskHomeBtn, { backgroundColor: '#10B981' }]} onPress={() => setStep('form')} activeOpacity={0.85}>
+              <LogIn size={40} color="#fff" />
+              <Text style={styles.kioskHomeBtnText}>IN</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.kioskHomeBtn, { backgroundColor: '#F43F5E' }]} onPress={() => setStep('checkout')} activeOpacity={0.85}>
+              <LogOut size={40} color="#fff" />
+              <Text style={styles.kioskHomeBtnText}>OUT</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  if (step === 'checkout') {
+    return (
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+        <View style={styles.kioskContainer}>
+          <LinearGradient colors={['#0f172a', '#1e1b4b', '#0f172a']} style={StyleSheet.absoluteFillObject} />
+          {header('Visitor Check-Out', () => setStep('home'))}
+          <View style={styles.kioskFormContent}>
+            <Text style={[styles.kioskFieldLabel, { color: colors.textSecondary }]}>Enter Visitor ID</Text>
+            <TextInput
+              style={[styles.kioskInput, { backgroundColor: 'rgba(255,255,255,0.06)', borderColor: 'rgba(255,255,255,0.15)', color: colors.text, textAlign: 'center', letterSpacing: 2 }]}
+              placeholder="e.g., PROP-00123"
+              placeholderTextColor={colors.textTertiary}
+              value={checkoutId}
+              onChangeText={(v) => setCheckoutId(v.toUpperCase())}
+              autoCapitalize="characters"
+              autoCorrect={false}
+            />
+            <TouchableOpacity
+              style={[styles.kioskSubmitBtn, { backgroundColor: '#F43F5E' }, (loading || !checkoutId.trim()) && styles.submitBtnDisabled]}
+              onPress={handleCheckOut}
+              disabled={loading || !checkoutId.trim()}
+              activeOpacity={0.8}
+            >
+              {loading ? <ActivityIndicator color="#fff" /> : (
+                <>
+                  <LogOut size={22} color="#fff" />
+                  <Text style={styles.kioskSubmitText}>OUT</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </KeyboardAvoidingView>
     );
   }
 
@@ -1079,13 +1282,7 @@ function KioskMode({ propertyId, onExit }: { propertyId: string; onExit: () => v
     >
       <View style={[styles.kioskContainer]}>
         <LinearGradient colors={['#0f172a', '#1e1b4b', '#0f172a']} style={StyleSheet.absoluteFillObject} />
-        {/* Header */}
-        <View style={[styles.kioskHeader, { backgroundColor: colors.primary }]}>
-          <Text style={styles.kioskTitle}>Visitor Check-In</Text>
-          <TouchableOpacity style={styles.kioskCloseBtn} onPress={onExit}>
-            <X size={20} color="#fff" />
-          </TouchableOpacity>
-        </View>
+        {header('Visitor Check-In', () => setStep('home'))}
 
         <ScrollView
           contentContainerStyle={styles.kioskFormContent}
@@ -1111,6 +1308,15 @@ function KioskMode({ propertyId, onExit }: { propertyId: string; onExit: () => v
             onChangeText={(val) => setMobile(val.replace(/\D/g, '').slice(0, 10))}
             keyboardType="phone-pad"
             maxLength={10}
+          />
+
+          <Text style={[styles.kioskFieldLabel, { color: colors.textSecondary }]}>Coming From</Text>
+          <TextInput
+            style={[styles.kioskInput, { backgroundColor: 'rgba(255,255,255,0.06)', borderColor: 'rgba(255,255,255,0.15)', color: colors.text }]}
+            placeholder="Company or address"
+            placeholderTextColor={colors.textTertiary}
+            value={comingFrom}
+            onChangeText={setComingFrom}
           />
 
           <Text style={[styles.kioskFieldLabel, { color: colors.textSecondary }]}>Whom to Meet *</Text>
@@ -1140,6 +1346,17 @@ function KioskMode({ propertyId, onExit }: { propertyId: string; onExit: () => v
             </SafeBlurView>
           )}
 
+          <Text style={[styles.kioskFieldLabel, { color: colors.textSecondary }]}>Visitor ID (Optional / Custom)</Text>
+          <TextInput
+            style={[styles.kioskInput, { backgroundColor: 'rgba(255,255,255,0.06)', borderColor: 'rgba(255,255,255,0.15)', color: colors.text }]}
+            placeholder="Any ID or leave for auto"
+            placeholderTextColor={colors.textTertiary}
+            value={badgeId}
+            onChangeText={setBadgeId}
+            autoCapitalize="characters"
+            autoCorrect={false}
+          />
+
           <Text style={[styles.kioskFieldLabel, { color: colors.textSecondary }]}>Purpose of Visit</Text>
           <View style={styles.purposeGrid}>
             {[
@@ -1163,6 +1380,21 @@ function KioskMode({ propertyId, onExit }: { propertyId: string; onExit: () => v
               </TouchableOpacity>
             ))}
           </View>
+
+          <Text style={[styles.kioskFieldLabel, { color: colors.textSecondary }]}>Visitor Photo</Text>
+          <TouchableOpacity
+            style={[styles.photoBtn, { backgroundColor: 'rgba(255,255,255,0.06)', borderColor: 'rgba(255,255,255,0.15)' }]}
+            onPress={handleTakePhoto}
+          >
+            {photoUri ? (
+              <Image source={{ uri: photoUri }} style={styles.photoPreview} />
+            ) : (
+              <>
+                <Camera size={28} color={colors.primary} />
+                <Text style={[styles.photoBtnText, { color: colors.textSecondary }]}>Take Photo</Text>
+              </>
+            )}
+          </TouchableOpacity>
 
           <TouchableOpacity
             style={[styles.kioskSubmitBtn, { backgroundColor: colors.primary }, loading && styles.submitBtnDisabled]}
@@ -1214,6 +1446,17 @@ export default function VisitorsScreen() {
 
   // Kiosk mode
   const [kioskMode, setKioskMode] = useState(false);
+  const [showKioskLink, setShowKioskLink] = useState(false);
+  const [showOrgDashboard, setShowOrgDashboard] = useState(false);
+  const [approvalLoadingId, setApprovalLoadingId] = useState<string | null>(null);
+
+  // Org-wide dashboard (web VMSOrgVisitorDashboard) for org-level roles; server re-checks
+  const { user, membership } = useAuth();
+  const orgRole = String(membership?.org_role || '').toLowerCase();
+  const canSeeOrgVisitors =
+    !!membership?.org_id &&
+    (!!user?.user_metadata?.is_master_admin ||
+      ['org_super_admin', 'org_admin', 'ops_super_admin', 'owner', 'admin', 'tech'].includes(orgRole));
 
   // Debounce server-side search (web VMSAdminDashboard debounces too)
   useEffect(() => {
@@ -1287,6 +1530,25 @@ export default function VisitorsScreen() {
     }
   };
 
+  // Web handleApproveEntry (VMSAdminDashboard.tsx:165-190); host-role rule enforced by the server
+  const handleApproval = async (visitor: VisitorLog, status: ApprovalStatus) => {
+    setApprovalLoadingId(visitor.id);
+    try {
+      const res = await vmsService.updateApproval(visitor.id, propertyId!, status);
+      if (res.success) {
+        toast.success(`Visitor entry ${status}.`);
+        if (selectedVisitor?.id === visitor.id) {
+          setSelectedVisitor((prev) => (prev ? { ...prev, approval_status: status } : prev));
+        }
+        refetch();
+      } else {
+        toast.error(String(res.error || 'Failed to update approval status'));
+      }
+    } finally {
+      setApprovalLoadingId(null);
+    }
+  };
+
   const handleVisitorPress = (visitor: VisitorLog) => {
     setSelectedVisitor(visitor);
     setIsVisitorDetailVisible(true);
@@ -1302,7 +1564,12 @@ export default function VisitorsScreen() {
   }
 
   const renderVisitorItem = ({ item }: { item: VisitorLog }) => (
-    <VisitorCard visitor={item} onPress={() => handleVisitorPress(item)} />
+    <VisitorCard
+      visitor={item}
+      onPress={() => handleVisitorPress(item)}
+      onApproval={(st) => handleApproval(item, st)}
+      approvalLoading={approvalLoadingId === item.id}
+    />
   );
 
   const filteredAll = visitors;
@@ -1361,6 +1628,24 @@ export default function VisitorsScreen() {
         </View>
       </SafeBlurView>
 
+
+      {/* Admin actions: kiosk link / QR (web ClientQRGeneratorModal), CSV export, org-wide view */}
+      <View style={styles.heroActions}>
+        <TouchableOpacity style={styles.heroActionBtn} onPress={() => setShowKioskLink(true)} activeOpacity={0.8}>
+          <QrCode size={15} color="#fff" />
+          <Text style={styles.heroActionText}>Kiosk Link</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.heroActionBtn} onPress={() => shareVisitorsCsv(visitors)} activeOpacity={0.8}>
+          <FileDown size={15} color="#fff" />
+          <Text style={styles.heroActionText}>Export CSV</Text>
+        </TouchableOpacity>
+        {canSeeOrgVisitors && (
+          <TouchableOpacity style={styles.heroActionBtn} onPress={() => setShowOrgDashboard(true)} activeOpacity={0.8}>
+            <Globe size={15} color="#fff" />
+            <Text style={styles.heroActionText}>All Properties</Text>
+          </TouchableOpacity>
+        )}
+      </View>
 
       {/* Stats Row — Pending replaced with Checked Out */}
       <View style={styles.statsRow}>
@@ -1505,11 +1790,27 @@ export default function VisitorsScreen() {
                 onClose={() => setIsVisitorDetailVisible(false)}
                 onCheckout={handleCheckout}
                 loading={checkoutLoading}
+                onApproval={(st) => handleApproval(selectedVisitor, st)}
+                approvalLoading={approvalLoadingId === selectedVisitor.id}
               />
             )}
           </View>
         </Pressable>
       </Modal>
+
+      {/* Kiosk link + QR */}
+      <KioskLinkModal visible={showKioskLink} propertyId={propertyId!} onClose={() => setShowKioskLink(false)} />
+
+      {/* Org-wide visitors */}
+      {canSeeOrgVisitors && (
+        <Modal visible={showOrgDashboard} animationType="slide" onRequestClose={() => setShowOrgDashboard(false)}>
+          <OrgVisitorDashboard
+            orgId={membership!.org_id!}
+            orgName={membership?.org_name}
+            onClose={() => setShowOrgDashboard(false)}
+          />
+        </Modal>
+      )}
     </View>
   );
 }
@@ -1771,6 +2072,17 @@ const styles = StyleSheet.create({
   kioskNewVisitorText: { color: '#fff', fontSize: 16, fontFamily: 'Poppins-Bold' },
   kioskExitBtn: { paddingHorizontal: 24, paddingVertical: 12 },
   kioskExitText: { color: 'rgba(255,255,255,0.6)', fontSize: 14, fontFamily: 'Urbanist-Regular' },
+  kioskIdBox: { backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 18, paddingHorizontal: 28, paddingVertical: 14, alignItems: 'center', marginBottom: 12 },
+  kioskIdLabel: { color: 'rgba(255,255,255,0.75)', fontSize: 11, fontFamily: 'Urbanist-Bold', letterSpacing: 1.5 },
+  kioskIdValue: { color: '#fff', fontSize: 30, fontFamily: 'Poppins-Bold', letterSpacing: 2, marginTop: 4 },
+  kioskHomeBody: { flex: 1, justifyContent: 'center', paddingHorizontal: 24 },
+  kioskHomeHint: { fontSize: 14, fontFamily: 'Urbanist-Medium', textAlign: 'center', marginBottom: 24 },
+  kioskHomeRow: { flexDirection: 'row', gap: 16 },
+  kioskHomeBtn: { flex: 1, aspectRatio: 1, borderRadius: 24, alignItems: 'center', justifyContent: 'center', gap: 8 },
+  kioskHomeBtnText: { color: '#fff', fontSize: 26, fontFamily: 'Poppins-Bold' },
+  heroActions: { flexDirection: 'row', gap: 8, paddingHorizontal: 12, marginTop: -8, marginBottom: 14, flexWrap: 'wrap' },
+  heroActionBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)', backgroundColor: 'rgba(255,255,255,0.06)' },
+  heroActionText: { color: '#fff', fontSize: 12, fontFamily: 'Urbanist-Bold' },
   // Modal / Loggers Menu
   modalOverlay: {
     flex: 1,

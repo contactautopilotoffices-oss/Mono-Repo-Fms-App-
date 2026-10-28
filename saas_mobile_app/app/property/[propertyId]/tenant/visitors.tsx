@@ -25,7 +25,9 @@ import { useWeather } from '@/hooks/useWeather';
 import WeatherBackground from '@/components/dashboard/WeatherBackground';
 
 import SafeBlurView from '@/components/ui/SafeBlurView';
-import { vmsService, DateFilter } from '@/services/vmsService';
+import { vmsService, DateFilter, VisitorLog, ApprovalStatus } from '@/services/vmsService';
+import { ApproveRejectButtons, StatusPill, getTenantStatusDisplay, loggedByLabel, APPROVAL_COLORS } from '@/components/vms/mobile/approval';
+import { toast } from '@/lib/toast';
 import { SPACING } from '@/constants/designSystem';
 import { Colors } from '@/constants/Colors';
 import { useTheme } from '@/context/ThemeContext';
@@ -52,13 +54,16 @@ const FONT_BODY = Platform.select({
 // Filter config constants
 // ---------------------------------------------------------------------------
 const DATE_FILTERS: { key: DateFilter | 'all_time' | 'custom_date'; label: string }[] = [
+  { key: 'all_time', label: 'All Time' },
   { key: 'today', label: 'Today' },
   { key: 'yesterday', label: 'Yesterday' },
   { key: 'week', label: 'This Week' },
   { key: 'month', label: 'This Month' },
-  { key: 'all_time', label: 'All Time' },
   { key: 'custom_date', label: 'Custom Date' },
 ];
+
+// Web TenantVisitorManagement approval tabs
+type ApprovalTab = 'all' | 'pending' | 'approved' | 'rejected';
 
 const STATUS_FILTERS: { key: string; label: string }[] = [
   { key: 'all', label: 'All' },
@@ -484,7 +489,9 @@ export default function TenantVisitorsPage() {
   };
 
   // Filter state
-  const [dateFilter, setDateFilter] = useState<DateFilter | 'all_time' | 'custom_date'>('today');
+  const [dateFilter, setDateFilter] = useState<DateFilter | 'all_time' | 'custom_date'>('all_time');
+  const [approvalTab, setApprovalTab] = useState<ApprovalTab>('all');
+  const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
   const [customSelectedDate, setCustomSelectedDate] = useState<Date>(new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [statusFilter, setStatusFilter] = useState('all');
@@ -533,11 +540,47 @@ export default function TenantVisitorsPage() {
     },
     enabled: !!propertyId && !!user?.id,
     refetchOnMount: true,
+    // Web polls every 15s so new gate entries show up for approval
+    refetchInterval: 15000,
   });
 
-  // Apply client-side filters (status, category, search)
+  // Web handleApprovalAction (TenantVisitorManagement.tsx:94-125)
+  const handleApprovalAction = useCallback(
+    async (visitor: VisitorLog, status: ApprovalStatus) => {
+      setActionLoadingId(visitor.id);
+      try {
+        const res = await vmsService.updateApproval(visitor.id, propertyId!, status);
+        if (res.success) {
+          toast.success(`Visitor entry for ${visitor.name} has been ${status}.`);
+          refetch();
+        } else {
+          toast.error(String(res.error || 'Failed to update approval status'));
+        }
+      } finally {
+        setActionLoadingId(null);
+      }
+    },
+    [propertyId, refetch],
+  );
+
+  // Approval counts over the fetched list (web: missing approval_status counts as pending)
+  const approvalCounts = useMemo(() => {
+    const list = rawVisitors || [];
+    return {
+      total: list.length,
+      pending: list.filter((v) => (v.approval_status || 'pending') === 'pending').length,
+      approved: list.filter((v) => v.approval_status === 'approved').length,
+      rejected: list.filter((v) => v.approval_status === 'rejected').length,
+    };
+  }, [rawVisitors]);
+
+  // Apply client-side filters (approval tab, status, category, search)
   const filteredVisitors = useMemo(() => {
     let list = rawVisitors || [];
+
+    if (approvalTab !== 'all') {
+      list = list.filter((v) => (v.approval_status || 'pending') === approvalTab);
+    }
 
     // Status filter
     if (statusFilter !== 'all') {
@@ -562,15 +605,7 @@ export default function TenantVisitorsPage() {
     }
 
     return list;
-  }, [rawVisitors, statusFilter, categoryFilter, searchQuery]);
-
-  // Compute stats from filtered results
-  const stats = useMemo(() => {
-    const total = filteredVisitors.length;
-    const checkedIn = filteredVisitors.filter((v) => v.status === 'checked_in').length;
-    const checkedOut = filteredVisitors.filter((v) => v.status === 'checked_out').length;
-    return { total, checkedIn, checkedOut };
-  }, [filteredVisitors]);
+  }, [rawVisitors, approvalTab, statusFilter, categoryFilter, searchQuery]);
 
   const handleSubmit = useCallback(async () => {
     Alert.alert('Coming Soon', 'Visitor pre-registration will be available soon.');
@@ -690,18 +725,47 @@ export default function TenantVisitorsPage() {
         {/* ── Summary Stats ──────────────────────────────────────── */}
         <Animated.View entering={FadeInUp.delay(240).duration(400)} style={styles.statsRow}>
           <View style={[styles.statBox, { backgroundColor: c.cardBg, borderColor: c.cardBorder }]}>
-            <Text style={[styles.statValue, { color: c.primary }]}>{stats.total}</Text>
-            <Text style={[styles.statLabel, { color: c.textTertiary }]}>Total</Text>
+            <Text style={[styles.statValue, { color: c.primary }]}>{approvalCounts.total}</Text>
+            <Text style={[styles.statLabel, { color: c.textTertiary }]}>Total Visits</Text>
           </View>
           <View style={[styles.statBox, { backgroundColor: c.cardBg, borderColor: c.cardBorder }]}>
-            <Text style={[styles.statValue, { color: c.statusIn }]}>{stats.checkedIn}</Text>
-            <Text style={[styles.statLabel, { color: c.textTertiary }]}>Checked In</Text>
+            <Text style={[styles.statValue, { color: APPROVAL_COLORS.pending.text }]}>{approvalCounts.pending}</Text>
+            <Text style={[styles.statLabel, { color: c.textTertiary }]}>Pending</Text>
           </View>
           <View style={[styles.statBox, { backgroundColor: c.cardBg, borderColor: c.cardBorder }]}>
-            <Text style={[styles.statValue, { color: c.statusOut }]}>{stats.checkedOut}</Text>
-            <Text style={[styles.statLabel, { color: c.textTertiary }]}>Checked Out</Text>
+            <Text style={[styles.statValue, { color: APPROVAL_COLORS.approved.text }]}>{approvalCounts.approved}</Text>
+            <Text style={[styles.statLabel, { color: c.textTertiary }]}>Approved</Text>
+          </View>
+          <View style={[styles.statBox, { backgroundColor: c.cardBg, borderColor: c.cardBorder }]}>
+            <Text style={[styles.statValue, { color: APPROVAL_COLORS.rejected.text }]}>{approvalCounts.rejected}</Text>
+            <Text style={[styles.statLabel, { color: c.textTertiary }]}>Rejected</Text>
           </View>
         </Animated.View>
+
+        {/* ── Approval Tabs (web) ───────────────────────────────── */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.approvalTabs}>
+          {([
+            { key: 'all', label: 'All', color: c.primary },
+            { key: 'pending', label: `Pending (${approvalCounts.pending})`, color: APPROVAL_COLORS.pending.text },
+            { key: 'approved', label: `Approved (${approvalCounts.approved})`, color: APPROVAL_COLORS.approved.text },
+            { key: 'rejected', label: `Rejected (${approvalCounts.rejected})`, color: APPROVAL_COLORS.rejected.text },
+          ] as { key: ApprovalTab; label: string; color: string }[]).map((t) => {
+            const active = approvalTab === t.key;
+            return (
+              <TouchableOpacity
+                key={t.key}
+                style={[
+                  styles.approvalTab,
+                  { backgroundColor: active ? `${t.color}22` : c.cardBg, borderColor: active ? t.color : c.cardBorder },
+                ]}
+                onPress={() => setApprovalTab(t.key)}
+                activeOpacity={0.75}
+              >
+                <Text style={[styles.approvalTabText, { color: active ? t.color : c.textSecondary }]}>{t.label}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
 
         {/* ── Visitors List ──────────────────────────────────────── */}
         <Animated.View entering={FadeInUp.delay(280).duration(500)} style={styles.listSection}>
@@ -716,17 +780,18 @@ export default function TenantVisitorsPage() {
             <View style={styles.emptyState}>
               <Ionicons name="people-circle-outline" size={48} color={c.textTertiary} />
               <Text style={[styles.emptyText, { color: c.textTertiary }]}>
-                {searchQuery || statusFilter !== 'all' || categoryFilter !== 'all'
+                {searchQuery || statusFilter !== 'all' || categoryFilter !== 'all' || approvalTab !== 'all'
                   ? 'No visitors match your filters.'
                   : 'No visitors found for this period.'}
               </Text>
-              {(searchQuery || statusFilter !== 'all' || categoryFilter !== 'all') && (
+              {(searchQuery || statusFilter !== 'all' || categoryFilter !== 'all' || approvalTab !== 'all') && (
                 <TouchableOpacity
                   style={[styles.clearFiltersBtn, { backgroundColor: `${c.primary}15`, borderColor: `${c.primary}30` }]}
                   onPress={() => {
                     setSearchQuery('');
                     setStatusFilter('all');
                     setCategoryFilter('all');
+                    setApprovalTab('all');
                   }}
                   activeOpacity={0.7}
                 >
@@ -740,6 +805,12 @@ export default function TenantVisitorsPage() {
               const catColors = CATEGORY_COLORS[visitor.category] || CATEGORY_COLORS.other;
               const isCheckedIn = visitor.status === 'checked_in';
               const duration = getDuration(visitor.checkin_time, visitor.checkout_time);
+              const approvalDisplay = getTenantStatusDisplay(visitor);
+              const isCheckedOut = approvalDisplay.key === 'checked_out';
+              const isPending = approvalDisplay.key === 'pending';
+              const isApproved = approvalDisplay.key === 'approved';
+              // Server sets can_approve (web isUserHost); the list is already host-filtered
+              const canAct = !isCheckedOut && visitor.can_approve !== false;
 
               return (
                 <Animated.View
@@ -840,6 +911,38 @@ export default function TenantVisitorsPage() {
                           <Text style={[styles.visitorMetaSecondary, { color: c.textTertiary }]} numberOfLines={1}>
                             {visitor.coming_from}
                           </Text>
+                        </View>
+                      )}
+
+                      {/* Logged by (web TenantVisitorManagement.tsx:362) */}
+                      <View style={styles.metaRow}>
+                        <Ionicons name="shield-checkmark-outline" size={12} color={c.textTertiary} />
+                        <Text style={[styles.visitorMetaSecondary, { color: c.textTertiary }]} numberOfLines={1}>
+                          Logged by: {loggedByLabel(visitor)}
+                        </Text>
+                      </View>
+
+                      {/* Approval badge + actions */}
+                      <View style={styles.approvalRow}>
+                        <StatusPill {...approvalDisplay} />
+                        {canAct && !isPending && (
+                          <TouchableOpacity
+                            onPress={() => handleApprovalAction(visitor, isApproved ? 'rejected' : 'approved')}
+                            disabled={actionLoadingId === visitor.id}
+                            hitSlop={8}
+                          >
+                            <Text style={[styles.changeApprovalText, { color: c.textTertiary }]}>
+                              Change to {isApproved ? 'Reject' : 'Approve'}
+                            </Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                      {canAct && isPending && (
+                        <View style={{ marginTop: 8 }}>
+                          <ApproveRejectButtons
+                            loading={actionLoadingId === visitor.id}
+                            onDecide={(st) => handleApprovalAction(visitor, st)}
+                          />
                         </View>
                       )}
                     </View>
@@ -949,6 +1052,13 @@ export default function TenantVisitorsPage() {
 // ---------------------------------------------------------------------------
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#000000' },
+
+  // Approval tabs / row
+  approvalTabs: { paddingHorizontal: SPACING.xl, gap: 8, marginBottom: 12 },
+  approvalTab: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 },
+  approvalTabText: { fontFamily: FONT_BODY, fontSize: 12, fontWeight: '700' },
+  approvalRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, gap: 8 },
+  changeApprovalText: { fontFamily: FONT_BODY, fontSize: 11, fontWeight: '700', textDecorationLine: 'underline' },
 
   // Header
   header: {

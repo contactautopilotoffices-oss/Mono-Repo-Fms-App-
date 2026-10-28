@@ -2,12 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
 import { getISTDateBounds } from "@/lib/timezone";
+import { UUID_RE, attachCreators, canApproveVisitor, getApproverContext, sanitizeOrTerm } from "./_lib/vmsShared";
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const APPROVAL_STATUSES = ["pending", "approved", "rejected"];
-
-// Strip characters that would break a PostgREST `or=(...)` filter string.
-const sanitizeOrTerm = (value: string) => value.replace(/[,()]/g, " ").trim();
 
 // Mirrors web: optional columns missing in the PostgREST schema cache.
 const isSchemaCacheError = (err: any) =>
@@ -101,6 +98,20 @@ export async function GET(request: NextRequest) {
     const { data, error } = await listQuery.limit(100);
     if (error) return NextResponse.json({ error: "Failed to fetch visitors" }, { status: 500 });
 
+    const rows: any[] = data ?? [];
+    if (rows.length > 0) {
+      // Web: creator { id, full_name, email } from created_by ("Logged by")
+      // + can_approve: web isUserHost() evaluated server-side for the caller
+      const [, approver] = await Promise.all([
+        attachCreators(rows),
+        getApproverContext(auth.user.id, auth.user.email, {
+          organizationIds: rows.map((v) => v.organization_id),
+          propertyIds: [propertyId],
+        }),
+      ]);
+      for (const v of rows) v.can_approve = canApproveVisitor(v, approver);
+    }
+
     // 2. Stats with the same filters
     const statsTotalQuery = admin
       .from("visitor_logs")
@@ -133,7 +144,7 @@ export async function GET(request: NextRequest) {
     ]);
 
     return NextResponse.json({
-      visitors: data ?? [],
+      visitors: rows,
       stats: {
         total_today: totalCount || 0,
         checked_in: checkedInCount || 0,
