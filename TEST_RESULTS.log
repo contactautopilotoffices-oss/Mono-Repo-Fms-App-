@@ -778,3 +778,16 @@ Changes: rpc allow-list; storage upload/remove scoped to caller (buckets ticket_
   custom-item photo upload; site-team delivery gate; diesel notes clear.
 Debts: comparatives (total_cost, vendor_details) not price-masked (web same); photo retry after cancel can orphan files.
 Next: batch 2 (speed + cache).
+
+=== 2026-10-28 Batch 2: speed + cache (branch parity/bugfixes, 242891b) ===
+Status: In-Progress (type-checked only; not measured on device)
+QA: server tsc 0 errors; app tsc 5 baseline errors
+Changes: ticket detail 13 -> 2 requests; ticket list ~10 -> 4 cold / 2 warm; load-more fetches next page only;
+  persisted cache roots fixed (+ buster, 7d maxAge); 403 no longer refreshes token; mutation retry 0;
+  optimistic startup from cached session/membership; access check cached; server org/master-admin caching;
+  access caches cleared on membership/role changes; procurement price check per org/property; staff-stats route;
+  ~20 components + 5 hooks on React Query; expo-image for list/avatar images; profile photo URL versioned.
+New routes: tickets/counts, tickets/floors, dashboard/staff-stats.
+Risks: cold start with revoked refresh token shows cached UI briefly then login; offline >5 min shows access denied (as before).
+Unverified: production SUPABASE_JWT_SECRET and Upstash Redis.
+Next: batch 3 (feel).
