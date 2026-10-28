@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     const propertyId = body.propertyId;
-    const reason = body.reason || "";
+    const reason = typeof body.reason === "string" && body.reason.trim() ? body.reason.trim() : null;
 
     if (!propertyId) {
       return NextResponse.json({ error: "propertyId is required" }, { status: 400 });
@@ -73,7 +73,7 @@ export async function POST(request: NextRequest) {
 
     const admin = createAdminClient();
 
-    // Check tenant has a credit record
+    // Same as web: only an individual credit record can be refilled (company credits are managed by admins).
     const { data: credit } = await admin
       .from("meeting_room_credits")
       .select("id, remaining_hours")
@@ -82,7 +82,7 @@ export async function POST(request: NextRequest) {
       .maybeSingle();
 
     if (!credit) {
-      return NextResponse.json({ error: "No credit record found" }, { status: 404 });
+      return NextResponse.json({ error: "No credit allocation found for your account" }, { status: 404 });
     }
 
     // Prevent duplicate pending requests

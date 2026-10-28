@@ -1,10 +1,495 @@
-import React from 'react';
-import { View, Text } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, TextInput, ActivityIndicator, ScrollView, RefreshControl, Alert } from 'react-native';
+import { Check, ChevronRight, Clock, History, Pencil, User, X, Zap } from 'lucide-react-native';
+import {
+  getAdminMeetingRoomCreditsApi,
+  getPropertyTenantsApi,
+  getRefillRequestsApi,
+  reviewRefillRequestApi,
+  updateMeetingRoomCreditsApi,
+  AdminCreditRecord,
+  PropertyTenant,
+  RefillRequest,
+} from '@/services/meetingRoomService';
+import CreditHistorySheet from './CreditHistorySheet';
 
-export default function Placeholder() {
+interface AdminCreditsPanelProps {
+  propertyId: string;
+  /** Reports the number of pending refill requests so the screen can badge its tab. */
+  onPendingCountChange?: (count: number) => void;
+}
+
+const STATUS_COLORS: Record<string, { bg: string; border: string; text: string }> = {
+  pending: { bg: 'rgba(245,158,11,0.12)', border: 'rgba(245,158,11,0.3)', text: '#F59E0B' },
+  approved: { bg: 'rgba(16,185,129,0.12)', border: 'rgba(16,185,129,0.3)', text: '#10B981' },
+  rejected: { bg: 'rgba(244,63,94,0.12)', border: 'rgba(244,63,94,0.3)', text: '#F43F5E' },
+};
+
+const formatDate = (iso?: string | null) =>
+  iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+
+function StatusPill({ status }: { status: string }) {
+  const c = STATUS_COLORS[status] ?? STATUS_COLORS.pending;
   return (
-    <View>
-      <Text>Placeholder</Text>
+    <View style={[styles.pill, { backgroundColor: c.bg, borderColor: c.border }]}>
+      <Text style={[styles.pillText, { color: c.text }]}>{status}</Text>
     </View>
   );
 }
+
+/**
+ * Web AdminCreditsPanel: "Tenant Credits" (individual tenant quotas, inline edit) and
+ * "Refill Requests" (pending approve/reject with hours + note, and approved/rejected history).
+ */
+export default function AdminCreditsPanel({ propertyId, onPendingCountChange }: AdminCreditsPanelProps) {
+  const [section, setSection] = useState<'credits' | 'requests'>('credits');
+  const [requestTab, setRequestTab] = useState<'pending' | 'history'>('pending');
+
+  const [tenants, setTenants] = useState<PropertyTenant[]>([]);
+  const [credits, setCredits] = useState<AdminCreditRecord[]>([]);
+  const [pending, setPending] = useState<RefillRequest[]>([]);
+  const [history, setHistory] = useState<RefillRequest[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const [loadError, setLoadError] = useState('');
+
+  const [editHours, setEditHours] = useState<Record<string, string>>({});
+  const [editRemaining, setEditRemaining] = useState<Record<string, string>>({});
+  const [savingId, setSavingId] = useState<string | null>(null);
+
+  const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const [refillHours, setRefillHours] = useState<Record<string, string>>({});
+  const [adminNote, setAdminNote] = useState<Record<string, string>>({});
+
+  const [historyTarget, setHistoryTarget] = useState<{ userId: string; title: string } | null>(null);
+
+  const fetchData = useCallback(async () => {
+    if (!propertyId) return;
+    setIsLoading(true);
+    setLoadError('');
+    const [tenantsRes, creditsRes, pendingRes] = await Promise.all([
+      getPropertyTenantsApi(propertyId),
+      getAdminMeetingRoomCreditsApi(propertyId),
+      getRefillRequestsApi(propertyId, 'pending'),
+    ]);
+    if (tenantsRes.error || creditsRes.error) setLoadError(tenantsRes.error || creditsRes.error || '');
+    setTenants(tenantsRes.tenants ?? []);
+    setCredits(creditsRes.credits ?? []);
+    setPending(pendingRes.requests ?? []);
+    setIsLoading(false);
+  }, [propertyId]);
+
+  const fetchHistory = useCallback(async () => {
+    if (!propertyId) return;
+    setIsLoadingHistory(true);
+    const [approved, rejected] = await Promise.all([
+      getRefillRequestsApi(propertyId, 'approved'),
+      getRefillRequestsApi(propertyId, 'rejected'),
+    ]);
+    const combined = [...(approved.requests ?? []), ...(rejected.requests ?? [])].sort(
+      (a, b) => new Date(b.reviewed_at || b.created_at).getTime() - new Date(a.reviewed_at || a.created_at).getTime()
+    );
+    setHistory(combined);
+    setIsLoadingHistory(false);
+  }, [propertyId]);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  useEffect(() => {
+    onPendingCountChange?.(pending.length);
+  }, [pending.length, onPendingCountChange]);
+
+  useEffect(() => {
+    if (section === 'requests' && requestTab === 'history') fetchHistory();
+  }, [section, requestTab, fetchHistory]);
+
+  // Individual credit rows only (company credits live on the Companies tab).
+  const creditFor = (tenantId: string) => credits.find((c) => c.user_id === tenantId && !c.company_id) ?? null;
+
+  const stopEditing = (tenantId: string) => {
+    setEditHours((prev) => {
+      const n = { ...prev };
+      delete n[tenantId];
+      return n;
+    });
+    setEditRemaining((prev) => {
+      const n = { ...prev };
+      delete n[tenantId];
+      return n;
+    });
+  };
+
+  const handleSave = async (tenantId: string) => {
+    const credit = creditFor(tenantId);
+    const monthly = parseFloat(editHours[tenantId] ?? '');
+    const remaining = parseFloat(editRemaining[tenantId] ?? '');
+    if (isNaN(monthly) || monthly < 0 || (editRemaining[tenantId] !== '' && (isNaN(remaining) || remaining < 0))) {
+      Alert.alert('Invalid hours', 'Enter zero or a positive number of hours.');
+      return;
+    }
+
+    // Send only what changed so an untouched balance is never overwritten; a new allocation always sends the quota.
+    const monthlyChanged = !credit || monthly !== Number(credit.monthly_hours);
+    const remainingChanged = !isNaN(remaining) && (credit ? remaining !== Number(credit.remaining_hours) : remaining > 0);
+    if (!monthlyChanged && !remainingChanged) {
+      stopEditing(tenantId);
+      return;
+    }
+
+    setSavingId(tenantId);
+    const res = await updateMeetingRoomCreditsApi({
+      propertyId,
+      userId: tenantId,
+      monthlyHours: monthlyChanged ? monthly : undefined,
+      remainingHours: remainingChanged ? remaining : undefined,
+    });
+    setSavingId(null);
+    if (res.error) {
+      Alert.alert('Error', res.error);
+      return;
+    }
+    stopEditing(tenantId);
+    fetchData();
+  };
+
+  const handleReview = async (requestId: string, action: 'approve' | 'reject') => {
+    setReviewingId(requestId);
+    const res = await reviewRefillRequestApi(
+      requestId,
+      action,
+      parseFloat(refillHours[requestId] || '0') || undefined,
+      adminNote[requestId] || undefined
+    );
+    setReviewingId(null);
+    if (res.error) {
+      Alert.alert('Error', res.error);
+      return;
+    }
+    setPending((prev) => prev.filter((r) => r.id !== requestId));
+    fetchData();
+    if (requestTab === 'history') fetchHistory();
+  };
+
+  const renderTenant = (tenant: PropertyTenant) => {
+    const credit = creditFor(tenant.id);
+    const isEditing = editHours[tenant.id] !== undefined;
+    const monthly = Number(credit?.monthly_hours ?? 0);
+    const remaining = Number(credit?.remaining_hours ?? 0);
+    const usagePct = credit ? Math.min(100, (remaining / (monthly || 1)) * 100) : 0;
+    const barColor = usagePct < 25 ? '#FB7185' : usagePct < 50 ? '#FBBF24' : '#34D399';
+
+    return (
+      <View key={tenant.id} style={styles.card}>
+        <View style={styles.cardRow}>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>{tenant.full_name?.[0]?.toUpperCase() || '?'}</Text>
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.name} numberOfLines={1}>{tenant.full_name || 'Unknown'}</Text>
+            <Text style={styles.email} numberOfLines={1}>{tenant.email}</Text>
+          </View>
+          {!isEditing && credit ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={styles.quota}>{monthly}h/mo</Text>
+                <Text style={styles.email}>{remaining}h left</Text>
+              </View>
+              <TouchableOpacity
+                style={styles.iconBtn}
+                onPress={() => setHistoryTarget({ userId: tenant.id, title: tenant.full_name || tenant.email })}
+              >
+                <History size={16} color="#94A3B8" />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.iconBtn}
+                onPress={() => {
+                  setEditHours((p) => ({ ...p, [tenant.id]: String(monthly) }));
+                  setEditRemaining((p) => ({ ...p, [tenant.id]: String(remaining) }));
+                }}
+              >
+                <Pencil size={16} color="#94A3B8" />
+              </TouchableOpacity>
+            </View>
+          ) : !isEditing ? (
+            <TouchableOpacity
+              style={styles.assignBtn}
+              onPress={() => {
+                setEditHours((p) => ({ ...p, [tenant.id]: '0' }));
+                setEditRemaining((p) => ({ ...p, [tenant.id]: '0' }));
+              }}
+            >
+              <Pencil size={12} color="#708F96" />
+              <Text style={styles.assignText}>Assign Credits</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+
+        {isEditing && (
+          <View style={styles.editBox}>
+            <View style={{ flexDirection: 'row', gap: 12 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.inputLabel}>Monthly Quota (h/mo)</Text>
+                <TextInput
+                  style={styles.input}
+                  value={editHours[tenant.id]}
+                  onChangeText={(v) => setEditHours((p) => ({ ...p, [tenant.id]: v }))}
+                  keyboardType="decimal-pad"
+                  placeholderTextColor="rgba(255,255,255,0.25)"
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.inputLabel}>Current Balance (h left)</Text>
+                <TextInput
+                  style={styles.input}
+                  value={editRemaining[tenant.id]}
+                  onChangeText={(v) => setEditRemaining((p) => ({ ...p, [tenant.id]: v }))}
+                  keyboardType="decimal-pad"
+                  placeholderTextColor="rgba(255,255,255,0.25)"
+                />
+              </View>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+              <TouchableOpacity
+                style={[styles.primaryBtn, { flex: 1 }, savingId === tenant.id && { opacity: 0.6 }]}
+                disabled={savingId === tenant.id}
+                onPress={() => handleSave(tenant.id)}
+              >
+                {savingId === tenant.id ? <ActivityIndicator size="small" color="#FFF" /> : <Check size={14} color="#FFF" />}
+                <Text style={styles.primaryBtnText}>Save Changes</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.secondaryBtn} onPress={() => stopEditing(tenant.id)}>
+                <X size={14} color="#CBD5E1" />
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        {credit && !isEditing && (
+          <View style={{ marginTop: 12 }}>
+            <View style={styles.barTrack}>
+              <View style={[styles.barFill, { width: `${usagePct}%`, backgroundColor: barColor }]} />
+            </View>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
+              <Text style={styles.tiny}>{remaining}h remaining</Text>
+              <Text style={styles.tiny}>{monthly}h/month</Text>
+            </View>
+          </View>
+        )}
+      </View>
+    );
+  };
+
+  const renderPending = (req: RefillRequest) => (
+    <View key={req.id} style={styles.card}>
+      <View style={[styles.cardRow, { alignItems: 'flex-start' }]}>
+        <View style={[styles.avatar, { backgroundColor: 'rgba(245,158,11,0.15)' }]}>
+          <Text style={[styles.avatarText, { color: '#F59E0B' }]}>{req.tenant?.full_name?.[0]?.toUpperCase() || '?'}</Text>
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.name} numberOfLines={1}>{req.tenant?.full_name || 'Tenant'}</Text>
+          <Text style={styles.email} numberOfLines={1}>{req.tenant?.email}</Text>
+          <Text style={styles.tiny}>{formatDate(req.created_at)}</Text>
+        </View>
+        <StatusPill status="pending" />
+      </View>
+      {req.reason ? <Text style={styles.quote}>"{req.reason}"</Text> : null}
+      <View style={{ flexDirection: 'row', gap: 12, marginTop: 12 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.inputLabel}>Hours to add</Text>
+          <TextInput
+            style={styles.input}
+            value={refillHours[req.id] || ''}
+            onChangeText={(v) => setRefillHours((p) => ({ ...p, [req.id]: v }))}
+            keyboardType="decimal-pad"
+            placeholder="Monthly default"
+            placeholderTextColor="rgba(255,255,255,0.25)"
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.inputLabel}>Note (optional)</Text>
+          <TextInput
+            style={styles.input}
+            value={adminNote[req.id] || ''}
+            onChangeText={(v) => setAdminNote((p) => ({ ...p, [req.id]: v }))}
+            placeholder="Admin note..."
+            placeholderTextColor="rgba(255,255,255,0.25)"
+          />
+        </View>
+      </View>
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+        <TouchableOpacity
+          style={[styles.primaryBtn, { flex: 1, backgroundColor: '#10B981' }, reviewingId === req.id && { opacity: 0.6 }]}
+          disabled={reviewingId === req.id}
+          onPress={() => handleReview(req.id, 'approve')}
+        >
+          {reviewingId === req.id ? <ActivityIndicator size="small" color="#FFF" /> : <Check size={14} color="#FFF" />}
+          <Text style={styles.primaryBtnText}>Approve</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.secondaryBtn, { flex: 1, flexDirection: 'row', gap: 6 }, reviewingId === req.id && { opacity: 0.6 }]}
+          disabled={reviewingId === req.id}
+          onPress={() => handleReview(req.id, 'reject')}
+        >
+          <X size={14} color="#F43F5E" />
+          <Text style={[styles.primaryBtnText, { color: '#F43F5E' }]}>Reject</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+
+  const renderHistory = (req: RefillRequest) => (
+    <View key={req.id} style={styles.card}>
+      <View style={[styles.cardRow, { alignItems: 'flex-start' }]}>
+        <View style={[styles.avatar, { backgroundColor: (STATUS_COLORS[req.status] ?? STATUS_COLORS.pending).bg }]}>
+          <Text style={[styles.avatarText, { color: (STATUS_COLORS[req.status] ?? STATUS_COLORS.pending).text }]}>
+            {req.tenant?.full_name?.[0]?.toUpperCase() || '?'}
+          </Text>
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.name} numberOfLines={1}>{req.tenant?.full_name || 'Tenant'}</Text>
+          <Text style={styles.email} numberOfLines={1}>{req.tenant?.email}</Text>
+        </View>
+        <StatusPill status={req.status} />
+      </View>
+      {req.reason ? <Text style={styles.small}>Request: "{req.reason}"</Text> : null}
+      {req.admin_note ? <Text style={styles.small}>Note: "{req.admin_note}"</Text> : null}
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
+        <Text style={styles.tiny}>Requested {formatDate(req.created_at)}</Text>
+        {req.reviewed_at ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+            <ChevronRight size={10} color="#94A3B8" />
+            <Text style={styles.tiny}>
+              Reviewed {formatDate(req.reviewed_at)}
+              {req.reviewer?.full_name ? ` by ${req.reviewer.full_name}` : ''}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+
+  const empty = (Icon: any, title: string, sub?: string) => (
+    <View style={styles.empty}>
+      <Icon size={32} color="rgba(255,255,255,0.25)" />
+      <Text style={styles.emptyTitle}>{title}</Text>
+      {sub ? <Text style={styles.email}>{sub}</Text> : null}
+    </View>
+  );
+
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={styles.toggle}>
+        <TouchableOpacity style={[styles.toggleBtn, section === 'credits' && styles.toggleBtnActive]} onPress={() => setSection('credits')}>
+          <Zap size={14} color={section === 'credits' ? '#FFF' : '#94A3B8'} />
+          <Text style={[styles.toggleText, section === 'credits' && styles.toggleTextActive]}>Tenant Credits</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={[styles.toggleBtn, section === 'requests' && styles.toggleBtnActive]} onPress={() => setSection('requests')}>
+          <Text style={[styles.toggleText, section === 'requests' && styles.toggleTextActive]}>Refill Requests</Text>
+          {pending.length > 0 && (
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>{pending.length}</Text>
+            </View>
+          )}
+        </TouchableOpacity>
+      </View>
+
+      <ScrollView
+        contentContainerStyle={{ padding: 16, paddingBottom: 80, gap: 12 }}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={false}
+            onRefresh={() => {
+              fetchData();
+              if (section === 'requests' && requestTab === 'history') fetchHistory();
+            }}
+            tintColor="#708F96"
+          />
+        }
+      >
+        {isLoading ? (
+          <ActivityIndicator color="#708F96" style={{ marginTop: 40 }} />
+        ) : section === 'credits' ? (
+          <>
+            {loadError ? <Text style={styles.errorText}>{loadError}</Text> : null}
+            {tenants.length === 0
+              ? empty(User, 'No tenants in this property', 'Add tenants to the property first.')
+              : tenants.map(renderTenant)}
+          </>
+        ) : (
+          <>
+            <View style={[styles.toggle, { marginHorizontal: 0, marginTop: 0, alignSelf: 'flex-start' }]}>
+              <TouchableOpacity style={[styles.toggleBtn, requestTab === 'pending' && styles.toggleBtnActive]} onPress={() => setRequestTab('pending')}>
+                <Text style={[styles.toggleText, requestTab === 'pending' && styles.toggleTextActive]}>Pending</Text>
+                {pending.length > 0 && (
+                  <View style={styles.badge}>
+                    <Text style={styles.badgeText}>{pending.length}</Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.toggleBtn, requestTab === 'history' && styles.toggleBtnActive]} onPress={() => setRequestTab('history')}>
+                <Clock size={12} color={requestTab === 'history' ? '#FFF' : '#94A3B8'} />
+                <Text style={[styles.toggleText, requestTab === 'history' && styles.toggleTextActive]}>History</Text>
+              </TouchableOpacity>
+            </View>
+            {requestTab === 'pending'
+              ? pending.length === 0
+                ? empty(Check, 'No pending requests', 'All caught up!')
+                : pending.map(renderPending)
+              : isLoadingHistory
+                ? <ActivityIndicator color="#708F96" style={{ marginTop: 24 }} />
+                : history.length === 0
+                  ? empty(Clock, 'No request history yet')
+                  : history.map(renderHistory)}
+          </>
+        )}
+      </ScrollView>
+
+      <CreditHistorySheet
+        visible={!!historyTarget}
+        propertyId={propertyId}
+        userId={historyTarget?.userId}
+        title={historyTarget?.title ?? ''}
+        onClose={() => setHistoryTarget(null)}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  toggle: { flexDirection: 'row', marginHorizontal: 16, marginTop: 12, backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 12, padding: 4, gap: 4 },
+  toggleBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, flexGrow: 1 },
+  toggleBtnActive: { backgroundColor: 'rgba(255,255,255,0.12)' },
+  toggleText: { fontSize: 12, fontFamily: 'Urbanist-Bold', color: '#94A3B8', textTransform: 'uppercase', letterSpacing: 0.5 },
+  toggleTextActive: { color: '#FFFFFF' },
+  badge: { minWidth: 16, height: 16, borderRadius: 8, backgroundColor: '#F43F5E', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  badgeText: { fontSize: 9, fontFamily: 'Urbanist-Bold', color: '#FFF' },
+  card: { backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', padding: 14 },
+  cardRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  avatar: { width: 40, height: 40, borderRadius: 12, backgroundColor: 'rgba(112,143,150,0.2)', alignItems: 'center', justifyContent: 'center' },
+  avatarText: { fontSize: 15, fontFamily: 'Poppins-Bold', color: '#708F96' },
+  name: { fontSize: 14, fontFamily: 'Urbanist-Bold', color: '#FFFFFF' },
+  email: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: '#94A3B8' },
+  quota: { fontSize: 14, fontFamily: 'Poppins-Bold', color: '#708F96' },
+  iconBtn: { padding: 8, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  assignBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(112,143,150,0.5)' },
+  assignText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: '#708F96', textTransform: 'uppercase' },
+  editBox: { marginTop: 12, padding: 12, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.2)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  inputLabel: { fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#94A3B8', textTransform: 'uppercase', marginBottom: 6 },
+  input: { backgroundColor: 'rgba(0,0,0,0.25)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 14 },
+  primaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#708F96', paddingVertical: 11, borderRadius: 10 },
+  primaryBtnText: { fontSize: 12, fontFamily: 'Urbanist-Bold', color: '#FFF', textTransform: 'uppercase', letterSpacing: 0.5 },
+  secondaryBtn: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 11, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.08)' },
+  barTrack: { height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.08)', overflow: 'hidden' },
+  barFill: { height: '100%', borderRadius: 3 },
+  tiny: { fontSize: 10, fontFamily: 'Urbanist-Medium', color: '#94A3B8' },
+  small: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: '#CBD5E1', marginTop: 8, fontStyle: 'italic' },
+  quote: { marginTop: 12, fontSize: 13, fontFamily: 'Urbanist-Medium', fontStyle: 'italic', color: '#E2E8F0', backgroundColor: 'rgba(255,255,255,0.04)', padding: 10, borderRadius: 10 },
+  pill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, borderWidth: 1 },
+  pillText: { fontSize: 9, fontFamily: 'Urbanist-Bold', textTransform: 'uppercase', letterSpacing: 0.5 },
+  empty: { alignItems: 'center', paddingVertical: 40, gap: 8, borderRadius: 16, borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,0.12)' },
+  emptyTitle: { fontSize: 14, fontFamily: 'Poppins-SemiBold', color: '#FFFFFF' },
+  errorText: { fontSize: 13, fontFamily: 'Urbanist-SemiBold', color: '#F87171' },
+});

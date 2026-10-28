@@ -9,6 +9,11 @@ import {
   StyleSheet,
   ScrollView,
   ActivityIndicator,
+  Modal,
+  Pressable,
+  TextInput,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import SkeletonLoader from '@/components/ui/SkeletonLoader';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -25,10 +30,18 @@ import {
   getMeetingRoomCredits,
   createMeetingRoomBooking,
   cancelMeetingRoomBookingApi,
+  getRefillRequestsApi,
+  createRefillRequestApi,
+  getBookablePropertiesApi,
+  isCreditFreeBookingRole,
   MeetingRoom,
   MeetingRoomBooking,
   MeetingRoomCredit,
+  RefillRequest,
+  BookableProperty,
 } from '@/services/meetingRoomService';
+import AdminBookingList from '@/components/meeting-rooms/AdminBookingList';
+import { mmkvAsyncStorage } from '@/utils/storage';
 import { useMeetingRoomStore } from '@/stores/meetingRoomStore';
 import {
   ChevronLeft,
@@ -40,6 +53,12 @@ import {
   CreditCard,
   Plus,
   Trash2,
+  Building2,
+  ChevronRight,
+  DoorOpen,
+  Zap,
+  AlertTriangle,
+  X,
 } from 'lucide-react-native';
 import {
   BottomSheetModal,
@@ -51,6 +70,23 @@ import { queryKeys } from '@/utils/queryKeys';
 import { RoomBookingTab } from '@/components/tenant/tabs/RoomBookingTab';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
+
+const LAST_BOOKING_PROPERTY_KEY = 'book_room_last_property';
+
+/** Booking times are IST wall-clock values; same PAST rule as web TenantRoomBooking/AdminBookingList. */
+function isBookingPast(bookingDate: string, startTime: string): boolean {
+  if (!bookingDate || !startTime) return false;
+  const [y, m, d] = String(bookingDate).split('T')[0].split('-').map(Number);
+  const [h, min] = String(startTime).split(':').map(Number);
+  const utc = Date.UTC(y, m - 1, d, h - 5, min - 30);
+  return !isNaN(utc) && utc <= Date.now();
+}
+
+const REFILL_STATUS_COLORS: Record<string, string> = {
+  pending: '#F59E0B',
+  approved: '#10B981',
+  rejected: '#F43F5E',
+};
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -266,22 +302,68 @@ export default function RoomsScreen() {
   const { setRooms, setBookings, setCredit, setHasLoadedInitialData } = useMeetingRoomStore();
   const [isAdmin, setIsAdmin] = useState(false);
   const [selectedRoom] = useState<MeetingRoom | null>(null);
-  const [activeTab, setActiveTab] = useState<'rooms' | 'bookings' | 'all-bookings'>('rooms');
+  const [activeTab, setActiveTab] = useState<'rooms' | 'bookings' | 'refills' | 'all-bookings'>('rooms');
   const [toastConfig, setToastConfig] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
 
   const roomSheetRef = useRef<BottomSheetModal>(null);
+
+  // ── HR / CRM cross-property booking (web /[orgId]/book-room) ──
+  // Only for credit-free org roles; the server confirms the role (403 for everyone else).
+  const [bookable, setBookable] = useState<BookableProperty[] | null>(null);
+  const [bookingPropertyId, setBookingPropertyId] = useState('');
+  const creditFree = bookable !== null;
+
+  useEffect(() => {
+    const orgId = membership?.org_id;
+    if (!orgId || !isCreditFreeBookingRole(membership?.org_role)) {
+      setBookable(null);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      const res = await getBookablePropertiesApi(orgId);
+      if (cancelled || res.forbidden || res.error) return;
+      const list = res.properties ?? [];
+      let last = '';
+      try {
+        last = (await mmkvAsyncStorage.getItem(LAST_BOOKING_PROPERTY_KEY)) || '';
+      } catch {
+        // storage unavailable
+      }
+      if (cancelled) return;
+      setBookable(list);
+      if (last && list.some((p) => p.id === last)) setBookingPropertyId(last);
+      else if (propertyId && list.some((p) => p.id === propertyId)) setBookingPropertyId(propertyId);
+      else if (list.length === 1) setBookingPropertyId(list[0].id);
+      else setBookingPropertyId('');
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [membership?.org_id, membership?.org_role, propertyId]);
+
+  const selectBookingProperty = (id: string) => {
+    setBookingPropertyId(id);
+    setActiveTab('rooms');
+    (id ? mmkvAsyncStorage.setItem(LAST_BOOKING_PROPERTY_KEY, id) : mmkvAsyncStorage.removeItem(LAST_BOOKING_PROPERTY_KEY)).catch(() => {});
+  };
+
+  // The property whose rooms are shown and booked: the route's property, or the HR/CRM user's pick.
+  const activePropertyId = creditFree ? bookingPropertyId : propertyId;
+  const bookingProperty = creditFree ? bookable?.find((p) => p.id === bookingPropertyId) : undefined;
+  const activePropertyRole = String(membership?.properties?.find((p: any) => p.id === activePropertyId)?.role || '').toLowerCase();
 
   // Room/credit management buttons: same property/org roles as web's credit admins
   // (property_admin, staff, org_admin; org_super_admin and org_admin inherited from the org).
   // The server re-checks every write. Who sees all bookings is decided by the server (canViewAll).
   useEffect(() => {
-    if (!membership || !propertyId) return;
-    const role = String(membership.properties?.find((p: any) => p.id === propertyId)?.role || '').toLowerCase();
-    setIsAdmin(['property_admin', 'staff', 'org_admin', 'org_super_admin'].includes(role));
-  }, [membership, propertyId]);
+    if (!membership || !activePropertyId) return;
+    setIsAdmin(['property_admin', 'staff', 'org_admin', 'org_super_admin'].includes(activePropertyRole));
+  }, [membership, activePropertyId, activePropertyRole]);
 
   const fetchData = useCallback(async () => {
     const empty = { rooms: [] as MeetingRoom[], bookings: [] as MeetingRoomBooking[], credit: null as MeetingRoomCredit | null, canViewAll: false };
+    const propertyId = activePropertyId;
     if (!propertyId) return empty;
     try {
       // Bookings come from the route, which returns every booking only to property_admin,
@@ -289,11 +371,11 @@ export default function RoomsScreen() {
       const [roomsRes, bookingsRes, creditsRes] = await Promise.all([
         getMeetingRooms(propertyId),
         getMeetingRoomBookings(propertyId),
-        isAdmin ? Promise.resolve({ credit: null }) : getMeetingRoomCredits(propertyId),
+        isAdmin || creditFree ? Promise.resolve({ credit: null }) : getMeetingRoomCredits(propertyId),
       ]);
       const rooms = roomsRes.rooms || [];
       const bookings = bookingsRes.bookings || [];
-      const credit = !isAdmin && creditsRes.credit !== undefined ? creditsRes.credit : null;
+      const credit = !isAdmin && !creditFree && creditsRes.credit !== undefined ? creditsRes.credit : null;
       setRooms(rooms);
       setBookings(bookings);
       setCredit(credit);
@@ -303,10 +385,10 @@ export default function RoomsScreen() {
       console.error('[Rooms] fetch error:', e);
       return empty;
     }
-  }, [propertyId, isAdmin, setRooms, setBookings, setCredit, setHasLoadedInitialData]);
+  }, [activePropertyId, isAdmin, creditFree, setRooms, setBookings, setCredit, setHasLoadedInitialData]);
 
-  const { data, isLoading, refetch } = useServerQuery(
-    queryKeys.property.rooms(propertyId),
+  const { data, isLoading, isFetching, refetch } = useServerQuery(
+    queryKeys.property.rooms(activePropertyId || propertyId),
     fetchData,
     { staleTime: 1000 * 30, refetchOnMount: true }
   );
@@ -318,6 +400,57 @@ export default function RoomsScreen() {
   useEffect(() => {
     if (!canViewAll && activeTab === 'all-bookings') setActiveTab('bookings');
   }, [canViewAll, activeTab]);
+
+  // ── Refill requests (web TenantRoomBooking): tenants ask for more hours and see their requests ──
+  const showRefills = !isAdmin && !creditFree;
+  const [myRequests, setMyRequests] = useState<RefillRequest[]>([]);
+  const [isLoadingRequests, setIsLoadingRequests] = useState(false);
+  const [refillOpen, setRefillOpen] = useState(false);
+  const [refillReason, setRefillReason] = useState('');
+  const [refillSending, setRefillSending] = useState(false);
+  const [refillSent, setRefillSent] = useState(false);
+  const [refillError, setRefillError] = useState('');
+
+  const fetchMyRequests = useCallback(async () => {
+    if (!activePropertyId) return;
+    setIsLoadingRequests(true);
+    const res = await getRefillRequestsApi(activePropertyId);
+    setMyRequests(res.requests ?? []);
+    setIsLoadingRequests(false);
+  }, [activePropertyId]);
+
+  useEffect(() => {
+    if (activeTab === 'refills') fetchMyRequests();
+  }, [activeTab, fetchMyRequests]);
+
+  useEffect(() => {
+    if (!showRefills && activeTab === 'refills') setActiveTab('rooms');
+  }, [showRefills, activeTab]);
+
+  const openRefill = () => {
+    setRefillError('');
+    setRefillSent(false);
+    setRefillOpen(true);
+  };
+
+  async function handleRefillRequest() {
+    if (!activePropertyId) return;
+    setRefillSending(true);
+    setRefillError('');
+    const res = await createRefillRequestApi(activePropertyId, refillReason);
+    setRefillSending(false);
+    if (res.error) {
+      setRefillError(res.error || 'Failed to send request');
+      return;
+    }
+    setRefillSent(true);
+    if (activeTab === 'refills') fetchMyRequests();
+    setTimeout(() => {
+      setRefillOpen(false);
+      setRefillSent(false);
+      setRefillReason('');
+    }, 2000);
+  }
 
   const displayedBookings = useMemo(() => {
     const list = data?.bookings ?? [];
@@ -355,8 +488,12 @@ export default function RoomsScreen() {
           <View style={{ flex: 1, alignItems: 'center' }}>
             <Text style={styles.headerTitle}>Meeting Rooms</Text>
             <Text style={styles.headerSubtitle}>
-              {activeTab === 'rooms'
+              {creditFree && !activePropertyId
+                ? 'Choose a property'
+                : activeTab === 'rooms'
                 ? `${rooms.length} room${rooms.length !== 1 ? 's' : ''} available`
+                : activeTab === 'refills'
+                ? `${myRequests.length} refill request${myRequests.length !== 1 ? 's' : ''}`
                 : `${displayedBookings.length} booking${displayedBookings.length !== 1 ? 's' : ''}`}
             </Text>
           </View>
@@ -375,18 +512,54 @@ export default function RoomsScreen() {
         </View>
       </SafeBlurView>
 
-      {/* Credit Banner (non-admin) */}
-      {!isAdmin && credit && (
+      {/* HR / CRM: which property is being booked (web book-room page) */}
+      {creditFree && bookingProperty && (
         <View style={styles.creditBanner}>
-          <SafeBlurView intensity={60} tint="dark" style={styles.creditBannerInner}>
-            <LinearGradient colors={['rgba(255,159,10,0.12)', 'rgba(255,159,10,0.04)']} style={StyleSheet.absoluteFillObject} />
-            <CreditCard size={18} color="#FF9F0A" />
-            <Text style={styles.creditBannerText}>Monthly Quota: <Text style={{ fontFamily: 'Poppins-Bold' }}>{credit.monthly_hours}h</Text> · <Text style={styles.creditBannerHighlight}>{formatRemainingHours(credit.remaining_hours)}</Text> remaining</Text>
-          </SafeBlurView>
+          <View style={styles.propertyBar}>
+            <Building2 size={16} color="#708F96" />
+            <Text style={styles.propertyBarText} numberOfLines={1}>{bookingProperty.name}</Text>
+            {(bookable?.length ?? 0) > 1 && (
+              <TouchableOpacity style={styles.changePropertyBtn} onPress={() => selectBookingProperty('')}>
+                <ChevronLeft size={14} color="#CBD5E1" />
+                <Text style={styles.changePropertyText}>Change property</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+          <Text style={[styles.cardMetaText, { marginTop: 6, marginLeft: 2 }]}>Pick a room and a time slot. No credits needed.</Text>
         </View>
       )}
 
-      {/* Tabs */}
+      {/* Credit Banner (non-admin, not HR/CRM): web colours, plus Request Refill below half the quota */}
+      {!isAdmin && !creditFree && credit && (() => {
+        const remaining = Number(credit.remaining_hours);
+        const monthly = Number(credit.monthly_hours);
+        const tone = remaining <= 0 ? '#F43F5E' : remaining < monthly * 0.25 ? '#F59E0B' : '#10B981';
+        return (
+          <View style={styles.creditBanner}>
+            <SafeBlurView intensity={60} tint="dark" style={[styles.creditBannerInner, { borderColor: `${tone}55` }]}>
+              <LinearGradient colors={[`${tone}22`, `${tone}0A`]} style={StyleSheet.absoluteFillObject} />
+              {remaining <= 0 ? <AlertTriangle size={18} color={tone} /> : <Zap size={18} color={tone} />}
+              <Text style={[styles.creditBannerText, { flex: 1 }]}>
+                {remaining <= 0 ? (
+                  'No meeting credits remaining'
+                ) : (
+                  <>
+                    Monthly Quota: <Text style={{ fontFamily: 'Poppins-Bold' }}>{credit.monthly_hours}h</Text> · <Text style={[styles.creditBannerHighlight, { color: tone }]}>{formatRemainingHours(credit.remaining_hours)}</Text> remaining
+                  </>
+                )}
+              </Text>
+              {remaining < monthly * 0.5 && (
+                <TouchableOpacity style={[styles.refillBtn, { borderColor: `${tone}66` }]} onPress={openRefill}>
+                  <Text style={[styles.refillBtnText, { color: tone }]}>Request Refill</Text>
+                </TouchableOpacity>
+              )}
+            </SafeBlurView>
+          </View>
+        );
+      })()}
+
+      {/* Tabs (hidden while an HR/CRM user is still choosing a property) */}
+      {!(creditFree && !activePropertyId) && (
       <View style={styles.tabBar}>
         <TouchableOpacity style={[styles.tab, activeTab === 'rooms' && styles.tabActive]} onPress={() => setActiveTab('rooms')}>
           <Text style={[styles.tabText, activeTab === 'rooms' && styles.tabTextActive]}>Rooms</Text>
@@ -394,22 +567,119 @@ export default function RoomsScreen() {
         <TouchableOpacity style={[styles.tab, activeTab === 'bookings' && styles.tabActive]} onPress={() => setActiveTab('bookings')}>
           <Text style={[styles.tabText, activeTab === 'bookings' && styles.tabTextActive]}>My Bookings</Text>
         </TouchableOpacity>
+        {showRefills && (
+          <TouchableOpacity style={[styles.tab, activeTab === 'refills' && styles.tabActive]} onPress={() => setActiveTab('refills')}>
+            <Text style={[styles.tabText, activeTab === 'refills' && styles.tabTextActive]}>Refills</Text>
+          </TouchableOpacity>
+        )}
         {canViewAll && (
           <TouchableOpacity style={[styles.tab, activeTab === 'all-bookings' && styles.tabActive]} onPress={() => setActiveTab('all-bookings')}>
             <Text style={[styles.tabText, activeTab === 'all-bookings' && styles.tabTextActive]}>All</Text>
           </TouchableOpacity>
         )}
       </View>
+      )}
 
       {/* Content */}
-      {isLoading && activeTab !== 'rooms' ? (
+      {creditFree && !activePropertyId ? (
+        <FlatList
+          data={bookable ?? []}
+          keyExtractor={(p) => p.id}
+          contentContainerStyle={[styles.listContent, { paddingBottom: Math.max(insets.bottom, 12) + 160 }]}
+          renderItem={({ item: p }) => (
+            <TouchableOpacity style={styles.propertyCard} activeOpacity={0.8} onPress={() => selectBookingProperty(p.id)}>
+              <View style={styles.propertyIcon}>
+                <Building2 size={20} color="#708F96" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.cardName} numberOfLines={1}>{p.name}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                  <DoorOpen size={12} color="#94A3B8" />
+                  <Text style={styles.cardMetaText}>{p.room_count} meeting room{p.room_count === 1 ? '' : 's'}</Text>
+                </View>
+              </View>
+              <ChevronRight size={18} color="#94A3B8" />
+            </TouchableOpacity>
+          )}
+          ListHeaderComponent={<Text style={[styles.cardMetaText, { marginBottom: 12 }]}>Choose a property to see its meeting rooms.</Text>}
+          ListEmptyComponent={
+            <View style={styles.emptyState}>
+              <Building2 size={48} color="rgba(255,255,255,0.2)" />
+              <Text style={styles.emptyTitle}>No properties with meeting rooms yet.</Text>
+            </View>
+          }
+        />
+      ) : isLoading && activeTab !== 'rooms' && activeTab !== 'refills' ? (
         <View style={{ flex: 1, padding: 16 }}>
           <SkeletonLoader type="list" count={4} />
         </View>
       ) : activeTab === 'rooms' ? (
         <View style={{ flex: 1, paddingTop: 8 }}>
-          <RoomBookingTab propertyId={propertyId} userId={user?.id || ''} onRefresh={refetch} />
+          <RoomBookingTab key={activePropertyId} propertyId={activePropertyId} userId={user?.id || ''} onRefresh={refetch} />
         </View>
+      ) : activeTab === 'all-bookings' && canViewAll ? (
+        <AdminBookingList
+          propertyId={activePropertyId}
+          rooms={rooms}
+          bookings={data?.bookings ?? []}
+          currentUserId={user?.id}
+          propertyRole={activePropertyRole}
+          isMasterAdmin={!!membership?.is_master_admin}
+          refreshing={isFetching && !isLoading}
+          onChanged={refetch}
+        />
+      ) : activeTab === 'refills' ? (
+        <FlatList
+          data={myRequests}
+          keyExtractor={(r) => r.id}
+          style={{ flex: 1 }}
+          contentContainerStyle={[styles.listContent, { paddingBottom: Math.max(insets.bottom, 12) + 160 }]}
+          refreshing={isLoadingRequests}
+          onRefresh={fetchMyRequests}
+          ListHeaderComponent={
+            credit && Number(credit.remaining_hours) < Number(credit.monthly_hours) * 0.5 ? (
+              <TouchableOpacity style={styles.newRefillBtn} onPress={openRefill}>
+                <Zap size={14} color="#FFFFFF" />
+                <Text style={styles.newRefillText}>Request Credit Refill</Text>
+              </TouchableOpacity>
+            ) : null
+          }
+          renderItem={({ item: req }) => {
+            const tone = REFILL_STATUS_COLORS[req.status] || '#94A3B8';
+            return (
+              <SafeBlurView intensity={40} style={styles.bookingCard} tint="dark">
+                <View style={styles.cardContent}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.cardMetaText}>
+                        {new Date(req.created_at).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
+                      </Text>
+                      {req.reason ? <Text style={[styles.cardMetaText, { color: '#E2E8F0', marginTop: 4, fontStyle: 'italic' }]}>"{req.reason}"</Text> : null}
+                    </View>
+                    <View style={[styles.amenityChip, { backgroundColor: `${tone}26`, borderColor: `${tone}4D`, margin: 0 }]}>
+                      <Text style={[styles.amenityText, { color: tone, textTransform: 'uppercase' }]}>{req.status}</Text>
+                    </View>
+                  </View>
+                  {req.admin_note ? <Text style={[styles.cardMetaText, { marginTop: 6 }]}>Admin: "{req.admin_note}"</Text> : null}
+                  {req.reviewed_at ? (
+                    <Text style={[styles.cardMetaText, { marginTop: 4, fontSize: 10 }]}>
+                      Reviewed {new Date(req.reviewed_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                    </Text>
+                  ) : null}
+                </View>
+              </SafeBlurView>
+            );
+          }}
+          ListEmptyComponent={
+            isLoadingRequests ? null : (
+              <View style={styles.emptyState}>
+                <Zap size={48} color="rgba(255,255,255,0.2)" />
+                <Text style={styles.emptyTitle}>No refill requests yet</Text>
+                <Text style={styles.emptySubtitle}>Requests you raise will appear here</Text>
+              </View>
+            )
+          }
+        />
       ) : (
         <FlatList
           data={displayedBookings}
@@ -446,17 +716,22 @@ export default function RoomsScreen() {
                       </Text>
                     ) : null}
                   </View>
+                  {(() => {
+                    const isPast = isBookingPast(item.booking_date, item.start_time);
+                    const isCancelled = item.status === 'cancelled';
+                    const tone = isCancelled ? '#EF4444' : isPast ? '#94A3B8' : item.status === 'confirmed' ? '#10B981' : '#FF9F0A';
+                    return (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     <View style={[styles.amenityChip, {
-                      backgroundColor: item.status === 'confirmed' ? 'rgba(16,185,129,0.15)' : item.status === 'cancelled' ? 'rgba(239,68,68,0.15)' : 'rgba(255,159,10,0.15)',
-                      borderColor: item.status === 'confirmed' ? 'rgba(16,185,129,0.3)' : item.status === 'cancelled' ? 'rgba(239,68,68,0.3)' : 'rgba(255,159,10,0.3)',
+                      backgroundColor: `${tone}26`,
+                      borderColor: `${tone}4D`,
                       margin: 0,
                     }]}>
-                      <Text style={[styles.amenityText, { color: item.status === 'confirmed' ? '#10B981' : item.status === 'cancelled' ? '#EF4444' : '#FF9F0A' }]}>
-                        {item.status || 'Confirmed'}
+                      <Text style={[styles.amenityText, { color: tone }]}>
+                        {isCancelled ? 'Cancelled' : isPast ? 'Past' : item.status || 'Confirmed'}
                       </Text>
                     </View>
-                    {(canViewAll || item.user_id === user?.id) && item.status === 'confirmed' && (
+                    {(canViewAll || item.user_id === user?.id) && item.status === 'confirmed' && !isPast && (
                       <TouchableOpacity onPress={() => Alert.alert('Cancel Booking', 'Are you sure?', [
                         { text: 'No', style: 'cancel' },
                         { text: 'Yes', style: 'destructive', onPress: () => handleCancelBooking(item.id) },
@@ -465,6 +740,8 @@ export default function RoomsScreen() {
                       </TouchableOpacity>
                     )}
                   </View>
+                    );
+                  })()}
                 </View>
               </View>
             </SafeBlurView>
@@ -481,6 +758,55 @@ export default function RoomsScreen() {
 
       {/* Room Detail Sheet */}
       <RoomDetailSheet room={selectedRoom} credit={credit} isAdmin={isAdmin} bottomSheetRef={roomSheetRef} onBook={handleBook} />
+
+      {/* Refill Request Modal (web TenantRoomBooking) */}
+      <Modal visible={refillOpen} transparent animationType="fade" onRequestClose={() => !refillSending && setRefillOpen(false)}>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <Pressable style={styles.modalOverlay} onPress={() => !refillSending && setRefillOpen(false)}>
+            <Pressable style={styles.modalCard} onPress={() => {}}>
+              {refillSent ? (
+                <View style={{ alignItems: 'center', paddingVertical: 24, gap: 8 }}>
+                  <Zap size={36} color="#10B981" />
+                  <Text style={styles.cardName}>Request Sent!</Text>
+                  <Text style={styles.emptySubtitle}>Admin will review your refill request shortly.</Text>
+                </View>
+              ) : (
+                <>
+                  <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 14 }}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.cardName}>Request Credit Refill</Text>
+                      <Text style={styles.cardMetaText}>
+                        {Number(credit?.remaining_hours ?? 0)}h remaining of {Number(credit?.monthly_hours ?? 0)}h monthly
+                      </Text>
+                    </View>
+                    <TouchableOpacity onPress={() => setRefillOpen(false)} disabled={refillSending} style={{ padding: 4 }}>
+                      <X size={18} color="#94A3B8" />
+                    </TouchableOpacity>
+                  </View>
+                  <TextInput
+                    style={styles.refillInput}
+                    value={refillReason}
+                    onChangeText={setRefillReason}
+                    placeholder="Reason for refill (optional)..."
+                    placeholderTextColor="rgba(255,255,255,0.3)"
+                    multiline
+                  />
+                  {refillError ? <Text style={styles.refillError}>{refillError}</Text> : null}
+                  <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
+                    <TouchableOpacity style={[styles.modalBtn, styles.modalBtnGhost]} onPress={() => setRefillOpen(false)} disabled={refillSending}>
+                      <Text style={styles.modalBtnGhostText}>Cancel</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[styles.modalBtn, styles.modalBtnPrimary, refillSending && { opacity: 0.6 }]} onPress={handleRefillRequest} disabled={refillSending}>
+                      {refillSending ? <ActivityIndicator size="small" color="#FFF" /> : null}
+                      <Text style={styles.modalBtnPrimaryText}>{refillSending ? 'Sending...' : 'Send Request'}</Text>
+                    </TouchableOpacity>
+                  </View>
+                </>
+              )}
+            </Pressable>
+          </Pressable>
+        </KeyboardAvoidingView>
+      </Modal>
 
       {/* Toast */}
       {toastConfig && (
@@ -504,6 +830,25 @@ const styles = StyleSheet.create({
   creditBannerInner: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,159,10,0.25)', overflow: 'hidden' },
   creditBannerText: { fontSize: 13, fontFamily: 'Urbanist-SemiBold', color: '#E2E8F0' },
   creditBannerHighlight: { color: '#FF9F0A', fontFamily: 'Poppins-Bold' },
+  refillBtn: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, backgroundColor: 'rgba(255,255,255,0.06)' },
+  refillBtnText: { fontSize: 10, fontFamily: 'Urbanist-Bold', textTransform: 'uppercase', letterSpacing: 0.5 },
+  propertyBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', backgroundColor: 'rgba(255,255,255,0.05)' },
+  propertyBarText: { flex: 1, fontSize: 14, fontFamily: 'Urbanist-Bold', color: '#FFFFFF' },
+  changePropertyBtn: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8, borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)' },
+  changePropertyText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: '#CBD5E1' },
+  propertyCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', backgroundColor: 'rgba(255,255,255,0.05)', marginBottom: 10 },
+  propertyIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: 'rgba(112,143,150,0.18)', alignItems: 'center', justifyContent: 'center' },
+  newRefillBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 12, borderRadius: 12, backgroundColor: '#708F96', marginBottom: 12 },
+  newRefillText: { fontSize: 13, fontFamily: 'Urbanist-Bold', color: '#FFFFFF' },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', padding: 24 },
+  modalCard: { backgroundColor: '#1E293B', borderRadius: 20, padding: 18, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
+  refillInput: { minHeight: 80, textAlignVertical: 'top', backgroundColor: 'rgba(0,0,0,0.25)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', borderRadius: 12, padding: 12, color: '#FFFFFF', fontFamily: 'Urbanist-Medium', fontSize: 14 },
+  refillError: { marginTop: 8, fontSize: 12, fontFamily: 'Urbanist-SemiBold', color: '#F87171' },
+  modalBtn: { flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingVertical: 12, borderRadius: 12 },
+  modalBtnGhost: { borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)' },
+  modalBtnGhostText: { fontSize: 14, fontFamily: 'Urbanist-Bold', color: '#CBD5E1' },
+  modalBtnPrimary: { backgroundColor: '#708F96' },
+  modalBtnPrimaryText: { fontSize: 14, fontFamily: 'Urbanist-Bold', color: '#FFFFFF' },
   tabBar: { flexDirection: 'row', marginHorizontal: 16, marginTop: 16, backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 12, padding: 4 },
   tab: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 10 },
   tabActive: { backgroundColor: 'rgba(255,255,255,0.12)' },

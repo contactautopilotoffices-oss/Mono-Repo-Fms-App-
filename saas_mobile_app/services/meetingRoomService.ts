@@ -136,15 +136,11 @@ export interface MeetingRoomSlot {
 
 export async function getMeetingRoomSlotsApi(): Promise<{ slots?: MeetingRoomSlot[]; error?: string }> {
   try {
-    const { data, error } = await serverApi.query<MeetingRoomSlot[]>({
-      table: 'meeting_room_slots',
-      action: 'select',
-      select: '*',
-      orders: [{ column: 'start_time', ascending: true }],
-    });
+    // Same route as web (GET /api/meeting-room-slots), ordered by start time.
+    const { data, error } = await serverApi.get<{ slots?: MeetingRoomSlot[] }>('/api/meeting-room-slots');
 
-    if (error) throw new Error(error.message);
-    return { slots: (data ?? []) as MeetingRoomSlot[] };
+    if (error) throw new Error(routeErrorMessage(error));
+    return { slots: (data?.slots ?? []) as MeetingRoomSlot[] };
   } catch (err: any) {
     return { error: err.message };
   }
@@ -373,6 +369,200 @@ export async function getCompaniesWithCreditsApi(propertyId: string): Promise<{ 
       String(a?.name ?? '').localeCompare(String(b?.name ?? ''))
     );
     return { companies };
+  } catch (err: any) {
+    return { error: err.message };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Predefined slots (web AdminSlotManager)
+// ---------------------------------------------------------------------------
+
+/** Times are "HH:MM" or "HH:MM:SS"; the route stores "HH:MM:SS". */
+export async function createMeetingRoomSlotApi(startTime: string, endTime: string): Promise<{ success?: boolean; slot?: MeetingRoomSlot; error?: string }> {
+  try {
+    const { data, error } = await serverApi.post<{ slot?: MeetingRoomSlot }>('/api/meeting-room-slots', {
+      start_time: startTime,
+      end_time: endTime,
+    });
+    if (error) throw new Error(routeErrorMessage(error));
+    return { success: true, slot: data?.slot };
+  } catch (err: any) {
+    return { error: err.message };
+  }
+}
+
+export async function updateMeetingRoomSlotApi(id: string, startTime: string, endTime: string): Promise<{ success?: boolean; slot?: MeetingRoomSlot; error?: string }> {
+  try {
+    const { data, error } = await serverApi.patch<{ slot?: MeetingRoomSlot }>(`/api/meeting-room-slots/${id}`, {
+      start_time: startTime,
+      end_time: endTime,
+    });
+    if (error) throw new Error(routeErrorMessage(error));
+    return { success: true, slot: data?.slot };
+  } catch (err: any) {
+    return { error: err.message };
+  }
+}
+
+export async function deleteMeetingRoomSlotApi(id: string): Promise<{ success?: boolean; error?: string }> {
+  try {
+    const { error } = await serverApi.delete(`/api/meeting-room-slots/${id}`);
+    if (error) throw new Error(routeErrorMessage(error));
+    return { success: true };
+  } catch (err: any) {
+    return { error: err.message };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Credits: admin list, tenants, history, refill requests (web AdminCreditsPanel / TenantRoomBooking)
+// ---------------------------------------------------------------------------
+
+export interface PropertyTenant {
+  id: string;
+  full_name: string;
+  email: string;
+  user_photo_url?: string | null;
+}
+
+export interface AdminCreditRecord extends MeetingRoomCredit {
+  tenant?: { id: string; full_name: string; email: string } | null;
+  company?: { id: string; name: string; logo_url?: string | null } | null;
+  assigned_by_user?: { full_name: string } | null;
+}
+
+export interface RefillRequest {
+  id: string;
+  property_id: string;
+  user_id: string;
+  requested_hours?: number;
+  reason: string | null;
+  admin_note: string | null;
+  status: string;
+  created_at: string;
+  reviewed_at: string | null;
+  tenant?: { id: string; full_name: string; email: string } | null;
+  reviewer?: { full_name: string } | null;
+}
+
+export interface CreditLogEntry {
+  id: string;
+  action: string;
+  hours_changed: number;
+  hours_after: number;
+  created_at: string;
+  notes: string | null;
+  performed_by_user: { full_name: string } | null;
+}
+
+export interface BookableProperty {
+  id: string;
+  name: string;
+  room_count: number;
+}
+
+/** HR and CRM org roles book rooms for free across the org's properties (web creditFreeRoles.ts). */
+export const CREDIT_FREE_BOOKING_ROLES = ['hr', 'hr_head', 'hr_manager', 'hr_ops', 'bd_rep', 'bd_admin', 'bd_super_admin'];
+
+export function isCreditFreeBookingRole(role?: string | null): boolean {
+  return !!role && CREDIT_FREE_BOOKING_ROLES.includes(String(role).toLowerCase());
+}
+
+/** Admin view of every credit record (tenant and company) for a property. */
+export async function getAdminMeetingRoomCreditsApi(propertyId: string): Promise<{ credits?: AdminCreditRecord[]; error?: string }> {
+  try {
+    const { data, error } = await serverApi.get<{ credits?: AdminCreditRecord[] }>(
+      `/api/meeting-room-credits?propertyId=${encodeURIComponent(propertyId)}`
+    );
+    if (error) throw new Error(routeErrorMessage(error));
+    return { credits: data?.credits ?? [] };
+  } catch (err: any) {
+    return { error: err.message };
+  }
+}
+
+export async function getPropertyTenantsApi(propertyId: string): Promise<{ tenants?: PropertyTenant[]; error?: string }> {
+  try {
+    const { data, error } = await serverApi.get<{ tenants?: PropertyTenant[] }>(
+      `/api/meeting-room-credits/tenants?propertyId=${encodeURIComponent(propertyId)}`
+    );
+    if (error) throw new Error(routeErrorMessage(error));
+    return { tenants: data?.tenants ?? [] };
+  } catch (err: any) {
+    return { error: err.message };
+  }
+}
+
+export async function getCreditHistoryApi(params: { propertyId: string; companyId?: string; userId?: string }): Promise<{ logs?: CreditLogEntry[]; error?: string }> {
+  try {
+    const qs = new URLSearchParams({ propertyId: params.propertyId });
+    if (params.companyId) qs.set('companyId', params.companyId);
+    else if (params.userId) qs.set('userId', params.userId);
+    const { data, error } = await serverApi.get<{ logs?: CreditLogEntry[] }>(`/api/meeting-room-credits/history?${qs.toString()}`);
+    if (error) throw new Error(routeErrorMessage(error));
+    return { logs: data?.logs ?? [] };
+  } catch (err: any) {
+    return { error: err.message };
+  }
+}
+
+/** Admins get every request for the property; everyone else only their own. */
+export async function getRefillRequestsApi(propertyId: string, status?: 'pending' | 'approved' | 'rejected'): Promise<{ requests?: RefillRequest[]; error?: string }> {
+  try {
+    const qs = new URLSearchParams({ propertyId });
+    if (status) qs.set('status', status);
+    const { data, error } = await serverApi.get<{ requests?: RefillRequest[] }>(`/api/meeting-room-credits/refill-requests?${qs.toString()}`);
+    if (error) throw new Error(routeErrorMessage(error));
+    return { requests: data?.requests ?? [] };
+  } catch (err: any) {
+    return { error: err.message };
+  }
+}
+
+export async function createRefillRequestApi(propertyId: string, reason?: string): Promise<{ success?: boolean; request?: RefillRequest; error?: string }> {
+  try {
+    const { data, error } = await serverApi.post<{ request?: RefillRequest }>('/api/meeting-room-credits/refill-requests', {
+      propertyId,
+      reason: reason?.trim() || undefined,
+    });
+    if (error) throw new Error(routeErrorMessage(error));
+    return { success: true, request: data?.request };
+  } catch (err: any) {
+    return { error: err.message };
+  }
+}
+
+export async function reviewRefillRequestApi(
+  requestId: string,
+  action: 'approve' | 'reject',
+  hours?: number,
+  adminNote?: string
+): Promise<{ success?: boolean; error?: string }> {
+  try {
+    const { error } = await serverApi.patch(`/api/meeting-room-credits/refill-requests/${requestId}`, {
+      action,
+      hours: hours && hours > 0 ? hours : undefined,
+      adminNote: adminNote?.trim() || undefined,
+    });
+    if (error) throw new Error(routeErrorMessage(error));
+    return { success: true };
+  } catch (err: any) {
+    return { error: err.message };
+  }
+}
+
+/** HR/CRM only: `forbidden` is true when the caller is not a credit-free booker in the org (route answers 403). */
+export async function getBookablePropertiesApi(orgId: string): Promise<{ properties?: BookableProperty[]; forbidden?: boolean; error?: string }> {
+  try {
+    const { data, error } = await serverApi.get<{ properties?: BookableProperty[] }>(
+      `/api/meeting-rooms/bookable-properties?orgId=${encodeURIComponent(orgId)}`
+    );
+    if (error) {
+      if (/^Server error 403/.test(error.message)) return { forbidden: true, properties: [] };
+      throw new Error(routeErrorMessage(error));
+    }
+    return { properties: data?.properties ?? [] };
   } catch (err: any) {
     return { error: err.message };
   }

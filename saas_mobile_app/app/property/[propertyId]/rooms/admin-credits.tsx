@@ -42,7 +42,11 @@ import {
   CheckCircle2,
   Plus,
   Trash2,
+  History,
 } from 'lucide-react-native';
+import AdminCreditsPanel from '@/components/meeting-rooms/AdminCreditsPanel';
+import AdminSlotManager from '@/components/meeting-rooms/AdminSlotManager';
+import CreditHistorySheet from '@/components/meeting-rooms/CreditHistorySheet';
 
 // The companies route joins every credit row for the company; use the one for this property (web merges by company_id per property).
 function getCompanyCredit(company: any, propertyId: string) {
@@ -66,6 +70,10 @@ export default function AdminCreditsScreen() {
 
 
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  // Web AdminRoomManager tabs: Companies (CompanyKanban), Tenants + refill requests (AdminCreditsPanel), Slots (AdminSlotManager).
+  const [activeTab, setActiveTab] = useState<'companies' | 'tenants' | 'slots'>('companies');
+  const [pendingRefills, setPendingRefills] = useState(0);
+  const [companyHistory, setCompanyHistory] = useState<{ id: string; name: string } | null>(null);
 
   // Editing state
   const [editHours, setEditHours] = useState<Record<string, string>>({});
@@ -292,6 +300,16 @@ export default function AdminCreditsScreen() {
                 )}
               </TouchableOpacity>
 
+              {credit && (
+                <TouchableOpacity
+                  style={styles.historyBtn}
+                  onPress={() => setCompanyHistory({ id: item.id, name: item.name })}
+                >
+                  <History size={15} color="#CBD5E1" />
+                  <Text style={styles.historyBtnText}>View Credit History</Text>
+                </TouchableOpacity>
+              )}
+
               <View style={styles.divider} />
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
                 <Text style={[styles.sectionTitle, { marginBottom: 0 }]}>Aligned Tenants</Text>
@@ -345,18 +363,51 @@ export default function AdminCreditsScreen() {
           <ChevronLeft size={24} color="#FFFFFF" />
         </TouchableOpacity>
         <View style={styles.headerTitleWrap}>
-          <Text style={styles.headerTitle}>Company Credits</Text>
-          <Text style={styles.headerSubtitle}>Manage meeting room limits</Text>
+          <Text style={styles.headerTitle}>
+            {activeTab === 'companies' ? 'Company Credits' : activeTab === 'tenants' ? 'Tenant Credits' : 'Time Slots'}
+          </Text>
+          <Text style={styles.headerSubtitle}>
+            {activeTab === 'slots' ? 'Quick-pick booking slots' : 'Manage meeting room limits'}
+          </Text>
         </View>
-        <TouchableOpacity 
-          style={styles.backBtn}
-          onPress={() => router.push(`/property/${propertyId}/rooms/add-company`)}
-        >
-          <Plus size={24} color="#FFFFFF" />
-        </TouchableOpacity>
+        {activeTab === 'companies' ? (
+          <TouchableOpacity 
+            style={styles.backBtn}
+            onPress={() => router.push(`/property/${propertyId}/rooms/add-company`)}
+          >
+            <Plus size={24} color="#FFFFFF" />
+          </TouchableOpacity>
+        ) : (
+          <View style={{ width: 40 }} />
+        )}
       </SafeBlurView>
 
-      {isLoading ? (
+      <View style={styles.tabBar}>
+        {[
+          { key: 'companies', label: 'Companies' },
+          { key: 'tenants', label: 'Tenants' },
+          { key: 'slots', label: 'Slots' },
+        ].map((t) => (
+          <TouchableOpacity
+            key={t.key}
+            style={[styles.tab, activeTab === t.key && styles.tabActive]}
+            onPress={() => setActiveTab(t.key as any)}
+          >
+            <Text style={[styles.tabText, activeTab === t.key && styles.tabTextActive]}>{t.label}</Text>
+            {t.key === 'tenants' && pendingRefills > 0 && (
+              <View style={styles.tabBadge}>
+                <Text style={styles.tabBadgeText}>{pendingRefills}</Text>
+              </View>
+            )}
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      {activeTab === 'tenants' ? (
+        <AdminCreditsPanel propertyId={propertyId} onPendingCountChange={setPendingRefills} />
+      ) : activeTab === 'slots' ? (
+        <AdminSlotManager />
+      ) : isLoading ? (
         <View style={{ flex: 1, padding: 16 }}>
           <SkeletonLoader type="list" count={4} />
         </View>
@@ -376,6 +427,14 @@ export default function AdminCreditsScreen() {
           }
         />
       )}
+
+      <CreditHistorySheet
+        visible={!!companyHistory}
+        propertyId={propertyId}
+        companyId={companyHistory?.id}
+        title={companyHistory?.name ?? ''}
+        onClose={() => setCompanyHistory(null)}
+      />
 
       <BottomSheetModal
         ref={addMemberSheetRef}
@@ -475,6 +534,15 @@ const styles = StyleSheet.create({
   saveBtn: { backgroundColor: '#708F96', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 12, borderRadius: 10 },
   saveBtnDisabled: { opacity: 0.7 },
   saveBtnText: { color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 14 },
+  historyBtn: { marginTop: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)' },
+  historyBtnText: { color: '#CBD5E1', fontFamily: 'Urbanist-Bold', fontSize: 13 },
+  tabBar: { flexDirection: 'row', marginHorizontal: 16, marginTop: 12, backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 12, padding: 4 },
+  tab: { flex: 1, flexDirection: 'row', gap: 6, paddingVertical: 9, alignItems: 'center', justifyContent: 'center', borderRadius: 10 },
+  tabActive: { backgroundColor: 'rgba(255,255,255,0.12)' },
+  tabText: { fontSize: 13, fontFamily: 'Urbanist-SemiBold', color: '#94A3B8' },
+  tabTextActive: { color: '#FFFFFF' },
+  tabBadge: { minWidth: 16, height: 16, borderRadius: 8, backgroundColor: '#F43F5E', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  tabBadgeText: { fontSize: 9, fontFamily: 'Urbanist-Bold', color: '#FFF' },
   noMembersText: { fontSize: 13, color: '#94A3B8', fontFamily: 'Urbanist-Medium', fontStyle: 'italic' },
   membersList: { gap: 12 },
   memberItem: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, backgroundColor: 'rgba(0,0,0,0.15)', borderRadius: 12 },

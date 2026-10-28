@@ -49,11 +49,16 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
         reviewed_at: new Date().toISOString(),
       })
       .eq("id", id)
+      .eq("status", "pending")
       .select()
-      .single();
+      .maybeSingle();
 
     if (updateError) {
       return NextResponse.json({ error: updateError.message }, { status: 500 });
+    }
+    // Another admin reviewed it between the read above and this update: do not add hours twice.
+    if (!updatedReq) {
+      return NextResponse.json({ error: "Request already reviewed" }, { status: 409 });
     }
 
     if (action === "approve") {
