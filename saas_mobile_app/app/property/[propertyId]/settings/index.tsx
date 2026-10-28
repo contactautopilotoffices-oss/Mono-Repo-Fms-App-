@@ -25,7 +25,6 @@ import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { queryKeys } from '@/utils/queryKeys';
 import { Colors, DASHBOARD_BACKGROUNDS, type DashboardBgKey } from '@/constants/Colors';
 import { createClient } from '@/utils/supabase/client';
-import { serverApi } from '@/lib/serverApi';
 import { LinearGradient } from 'expo-linear-gradient';
 import { mmkvAsyncStorage as AsyncStorage } from '@/utils/storage';
 import * as ImagePicker from 'expo-image-picker';
@@ -48,8 +47,24 @@ import {
   Lock,
   Mail,
   Upload,
+  Pencil,
+  Bell,
 } from 'lucide-react-native';
 import { Ionicons } from '@expo/vector-icons';
+import EditPropertyModal from '@/components/dashboard/EditPropertyModal';
+import PropertyFeaturesCard from '@/components/settings/PropertyFeaturesCard';
+import TicketConfigCard from '@/components/settings/TicketConfigCard';
+import OrgServiceSettingsModal from '@/components/settings/OrgServiceSettingsModal';
+import { apiFetch } from '@/utils/api/mobileApi';
+import {
+  getPropertyDetails,
+  findAdminOrganizationId,
+  getWallpaper,
+  uploadWallpaper,
+  resetWallpaper,
+  type PropertyDetails,
+  type MyProfile,
+} from '@/services/settingsService';
 
 // ─── Permission helpers (lazy so web doesn't crash) ──────────────────────────
 let CameraModule: any = null;
@@ -63,21 +78,11 @@ if (Platform.OS !== 'web') {
 }
 
 // ─── Types ───────────────────────────────────────────────────────────────────
-interface Property {
-  id: string;
-  name: string;
-  code: string;
-  address?: string;
-}
+type Property = PropertyDetails;
+type UserProfile = MyProfile;
 
-interface UserProfile {
-  id: string;
-  full_name: string;
-  email: string;
-  user_photo_url?: string | null;
-  role?: string;
-  designation?: string;
-}
+const WALLPAPER_KEY = 'fms_dashboard_background';
+const isRemoteUrl = (v?: string | null) => !!v && (v.startsWith('http://') || v.startsWith('https://'));
 
 export default function SettingsScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
@@ -92,6 +97,9 @@ export default function SettingsScreen() {
   const [dashboardBg, setDashboardBg] = useState<DashboardBgKey | string>('default');
   const [showBgPicker, setShowBgPicker] = useState(false);
   const [showSecurityModal, setShowSecurityModal] = useState(false);
+  const [showEditProperty, setShowEditProperty] = useState(false);
+  const [showOrgSettings, setShowOrgSettings] = useState(false);
+  const [bgSyncing, setBgSyncing] = useState(false);
 
   // Permissions state
   const [perms, setPerms] = useState({
@@ -103,33 +111,22 @@ export default function SettingsScreen() {
   const supabase = React.useMemo(() => createClient(), []);
 
   // ─── Fetch data ────────────────────────────────────────────────────────────
+  // Property via GET /api/properties/[id] (adds status, image and whether the caller can manage it);
+  // profile via GET /api/users/[id] (adds org memberships, used for the org settings entry)
   const fetchData = useCallback(async () => {
-    if (!propertyId || !user) return { property: null as Property | null, userProfile: null as UserProfile | null };
-    try {
-      const [propRes, userRes] = await Promise.all([
-        serverApi.query<Property[]>({
-          table: 'properties',
-          action: 'select',
-          select: 'id, name, code, address',
-          filters: [{ op: 'eq', column: 'id', value: propertyId }],
-          limit: 1,
-        }),
-        serverApi.query<UserProfile[]>({
-          table: 'users',
-          action: 'select',
-          select: 'id, full_name, email, user_photo_url',
-          filters: [{ op: 'eq', column: 'id', value: user.id }],
-          limit: 1,
-        }),
-      ]);
-      return {
-        property: propRes.data?.[0] || null,
-        userProfile: userRes.data?.[0] || null,
-      };
-    } catch (error) {
-      console.error('Error fetching settings data:', error);
-      return { property: null as Property | null, userProfile: null as UserProfile | null };
-    }
+    const empty = { property: null as Property | null, canManage: false, userProfile: null as UserProfile | null };
+    if (!propertyId || !user) return empty;
+    const [propRes, userRes] = await Promise.allSettled([
+      getPropertyDetails(propertyId),
+      apiFetch<{ success?: boolean; data?: UserProfile }>(`/api/users/${user.id}`),
+    ]);
+    if (propRes.status === 'rejected') console.error('Error fetching property for settings:', propRes.reason);
+    if (userRes.status === 'rejected') console.error('Error fetching profile for settings:', userRes.reason);
+    return {
+      property: propRes.status === 'fulfilled' ? propRes.value.property : null,
+      canManage: propRes.status === 'fulfilled' ? propRes.value.canManage : false,
+      userProfile: userRes.status === 'fulfilled' ? userRes.value?.data ?? null : null,
+    };
   }, [propertyId, user]);
 
   useEffect(() => {
@@ -137,9 +134,26 @@ export default function SettingsScreen() {
       const locSetting = await AsyncStorage.getItem('fms_weather_location_enabled');
       setLocationEnabled(locSetting !== 'false');
 
-      const bgSetting = await AsyncStorage.getItem('fms_dashboard_background');
+      const bgSetting = await AsyncStorage.getItem(WALLPAPER_KEY);
       if (bgSetting) {
         setDashboardBg(bgSetting);
+      }
+
+      // Wallpaper is synced through users.metadata like web WallpaperSettings; the local value
+      // stays as the fallback cache. A built-in preset picked on this device is kept as is.
+      try {
+        const remote = await getWallpaper();
+        const isPreset = !!bgSetting && bgSetting in DASHBOARD_BACKGROUNDS;
+        if (remote?.url && !isPreset && remote.url !== bgSetting) {
+          await AsyncStorage.setItem(WALLPAPER_KEY, remote.url);
+          setDashboardBg(remote.url);
+        } else if (!remote?.url && isRemoteUrl(bgSetting)) {
+          // Reset elsewhere (web "standard background")
+          await AsyncStorage.removeItem(WALLPAPER_KEY);
+          setDashboardBg('default');
+        }
+      } catch (e) {
+        console.log('Wallpaper sync skipped, using the local setting:', e);
       }
     })();
   }, []);
@@ -163,7 +177,7 @@ export default function SettingsScreen() {
     }
   }, []);
 
-  const { data, isLoading, isFetching, refetch } = useServerQuery<{ property: Property | null; userProfile: UserProfile | null }>(
+  const { data, isLoading, isFetching, refetch } = useServerQuery<{ property: Property | null; canManage: boolean; userProfile: UserProfile | null }>(
     queryKeys.property.settings(propertyId),
     fetchData,
     { staleTime: 1000 * 60 * 5 }
@@ -174,7 +188,16 @@ export default function SettingsScreen() {
   const { refreshing: pullRefreshing, onRefresh: onPullRefresh } = usePullToRefresh(refetch);
 
   const property = data?.property ?? null;
+  const canManageProperty = !!data?.canManage;
   const userProfile = data?.userProfile ?? null;
+  // Web SettingsView shows the org notification/service tabs to org super admins / admins / owners
+  const adminOrgId = findAdminOrganizationId(userProfile?.organization_memberships, property?.organization_id);
+  const adminOrgName = (userProfile?.organization_memberships || []).find((m) => m.organization_id === adminOrgId)?.organizations?.name;
+  const cardStyle = [
+    styles.widget,
+    { backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : '#fff', borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)' },
+  ];
+  const sectionLabelColor = { color: isDark ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.4)' };
 
   useEffect(() => {
     refreshPermissions();
@@ -261,7 +284,7 @@ export default function SettingsScreen() {
 
   // ─── Background picker ─────────────────────────────────────────────────────
   const handleSelectBg = async (key: string) => {
-    await AsyncStorage.setItem('fms_dashboard_background', key);
+    await AsyncStorage.setItem(WALLPAPER_KEY, key);
     setDashboardBg(key);
     setShowBgPicker(false);
     Alert.alert('Background Updated', 'Your dashboard background will change on next refresh.');
@@ -286,7 +309,25 @@ export default function SettingsScreen() {
       });
 
       if (!result.canceled && result.assets[0].uri) {
-        await handleSelectBg(result.assets[0].uri);
+        const localUri = result.assets[0].uri;
+        // Local copy first so the dashboard changes even if the upload fails
+        await AsyncStorage.setItem(WALLPAPER_KEY, localUri);
+        setDashboardBg(localUri);
+        setShowBgPicker(false);
+        setBgSyncing(true);
+        try {
+          const saved = await uploadWallpaper(localUri);
+          if (saved?.url) {
+            await AsyncStorage.setItem(WALLPAPER_KEY, saved.url);
+            setDashboardBg(saved.url);
+          }
+          Alert.alert('Background Updated', 'Your wallpaper is saved to your account and also shows on the web app.');
+        } catch (uploadErr) {
+          console.error('Wallpaper upload error:', uploadErr);
+          Alert.alert('Saved on this device', 'The wallpaper could not be synced to your account, so it only applies on this device for now.');
+        } finally {
+          setBgSyncing(false);
+        }
       }
     } catch (e) {
       console.error('Image picker error:', e);
@@ -295,9 +336,11 @@ export default function SettingsScreen() {
   };
 
   const clearBgOverride = async () => {
-    await AsyncStorage.removeItem('fms_dashboard_background');
+    await AsyncStorage.removeItem(WALLPAPER_KEY);
     setDashboardBg('default');
     setShowBgPicker(false);
+    // Same as web "revert to the standard background"
+    resetWallpaper().catch((e) => console.log('Wallpaper reset not synced:', e));
     Alert.alert('Background Reset', 'Dashboard will now use the default background.');
   };
 
@@ -440,14 +483,55 @@ export default function SettingsScreen() {
           <WidgetCard>
             <Text style={[styles.sectionLabel, { color: isDark ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.4)' }]}>PROPERTY</Text>
             <View style={styles.propertyRow}>
-              <View style={styles.widgetIconWrap}>
-                <Building2 size={20} color="#708F96" />
-              </View>
+              {property.image_url ? (
+                <Image source={{ uri: property.image_url }} style={styles.propertyThumb} />
+              ) : (
+                <View style={styles.widgetIconWrap}>
+                  <Building2 size={20} color="#708F96" />
+                </View>
+              )}
               <View style={{ flex: 1, marginLeft: 12 }}>
                 <Text style={[styles.propertyName, { color: colors.text }]} numberOfLines={1}>{property.name}</Text>
-                <Text style={[styles.propertyCode, { color: colors.textSecondary }]}>{property.code}</Text>
+                <Text style={[styles.propertyCode, { color: colors.textSecondary }]}>
+                  {[property.code, property.status ? property.status.charAt(0).toUpperCase() + property.status.slice(1) : null].filter(Boolean).join(' · ')}
+                </Text>
               </View>
+              {canManageProperty && (
+                <TouchableOpacity style={styles.editBtn} onPress={() => setShowEditProperty(true)} activeOpacity={0.7}>
+                  <Pencil size={16} color="#708F96" />
+                </TouchableOpacity>
+              )}
             </View>
+          </WidgetCard>
+        )}
+
+        {/* Property configuration for managers (web PropertyFeaturesModal + ticket-config).
+            Plain Views rather than WidgetCard: WidgetCard is redefined each render, which would
+            remount these self-loading cards. */}
+        {property && canManageProperty && (
+          <View style={cardStyle}>
+            <Text style={[styles.sectionLabel, sectionLabelColor]}>OPERATIONAL TOGGLES</Text>
+            <PropertyFeaturesCard propertyId={property.id} />
+          </View>
+        )}
+
+        {property && canManageProperty && (
+          <View style={cardStyle}>
+            <Text style={[styles.sectionLabel, sectionLabelColor]}>TICKET CONFIGURATION</Text>
+            <TicketConfigCard propertyId={property.id} />
+          </View>
+        )}
+
+        {/* Organization settings for org admins (web SettingsView notification/service tabs) */}
+        {adminOrgId && (
+          <WidgetCard>
+            <Text style={[styles.sectionLabel, sectionLabelColor]}>ORGANIZATION</Text>
+            <MenuRow
+              icon={<Bell size={18} color="#708F96" />}
+              title="Notifications & Services"
+              subtitle="Notification channels, email and WhatsApp"
+              onPress={() => setShowOrgSettings(true)}
+            />
           </WidgetCard>
         )}
 
@@ -468,9 +552,15 @@ export default function SettingsScreen() {
             icon={<ImageIcon size={18} color="#708F96" />}
             title="Dashboard Background"
             subtitle={
-              dashboardBg in DASHBOARD_BACKGROUNDS 
+              bgSyncing
+                ? 'Syncing to your account...'
+                : dashboardBg in DASHBOARD_BACKGROUNDS
                 ? DASHBOARD_BACKGROUNDS[dashboardBg as DashboardBgKey]?.label || 'Night'
-                : 'Custom Photo'
+                : isRemoteUrl(dashboardBg)
+                ? 'Custom Photo (synced)'
+                : dashboardBg === 'default'
+                ? 'Default'
+                : 'Custom Photo (this device)'
             }
             onPress={() => setShowBgPicker(true)}
           />
@@ -573,6 +663,26 @@ export default function SettingsScreen() {
             </SafeBlurView>
           </View>
         </Modal>
+      )}
+
+      {/* Edit Property (managers) */}
+      {property && canManageProperty && (
+        <EditPropertyModal
+          property={property}
+          isOpen={showEditProperty}
+          onClose={() => setShowEditProperty(false)}
+          onSuccess={() => refetch()}
+        />
+      )}
+
+      {/* Org notification / service settings (org admins) */}
+      {adminOrgId && (
+        <OrgServiceSettingsModal
+          visible={showOrgSettings}
+          organizationId={adminOrgId}
+          organizationName={adminOrgName}
+          onClose={() => setShowOrgSettings(false)}
+        />
       )}
 
       {/* ── Security Modal ── */}
@@ -729,6 +839,19 @@ const styles = StyleSheet.create({
   // Property
   propertyRow: {
     flexDirection: 'row',
+    alignItems: 'center',
+  },
+  propertyThumb: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+  },
+  editBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(112,143,150,0.12)',
+    justifyContent: 'center',
     alignItems: 'center',
   },
   propertyName: {

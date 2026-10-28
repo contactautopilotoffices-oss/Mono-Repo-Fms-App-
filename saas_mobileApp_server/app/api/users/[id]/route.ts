@@ -12,6 +12,92 @@ interface UpdateUserRequest {
   is_active?: boolean;
   organizationId?: string;
   propertyId?: string;
+  // Self-only profile fields (web /api/users/profile PATCH + SettingsView vendor shop name).
+  // reporting_manager_id is never accepted, same as web.
+  employee_code?: string;
+  designation?: string;
+  department?: string;
+  location?: string;
+  shop_name?: string;
+}
+
+type AdminClient = ReturnType<typeof createAdminClient>;
+
+/**
+ * Employee profile fields and reporting manager name, resolved the same way as web
+ * GET /api/users/profile. Also the user's vendor row (SettingsView shows Shop Name for vendors).
+ */
+async function loadEmployeeDetails(admin: AdminClient, userId: string, email: string | null | undefined, isSelf: boolean) {
+  const userFilter = email ? `user_id.eq.${userId},email.eq.${email}` : `user_id.eq.${userId}`;
+  const [{ data: empProfile }, { data: vendor }] = await Promise.all([
+    admin.from("employee_profiles").select("*").or(userFilter).limit(1).maybeSingle(),
+    admin.from("vendors").select("id, shop_name").eq("user_id", userId).limit(1).maybeSingle(),
+  ]);
+
+  // Web auto-links an employee profile matched only by email
+  if (isSelf && empProfile && !empProfile.user_id) {
+    admin
+      .from("employee_profiles")
+      .update({ user_id: userId, reconciliation_status: "linked" })
+      .eq("id", empProfile.id)
+      .then(() => {}, () => {});
+  }
+
+  const withCode = (name: string, code?: string | null) => (code ? `${name} (${code})` : name);
+  const nameOf = (prof: any) => {
+    const u = Array.isArray(prof?.user) ? prof.user[0] : prof?.user;
+    return u?.full_name || `${prof?.first_name || ""} ${prof?.last_name || ""}`.trim();
+  };
+
+  let reportingManagerName: string | null = null;
+  if (empProfile?.reporting_manager_id) {
+    const { data: mgrUser } = await admin
+      .from("users")
+      .select("full_name, id")
+      .eq("id", empProfile.reporting_manager_id)
+      .maybeSingle();
+    if (mgrUser?.full_name) {
+      const { data: mgrProf } = await admin
+        .from("employee_profiles")
+        .select("employee_code")
+        .or(`user_id.eq.${mgrUser.id},id.eq.${empProfile.reporting_manager_id}`)
+        .limit(1)
+        .maybeSingle();
+      reportingManagerName = withCode(mgrUser.full_name, mgrProf?.employee_code);
+    } else {
+      const { data: mgrEmpProf } = await admin
+        .from("employee_profiles")
+        .select("first_name, last_name, employee_code, user:users!user_id(full_name)")
+        .eq("id", empProfile.reporting_manager_id)
+        .maybeSingle();
+      const baseName = mgrEmpProf ? nameOf(mgrEmpProf) : "";
+      if (baseName) reportingManagerName = withCode(baseName, (mgrEmpProf as any)?.employee_code);
+    }
+  }
+  if (!reportingManagerName && empProfile?.reporting_manager_code) {
+    const { data: mgrProf } = await admin
+      .from("employee_profiles")
+      .select("first_name, last_name, employee_code, user:users!user_id(full_name)")
+      .eq("employee_code", empProfile.reporting_manager_code)
+      .limit(1)
+      .maybeSingle();
+    if (mgrProf) {
+      const baseName = nameOf(mgrProf);
+      if (baseName) reportingManagerName = withCode(baseName, (mgrProf as any).employee_code);
+    } else {
+      // Web fallback: the code column sometimes holds the manager's name
+      reportingManagerName = empProfile.reporting_manager_code;
+    }
+  }
+
+  return {
+    employee_code: empProfile?.employee_code || null,
+    department: empProfile?.department || null,
+    designation: empProfile?.designation || null,
+    location: empProfile?.location || null,
+    reporting_manager_name: reportingManagerName,
+    vendor: vendor ? { id: vendor.id, shop_name: vendor.shop_name ?? "" } : null,
+  };
 }
 
 export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
@@ -77,10 +163,18 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       .eq("user_id", id)
       .eq("is_active", true);
 
+    let employee: Partial<Awaited<ReturnType<typeof loadEmployeeDetails>>> = {};
+    try {
+      employee = await loadEmployeeDetails(admin, id, user.email, id === auth.user.id);
+    } catch (empErr) {
+      console.warn("[users/[id]] GET employee details warning:", empErr);
+    }
+
     return NextResponse.json({
       success: true,
       data: {
         ...user,
+        ...employee,
         property_memberships: propertyMemberships ?? [],
         organization_memberships: orgMemberships ?? []
       }
@@ -138,6 +232,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     const { id } = await context.params;
     const body = (await request.json()) as UpdateUserRequest;
     const { full_name, phone, user_photo_url, is_active, organizationId, propertyId } = body;
+    const { employee_code, designation, department, location, shop_name } = body;
 
     if (!id) {
       return NextResponse.json({ error: "User id is required" }, { status: 400 });
@@ -165,6 +260,14 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       return NextResponse.json({ error: "Users cannot change their own active status" }, { status: 403 });
     }
 
+    // Employee/vendor fields are self-service only, like web /api/users/profile
+    const hasProfileFields = [employee_code, designation, department, location, shop_name].some((v) => v !== undefined);
+    if (hasProfileFields && !isSelfUpdate) {
+      return NextResponse.json({ error: "Only your own profile fields can be changed" }, { status: 403 });
+    }
+    const cleanECode =
+      employee_code !== undefined && employee_code !== null ? String(employee_code).trim().toUpperCase() : undefined;
+
     const admin = createAdminClient();
     const updatePayload: Record<string, unknown> = {};
     if (full_name !== undefined) updatePayload.full_name = full_name ? String(full_name).trim() : null;
@@ -173,7 +276,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     if (cleanPhone !== undefined) updatePayload.phone = cleanPhone;
     if (user_photo_url !== undefined) updatePayload.user_photo_url = user_photo_url;
 
-    if (!Object.keys(updatePayload).length && is_active === undefined) {
+    if (!Object.keys(updatePayload).length && is_active === undefined && !hasProfileFields) {
       return NextResponse.json({ error: "No supported fields to update" }, { status: 400 });
     }
 
@@ -255,7 +358,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     }
 
     // Self-service profile save: same side effects as web /api/users/profile
-    if (isSelfUpdate && (updatePayload.full_name !== undefined || cleanPhone !== undefined)) {
+    if (isSelfUpdate && (updatePayload.full_name !== undefined || cleanPhone !== undefined || hasProfileFields)) {
       try {
         const empUpdates: Record<string, unknown> = { updated_at: new Date().toISOString() };
         const cleanName = updatePayload.full_name as string | null | undefined;
@@ -265,6 +368,10 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
           empUpdates.last_name = parts.slice(1).join(" ") || "";
         }
         if (cleanPhone !== undefined) empUpdates.phone = cleanPhone;
+        if (cleanECode !== undefined) empUpdates.employee_code = cleanECode;
+        if (department !== undefined) empUpdates.department = department;
+        if (designation !== undefined) empUpdates.designation = designation;
+        if (location !== undefined) empUpdates.location = location;
         const email = auth.user.email;
         const { data: existingProf } = await admin
           .from("employee_profiles")
@@ -275,18 +382,19 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
           await admin.from("employee_profiles").update({ ...empUpdates, user_id: id }).eq("id", existingProf.id);
         }
         // Web creates an employee_profiles row only when a name or employee code is given and none exists
-        else if (cleanName) {
-          const parts = cleanName.split(" ");
+        else if (cleanECode || cleanName) {
+          const defaultEmailPrefix = email ? email.split("@")[0] : "employee";
+          const parts = (cleanName || defaultEmailPrefix).split(" ");
           await admin.from("employee_profiles").insert({
             user_id: id,
-            employee_code: `E${Math.floor(100 + Math.random() * 900)}`,
+            employee_code: cleanECode || `E${Math.floor(100 + Math.random() * 900)}`,
             first_name: parts[0] || "Employee",
             last_name: parts.slice(1).join(" ") || "",
             email: email || "",
             phone: cleanPhone || null,
-            department: "Operations",
-            designation: "Executive",
-            location: "Lower Parel",
+            department: department || "Operations",
+            designation: designation || "Executive",
+            location: location || "Lower Parel",
             reconciliation_status: "linked",
             is_active: true,
           });
@@ -297,10 +405,23 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
             ...(authUserRes?.user?.user_metadata || {}),
             ...(cleanName ? { full_name: cleanName } : {}),
             ...(cleanPhone !== undefined ? { phone: cleanPhone } : {}),
+            ...(cleanECode !== undefined ? { employee_code: cleanECode } : {}),
           },
         });
       } catch (syncErr) {
         console.warn("[saas-mobile-server] users/[id] profile sync warning:", syncErr);
+      }
+
+      // SettingsView updates the caller's own vendor shop name (the vendors row linked to the user)
+      if (shop_name !== undefined) {
+        const { error: vendorError } = await admin
+          .from("vendors")
+          .update({ shop_name: String(shop_name ?? "").trim() })
+          .eq("user_id", id);
+        if (vendorError) {
+          console.error("[saas-mobile-server] users/[id] PATCH vendor shop_name error:", vendorError);
+          return NextResponse.json({ error: "Failed to update shop name" }, { status: 500 });
+        }
       }
 
       if (cleanPhone && !previousPhone) {

@@ -17,7 +17,7 @@ export async function GET(request: NextRequest, props: { params: Promise<{ id: s
     const admin = createAdminClient();
     const { data: property, error } = await admin
       .from("properties")
-      .select("id, organization_id, code, name, created_at")
+      .select("id, organization_id, code, name, status, image_url, address, created_at")
       .eq("id", params.id)
       .single();
 
@@ -28,8 +28,10 @@ export async function GET(request: NextRequest, props: { params: Promise<{ id: s
         { status: error?.code === "PGRST116" ? 404 : 500 }
       );
     }
+    // Lets the settings screen show the edit controls only to callers the PATCH below accepts
+    const can_manage = await canManageProperty(auth.user.id, params.id);
     // `data` + `success` is the shape the users screen reads; `property` kept for existing callers
-    return NextResponse.json({ success: true, property, data: property }, { status: 200 });
+    return NextResponse.json({ success: true, property, data: property, can_manage }, { status: 200 });
   } catch (error) {
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

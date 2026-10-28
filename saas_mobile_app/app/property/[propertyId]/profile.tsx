@@ -39,21 +39,16 @@ import {
   Shield,
   Building2,
   Image as ImageIcon,
+  UserCheck,
+  Layers,
 } from 'lucide-react-native';
+import { updateMyProfile, isTenantAccount, type MyProfile } from '@/services/settingsService';
 import * as ImagePicker from 'expo-image-picker';
 import { BottomSheetModal, BottomSheetBackdrop } from '@gorhom/bottom-sheet';
 import { createClient } from '@/utils/supabase/client';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
-interface UserProfile {
-  id: string;
-  full_name: string;
-  email: string;
-  phone?: string;
-  user_photo_url?: string | null;
-  role?: string;
-  designation?: string;
-}
+type UserProfile = MyProfile & { role?: string };
 
 export default function ProfileScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
@@ -72,6 +67,10 @@ export default function ProfileScreen() {
   // Edit form state — only full_name and phone are editable
   const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
+  // Web SettingsView: employee code + designation (employees only), shop name (vendors only)
+  const [editECode, setEditECode] = useState('');
+  const [editDesignation, setEditDesignation] = useState('');
+  const [editShopName, setEditShopName] = useState('');
 
   // ─── Fetch profile ─────────────────────────────────────────────────────────
   const fetchProfile = useCallback(async () => {
@@ -109,8 +108,21 @@ export default function ProfileScreen() {
     if (profile) {
       setEditName(profile.full_name || '');
       setEditPhone(profile.phone || '');
+      setEditECode(profile.employee_code || user?.user_metadata?.employee_code || '');
+      setEditDesignation(profile.designation || '');
+      setEditShopName(profile.vendor?.shop_name || '');
     }
   }, [profile]);
+
+  // Same rule as web isTenantAccount: tenants do not see employee fields or reporting manager
+  const isTenant = React.useMemo(() => {
+    const roles = [
+      ...(profile?.organization_memberships || []).map((m) => m.role),
+      ...(profile?.property_memberships || []).map((m) => m.role),
+    ].filter(Boolean);
+    const currentRole = membership?.properties?.find((p) => p.id === propertyId)?.role;
+    return isTenantAccount(roles, currentRole, user?.user_metadata?.role);
+  }, [profile, membership, propertyId, user]);
 
   const onRefresh = useCallback(() => {
     refetch();
@@ -125,14 +137,12 @@ export default function ProfileScreen() {
     }
     setIsSaving(true);
     try {
-      const response = await apiFetch(`/api/users/${profile.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-          full_name: editName.trim(),
-          phone: editPhone.trim() || null,
-        }),
+      await updateMyProfile(profile.id, {
+        full_name: editName.trim(),
+        phone: editPhone.trim() || null,
+        ...(!isTenant ? { employee_code: editECode.trim().toUpperCase(), designation: editDesignation.trim() } : {}),
+        ...(profile.vendor ? { shop_name: editShopName } : {}),
       });
-      if (!response.success) throw new Error(response.error);
 
       // Update auth context so name updates globally
       const supabase = createClient();
@@ -141,6 +151,7 @@ export default function ProfileScreen() {
       });
 
       queryClient.invalidateQueries({ queryKey: queryKeys.property.settings(propertyId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.user.profile(profile.id) });
 
       Alert.alert('Success', 'Profile updated successfully');
       refetch();
@@ -335,6 +346,50 @@ export default function ProfileScreen() {
             />
           </View>
 
+          {/* Employee Code (web: employees only, stored upper-case) */}
+          {!isTenant && (
+            <View style={[s.fieldGroup, { marginTop: 14 }]}>
+              <Text style={[s.fieldLabel, { color: colors.textSecondary }]}>EMPLOYEE CODE (ECODE)</Text>
+              <TextInput
+                style={[s.input, { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)', borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)', color: colors.text }]}
+                value={editECode}
+                onChangeText={(v) => setEditECode(v.toUpperCase())}
+                placeholder="e.g. E101"
+                placeholderTextColor={colors.textTertiary}
+                autoCapitalize="characters"
+                autoCorrect={false}
+              />
+            </View>
+          )}
+
+          {/* Designation (web: "Employee Role", employees only) */}
+          {!isTenant && (
+            <View style={[s.fieldGroup, { marginTop: 14 }]}>
+              <Text style={[s.fieldLabel, { color: colors.textSecondary }]}>EMPLOYEE ROLE (DESIGNATION)</Text>
+              <TextInput
+                style={[s.input, { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)', borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)', color: colors.text }]}
+                value={editDesignation}
+                onChangeText={setEditDesignation}
+                placeholder="e.g. Facility Executive"
+                placeholderTextColor={colors.textTertiary}
+              />
+            </View>
+          )}
+
+          {/* Shop Name (web: vendors only) */}
+          {profile?.vendor && (
+            <View style={[s.fieldGroup, { marginTop: 14 }]}>
+              <Text style={[s.fieldLabel, { color: colors.textSecondary }]}>SHOP NAME</Text>
+              <TextInput
+                style={[s.input, { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)', borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)', color: colors.text }]}
+                value={editShopName}
+                onChangeText={setEditShopName}
+                placeholder="My Shop"
+                placeholderTextColor={colors.textTertiary}
+              />
+            </View>
+          )}
+
           {/* Save Button */}
           <TouchableOpacity style={s.actionBtn} onPress={handleSave} activeOpacity={0.8} disabled={isSaving}>
             {isSaving ? (
@@ -355,6 +410,13 @@ export default function ProfileScreen() {
           <InfoRow colors={colors} icon={<Mail size={20} color="#708F96" />} label="Email Address" value={profile?.email || user?.email || 'Not set'} />
           <InfoRow colors={colors} icon={<Shield size={20} color="#708F96" />} label="Role" value={getRoleDisplay()} />
           <InfoRow colors={colors} icon={<Building2 size={20} color="#708F96" />} label="Property" value={getPropertyName()} />
+          {/* Reporting manager is read-only on web (self PATCH never accepts it) */}
+          {!isTenant && (
+            <InfoRow colors={colors} icon={<UserCheck size={20} color="#708F96" />} label="Reporting Manager" value={profile?.reporting_manager_name || 'Not Assigned'} />
+          )}
+          {!!profile?.department && (
+            <InfoRow colors={colors} icon={<Layers size={20} color="#708F96" />} label="Department" value={profile.department} />
+          )}
         </WidgetCard>
 
         <View style={{ height: 40 }} />

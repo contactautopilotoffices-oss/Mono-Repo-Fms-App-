@@ -1,6 +1,5 @@
 // @ts-nocheck
 import React, { useState } from 'react';
-import { serverApi } from '@/lib/serverApi';
 import {
   View,
   Text,
@@ -10,9 +9,13 @@ import {
   ScrollView,
   StyleSheet,
   ActivityIndicator,
+  Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Picker } from '@react-native-picker/picker'; // Optional if you have it, else we use buttons
+import * as ImagePicker from 'expo-image-picker';
+import { requestMediaLibraryPermissionWithSettings } from '@/utils/permissions';
+import { compressImage } from '@/utils/mediaUtils';
+import { updateProperty, uploadPropertyImage, PROPERTY_STATUSES } from '@/services/settingsService';
 
 interface Props {
   property: any;
@@ -24,6 +27,8 @@ interface Props {
 export default function EditPropertyModal({ property, isOpen, onClose, onSuccess }: Props) {
   const [name, setName] = useState(property?.name || '');
   const [status, setStatus] = useState(property?.status || 'active');
+  const [imageUrl, setImageUrl] = useState(property?.image_url || '');
+  const [isUploading, setIsUploading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -32,9 +37,31 @@ export default function EditPropertyModal({ property, isOpen, onClose, onSuccess
     if (isOpen && property) {
       setName(property.name || '');
       setStatus(property.status || 'active');
+      setImageUrl(property.image_url || '');
       setError('');
     }
   }, [isOpen, property]);
+
+  // Web EditPropertyModal: pick a photo, upload it (POST /api/properties/upload-image), keep the URL
+  const handlePickImage = async () => {
+    const granted = await requestMediaLibraryPermissionWithSettings();
+    if (!granted) return;
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8 });
+    if (result.canceled || !result.assets?.[0]?.uri) return;
+
+    setIsUploading(true);
+    setError('');
+    try {
+      const uri = await compressImage(result.assets[0].uri);
+      const url = await uploadPropertyImage(uri, { propertyId: property.id });
+      setImageUrl(url);
+    } catch (err: any) {
+      console.error('Property image upload error:', err);
+      setError('Failed to upload image.');
+    } finally {
+      setIsUploading(false);
+    }
+  };
 
   const handleSubmit = async () => {
     setError('');
@@ -42,12 +69,12 @@ export default function EditPropertyModal({ property, isOpen, onClose, onSuccess
     setIsSubmitting(true);
 
     try {
-      const { error: updateError } = await serverApi.patch(`/api/properties/${property.id}`, {
+      // Same body as web: { name, status, image_url }
+      await updateProperty(property.id, {
         name: name.trim(),
-        status: status,
+        status,
+        image_url: imageUrl || null,
       });
-
-      if (updateError) throw updateError;
       onSuccess();
       onClose();
     } catch (err: any) {
@@ -90,12 +117,42 @@ export default function EditPropertyModal({ property, isOpen, onClose, onSuccess
             <View style={styles.field}>
               <Text style={styles.label}>Status</Text>
               <View style={styles.chipRow}>
-                {['active', 'inactive', 'maintenance'].map(s => (
+                {PROPERTY_STATUSES.map(s => (
                   <TouchableOpacity key={s} style={[styles.chip, status === s && styles.chipActive]} onPress={() => setStatus(s)}>
                     <Text style={[styles.chipText, status === s && styles.chipTextActive]}>{s}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
+            </View>
+
+            {/* Photo */}
+            <View style={styles.field}>
+              <Text style={styles.label}>Property Photo</Text>
+              <View style={styles.photoBox}>
+                {isUploading ? (
+                  <View style={{ alignItems: 'center', gap: 6 }}>
+                    <ActivityIndicator color="#708F96" />
+                    <Text style={styles.photoHint}>Uploading photo...</Text>
+                  </View>
+                ) : imageUrl ? (
+                  <>
+                    <Image source={{ uri: imageUrl }} style={styles.photo} resizeMode="cover" />
+                    <TouchableOpacity style={styles.photoRemove} onPress={() => setImageUrl('')}>
+                      <Ionicons name="close" size={14} color="#FFF" />
+                    </TouchableOpacity>
+                  </>
+                ) : (
+                  <TouchableOpacity style={{ alignItems: 'center', gap: 6 }} onPress={handlePickImage}>
+                    <Ionicons name="image-outline" size={26} color="#94A3B8" />
+                    <Text style={styles.photoHint}>Tap to upload a photo</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+              {!!imageUrl && !isUploading && (
+                <TouchableOpacity onPress={handlePickImage} style={{ marginTop: 8 }}>
+                  <Text style={styles.photoChange}>Change photo</Text>
+                </TouchableOpacity>
+              )}
             </View>
 
             {/* Error */}
@@ -108,7 +165,7 @@ export default function EditPropertyModal({ property, isOpen, onClose, onSuccess
               <TouchableOpacity style={styles.cancelBtn} onPress={onClose}>
                 <Text style={styles.cancelText}>Cancel</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[styles.submitBtn, isSubmitting && { opacity: 0.5 }]} onPress={handleSubmit} disabled={isSubmitting}>
+              <TouchableOpacity style={[styles.submitBtn, (isSubmitting || isUploading) && { opacity: 0.5 }]} onPress={handleSubmit} disabled={isSubmitting || isUploading}>
                 {isSubmitting ? <ActivityIndicator size="small" color="#FFF" /> : (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                     <Ionicons name="save-outline" size={18} color="#FFF" />
@@ -141,6 +198,11 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: '#6366F1', borderColor: '#6366F1' },
   chipText: { fontSize: 13, fontWeight: '600', color: '#64748B', textTransform: 'capitalize' },
   chipTextActive: { color: '#FFF' },
+  photoBox: { height: 144, borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#F8FAFC', overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
+  photo: { width: '100%', height: '100%' },
+  photoRemove: { position: 'absolute', top: 8, right: 8, width: 24, height: 24, borderRadius: 12, backgroundColor: '#F43F5E', justifyContent: 'center', alignItems: 'center' },
+  photoHint: { fontSize: 11, fontWeight: '700', color: '#94A3B8', textTransform: 'uppercase' },
+  photoChange: { fontSize: 13, fontWeight: '700', color: '#708F96' },
   errorBox: { backgroundColor: 'rgba(239,68,68,0.08)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.2)', borderRadius: 12, padding: 12, marginBottom: 16 },
   errorText: { fontSize: 13, fontWeight: '700', color: '#EF4444' },
   buttonRow: { flexDirection: 'row', gap: 12, marginTop: 8 },
