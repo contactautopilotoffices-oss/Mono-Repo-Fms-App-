@@ -667,6 +667,17 @@ export interface MaterialRequest {
   rejecter?: { full_name: string } | null;
   target_approver?: { full_name: string } | null;
   assignee?: { full_name: string } | null;
+  vendor_name?: string | null;
+  vendor_contact?: string | null;
+  vendor_email?: string | null;
+  quoted_price?: number | null;
+  procurement_viewed_at?: string | null;
+  ordered_at?: string | null;
+  delivered_at?: string | null;
+  delivered_by?: string | null;
+  delivered_by_user?: { id: string; full_name: string } | null;
+  delivery_photos?: string[] | null;
+  property?: { id: string; name: string } | null;
   comparatives?: MaterialRequestComparative[];
   /** Set by listPendingApprovals: the comparative this user may approve / negotiate. */
   actionable_comparative?: MaterialRequestComparative | null;
@@ -683,6 +694,10 @@ export interface MaterialRequestComparative {
   approver_user?: { full_name: string } | null;
   status: string;
   created_at?: string;
+  approver_comment?: string | null;
+  action_at?: string | null;
+  created_by_user?: { full_name: string } | null;
+  action_by_user?: { full_name: string } | null;
   /** Server-computed: may the caller approve / negotiate it (same rule as the comparatives PATCH). */
   can_act?: boolean;
 }
@@ -700,11 +715,12 @@ export async function listMaterialRequests(input: {
 }): Promise<MaterialRequest[]> {
   // GET /api/procurement/requests applies web's visibility and price-masking rules and
   // includes line items and comparatives; /api/query would read the table unmasked.
-  // The route is property-scoped, so without a property there is nothing to list.
-  if (!input.propertyId || input.propertyId === 'undefined' || input.propertyId === 'all') return [];
+  // Without a property the route lists across the caller's orgs (HO) or properties, like web.
+  const propertyId = input.propertyId && input.propertyId !== 'undefined' && input.propertyId !== 'all' ? input.propertyId : undefined;
+  if (!propertyId && !input.organizationId) return [];
 
   const res = await serverApi.get<MaterialRequest[]>('/api/procurement/requests', {
-    propertyId: input.propertyId,
+    propertyId,
     organizationId: input.organizationId,
     ticketId: input.ticketId,
     approverId: input.approverId,
@@ -914,6 +930,140 @@ export async function markMaterialRequestDelivered(requestId: string, photoUris:
   });
   if (res.error) throw new Error(res.error.message ?? 'Failed to mark as delivered');
   return res.data as MaterialRequest;
+}
+
+/** Web procurement-dashboard "Acknowledge": stamps procurement_viewed_at and tells the requester. */
+export async function acknowledgeMaterialRequest(requestId: string): Promise<MaterialRequest> {
+  const res = await serverApi.patch<MaterialRequest>(`/api/procurement/requests/${requestId}`, { action: 'acknowledge' });
+  if (res.error) throw new Error(res.error.message ?? 'Failed to acknowledge request');
+  return res.data as MaterialRequest;
+}
+
+/**
+ * Web "Submit Quotation & Deduct": vendor details + the edited line items; the server
+ * replaces the items, recomputes total_amount and sets status 'quoted'.
+ */
+export async function submitMaterialRequestQuotation(
+  requestId: string,
+  input: {
+    vendor_name: string;
+    vendor_contact?: string;
+    vendor_email?: string;
+    items: Array<{
+      name: string;
+      quantity: number;
+      unit_price: number;
+      photo_url?: string | null;
+      description?: string | null;
+      links?: string[] | null;
+      catalog_item_id?: string | null;
+    }>;
+  }
+): Promise<MaterialRequest> {
+  const res = await serverApi.patch<MaterialRequest>(`/api/procurement/requests/${requestId}`, {
+    status: 'quoted',
+    vendor_name: input.vendor_name,
+    vendor_contact: input.vendor_contact,
+    vendor_email: input.vendor_email,
+    items: input.items,
+  });
+  if (res.error) throw new Error(res.error.message ?? 'Failed to submit quotation');
+  return res.data as MaterialRequest;
+}
+
+/** Web "Mark as Ordered" (status only, like web; the server stamps ordered_at). */
+export async function markMaterialRequestOrdered(requestId: string): Promise<MaterialRequest> {
+  const res = await serverApi.patch<MaterialRequest>(`/api/procurement/requests/${requestId}`, { status: 'ordered' });
+  if (res.error) throw new Error(res.error.message ?? 'Failed to mark as ordered');
+  return res.data as MaterialRequest;
+}
+
+/** Web "Delete Request" (requester or HO admin; not once quoted / ordered / delivered). */
+export async function deleteMaterialRequest(requestId: string): Promise<void> {
+  const res = await serverApi.delete<{ success: boolean; message?: string }>(`/api/procurement/requests/${requestId}`);
+  if (res.error) throw new Error(res.error.message ?? 'Failed to delete request');
+}
+
+/** Upload one file to the request's procurement_quotations folder; returns its public URL. */
+export async function uploadMaterialRequestFile(
+  requestId: string,
+  file: { uri: string; name: string; mimeType: string }
+): Promise<string> {
+  const token = await getSupabaseToken();
+  const formData = new FormData();
+  formData.append('file', { uri: file.uri, name: file.name, type: file.mimeType } as any);
+  const response = await fetch(`${MOBILE_API_BASE}/api/procurement/requests/${requestId}/upload`, {
+    method: 'POST',
+    body: formData,
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const json = await response.json().catch(() => ({}));
+  if (!response.ok || !json?.url) throw new Error(json?.error || 'Failed to upload file');
+  return json.url as string;
+}
+
+/** Web "Upload New Comparative": file + total cost + notes → comparative pending approval. */
+export async function uploadMaterialRequestComparative(
+  requestId: string,
+  input: { file: { uri: string; name: string; mimeType: string }; total_cost: number; notes?: string }
+): Promise<void> {
+  const fileUrl = await uploadMaterialRequestFile(requestId, input.file);
+  const res = await serverApi.post<{ success: boolean }>(`/api/procurement/requests/${requestId}/comparatives`, {
+    file_url: fileUrl,
+    total_cost: input.total_cost,
+    notes: input.notes || undefined,
+  });
+  if (res.error) throw new Error(res.error.message ?? 'Failed to upload comparative');
+}
+
+/** Procurement budgets for a property (amounts are null when the caller can't see prices). */
+export async function getProcurementBudgets(propertyId: string): Promise<
+  Array<{ id: string; budget_type: 'rnm' | 'general'; total_amount: number | null; spent_amount: number | null }>
+> {
+  if (!propertyId) return [];
+  const res = await serverApi.get<any[]>('/api/procurement/budgets', { propertyId });
+  if (res.error) throw new Error(res.error.message ?? 'Failed to load budgets');
+  return Array.isArray(res.data) ? res.data : [];
+}
+
+export interface VendorTicket {
+  id: string;
+  ticket_number: string;
+  title: string;
+  description?: string | null;
+  status: string;
+  priority?: string | null;
+  floor_number?: string | null;
+  location?: string | null;
+  created_at: string;
+  property_id?: string;
+  vendor_procurement_status?: string | null;
+  vendor_procurement_note?: string | null;
+  vendor_arranged_details?: string | null;
+  vendor_tagged_at?: string | null;
+  vendor_arranged_at?: string | null;
+  property?: { id: string; name: string } | null;
+  creator?: { full_name: string; email?: string } | null;
+  tagged_by_user?: { full_name: string; email?: string } | null;
+}
+
+/** Tickets tagged for an external vendor (web ProcurementVendorTicketsTab). */
+export async function listVendorTickets(input: { propertyId?: string; organizationId?: string }): Promise<VendorTicket[]> {
+  const res = await serverApi.get<VendorTicket[]>('/api/procurement/vendor-tickets', {
+    propertyId: input.propertyId,
+    organizationId: input.organizationId,
+  });
+  if (res.error) throw new Error(res.error.message ?? 'Failed to load vendor requests');
+  return Array.isArray(res.data) ? res.data : [];
+}
+
+/** Web "Mark Vendor Arranged" (or edit the details); the requester email comes from the DB outbox trigger. */
+export async function markTicketVendorArranged(ticketId: string, details: string) {
+  const res = await serverApi.post<{ success: boolean; message?: string }>(`/api/tickets/${ticketId}/vendor-arranged`, {
+    details,
+  });
+  if (res.error) throw new Error(res.error.message ?? 'Failed to update vendor status');
+  return res.data;
 }
 
 /** Tag (or edit) a Procurement request to arrange an external vendor for a ticket. */

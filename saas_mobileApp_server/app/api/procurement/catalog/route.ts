@@ -2,42 +2,23 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getAuthenticatedUser } from '@/lib/auth';
 import { canUserSeePrices } from '@/lib/procurement';
+import {
+    isProcurementUser,
+    resolveOrganizationId,
+    hasOrganizationReadAccess,
+    isMissingSchemaError,
+    MISSING_SCHEMA_MESSAGE,
+    CATALOG_PHOTO_BUCKET,
+} from '../_lib/catalogAccess';
+
+/**
+ * /api/procurement/catalog — port of web app/api/procurement/catalog/route.ts.
+ * Same bodies, responses (GET is a bare array), price masking and role gate
+ * (writes: org role procurement / org_super_admin / master_admin). Mobile adds an
+ * organization read check on GET (web only requires login).
+ */
 
 const CATALOG_LIFECYCLES = ['standard', 'legacy', 'retired'];
-
-function isValidUuid(uuid: string): boolean {
-    return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(uuid);
-}
-
-// Helper: Check if user is procurement/admin
-async function isProcurementUser(userId: string, organizationId: string): Promise<boolean> {
-    if (!isValidUuid(organizationId)) return false;
-    const adminSupabase = createAdminClient();
-    const { data } = await adminSupabase
-        .from('organization_memberships')
-        .select('role')
-        .eq('user_id', userId)
-        .eq('organization_id', organizationId)
-        .eq('is_active', true)
-        .maybeSingle();
-    return ['procurement', 'org_super_admin', 'master_admin'].includes(data?.role || '');
-}
-
-// Helper: Resolve organization
-async function resolveOrganizationId(userId: string, providedId: string | null): Promise<string | null> {
-    if (providedId && isValidUuid(providedId)) return providedId;
-
-    const adminSupabase = createAdminClient();
-    const { data } = await adminSupabase
-        .from('organization_memberships')
-        .select('organization_id')
-        .eq('user_id', userId)
-        .eq('is_active', true)
-        .limit(1)
-        .maybeSingle();
-
-    return data?.organization_id || null;
-}
 
 async function uploadCatalogPhoto(
     adminSupabase: ReturnType<typeof createAdminClient>,
@@ -45,21 +26,24 @@ async function uploadCatalogPhoto(
     name: string | undefined,
     photoBase64: string
 ): Promise<string | undefined> {
-    const bucketName = 'procurement-items';
     const fileName = `${organizationId}/${Date.now()}-${(name || 'item').replace(/\s+/g, '-').toLowerCase()}.webp`;
     const base64Data = photoBase64.split(',')[1];
     const buffer = Buffer.from(base64Data, 'base64');
 
     const { error: uploadError } = await adminSupabase.storage
-        .from(bucketName)
+        .from(CATALOG_PHOTO_BUCKET)
         .upload(fileName, buffer, { contentType: 'image/webp', upsert: true });
 
     if (uploadError) {
         console.error('[Catalog] Storage upload error:', uploadError);
         return undefined;
     }
-    const { data: { publicUrl } } = adminSupabase.storage.from(bucketName).getPublicUrl(fileName);
+    const { data: { publicUrl } } = adminSupabase.storage.from(CATALOG_PHOTO_BUCKET).getPublicUrl(fileName);
     return publicUrl;
+}
+
+function cleanPropertyIds(value: unknown): string[] {
+    return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && v.trim() !== '') : [];
 }
 
 // GET — list catalog items. Same fields, masking and order as web GET /api/procurement/catalog.
@@ -80,6 +64,10 @@ export async function GET(request: NextRequest) {
             return NextResponse.json({ error: 'Valid Organization ID is required' }, { status: 400 });
         }
 
+        if (!(await hasOrganizationReadAccess(auth.user.id, organizationId))) {
+            return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+        }
+
         const adminSupabase = createAdminClient();
         const canSeePrice = await canUserSeePrices(auth.user.id, organizationId, providedPropId || undefined);
 
@@ -93,8 +81,10 @@ export async function GET(request: NextRequest) {
             .eq('is_active', true)
             .order('name');
 
-        if (search) {
-            query = query.or(`name.ilike.%${search}%,description.ilike.%${search}%`);
+        // Optional mobile filters (web has none). Strip PostgREST filter syntax from free text.
+        const safeSearch = (search || '').replace(/[,()*%\\]/g, ' ').trim();
+        if (safeSearch) {
+            query = query.or(`name.ilike.%${safeSearch}%,description.ilike.%${safeSearch}%`);
         }
         if (category && category !== "all") {
             query = query.eq("category", category);
@@ -133,7 +123,7 @@ export async function GET(request: NextRequest) {
             return String(a.name).localeCompare(String(b.name));
         });
 
-        // Return array to match saas_one
+        // Bare array, like web
         return NextResponse.json(result);
     } catch (error) {
         console.error('[Catalog GET] API Error:', error);
@@ -180,7 +170,7 @@ export async function POST(request: NextRequest) {
         }
 
         let finalPhotoUrl = existingPhotoUrl;
-        if (photo_base64 && photo_base64.startsWith('data:image')) {
+        if (photo_base64 && typeof photo_base64 === 'string' && photo_base64.startsWith('data:image')) {
             try {
                 finalPhotoUrl = (await uploadCatalogPhoto(adminSupabase, organization_id, name, photo_base64)) ?? finalPhotoUrl;
             } catch (uploadErr) {
@@ -208,7 +198,7 @@ export async function POST(request: NextRequest) {
                 sort_order: Number.isFinite(parsedSort) ? parsedSort : 0,
                 lifecycle: 'standard',
                 photo_url: finalPhotoUrl,
-                assigned_property_ids: Array.isArray(assigned_property_ids) ? assigned_property_ids : [],
+                assigned_property_ids: cleanPropertyIds(assigned_property_ids),
                 is_active: true,
             })
             .select()
@@ -216,7 +206,10 @@ export async function POST(request: NextRequest) {
 
         if (error) {
             console.error('[Catalog POST] DB error:', error);
-            return NextResponse.json({ error: 'Database error' }, { status: 500 });
+            if (isMissingSchemaError(error)) {
+                return NextResponse.json({ error: MISSING_SCHEMA_MESSAGE }, { status: 503 });
+            }
+            return NextResponse.json({ error: 'Database error', details: error.message }, { status: 500 });
         }
 
         return NextResponse.json(data);
@@ -264,7 +257,7 @@ export async function PATCH(request: NextRequest) {
         }
 
         let finalPhotoUrl = existingPhotoUrl;
-        if (photo_base64 && photo_base64.startsWith('data:image')) {
+        if (photo_base64 && typeof photo_base64 === 'string' && photo_base64.startsWith('data:image')) {
             finalPhotoUrl = (await uploadCatalogPhoto(adminSupabase, organization_id, name, photo_base64)) ?? finalPhotoUrl;
         }
 
@@ -277,7 +270,7 @@ export async function PATCH(request: NextRequest) {
         if ('color_size_details' in body) patch.color_size_details = body.color_size_details || null;
         if ('lifecycle' in body && CATALOG_LIFECYCLES.includes(body.lifecycle)) patch.lifecycle = body.lifecycle;
         if ('assigned_property_ids' in body && Array.isArray(body.assigned_property_ids)) {
-            patch.assigned_property_ids = body.assigned_property_ids;
+            patch.assigned_property_ids = cleanPropertyIds(body.assigned_property_ids);
         }
         if ('sort_order' in body) {
             const parsed = parseInt(String(body.sort_order ?? ''), 10);
@@ -306,7 +299,7 @@ export async function PATCH(request: NextRequest) {
 
             if (bulkError) {
                 console.error('[Catalog PATCH Bulk] DB error:', bulkError);
-                return NextResponse.json({ error: 'Database error' }, { status: 500 });
+                return NextResponse.json({ error: 'Database error', details: bulkError.message }, { status: 500 });
             }
             return NextResponse.json({ success: true, count: bulkData?.length || 0, items: bulkData });
         }
@@ -321,7 +314,10 @@ export async function PATCH(request: NextRequest) {
 
         if (error) {
             console.error('[Catalog PATCH] DB error:', error);
-            return NextResponse.json({ error: 'Database error' }, { status: 500 });
+            if (isMissingSchemaError(error)) {
+                return NextResponse.json({ error: MISSING_SCHEMA_MESSAGE }, { status: 503 });
+            }
+            return NextResponse.json({ error: 'Database error', details: error.message }, { status: 500 });
         }
 
         return NextResponse.json(data);
@@ -331,6 +327,7 @@ export async function PATCH(request: NextRequest) {
     }
 }
 
+// DELETE — soft delete (is_active=false), like web.
 export async function DELETE(request: NextRequest) {
     try {
         const auth = await getAuthenticatedUser(request);

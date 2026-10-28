@@ -17,7 +17,12 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
-import { getProcurementUsers, createTicketMaterialRequest } from '@/utils/api/mobileApi';
+import {
+  getProcurementUsers,
+  createTicketMaterialRequest,
+  getProcurementCatalogItems,
+  getProcurementBudgets,
+} from '@/utils/api/mobileApi';
 import { compressImage } from '@/utils/mediaUtils';
 import { serverApi } from '@/lib/serverApi';
 
@@ -40,6 +45,20 @@ interface MaterialItem {
   links: string;
   photo: string | null;
 }
+
+/** A catalog item picked into the cart (web ProcurementCatalogModal CartItem). */
+interface CartItem {
+  id: string;
+  name: string;
+  quantity: number;
+  estimated_price: number | null;
+  unit?: string;
+  photo_url?: string | null;
+  description?: string | null;
+  category?: string | null;
+}
+
+const money = (n: any) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 
 export default function ProcurementCatalogModal({
   isOpen,
@@ -64,12 +83,38 @@ export default function ProcurementCatalogModal({
   ]);
   const [compressingItemId, setCompressingItemId] = useState<string | null>(null);
 
+  // Catalog picking + budgets (web ProcurementCatalogModal ticket mode)
+  const [mode, setMode] = useState<'catalog' | 'custom'>('catalog');
+  const [catalog, setCatalog] = useState<any[]>([]);
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState('All');
+  const [budgets, setBudgets] = useState<any[]>([]);
+
   const fetchData = useCallback(async () => {
     if (!isOpen) return;
     setIsLoading(true);
     try {
-      const users = await getProcurementUsers({ propertyId, organizationId });
-      setProcurementUsers(users);
+      // One failing source must not blank the others.
+      const [usersRes, catalogRes, budgetsRes] = await Promise.allSettled([
+        getProcurementUsers({ propertyId, organizationId }),
+        organizationId ? getProcurementCatalogItems({ organizationId, propertyId }) : Promise.resolve([]),
+        getProcurementBudgets(propertyId),
+      ]);
+      if (usersRes.status === 'fulfilled') {
+        setProcurementUsers(usersRes.value);
+        // Web preselects the first procurement user.
+        if (usersRes.value.length > 0) setSelectedProcurementId(prev => prev || usersRes.value[0].id);
+      }
+      if (catalogRes.status === 'fulfilled') {
+        // Retired / inactive items are not offered.
+        const list = (catalogRes.value || []).filter((i: any) => i.is_active !== false && i.lifecycle !== 'retired');
+        setCatalog(list);
+        if (list.length === 0) setMode('custom');
+      } else {
+        setMode('custom');
+      }
+      if (budgetsRes.status === 'fulfilled') setBudgets(budgetsRes.value);
     } catch (err) {
       console.error('[CatalogModal] fetch error:', err);
     } finally {
@@ -84,8 +129,51 @@ export default function ProcurementCatalogModal({
       // Web ProcurementCatalogModal defaults the budget to R&M.
       setBudgetType('rnm');
       setItems([{ id: '1', name: '', unit: 'pcs', quantity: '1', description: '', links: '', photo: null }]);
+      setCart([]);
+      setSearch('');
+      setCategory('All');
+      setMode('catalog');
     }
   }, [isOpen]);
+
+  const categories = React.useMemo(
+    () => ['All', ...Array.from(new Set(catalog.map((i: any) => i.category || 'General')))],
+    [catalog]
+  );
+  const filteredCatalog = React.useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return catalog.filter((i: any) => {
+      if (category !== 'All' && (i.category || 'General') !== category) return false;
+      if (!q) return true;
+      return [i.name, i.brand, i.category, i.item_code].some(v => String(v || '').toLowerCase().includes(q));
+    });
+  }, [catalog, search, category]);
+
+  const addToCart = (item: any) =>
+    setCart(prev => {
+      const existing = prev.find(c => c.id === item.id);
+      if (existing) return prev.map(c => (c.id === item.id ? { ...c, quantity: c.quantity + 1 } : c));
+      return [
+        ...prev,
+        {
+          id: item.id,
+          name: item.name,
+          quantity: 1,
+          estimated_price: item.estimated_price ?? null,
+          unit: item.unit,
+          photo_url: item.photo_url,
+          description: item.description,
+          category: item.category,
+        },
+      ];
+    });
+  const updateCartQty = (id: string, delta: number) =>
+    setCart(prev => prev.map(c => (c.id === id ? { ...c, quantity: Math.max(1, c.quantity + delta) } : c)));
+  const removeFromCart = (id: string) => setCart(prev => prev.filter(c => c.id !== id));
+
+  // Prices are null when the caller can't see them (server masking), as on web.
+  const showPrices = catalog.some((i: any) => i.estimated_price !== null && i.estimated_price !== undefined);
+  const cartTotal = cart.reduce((acc, c) => acc + (Number(c.estimated_price) || 0) * c.quantity, 0);
 
   const addNewItem = () => {
     const newId = Date.now().toString();
@@ -147,8 +235,8 @@ export default function ProcurementCatalogModal({
 
   const handleSubmit = async () => {
     const validItems = items.filter(item => item.name.trim());
-    if (validItems.length === 0) {
-      Alert.alert('Missing Field', 'Please enter at least one item name.');
+    if (validItems.length === 0 && cart.length === 0) {
+      Alert.alert('Missing Field', 'Please pick a catalog item or enter at least one item name.');
       return;
     }
     if (!selectedProcurementId) {
@@ -165,17 +253,34 @@ export default function ProcurementCatalogModal({
           photoUrl = await uploadPhoto(item.photo) || '';
         }
         const links = item.links.split(',').map(l => l.trim()).filter(Boolean);
+        // material_request_items has no unit column (web never stores one), so a
+        // non-default unit is kept in the description instead of being dropped.
+        const unit = item.unit?.trim() || 'pcs';
+        const description = [unit.toLowerCase() !== 'pcs' ? `Unit: ${unit}` : '', item.description.trim()]
+          .filter(Boolean)
+          .join(' — ');
         return {
           catalog_item_id: null,
           name: item.name.trim(),
-          quantity: parseInt(item.quantity, 10) || 1,
-          unit: item.unit?.trim() || 'pcs',
+          quantity: parseFloat(item.quantity) || 1,
           unit_price: 0,
           photo_url: photoUrl,
-          description: item.description.trim(),
+          description,
           links,
           attachments: [],
         };
+      }));
+
+      // Catalog picks, same payload as web (catalog_item_id + estimated price).
+      const catalogItems = cart.map(c => ({
+        catalog_item_id: c.id,
+        name: c.name,
+        quantity: c.quantity,
+        unit_price: Number(c.estimated_price) || 0,
+        photo_url: c.photo_url || '',
+        description: c.description || '',
+        links: [],
+        attachments: [],
       }));
 
       const res = await createTicketMaterialRequest(ticketId, {
@@ -183,8 +288,8 @@ export default function ProcurementCatalogModal({
         property_id: propertyId,
         organization_id: organizationId || '',
         budget_type: budgetType,
-        has_custom_items: true,
-        items: preparedItems,
+        has_custom_items: preparedItems.length > 0,
+        items: [...catalogItems, ...preparedItems],
       });
 
       if (!res.success) {
@@ -202,7 +307,8 @@ export default function ProcurementCatalogModal({
     }
   };
 
-  const hasValidItems = items.some(item => item.name.trim());
+  const customCount = items.filter(i => i.name.trim()).length;
+  const hasValidItems = customCount > 0 || cart.length > 0;
 
   if (!isOpen) return null;
 
@@ -233,28 +339,37 @@ export default function ProcurementCatalogModal({
             contentContainerStyle={styles.content}
             showsVerticalScrollIndicator={false}
           >
-            {/* Account Selection */}
+            {/* Account Selection, with the remaining budget like web */}
             <View style={styles.section}>
               <Text style={styles.sectionLabel}>Select Account</Text>
               <View style={{ flexDirection: 'row', gap: 10 }}>
-                <TouchableOpacity
-                  style={[styles.budgetCard, budgetType === 'rnm' && styles.budgetCardActive]}
-                  onPress={() => setBudgetType('rnm')}
-                >
-                  <Ionicons name="pricetag-outline" size={20} color={budgetType === 'rnm' ? '#7CB9A8' : '#64748B'} />
-                  <Text style={[styles.budgetCardText, budgetType === 'rnm' && styles.budgetCardTextActive]}>
-                    Repair &{'\n'}Maintenance
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.budgetCard, budgetType === 'general' && styles.budgetCardActive]}
-                  onPress={() => setBudgetType('general')}
-                >
-                  <Ionicons name="cube-outline" size={20} color={budgetType === 'general' ? '#7CB9A8' : '#64748B'} />
-                  <Text style={[styles.budgetCardText, budgetType === 'general' && styles.budgetCardTextActive]}>
-                    General{'\n'}Account
-                  </Text>
-                </TouchableOpacity>
+                {(['rnm', 'general'] as const).map(type => {
+                  const budget = budgets.find(b => b.budget_type === type);
+                  const hasAmount = !!budget && budget.total_amount !== null && budget.total_amount !== undefined;
+                  const remaining = hasAmount ? Number(budget.total_amount) - Number(budget.spent_amount || 0) : 0;
+                  const active = budgetType === type;
+                  return (
+                    <TouchableOpacity
+                      key={type}
+                      style={[styles.budgetCard, active && styles.budgetCardActive]}
+                      onPress={() => setBudgetType(type)}
+                    >
+                      <Ionicons
+                        name={type === 'rnm' ? 'pricetag-outline' : 'cube-outline'}
+                        size={20}
+                        color={active ? '#7CB9A8' : '#64748B'}
+                      />
+                      <Text style={[styles.budgetCardText, active && styles.budgetCardTextActive]}>
+                        {type === 'rnm' ? 'Repair &\nMaintenance' : 'General\nAccount'}
+                      </Text>
+                      {hasAmount && (
+                        <Text style={{ marginTop: 6, fontSize: 13, fontWeight: '800', color: remaining >= cartTotal ? '#10B981' : '#F43F5E' }}>
+                          {money(remaining)} left
+                        </Text>
+                      )}
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
             </View>
 
@@ -299,7 +414,123 @@ export default function ProcurementCatalogModal({
               )}
             </View>
 
-            {/* Items List */}
+            {/* Catalog / custom toggle (web keeps both catalog picking and free-text items) */}
+            <View style={[styles.section, { flexDirection: 'row', gap: 10 }]}>
+              {(['catalog', 'custom'] as const).map(m => (
+                <TouchableOpacity
+                  key={m}
+                  style={[styles.budgetCard, { paddingVertical: 10 }, mode === m && styles.budgetCardActive]}
+                  onPress={() => setMode(m)}
+                >
+                  <Text style={[styles.budgetCardText, { marginTop: 0 }, mode === m && styles.budgetCardTextActive]}>
+                    {m === 'catalog'
+                      ? `From Catalog${cart.length ? ` (${cart.length})` : ''}`
+                      : `Custom Items${customCount ? ` (${customCount})` : ''}`}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {cart.length > 0 && (
+              <View style={styles.section}>
+                <Text style={styles.sectionLabel}>Selected Items</Text>
+                {cart.map(c => (
+                  <View key={c.id} style={[styles.itemCard, { flexDirection: 'row', alignItems: 'center', padding: 12 }]}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.dropdownText} numberOfLines={1}>{c.name}</Text>
+                      {showPrices && c.estimated_price != null && (
+                        <Text style={styles.headerSubtitle}>
+                          {money(c.estimated_price)} x {c.quantity} = {money(Number(c.estimated_price) * c.quantity)}
+                        </Text>
+                      )}
+                    </View>
+                    <TouchableOpacity onPress={() => updateCartQty(c.id, -1)} style={styles.removeItemBtn}>
+                      <Ionicons name="remove-circle-outline" size={22} color="#94A3B8" />
+                    </TouchableOpacity>
+                    <Text style={[styles.dropdownText, { marginHorizontal: 6 }]}>{c.quantity}</Text>
+                    <TouchableOpacity onPress={() => updateCartQty(c.id, 1)} style={styles.removeItemBtn}>
+                      <Ionicons name="add-circle-outline" size={22} color="#10B981" />
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={() => removeFromCart(c.id)} style={[styles.removeItemBtn, { marginLeft: 6 }]}>
+                      <Ionicons name="trash-outline" size={18} color="#EF4444" />
+                    </TouchableOpacity>
+                  </View>
+                ))}
+                {showPrices && (
+                  <Text style={[styles.sectionLabel, { textAlign: 'right' }]}>Estimated total: {money(cartTotal)}</Text>
+                )}
+              </View>
+            )}
+
+            {mode === 'catalog' && (
+              <View style={styles.section}>
+                <TextInput
+                  style={[styles.customInput, { marginBottom: 10 }]}
+                  placeholder="Search catalog"
+                  placeholderTextColor="#64748B"
+                  value={search}
+                  onChangeText={setSearch}
+                />
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
+                  {categories.map(cat => (
+                    <TouchableOpacity
+                      key={cat}
+                      onPress={() => setCategory(cat)}
+                      style={[styles.addItemBtn, { marginRight: 8 }, category !== cat && { backgroundColor: 'rgba(255,255,255,0.05)' }]}
+                    >
+                      <Text style={[styles.addItemBtnText, category !== cat && { color: '#94A3B8' }]}>{cat}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+                {filteredCatalog.length === 0 && (
+                  <Text style={styles.headerSubtitle}>No catalog items. Use Custom Items instead.</Text>
+                )}
+                {filteredCatalog.slice(0, 200).map((item: any) => {
+                  const inCart = cart.find(c => c.id === item.id);
+                  return (
+                    <TouchableOpacity
+                      key={item.id}
+                      style={[styles.itemCard, { flexDirection: 'row', alignItems: 'center', padding: 12 }, inCart && styles.photoBtnActive]}
+                      onPress={() => addToCart(item)}
+                    >
+                      {item.photo_url ? (
+                        <Image source={{ uri: item.photo_url }} style={{ width: 44, height: 44, borderRadius: 8, marginRight: 10 }} />
+                      ) : (
+                        <View
+                          style={{
+                            width: 44,
+                            height: 44,
+                            borderRadius: 8,
+                            marginRight: 10,
+                            backgroundColor: 'rgba(255,255,255,0.05)',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <Ionicons name="cube-outline" size={20} color="#64748B" />
+                        </View>
+                      )}
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.dropdownText} numberOfLines={2}>{item.name}</Text>
+                        <Text style={styles.headerSubtitle}>
+                          {item.category || 'General'}
+                          {item.unit ? ` • ${item.unit}` : ''}
+                          {showPrices && item.estimated_price != null ? ` • ${money(item.estimated_price)}` : ''}
+                        </Text>
+                      </View>
+                      <Ionicons
+                        name={inCart ? 'checkmark-circle' : 'add-circle-outline'}
+                        size={24}
+                        color={inCart ? '#10B981' : '#7CB9A8'}
+                      />
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
+
+            {/* Items List (custom / free-text) */}
+            {mode === 'custom' && (
             <View style={styles.section}>
               <View style={styles.sectionHeader}>
                 <Text style={styles.sectionLabel}>Items</Text>
@@ -394,6 +625,7 @@ export default function ProcurementCatalogModal({
                 </View>
               ))}
             </View>
+            )}
           </ScrollView>
         )}
 
@@ -409,7 +641,7 @@ export default function ProcurementCatalogModal({
                 <ActivityIndicator color="#FFF" />
               ) : (
                 <>
-                  <Text style={styles.submitBtnText}>Submit Request ({items.filter(i => i.name.trim()).length})</Text>
+                  <Text style={styles.submitBtnText}>Submit Request ({cart.length + customCount})</Text>
                   <Ionicons name="paper-plane-outline" size={18} color="#FFF" />
                 </>
               )}

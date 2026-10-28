@@ -142,3 +142,108 @@ export async function afterMaterialRequestAssigned(requestId: string): Promise<v
     console.error("[Notifications] afterMaterialRequestAssigned error:", err);
   }
 }
+
+/** Web NotificationService.afterMaterialRequestQuoted: requester + assignee. */
+export async function afterMaterialRequestQuoted(requestId: string): Promise<void> {
+  try {
+    const request = await loadRequest(requestId);
+    if (!request) return;
+    const recipientIds = new Set<string>();
+    if (request.requested_by) recipientIds.add(String(request.requested_by));
+    if (request.assignee_uid) recipientIds.add(String(request.assignee_uid));
+    if (recipientIds.size === 0) return;
+
+    await sendPushNotification({
+      userIds: Array.from(recipientIds),
+      ticketId: request.ticket_id ?? undefined,
+      propertyId: request.property_id ?? undefined,
+      organizationId: request.organization_id ?? undefined,
+      type: "MATERIAL_REQUEST_QUOTED",
+      title: "Quotation Added & Budget Deducted ✅",
+      message: `Procurement has added a quotation ${formatAmount(request.total_amount)} for ${request.properties?.name || "the property"}. Budget has been deducted.`,
+      deepLink: DEEP_LINK,
+      priority: "NORMAL",
+    });
+  } catch (err) {
+    console.error("[Notifications] afterMaterialRequestQuoted error:", err);
+  }
+}
+
+/** Web NotificationService.afterMaterialRequestAcknowledged: the requester only. */
+export async function afterMaterialRequestAcknowledged(requestId: string): Promise<void> {
+  try {
+    const request = await loadRequest(requestId);
+    if (!request || !request.requested_by) return;
+
+    await sendPushNotification({
+      userId: String(request.requested_by),
+      ticketId: request.ticket_id ?? undefined,
+      propertyId: request.property_id ?? undefined,
+      organizationId: request.organization_id ?? undefined,
+      type: "MATERIAL_REQUEST_ACKNOWLEDGED",
+      title: "Request Acknowledged 👀",
+      message: `Your material request for ${request.properties?.name || "the property"} has been seen and acknowledged by the Procurement team.`,
+      deepLink: `/tickets/${request.ticket_id}`,
+    });
+  } catch (err) {
+    console.error("[Notifications] afterMaterialRequestAcknowledged error:", err);
+  }
+}
+
+/**
+ * Web NotificationService.afterMaterialRequestStatusChanged: requester + assignee; for
+ * ordered/delivered also property admins/procurement and org procurement.
+ */
+export async function afterMaterialRequestStatusChanged(requestId: string, status: string): Promise<void> {
+  try {
+    const request = await loadRequest(requestId);
+    if (!request) return;
+
+    const recipientIds = new Set<string>();
+    if (request.requested_by) recipientIds.add(String(request.requested_by));
+    if (request.assignee_uid) recipientIds.add(String(request.assignee_uid));
+
+    if (["ordered", "delivered"].includes(status)) {
+      const admin = createAdminClient();
+      const { data: propMembers } = await admin
+        .from("property_memberships")
+        .select("user_id")
+        .eq("property_id", request.property_id)
+        .in("role", ["property_admin", "procurement"]);
+      (propMembers || []).forEach((m: any) => recipientIds.add(String(m.user_id)));
+      if (request.organization_id) {
+        const { data: orgMembers } = await admin
+          .from("organization_memberships")
+          .select("user_id")
+          .eq("organization_id", request.organization_id)
+          .eq("role", "procurement");
+        (orgMembers || []).forEach((m: any) => recipientIds.add(String(m.user_id)));
+      }
+    }
+    if (recipientIds.size === 0) return;
+
+    const statusMap: Record<string, string> = {
+      pending_quotation: "Pending Quotation ⏳",
+      quoted: "Quoted & Budget Deducted ✅",
+      approved: "Approved ✅",
+      rejected: "Rejected ❌",
+      ordered: "Ordered 📦",
+      delivered: "Delivered/Received 🚚",
+      cancelled: "Cancelled 🚫",
+    };
+    const statusLabel = statusMap[status] || String(status).replace("_", " ");
+
+    await sendPushNotification({
+      userIds: Array.from(recipientIds),
+      ticketId: request.ticket_id ?? undefined,
+      propertyId: request.property_id ?? undefined,
+      organizationId: request.organization_id ?? undefined,
+      type: "MATERIAL_REQUEST_STATUS_CHANGE",
+      title: `Material Request ${statusLabel}`,
+      message: `Material request for ${request.properties?.name || "the property"} has been marked as ${statusLabel}.`,
+      deepLink: DEEP_LINK,
+    });
+  } catch (err) {
+    console.error("[Notifications] afterMaterialRequestStatusChanged error:", err);
+  }
+}

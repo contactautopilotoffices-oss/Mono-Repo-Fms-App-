@@ -12,6 +12,16 @@ export interface MaterialRequest {
   total_amount?: number;
   total_estimated_cost?: number;
   quotation_file_url?: string;
+  property_id?: string;
+  organization_id?: string;
+  budget_type?: string | null;
+  vendor_name?: string | null;
+  vendor_contact?: string | null;
+  vendor_email?: string | null;
+  procurement_viewed_at?: string | null;
+  ordered_at?: string | null;
+  delivered_by_user?: { id: string; full_name: string } | null;
+  delivery_photos?: string[] | null;
   items?: any[];
   line_items?: any[];
   notes?: string | null;
@@ -23,6 +33,12 @@ export interface MaterialRequest {
     approver_uid?: string | null;
     approver_user?: { full_name: string } | null;
     created_at?: string;
+    file_url?: string | null;
+    notes?: string | null;
+    approver_comment?: string | null;
+    action_at?: string | null;
+    created_by_user?: { full_name: string } | null;
+    action_by_user?: { full_name: string } | null;
     can_act?: boolean;
   }>;
   ticket?: {
@@ -72,10 +88,15 @@ export const procurementService = {
    * GET /api/procurement/requests applies web's visibility and price-masking rules
    * (web procurement/requests GET) and returns line items merged into `items` plus comparatives.
    */
-  async fetchRequests(propertyId: string): Promise<MaterialRequest[]> {
-    if (!propertyId || propertyId === 'undefined' || propertyId === 'all') return [];
+  async fetchRequests(propertyId: string, organizationId?: string): Promise<MaterialRequest[]> {
+    // 'all' (or no property) lists across the caller's orgs / properties, like web's HO view.
+    const scoped = propertyId && propertyId !== 'undefined' && propertyId !== 'all' ? propertyId : undefined;
+    if (!scoped && !organizationId) return [];
 
-    const res = await serverApi.get<MaterialRequest[]>('/api/procurement/requests', { propertyId });
+    const res = await serverApi.get<MaterialRequest[]>('/api/procurement/requests', {
+      propertyId: scoped,
+      organizationId: scoped ? undefined : organizationId,
+    });
 
     if (res.error) {
       console.error('[procurementService] fetchRequests error:', res.error);

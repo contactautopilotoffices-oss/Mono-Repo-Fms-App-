@@ -1,7 +1,86 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getAuthenticatedUser } from "@/lib/auth";
+import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
+import { getOrganizationRole, getUserProfile } from "@/lib/authorization";
 import { canActOnComparative, getComparativeActor } from "../../../_lib/comparatives";
+
+/**
+ * POST /api/procurement/requests/[id]/comparatives — port of web POST (upload a comparative).
+ * Body: { file_url, total_cost?, vendor_details?, notes?, approver_uid? }
+ *
+ * Same rule as web: only the request's assignee or an org_super_admin / master_admin may
+ * upload (mobile also accepts a master-admin profile, and requires the assignee to still
+ * have access to the property). Inserts a 'pending_approval' comparative and moves the
+ * request to 'pending_approval'.
+ */
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const { id: requestId } = await params;
+    const auth = await getAuthenticatedUser(request);
+    if (auth.response || !auth.user) {
+      return auth.response ?? NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const userId = auth.user.id;
+
+    const body = await request.json().catch(() => ({}));
+    const { file_url, total_cost, vendor_details, notes, approver_uid } = body ?? {};
+    if (!file_url) return NextResponse.json({ error: "Missing file URL" }, { status: 400 });
+
+    const admin = createAdminClient();
+    const { data: mRequest } = await admin
+      .from("material_requests")
+      .select("assignee_uid, organization_id, property_id, ticket:tickets(organization_id)")
+      .eq("id", requestId)
+      .maybeSingle();
+    if (!mRequest) return NextResponse.json({ error: "Request not found" }, { status: 404 });
+
+    const ticket: any = Array.isArray(mRequest.ticket) ? mRequest.ticket[0] : mRequest.ticket;
+    const orgId: string | null = ticket?.organization_id ?? mRequest.organization_id ?? null;
+    const [profile, orgRole, access] = await Promise.all([
+      getUserProfile(userId),
+      orgId ? getOrganizationRole(userId, orgId) : Promise.resolve(null),
+      mRequest.property_id ? getPropertyAccess(userId, mRequest.property_id) : Promise.resolve({ authorized: false as const }),
+    ]);
+    const isAdmin =
+      !!profile?.is_master_admin || ["org_super_admin", "master_admin"].includes(String(orgRole || "").toLowerCase());
+    const isAssignee = mRequest.assignee_uid === userId && access.authorized;
+    if (!isAssignee && !isAdmin) {
+      return NextResponse.json({ error: "Only the assigned procurement user can upload a comparative" }, { status: 403 });
+    }
+
+    const parsedCost =
+      total_cost !== undefined && total_cost !== null && total_cost !== "" ? parseFloat(total_cost) : null;
+    const { data: comparative, error: insertError } = await admin
+      .from("material_request_comparatives")
+      .insert({
+        request_id: requestId,
+        file_url,
+        total_cost: Number.isFinite(parsedCost as number) ? parsedCost : null,
+        vendor_details: vendor_details ?? null,
+        notes: notes ?? null,
+        approver_uid: approver_uid || null,
+        status: "pending_approval",
+        created_by: userId,
+      })
+      .select()
+      .single();
+    if (insertError) {
+      console.error("[saas-mobile-server] comparative insert error:", insertError);
+      return NextResponse.json({ error: "Failed to upload comparative" }, { status: 500 });
+    }
+
+    const { error: statusError } = await admin
+      .from("material_requests")
+      .update({ status: "pending_approval", updated_at: new Date().toISOString() })
+      .eq("id", requestId);
+    if (statusError) console.error("[saas-mobile-server] comparative request status error:", statusError);
+
+    return NextResponse.json({ success: true, comparative });
+  } catch (error) {
+    console.error("[saas-mobile-server] comparatives POST error:", error);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  }
+}
 
 /**
  * PATCH /api/procurement/requests/[id]/comparatives

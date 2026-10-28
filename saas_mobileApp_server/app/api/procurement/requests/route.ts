@@ -6,26 +6,41 @@ import { canUserSeePrices } from "@/lib/procurement";
 import { afterMaterialRequestAssigned, afterMaterialRequestCreated } from "../_lib/notifications";
 import { canActOnComparative, getComparativeActor, type ComparativeActor } from "../_lib/comparatives";
 
-async function canReadOrganizationRequests(userId: string, organizationId: string) {
-  const profile = await getUserProfile(userId);
-  if (profile?.is_master_admin) {
-    return true;
-  }
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const HO_ROLES = ["org_super_admin", "master_admin", "procurement"];
 
-  if (await canManageOrganization(userId, organizationId)) {
-    return true;
-  }
-
+/**
+ * Scope for a list without a property (web GET's HO path): HO users (org_super_admin /
+ * master_admin / procurement org role, or a master-admin profile for the requested org) see
+ * their organisations; everyone else sees the properties they are a member of.
+ */
+async function getOrgScope(userId: string, organizationId: string | null) {
   const admin = createAdminClient();
-  const { data: membership } = await admin
-    .from("organization_memberships")
-    .select("role")
-    .eq("user_id", userId)
-    .eq("organization_id", organizationId)
-    .eq("is_active", true)
-    .maybeSingle();
+  const [profile, { data: orgMemberships }] = await Promise.all([
+    getUserProfile(userId),
+    admin
+      .from("organization_memberships")
+      .select("organization_id, role")
+      .eq("user_id", userId)
+      .or("is_active.eq.true,is_active.is.null"),
+  ]);
 
-  return !!membership;
+  let hoOrgIds = (orgMemberships ?? [])
+    .filter((m: any) => HO_ROLES.includes(String(m.role || "").toLowerCase()))
+    .map((m: any) => String(m.organization_id));
+  if (profile?.is_master_admin && organizationId) hoOrgIds.push(organizationId);
+  if (organizationId) hoOrgIds = hoOrgIds.filter((id) => id === organizationId);
+  if (hoOrgIds.length > 0) return { organizationIds: Array.from(new Set(hoOrgIds)), propertyIds: null as string[] | null };
+
+  const { data: propertyMemberships } = await admin
+    .from("property_memberships")
+    .select("property_id")
+    .eq("user_id", userId)
+    .or("is_active.eq.true,is_active.is.null");
+  return {
+    organizationIds: [] as string[],
+    propertyIds: (propertyMemberships ?? []).map((m: any) => String(m.property_id)),
+  };
 }
 
 export async function GET(request: NextRequest) {
@@ -40,24 +55,26 @@ export async function GET(request: NextRequest) {
     const organizationId = searchParams.get("organizationId");
     const propertyId = searchParams.get("propertyId");
 
-    if (!propertyId || propertyId === 'undefined' || propertyId === 'null') {
-      return NextResponse.json({ error: 'propertyId is required' }, { status: 400 });
-    }
     const ticketId = searchParams.get("ticketId");
     const approverId = searchParams.get("approverId");
     const floorNumber = searchParams.get("floorNumber") ?? searchParams.get("floor_number") ?? searchParams.get("floor");
 
-    if (!propertyId && !organizationId) {
-      return NextResponse.json({ error: "Missing propertyId or organizationId" }, { status: 400 });
+    // Web returns [] for malformed ids rather than erroring.
+    const hasProperty = !!propertyId && propertyId !== "undefined" && propertyId !== "null" && propertyId !== "all";
+    if ((hasProperty && !UUID_RE.test(propertyId!)) || (organizationId && !UUID_RE.test(organizationId)) || (ticketId && !UUID_RE.test(ticketId))) {
+      return NextResponse.json([]);
     }
 
-    if (propertyId) {
-      const access = await getPropertyAccess(userId, propertyId);
+    let scope: { organizationIds: string[]; propertyIds: string[] | null } | null = null;
+    if (hasProperty) {
+      const access = await getPropertyAccess(userId, propertyId!);
       if (!access.authorized) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       }
-    } else if (organizationId && !(await canReadOrganizationRequests(userId, organizationId))) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    } else {
+      // Org / HO path (web GET without propertyId).
+      scope = await getOrgScope(userId, organizationId);
+      if (scope.organizationIds.length === 0 && !scope.propertyIds?.length) return NextResponse.json([]);
     }
 
     const admin = createAdminClient();
@@ -66,7 +83,8 @@ export async function GET(request: NextRequest) {
       .select(
         `
         *,
-        ticket:tickets!inner(ticket_number, title, floor_number),
+        ticket:tickets!inner(ticket_number, title, floor_number, description),
+        property:properties(id, name),
         line_items:material_request_items(*),
         comparatives:material_request_comparatives(*, created_by_user:users!material_request_comparatives_created_by_fkey(full_name), action_by_user:users!material_request_comparatives_action_by_fkey(full_name)),
         requester:users!material_requests_requested_by_fkey(full_name),
@@ -76,7 +94,9 @@ export async function GET(request: NextRequest) {
       .order("created_at", { ascending: false });
 
     if (organizationId) query = query.eq("organization_id", organizationId);
-    if (propertyId) query = query.eq("property_id", propertyId);
+    if (hasProperty) query = query.eq("property_id", propertyId!);
+    else if (scope && scope.organizationIds.length > 0) query = query.in("organization_id", scope.organizationIds);
+    else if (scope?.propertyIds?.length) query = query.in("property_id", scope.propertyIds);
     if (ticketId) query = query.eq("ticket_id", ticketId);
     if (approverId) {
       // Requests can name several approvers (target_approver_ids[]), as web notifications do.
@@ -243,19 +263,13 @@ export async function POST(request: NextRequest) {
         photo_url: item.photo_url ?? null,
         description: item.description ?? item.notes ?? null,
         links: item.links ?? null,
-        // Keep the unit the requester picked; dropped below if the column is not there.
-        ...(item.unit ? { unit: String(item.unit) } : {}),
+        // No `unit`: material_request_items has no unit column in web's migrations
+        // (20260428_procurement_system_v2, 20260511_enhance_procurement_items) and web never writes one.
       };
     });
 
     if (lineItems.length > 0) {
-      let { error: lineItemsError } = await admin.from("material_request_items").insert(lineItems);
-      if (lineItemsError && /unit/i.test(lineItemsError.message || "") &&
-          ["42703", "PGRST204"].includes(String(lineItemsError.code || ""))) {
-        ({ error: lineItemsError } = await admin
-          .from("material_request_items")
-          .insert(lineItems.map(({ unit: _unit, ...rest }: any) => rest)));
-      }
+      const { error: lineItemsError } = await admin.from("material_request_items").insert(lineItems);
       if (lineItemsError) {
         console.error("[saas-mobile-server] procurement requests POST items error:", lineItemsError);
         return NextResponse.json({ error: "Failed to create request items" }, { status: 500 });

@@ -1,128 +1,198 @@
 // @ts-nocheck
 'use client';
-import React, { useState, useEffect, useMemo } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  ActivityIndicator,
-  FlatList,
-  Platform,
-  Alert,
-} from 'react-native';
-import { useGlobalSearchParams, router } from 'expo-router';
+/**
+ * Procurement module — mirrors web ProcurementModule.tsx (tabs + role checks) and the
+ * procurement-role ProcurementDashboard (Vendor Requests, all-property overview).
+ *
+ * Not built here (by decision / out of scope): PO Generator, PO schedule / approval,
+ * Payment Tracker, Invoice Control (finance); Vendor Discovery (AI agent), Meetings,
+ * Mailbox; the Tasks tab (shared task-manager module, no mobile routes); the legacy
+ * Property Budgets / Site Pricing tabs (hidden on web: SHOW_LEGACY_PER_PROPERTY_CONTROLS).
+ */
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, RefreshControl } from 'react-native';
+import { useGlobalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { procurementService, MaterialRequest, ProcurementActivityLog } from '@/services/procurementService';
 import SafeBlurView from '@/components/ui/SafeBlurView';
 import { useTheme } from '@/context';
 import { useAuth } from '@/hooks/useAuth';
-import { LinearGradient } from 'expo-linear-gradient';
-import { actOnMaterialRequestComparative } from '@/utils/api/mobileApi';
+import ProcurementOrdersTab from '@/components/procurement/ProcurementOrdersTab';
+import VendorRequestsTab from '@/components/procurement/VendorRequestsTab';
+import RequisitionsTab from '@/components/procurement/RequisitionsTab';
+import CatalogManagerTab from '@/components/procurement/CatalogManagerTab';
+import FeedbackTab from '@/components/procurement/FeedbackTab';
+import ProcurementSettingsTab from '@/components/procurement/ProcurementSettingsTab';
 
 // Statuses still waiting on procurement / approval (everything before ordered/delivered,
 // and not rejected/cancelled).
 const PENDING_STATUSES = new Set(['pending', 'pending_quotation', 'pending_approval', 'negotiating', 'quoted', 'approved']);
 
-type Tab = 'overview' | 'requests' | 'history';
+type Tab = 'overview' | 'orders' | 'vendor' | 'requisitions' | 'feedback' | 'items' | 'history' | 'settings';
 
 export default function ProcurementDashboard() {
-  const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
+  const { propertyId, tab: tabParam } = useGlobalSearchParams<{ propertyId: string; tab?: string }>();
   const { theme } = useTheme();
   const isDark = theme === 'dark';
   const { membership, user } = useAuth();
 
-  // Gates procurement-only actions (web's order workflow: quotation, comparative upload,
-  // Mark Ordered — not on mobile yet). Same role hierarchy as web ProcurementModule (isProcurementUser): org role (or the
-  // user's metadata role, or property_admin/manager membership), super admins and org_admin
-  // count, as does any role containing "procurement".
-  const isProcurementRole = useMemo(() => {
+  // ---- Roles: same hierarchy as web ProcurementModule.tsx (~93-104) --------------------
+  const roles = useMemo(() => {
+    const props = membership?.properties || [];
     const hasPropertyAdminMembership = Boolean(
-      membership?.properties?.some(p => p.role === 'property_admin' || p.role === 'property_manager')
+      props.some(p => p.role === 'property_admin' || p.role === 'property_manager')
     );
-    const propRole = membership?.properties?.find(p => p.id === propertyId)?.role || '';
+    const orgRole = String(membership?.org_role || '').toLowerCase();
+    const propRole = String(props.find(p => p.id === propertyId)?.role || '').toLowerCase();
     const userRole = String(
       membership?.org_role || (user?.user_metadata?.role as string) || (hasPropertyAdminMembership ? 'property_admin' : '')
     ).toLowerCase();
-    const isSuperAdmin = userRole === 'master_admin' || userRole === 'org_super_admin' || userRole === 'owner';
-    return isSuperAdmin || userRole.includes('procurement') || userRole === 'org_admin' || propRole.toLowerCase().includes('procurement');
+    const isMasterAdmin = Boolean(membership?.is_master_admin || userRole === 'master_admin');
+    const isSuperAdmin = isMasterAdmin || userRole === 'org_super_admin' || userRole === 'owner';
+    const isProcurementUser =
+      isSuperAdmin || userRole.includes('procurement') || userRole === 'org_admin' || propRole.includes('procurement');
+    const canManageCatalogAndPricing = isSuperAdmin || isProcurementUser;
+
+    // Server rules for the order workflow (requests/[id] DELETE, comparatives POST).
+    const isOrgSuperAdmin = isMasterAdmin || ['org_super_admin', 'master_admin'].includes(orgRole);
+    const isHOAdmin = isOrgSuperAdmin || orgRole === 'procurement';
+    // Web canMarkDelivered: site team or admin, but not a pure procurement user.
+    const siteRole = [orgRole, propRole].find(r =>
+      ['org_super_admin', 'master_admin', 'org_admin', 'property_admin', 'staff', 'mst'].includes(r)
+    );
+    const isPureProcurement =
+      (orgRole.includes('procurement') || propRole.includes('procurement')) &&
+      !['org_super_admin', 'master_admin', 'org_admin', 'property_admin'].some(r => r === orgRole || r === propRole);
+    const canMarkDelivered = (Boolean(siteRole) || isMasterAdmin) && !isPureProcurement;
+
+    // Web MonthlyRequisitionsTab gets userRole = 'property_admin' when the user has a
+    // property-admin membership, otherwise the org role.
+    const reqRole = hasPropertyAdminMembership ? 'property_admin' : userRole || 'property_admin';
+    const requisitionRoles = {
+      isPropertyAdmin: reqRole.includes('property_admin') || reqRole.includes('property_manager') || hasPropertyAdminMembership,
+      isProcurementRole:
+        reqRole.includes('procurement') || ['org_super_admin', 'ops_super_admin', 'master_admin'].includes(reqRole) || isMasterAdmin,
+      isSuperAdmin: ['org_super_admin', 'ops_super_admin', 'master_admin'].includes(reqRole) || isMasterAdmin,
+      isOpsSuperAdmin: reqRole === 'ops_super_admin',
+    };
+
+    return {
+      isSuperAdmin,
+      isProcurementUser,
+      canManageCatalogAndPricing,
+      // HO view (web GET HO path): org_super_admin / master_admin / procurement
+      canSeeAllProperties: isHOAdmin,
+      orders: { isProcurementUser, isSuperAdmin: isOrgSuperAdmin, isHOAdmin, canMarkDelivered },
+      requisitionRoles,
+    };
   }, [membership, propertyId, user]);
 
-  const [actingComparativeId, setActingComparativeId] = useState<string | null>(null);
-
   const [activeTab, setActiveTab] = useState<Tab>('overview');
+  const [scope, setScope] = useState<'property' | 'all'>('property');
   const [requests, setRequests] = useState<MaterialRequest[]>([]);
   const [logs, setLogs] = useState<ProcurementActivityLog[]>([]);
-  const [expandedRequestId, setExpandedRequestId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const fetchData = async () => {
+  const organizationId = membership?.org_id || requests[0]?.organization_id || '';
+
+  const fetchData = useCallback(async () => {
+    if (!propertyId || propertyId === 'undefined') return;
     setLoading(true);
     try {
       // One failing source must not blank the other.
       const [reqRes, logRes] = await Promise.allSettled([
-        procurementService.fetchRequests(propertyId as string),
+        scope === 'all'
+          ? procurementService.fetchRequests('all', membership?.org_id || undefined)
+          : procurementService.fetchRequests(propertyId as string),
         procurementService.fetchLogs(propertyId as string),
       ]);
       if (reqRes.status === 'fulfilled') setRequests(reqRes.value);
       else console.error(reqRes.reason);
       if (logRes.status === 'fulfilled') setLogs(logRes.value);
       else console.error(logRes.reason);
-    } catch (err) {
-      console.error(err);
     } finally {
       setLoading(false);
     }
-  };
+  }, [propertyId, scope, membership?.org_id]);
 
   useEffect(() => {
-    if (propertyId && propertyId !== 'undefined') {
-      fetchData();
-    }
-  }, [propertyId]);
+    fetchData();
+  }, [fetchData]);
 
-  // Web ProcurementComparativeFlow: approve / negotiate a comparative (server checks the approver).
-  const handleComparativeAction = (requestId: string, comparativeId: string, status: 'approved' | 'rejected') => {
-    Alert.alert(
-      status === 'approved' ? 'Approve Cost' : 'Negotiate / Reject',
-      status === 'approved'
-        ? 'Approve this comparative? The request will be marked approved.'
-        : 'Reject this comparative? The request goes back to negotiation.',
+  // Deep links: /procurement?tab=orders (notifications), monthly-requisitions, etc.
+  useEffect(() => {
+    const t = String(tabParam || '');
+    const map: Record<string, Tab> = {
+      orders: 'orders',
+      requests: 'orders',
+      requisitions: 'requisitions',
+      'monthly-requisitions': 'requisitions',
+      'monthly-feedback': 'feedback',
+      catalog: 'items',
+      'manage-items': 'items',
+      vendor_tickets: 'vendor',
+      settings: 'settings',
+    };
+    if (map[t]) setActiveTab(map[t]);
+  }, [tabParam]);
+
+  const TABS = useMemo(
+    () =>
       [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: status === 'approved' ? 'Approve' : 'Reject',
-          style: status === 'approved' ? 'default' : 'destructive',
-          onPress: async () => {
-            setActingComparativeId(comparativeId);
-            try {
-              await actOnMaterialRequestComparative(requestId, comparativeId, status);
-              await fetchData();
-            } catch (err: any) {
-              Alert.alert('Error', err.message || 'Failed to update comparative');
-            } finally {
-              setActingComparativeId(null);
-            }
-          },
-        },
-      ]
-    );
-  };
+        { id: 'overview', label: 'Overview', show: true },
+        { id: 'orders', label: 'All Orders', show: true, count: requests.length },
+        { id: 'vendor', label: 'Vendor Requests', show: roles.isProcurementUser },
+        { id: 'requisitions', label: 'Monthly Requisitions', show: true },
+        { id: 'feedback', label: 'Monthly Feedback', show: true },
+        { id: 'items', label: 'Manage Items', show: roles.canManageCatalogAndPricing },
+        { id: 'history', label: 'History', show: true },
+        { id: 'settings', label: 'Settings', show: roles.isSuperAdmin },
+      ].filter(t => t.show),
+    [roles, requests.length]
+  );
 
-  const stats = useMemo(() => {
-    return {
+  const stats = useMemo(
+    () => ({
       total: requests.length,
       pending: requests.filter(r => PENDING_STATUSES.has(r.status)).length,
+      pendingQuotation: requests.filter(r => r.status === 'pending_quotation').length,
       ordered: requests.filter(r => r.status === 'ordered').length,
       delivered: requests.filter(r => r.status === 'delivered').length,
-    };
-  }, [requests]);
+    }),
+    [requests]
+  );
+
+  // HO overview: per-property breakdown when listing all properties.
+  const byProperty = useMemo(() => {
+    if (scope !== 'all') return [];
+    const map = new Map<string, { name: string; total: number; pending: number; ordered: number; delivered: number }>();
+    requests.forEach(r => {
+      const key = r.property_id || r.property?.id || 'unknown';
+      const row = map.get(key) || { name: r.property?.name || 'Property', total: 0, pending: 0, ordered: 0, delivered: 0 };
+      row.total += 1;
+      if (PENDING_STATUSES.has(r.status)) row.pending += 1;
+      if (r.status === 'ordered') row.ordered += 1;
+      if (r.status === 'delivered') row.delivered += 1;
+      map.set(key, row);
+    });
+    return Array.from(map.values()).sort((a, b) => b.pending - a.pending);
+  }, [requests, scope]);
 
   const textColor = isDark ? '#F1F5F9' : '#0F172A';
   const subtextColor = isDark ? '#94A3B8' : '#64748B';
-  const cardBg = isDark ? 'rgba(30,41,59,0.5)' : '#FFFFFF';
   const borderColor = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)';
+
+  const statCard = (icon: string, color: string, value: number, label: string) => (
+    <SafeBlurView key={label} intensity={isDark ? 30 : 60} tint={isDark ? 'dark' : 'light'} style={[styles.card, { borderColor }]}>
+      <View style={styles.cardIconBg}>
+        <Ionicons name={icon} size={20} color={color} />
+      </View>
+      <Text style={[styles.cardValue, { color: textColor }]}>{value}</Text>
+      <Text style={[styles.cardLabel, { color: subtextColor }]}>{label}</Text>
+    </SafeBlurView>
+  );
+
+  const pid = String(propertyId || '');
 
   return (
     <View style={[styles.container, { backgroundColor: isDark ? '#0A0D14' : '#F8FAFC' }]}>
@@ -133,180 +203,143 @@ export default function ProcurementDashboard() {
         </TouchableOpacity>
       </View>
 
-      <View style={styles.tabContainer}>
-        {(['overview', 'requests', 'history'] as Tab[]).map((tab) => (
-          <TouchableOpacity
-            key={tab}
-            style={[
-              styles.tab,
-              activeTab === tab && styles.activeTab,
-              { borderBottomColor: activeTab === tab ? '#7CB9A8' : 'transparent' }
-            ]}
-            onPress={() => setActiveTab(tab)}
-          >
-            <Text style={[
-              styles.tabText,
-              { color: activeTab === tab ? '#7CB9A8' : subtextColor }
-            ]}>
-              {tab.toUpperCase()}
-            </Text>
-          </TouchableOpacity>
-        ))}
+      <View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabContainer}>
+          {TABS.map(tab => (
+            <TouchableOpacity
+              key={tab.id}
+              style={[styles.tab, { borderBottomColor: activeTab === tab.id ? '#7CB9A8' : 'transparent' }]}
+              onPress={() => setActiveTab(tab.id as Tab)}
+            >
+              <Text style={[styles.tabText, { color: activeTab === tab.id ? '#7CB9A8' : subtextColor }]}>
+                {tab.label.toUpperCase()}
+                {tab.count ? ` (${tab.count})` : ''}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
       </View>
 
-      {loading ? (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color="#7CB9A8" />
+      {roles.canSeeAllProperties && (activeTab === 'overview' || activeTab === 'orders') && (
+        <View style={styles.scopeRow}>
+          {(['property', 'all'] as const).map(s => (
+            <TouchableOpacity
+              key={s}
+              onPress={() => setScope(s)}
+              style={[styles.scopeBtn, { borderColor, backgroundColor: scope === s ? '#7CB9A8' : 'transparent' }]}
+            >
+              <Text style={{ color: scope === s ? '#FFF' : subtextColor, fontWeight: '700', fontSize: 12 }}>
+                {s === 'property' ? 'This property' : 'All properties'}
+              </Text>
+            </TouchableOpacity>
+          ))}
         </View>
-      ) : (
-        <ScrollView style={styles.content} contentContainerStyle={styles.contentContainer}>
-          {activeTab === 'overview' && (
+      )}
+
+      {activeTab === 'overview' &&
+        (loading && requests.length === 0 ? (
+          <View style={styles.center}>
+            <ActivityIndicator size="large" color="#7CB9A8" />
+          </View>
+        ) : (
+          <ScrollView
+            style={styles.content}
+            contentContainerStyle={styles.contentContainer}
+            refreshControl={<RefreshControl refreshing={loading} onRefresh={fetchData} tintColor="#7CB9A8" />}
+          >
             <View style={styles.grid}>
-              <SafeBlurView intensity={isDark ? 30 : 60} tint={isDark ? 'dark' : 'light'} style={[styles.card, { borderColor }]}>
-                <View style={styles.cardIconBg}><Ionicons name="document-text" size={20} color="#7CB9A8" /></View>
-                <Text style={[styles.cardValue, { color: textColor }]}>{stats.total}</Text>
-                <Text style={[styles.cardLabel, { color: subtextColor }]}>TOTAL REQUESTS</Text>
-              </SafeBlurView>
-              <SafeBlurView intensity={isDark ? 30 : 60} tint={isDark ? 'dark' : 'light'} style={[styles.card, { borderColor }]}>
-                <View style={styles.cardIconBg}><Ionicons name="time" size={20} color="#F59E0B" /></View>
-                <Text style={[styles.cardValue, { color: textColor }]}>{stats.pending}</Text>
-                <Text style={[styles.cardLabel, { color: subtextColor }]}>PENDING</Text>
-              </SafeBlurView>
-              <SafeBlurView intensity={isDark ? 30 : 60} tint={isDark ? 'dark' : 'light'} style={[styles.card, { borderColor }]}>
-                <View style={styles.cardIconBg}><Ionicons name="cube" size={20} color="#3B82F6" /></View>
-                <Text style={[styles.cardValue, { color: textColor }]}>{stats.ordered}</Text>
-                <Text style={[styles.cardLabel, { color: subtextColor }]}>ORDERED</Text>
-              </SafeBlurView>
-              <SafeBlurView intensity={isDark ? 30 : 60} tint={isDark ? 'dark' : 'light'} style={[styles.card, { borderColor }]}>
-                <View style={styles.cardIconBg}><Ionicons name="checkmark-circle" size={20} color="#10B981" /></View>
-                <Text style={[styles.cardValue, { color: textColor }]}>{stats.delivered}</Text>
-                <Text style={[styles.cardLabel, { color: subtextColor }]}>DELIVERED</Text>
-              </SafeBlurView>
+              {statCard('document-text', '#7CB9A8', stats.total, 'TOTAL REQUESTS')}
+              {statCard('time', '#F59E0B', stats.pending, 'PENDING')}
+              {statCard('cube', '#3B82F6', stats.ordered, 'ORDERED')}
+              {statCard('checkmark-circle', '#10B981', stats.delivered, 'DELIVERED')}
             </View>
-          )}
-
-          {activeTab === 'requests' && (
-            <View>
-              {requests.map(req => {
-                const isExpanded = expandedRequestId === req.id;
-                return (
-                  <TouchableOpacity
-                    key={req.id}
-                    activeOpacity={0.8}
-                    onPress={() => setExpandedRequestId(isExpanded ? null : req.id)}
-                  >
-                    <SafeBlurView intensity={isDark ? 40 : 80} tint={isDark ? 'dark' : 'light'} style={[styles.requestCard, { borderColor }]}>
-                      <View style={styles.reqHeader}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                          <Text style={[styles.ticketNo, { color: textColor }]}>{req.ticket?.ticket_number || 'REQ'}</Text>
-                          <Ionicons name={isExpanded ? 'chevron-up' : 'chevron-down'} size={16} color={subtextColor} style={{ marginLeft: 6 }} />
-                        </View>
-                        <View style={[styles.badge, { backgroundColor: req.status === 'delivered' ? 'rgba(16,185,129,0.1)' : 'rgba(245,158,11,0.1)' }]}>
-                          <Text style={[styles.badgeText, { color: req.status === 'delivered' ? '#10B981' : '#F59E0B' }]}>{req.status.toUpperCase()}</Text>
-                        </View>
-                      </View>
-                      <View style={styles.reqBody}>
-                        <Text style={[styles.reqAssignee, { color: subtextColor }]}>{req.assignee?.full_name || 'Unassigned'}</Text>
-                        <Text style={[styles.reqDate, { color: subtextColor }]}>{new Date(req.created_at).toLocaleDateString()}</Text>
-                      </View>
-                      
-                      {isExpanded && (
-                        <View style={styles.expandedContent}>
-                          <View style={styles.divider} />
-
-                          <View style={styles.detailSection}>
-                            <Text style={[styles.detailTitle, { color: textColor }]}>Request Details</Text>
-                            <Text style={[styles.detailText, { color: subtextColor }]}>
-                              <Text style={{ fontWeight: 'bold' }}>Property: </Text>{req.property?.name || 'Unknown'}{'\n'}
-                              <Text style={{ fontWeight: 'bold' }}>Requested By: </Text>{req.requester?.full_name || 'Unknown'}{'\n'}
-                              <Text style={{ fontWeight: 'bold' }}>Ticket Desc: </Text>{req.ticket?.description || 'No description provided'}
-                            </Text>
-                          </View>
-
-                          {req.items && req.items.length > 0 && (
-                            <View style={styles.detailSection}>
-                              <Text style={[styles.detailTitle, { color: textColor }]}>Items Requested:</Text>
-                              {req.items.map((item, idx) => (
-                                <View key={idx} style={styles.itemRow}>
-                                  <Text style={[styles.itemName, { color: subtextColor }]}>• {item.name || 'Item'}</Text>
-                                  <Text style={[styles.itemQty, { color: textColor }]}>{item.quantity} {item.unit || 'pcs'}</Text>
-                                </View>
-                              ))}
-                            </View>
-                          )}
-                          {(req.total_estimated_cost || req.total_amount) ? (
-                            <View style={styles.detailSection}>
-                              <Text style={[styles.detailTitle, { color: textColor }]}>Cost / Amount:</Text>
-                              <Text style={[styles.detailText, { color: '#10B981', fontWeight: 'bold' }]}>
-                                ₹{(req.total_amount || req.total_estimated_cost || 0).toLocaleString('en-IN')}
-                              </Text>
-                            </View>
-                          ) : null}
-                          {req.notes && (
-                            <View style={styles.detailSection}>
-                              <Text style={[styles.detailTitle, { color: textColor }]}>Notes:</Text>
-                              <Text style={[styles.detailText, { color: subtextColor }]}>{req.notes}</Text>
-                            </View>
-                          )}
-                          <View style={styles.actionButtons}>
-                            <TouchableOpacity 
-                              style={[styles.actionBtnPrimary, { backgroundColor: isDark ? '#475569' : '#E2E8F0', marginRight: 8 }]} 
-                              onPress={() => router.push(`/property/${req.property?.id || propertyId}/tickets/${req.ticket_id}`)}
-                            >
-                              <Text style={[styles.actionBtnText, { color: textColor }]}>View Ticket</Text>
-                            </TouchableOpacity>
-                          </View>
-                          {(req.comparatives || [])
-                            .filter(c => c.status === 'pending_approval' && c.can_act)
-                            .map(c => (
-                              <View key={c.id} style={styles.detailSection}>
-                                <Text style={[styles.detailTitle, { color: textColor }]}>
-                                  Comparative{c.total_cost ? ` — ₹${Number(c.total_cost).toLocaleString('en-IN')}` : ''}
-                                </Text>
-                                {!!c.vendor_details && (
-                                  <Text style={[styles.detailText, { color: subtextColor }]}>{c.vendor_details}</Text>
-                                )}
-                                <View style={styles.actionButtons}>
-                                  <TouchableOpacity
-                                    disabled={actingComparativeId === c.id}
-                                    style={[styles.actionBtnPrimary, { backgroundColor: '#F43F5E', marginRight: 8 }]}
-                                    onPress={() => handleComparativeAction(req.id, c.id, 'rejected')}
-                                  >
-                                    <Text style={styles.actionBtnText}>Negotiate / Reject</Text>
-                                  </TouchableOpacity>
-                                  <TouchableOpacity
-                                    disabled={actingComparativeId === c.id}
-                                    style={[styles.actionBtnPrimary, { backgroundColor: '#10B981' }]}
-                                    onPress={() => handleComparativeAction(req.id, c.id, 'approved')}
-                                  >
-                                    <Text style={styles.actionBtnText}>Approve Cost</Text>
-                                  </TouchableOpacity>
-                                </View>
-                              </View>
-                            ))}
-                        </View>
-                      )}
-                    </SafeBlurView>
-                  </TouchableOpacity>
-                );
-              })}
-              {requests.length === 0 && <Text style={{ color: subtextColor, textAlign: 'center', marginTop: 20 }}>No active orders.</Text>}
-            </View>
-          )}
-
-          {activeTab === 'history' && (
-            <View>
-              {logs.map(log => (
-                <View key={log.id} style={styles.logRow}>
-                  <Ionicons name="ellipse" size={8} color="#7CB9A8" style={{ marginTop: 6, marginRight: 12 }} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.logAction, { color: textColor }]}>{log.action.replace(/_/g, ' ')}</Text>
-                    <Text style={[styles.logMeta, { color: subtextColor }]}>{log.user?.full_name || 'System'} • {new Date(log.created_at).toLocaleString()}</Text>
+            {stats.pendingQuotation > 0 && (
+              <TouchableOpacity onPress={() => setActiveTab('orders')}>
+                <Text style={{ color: '#F59E0B', fontWeight: '700', marginTop: 4 }}>
+                  {stats.pendingQuotation} request{stats.pendingQuotation > 1 ? 's' : ''} awaiting quotation →
+                </Text>
+              </TouchableOpacity>
+            )}
+            {byProperty.length > 0 && (
+              <View style={{ marginTop: 16 }}>
+                <Text style={[styles.sectionTitle, { color: textColor }]}>By property</Text>
+                {byProperty.map(row => (
+                  <View key={row.name} style={[styles.propRow, { borderColor }]}>
+                    <Text style={[styles.propName, { color: textColor }]} numberOfLines={1}>
+                      {row.name}
+                    </Text>
+                    <Text style={{ color: subtextColor, fontSize: 12 }}>
+                      {row.total} total • {row.pending} pending • {row.ordered} ordered • {row.delivered} delivered
+                    </Text>
                   </View>
-                </View>
-              ))}
-              {logs.length === 0 && <Text style={{ color: subtextColor, textAlign: 'center', marginTop: 20 }}>No history.</Text>}
+                ))}
+              </View>
+            )}
+          </ScrollView>
+        ))}
+
+      {activeTab === 'orders' && (
+        <ProcurementOrdersTab
+          requests={requests}
+          loading={loading}
+          onRefresh={fetchData}
+          propertyId={pid}
+          userId={user?.id}
+          roles={roles.orders}
+          isDark={isDark}
+          showProperty={scope === 'all'}
+        />
+      )}
+
+      {activeTab === 'vendor' && roles.isProcurementUser && (
+        <VendorRequestsTab
+          propertyId={scope === 'all' ? undefined : pid}
+          organizationId={membership?.org_id || undefined}
+          canArrange={roles.isProcurementUser}
+          isDark={isDark}
+        />
+      )}
+
+      {activeTab === 'requisitions' && (
+        <RequisitionsTab
+          propertyId={pid}
+          organizationId={organizationId}
+          userId={user?.id || ''}
+          roles={roles.requisitionRoles}
+        />
+      )}
+
+      {activeTab === 'feedback' && (
+        <FeedbackTab organizationId={organizationId} propertyId={pid} isPropertyAdmin={!roles.canManageCatalogAndPricing} />
+      )}
+
+      {activeTab === 'items' && roles.canManageCatalogAndPricing && (
+        <CatalogManagerTab organizationId={organizationId} propertyId={pid} canManage={roles.canManageCatalogAndPricing} />
+      )}
+
+      {activeTab === 'settings' && roles.isSuperAdmin && (
+        <ProcurementSettingsTab organizationId={organizationId} propertyId={pid} />
+      )}
+
+      {activeTab === 'history' && (
+        <ScrollView
+          style={styles.content}
+          contentContainerStyle={styles.contentContainer}
+          refreshControl={<RefreshControl refreshing={loading} onRefresh={fetchData} tintColor="#7CB9A8" />}
+        >
+          {logs.map(log => (
+            <View key={log.id} style={styles.logRow}>
+              <Ionicons name="ellipse" size={8} color="#7CB9A8" style={{ marginTop: 6, marginRight: 12 }} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.logAction, { color: textColor }]}>{log.action.replace(/_/g, ' ')}</Text>
+                <Text style={[styles.logMeta, { color: subtextColor }]}>
+                  {log.user?.full_name || 'System'} • {new Date(log.created_at).toLocaleString()}
+                </Text>
+              </View>
             </View>
+          ))}
+          {!loading && logs.length === 0 && (
+            <Text style={{ color: subtextColor, textAlign: 'center', marginTop: 20 }}>No history.</Text>
           )}
         </ScrollView>
       )}
@@ -326,40 +359,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   title: { fontSize: 24, fontWeight: '800' },
-  tabContainer: {
-    flexDirection: 'row',
-    paddingHorizontal: 20,
-    marginBottom: 10,
-  },
-  tab: {
-    paddingVertical: 12,
-    marginRight: 24,
-    borderBottomWidth: 2,
-  },
-  activeTab: {
-  },
-  tabText: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 1,
-  },
+  tabContainer: { paddingHorizontal: 20 },
+  tab: { paddingVertical: 12, marginRight: 22, borderBottomWidth: 2 },
+  tabText: { fontSize: 12, fontWeight: '700', letterSpacing: 1 },
+  scopeRow: { flexDirection: 'row', paddingHorizontal: 20, paddingTop: 10, gap: 8 },
+  scopeBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, borderWidth: 1 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   content: { flex: 1 },
   contentContainer: { padding: 20 },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-    justifyContent: 'space-between'
-  },
-  card: {
-    width: '48%',
-    padding: 16,
-    borderRadius: 20,
-    borderWidth: 1,
-    marginBottom: 12,
-    overflow: 'hidden',
-  },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, justifyContent: 'space-between' },
+  card: { width: '48%', padding: 16, borderRadius: 20, borderWidth: 1, marginBottom: 12, overflow: 'hidden' },
   cardIconBg: {
     width: 40,
     height: 40,
@@ -368,75 +377,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  cardValue: {
-    fontSize: 28,
-    fontWeight: '800',
-    marginTop: 12,
-  },
-  cardLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-    marginTop: 4,
-  },
-  requestCard: {
-    padding: 18,
-    borderRadius: 20,
-    borderWidth: 1,
-    marginBottom: 14,
-    overflow: 'hidden',
-  },
-  reqHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  ticketNo: { fontSize: 14, fontWeight: '800' },
-  badge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
-  badgeText: { fontSize: 10, fontWeight: '800', textTransform: 'uppercase' },
-  reqBody: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
-  reqAssignee: { fontSize: 13 },
-  reqDate: { fontSize: 13 },
-  expandedContent: {
-    marginTop: 12,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: 'rgba(150,150,150,0.2)',
-    marginBottom: 12,
-  },
-  detailSection: {
-    marginBottom: 10,
-  },
-  detailTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    marginBottom: 4,
-  },
-  itemRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 2,
-  },
-  itemName: { fontSize: 13 },
-  itemQty: { fontSize: 13, fontWeight: '600' },
-  detailText: { fontSize: 14 },
-  actionButtons: {
-    marginTop: 8,
-    flexDirection: 'row',
-    justifyContent: 'flex-end'
-  },
-  actionBtnPrimary: {
-    backgroundColor: '#3B82F6',
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 8,
-  },
-  actionBtnText: {
-    color: '#FFF',
-    fontWeight: '700',
-    fontSize: 12,
-  },
-  logRow: {
-    flexDirection: 'row',
-    marginBottom: 16,
-  },
+  cardValue: { fontSize: 28, fontWeight: '800', marginTop: 12 },
+  cardLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 0.5, marginTop: 4 },
+  sectionTitle: { fontSize: 13, fontWeight: '800', marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.5 },
+  propRow: { borderWidth: 1, borderRadius: 14, padding: 12, marginBottom: 8 },
+  propName: { fontSize: 14, fontWeight: '700', marginBottom: 2 },
+  logRow: { flexDirection: 'row', marginBottom: 16 },
   logAction: { fontSize: 14, fontWeight: '700', textTransform: 'capitalize' },
   logMeta: { fontSize: 11, marginTop: 4 },
 });

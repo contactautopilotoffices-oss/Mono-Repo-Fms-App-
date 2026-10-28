@@ -1,0 +1,717 @@
+// @ts-nocheck
+/**
+ * Procurement "All Orders" tab — port of web ProcurementRequestList.tsx (order workflow):
+ * acknowledge, review & quote (vendor + items, total recomputed by the server), comparative
+ * history / upload / approve, Mark as Ordered, confirm delivery with photos, delete.
+ *
+ * Buttons follow web's gates; the server re-checks every action
+ * (requests/[id] PATCH / DELETE, requests/[id]/comparatives POST / PATCH).
+ */
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  TextInput,
+  ActivityIndicator,
+  Alert,
+  Image,
+  RefreshControl,
+  ScrollView,
+} from 'react-native';
+import { router } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
+import SafeBlurView from '@/components/ui/SafeBlurView';
+import { pickDocument, openDocumentUrl } from '@/components/ppm/mobile/pickDocument';
+import {
+  acknowledgeMaterialRequest,
+  actOnMaterialRequestComparative,
+  deleteMaterialRequest,
+  markMaterialRequestDelivered,
+  markMaterialRequestOrdered,
+  submitMaterialRequestQuotation,
+  uploadMaterialRequestComparative,
+} from '@/utils/api/mobileApi';
+import type { MaterialRequest } from '@/services/procurementService';
+
+export interface OrderRoles {
+  /** web ProcurementRequestList isProcurementUser */
+  isProcurementUser: boolean;
+  /** org_super_admin / master_admin (org role) or master-admin profile */
+  isSuperAdmin: boolean;
+  /** org_super_admin / master_admin / procurement org role: may delete any request (web DELETE) */
+  isHOAdmin: boolean;
+  /** web canMarkDelivered: site team / admin, not pure procurement */
+  canMarkDelivered: boolean;
+}
+
+interface Props {
+  requests: MaterialRequest[];
+  loading: boolean;
+  onRefresh: () => void | Promise<void>;
+  propertyId: string;
+  userId?: string;
+  roles: OrderRoles;
+  isDark: boolean;
+  /** HO (all properties) view: show the property name on each card */
+  showProperty?: boolean;
+}
+
+const STATUS_LABELS: Record<string, string> = {
+  pending_quotation: 'Pending Quotation',
+  pending_approval: 'Waiting for Approval',
+  quoted: 'Quoted',
+  approved: 'Approved',
+  rejected: 'Rejected',
+  negotiating: 'Negotiating',
+  ordered: 'Ordered',
+  delivered: 'Received',
+  cancelled: 'Cancelled',
+};
+
+const statusLabel = (s: string) => STATUS_LABELS[s] || String(s || '').replace(/_/g, ' ');
+
+function statusColors(status: string) {
+  switch (status) {
+    case 'pending_quotation':
+    case 'pending_approval':
+      return { bg: 'rgba(245,158,11,0.12)', fg: '#F59E0B' };
+    case 'quoted':
+    case 'approved':
+      return { bg: 'rgba(16,185,129,0.12)', fg: '#10B981' };
+    case 'ordered':
+      return { bg: 'rgba(59,130,246,0.12)', fg: '#3B82F6' };
+    case 'delivered':
+      return { bg: 'rgba(34,197,94,0.12)', fg: '#22C55E' };
+    case 'rejected':
+    case 'negotiating':
+      return { bg: 'rgba(244,63,94,0.12)', fg: '#F43F5E' };
+    default:
+      return { bg: 'rgba(100,116,139,0.12)', fg: '#64748B' };
+  }
+}
+
+const money = (n: any) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
+const fmtTime = (d?: string | null) => (d ? new Date(d).toLocaleString() : '');
+
+/** Statuses from which web allows uploading a new comparative. */
+const COMPARATIVE_UPLOAD_STATUSES = new Set(['pending_quotation', 'pending', 'negotiating', 'quoted', 'requested']);
+
+export default function ProcurementOrdersTab({
+  requests,
+  loading,
+  onRefresh,
+  propertyId,
+  userId,
+  roles,
+  isDark,
+  showProperty,
+}: Props) {
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [floorFilter, setFloorFilter] = useState<string>('all');
+
+  const textColor = isDark ? '#F1F5F9' : '#0F172A';
+  const subtextColor = isDark ? '#94A3B8' : '#64748B';
+  const borderColor = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)';
+
+  // Web floor filter: floors present on the loaded requests (+ "unspecified").
+  const { floors, hasUnspecified } = useMemo(() => {
+    const vals = requests.map(r => r.ticket?.floor_number).filter(v => v !== null && v !== undefined && String(v) !== '');
+    const uniq = Array.from(new Set(vals.map(String))).sort((a, b) => Number(a) - Number(b));
+    return {
+      floors: uniq,
+      hasUnspecified: requests.some(r => r.ticket?.floor_number == null || String(r.ticket?.floor_number) === ''),
+    };
+  }, [requests]);
+
+  const statuses = useMemo(() => Array.from(new Set(requests.map(r => r.status))), [requests]);
+
+  const visible = useMemo(
+    () =>
+      requests.filter(r => {
+        if (statusFilter !== 'all' && r.status !== statusFilter) return false;
+        if (floorFilter === 'all') return true;
+        const f = r.ticket?.floor_number;
+        if (floorFilter === 'unspecified') return f == null || String(f) === '';
+        return String(f) === floorFilter;
+      }),
+    [requests, statusFilter, floorFilter]
+  );
+
+  const chip = (label: string, active: boolean, onPress: () => void) => (
+    <TouchableOpacity
+      key={label}
+      onPress={onPress}
+      style={[styles.chip, { borderColor, backgroundColor: active ? '#7CB9A8' : 'transparent' }]}
+    >
+      <Text style={[styles.chipText, { color: active ? '#FFF' : subtextColor }]}>{label}</Text>
+    </TouchableOpacity>
+  );
+
+  return (
+    <ScrollView
+      style={{ flex: 1 }}
+      contentContainerStyle={{ padding: 20, paddingBottom: 60 }}
+      refreshControl={<RefreshControl refreshing={loading} onRefresh={onRefresh} tintColor="#7CB9A8" />}
+      keyboardShouldPersistTaps="handled"
+    >
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
+        {chip('All statuses', statusFilter === 'all', () => setStatusFilter('all'))}
+        {statuses.map(s => chip(statusLabel(s), statusFilter === s, () => setStatusFilter(s)))}
+      </ScrollView>
+      {(floors.length > 0 || hasUnspecified) && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+          {chip('All floors', floorFilter === 'all', () => setFloorFilter('all'))}
+          {floors.map(f => chip(`Floor ${f}`, floorFilter === f, () => setFloorFilter(f)))}
+          {hasUnspecified && chip('Unspecified', floorFilter === 'unspecified', () => setFloorFilter('unspecified'))}
+        </ScrollView>
+      )}
+
+      {visible.map(req => (
+        <OrderCard
+          key={req.id}
+          req={req}
+          expanded={expandedId === req.id}
+          onToggle={() => setExpandedId(expandedId === req.id ? null : req.id)}
+          onChanged={onRefresh}
+          propertyId={propertyId}
+          userId={userId}
+          roles={roles}
+          isDark={isDark}
+          showProperty={showProperty}
+        />
+      ))}
+      {!loading && visible.length === 0 && (
+        <Text style={{ color: subtextColor, textAlign: 'center', marginTop: 20 }}>No orders.</Text>
+      )}
+    </ScrollView>
+  );
+}
+
+function OrderCard({ req, expanded, onToggle, onChanged, propertyId, userId, roles, isDark, showProperty }) {
+  const textColor = isDark ? '#F1F5F9' : '#0F172A';
+  const subtextColor = isDark ? '#94A3B8' : '#64748B';
+  const borderColor = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)';
+  const inputBg = isDark ? 'rgba(255,255,255,0.05)' : '#F8FAFC';
+
+  const [busy, setBusy] = useState<string | null>(null);
+
+  // Quotation form (web: procurement can edit items + add vendor on a pending request)
+  const [editingQuote, setEditingQuote] = useState(false);
+  const [vendorName, setVendorName] = useState('');
+  const [vendorContact, setVendorContact] = useState('');
+  const [vendorEmail, setVendorEmail] = useState('');
+  const [quoteItems, setQuoteItems] = useState<any[]>([]);
+
+  // Comparative upload
+  const [compFile, setCompFile] = useState<any>(null);
+  const [compPrice, setCompPrice] = useState('');
+  const [compNotes, setCompNotes] = useState('');
+
+  // Delivery photos
+  const [deliveryPhotos, setDeliveryPhotos] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!expanded) return;
+    setVendorName(req.vendor_name || '');
+    setVendorContact(req.vendor_contact || '');
+    setVendorEmail(req.vendor_email || '');
+    setQuoteItems(
+      (req.items || []).map((i: any) => ({
+        name: i.name || '',
+        quantity: Number(i.quantity) || 1,
+        unit_price: i.unit_price == null ? 0 : Number(i.unit_price),
+        photo_url: i.photo_url || null,
+        description: i.description || null,
+        links: i.links || null,
+        catalog_item_id: i.catalog_item_id || null,
+      }))
+    );
+    setEditingQuote(false);
+  }, [expanded, req.id]);
+
+  const isAssigned = !!userId && req.assignee_uid === userId;
+  const isRequester = !!userId && req.requested_by === userId;
+  const status = String(req.status || '');
+
+  const canAcknowledge = roles.isProcurementUser && !req.procurement_viewed_at && status !== 'delivered' && status !== 'ordered';
+  const canQuote = status === 'pending_quotation' && roles.isProcurementUser;
+  // Web server rule for comparative upload: the assignee or an org super admin.
+  const canUploadComparative = COMPARATIVE_UPLOAD_STATUSES.has(status.toLowerCase()) && (isAssigned || roles.isSuperAdmin);
+  const canMarkOrdered = status === 'quoted' && roles.isProcurementUser;
+  const canDeliver = (status === 'ordered' || status === 'approved') && (roles.canMarkDelivered || isRequester);
+  const canDelete = (status === 'pending_quotation' || status === 'rejected') && (isRequester || roles.isHOAdmin);
+
+  const quoteTotal = quoteItems.reduce((acc, i) => acc + (Number(i.quantity) || 0) * (Number(i.unit_price) || 0), 0);
+
+  const run = async (key: string, fn: () => Promise<any>, success?: string) => {
+    setBusy(key);
+    try {
+      await fn();
+      if (success) Alert.alert('Done', success);
+      await onChanged();
+    } catch (err: any) {
+      Alert.alert('Error', err?.message || 'Action failed');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleAcknowledge = () => run('ack', () => acknowledgeMaterialRequest(req.id), 'Request acknowledged.');
+
+  const handleSubmitQuote = () => {
+    if (!vendorName.trim()) return Alert.alert('Missing Field', 'Vendor name is required');
+    if (quoteItems.length === 0) return Alert.alert('Missing Field', 'At least one item is required');
+    if (quoteItems.some(i => !String(i.name).trim())) return Alert.alert('Missing Field', 'All items must have a name');
+    run(
+      'quote',
+      () =>
+        submitMaterialRequestQuotation(req.id, {
+          vendor_name: vendorName.trim(),
+          vendor_contact: vendorContact.trim(),
+          vendor_email: vendorEmail.trim(),
+          items: quoteItems.map(i => ({
+            name: String(i.name).trim(),
+            quantity: Number(i.quantity) || 0,
+            unit_price: Number(i.unit_price) || 0,
+            photo_url: i.photo_url,
+            description: i.description,
+            links: i.links,
+            catalog_item_id: i.catalog_item_id,
+          })),
+        }),
+      'Quotation submitted.'
+    );
+  };
+
+  const pickComparativeFile = async () => {
+    try {
+      const doc = await pickDocument({ extensions: ['pdf', 'jpg', 'jpeg', 'png', 'xlsx', 'xls'], maxBytes: 20 * 1024 * 1024 });
+      if (doc) setCompFile(doc);
+    } catch (err: any) {
+      Alert.alert('File', err?.message || 'Could not pick the file');
+    }
+  };
+
+  const handleUploadComparative = () => {
+    const cost = parseFloat(compPrice);
+    if (!compFile || !compPrice || !Number.isFinite(cost)) {
+      return Alert.alert('Missing Field', 'File and total cost are required');
+    }
+    run(
+      'comp',
+      async () => {
+        await uploadMaterialRequestComparative(req.id, { file: compFile, total_cost: cost, notes: compNotes.trim() });
+        setCompFile(null);
+        setCompPrice('');
+        setCompNotes('');
+      },
+      'Comparative uploaded for approval.'
+    );
+  };
+
+  const handleComparativeDecision = (compId: string, decision: 'approved' | 'rejected') => {
+    Alert.alert(
+      decision === 'approved' ? 'Approve Cost' : 'Negotiate / Reject',
+      decision === 'approved'
+        ? 'Approve this comparative? The request will be marked approved.'
+        : 'Reject this comparative? The request goes back to negotiation.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: decision === 'approved' ? 'Approve' : 'Reject',
+          style: decision === 'approved' ? 'default' : 'destructive',
+          onPress: () => run(`c:${compId}`, () => actOnMaterialRequestComparative(req.id, compId, decision)),
+        },
+      ]
+    );
+  };
+
+  const handleMarkOrdered = () =>
+    Alert.alert('Mark as Ordered', 'Mark this request as ordered?', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Mark Ordered', onPress: () => run('ordered', () => markMaterialRequestOrdered(req.id), 'Request marked as Ordered.') },
+    ]);
+
+  const pickDeliveryPhotos = async () => {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (perm.status !== 'granted') return Alert.alert('Permission Required', 'Please allow access to photos.');
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsMultipleSelection: true,
+      quality: 0.7,
+    });
+    if (!result.canceled) setDeliveryPhotos(result.assets.map(a => a.uri));
+  };
+
+  const handleDeliver = () =>
+    run(
+      'deliver',
+      async () => {
+        await markMaterialRequestDelivered(req.id, deliveryPhotos);
+        setDeliveryPhotos([]);
+      },
+      'Request marked as Received.'
+    );
+
+  const handleDelete = () =>
+    Alert.alert('Delete Material Request', 'Are you sure you want to delete this request? This cannot be undone.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Yes, Delete', style: 'destructive', onPress: () => run('delete', () => deleteMaterialRequest(req.id), 'Material request deleted.') },
+    ]);
+
+  const updateQuoteItem = (idx: number, field: string, value: any) =>
+    setQuoteItems(prev => prev.map((it, i) => (i === idx ? { ...it, [field]: value } : it)));
+
+  const sc = statusColors(status);
+  const input = [styles.input, { backgroundColor: inputBg, borderColor, color: textColor }];
+  const btn = (key: string, label: string, color: string, onPress: () => void, icon?: string, disabled?: boolean) => (
+    <TouchableOpacity
+      key={key}
+      disabled={!!busy || disabled}
+      style={[styles.btn, { backgroundColor: color, opacity: busy || disabled ? 0.6 : 1 }]}
+      onPress={onPress}
+    >
+      {busy === key ? (
+        <ActivityIndicator size="small" color="#FFF" />
+      ) : (
+        <>
+          {icon ? <Ionicons name={icon} size={14} color="#FFF" style={{ marginRight: 6 }} /> : null}
+          <Text style={styles.btnText}>{label}</Text>
+        </>
+      )}
+    </TouchableOpacity>
+  );
+
+  return (
+    <TouchableOpacity activeOpacity={0.85} onPress={onToggle}>
+      <SafeBlurView intensity={isDark ? 40 : 80} tint={isDark ? 'dark' : 'light'} style={[styles.card, { borderColor }]}>
+        <View style={styles.rowBetween}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+            <Text style={[styles.ticketNo, { color: textColor }]} numberOfLines={1}>
+              {req.ticket?.ticket_number || 'REQ'}
+            </Text>
+            {!req.procurement_viewed_at && status === 'pending_quotation' && (
+              <View style={styles.newDot} />
+            )}
+            <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={subtextColor} style={{ marginLeft: 6 }} />
+          </View>
+          <View style={[styles.badge, { backgroundColor: sc.bg }]}>
+            <Text style={[styles.badgeText, { color: sc.fg }]}>{statusLabel(status)}</Text>
+          </View>
+        </View>
+        <Text style={[styles.title, { color: textColor }]} numberOfLines={expanded ? 3 : 1}>
+          {req.ticket?.title || 'Material request'}
+        </Text>
+        <View style={styles.rowBetween}>
+          <Text style={[styles.meta, { color: subtextColor }]}>
+            {showProperty && req.property?.name ? `${req.property.name} • ` : ''}
+            {req.requester?.full_name || 'Unknown'}
+            {status === 'delivered' && req.delivered_by_user?.full_name ? ` • Delivered by ${req.delivered_by_user.full_name}` : ''}
+          </Text>
+          <Text style={[styles.meta, { color: subtextColor }]}>{new Date(req.created_at).toLocaleDateString()}</Text>
+        </View>
+
+        {expanded && (
+          <View style={{ marginTop: 12 }}>
+            <View style={styles.divider} />
+
+            <Section title="Request Details" color={textColor}>
+              <Text style={[styles.detail, { color: subtextColor }]}>
+                <Text style={{ fontWeight: '700' }}>Assigned to: </Text>
+                {req.assignee?.full_name || 'Unassigned'}
+                {'\n'}
+                <Text style={{ fontWeight: '700' }}>Account: </Text>
+                {req.budget_type === 'rnm' ? 'Repair & Maintenance' : req.budget_type === 'general' ? 'General' : req.budget_type || '—'}
+                {req.ticket?.floor_number != null && String(req.ticket.floor_number) !== '' ? `\nFloor: ${req.ticket.floor_number}` : ''}
+                {req.ticket?.description ? `\n${req.ticket.description}` : ''}
+              </Text>
+            </Section>
+
+            {(req.items || []).length > 0 && (
+              <Section title="Items Requested" color={textColor}>
+                {req.items.map((item, idx) => (
+                  <View key={idx} style={{ marginBottom: 6 }}>
+                    <View style={styles.rowBetween}>
+                      <Text style={[styles.detail, { color: subtextColor, flex: 1 }]}>• {item.name || 'Item'}</Text>
+                      <Text style={[styles.detail, { color: textColor, fontWeight: '600' }]}>
+                        {item.quantity}
+                        {item.unit_price != null ? ` × ${money(item.unit_price)}` : ''}
+                      </Text>
+                    </View>
+                    {!!item.description && <Text style={[styles.small, { color: subtextColor }]}>{item.description}</Text>}
+                    {!!item.photo_url && <Image source={{ uri: item.photo_url }} style={styles.thumb} />}
+                  </View>
+                ))}
+              </Section>
+            )}
+
+            {req.total_amount != null && Number(req.total_amount) > 0 && (
+              <Section title="Total" color={textColor}>
+                <Text style={[styles.detail, { color: '#10B981', fontWeight: '800' }]}>{money(req.total_amount)}</Text>
+              </Section>
+            )}
+
+            {!!req.vendor_name && (
+              <Section title="Vendor" color={textColor}>
+                <Text style={[styles.detail, { color: subtextColor }]}>
+                  {req.vendor_name}
+                  {req.vendor_contact ? `\n${req.vendor_contact}` : ''}
+                  {req.vendor_email ? `\n${req.vendor_email}` : ''}
+                </Text>
+              </Section>
+            )}
+
+            {!!req.notes && (
+              <Section title="Notes" color={textColor}>
+                <Text style={[styles.detail, { color: subtextColor }]}>{req.notes}</Text>
+              </Section>
+            )}
+
+            {canAcknowledge && (
+              <View style={styles.actions}>{btn('ack', 'Acknowledge', '#3B82F6', handleAcknowledge, 'eye-outline')}</View>
+            )}
+
+            {/* PROCUREMENT ACTION: Review & Quote (pending requests) */}
+            {canQuote && (
+              <Section title={editingQuote ? 'Edit Quotation' : 'Review & Quote'} color="#7CB9A8">
+                {!editingQuote ? (
+                  <>
+                    <Text style={[styles.small, { color: subtextColor }]}>
+                      Edit to review items, adjust prices, add vendor details, and submit the final quotation.
+                    </Text>
+                    <View style={styles.actions}>{btn('editq', 'Edit', '#7CB9A8', () => setEditingQuote(true), 'create-outline')}</View>
+                  </>
+                ) : (
+                  <View>
+                    <TextInput style={input} placeholder="Vendor Name *" placeholderTextColor="#94A3B8" value={vendorName} onChangeText={setVendorName} />
+                    <TextInput style={input} placeholder="Vendor Contact" placeholderTextColor="#94A3B8" value={vendorContact} onChangeText={setVendorContact} />
+                    <TextInput
+                      style={input}
+                      placeholder="Vendor Email"
+                      placeholderTextColor="#94A3B8"
+                      keyboardType="email-address"
+                      autoCapitalize="none"
+                      value={vendorEmail}
+                      onChangeText={setVendorEmail}
+                    />
+                    <View style={[styles.rowBetween, { marginTop: 6 }]}>
+                      <Text style={[styles.small, { color: subtextColor, fontWeight: '700' }]}>QUOTATION ITEMS</Text>
+                      <TouchableOpacity
+                        onPress={() => setQuoteItems(prev => [...prev, { name: '', quantity: 1, unit_price: 0, photo_url: null }])}
+                      >
+                        <Text style={{ color: '#7CB9A8', fontWeight: '700', fontSize: 12 }}>+ Add Item</Text>
+                      </TouchableOpacity>
+                    </View>
+                    {quoteItems.map((item, idx) => (
+                      <View key={idx} style={[styles.quoteItem, { borderColor }]}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                          <TextInput
+                            style={[input, { flex: 1, marginBottom: 0 }]}
+                            placeholder="Item name"
+                            placeholderTextColor="#94A3B8"
+                            value={item.name}
+                            onChangeText={v => updateQuoteItem(idx, 'name', v)}
+                          />
+                          <TouchableOpacity onPress={() => setQuoteItems(prev => prev.filter((_, i) => i !== idx))} style={{ padding: 8 }}>
+                            <Ionicons name="trash-outline" size={18} color="#F43F5E" />
+                          </TouchableOpacity>
+                        </View>
+                        <View style={{ flexDirection: 'row', gap: 8, marginTop: 6, alignItems: 'center' }}>
+                          <TextInput
+                            style={[input, { width: 70, marginBottom: 0 }]}
+                            placeholder="Qty"
+                            placeholderTextColor="#94A3B8"
+                            keyboardType="decimal-pad"
+                            value={String(item.quantity ?? '')}
+                            onChangeText={v => updateQuoteItem(idx, 'quantity', parseFloat(v) || 0)}
+                          />
+                          <TextInput
+                            style={[input, { flex: 1, marginBottom: 0 }]}
+                            placeholder="Unit Price ₹"
+                            placeholderTextColor="#94A3B8"
+                            keyboardType="decimal-pad"
+                            value={item.unit_price ? String(item.unit_price) : ''}
+                            onChangeText={v => updateQuoteItem(idx, 'unit_price', parseFloat(v) || 0)}
+                          />
+                          <Text style={[styles.detail, { color: subtextColor, minWidth: 70, textAlign: 'right' }]}>
+                            {money((Number(item.quantity) || 0) * (Number(item.unit_price) || 0))}
+                          </Text>
+                        </View>
+                      </View>
+                    ))}
+                    <View style={[styles.rowBetween, { marginTop: 8 }]}>
+                      <Text style={[styles.small, { color: subtextColor, fontWeight: '700' }]}>QUOTATION TOTAL</Text>
+                      <Text style={{ color: '#7CB9A8', fontWeight: '800', fontSize: 16 }}>{money(quoteTotal)}</Text>
+                    </View>
+                    <View style={styles.actions}>
+                      {btn('cancelq', 'Cancel', isDark ? '#475569' : '#94A3B8', () => setEditingQuote(false))}
+                      {btn('quote', 'Submit Quotation', '#0F172A', handleSubmitQuote, 'clipboard-outline')}
+                    </View>
+                  </View>
+                )}
+              </Section>
+            )}
+
+            {/* COMPARATIVE HISTORY & ACTIONS */}
+            <Section title="Comparative History" color={textColor}>
+              {(req.comparatives || []).length === 0 && (
+                <Text style={[styles.small, { color: subtextColor }]}>No comparatives uploaded yet.</Text>
+              )}
+              {(req.comparatives || []).map(c => {
+                const cc = statusColors(c.status);
+                return (
+                  <View key={c.id} style={[styles.compCard, { borderColor }]}>
+                    <View style={styles.rowBetween}>
+                      <View style={[styles.badge, { backgroundColor: cc.bg }]}>
+                        <Text style={[styles.badgeText, { color: cc.fg }]}>{statusLabel(c.status)}</Text>
+                      </View>
+                      {!!c.file_url && (
+                        <TouchableOpacity onPress={() => openDocumentUrl(c.file_url)}>
+                          <Text style={{ color: '#7CB9A8', fontWeight: '700', fontSize: 12 }}>View File</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                    <Text style={[styles.detail, { color: textColor, marginTop: 6, fontWeight: '700' }]}>
+                      {c.total_cost != null ? `Total Cost: ${money(c.total_cost)}` : 'Total Cost: Not specified'}
+                    </Text>
+                    {!!c.notes && <Text style={[styles.small, { color: subtextColor }]}>{c.notes}</Text>}
+                    {!!c.vendor_details && <Text style={[styles.small, { color: subtextColor }]}>{c.vendor_details}</Text>}
+                    <Text style={[styles.small, { color: subtextColor, marginTop: 4 }]}>
+                      Uploaded by {c.created_by_user?.full_name || 'Procurement User'} ({fmtTime(c.created_at)})
+                    </Text>
+                    {!!c.action_by_user && !!c.action_at && (
+                      <Text style={[styles.small, { color: subtextColor }]}>
+                        {c.status === 'rejected' ? 'Rejected' : 'Approved'} by {c.action_by_user.full_name} ({fmtTime(c.action_at)})
+                      </Text>
+                    )}
+                    {!!c.approver_comment && <Text style={[styles.small, { color: subtextColor }]}>Note: {c.approver_comment}</Text>}
+                    {c.status === 'pending_approval' && !!c.approver_user && (
+                      <Text style={[styles.small, { color: '#F59E0B', fontWeight: '700' }]}>
+                        Pending approval from {c.approver_user.full_name}
+                      </Text>
+                    )}
+                    {c.status === 'pending_approval' && c.can_act && (
+                      <View style={styles.actions}>
+                        {btn(`c:${c.id}`, 'Negotiate / Reject', '#F43F5E', () => handleComparativeDecision(c.id, 'rejected'))}
+                        {btn(`c2:${c.id}`, 'Approve Cost', '#10B981', () => handleComparativeDecision(c.id, 'approved'))}
+                      </View>
+                    )}
+                  </View>
+                );
+              })}
+
+              {canUploadComparative && (
+                <View style={[styles.uploadBox, { borderColor }]}>
+                  <Text style={[styles.small, { color: '#7CB9A8', fontWeight: '800', marginBottom: 6 }]}>UPLOAD NEW COMPARATIVE</Text>
+                  <TouchableOpacity style={[styles.fileBtn, { borderColor }]} onPress={pickComparativeFile}>
+                    <Ionicons name="attach-outline" size={16} color={subtextColor} />
+                    <Text style={[styles.small, { color: compFile ? textColor : subtextColor, marginLeft: 6, flex: 1 }]} numberOfLines={1}>
+                      {compFile ? compFile.name : 'Choose PDF / image / Excel'}
+                    </Text>
+                  </TouchableOpacity>
+                  <TextInput
+                    style={input}
+                    placeholder="Total Comparative Cost ₹"
+                    placeholderTextColor="#94A3B8"
+                    keyboardType="decimal-pad"
+                    value={compPrice}
+                    onChangeText={setCompPrice}
+                  />
+                  <TextInput
+                    style={[input, { height: 60, textAlignVertical: 'top' }]}
+                    placeholder="Notes / Vendor info (optional)"
+                    placeholderTextColor="#94A3B8"
+                    multiline
+                    value={compNotes}
+                    onChangeText={setCompNotes}
+                  />
+                  <View style={styles.actions}>
+                    {btn('comp', 'Upload Comparative', '#0F172A', handleUploadComparative, 'cloud-upload-outline', !compFile || !compPrice)}
+                  </View>
+                </View>
+              )}
+            </Section>
+
+            {canMarkOrdered && (
+              <View style={styles.actions}>{btn('ordered', 'Mark as Ordered', '#0F172A', handleMarkOrdered, 'car-outline')}</View>
+            )}
+
+            {canDeliver && (
+              <View style={[styles.uploadBox, { borderColor: 'rgba(16,185,129,0.35)' }]}>
+                <Text style={[styles.small, { color: '#10B981', fontWeight: '800', marginBottom: 6 }]}>CONFIRM DELIVERY RECEIPT</Text>
+                <TouchableOpacity style={[styles.fileBtn, { borderColor }]} onPress={pickDeliveryPhotos}>
+                  <Ionicons name="images-outline" size={16} color={subtextColor} />
+                  <Text style={[styles.small, { color: subtextColor, marginLeft: 6 }]}>
+                    {deliveryPhotos.length > 0
+                      ? `${deliveryPhotos.length} photo${deliveryPhotos.length > 1 ? 's' : ''} selected`
+                      : 'Upload received item photos'}
+                  </Text>
+                </TouchableOpacity>
+                <View style={styles.actions}>{btn('deliver', 'Mark as Received', '#10B981', handleDeliver, 'checkmark-done-outline')}</View>
+              </View>
+            )}
+
+            {(req.delivery_photos || []).length > 0 && (
+              <Section title="Delivery Photos" color={textColor}>
+                <ScrollView horizontal>
+                  {req.delivery_photos.map(url => (
+                    <TouchableOpacity key={url} onPress={() => openDocumentUrl(url)}>
+                      <Image source={{ uri: url }} style={[styles.thumb, { marginRight: 8 }]} />
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </Section>
+            )}
+
+            <View style={styles.actions}>
+              {canDelete && btn('delete', 'Delete Request', '#F43F5E', handleDelete, 'trash-outline')}
+              {!!req.ticket_id &&
+                btn('view', 'View Ticket', isDark ? '#475569' : '#64748B', () =>
+                  router.push(`/property/${req.property_id || req.property?.id || propertyId}/tickets/${req.ticket_id}`)
+                )}
+            </View>
+          </View>
+        )}
+      </SafeBlurView>
+    </TouchableOpacity>
+  );
+}
+
+function Section({ title, color, children }) {
+  return (
+    <View style={{ marginBottom: 12 }}>
+      <Text style={[styles.sectionTitle, { color }]}>{title}</Text>
+      {children}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, borderWidth: 1, marginRight: 8 },
+  chipText: { fontSize: 12, fontWeight: '700' },
+  card: { padding: 16, borderRadius: 20, borderWidth: 1, marginBottom: 14, overflow: 'hidden' },
+  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  ticketNo: { fontSize: 14, fontWeight: '800' },
+  newDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#3B82F6', marginLeft: 6 },
+  title: { fontSize: 14, fontWeight: '600', marginTop: 6, marginBottom: 4 },
+  meta: { fontSize: 12 },
+  badge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
+  badgeText: { fontSize: 10, fontWeight: '800', textTransform: 'uppercase' },
+  divider: { height: 1, backgroundColor: 'rgba(150,150,150,0.2)', marginBottom: 12 },
+  sectionTitle: { fontSize: 12, fontWeight: '800', marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 },
+  detail: { fontSize: 14, lineHeight: 20 },
+  small: { fontSize: 12, lineHeight: 17 },
+  thumb: { width: 72, height: 72, borderRadius: 10, marginTop: 4 },
+  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, marginBottom: 8 },
+  quoteItem: { borderWidth: 1, borderRadius: 12, padding: 10, marginTop: 8 },
+  compCard: { borderWidth: 1, borderRadius: 12, padding: 12, marginBottom: 8 },
+  uploadBox: { borderWidth: 1, borderStyle: 'dashed', borderRadius: 12, padding: 12, marginTop: 8, marginBottom: 8 },
+  fileBtn: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 10, padding: 10, marginBottom: 8 },
+  actions: { flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8, marginTop: 8 },
+  btn: { flexDirection: 'row', alignItems: 'center', paddingVertical: 9, paddingHorizontal: 14, borderRadius: 10 },
+  btnText: { color: '#FFF', fontWeight: '700', fontSize: 12 },
+});

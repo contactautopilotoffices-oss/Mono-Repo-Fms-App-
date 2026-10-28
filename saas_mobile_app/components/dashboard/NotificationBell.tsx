@@ -86,8 +86,9 @@ function getIconColor(type: string): string {
 
 function convertDeepLink(deepLink: string, pid?: string): string {
   if (deepLink.includes('/procurement')) {
-    // Web sends material-request links to /procurement?tab=orders: open the procurement screen.
-    return pid ? `/property/${pid}/procurement` : '/property/all/dashboard';
+    // Web sends material-request links to /procurement?tab=orders: open that procurement tab.
+    const tab = /[?&]tab=([\w-]+)/.exec(deepLink)?.[1];
+    return pid ? `/property/${pid}/procurement${tab ? `?tab=${tab}` : ''}` : '/property/all/dashboard';
   }
   if (deepLink.includes('/tickets/')) {
     const match = deepLink.match(/\/tickets\/([^?]+)/);
