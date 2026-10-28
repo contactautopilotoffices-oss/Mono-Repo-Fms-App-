@@ -1,177 +1,274 @@
-// @ts-nocheck
-import React, { useEffect, useState } from 'react';
-import { useServerQuery } from '@/hooks/useServerQuery';
-import { usePullToRefresh } from '@/hooks/usePullToRefresh';
-import { View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity, ActivityIndicator } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
 import { useGlobalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useTheme } from '@/context';
-import { Colors } from '@/constants/Colors';
-import { ArrowLeft, ChevronRight, FileText, CheckCircle, Clock } from 'lucide-react-native';
-import { serverApi } from '@/lib/serverApi';
-import { queryKeys } from '@/utils/queryKeys';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
+import { ArrowLeft, ChevronRight, FileText, CheckCircle, Clock, AlertCircle, Loader2, Download, Trash2, User } from 'lucide-react-native';
+import { useTheme } from '@/context';
+import { queryKeys } from '@/utils/queryKeys';
+import { ActionButton, Chip, ChipRow, R, useReportColors } from '@/components/reports/ReportUi';
+import {
+  SnagImportRow, SnagImportsPage, deleteSnagImport, getReportCapabilities, getSnagExportRows, listSnagImports,
+  reportErrorMessage, shareCsv, toCsv,
+} from '@/services/reportsService';
 
-interface SnagImport {
-  id: string;
-  filename: string;
-  created_at: string;
-  completed_at: string | null;
-  status: 'pending' | 'processing' | 'completed' | 'failed' | null;
-  total_rows: number;
-  valid_rows: number;
-}
+const PAGE_SIZE = 20;
+const STATUS_FILTERS = ['all', 'completed', 'processing', 'pending', 'failed'] as const;
+
+const STATUS_STYLE: Record<string, { color: string; Icon: any }> = {
+  completed: { color: '#059669', Icon: CheckCircle },
+  failed: { color: '#DC2626', Icon: AlertCircle },
+  processing: { color: '#D97706', Icon: Loader2 },
+  pending: { color: '#64748B', Icon: Clock },
+};
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const today = () => new Date().toISOString().split('T')[0];
+const floorText = (n: number | null) => (n !== null && n !== undefined ? `Floor ${n}` : 'Unspecified');
 
 export default function SnagsReportScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const router = useRouter();
   const { theme } = useTheme();
-  const colors = Colors[theme];
-  const insets = useSafeAreaInsets();
   const isDark = theme === 'dark';
+  const c = useReportColors(isDark);
+  const insets = useSafeAreaInsets();
+  const queryClient = useQueryClient();
 
-  const load = async () => {
-    const { data, error } = await serverApi.query<SnagImport[]>({
-      table: 'snag_imports',
-      action: 'select',
-      select: 'id, filename, created_at, completed_at, status, total_rows, valid_rows',
-      filters: [{ op: 'eq', column: 'property_id', value: propertyId }],
-      orders: [{ column: 'created_at', ascending: false }],
-      limit: 20,
-    });
-    if (error) {
-      console.error('Error loading snag reports:', error);
-      return [];
+  const [status, setStatus] = useState<(typeof STATUS_FILTERS)[number]>('all');
+  const [exporting, setExporting] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+
+  const listKey = [...queryKeys.property.reportsSnags(propertyId), 'list', status];
+  const query = useInfiniteQuery({
+    queryKey: listKey,
+    enabled: !!propertyId,
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => listSnagImports(propertyId, status, pageParam as number, PAGE_SIZE),
+    getNextPageParam: (last: SnagImportsPage) => (last.offset + last.imports.length < last.total ? last.offset + last.imports.length : undefined),
+    staleTime: 1000 * 60 * 5,
+  });
+  const caps = useQuery({
+    queryKey: ['reports-capabilities', propertyId],
+    queryFn: () => getReportCapabilities(propertyId),
+    enabled: !!propertyId,
+    staleTime: 1000 * 60 * 10,
+  });
+
+  const pages: SnagImportsPage[] = (query.data as { pages: SnagImportsPage[] } | undefined)?.pages || [];
+  const imports: SnagImportRow[] = pages.flatMap(p => p.imports);
+  const summary = pages[0]?.summary;
+  const canDelete = !!caps.data?.canDeleteSnagImports;
+
+  const onRefresh = () => { query.refetch(); };
+
+  // Web handleExportReport: one import's tickets
+  const exportOne = async (imp: SnagImportRow) => {
+    setExporting(imp.id);
+    try {
+      const { tickets } = await getSnagExportRows(propertyId, { importId: imp.id });
+      if (!tickets.length) throw new Error('No tickets found for this import');
+      const csv = toCsv(
+        ['ticket id', 'title', 'description', 'category', 'floor', 'location', 'status', 'priority', 'assigned to', 'created at'],
+        tickets.map(t => [
+          t.id, t.title, t.description?.replace(/,/g, ';') || '', t.category, floorText(t.floor_number), t.location || '-',
+          t.status, t.priority, t.assigneeName || 'Unassigned', new Date(t.created_at).toLocaleString(),
+        ]),
+      );
+      await shareCsv(`import_report_${imp.id.slice(0, 8)}_${today()}.csv`, csv);
+    } catch (e) {
+      Alert.alert('Export failed', reportErrorMessage(e, 'Failed to export report'));
+    } finally {
+      setExporting(null);
     }
-    return data || [];
   };
 
-  const { data: imports, isLoading, isFetching, refetch } = useServerQuery<SnagImport[]>(
-    queryKeys.property.reportsSnags(propertyId),
-    load,
-    { staleTime: 1000 * 60 * 5 }
-  );
+  // Web handleExportAllReports: every import in the current filter, with its tickets
+  const exportAll = async () => {
+    setExporting('all');
+    try {
+      const { imports: all, tickets } = await getSnagExportRows(propertyId, { status });
+      const rows: (string | number | null)[][] = [];
+      all.forEach(imp => {
+        tickets.filter(t => t.import_batch_id === imp.id).forEach(t => rows.push([
+          new Date(imp.created_at).toLocaleDateString(), imp.filename, t.id, t.title, t.description?.replace(/,/g, ';') || '',
+          t.category, floorText(t.floor_number), t.location || '-', t.status, t.priority, t.assigneeName || 'Unassigned',
+          new Date(t.created_at).toLocaleString(),
+        ]));
+      });
+      const csv = toCsv(
+        ['import date', 'filename', 'ticket id', 'title', 'description', 'category', 'floor', 'location', 'status', 'priority', 'assigned to', 'created at'],
+        rows,
+      );
+      await shareCsv(`all_imports_report_${today()}.csv`, csv);
+    } catch (e) {
+      Alert.alert('Export failed', reportErrorMessage(e, 'Failed to export all reports'));
+    } finally {
+      setExporting(null);
+    }
+  };
 
-  // Pull-to-refresh spinner is driven by the gesture, not by isFetching:
-  // bound to isFetching, every background revalidation looked like a full reload.
-  const { refreshing: pullRefreshing, onRefresh: onPullRefresh } = usePullToRefresh(refetch);
-
-  const onRefresh = () => refetch();
-
-  const bg = isDark ? '#151B2B' : '#F8FAFC';
-  const cardBg = isDark ? '#1E2535' : '#FFFFFF';
-  const border = isDark ? '#2D3748' : '#E2E8F0';
+  const confirmDelete = (imp: SnagImportRow) => {
+    Alert.alert(
+      'Delete import?',
+      'Are you sure you want to delete this import report? This will also delete all tickets created in this batch.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete', style: 'destructive', onPress: async () => {
+            setDeleting(imp.id);
+            try {
+              await deleteSnagImport(imp.id);
+              await queryClient.invalidateQueries({ queryKey: queryKeys.property.reportsSnags(propertyId) });
+            } catch (e) {
+              Alert.alert('Delete failed', reportErrorMessage(e, 'Failed to delete import'));
+            } finally {
+              setDeleting(null);
+            }
+          },
+        },
+      ],
+    );
+  };
 
   return (
-    <View style={[styles.container, { backgroundColor: bg, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+    <View style={[styles.container, { backgroundColor: c.bg, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl refreshing={pullRefreshing} onRefresh={onPullRefresh} tintColor="#708F96" />
-        }
+        refreshControl={<RefreshControl refreshing={query.isRefetching && !query.isFetchingNextPage} onRefresh={onRefresh} tintColor={R.brand} />}
       >
-        {/* Header */}
-        <View style={styles.header}>
-          <View style={styles.headerRow}>
-            <ArrowLeft
-              size={20}
-              color={isDark ? '#F8FAFC' : '#1A2332'}
-              strokeWidth={2}
-              onPress={() => router.back()}
-            />
-            <Text style={[styles.title, { color: isDark ? '#F8FAFC' : '#1A2332' }]}>
-              Snag Reports
-            </Text>
+        <View style={styles.headerRow}>
+          <TouchableOpacity onPress={() => router.back()} hitSlop={10}>
+            <ArrowLeft size={20} color={c.text} strokeWidth={2} />
+          </TouchableOpacity>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.title, { color: c.text }]}>Snag Reports</Text>
+            <Text style={[styles.subtitle, { color: c.sub }]}>Bulk-imported defect reports</Text>
           </View>
-          <Text style={[styles.subtitle, { color: isDark ? '#708F96' : '#708F96' }]}>
-            Bulk-imported defect reports
-          </Text>
         </View>
 
-        {isLoading ? (
-          <View style={styles.loadingWrap}>
-            <ActivityIndicator size="small" color="#708F96" />
+        <ChipRow>
+          {STATUS_FILTERS.map(s => (
+            <Chip key={s} label={s === 'all' ? 'All Status' : cap(s)} active={status === s} onPress={() => setStatus(s)} isDark={isDark} />
+          ))}
+        </ChipRow>
+
+        {/* Summary cards (web: Total Imports, Snags Loaded, Successful, Failed) */}
+        {summary && (
+          <View style={styles.summary}>
+            {[
+              { label: 'Total Imports', value: summary.totalImports, color: c.text },
+              { label: 'Snags Loaded', value: summary.snagsLoaded, color: c.text },
+              { label: 'Successful', value: summary.completed, color: '#059669' },
+              { label: 'Failed', value: summary.failed, color: '#EF4444' },
+            ].map(s => (
+              <View key={s.label} style={[styles.summaryCard, { backgroundColor: c.card, borderColor: c.border }]}>
+                <Text style={[styles.summaryLabel, { color: s.color === c.text ? c.muted : s.color }]}>{s.label}</Text>
+                <Text style={[styles.summaryValue, { color: s.color }]}>{s.value}</Text>
+              </View>
+            ))}
           </View>
+        )}
+
+        <View style={{ marginBottom: 12 }}>
+          <ActionButton
+            label="Export All (CSV)"
+            icon={<Download size={14} color="#FFF" />}
+            onPress={exportAll}
+            busy={exporting === 'all'}
+            disabled={exporting !== null || imports.length === 0}
+          />
+        </View>
+
+        {query.isLoading ? (
+          <View style={styles.loadingWrap}><ActivityIndicator size="small" color={R.brand} /></View>
+        ) : query.error ? (
+          <Text style={styles.errorText}>{reportErrorMessage(query.error, 'Failed to load import history')}</Text>
         ) : imports.length === 0 ? (
-          <View style={[styles.emptyCard, { backgroundColor: cardBg, borderColor: border }]}>
-            <FileText size={32} color="#708F96" strokeWidth={1.5} />
-            <Text style={[styles.emptyTitle, { color: isDark ? '#F8FAFC' : '#1A2332' }]}>
-              No Snag Reports Yet
+          <View style={[styles.emptyCard, { backgroundColor: c.card, borderColor: c.border }]}>
+            <FileText size={32} color={R.brand} strokeWidth={1.5} />
+            <Text style={[styles.emptyTitle, { color: c.text }]}>
+              {status !== 'all' ? `No imports with status "${status}" found` : 'No Snag Reports Yet'}
             </Text>
-            <Text style={[styles.emptyDesc, { color: isDark ? '#708F96' : '#708F96' }]}>
+            <Text style={[styles.emptyDesc, { color: c.muted }]}>
               Snag reports are created when bulk ticket imports are processed. Import tickets from the web dashboard to generate reports here.
             </Text>
           </View>
         ) : (
-          <View style={styles.list}>
-            {imports.map((imp) => {
-              const validPct = imp.total_rows > 0
-                ? Math.round((imp.valid_rows / imp.total_rows) * 100)
-                : 0;
-              // snag_imports.status is the source of truth (web ImportReportsView); completed_at alone
-              // made failed imports look like they were still processing
-              const isFailed = imp.status === 'failed';
-              const isDone = imp.status ? imp.status === 'completed' : !!imp.completed_at;
+          <View style={{ gap: 10 }}>
+            {imports.map(imp => {
+              const st = imp.status || (imp.completed_at ? 'completed' : 'pending');
+              const style = STATUS_STYLE[st] || STATUS_STYLE.pending;
+              const Icon = style.Icon;
+              const isDone = st === 'completed';
               return (
-                <TouchableOpacity
-                  key={imp.id}
-                  style={[styles.importCard, { backgroundColor: cardBg, borderColor: border }]}
-                  // Like web: only a completed import has a report to open
-                  onPress={() => isDone && router.push(`/property/${propertyId}/reports/snags/${imp.id}`)}
-                  disabled={!isDone}
-                  activeOpacity={0.7}
-                >
-                  <View style={styles.importLeft}>
+                <View key={imp.id} style={[styles.importCard, { backgroundColor: c.card, borderColor: c.border }]}>
+                  <TouchableOpacity
+                    style={styles.importTop}
+                    activeOpacity={0.7}
+                    // Like web: only a completed import has a report to open
+                    disabled={!isDone}
+                    onPress={() => router.push(`/property/${propertyId}/reports/snags/${imp.id}` as any)}
+                  >
                     <View style={[styles.iconWrap, { backgroundColor: '#F9731618' }]}>
                       <FileText size={18} color="#F97316" strokeWidth={1.5} />
                     </View>
-                    <View style={styles.importInfo}>
-                      <Text style={[styles.importName, { color: isDark ? '#F8FAFC' : '#1A2332' }]}
-                        numberOfLines={1}>
-                        {imp.filename}
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.importName, { color: c.text }]} numberOfLines={1}>{imp.filename}</Text>
+                      <Text style={[styles.importMeta, { color: c.muted }]}>
+                        {format(new Date(imp.created_at), 'dd/MM/yyyy | hh:mm a')}
                       </Text>
-                      <Text style={[styles.importMeta, { color: isDark ? '#708F96' : '#708F96' }]}>
-                        {format(new Date(imp.created_at), 'dd MMM yyyy, HH:mm')}
-                        {isFailed
-                          ? ' · Failed'
-                          : isDone
-                            ? (imp.completed_at ? ' · ' + format(new Date(imp.completed_at), 'dd MMM') : ' · Completed')
-                            : ' · Processing…'}
-                      </Text>
+                      <View style={styles.importerRow}>
+                        <User size={11} color={c.muted} />
+                        <Text style={[styles.importMeta, { color: c.muted }]} numberOfLines={1}>
+                          {imp.importer?.full_name || 'System'}{imp.importer?.email ? ` · ${imp.importer.email}` : ''}
+                        </Text>
+                      </View>
                     </View>
+                    {isDone && <ChevronRight size={16} color={R.brand} strokeWidth={1.5} />}
+                  </TouchableOpacity>
+                  <View style={[styles.importBottom, { borderTopColor: c.border }]}>
+                    <View style={[styles.statusPill, { backgroundColor: style.color + '18' }]}>
+                      <Icon size={11} color={style.color} />
+                      <Text style={[styles.statusText, { color: style.color }]}>{st}</Text>
+                    </View>
+                    <Text style={[styles.rows, { color: c.text }]}>
+                      {imp.valid_rows} <Text style={{ color: c.muted, fontFamily: 'Urbanist-Regular' }}>valid / {imp.total_rows} rows</Text>
+                    </Text>
+                    <View style={{ flex: 1 }} />
+                    <TouchableOpacity
+                      onPress={() => exportOne(imp)}
+                      disabled={exporting !== null || !isDone}
+                      style={[styles.iconBtn, { backgroundColor: c.chipBg, opacity: exporting !== null || !isDone ? 0.4 : 1 }]}
+                    >
+                      {exporting === imp.id ? <ActivityIndicator size="small" color={R.brand} /> : <Download size={15} color={c.text} />}
+                    </TouchableOpacity>
+                    {canDelete && (
+                      <TouchableOpacity
+                        onPress={() => confirmDelete(imp)}
+                        disabled={deleting !== null}
+                        style={[styles.iconBtn, { backgroundColor: '#FEE2E2', opacity: deleting !== null ? 0.5 : 1 }]}
+                      >
+                        {deleting === imp.id ? <ActivityIndicator size="small" color="#DC2626" /> : <Trash2 size={15} color="#DC2626" />}
+                      </TouchableOpacity>
+                    )}
                   </View>
-                  <View style={styles.importRight}>
-                    <View style={styles.importStats}>
-                      <Text style={[styles.importStatVal, { color: isDark ? '#F8FAFC' : '#1A2332' }]}>
-                        {imp.valid_rows}
-                      </Text>
-                      <Text style={[styles.importStatLabel, { color: isDark ? '#708F96' : '#708F96' }]}>
-                        / {imp.total_rows} rows
-                      </Text>
-                    </View>
-                    <View style={[
-                      styles.validBadge,
-                      {
-                        backgroundColor: validPct >= 80 ? '#22C55E18' : validPct >= 50 ? '#EAB30818' : '#EF444418',
-                      }
-                    ]}>
-                      {isDone
-                        ? <CheckCircle size={12} color="#22C55E" strokeWidth={2} />
-                        : <Clock size={12} color="#708F96" strokeWidth={2} />
-                      }
-                      <Text style={[
-                        styles.validBadgeText,
-                        { color: validPct >= 80 ? '#22C55E' : validPct >= 50 ? '#EAB308' : '#EF4444' }
-                      ]}>
-                        {validPct}%
-                      </Text>
-                    </View>
-                    <ChevronRight size={16} color="#708F96" strokeWidth={1.5} />
-                  </View>
-                </TouchableOpacity>
+                </View>
               );
             })}
+            {query.hasNextPage && (
+              <TouchableOpacity
+                style={[styles.loadMore, { borderColor: R.brand }]}
+                onPress={() => query.fetchNextPage()}
+                disabled={query.isFetchingNextPage}
+              >
+                {query.isFetchingNextPage
+                  ? <ActivityIndicator size="small" color={R.brand} />
+                  : <Text style={styles.loadMoreText}>Load More ({(pages[pages.length - 1]?.total || 0) - imports.length} remaining)</Text>}
+              </TouchableOpacity>
+            )}
           </View>
         )}
       </ScrollView>
@@ -181,35 +278,30 @@ export default function SnagsReportScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  scrollContent: { padding: 20, paddingBottom: 100 },
-  loadingWrap: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingTop: 40 },
-  header: { marginBottom: 20 },
-  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  scroll: { padding: 20, paddingBottom: 100 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16 },
   title: { fontSize: 22, fontFamily: 'Poppins-Bold' },
-  subtitle: { fontSize: 13, fontFamily: 'Urbanist-Regular', marginLeft: 32 },
-  list: { gap: 10 },
-  importCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 14,
-    gap: 12,
-  },
-  importLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  subtitle: { fontSize: 13, fontFamily: 'Urbanist-Regular' },
+  summary: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 12 },
+  summaryCard: { width: '48%', flexGrow: 1, borderWidth: 1, borderRadius: 12, padding: 12 },
+  summaryLabel: { fontFamily: 'Poppins-Bold', fontSize: 9, letterSpacing: 1, textTransform: 'uppercase', marginBottom: 2 },
+  summaryValue: { fontFamily: 'Poppins-Bold', fontSize: 20 },
+  loadingWrap: { alignItems: 'center', paddingTop: 40 },
+  errorText: { color: '#EF4444', fontFamily: 'Urbanist-Regular', fontSize: 13, marginTop: 16 },
+  importCard: { borderRadius: 14, borderWidth: 1, overflow: 'hidden' },
+  importTop: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
   iconWrap: { width: 40, height: 40, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
-  importInfo: { flex: 1 },
   importName: { fontFamily: 'Poppins-Medium', fontSize: 14, marginBottom: 2 },
   importMeta: { fontFamily: 'Urbanist-Regular', fontSize: 11 },
-  importRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  importStats: { alignItems: 'flex-end' },
-  importStatVal: { fontFamily: 'Poppins-Bold', fontSize: 14 },
-  importStatLabel: { fontFamily: 'Urbanist-Regular', fontSize: 10 },
-  validBadge: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
-  validBadgeText: { fontFamily: 'Poppins-Bold', fontSize: 10 },
-  emptyCard: {
-    borderRadius: 14, borderWidth: 1, padding: 32, alignItems: 'center', gap: 12, marginTop: 20,
-  },
+  importerRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
+  importBottom: { flexDirection: 'row', alignItems: 'center', gap: 8, borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, paddingVertical: 10 },
+  statusPill: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
+  statusText: { fontFamily: 'Poppins-Bold', fontSize: 10, textTransform: 'uppercase' },
+  rows: { fontFamily: 'Poppins-Bold', fontSize: 12 },
+  iconBtn: { width: 34, height: 34, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  emptyCard: { borderRadius: 14, borderWidth: 1, padding: 32, alignItems: 'center', gap: 12, marginTop: 20 },
   emptyTitle: { fontFamily: 'Poppins-Bold', fontSize: 16, textAlign: 'center' },
   emptyDesc: { fontFamily: 'Urbanist-Regular', fontSize: 13, textAlign: 'center', lineHeight: 20 },
+  loadMore: { borderWidth: 2, borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
+  loadMoreText: { color: R.brand, fontFamily: 'Poppins-Bold', fontSize: 13 },
 });

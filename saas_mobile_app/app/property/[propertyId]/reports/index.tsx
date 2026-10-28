@@ -1,6 +1,8 @@
 // @ts-nocheck
-import React from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
+import { useQuery } from '@tanstack/react-query';
+import { getReportCapabilities, reportErrorMessage, sendWhatsAppSummary } from '@/services/reportsService';
 import { useGlobalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/context';
@@ -12,6 +14,8 @@ import {
   ChevronRight,
   LayoutDashboard,
   ArrowLeft,
+  Activity,
+  MessageCircle,
 } from 'lucide-react-native';
 import SafeBlurView from '@/components/ui/SafeBlurView';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -55,6 +59,40 @@ export default function ReportsScreen() {
   const insets = useSafeAreaInsets();
   const isDark = theme === 'dark';
 
+  // Which org-level reports this user may open (web: Reports tab, org super admins only).
+  // Display only; the report routes check the same rules.
+  const { data: caps } = useQuery({
+    queryKey: ['reports-capabilities', propertyId],
+    queryFn: () => getReportCapabilities(propertyId),
+    enabled: !!propertyId,
+    staleTime: 1000 * 60 * 10,
+  });
+  const [waStatus, setWaStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
+  const [waInfo, setWaInfo] = useState('');
+
+  // Web WhatsAppSummaryCard: open-tickets summary to all org super admins
+  const sendSummary = () => {
+    Alert.alert('Send WhatsApp summary?', 'Sends a live open-tickets summary to all Org Super Admins via WhatsApp.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Send',
+        onPress: async () => {
+          setWaStatus('loading');
+          setWaInfo('');
+          try {
+            const res = await sendWhatsAppSummary(propertyId, caps?.organizationId);
+            setWaInfo(`Sent to ${res.sent} of ${res.recipients} admin${res.recipients !== 1 ? 's' : ''} — ${res.open_tickets} open ticket${res.open_tickets !== 1 ? 's' : ''} reported.`);
+            setWaStatus('success');
+            setTimeout(() => setWaStatus('idle'), 8000);
+          } catch (e) {
+            setWaInfo(reportErrorMessage(e, 'Failed to send report'));
+            setWaStatus('error');
+          }
+        },
+      },
+    ]);
+  };
+
 
   return (
     <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
@@ -87,7 +125,7 @@ export default function ReportsScreen() {
 
           <ReportCard
             title="Executive Summary"
-            description="All-time KPIs, monthly trends, and top categories"
+            description="Any month range: KPIs, monthly table, floor × category, top categories"
             icon={<LayoutDashboard size={22} color="#708F96" strokeWidth={1.5} />}
             onPress={() => router.push(`/property/${propertyId}/reports/executive-summary`)}
             color="#708F96"
@@ -108,7 +146,36 @@ export default function ReportsScreen() {
             onPress={() => router.push(`/property/${propertyId}/reports/snags`)}
             color="#F97316"
           />
+
+          {caps?.canViewAppUsage && (
+            <ReportCard
+              title="App Usage"
+              description="Module adoption by property, SPOCs and most active users"
+              icon={<Activity size={22} color="#3B82F6" strokeWidth={1.5} />}
+              onPress={() => router.push(`/property/${propertyId}/reports/app-usage`)}
+              color="#3B82F6"
+            />
+          )}
         </View>
+
+        {caps?.canSendWhatsAppSummary && (
+          <View style={styles.waCard}>
+            <View style={[styles.iconWrap, { backgroundColor: '#10B98118' }]}>
+              <MessageCircle size={22} color="#10B981" strokeWidth={1.5} />
+            </View>
+            <View style={styles.cardContent}>
+              <Text style={[styles.cardTitle, { color: isDark ? '#F8FAFC' : '#1A2332' }]}>Send Ticket Report on WhatsApp</Text>
+              <Text style={[styles.cardDesc, { color: '#708F96' }]}>
+                Sends a live open-tickets summary to all Org Super Admins via WhatsApp instantly.
+              </Text>
+              {waStatus === 'success' && <Text style={[styles.waMsg, { color: '#10B981' }]}>{waInfo}</Text>}
+              {waStatus === 'error' && <Text style={[styles.waMsg, { color: '#EF4444' }]}>{waInfo}</Text>}
+            </View>
+            <TouchableOpacity onPress={sendSummary} disabled={waStatus === 'loading'} style={styles.waBtn} activeOpacity={0.75}>
+              {waStatus === 'loading' ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Text style={styles.waBtnText}>Send</Text>}
+            </TouchableOpacity>
+          </View>
+        )}
 
         {/* Info banner */}
         <View style={[styles.infoBanner, { backgroundColor: isDark ? '#1E2535' : '#F8FAFC', borderColor: isDark ? '#2D3748' : '#E2E8F0' }]}>
@@ -165,5 +232,19 @@ const styles = StyleSheet.create({
     padding: 14,
     marginTop: 20,
   },
+  waCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.35)',
+    backgroundColor: 'rgba(16,185,129,0.06)',
+    padding: 14,
+    marginTop: 16,
+  },
+  waMsg: { fontFamily: 'Urbanist-Bold', fontSize: 12, marginTop: 4 },
+  waBtn: { backgroundColor: '#10B981', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 9, minWidth: 64, alignItems: 'center' },
+  waBtnText: { color: '#FFFFFF', fontFamily: 'Poppins-Bold', fontSize: 12 },
   infoText: { flex: 1, fontFamily: 'Urbanist-Regular', fontSize: 12, lineHeight: 18 },
 });

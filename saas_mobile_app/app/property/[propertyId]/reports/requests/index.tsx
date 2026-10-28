@@ -1,319 +1,367 @@
-// @ts-nocheck
-import React, { useEffect, useState, useCallback } from 'react';
-import { useServerQuery } from '@/hooks/useServerQuery';
-import { usePullToRefresh } from '@/hooks/usePullToRefresh';
+import React, { useMemo, useRef, useState } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, RefreshControl,
-  TouchableOpacity, ActivityIndicator,
+  View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity, ActivityIndicator, Alert,
 } from 'react-native';
 import { useGlobalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ArrowLeft, ChevronLeft, ChevronRight, FileDown, FileSpreadsheet, FileCheck2, X } from 'lucide-react-native';
 import { useTheme } from '@/context';
-import { Colors } from '@/constants/Colors';
-import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { useServerQuery } from '@/hooks/useServerQuery';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { queryKeys } from '@/utils/queryKeys';
-import { getRequestsReport, RequestsReportResponse, SnagTicket } from '@/utils/api/mobileApi';
 import { BarChart, KPICard } from '@/components/shared/ReportCharts';
+import ReportTicketCard from '@/components/reports/ReportTicketCard';
+import { ActionButton, Chip, ChipRow, R, ReportDateField, useReportColors } from '@/components/reports/ReportUi';
+import { ticketsReportHtml } from '@/components/reports/reportHtml';
+import MonthPickerModal from '@/components/reports/MonthPickerModal';
+import {
+  RequestsFilter, RequestsPeriod, RequestsReport, FILTER_LABEL,
+  buildRequestsFileName, currentMonth, filterTickets, formatReportDate, getRequestsReportForPeriod,
+  monthLabel, reportErrorMessage, resolvePhotos, shareCsv, shareHtmlAsPdf, shiftMonth, ticketKpis,
+  ticketsReportCsv, todayIso,
+} from '@/services/reportsService';
+import type { SnagTicket } from '@/utils/api/mobileApi';
 
-function getLast6Months(): string[] {
-  const months: string[] = [];
-  const now = new Date();
-  for (let i = 0; i < 6; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
-  }
-  return months;
-}
-
-function monthLabels(months: string[]): Record<string, string> {
-  return months.reduce((acc, m) => {
-    const d = new Date(m + '-01');
-    acc[m] = d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
-    return acc;
-  }, {} as Record<string, string>);
-}
-
-const STATUS_COLORS: Record<string, string> = {
-  open: '#F97316',
-  in_progress: '#3B82F6',
-  pending_validation: '#A855F7',
-  resolved: '#22C55E',
-  closed: '#22C55E',
-};
-
-function StatusBadge({ status }: { status: string }) {
-  const color = STATUS_COLORS[status] || '#708F96';
-  return (
-    <View style={[styles.badge, { backgroundColor: color + '18' }]}>
-      <Text style={[styles.badgeText, { color }]}>
-        {status.replace(/_/g, ' ').toUpperCase()}
-      </Text>
-    </View>
-  );
-}
-
-function PriorityDot({ priority }: { priority: string }) {
-  const color = priority === 'critical' ? '#EF4444'
-    : priority === 'urgent' ? '#F97316'
-    : priority === 'high' ? '#EAB308'
-    : '#708F96';
-  return <View style={[styles.priorityDot, { backgroundColor: color }]} />;
-}
-
-function TicketRow({ ticket }: { ticket: SnagTicket }) {
-  const { theme } = useTheme();
-  const isDark = theme === 'dark';
-  const bg = isDark ? '#1E2535' : '#FFFFFF';
-  const border = isDark ? '#2D3748' : '#E2E8F0';
-
-  return (
-    <View style={[styles.ticketRow, { backgroundColor: bg, borderColor: border }]}>
-      <View style={styles.ticketLeft}>
-        <View style={styles.ticketNumRow}>
-          <PriorityDot priority={ticket.priority} />
-          <Text style={[styles.ticketNum, { color: isDark ? '#708F96' : '#708F96' }]}>
-            {ticket.ticketNumberDisplay}
-          </Text>
-          <StatusBadge status={ticket.status} />
-        </View>
-        <Text style={[styles.ticketTitle, { color: isDark ? '#F8FAFC' : '#1A2332' }]}
-          numberOfLines={1}>
-          {ticket.title || ticket.description?.slice(0, 60) || 'Untitled'}
-        </Text>
-        <Text style={[styles.ticketMeta, { color: isDark ? '#708F96' : '#708F96' }]}>
-          {ticket.category} · {ticket.floorLabel} · {ticket.spocName}
-        </Text>
-      </View>
-    </View>
-  );
-}
+// Web shows 15 cards, then "Load More" adds 30 (requests/page.tsx displayLimit)
+const FIRST_PAGE = 15;
+const PAGE_STEP = 30;
 
 export default function RequestsReportScreen() {
-  // Built per mount (not at module load) so the list doesn't go stale across a month boundary
-  const MONTHS = React.useMemo(() => getLast6Months(), []);
-  const MONTH_LABELS = React.useMemo(() => monthLabels(MONTHS), [MONTHS]);
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const router = useRouter();
   const { theme } = useTheme();
-  const colors = Colors[theme];
-  const insets = useSafeAreaInsets();
   const isDark = theme === 'dark';
+  const c = useReportColors(isDark);
+  const insets = useSafeAreaInsets();
 
-  const [monthIdx, setMonthIdx] = useState(0);
+  // ── Period (R10): any month, or a custom date range ──────────────────────
+  const [dateMode, setDateMode] = useState<'month' | 'custom'>('month');
+  const [month, setMonth] = useState(currentMonth);
+  const [customStart, setCustomStart] = useState(() => `${currentMonth()}-01`);
+  const [customEnd, setCustomEnd] = useState(todayIso);
+  const [pickerOpen, setPickerOpen] = useState(false);
 
-  const selectedMonth = MONTHS[monthIdx];
+  const customValid = !!customStart && !!customEnd && customStart <= customEnd;
+  const period: RequestsPeriod = dateMode === 'custom'
+    ? { mode: 'custom', startDate: customStart, endDate: customEnd }
+    : { mode: 'month', month };
+  const periodKey = period.mode === 'custom' ? `${period.startDate}_${period.endDate}` : period.month;
 
-  const load = useCallback(async (month: string) => {
-    const result = await getRequestsReport(propertyId, month);
-    return result as RequestsReportResponse;
-  }, [propertyId]);
-
-  const { data: reportData, isLoading, isFetching, refetch } = useServerQuery<RequestsReportResponse>(
-    queryKeys.property.reportsRequests(propertyId, selectedMonth),
-    () => load(selectedMonth),
-    { staleTime: 1000 * 60 * 5 }
+  const { data: report, isLoading, error, refetch } = useServerQuery<RequestsReport>(
+    queryKeys.property.reportsRequests(propertyId, periodKey),
+    () => getRequestsReportForPeriod(propertyId, period),
+    { staleTime: 1000 * 60 * 5, enabled: !!propertyId && (dateMode === 'month' || customValid) },
   );
+  const { refreshing, onRefresh } = usePullToRefresh(refetch);
 
-  // Pull-to-refresh spinner is driven by the gesture, not by isFetching:
-  // bound to isFetching, every background revalidation looked like a full reload.
-  const { refreshing: pullRefreshing, onRefresh: onPullRefresh } = usePullToRefresh(refetch);
+  // ── Filters (R11) with recomputed KPIs ───────────────────────────────────
+  const [filter, setFilter] = useState<RequestsFilter>('all');
+  const [displayLimit, setDisplayLimit] = useState(FIRST_PAGE);
+  const [selected, setSelected] = useState<string[]>([]);
 
-  const onRefresh = () => refetch();
+  const tickets = (report?.tickets || []) as SnagTicket[];
+  const hasPendingValidation = tickets.some(t => t.status === 'pending_validation');
+  const filtered = useMemo(() => filterTickets(tickets, filter), [tickets, filter]);
+  const k = ticketKpis(filtered);
+  const isValidationEnabled = !!report?.kpis?.isValidationEnabled;
 
-  const prevMonth = () => { if (monthIdx < MONTHS.length - 1) setMonthIdx(m => m + 1); };
-  const nextMonth = () => { if (monthIdx > 0) setMonthIdx(m => m - 1); };
+  // Charts from the filtered tickets, like web initCharts
+  const charts = useMemo(() => {
+    const floor: Record<string, number> = {};
+    const cat: Record<string, { open: number; closed: number }> = {};
+    filtered.forEach(t => {
+      const f = t.floorLabel || 'unspecified';
+      floor[f] = (floor[f] || 0) + 1;
+      const cn = t.category || 'Other';
+      if (!cat[cn]) cat[cn] = { open: 0, closed: 0 };
+      if (t.status === 'resolved' || t.status === 'closed') cat[cn].closed++; else cat[cn].open++;
+    });
+    return {
+      floorLabels: Object.keys(floor), floorData: Object.values(floor),
+      catLabels: Object.keys(cat), catOpen: Object.values(cat).map(v => v.open), catClosed: Object.values(cat).map(v => v.closed),
+    };
+  }, [filtered]);
 
-  const bg = isDark ? '#151B2B' : '#F8FAFC';
-  const cardBg = isDark ? '#1E2535' : '#FFFFFF';
+  // Flatten floors into one list; the floor label sits above the first ticket of each floor (web)
+  const flattened = useMemo(() => {
+    const byFloor: Record<string, SnagTicket[]> = {};
+    filtered.forEach(t => { (byFloor[t.floorLabel] = byFloor[t.floorLabel] || []).push(t); });
+    const out: { ticket: SnagTicket; floor: string; first: boolean }[] = [];
+    Object.entries(byFloor).forEach(([floor, list]) => list.forEach((ticket, i) => out.push({ ticket, floor, first: i === 0 })));
+    return out;
+  }, [filtered]);
+
+  const changeFilter = (f: RequestsFilter) => { setFilter(f); setDisplayLimit(FIRST_PAGE); };
+  const changePeriod = (fn: () => void) => { fn(); setSelected([]); setDisplayLimit(FIRST_PAGE); };
+  const toggle = (id: string) => setSelected(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
+  const allSelected = filtered.length > 0 && filtered.every(t => selected.includes(t.id));
+
+  // ── Exports (R12) ────────────────────────────────────────────────────────
+  const [busy, setBusy] = useState<null | 'csv' | 'pdf' | 'selected'>(null);
+  const [progress, setProgress] = useState(0);
+  const cancelRef = useRef(false);
+
+  const propertyName = report?.property?.name || 'Property';
+  const kpisFor = (list: SnagTicket[], first: string) => {
+    const kk = ticketKpis(list);
+    return [
+      { label: first, value: kk.total, color: '#1E1E1E' },
+      { label: 'Closed', value: kk.closed, color: '#22C55E' },
+      { label: 'Open / WIP', value: kk.open, color: '#EAB308' },
+      isValidationEnabled
+        ? { label: 'Pending Validation', value: kk.pending, color: R.gold }
+        : { label: 'Closure Rate', value: `${kk.rate}%`, color: '#1E1E1E' },
+    ];
+  };
+
+  const exportCsv = async () => {
+    if (!report) return;
+    setBusy('csv');
+    try {
+      await shareCsv(buildRequestsFileName(propertyName, filter, period).replace('.pdf', '.csv'), ticketsReportCsv(filtered));
+    } catch (e) {
+      Alert.alert('Export failed', reportErrorMessage(e, 'Could not create the CSV.'));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const exportPdf = async (onlySelected: boolean) => {
+    if (!report) return;
+    const list = onlySelected ? filtered.filter(t => selected.includes(t.id)) : filtered;
+    if (!list.length) return;
+    setBusy(onlySelected ? 'selected' : 'pdf');
+    setProgress(0);
+    cancelRef.current = false;
+    try {
+      const photos = await resolvePhotos(list, setProgress, () => cancelRef.current);
+      if (cancelRef.current) return;
+      const generated = formatReportDate(new Date().toISOString());
+      const html = ticketsReportHtml({
+        title: onlySelected ? `${propertyName} — Selected Tickets` : `${propertyName} - ${FILTER_LABEL[filter]} report`,
+        subtitle: `Period: ${report.month.label} | Generated: ${generated}${onlySelected ? ` | ${list.length} ticket(s) selected` : ''}`,
+        kpis: kpisFor(list, onlySelected ? 'Selected' : 'Total Tickets'),
+        tickets: list,
+        photos,
+        footer: `Generated by Autopilot | ${report.month.label} | ${generated}`,
+      });
+      const kind = await shareHtmlAsPdf(html, buildRequestsFileName(propertyName, filter, period, onlySelected ? 'Selected' : undefined));
+      if (kind === 'html') Alert.alert('Saved as web page', 'PDF export is not available in this build, so the report was shared as an HTML page you can print to PDF.');
+    } catch (e) {
+      Alert.alert('Export failed', reportErrorMessage(e, 'Could not create the PDF.'));
+    } finally {
+      setBusy(null);
+      setProgress(0);
+    }
+  };
+
+  const maxMonth = currentMonth();
 
   return (
-    <View style={[styles.container, { backgroundColor: bg, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+    <View style={[styles.container, { backgroundColor: c.bg, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl refreshing={pullRefreshing} onRefresh={onPullRefresh} tintColor="#708F96" />
-        }
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={R.brand} />}
       >
-        {/* Header */}
-        <View style={styles.header}>
-          <View style={styles.headerRow}>
-            <ArrowLeft
-              size={20}
-              color={isDark ? '#F8FAFC' : '#1A2332'}
-              strokeWidth={2}
-              onPress={() => router.back()}
-            />
-            <Text style={[styles.title, { color: isDark ? '#F8FAFC' : '#1A2332' }]}>
-              Requests Report
-            </Text>
-          </View>
+        <View style={styles.headerRow}>
+          <TouchableOpacity onPress={() => router.back()} hitSlop={10}>
+            <ArrowLeft size={20} color={c.text} strokeWidth={2} />
+          </TouchableOpacity>
+          <Text style={[styles.title, { color: c.text }]}>Requests Report</Text>
         </View>
 
-        {/* Month Picker */}
-        <View style={[styles.monthPicker, { backgroundColor: cardBg }]}>
-          <TouchableOpacity onPress={prevMonth} disabled={monthIdx >= MONTHS.length - 1}>
-            <ChevronLeft size={20} color={monthIdx >= MONTHS.length - 1 ? '#CBD5E1' : '#708F96'} strokeWidth={2} />
-          </TouchableOpacity>
-          <Text style={[styles.monthLabel, { color: isDark ? '#F8FAFC' : '#1A2332' }]}>
-            {MONTH_LABELS[selectedMonth] || selectedMonth}
-          </Text>
-          <TouchableOpacity onPress={nextMonth} disabled={monthIdx <= 0}>
-            <ChevronRight size={20} color={monthIdx <= 0 ? '#CBD5E1' : '#708F96'} strokeWidth={2} />
-          </TouchableOpacity>
+        {/* Period */}
+        <ChipRow>
+          <Chip label="Month" active={dateMode === 'month'} onPress={() => changePeriod(() => setDateMode('month'))} isDark={isDark} />
+          <Chip label="Custom range" active={dateMode === 'custom'} onPress={() => changePeriod(() => setDateMode('custom'))} isDark={isDark} />
+        </ChipRow>
+        {dateMode === 'month' ? (
+          <View style={[styles.monthPicker, { backgroundColor: c.card }]}>
+            <TouchableOpacity onPress={() => changePeriod(() => setMonth(m => shiftMonth(m, -1)))} hitSlop={10}>
+              <ChevronLeft size={20} color={R.brand} strokeWidth={2} />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setPickerOpen(true)}>
+              <Text style={[styles.monthLabel, { color: c.text }]}>{monthLabel(month)}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => changePeriod(() => setMonth(m => shiftMonth(m, 1)))} disabled={month >= maxMonth} hitSlop={10}>
+              <ChevronRight size={20} color={month >= maxMonth ? '#CBD5E1' : R.brand} strokeWidth={2} />
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <View style={styles.rangeRow}>
+            <ReportDateField value={customStart} maxDate={customEnd || todayIso()} onChange={v => changePeriod(() => setCustomStart(v))} isDark={isDark} placeholder="From" />
+            <Text style={{ color: c.muted, fontFamily: 'Urbanist-Medium' }}>to</Text>
+            <ReportDateField value={customEnd} minDate={customStart} maxDate={todayIso()} onChange={v => changePeriod(() => setCustomEnd(v))} isDark={isDark} placeholder="To" />
+          </View>
+        )}
+        {dateMode === 'custom' && !customValid && (
+          <Text style={styles.errorText}>Pick a start date on or before the end date.</Text>
+        )}
+
+        {/* Filters */}
+        <View style={{ marginTop: 12 }}>
+          <ChipRow>
+            <Chip label="All Tickets" active={filter === 'all'} onPress={() => changeFilter('all')} isDark={isDark} />
+            <Chip label="Open / In Progress" active={filter === 'open'} onPress={() => changeFilter('open')} color={R.red} isDark={isDark} />
+            {hasPendingValidation && (
+              <Chip label="Pending Validation" active={filter === 'pending_validation'} onPress={() => changeFilter('pending_validation')} color={R.purple} isDark={isDark} />
+            )}
+            <Chip label="Client / Tenant" active={filter === 'external'} onPress={() => changeFilter('external')} color={R.green} isDark={isDark} />
+            <Chip label="Internal" active={filter === 'internal'} onPress={() => changeFilter('internal')} color={R.blue} isDark={isDark} />
+          </ChipRow>
         </View>
 
         {isLoading ? (
           <View style={styles.loadingWrap}>
-            <ActivityIndicator size="small" color="#708F96" />
-            <Text style={[styles.loadingText, { color: colors.textSecondary }]}>Loading report…</Text>
+            <ActivityIndicator size="small" color={R.brand} />
+            <Text style={[styles.loadingText, { color: c.muted }]}>Loading report…</Text>
           </View>
-        ) : reportData?.error ? (
+        ) : error ? (
           <View style={styles.loadingWrap}>
-            <Text style={styles.errorText}>{reportData.error}</Text>
+            <Text style={styles.errorText}>{reportErrorMessage(error, 'Failed to load report')}</Text>
           </View>
-        ) : reportData ? (
+        ) : report ? (
           <>
-            {/* Property */}
-            <Text style={[styles.propertyName, { color: isDark ? '#708F96' : '#708F96' }]}>
-              {reportData.property?.name} · {reportData.property?.code}
+            <Text style={[styles.propertyName, { color: c.sub }]}>
+              {report.property?.name} · {report.property?.code} · {report.month?.label}
             </Text>
 
-            {/* KPIs */}
-            <View style={styles.kpiGrid}>
-              <KPICard
-                label="Total"
-                value={reportData.kpis.totalSnags}
-                sub="requests"
-                color="#1A2332"
-              />
-              <KPICard
-                label="Closed"
-                value={reportData.kpis.closedSnags}
-                sub={`${reportData.kpis.closureRate}% closure`}
-                color="#22C55E"
+            {/* Exports */}
+            <View style={styles.actions}>
+              <ActionButton label="CSV" icon={<FileSpreadsheet size={14} color="#FFF" />} onPress={exportCsv} busy={busy === 'csv'} disabled={!!busy || filtered.length === 0} />
+              <ActionButton label="Download PDF" icon={<FileDown size={14} color="#FFF" />} onPress={() => exportPdf(false)} busy={busy === 'pdf'} disabled={!!busy || filtered.length === 0} color={R.gold} />
+              <ActionButton
+                label={`Selected${selected.length ? ` (${selected.length})` : ''}`}
+                icon={<FileCheck2 size={14} color={R.brand} />}
+                onPress={() => exportPdf(true)}
+                busy={busy === 'selected'}
+                disabled={!!busy || filtered.filter(t => selected.includes(t.id)).length === 0}
+                variant="outline"
               />
             </View>
-            <View style={styles.kpiGrid}>
-              <KPICard
-                label="Open"
-                value={reportData.kpis.openSnags}
-                sub="in progress"
-                color="#F97316"
-              />
-              <KPICard
-                label="Closure Rate"
-                value={`${reportData.kpis.closureRate}%`}
-                sub="completion"
-                color="#22C55E"
-              />
-            </View>
-            {/* Same as web: when validation is on, tickets awaiting client approval are shown on their own
-                (they are neither open nor closed, so Total = Closed + Open + Pending) */}
-            {reportData.kpis.isValidationEnabled && (
-              <View style={styles.kpiGrid}>
-                <KPICard
-                  label="Pending Validation"
-                  value={reportData.kpis.pendingValidationCount ?? 0}
-                  sub="awaiting client approval"
-                  color="#A855F7"
-                />
+            {(busy === 'pdf' || busy === 'selected') && (
+              <View style={[styles.progress, { backgroundColor: c.card }]}>
+                <Text style={[styles.progressText, { color: c.text }]}>Preparing photos… {progress}%</Text>
+                <TouchableOpacity onPress={() => { cancelRef.current = true; }} style={styles.cancelBtn}>
+                  <X size={14} color={R.red} />
+                  <Text style={{ color: R.red, fontFamily: 'Poppins-Medium', fontSize: 12 }}>Cancel</Text>
+                </TouchableOpacity>
               </View>
             )}
 
-            {/* Floor Chart */}
-            {reportData.charts.floor.labels.length > 0 && (
-              <View style={[styles.card, { backgroundColor: cardBg }]}>
-                <Text style={[styles.cardTitle, { color: isDark ? '#F8FAFC' : '#1A2332' }]}>
-                  By Floor
-                </Text>
-                <BarChart data={{
-                  labels: reportData.charts.floor.labels,
-                  series: [{ label: 'Requests', data: reportData.charts.floor.data, color: '#708F96' }],
-                }} />
+            {/* KPIs from the filtered tickets */}
+            <View style={styles.kpiGrid}>
+              <KPICard label={filter === 'all' ? 'Total' : FILTER_LABEL[filter]} value={k.total} sub="requests" color="#1A2332" />
+              <KPICard label="Closed" value={k.closed} sub={`${k.rate}% closure`} color="#22C55E" />
+            </View>
+            <View style={styles.kpiGrid}>
+              <KPICard label="Open / WIP" value={k.open} sub="in progress" color="#F97316" />
+              {isValidationEnabled ? (
+                <KPICard label="Pending Validation" value={k.pending} sub="awaiting client approval" color="#A855F7" />
+              ) : (
+                <KPICard label="Closure Rate" value={`${k.rate}%`} sub="completion" color="#22C55E" />
+              )}
+            </View>
+
+            {charts.floorLabels.length > 0 && (
+              <View style={[styles.card, { backgroundColor: c.card }]}>
+                <Text style={[styles.cardTitle, { color: c.text }]}>By Floor</Text>
+                <BarChart data={{ labels: charts.floorLabels, series: [{ label: 'Requests', data: charts.floorData, color: R.brand }] }} />
               </View>
             )}
-
-            {/* Department Chart */}
-            {reportData.charts.department.labels.length > 0 && (
-              <View style={[styles.card, { backgroundColor: cardBg }]}>
-                <Text style={[styles.cardTitle, { color: isDark ? '#F8FAFC' : '#1A2332' }]}>
-                  By Category
-                </Text>
+            {charts.catLabels.length > 0 && (
+              <View style={[styles.card, { backgroundColor: c.card }]}>
+                <Text style={[styles.cardTitle, { color: c.text }]}>By Category</Text>
                 <BarChart data={{
-                  labels: reportData.charts.department.labels.map(l => l.length > 10 ? l.slice(0, 9) + '…' : l),
+                  labels: charts.catLabels.map(l => (l.length > 10 ? l.slice(0, 9) + '…' : l)),
                   series: [
-                    { label: 'Open', data: reportData.charts.department.open || [], color: '#F97316' },
-                    { label: 'Closed', data: reportData.charts.department.closed || [], color: '#22C55E' },
+                    { label: 'Open', data: charts.catOpen, color: R.orange },
+                    { label: 'Closed', data: charts.catClosed, color: R.green },
                   ],
                 }} />
               </View>
             )}
 
-            {/* Ticket List */}
-            <View style={[styles.card, { backgroundColor: cardBg }]}>
-              <Text style={[styles.cardTitle, { color: isDark ? '#F8FAFC' : '#1A2332' }]}>
-                Tickets ({reportData.tickets.length})
+            {/* Selection toolbar */}
+            <View style={[styles.selBar, { backgroundColor: c.card, borderColor: c.border }]}>
+              <TouchableOpacity onPress={() => setSelected(allSelected ? [] : filtered.map(t => t.id))} disabled={!filtered.length}>
+                <Text style={[styles.selBtn, { color: R.brand }]}>{allSelected ? 'Deselect All' : 'Select All'}</Text>
+              </TouchableOpacity>
+              <Text style={[styles.selText, { color: c.muted }]} numberOfLines={1}>
+                {selected.length > 0 ? `${selected.length} of ${filtered.length} selected` : `${filtered.length} tickets — tap a header to select`}
               </Text>
-              {reportData.tickets.length === 0 ? (
-                <Text style={[styles.emptyText, { color: isDark ? '#708F96' : '#708F96' }]}>
-                  No tickets found for this period.
-                </Text>
-              ) : (
-                reportData.tickets.slice(0, 30).map((ticket) => (
-                  <TicketRow key={ticket.id} ticket={ticket} />
-                ))
-              )}
-              {reportData.tickets.length > 30 && (
-                <Text style={[styles.moreText, { color: '#708F96' }]}>
-                  +{reportData.tickets.length - 30} more tickets — view full report on web
-                </Text>
+              {selected.length > 0 && (
+                <TouchableOpacity onPress={() => setSelected([])}>
+                  <Text style={[styles.selBtn, { color: c.muted }]}>Clear</Text>
+                </TouchableOpacity>
               )}
             </View>
+
+            {flattened.length === 0 ? (
+              <Text style={[styles.emptyText, { color: c.muted }]}>No tickets found for this period.</Text>
+            ) : (
+              flattened.slice(0, displayLimit).map(({ ticket, floor, first }) => (
+                <View key={ticket.id}>
+                  {first && <Text style={[styles.floorHead, { color: R.brand }]}>{floor}</Text>}
+                  <ReportTicketCard
+                    ticket={ticket}
+                    isDark={isDark}
+                    selectable
+                    selected={selected.includes(ticket.id)}
+                    onToggle={() => toggle(ticket.id)}
+                  />
+                </View>
+              ))
+            )}
+            {flattened.length > displayLimit && (
+              <TouchableOpacity style={[styles.loadMore, { borderColor: R.brand }]} onPress={() => setDisplayLimit(n => n + PAGE_STEP)}>
+                <Text style={styles.loadMoreText}>Load More Tickets ({flattened.length - displayLimit} remaining)</Text>
+              </TouchableOpacity>
+            )}
+            <Text style={[styles.footer, { color: c.muted }]}>
+              Generated by Autopilot | {report.month?.label} | {formatReportDate(new Date().toISOString())}
+            </Text>
           </>
         ) : null}
       </ScrollView>
+      <MonthPickerModal
+        key={month}
+        visible={pickerOpen}
+        value={month}
+        onClose={() => setPickerOpen(false)}
+        onPick={m => changePeriod(() => setMonth(m))}
+        isDark={isDark}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  scrollContent: { padding: 20, paddingBottom: 100 },
-  loadingWrap: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12, paddingTop: 40 },
-  loadingText: { fontFamily: 'Urbanist-Regular', fontSize: 13 },
-  errorText: { color: '#EF4444', fontFamily: 'Urbanist-Regular', fontSize: 14 },
-  header: { marginBottom: 16 },
-  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  scroll: { padding: 20, paddingBottom: 100 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16 },
   title: { fontSize: 22, fontFamily: 'Poppins-Bold' },
-  monthPicker: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    marginBottom: 16,
-  },
+  monthPicker: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12, marginTop: 10 },
   monthLabel: { fontFamily: 'Poppins-Bold', fontSize: 15 },
-  propertyName: { fontFamily: 'Urbanist-Regular', fontSize: 12, marginBottom: 16 },
+  rangeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
+  loadingWrap: { justifyContent: 'center', alignItems: 'center', gap: 12, paddingTop: 40 },
+  loadingText: { fontFamily: 'Urbanist-Regular', fontSize: 13 },
+  errorText: { color: '#EF4444', fontFamily: 'Urbanist-Regular', fontSize: 13, marginTop: 8 },
+  propertyName: { fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 14, marginBottom: 10 },
+  actions: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  progress: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 10, padding: 10, marginBottom: 12 },
+  progressText: { fontFamily: 'Urbanist-Medium', fontSize: 12 },
+  cancelBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   kpiGrid: { flexDirection: 'row', gap: 12, marginBottom: 12 },
   card: { borderRadius: 14, padding: 16, marginBottom: 12 },
   cardTitle: { fontFamily: 'Poppins-Bold', fontSize: 14, marginBottom: 12 },
+  selBar: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 12 },
+  selBtn: { fontFamily: 'Poppins-Medium', fontSize: 12 },
+  selText: { flex: 1, fontFamily: 'Urbanist-Regular', fontSize: 12 },
+  floorHead: { fontFamily: 'Poppins-Bold', fontSize: 13, textTransform: 'capitalize', marginBottom: 8, marginTop: 4 },
   emptyText: { fontFamily: 'Urbanist-Regular', fontSize: 13, textAlign: 'center', paddingVertical: 20 },
-  ticketRow: {
-    borderRadius: 10,
-    borderWidth: 1,
-    padding: 12,
-    marginBottom: 8,
-  },
-  ticketLeft: { flex: 1 },
-  ticketNumRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
-  ticketNum: { fontFamily: 'Urbanist-Regular', fontSize: 11 },
-  ticketTitle: { fontFamily: 'Poppins-Medium', fontSize: 13, marginBottom: 2 },
-  ticketMeta: { fontFamily: 'Urbanist-Regular', fontSize: 11 },
-  badge: { borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1 },
-  badgeText: { fontFamily: 'Urbanist-Bold', fontSize: 9, letterSpacing: 0.5 },
-  priorityDot: { width: 6, height: 6, borderRadius: 3 },
-  moreText: { fontFamily: 'Urbanist-Regular', fontSize: 12, textAlign: 'center', paddingTop: 8 },
+  loadMore: { borderWidth: 2, borderRadius: 12, paddingVertical: 12, alignItems: 'center', marginTop: 4 },
+  loadMoreText: { color: R.brand, fontFamily: 'Poppins-Bold', fontSize: 13 },
+  footer: { fontFamily: 'Urbanist-Regular', fontSize: 11, textAlign: 'center', marginTop: 20 },
 });

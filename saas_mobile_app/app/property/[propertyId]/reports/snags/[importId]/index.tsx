@@ -1,205 +1,206 @@
-// @ts-nocheck
-import React, { useEffect, useState } from 'react';
-import { useServerQuery } from '@/hooks/useServerQuery';
-import { usePullToRefresh } from '@/hooks/usePullToRefresh';
-import {
-  View, Text, StyleSheet, ScrollView, RefreshControl,
-  ActivityIndicator,
-} from 'react-native';
+import React, { useMemo, useRef, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, RefreshControl, ActivityIndicator, TouchableOpacity, Alert } from 'react-native';
 import { useGlobalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ArrowLeft, FileDown, FileSpreadsheet, X } from 'lucide-react-native';
 import { useTheme } from '@/context';
-import { Colors } from '@/constants/Colors';
-import { ArrowLeft } from 'lucide-react-native';
+import { useServerQuery } from '@/hooks/useServerQuery';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { queryKeys } from '@/utils/queryKeys';
 import { getSnagReport, SnagReportResponse, SnagTicket } from '@/utils/api/mobileApi';
 import { BarChart, KPICard } from '@/components/shared/ReportCharts';
+import ReportTicketCard from '@/components/reports/ReportTicketCard';
+import { ActionButton, Chip, ChipRow, R, useReportColors } from '@/components/reports/ReportUi';
+import { ticketsReportHtml } from '@/components/reports/reportHtml';
+import {
+  formatReportDate, reportErrorMessage, resolvePhotos, shareCsv, shareHtmlAsPdf, ticketsReportCsv,
+} from '@/services/reportsService';
 
-const STATUS_COLORS: Record<string, string> = {
-  open: '#F97316',
-  in_progress: '#3B82F6',
-  pending_validation: '#A855F7',
-  resolved: '#22C55E',
-  closed: '#22C55E',
-};
-
-function StatusBadge({ status }: { status: string }) {
-  const color = STATUS_COLORS[status] || '#708F96';
-  return (
-    <View style={[styles.badge, { backgroundColor: color + '18' }]}>
-      <Text style={[styles.badgeText, { color }]}>{status.replace(/_/g, ' ').toUpperCase()}</Text>
-    </View>
-  );
-}
-
-function TicketRow({ ticket }: { ticket: SnagTicket }) {
-  const { theme } = useTheme();
-  const isDark = theme === 'dark';
-  const bg = isDark ? '#1E2535' : '#FFFFFF';
-  const border = isDark ? '#2D3748' : '#E2E8F0';
-
-  return (
-    <View style={[styles.ticketRow, { backgroundColor: bg, borderColor: border }]}>
-      <View style={styles.ticketLeft}>
-        <View style={styles.ticketNumRow}>
-          <Text style={[styles.ticketNum, { color: isDark ? '#708F96' : '#708F96' }]}>
-            {ticket.ticketNumberDisplay}
-          </Text>
-          <StatusBadge status={ticket.status} />
-        </View>
-        <Text style={[styles.ticketTitle, { color: isDark ? '#F8FAFC' : '#1A2332' }]} numberOfLines={1}>
-          {ticket.title || ticket.description?.slice(0, 60) || 'Untitled'}
-        </Text>
-        <Text style={[styles.ticketMeta, { color: isDark ? '#708F96' : '#708F96' }]}>
-          {ticket.category} · {ticket.floorLabel} · {ticket.spocName}
-        </Text>
-      </View>
-    </View>
-  );
-}
+// Floor sections render this many cards each before "Show more" (keeps big imports responsive)
+const PER_FLOOR = 10;
 
 export default function SnagReportDetailScreen() {
-  const { propertyId, importId } = useGlobalSearchParams<{ propertyId: string; importId: string }>();
+  const { importId } = useGlobalSearchParams<{ propertyId: string; importId: string }>();
   const router = useRouter();
   const { theme } = useTheme();
-  const colors = Colors[theme];
-  const insets = useSafeAreaInsets();
   const isDark = theme === 'dark';
+  const c = useReportColors(isDark);
+  const insets = useSafeAreaInsets();
 
-  const load = async () => {
-    const result = await getSnagReport(importId);
-    return result as SnagReportResponse;
+  const { data: report, isLoading, error, refetch } = useServerQuery<SnagReportResponse>(
+    queryKeys.reports.reportsSnagDetail(importId),
+    () => getSnagReport(importId),
+    { staleTime: 1000 * 60 * 5 },
+  );
+  const { refreshing, onRefresh } = usePullToRefresh(refetch);
+
+  const [floor, setFloor] = useState<string | null>(null);
+  const [shown, setShown] = useState<Record<string, number>>({});
+  const [busy, setBusy] = useState<null | 'csv' | 'pdf'>(null);
+  const [progress, setProgress] = useState(0);
+  const cancelRef = useRef(false);
+
+  const tickets = (report?.tickets || []) as SnagTicket[];
+  const byFloor = useMemo(() => {
+    const out: Record<string, SnagTicket[]> = {};
+    tickets.forEach(t => { (out[t.floorLabel] = out[t.floorLabel] || []).push(t); });
+    return out;
+  }, [tickets]);
+  const floors = Object.keys(byFloor);
+  const visibleFloors = floor ? floors.filter(f => f === floor) : floors;
+
+  const baseName = report ? report.import.filename.replace(/\.[^/.]+$/, '') : 'snag_report';
+
+  // Web handleExportCSV (same columns as the requests report)
+  const exportCsv = async () => {
+    if (!report) return;
+    setBusy('csv');
+    try {
+      await shareCsv(`snag_report_${baseName}_${new Date().toISOString().split('T')[0]}.csv`, ticketsReportCsv(tickets));
+    } catch (e) {
+      Alert.alert('Export failed', reportErrorMessage(e, 'Could not create the CSV.'));
+    } finally {
+      setBusy(null);
+    }
   };
 
-  const { data: reportData, isLoading, isFetching, refetch } = useServerQuery<SnagReportResponse>(
-    queryKeys.reports.reportsSnagDetail(importId),
-    load,
-    { staleTime: 1000 * 60 * 5 }
-  );
-
-  // Pull-to-refresh spinner is driven by the gesture, not by isFetching:
-  // bound to isFetching, every background revalidation looked like a full reload.
-  const { refreshing: pullRefreshing, onRefresh: onPullRefresh } = usePullToRefresh(refetch);
-
-  const onRefresh = () => refetch();
-
-  const bg = isDark ? '#151B2B' : '#F8FAFC';
-  const cardBg = isDark ? '#1E2535' : '#FFFFFF';
+  // Web prints the page (window.print); here the same content goes to a PDF
+  const exportPdf = async () => {
+    if (!report) return;
+    setBusy('pdf');
+    setProgress(0);
+    cancelRef.current = false;
+    try {
+      const ordered = floors.flatMap(f => byFloor[f]);
+      const photos = await resolvePhotos(ordered, setProgress, () => cancelRef.current);
+      if (cancelRef.current) return;
+      const html = ticketsReportHtml({
+        title: `${report.property?.name || 'Property'} - Snag Report`,
+        subtitle: `${report.import.filename} | ${report.import.totalRows} rows imported · ${report.import.validRows} valid | Generated: ${formatReportDate(new Date().toISOString())}`,
+        kpis: [
+          { label: 'Total Snags', value: report.kpis.totalSnags, color: '#1E1E1E' },
+          { label: 'Closed', value: report.kpis.closedSnags, color: '#22C55E' },
+          { label: 'Open', value: report.kpis.openSnags, color: '#EAB308' },
+          { label: 'Closure Rate', value: `${report.kpis.closureRate}%`, color: '#1E1E1E' },
+        ],
+        tickets: ordered,
+        photos,
+        footer: `Generated by Autopilot | ${report.import.filename}`,
+      });
+      const kind = await shareHtmlAsPdf(html, `snag_report_${baseName}.pdf`);
+      if (kind === 'html') Alert.alert('Saved as web page', 'PDF export is not available in this build, so the report was shared as an HTML page you can print to PDF.');
+    } catch (e) {
+      Alert.alert('Export failed', reportErrorMessage(e, 'Could not create the PDF.'));
+    } finally {
+      setBusy(null);
+      setProgress(0);
+    }
+  };
 
   return (
-    <View style={[styles.container, { backgroundColor: bg, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+    <View style={[styles.container, { backgroundColor: c.bg, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl refreshing={pullRefreshing} onRefresh={onPullRefresh} tintColor="#708F96" />
-        }
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={R.brand} />}
       >
-        {/* Header */}
-        <View style={styles.header}>
-          <View style={styles.headerRow}>
-            <ArrowLeft
-              size={20}
-              color={isDark ? '#F8FAFC' : '#1A2332'}
-              strokeWidth={2}
-              onPress={() => router.back()}
-            />
-            <Text style={[styles.title, { color: isDark ? '#F8FAFC' : '#1A2332' }]}>
-              Snag Report
-            </Text>
-          </View>
+        <View style={styles.headerRow}>
+          <TouchableOpacity onPress={() => router.back()} hitSlop={10}>
+            <ArrowLeft size={20} color={c.text} strokeWidth={2} />
+          </TouchableOpacity>
+          <Text style={[styles.title, { color: c.text }]}>Snag Report</Text>
         </View>
 
         {isLoading ? (
           <View style={styles.loadingWrap}>
-            <ActivityIndicator size="small" color="#708F96" />
-            <Text style={[styles.loadingText, { color: colors.textSecondary }]}>Loading report…</Text>
+            <ActivityIndicator size="small" color={R.brand} />
+            <Text style={[styles.loadingText, { color: c.muted }]}>Loading report…</Text>
           </View>
-        ) : reportData?.error ? (
+        ) : error || report?.error ? (
           <View style={styles.loadingWrap}>
-            <Text style={styles.errorText}>{reportData.error}</Text>
+            <Text style={styles.errorText}>{report?.error || reportErrorMessage(error, 'Failed to load report')}</Text>
           </View>
-        ) : reportData ? (
+        ) : report ? (
           <>
-            {/* Import info */}
             <View style={styles.importBanner}>
-              <Text style={styles.importFilename}>{reportData.import.filename}</Text>
+              <Text style={styles.importFilename}>{report.import.filename}</Text>
               <Text style={styles.importMeta}>
-                {reportData.import.totalRows} rows imported · {reportData.import.validRows} valid ·{' '}
-                {reportData.import.completedAt
-                  ? `Completed ${new Date(reportData.import.completedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`
-                  : 'Processing'}
+                {report.property?.name} · {report.import.totalRows} rows imported · {report.import.validRows} valid ·{' '}
+                {report.import.completedAt ? `Completed ${formatReportDate(report.import.completedAt)}` : 'Processing'}
               </Text>
             </View>
 
-            {/* KPIs */}
-            <View style={styles.kpiGrid}>
-              <KPICard
-                label="Total Snags"
-                value={reportData.kpis.totalSnags}
-                sub="imported"
-                color="#1A2332"
-              />
-              <KPICard
-                label="Closed"
-                value={reportData.kpis.closedSnags}
-                sub={`${reportData.kpis.closureRate}% closure`}
-                color="#22C55E"
-              />
+            <View style={styles.actions}>
+              <ActionButton label="Export CSV" icon={<FileSpreadsheet size={14} color="#FFF" />} onPress={exportCsv} busy={busy === 'csv'} disabled={!!busy || !tickets.length} />
+              <ActionButton label="Print / PDF" icon={<FileDown size={14} color="#FFF" />} onPress={exportPdf} busy={busy === 'pdf'} disabled={!!busy || !tickets.length} color={R.gold} />
             </View>
-            <View style={styles.kpiGrid}>
-              <KPICard
-                label="Open"
-                value={reportData.kpis.openSnags}
-                sub="pending"
-                color="#F97316"
-              />
-            </View>
-
-            {/* Floor Chart */}
-            {reportData.charts.floor.labels.length > 0 && (
-              <View style={[styles.card, { backgroundColor: cardBg }]}>
-                <Text style={[styles.cardTitle, { color: isDark ? '#F8FAFC' : '#1A2332' }]}>
-                  By Floor
-                </Text>
-                <BarChart data={{
-                  labels: reportData.charts.floor.labels,
-                  series: [{ label: 'Snags', data: reportData.charts.floor.data, color: '#F97316' }],
-                }} />
+            {busy === 'pdf' && (
+              <View style={[styles.progress, { backgroundColor: c.card }]}>
+                <Text style={[styles.progressText, { color: c.text }]}>Preparing photos… {progress}%</Text>
+                <TouchableOpacity onPress={() => { cancelRef.current = true; }} style={styles.cancelBtn}>
+                  <X size={14} color={R.red} />
+                  <Text style={{ color: R.red, fontFamily: 'Poppins-Medium', fontSize: 12 }}>Cancel</Text>
+                </TouchableOpacity>
               </View>
             )}
 
-            {/* Department Chart */}
-            {reportData.charts.department.labels.length > 0 && (
-              <View style={[styles.card, { backgroundColor: cardBg }]}>
-                <Text style={[styles.cardTitle, { color: isDark ? '#F8FAFC' : '#1A2332' }]}>
-                  By Category
-                </Text>
+            <View style={styles.kpiGrid}>
+              <KPICard label="Total Snags" value={report.kpis.totalSnags} sub="imported" color="#1A2332" />
+              <KPICard label="Closed" value={report.kpis.closedSnags} sub={`${report.kpis.closureRate}% closure`} color="#22C55E" />
+            </View>
+            <View style={styles.kpiGrid}>
+              <KPICard label="Open" value={report.kpis.openSnags} sub="pending" color="#F97316" />
+              <KPICard label="Closure Rate" value={`${report.kpis.closureRate}%`} sub="completion" color="#22C55E" />
+            </View>
+
+            {report.charts.floor.labels.length > 0 && (
+              <View style={[styles.card, { backgroundColor: c.card }]}>
+                <Text style={[styles.cardTitle, { color: c.text }]}>Snags by Floor</Text>
+                <BarChart data={{ labels: report.charts.floor.labels, series: [{ label: 'Snags', data: report.charts.floor.data, color: R.brand }] }} />
+                <Text style={[styles.hint, { color: c.muted }]}>Tap a floor to jump to its snags</Text>
+                {/* Floor drilldown (web: click a bar to scroll to that floor) */}
+                <ChipRow>
+                  <Chip label={`All floors (${tickets.length})`} active={!floor} onPress={() => setFloor(null)} isDark={isDark} />
+                  {report.charts.floor.labels.map((f, i) => (
+                    <Chip key={f} label={`${f} (${report.charts.floor.data[i]})`} active={floor === f} onPress={() => setFloor(floor === f ? null : f)} isDark={isDark} />
+                  ))}
+                </ChipRow>
+              </View>
+            )}
+
+            {report.charts.department.labels.length > 0 && (
+              <View style={[styles.card, { backgroundColor: c.card }]}>
+                <Text style={[styles.cardTitle, { color: c.text }]}>Snags by Department</Text>
                 <BarChart data={{
-                  labels: reportData.charts.department.labels.map(l => l.length > 10 ? l.slice(0, 9) + '…' : l),
+                  labels: report.charts.department.labels.map(l => (l.length > 10 ? l.slice(0, 9) + '…' : l)),
                   series: [
-                    { label: 'Open', data: reportData.charts.department.open || [], color: '#F97316' },
-                    { label: 'Closed', data: reportData.charts.department.closed || [], color: '#22C55E' },
+                    { label: 'Open', data: report.charts.department.open || [], color: '#E74C3C' },
+                    { label: 'Closed', data: report.charts.department.closed || [], color: '#27AE60' },
                   ],
                 }} />
               </View>
             )}
 
-            {/* Ticket List */}
-            <View style={[styles.card, { backgroundColor: cardBg }]}>
-              <Text style={[styles.cardTitle, { color: isDark ? '#F8FAFC' : '#1A2332' }]}>
-                Snags ({reportData.tickets.length})
-              </Text>
-              {reportData.tickets.length === 0 ? (
-                <Text style={[styles.emptyText, { color: isDark ? '#708F96' : '#708F96' }]}>
-                  No snags in this import.
-                </Text>
-              ) : (
-                reportData.tickets.map((ticket) => (
-                  <TicketRow key={ticket.id} ticket={ticket} />
-                ))
-              )}
-            </View>
+            {tickets.length === 0 ? (
+              <Text style={[styles.emptyText, { color: c.muted }]}>No snags in this import.</Text>
+            ) : visibleFloors.map(f => {
+              const list = byFloor[f] || [];
+              const limit = shown[f] || PER_FLOOR;
+              return (
+                <View key={f} style={{ marginBottom: 8 }}>
+                  <View style={styles.floorHead}>
+                    <Text style={[styles.floorTitle, { color: R.brand }]}>{f}</Text>
+                    <Text style={[styles.floorCount, { color: c.muted }]}>{list.length} snag{list.length === 1 ? '' : 's'}</Text>
+                  </View>
+                  {list.slice(0, limit).map(t => <ReportTicketCard key={t.id} ticket={t} isDark={isDark} />)}
+                  {list.length > limit && (
+                    <TouchableOpacity style={[styles.loadMore, { borderColor: R.brand }]} onPress={() => setShown(s => ({ ...s, [f]: limit + PER_FLOOR * 3 }))}>
+                      <Text style={styles.loadMoreText}>Show more ({list.length - limit} remaining)</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              );
+            })}
           </>
         ) : null}
       </ScrollView>
@@ -209,31 +210,27 @@ export default function SnagReportDetailScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  scrollContent: { padding: 20, paddingBottom: 100 },
-  loadingWrap: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12, paddingTop: 40 },
+  scroll: { padding: 20, paddingBottom: 100 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16 },
+  title: { fontSize: 22, fontFamily: 'Poppins-Bold' },
+  loadingWrap: { justifyContent: 'center', alignItems: 'center', gap: 12, paddingTop: 40 },
   loadingText: { fontFamily: 'Urbanist-Regular', fontSize: 13 },
   errorText: { color: '#EF4444', fontFamily: 'Urbanist-Regular', fontSize: 14 },
-  header: { marginBottom: 16 },
-  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  title: { fontSize: 22, fontFamily: 'Poppins-Bold' },
   importBanner: { backgroundColor: '#F9731618', borderRadius: 14, padding: 16, marginBottom: 12 },
   importFilename: { fontFamily: 'Poppins-Bold', fontSize: 14, color: '#F97316', marginBottom: 4 },
   importMeta: { fontFamily: 'Urbanist-Regular', fontSize: 12, color: '#708F96' },
+  actions: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  progress: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 10, padding: 10, marginBottom: 12 },
+  progressText: { fontFamily: 'Urbanist-Medium', fontSize: 12 },
+  cancelBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   kpiGrid: { flexDirection: 'row', gap: 12, marginBottom: 12 },
   card: { borderRadius: 14, padding: 16, marginBottom: 12 },
   cardTitle: { fontFamily: 'Poppins-Bold', fontSize: 14, marginBottom: 12 },
+  hint: { fontFamily: 'Urbanist-Regular', fontSize: 11, marginVertical: 6 },
   emptyText: { fontFamily: 'Urbanist-Regular', fontSize: 13, textAlign: 'center', paddingVertical: 20 },
-  ticketRow: {
-    borderRadius: 10,
-    borderWidth: 1,
-    padding: 12,
-    marginBottom: 8,
-  },
-  ticketLeft: { flex: 1 },
-  ticketNumRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
-  ticketNum: { fontFamily: 'Urbanist-Regular', fontSize: 11 },
-  ticketTitle: { fontFamily: 'Poppins-Medium', fontSize: 13, marginBottom: 2 },
-  ticketMeta: { fontFamily: 'Urbanist-Regular', fontSize: 11 },
-  badge: { borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1 },
-  badgeText: { fontFamily: 'Urbanist-Bold', fontSize: 9, letterSpacing: 0.5 },
+  floorHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 8, marginTop: 4 },
+  floorTitle: { fontFamily: 'Poppins-Bold', fontSize: 15, textTransform: 'capitalize' },
+  floorCount: { fontFamily: 'Urbanist-Regular', fontSize: 12 },
+  loadMore: { borderWidth: 2, borderRadius: 12, paddingVertical: 10, alignItems: 'center', marginBottom: 8 },
+  loadMoreText: { color: R.brand, fontFamily: 'Poppins-Bold', fontSize: 13 },
 });
