@@ -120,6 +120,19 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     }
 
     const admin = createAdminClient();
+    // Rows on the list the property no longer uses are frozen (web DB guard trigger
+    // stock_items_list_guard, which service-role writes skip, so it is enforced here).
+    const { data: existing } = await admin
+      .from("stock_items")
+      .select("*")
+      .eq("id", id)
+      .eq("property_id", propertyId)
+      .maybeSingle();
+    if (!existing) return NextResponse.json({ error: "Stock item not found" }, { status: 404 });
+    if (!(await isLiveStockItem(propertyId, existing))) {
+      return NextResponse.json({ error: OLD_ITEM_LOCKED_MESSAGE }, { status: 409 });
+    }
+
     // Delete cascades to stock_movements due to FK
     const { error } = await admin.from("stock_items").delete().eq("id", id).eq("property_id", propertyId);
     if (error) return NextResponse.json({ error: "Failed to delete stock item" }, { status: 500 });

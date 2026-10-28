@@ -28,7 +28,7 @@ export function StockHistoryModal({ visible, onClose, movements }: StockHistoryM
     const isAdjust = movement.action === 'adjust';
     const Icon = isAdjust ? RefreshCw : (isAdd ? TrendingUp : TrendingDown);
     const iconColor = isAdjust ? '#60A5FA' : (isAdd ? '#10B981' : '#EF4444');
-    const sign = isAdd ? '+' : (isAdjust ? '' : '-');
+    const sign = isAdd ? '+' : (isAdjust ? '↔' : '-'); // web: ↔ for a recount
 
     return (
       <View style={styles.card}>
@@ -37,12 +37,16 @@ export function StockHistoryModal({ visible, onClose, movements }: StockHistoryM
             <View style={[styles.iconWrap, { backgroundColor: iconColor + '20' }]}>
               <Icon size={16} color={iconColor} />
             </View>
-            <View>
-              <Text style={styles.itemName}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.itemName} numberOfLines={1}>
                 {movement.stock_items?.name || 'Unknown Item'}
               </Text>
               <Text style={styles.itemDate}>
                 {formatDate(movement.created_at)}
+              </Text>
+              {/* Who made it (web StockDashboard: users.full_name, else 'System'). */}
+              <Text style={styles.itemUser} numberOfLines={1}>
+                {movement.users?.full_name || 'System'}
               </Text>
             </View>
           </View>
@@ -131,10 +135,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  leftInfo: { flexDirection: 'row', gap: 12, alignItems: 'center' },
+  leftInfo: { flexDirection: 'row', gap: 12, alignItems: 'center', flex: 1, marginRight: 8 },
   iconWrap: { width: 40, height: 40, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
   itemName: { fontSize: 15, fontFamily: 'Urbanist-Bold', color: '#FFF' },
   itemDate: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: '#9CA3AF', marginTop: 2 },
+  itemUser: { fontSize: 12, fontFamily: 'Urbanist-SemiBold', color: '#60A5FA', marginTop: 2 },
   rightInfo: { alignItems: 'flex-end' },
   quantityChange: { fontSize: 16, fontFamily: 'Urbanist-Bold' },
   quantityAfter: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: '#9CA3AF', marginTop: 2 },

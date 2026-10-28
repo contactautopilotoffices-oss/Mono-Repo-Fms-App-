@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
+import { isLiveStockItem, OLD_ITEM_LOCKED_MESSAGE } from "../../../_lib/stockSource";
 
 /**
  * GET /api/stock/items/[id]/barcode
@@ -71,7 +72,7 @@ export async function POST(
 
     const { data: item, error: fetchError } = await admin
       .from("stock_items")
-      .select("id, name, item_code, property_id")
+      .select("*")
       .eq("id", id)
       .single();
 
@@ -82,6 +83,11 @@ export async function POST(
     const access = await getPropertyAccess(auth.user.id, item.property_id);
     if (!access.authorized) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    // Old-list rows are frozen (web DB guard trigger; service-role writes skip it).
+    if (!(await isLiveStockItem(item.property_id, item))) {
+      return NextResponse.json({ error: OLD_ITEM_LOCKED_MESSAGE }, { status: 409 });
     }
 
     // Fetch property code for barcode generation

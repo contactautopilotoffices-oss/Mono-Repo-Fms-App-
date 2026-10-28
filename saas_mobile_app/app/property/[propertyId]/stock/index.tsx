@@ -30,6 +30,18 @@ import SafeBlurView from "@/components/ui/SafeBlurView";
 import BulkImportModal from "@/components/stock/BulkImportModal";
 import StockScannerModal from "@/components/stock/StockScannerModal";
 import { StockHistoryModal } from "@/components/stock/StockHistoryModal";
+import CurrentStockModal from "@/components/stock/CurrentStockModal";
+import StockQRSheetModal from "@/components/stock/StockQRSheetModal";
+import StockReportView from "@/components/stock/StockReportView";
+import StockItemEditModal from "@/components/stock/StockItemEditModal";
+import StockSettingsModal from "@/components/stock/StockSettingsModal";
+import {
+  getUnitConversion,
+  toBaseQuantity,
+  entryUnitLabel,
+  cleanUnitLabel,
+  formatQty,
+} from "@/components/stock/stockUnits";
 
 import {
   STATUS_COLORS,
@@ -53,6 +65,11 @@ import {
   RefreshCw,
   Download,
   Upload,
+  Settings,
+  Pencil,
+  Trash2,
+  ClipboardList,
+  Archive,
 } from "lucide-react-native";
 import { useServerQuery } from "@/hooks/useServerQuery";
 import { queryKeys } from '@/utils/queryKeys';
@@ -173,6 +190,15 @@ export default function StockScreen() {
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [selectedItem, setSelectedItem] = useState<StockItem | null>(null);
   const [movementType, setMovementType] = useState<"add" | "remove">("add");
+  // Inventory | Reports | Old Stock (web StockDashboard sub tabs).
+  const [activeTab, setActiveTab] = useState<"inventory" | "reports" | "old">("inventory");
+  const [showCurrentStock, setShowCurrentStock] = useState(false);
+  const [showQRSheet, setShowQRSheet] = useState(false);
+  const [showStockSettings, setShowStockSettings] = useState(false);
+  const [editingItem, setEditingItem] = useState<StockItem | null>(null);
+  const [reportRefreshKey, setReportRefreshKey] = useState(0);
+  // Sub-unit entry (web StockMovementModal: ml for a litre item, grams for kg).
+  const [moveUnit, setMoveUnit] = useState<"base" | "sub">("base");
 
   // Barcode state
   const [barcodeInfo, setBarcodeInfo] = useState<{
@@ -268,6 +294,45 @@ export default function StockScreen() {
   // Requisition-item lists are owned by procurement: no adding or bulk import (web StockItemList).
   const isRequisitionList = data?.itemSource === 'catalog';
 
+  // Which list the property uses, whether it has an Old Stock list, and whether this
+  // user may open Stock Settings (web usePropertyStockSource + StockSettingsPanel roles).
+  const { data: stockSettings, refetch: refetchSettings } = useServerQuery(
+    ["stock", propertyId as string, "settings"],
+    async () => {
+      const res = await stockService.getStockSettings(propertyId as string);
+      return res.success && res.data
+        ? res.data
+        : {
+            itemSource: "legacy" as const,
+            oldItemCount: 0,
+            organizationId: null,
+            canManageSettings: false,
+            propertyName: null,
+            propertyCode: null,
+          };
+    },
+    { staleTime: 1000 * 60 * 5 }
+  );
+  // Old Stock only for properties that really kept stock before switching (web showOldStock).
+  const showOldStock = isRequisitionList && (stockSettings?.oldItemCount ?? 0) > 0;
+  const canManageStockSettings = !!stockSettings?.canManageSettings && !!stockSettings?.organizationId;
+  const propertyName = stockSettings?.propertyName || stockSettings?.propertyCode || undefined;
+
+  // Old Stock tab: the frozen 'legacy' list, read-only (web StockItemList readOnly).
+  const { data: oldItemsData, isLoading: isLoadingOld } = useServerQuery<StockItem[]>(
+    ["stock", propertyId as string, "old", showOldStock && activeTab === "old" ? "on" : undefined],
+    async () => {
+      const res = await stockService.getItems(propertyId as string, { source: "legacy" });
+      return (res.success ? res.data ?? [] : []) as StockItem[];
+    },
+    { staleTime: 1000 * 60 * 5 }
+  );
+  const oldItems = oldItemsData ?? [];
+
+  useEffect(() => {
+    if (activeTab === "old" && !showOldStock) setActiveTab("inventory");
+  }, [activeTab, showOldStock]);
+
   // Items procurement added to this property's requisition list since the last visit
   // (web StockDashboard requisition-items POST, once per property while on that list).
   const syncedRequisitionRef = React.useRef<string | null>(null);
@@ -282,8 +347,9 @@ export default function StockScreen() {
   }, [propertyId, isRequisitionList]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Computed ────────────────────────────────────────────────────────────────
+  const listItems = activeTab === "old" ? oldItems : items;
   const filteredItems = useMemo(() => {
-    let result = items;
+    let result = listItems;
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       result = result.filter(
@@ -296,7 +362,12 @@ export default function StockScreen() {
       result = result.filter((i) => i.category === selectedCategory);
     }
     return result;
-  }, [items, searchQuery, selectedCategory]);
+  }, [listItems, searchQuery, selectedCategory]);
+  const oldCategories = useMemo(
+    () => [...new Set(oldItems.map((i) => i.category).filter(Boolean))] as string[],
+    [oldItems]
+  );
+  const tabCategories = activeTab === "old" ? oldCategories : categories;
 
   const stats = useMemo(() => {
     const total = items.length;
@@ -359,7 +430,9 @@ export default function StockScreen() {
       return;
     }
     // Decimal quantities allowed, like web (parseFloat, step "any").
-    const qty = parseFloat(moveQty.replace(",", "."));
+    const enteredQty = parseFloat(moveQty.replace(",", "."));
+    // Sub-unit entry is converted to the item's own unit (web computeBaseQuantity).
+    const qty = toBaseQuantity(enteredQty, selectedItem.unit, moveUnit);
     if (isNaN(qty) || qty <= 0) {
       Alert.alert("Error", "Quantity must be a positive number");
       return;
@@ -380,7 +453,11 @@ export default function StockScreen() {
         quantityChange: qtyChange,
         quantityBefore: selectedItem.quantity,
         quantityAfter: qtyAfter,
-        notes: moveNotes.trim() || `Stock ${movementType === "add" ? "In" : "Out"}`,
+        notes:
+          moveNotes.trim() ||
+          (moveUnit === "sub" && getUnitConversion(selectedItem.unit)
+            ? `${enteredQty} ${entryUnitLabel(selectedItem.unit, "sub")}`
+            : `Stock ${movementType === "add" ? "In" : "Out"}`),
         userId: user?.id || undefined,
       });
 
@@ -392,7 +469,9 @@ export default function StockScreen() {
       setShowMovementModal(false);
       setMoveQty("");
       setMoveNotes("");
+      setMoveUnit("base");
       await refetch();
+      setReportRefreshKey((k) => k + 1);
       Alert.alert("Success", "Stock movement recorded");
     } catch (err: any) {
       Alert.alert("Error", err.message || "Failed to record movement");
@@ -414,8 +493,42 @@ export default function StockScreen() {
   const openMovementSheet = (item: StockItem, type: "add" | "remove") => {
     setSelectedItem(item);
     setMovementType(type);
+    setMoveUnit("base");
+    setMoveQty("");
     setShowDetailSheet(false);
     setShowMovementModal(true);
+  };
+
+  // Edit / delete only on the property's own list, never on a requisition list or
+  // the frozen Old Stock list (web StockItemList canEditItems). The server also
+  // checks canManageStock and the list lock.
+  const canEditItems = !isRequisitionList && activeTab === "inventory";
+
+  const handleEditItem = (item: StockItem) => {
+    setShowDetailSheet(false);
+    setEditingItem(item);
+  };
+
+  const handleDeleteItem = (item: StockItem) => {
+    Alert.alert("Delete item", `Are you sure you want to delete "${item.name}"?`, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: async () => {
+          const res = await stockService.deleteItem(item.id, propertyId as string);
+          if (!res.success) {
+            Alert.alert("Error", String(res.error || "Error deleting item"));
+            return;
+          }
+          setShowDetailSheet(false);
+          setSelectedItem(null);
+          await refetch();
+          setReportRefreshKey((k) => k + 1);
+          Alert.alert("Success", "Item deleted");
+        },
+      },
+    ]);
   };
 
   const handleShowQR = async (item: StockItem) => {
@@ -503,6 +616,16 @@ export default function StockScreen() {
               >
                 <Scan size={isCompact ? 16 : 18} color="#34D399" />
               </TouchableOpacity>
+              {canManageStockSettings && (
+              <TouchableOpacity
+                style={[styles.headerIconBtn, isCompact && { width: 34, height: 34, borderRadius: 17 }]}
+                onPress={() => setShowStockSettings(true)}
+                activeOpacity={0.7}
+                accessibilityLabel="Stock settings"
+              >
+                <Settings size={isCompact ? 16 : 18} color="rgba(255,255,255,0.8)" />
+              </TouchableOpacity>
+              )}
               <TouchableOpacity
                 style={[styles.headerIconBtn, isCompact && { width: 34, height: 34, borderRadius: 17 }]}
                 onPress={() => setShowHistoryModal(true)}
@@ -583,7 +706,56 @@ export default function StockScreen() {
           </View>
         </Animated.View>
   
+        {/* ── Sub tabs (web StockDashboard: Inventory / Reports / Old Stock) ── */}
+        <View style={styles.tabBar}>
+          {([
+            { id: "inventory", label: "Inventory" },
+            { id: "reports", label: "Reports" },
+            ...(showOldStock ? [{ id: "old", label: "Old Stock" }] : []),
+          ] as { id: "inventory" | "reports" | "old"; label: string }[]).map((t) => (
+            <TouchableOpacity
+              key={t.id}
+              style={[styles.tabBtn, activeTab === t.id && styles.tabBtnActive]}
+              onPress={() => {
+                setActiveTab(t.id);
+                setSelectedCategory("");
+              }}
+            >
+              <Text style={[styles.tabText, activeTab === t.id && styles.tabTextActive]}>{t.label}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {activeTab === "inventory" && items.length > 0 && (
+          <View style={styles.toolbar}>
+            <TouchableOpacity style={styles.toolBtn} onPress={() => setShowQRSheet(true)} activeOpacity={0.75}>
+              <QrCode size={15} color="#93C5FD" />
+              <Text style={styles.toolBtnText}>QR PDF</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.toolBtn} onPress={() => setShowCurrentStock(true)} activeOpacity={0.75}>
+              <ClipboardList size={15} color="#93C5FD" />
+              <Text style={styles.toolBtnText}>Update Stock</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+        {activeTab === "inventory" && isRequisitionList && (
+          <View style={[styles.infoBanner, { backgroundColor: "rgba(59,130,246,0.10)", borderColor: "rgba(59,130,246,0.25)" }]}>
+            <Text style={styles.infoBannerText}>
+              These are the items on your monthly requisition list. Delivery challans add to them automatically. Use Update Stock to enter what is in the store now.
+            </Text>
+          </View>
+        )}
+        {activeTab === "old" && (
+          <View style={[styles.infoBanner, { backgroundColor: "rgba(245,158,11,0.10)", borderColor: "rgba(245,158,11,0.25)" }]}>
+            <Archive size={14} color="#FBBF24" />
+            <Text style={styles.infoBannerText}>
+              Your stock list before the switch to requisition items. Kept for reference with its full history. Nothing here can be changed.
+            </Text>
+          </View>
+        )}
+
         {/* ── Search + Filter ── */}
+        {activeTab !== "reports" && (
         <Animated.View
           entering={FadeInUp.delay(300).duration(500)}
           style={styles.searchWrap}
@@ -643,7 +815,7 @@ export default function StockScreen() {
                   All
                 </Text>
               </TouchableOpacity>
-              {categories.map((cat) => (
+              {tabCategories.map((cat) => (
                 <TouchableOpacity
                   key={cat}
                   style={[
@@ -677,6 +849,7 @@ export default function StockScreen() {
             </View>
           ) : null}
         </Animated.View>
+        )}
   
             </>
   );
@@ -699,7 +872,8 @@ export default function StockScreen() {
 {/* ── Item List ── */}
       <FlashList
         ListHeaderComponent={renderHeader}
-        data={filteredItems}
+        data={activeTab === "reports" ? [] : filteredItems}
+        extraData={activeTab}
         keyExtractor={(item) => item.id}
         refreshControl={
           <RefreshControl
@@ -712,15 +886,34 @@ export default function StockScreen() {
         showsVerticalScrollIndicator={false}
         estimatedItemSize={120}
         ListEmptyComponent={
+          activeTab === "reports" ? null : activeTab === "old" && isLoadingOld ? (
+            <View style={styles.emptyState}>
+              <ActivityIndicator color="#3B82F6" />
+            </View>
+          ) : (
           <View style={styles.emptyState}>
             <Package size={48} color="rgba(255,255,255,0.15)" />
-            <Text style={styles.emptyTitle}>No items found</Text>
+            <Text style={styles.emptyTitle}>{activeTab === "old" ? "No old items" : "No items found"}</Text>
             <Text style={styles.emptySubtitle}>
               {searchQuery || selectedCategory
                 ? "Try adjusting your filters"
-                : "Tap + to add your first item"}
+                : activeTab === "old" || isRequisitionList
+                  ? ""
+                  : "Tap + to add your first item"}
             </Text>
           </View>
+          )
+        }
+        ListFooterComponent={
+          activeTab === "reports" ? (
+            <View style={{ paddingTop: 4 }}>
+              <StockReportView propertyId={propertyId as string} refreshKey={reportRefreshKey} />
+            </View>
+          ) : activeTab === "old" ? (
+            <View style={{ paddingTop: 16 }}>
+              <StockReportView propertyId={propertyId as string} itemSource="legacy" title="Old Stock Analytics" />
+            </View>
+          ) : null
         }
         renderItem={({ item }) => (
           <StockItemCard item={item} onPress={() => handleItemPress(item)} />
@@ -921,6 +1114,7 @@ export default function StockScreen() {
                     )}
                   </Text>
                 </View>
+                {activeTab !== "old" && (
                 <View style={styles.actionBtns}>
                   <TouchableOpacity
                     style={[
@@ -947,6 +1141,25 @@ export default function StockScreen() {
                     </Text>
                   </TouchableOpacity>
                 </View>
+                )}
+                {canEditItems && (
+                <View style={styles.actionBtns}>
+                  <TouchableOpacity
+                    style={[styles.actionBtn, { backgroundColor: "rgba(59,130,246,0.15)" }]}
+                    onPress={() => handleEditItem(selectedItem)}
+                  >
+                    <Pencil size={18} color="#60A5FA" />
+                    <Text style={[styles.actionBtnText, { color: "#60A5FA" }]}>Edit</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.actionBtn, { backgroundColor: "rgba(239,68,68,0.10)" }]}
+                    onPress={() => handleDeleteItem(selectedItem)}
+                  >
+                    <Trash2 size={18} color="#F87171" />
+                    <Text style={[styles.actionBtnText, { color: "#F87171" }]}>Delete</Text>
+                  </TouchableOpacity>
+                </View>
+                )}
                 <TouchableOpacity
                   style={[
                     styles.qrBtn,
@@ -989,6 +1202,7 @@ export default function StockScreen() {
                     setShowMovementModal(false);
                     setMoveQty("");
                     setMoveNotes("");
+                    setMoveUnit("base");
                   }}
                 >
                   <X size={20} color="rgba(255,255,255,0.50)" />
@@ -1095,7 +1309,37 @@ export default function StockScreen() {
                       </Text>
                     </TouchableOpacity>
                   </View>
-                  <Text style={styles.inputLabel}>Quantity *</Text>
+                  {(() => {
+                    const conversion = getUnitConversion(selectedItem.unit);
+                    if (!conversion) return null;
+                    return (
+                      <>
+                        <Text style={styles.inputLabel}>Unit</Text>
+                        <View style={styles.movementToggle}>
+                          {(["base", "sub"] as const).map((u) => (
+                            <TouchableOpacity
+                              key={u}
+                              style={[
+                                styles.toggleBtn,
+                                moveUnit === u
+                                  ? { backgroundColor: "rgba(59,130,246,0.18)", borderColor: "rgba(59,130,246,0.35)" }
+                                  : { backgroundColor: "rgba(255,255,255,0.05)", borderColor: "rgba(255,255,255,0.08)" },
+                              ]}
+                              onPress={() => {
+                                setMoveUnit(u);
+                                setMoveQty("");
+                              }}
+                            >
+                              <Text style={[styles.toggleBtnText, { color: moveUnit === u ? "#93C5FD" : TOKENS.text.tertiary }]}>
+                                {u === "base" ? conversion.label : conversion.subLabel}
+                              </Text>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+                      </>
+                    );
+                  })()}
+                  <Text style={styles.inputLabel}>Quantity ({entryUnitLabel(selectedItem.unit, moveUnit)}) *</Text>
                   <TextInput
                     style={styles.input}
                     placeholder="Enter quantity"
@@ -1115,6 +1359,24 @@ export default function StockScreen() {
                       {selectedItem.unit || "units"}
                     </Text>
                   )}
+                  {(() => {
+                    // Result preview in the item's own unit (web StockMovementModal).
+                    const entered = parseFloat(moveQty.replace(",", "."));
+                    if (!moveQty.trim() || isNaN(entered) || entered <= 0) return null;
+                    const base = toBaseQuantity(entered, selectedItem.unit, moveUnit);
+                    const result = movementType === "add" ? selectedItem.quantity + base : Math.max(0, selectedItem.quantity - base);
+                    const tooMuch = movementType === "remove" && base > selectedItem.quantity;
+                    const baseUnit = cleanUnitLabel(selectedItem.unit);
+                    const sign = movementType === "add" ? "+" : "\u2212";
+                    const subNote = moveUnit === "sub" ? ` (${formatQty(entered)} ${entryUnitLabel(selectedItem.unit, "sub")})` : "";
+                    return (
+                      <Text style={[styles.helperText, { color: tooMuch ? "#FCA5A5" : TOKENS.text.secondary }]}>
+                        {tooMuch
+                          ? `Cannot take more than current stock (${selectedItem.quantity} ${baseUnit})`
+                          : `Result: ${selectedItem.quantity} ${sign} ${formatQty(base)} = ${formatQty(result)} ${baseUnit}${subNote}`}
+                      </Text>
+                    );
+                  })()}
                   <Text style={styles.inputLabel}>Notes / reason</Text>
                   <TextInput
                     style={[styles.input, styles.textArea]}
@@ -1204,6 +1466,7 @@ export default function StockScreen() {
                   </Text>
                 )}
                 <View style={styles.qrActions}>
+                  {activeTab !== "old" && (
                   <TouchableOpacity
                     style={[styles.qrActionBtn, { backgroundColor: "rgba(59,130,246,0.15)" }]}
                     onPress={handleRegenerateBarcode}
@@ -1214,6 +1477,7 @@ export default function StockScreen() {
                       Regenerate
                     </Text>
                   </TouchableOpacity>
+                  )}
                 </View>
               </View>
             ) : (
@@ -1221,7 +1485,7 @@ export default function StockScreen() {
                 <Text style={[styles.qrCategory, { color: TOKENS.text.secondary }]}>
                   No barcode info available
                 </Text>
-                {selectedItem && (
+                {selectedItem && activeTab !== "old" && (
                   <TouchableOpacity
                     style={[styles.qrActionBtn, { backgroundColor: "rgba(59,130,246,0.15)", marginTop: 16 }]}
                     onPress={handleRegenerateBarcode}
@@ -1238,6 +1502,51 @@ export default function StockScreen() {
           </View>
         </View>
       </Modal>
+      <CurrentStockModal
+        visible={showCurrentStock}
+        propertyId={propertyId as string}
+        items={items}
+        onClose={() => setShowCurrentStock(false)}
+        onSaved={async (updated) => {
+          setShowCurrentStock(false);
+          await refetch();
+          setReportRefreshKey((k) => k + 1);
+          Alert.alert("Success", `Stock updated for ${updated} item(s)`);
+        }}
+      />
+
+      <StockQRSheetModal
+        visible={showQRSheet}
+        items={items}
+        propertyName={propertyName}
+        onClose={() => setShowQRSheet(false)}
+      />
+
+      <StockItemEditModal
+        visible={!!editingItem}
+        propertyId={propertyId as string}
+        item={editingItem as any}
+        onClose={() => setEditingItem(null)}
+        onSaved={async () => {
+          setEditingItem(null);
+          await refetch();
+          Alert.alert("Success", "Item updated");
+        }}
+      />
+
+      <StockSettingsModal
+        visible={showStockSettings}
+        organizationId={stockSettings?.organizationId ?? null}
+        onClose={() => setShowStockSettings(false)}
+        onChanged={(changedPropertyId) => {
+          if (changedPropertyId === propertyId) {
+            setActiveTab("inventory");
+            refetch();
+            refetchSettings();
+          }
+        }}
+      />
+
 {/* ─── Bulk Import Modal ───────────────────────────────────────────────────────── */}
       <BulkImportModal
         visible={showBulkImportModal}
@@ -1619,6 +1928,46 @@ const styles = StyleSheet.create({
 
   // List
   listContent: { paddingHorizontal: 20, paddingBottom: 120 },
+  tabBar: {
+    flexDirection: "row",
+    marginHorizontal: 20,
+    marginBottom: 12,
+    padding: 3,
+    borderRadius: 14,
+    backgroundColor: "rgba(255,255,255,0.05)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.08)",
+  },
+  tabBtn: { flex: 1, paddingVertical: 9, borderRadius: 11, alignItems: "center" },
+  tabBtnActive: { backgroundColor: "rgba(59,130,246,0.22)" },
+  tabText: { fontSize: 13, fontFamily: "Urbanist-Bold", color: TOKENS.text.tertiary },
+  tabTextActive: { color: "#93C5FD" },
+  toolbar: { flexDirection: "row", gap: 10, marginHorizontal: 20, marginBottom: 12 },
+  toolBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: "rgba(59,130,246,0.10)",
+    borderWidth: 1,
+    borderColor: "rgba(59,130,246,0.25)",
+  },
+  toolBtnText: { fontSize: 13, fontFamily: "Urbanist-Bold", color: "#93C5FD" },
+  infoBanner: {
+    flexDirection: "row",
+    gap: 8,
+    alignItems: "flex-start",
+    marginHorizontal: 20,
+    marginBottom: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  infoBannerText: { flex: 1, fontSize: 12, lineHeight: 17, fontFamily: "Urbanist-Medium", color: TOKENS.text.secondary },
   emptyState: {
     flex: 1,
     alignItems: "center",

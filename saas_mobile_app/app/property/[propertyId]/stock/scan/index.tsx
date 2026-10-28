@@ -16,6 +16,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { LinearGradient } from 'expo-linear-gradient';
 import SafeBlurView from '@/components/ui/SafeBlurView';
 import ScannerView from '@/components/shared/ScannerView';
+import { getUnitConversion, toBaseQuantity, entryUnitLabel, cleanUnitLabel, formatQty } from '@/components/stock/stockUnits';
 import {
   Package,
   ArrowUpCircle,
@@ -51,6 +52,8 @@ export default function StockScanScreen() {
   const [item, setItem] = useState<StockItem | null>(null);
   const [action, setAction] = useState<'add' | 'remove'>('add');
   const [quantity, setQuantity] = useState(1);
+  // Sub-unit entry (web StockMovementModal: ml for a litre item, grams for kg).
+  const [entryUnit, setEntryUnit] = useState<'base' | 'sub'>('base');
   const [notes, setNotes] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -67,6 +70,7 @@ export default function StockScanScreen() {
         setState('found');
         setAction('add');
         setQuantity(1);
+        setEntryUnit('base');
         setNotes('');
       } else {
         setState('notfound');
@@ -79,19 +83,22 @@ export default function StockScanScreen() {
     }
   }, [propertyId]);
 
+  // Quantity in the item's own unit (web computeBaseQuantity).
+  const baseQuantity = item ? toBaseQuantity(quantity, item.unit, entryUnit) : quantity;
+
   const handleSubmit = async () => {
-    if (!item || quantity <= 0) {
+    if (!item || quantity <= 0 || baseQuantity <= 0) {
       Alert.alert('Error', 'Please enter a valid quantity');
       return;
     }
-    if (action === 'remove' && quantity > item.quantity) {
+    if (action === 'remove' && baseQuantity > item.quantity) {
       Alert.alert('Error', `Cannot remove more than available (${item.quantity})`);
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const qtyChange = action === 'add' ? quantity : -quantity;
+      const qtyChange = action === 'add' ? baseQuantity : -baseQuantity;
       const qtyAfter = item.quantity + qtyChange;
 
       const res = await stockService.recordMovement({
@@ -101,7 +108,11 @@ export default function StockScanScreen() {
         quantityChange: qtyChange,
         quantityBefore: item.quantity,
         quantityAfter: qtyAfter,
-        notes: notes.trim() || `Stock ${action === 'add' ? 'In' : 'Out'} via scanner`,
+        notes:
+          notes.trim() ||
+          (entryUnit === 'sub' && getUnitConversion(item.unit)
+            ? `${quantity} ${entryUnitLabel(item.unit, 'sub')}`
+            : `Stock ${action === 'add' ? 'In' : 'Out'} via scanner`),
         userId: user?.id || undefined,
       });
 
@@ -122,6 +133,7 @@ export default function StockScanScreen() {
     setState('scanning');
     setItem(null);
     setQuantity(1);
+    setEntryUnit('base');
     setNotes('');
     setNewQty(null);
   };
@@ -148,7 +160,7 @@ export default function StockScanScreen() {
           <CheckCircle2 size={64} color="#34C759" />
           <Text style={styles.successTitle}>Success!</Text>
           <Text style={styles.successSub}>
-            {action === 'add' ? 'Added' : 'Removed'} {quantity} {item.unit || 'units'}
+            {action === 'add' ? 'Added' : 'Removed'} {quantity} {entryUnitLabel(item.unit, entryUnit)}
           </Text>
 
           <SafeBlurView intensity={40} tint="dark" style={[styles.successCard, { borderColor: 'rgba(255,255,255,0.08)' }]}>
@@ -241,22 +253,46 @@ export default function StockScanScreen() {
           </TouchableOpacity>
         </View>
 
+        {/* Unit (only for measured units: litre/ml, kg/g, m/cm, dozen/pieces) */}
+        {(() => {
+          const conversion = getUnitConversion(item.unit);
+          if (!conversion) return null;
+          return (
+            <View style={styles.actionToggle}>
+              {(['base', 'sub'] as const).map((u) => (
+                <TouchableOpacity
+                  key={u}
+                  style={[styles.actionBtn, entryUnit === u && { backgroundColor: 'rgba(59,130,246,0.35)' }]}
+                  onPress={() => {
+                    setEntryUnit(u);
+                    setQuantity(u === 'sub' ? 100 : 1);
+                  }}
+                >
+                  <Text style={[styles.actionText, entryUnit === u && styles.actionTextActive]}>
+                    {u === 'base' ? conversion.label : conversion.subLabel}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          );
+        })()}
+
         {/* Quantity */}
         <SafeBlurView intensity={40} tint="dark" style={[styles.qtyCard, { borderColor: 'rgba(255,255,255,0.08)' }]}>
           <LinearGradient colors={['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.08)']} style={StyleSheet.absoluteFillObject} />
           <View style={styles.qtyCardInner}>
-            <Text style={styles.qtyLabel}>Quantity ({item.unit || 'units'})</Text>
+            <Text style={styles.qtyLabel}>Quantity ({entryUnitLabel(item.unit, entryUnit)})</Text>
             <View style={styles.qtyRow}>
               <TouchableOpacity
                 style={styles.qtyStepBtn}
-                onPress={() => setQuantity((q) => Math.max(1, q - 1))}
+                onPress={() => setQuantity((q) => Math.max(entryUnit === 'sub' ? 50 : 1, q - (entryUnit === 'sub' ? 50 : 1)))}
               >
                 <Minus size={18} color="#E6EBEE" />
               </TouchableOpacity>
               <Text style={styles.qtyValue}>{quantity}</Text>
               <TouchableOpacity
                 style={styles.qtyStepBtn}
-                onPress={() => setQuantity((q) => q + 1)}
+                onPress={() => setQuantity((q) => q + (entryUnit === 'sub' ? 50 : 1))}
               >
                 <Plus size={18} color="#E6EBEE" />
               </TouchableOpacity>
@@ -268,9 +304,10 @@ export default function StockScanScreen() {
         <View style={styles.resultPreview}>
           <Text style={styles.resultLabel}>Result:</Text>
           <Text style={styles.resultValue}>
-            {item.quantity} {action === 'add' ? '+' : '−'} {quantity} ={' '}
-            {action === 'add' ? item.quantity + quantity : Math.max(0, item.quantity - quantity)}{' '}
-            {item.unit || 'units'}
+            {item.quantity} {action === 'add' ? '+' : '−'} {formatQty(baseQuantity)} ={' '}
+            {formatQty(action === 'add' ? item.quantity + baseQuantity : Math.max(0, item.quantity - baseQuantity))}{' '}
+            {cleanUnitLabel(item.unit)}
+            {entryUnit === 'sub' ? ` (${quantity} ${entryUnitLabel(item.unit, 'sub')})` : ''}
           </Text>
         </View>
 

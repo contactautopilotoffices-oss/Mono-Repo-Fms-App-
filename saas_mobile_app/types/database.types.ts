@@ -3788,6 +3788,55 @@ export type Database = {
           },
         ]
       }
+      property_stock_settings: {
+        Row: {
+          item_source: string
+          organization_id: string
+          property_id: string
+          switched_at: string | null
+          switched_by: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          item_source?: string
+          organization_id: string
+          property_id: string
+          switched_at?: string | null
+          switched_by?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          item_source?: string
+          organization_id?: string
+          property_id?: string
+          switched_at?: string | null
+          switched_by?: string | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "property_stock_settings_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "property_stock_settings_property_id_fkey"
+            columns: ["property_id"]
+            isOneToOne: true
+            referencedRelation: "properties"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "property_stock_settings_switched_by_fkey"
+            columns: ["switched_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       push_tokens: {
         Row: {
           browser: string | null
@@ -4500,12 +4549,14 @@ export type Database = {
           barcode: string | null
           barcode_format: string | null
           barcode_generated_at: string | null
+          catalog_item_id: string | null
           category: string | null
           created_at: string | null
           created_by: string | null
           description: string | null
           id: string
           item_code: string
+          item_source: string
           location: string | null
           min_threshold: number | null
           name: string
@@ -4521,12 +4572,14 @@ export type Database = {
           barcode?: string | null
           barcode_format?: string | null
           barcode_generated_at?: string | null
+          catalog_item_id?: string | null
           category?: string | null
           created_at?: string | null
           created_by?: string | null
           description?: string | null
           id?: string
           item_code: string
+          item_source?: string
           location?: string | null
           min_threshold?: number | null
           name: string
@@ -4542,12 +4595,14 @@ export type Database = {
           barcode?: string | null
           barcode_format?: string | null
           barcode_generated_at?: string | null
+          catalog_item_id?: string | null
           category?: string | null
           created_at?: string | null
           created_by?: string | null
           description?: string | null
           id?: string
           item_code?: string
+          item_source?: string
           location?: string | null
           min_threshold?: number | null
           name?: string

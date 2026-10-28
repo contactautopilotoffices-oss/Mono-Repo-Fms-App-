@@ -189,3 +189,75 @@ export async function addMissingRequisitionItems(input: {
   }
   return { added: 0, total: catalog.length };
 }
+
+/** Item codes the old requisition auto-sync gave the rows it created (web AUTO_SYNC_CODE_PREFIX). */
+export const AUTO_SYNC_CODE_PREFIX = "STK-";
+
+/**
+ * Does the property have old stock worth showing? Port of web countRealOldItems:
+ * rows the removed requisition auto-sync created (STK- codes) only count when
+ * someone actually recorded a movement on them, so a property that never used
+ * stock management gets no Old Stock tab.
+ */
+export async function countRealOldItems(propertyId: string): Promise<number> {
+  try {
+    const admin = createAdminClient();
+    const legacy = await fetchAllRows<{ id: string; item_code: string | null }>((from, to) =>
+      admin
+        .from("stock_items")
+        .select("id, item_code")
+        .eq("property_id", propertyId)
+        .eq("item_source", "legacy")
+        .order("id")
+        .range(from, to)
+    );
+
+    const autoCreatedIds = legacy
+      .filter((i) => String(i.item_code || "").startsWith(AUTO_SYNC_CODE_PREFIX))
+      .map((i) => i.id);
+
+    const movedAutoCreated = new Set<string>();
+    for (let i = 0; i < autoCreatedIds.length; i += 100) {
+      const { data: moved, error } = await admin
+        .from("stock_movements")
+        .select("item_id")
+        .in("item_id", autoCreatedIds.slice(i, i + 100));
+      if (error) throw error;
+      for (const m of moved || []) movedAutoCreated.add(m.item_id as string);
+    }
+
+    return legacy.filter(
+      (i) => !String(i.item_code || "").startsWith(AUTO_SYNC_CODE_PREFIX) || movedAutoCreated.has(i.id)
+    ).length;
+  } catch {
+    // Only decides whether an Old Stock tab is shown; never block the stock screen on it.
+    return 0;
+  }
+}
+
+/** Same roles as web CATALOG_MANAGER_ROLES (backend/lib/procurement/catalogAccess.ts). */
+const STOCK_SETTINGS_ROLES = ["procurement", "org_super_admin", "master_admin"];
+
+/**
+ * Who may switch a property between its old list and the requisition item list.
+ * Port of web canManageStockSettings (organizations/[orgId]/stock/settings):
+ * an active procurement / org super admin / master admin membership in the org,
+ * or users.is_master_admin.
+ */
+export async function canManageStockSettings(userId: string, organizationId: string): Promise<boolean> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(organizationId)) return false;
+  const admin = createAdminClient();
+  const { data: membership } = await admin
+    .from("organization_memberships")
+    .select("role")
+    .eq("user_id", userId)
+    .eq("organization_id", organizationId)
+    .eq("is_active", true)
+    .maybeSingle();
+  if (STOCK_SETTINGS_ROLES.includes(String(membership?.role || ""))) return true;
+
+  const { data: profile } = await admin.from("users").select("is_master_admin").eq("id", userId).maybeSingle();
+  return Boolean(profile?.is_master_admin);
+}
+
+export { isMissingSchemaError };

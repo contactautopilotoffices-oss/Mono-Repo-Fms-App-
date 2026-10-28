@@ -218,7 +218,7 @@ export async function DELETE(request: NextRequest) {
     // Verify all items belong to this property
     const { data: existingItems, error: fetchError } = await admin
       .from("stock_items")
-      .select("id")
+      .select("*")
       .eq("property_id", propertyId)
       .in("id", itemIds);
 
@@ -226,7 +226,9 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: fetchError.message }, { status: 500 });
     }
 
-    const validIds = (existingItems || []).map((i) => i.id);
+    // Only rows on the list in use ('legacy' here, catalog was refused above): the
+    // hidden requisition rows stay frozen (web DB guard trigger, skipped by service role).
+    const validIds = liveItems(existingItems || [], "legacy").map((i) => i.id);
     if (validIds.length === 0) {
       return NextResponse.json({ error: "No matching items found" }, { status: 404 });
     }

@@ -113,6 +113,42 @@ export const UNIT_OPTIONS = [
   'bottles', 'sheets'
 ];
 
+/** Stock list switch for one property (GET /api/stock/settings, web stock/settings). */
+export interface PropertyStockSettings {
+  itemSource: StockItemSource;
+  oldItemCount: number;
+  organizationId: string | null;
+  /** Procurement / org super admin / master admin (web Stock Settings panel). */
+  canManageSettings: boolean;
+  propertyName: string | null;
+  propertyCode: string | null;
+}
+
+/** One property row of the org Stock Settings list (web StockSettingsPanel). */
+export interface PropertyStockRow {
+  id: string;
+  name: string;
+  code?: string | null;
+  item_source: StockItemSource;
+  switched_at: string | null;
+  switched_by: string | null;
+  old_item_count: number;
+  requisition_item_count: number;
+}
+
+/** "Server error 409: {"error":"..."}" (serverApi) -> "...". */
+export function cleanStockError(message?: string | null, fallback = 'Request failed'): string {
+  const raw = message || fallback;
+  const m = raw.match(/^Server error \d+:\s*([\s\S]*)$/);
+  if (!m) return raw;
+  try {
+    const parsed = JSON.parse(m[1]);
+    return parsed?.error || parsed?.message || fallback;
+  } catch {
+    return m[1] && m[1].length < 200 ? m[1] : fallback;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Stock Service
 // ---------------------------------------------------------------------------
@@ -125,6 +161,8 @@ export const stockService = {
     category?: string;
     lowStockOnly?: boolean;
     search?: string;
+    /** 'legacy' reads the Old Stock list (web ?source=legacy); default is the list in use. */
+    source?: StockItemSource;
   }): Promise<ApiResponse<StockItem[]> & { itemSource?: StockItemSource }> {
     try {
       const res = await serverApi.get<{ items: StockItem[]; item_source?: StockItemSource }>('/api/stock/items', {
@@ -132,6 +170,7 @@ export const stockService = {
         category: filters?.category || undefined,
         search: filters?.search || undefined,
         lowStockOnly: filters?.lowStockOnly ? 'true' : undefined,
+        source: filters?.source,
       });
 
       if (res.error) throw new Error(res.error.message);
@@ -229,13 +268,100 @@ export const stockService = {
     }
   },
 
+  // ── Delete item ───────────────────────────────────────────────────────────
+  // DELETE /api/stock/items/[id]: canManageStock, refused (409) on a requisition list
+  // (web StockItemList handleDelete; delete is only offered on the old-style list).
+  async deleteItem(itemId: string, propertyId: string): Promise<ApiResponse<{ success: boolean }>> {
+    const res = await serverApi.delete<{ success: boolean }>(
+      `/api/stock/items/${itemId}?propertyId=${encodeURIComponent(propertyId)}`
+    );
+    if (res.error) {
+      return { success: false, data: null, error: cleanStockError(res.error.message, 'Error deleting item'), status: 500 };
+    }
+    return { success: true, data: { success: true }, status: 200 };
+  },
+
+  // ── Stock list switch for this property ──────────────────────────────────
+  async getStockSettings(propertyId: string): Promise<ApiResponse<PropertyStockSettings>> {
+    const res = await serverApi.get<{
+      item_source?: string;
+      old_item_count?: number;
+      organization_id?: string;
+      can_manage_settings?: boolean;
+      property_name?: string | null;
+      property_code?: string | null;
+    }>('/api/stock/settings', { propertyId });
+    if (res.error) {
+      return { success: false, data: null, error: cleanStockError(res.error.message, 'Could not load stock settings'), status: 500 };
+    }
+    return {
+      success: true,
+      status: 200,
+      data: {
+        itemSource: res.data?.item_source === 'catalog' ? 'catalog' : 'legacy',
+        oldItemCount: Number(res.data?.old_item_count) || 0,
+        organizationId: res.data?.organization_id ?? null,
+        canManageSettings: Boolean(res.data?.can_manage_settings),
+        propertyName: res.data?.property_name ?? null,
+        propertyCode: res.data?.property_code ?? null,
+      },
+    };
+  },
+
+  // ── Update Current Stock (bulk recount) ──────────────────────────────────
+  // POST /api/stock/current (port of web stock/current): each changed item is logged
+  // as 'initial' (first entry) or 'adjust' (recount).
+  async updateCurrentStock(
+    propertyId: string,
+    counts: { itemId: string; quantity: number }[]
+  ): Promise<ApiResponse<{ updated: number }>> {
+    const res = await serverApi.post<{ success: boolean; updated?: number }>('/api/stock/current', { propertyId, counts });
+    if (res.error) {
+      return { success: false, data: null, error: cleanStockError(res.error.message, 'Could not save the stock count'), status: 500 };
+    }
+    return { success: true, data: { updated: res.data?.updated ?? 0 }, status: 200 };
+  },
+
+  // ── Org Stock Settings (web StockSettingsPanel) ──────────────────────────
+  async getOrgStockSettings(organizationId: string): Promise<ApiResponse<{ properties: PropertyStockRow[]; schemaReady: boolean }>> {
+    const res = await serverApi.get<{ properties?: PropertyStockRow[]; schema_ready?: boolean }>(
+      `/api/organizations/${organizationId}/stock/settings`
+    );
+    if (res.error) {
+      return { success: false, data: null, error: cleanStockError(res.error.message, 'Could not load stock settings'), status: 500 };
+    }
+    return {
+      success: true,
+      status: 200,
+      data: { properties: res.data?.properties ?? [], schemaReady: res.data?.schema_ready !== false },
+    };
+  },
+
+  async setPropertyStockSource(
+    organizationId: string,
+    propertyId: string,
+    itemSource: StockItemSource
+  ): Promise<ApiResponse<{ added: number }>> {
+    const res = await serverApi.request(`/api/organizations/${organizationId}/stock/settings`, 'PUT', {
+      property_id: propertyId,
+      item_source: itemSource,
+    }).then(
+      (data: any) => ({ data, error: null as null | { message: string } }),
+      (err: any) => ({ data: null, error: { message: String(err?.message || err) } })
+    );
+    if (res.error) {
+      return { success: false, data: null, error: cleanStockError(res.error.message, 'Could not change the stock list'), status: 500 };
+    }
+    return { success: true, data: { added: Number(res.data?.added) || 0 }, status: 200 };
+  },
+
   // ── Fetch movements ────────────────────────────────────────────────────────
   // GET /api/stock/movements returns only movements of the list the property uses
   // (web StockDashboard movementsForItems), with item name/code/unit and who made it.
   async getMovements(
     propertyId: string,
     limit = 50,
-    range?: { startDate?: string; endDate?: string; itemId?: string }
+    range?: { startDate?: string; endDate?: string; itemId?: string; source?: StockItemSource }
   ): Promise<ApiResponse<StockMovement[]>> {
     try {
       const res = await serverApi.get<{ movements: StockMovement[] }>('/api/stock/movements', {
@@ -244,6 +370,7 @@ export const stockService = {
         itemId: range?.itemId,
         startDate: range?.startDate,
         endDate: range?.endDate,
+        source: range?.source,
       });
 
       if (res.error) throw new Error(res.error.message);
