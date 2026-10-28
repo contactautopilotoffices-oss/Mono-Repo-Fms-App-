@@ -78,6 +78,57 @@ export interface CafeteriaData {
   revenues: CafeteriaRevenue[];
 }
 
+export interface CommissionCycle {
+  id: string;
+  vendor_id: string;
+  cycle_number: number;
+  cycle_start: string;
+  cycle_end: string;
+  commission_rate: number;
+  total_revenue: number;
+  commission_due?: number | null;
+  status: 'in_progress' | 'payable' | 'paid' | 'overdue';
+  paid_at?: string | null;
+}
+
+/** "Server error 403: {"error":"..."}" (serverApi) -> "...". */
+function cleanError(message?: string | null): string {
+  const raw = message || 'Request failed';
+  const m = raw.match(/^Server error \d+:\s*([\s\S]*)$/);
+  if (!m) return raw;
+  try {
+    const parsed = JSON.parse(m[1]);
+    return parsed?.error || parsed?.message || raw;
+  } catch {
+    return m[1] || raw;
+  }
+}
+
+// IST calendar-date helpers (device-timezone independent).
+export const istTodayStr = () => new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+export const addDaysStr = (dateStr: string, days: number) => {
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+
+export type RangePreset = 'today' | 'yesterday' | 'week' | 'month' | 'custom';
+
+/**
+ * Web PropertyAdminDashboard handlePresetChange: today, yesterday, last 7 days
+ * (today-6 .. today), this month (1st .. today). IST dates here.
+ */
+export function presetRange(mode: Exclude<RangePreset, 'custom'>): { start: string; end: string } {
+  const today = istTodayStr();
+  if (mode === 'today') return { start: today, end: today };
+  if (mode === 'yesterday') {
+    const y = addDaysStr(today, -1);
+    return { start: y, end: y };
+  }
+  if (mode === 'week') return { start: addDaysStr(today, -6), end: today };
+  return { start: `${today.slice(0, 7)}-01`, end: today };
+}
+
 // ---------------------------------------------------------------------------
 // Service
 // ---------------------------------------------------------------------------
@@ -192,6 +243,92 @@ export const cafeteriaService = {
     } catch (err: any) {
       return { success: false, data: null as any, error: err.message, status: 500 };
     }
+  },
+
+  // ── Vendor create / edit / delete (web properties/[propertyId]/vendors) ───
+  /**
+   * Create a vendor shop. Admins may pass email + password to also create the
+   * vendor's login (web VendorManagementModal). A vendor user adding a shop
+   * ("Add Shop") sends only the shop name; the server links it to them.
+   * The server creates commission cycle 1.
+   */
+  async createVendor(payload: {
+    property_id: string;
+    shop_name: string;
+    commission_rate?: number;
+    email?: string;
+    password?: string;
+  }): Promise<ApiResponse<{ vendor: CafeteriaVendor; loginCreated: boolean }>> {
+    try {
+      const res: any = await serverApi.request('/api/vendors', 'POST', payload);
+      return { success: true, data: { vendor: res?.vendor, loginCreated: !!res?.loginCreated }, status: 201 };
+    } catch (err: any) {
+      return { success: false, data: null as any, error: cleanError(err?.message), status: 500 };
+    }
+  },
+
+  async updateVendor(payload: {
+    id: string;
+    property_id: string;
+    shop_name?: string;
+    commission_rate?: number;
+    status?: string;
+  }): Promise<ApiResponse<CafeteriaVendor>> {
+    try {
+      const res: any = await serverApi.request('/api/vendors', 'PATCH', payload);
+      return { success: true, data: res?.vendor, status: 200 };
+    } catch (err: any) {
+      return { success: false, data: null as any, error: cleanError(err?.message), status: 500 };
+    }
+  },
+
+  /** Deletes the vendor with its revenue, cycles and payments (web cascade). */
+  async deleteVendor(propertyId: string, vendorId: string): Promise<ApiResponse<boolean>> {
+    try {
+      await serverApi.request(`/api/vendors?id=${encodeURIComponent(vendorId)}&propertyId=${encodeURIComponent(propertyId)}`, 'DELETE');
+      return { success: true, data: true, status: 200 };
+    } catch (err: any) {
+      return { success: false, data: false, error: cleanError(err?.message), status: 500 };
+    }
+  },
+
+  // ── Commission cycles / payments ──────────────────────────────────────────
+  async fetchCycles(vendorId: string): Promise<ApiResponse<{ cycles: CommissionCycle[]; current_cycle: CommissionCycle | null }>> {
+    try {
+      const res: any = await serverApi.request(`/api/vendors/${vendorId}/commission-cycles`, 'GET');
+      return { success: true, data: { cycles: res?.cycles ?? [], current_cycle: res?.current_cycle ?? null }, status: 200 };
+    } catch (err: any) {
+      return { success: false, data: null as any, error: cleanError(err?.message), status: 500 };
+    }
+  },
+
+  /** Admin: change a cycle's status (e.g. mark paid) — commission-cycles PATCH. */
+  async setCycleStatus(vendorId: string, cycleId: string, status: CommissionCycle['status']): Promise<ApiResponse<CommissionCycle>> {
+    try {
+      const res: any = await serverApi.request(`/api/vendors/${vendorId}/commission-cycles`, 'PATCH', { cycle_id: cycleId, status });
+      return { success: true, data: res?.cycle, status: 200 };
+    } catch (err: any) {
+      return { success: false, data: null as any, error: cleanError(err?.message), status: 500 };
+    }
+  },
+
+  /** Vendor portal "Pay Commission" (web VendorPaymentModal -> payments POST). */
+  async recordPayment(vendorId: string, payload: { cycle_id: string; amount: number; gateway_name: string }): Promise<ApiResponse<any>> {
+    try {
+      const res: any = await serverApi.request(`/api/vendors/${vendorId}/payments`, 'POST', payload);
+      return { success: true, data: res?.payment, status: 201 };
+    } catch (err: any) {
+      return { success: false, data: null, error: cleanError(err?.message), status: 500 };
+    }
+  },
+
+  /** Endpoint for the revenue export (web vendor-export); download it with downloadServerFile. */
+  exportEndpoint(propertyId: string, opts: { vendorId?: string; startDate?: string; endDate?: string; format: 'xlsx' | 'csv' }): string {
+    const params = [`propertyId=${encodeURIComponent(propertyId)}`, `format=${opts.format}`];
+    if (opts.vendorId) params.push(`vendorId=${encodeURIComponent(opts.vendorId)}`);
+    if (opts.startDate) params.push(`startDate=${opts.startDate}`);
+    if (opts.endDate) params.push(`endDate=${opts.endDate}`);
+    return `/api/cafeteria/export?${params.join('&')}`;
   },
 
   // ── Calculate commission ──────────────────────────────────────────────────

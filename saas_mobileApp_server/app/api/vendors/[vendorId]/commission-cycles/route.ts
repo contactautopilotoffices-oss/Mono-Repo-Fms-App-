@@ -148,6 +148,9 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ v
     if (!body.cycle_id) {
       return NextResponse.json({ error: "Cycle ID required" }, { status: 400 });
     }
+    if (!["in_progress", "payable", "paid", "overdue"].includes(String(body.status))) {
+      return NextResponse.json({ error: "Invalid status" }, { status: 400 });
+    }
 
     const admin = createAdminClient();
     const { data: vendor } = await admin.from("vendors").select("property_id").eq("id", vendorId).single();

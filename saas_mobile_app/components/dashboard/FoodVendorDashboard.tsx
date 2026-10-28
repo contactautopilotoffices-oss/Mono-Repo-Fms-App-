@@ -1,7 +1,7 @@
 // @ts-nocheck
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -21,7 +21,13 @@ import { serverApi } from '@/lib/serverApi';
 import { GlassTile } from './DashboardComponents';
 import WeatherBackground from './WeatherBackground';
 import GlobalNavigationDrawer from '@/components/shared/GlobalNavigationDrawer';
-import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
+import Animated, { FadeInUp } from 'react-native-reanimated';
+import { Colors } from '@/constants/Colors';
+import { CustomDatePicker } from '@/components/shared/CustomDatePicker';
+import { cafeteriaService, istTodayStr } from '@/services/cafeteriaService';
+import { VendorFormModal } from '@/components/cafeteria/VendorFormModal';
+import { VendorExportModal } from '@/components/cafeteria/VendorExportModal';
+import { VendorPaymentModal } from '@/components/cafeteria/VendorPaymentModal';
 
 interface VendorProfile {
   id: string;
@@ -41,27 +47,46 @@ interface CommissionCycle {
   status: string;
 }
 
+type Tab = 'portal' | 'history' | 'shops';
+
+const monthStartStr = () => `${istTodayStr().slice(0, 7)}-01`;
+const entryDay = (e: any) => e.revenue_date || e.entry_date;
+const fmtLong = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+const fmtShort = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+
 export default function FoodVendorDashboard({ propertyId }: { propertyId?: string }) {
   const { user } = useAuth();
   const supabase = createClient();
   const insets = useSafeAreaInsets();
-  
+  const pickerColors = Colors.dark;
+
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  
+  const [tab, setTab] = useState<Tab>('portal');
+
   const [vendors, setVendors] = useState<VendorProfile[]>([]);
   const [activeShopId, setActiveShopId] = useState<string | null>(null);
   const [vendor, setVendor] = useState<VendorProfile | null>(null);
-  
+
   const [revenue, setRevenue] = useState('');
-  // Entry date is the IST calendar day.
-  const [entryDate, setEntryDate] = useState(() => new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10));
-  
+  // Entry date is the IST calendar day; "Record Missing Date" picks an earlier one.
+  const [entryDate, setEntryDate] = useState(() => istTodayStr());
+  const [showEntryPicker, setShowEntryPicker] = useState(false);
+
   const [currentCycle, setCurrentCycle] = useState<CommissionCycle | null>(null);
+
+  // History tab: date range with filtered totals (web isFiltered startDate/endDate).
+  const [rangeStart, setRangeStart] = useState(monthStartStr);
+  const [rangeEnd, setRangeEnd] = useState(() => istTodayStr());
+  const [rangePicker, setRangePicker] = useState<null | 'start' | 'end'>(null);
   const [history, setHistory] = useState<any[]>([]);
-  
+  const [historyLoading, setHistoryLoading] = useState(false);
+
   const [showDrawer, setShowDrawer] = useState(false);
+  const [showAddShop, setShowAddShop] = useState(false);
+  const [showExport, setShowExport] = useState(false);
+  const [showPayment, setShowPayment] = useState(false);
 
   useEffect(() => {
     if (user) {
@@ -75,6 +100,10 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
     }
   }, [activeShopId, vendor]);
 
+  useEffect(() => {
+    if (vendor) fetchHistory(vendor);
+  }, [vendor, rangeStart, rangeEnd]);
+
   const fetchVendors = async () => {
     try {
       const { data: vendorsData, error } = await supabase
@@ -86,11 +115,13 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
       if (error) throw error;
 
       if (vendorsData && vendorsData.length > 0) {
-        setVendors(vendorsData);
-        if (!activeShopId || !vendorsData.find(v => v.id === activeShopId)) {
-          setActiveShopId(vendorsData[0].id);
-          setVendor(vendorsData[0]);
-        }
+        setVendors(vendorsData as any);
+        const keep = activeShopId && vendorsData.find(v => v.id === activeShopId);
+        const next: any = keep || vendorsData[0];
+        setActiveShopId(next.id);
+        setVendor(next);
+      } else {
+        setVendors([]);
       }
     } catch (err) {
       console.error('Error fetching vendors:', err);
@@ -100,43 +131,48 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
     }
   };
 
+  // Cycle through the vendor endpoint (checks the vendor owns the shop).
   const fetchShopData = async (activeVendor: VendorProfile) => {
-    try {
-      // Fetch cycle
-      const { data: cycleData } = await supabase
-        .from('commission_cycles')
-        .select('*')
-        .eq('vendor_id', activeVendor.id)
-        .eq('status', 'in_progress')
-        .maybeSingle();
+    const res = await cafeteriaService.fetchCycles(activeVendor.id);
+    if (res.success) setCurrentCycle((res.data?.current_cycle as any) ?? null);
+    else console.error('Error fetching cycle:', res.error);
+  };
 
-      setCurrentCycle(cycleData);
-
-      // Fetch history
-      const { data: historyData } = await supabase
-        .from('vendor_daily_revenue')
-        .select('*')
-        .eq('vendor_id', activeVendor.id)
-        .order('entry_date', { ascending: false })
-        .limit(30);
-
-      setHistory(historyData || []);
-    } catch (err) {
-      console.error('Error fetching shop data:', err);
+  const fetchHistory = async (activeVendor: VendorProfile) => {
+    setHistoryLoading(true);
+    const res = await cafeteriaService.fetchRevenues(activeVendor.property_id, {
+      vendorId: activeVendor.id,
+      fromDate: rangeStart,
+      toDate: rangeEnd,
+    });
+    setHistoryLoading(false);
+    if (res.success) {
+      setHistory((res.data ?? []).slice().sort((a, b) => String(entryDay(b)).localeCompare(String(entryDay(a)))));
+    } else {
+      console.error('Error fetching history:', res.error);
     }
   };
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
     fetchVendors();
-  }, []);
+    if (vendor) {
+      fetchShopData(vendor);
+      fetchHistory(vendor);
+    }
+  }, [vendor, rangeStart, rangeEnd]);
+
+  const rangeTotals = useMemo(() => {
+    const total = history.reduce((s, e) => s + (Number(e.revenue_amount) || 0), 0);
+    return { total, commission: total * ((Number(vendor?.commission_rate) || 0) / 100), count: history.length };
+  }, [history, vendor]);
 
   const handleSubmitRevenue = async () => {
     if (!revenue || isNaN(Number(revenue)) || Number(revenue) <= 0) {
       Alert.alert('Invalid Amount', 'Please enter a valid revenue amount.');
       return;
     }
-    
+
     if (!vendor) return;
 
     setSubmitting(true);
@@ -154,17 +190,26 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
       });
 
       if (error) throw new Error(error.message);
-      
+
       Alert.alert('Success', 'Revenue recorded successfully!');
       setRevenue('');
+      setEntryDate(istTodayStr());
       fetchShopData(vendor);
-      
+      fetchHistory(vendor);
     } catch (err) {
       console.error('Submit error:', err);
       Alert.alert('Error', 'Failed to record revenue.');
     } finally {
       setSubmitting(false);
     }
+  };
+
+  // Web VendorPaymentModal -> handlePaymentComplete (payments POST against the cycle).
+  const handlePay = async ({ method, amount }: { method: string; amount: number }) => {
+    if (!vendor || !currentCycle) throw new Error('No active commission cycle');
+    const res = await cafeteriaService.recordPayment(vendor.id, { cycle_id: currentCycle.id, amount, gateway_name: method });
+    if (!res.success) throw new Error(res.error || 'Payment recording failed');
+    fetchShopData(vendor);
   };
 
   if (loading) {
@@ -175,10 +220,38 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
     );
   }
 
+  const today = istTodayStr();
+  const commissionDue = Number(currentCycle?.commission_due) || 0;
+  const shopPropertyId = vendor?.property_id || propertyId;
+
+  const renderEntry = (entry: any, idx: number) => (
+    <GlassTile key={entry.id || idx} style={styles.historyRow}>
+      <View style={styles.historyLeft}>
+        <View style={styles.historyIcon}>
+          <Ionicons name="receipt-outline" size={20} color="#fff" />
+        </View>
+        <View>
+          <Text style={styles.historyDate}>{fmtShort(entryDay(entry))}</Text>
+          <Text style={styles.historyStatus}>
+            {entry.created_at
+              ? `Submitted ${new Date(entry.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`
+              : entry.status || 'recorded'}
+          </Text>
+        </View>
+      </View>
+      <View style={{ alignItems: 'flex-end' }}>
+        <Text style={styles.historyAmount}>₹{Number(entry.revenue_amount).toLocaleString('en-IN')}</Text>
+        <Text style={styles.historyStatus}>
+          C: ₹{((Number(entry.revenue_amount) * (Number(vendor?.commission_rate) || 10)) / 100).toLocaleString('en-IN')}
+        </Text>
+      </View>
+    </GlassTile>
+  );
+
   return (
     <View style={styles.container}>
       <WeatherBackground condition="clear" />
-      
+
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 20) }]}>
         <View style={styles.headerTop}>
           <TouchableOpacity onPress={() => setShowDrawer(true)} style={styles.menuBtn}>
@@ -188,109 +261,285 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
             <Text style={styles.greeting}>Food Vendor</Text>
             <Text style={styles.shopName}>{vendor?.shop_name || 'No Shop Found'}</Text>
           </View>
-          <View style={{ width: 44 }} />
+          <TouchableOpacity onPress={() => setShowExport(true)} style={styles.menuBtn} disabled={!vendor} accessibilityLabel="Export revenue">
+            <Ionicons name="download-outline" size={22} color={vendor ? '#fff' : 'rgba(255,255,255,0.3)'} />
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.tabRow}>
+          {(['portal', 'history', 'shops'] as Tab[]).map(t => (
+            <TouchableOpacity key={t} style={[styles.tabBtn, tab === t && styles.tabBtnActive]} onPress={() => setTab(t)}>
+              <Text style={[styles.tabText, tab === t && styles.tabTextActive]}>
+                {t === 'portal' ? 'Portal' : t === 'history' ? 'History' : 'My Shops'}
+              </Text>
+            </TouchableOpacity>
+          ))}
         </View>
       </View>
 
-      <ScrollView 
+      <ScrollView
         contentContainerStyle={styles.scrollContent}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#fff" />
         }
+        keyboardShouldPersistTaps="handled"
       >
-        <Animated.View entering={FadeInUp.delay(100).springify()}>
-          <GlassTile style={styles.entryCard}>
-            <Text style={styles.cardTitle}>Record Today's Revenue</Text>
-            <Text style={styles.cardSubtitle}>
-              {new Date(entryDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}
-            </Text>
+        {tab === 'portal' && (
+          <>
+            <Animated.View entering={FadeInUp.delay(100).springify()}>
+              <GlassTile style={styles.entryCard}>
+                <Text style={styles.cardTitle}>{entryDate === today ? "Record Today's Revenue" : 'Record Revenue'}</Text>
+                <TouchableOpacity onPress={() => setShowEntryPicker(!showEntryPicker)} style={styles.dateChip}>
+                  <Ionicons name="calendar-outline" size={14} color="rgba(255,255,255,0.8)" />
+                  <Text style={styles.dateChipText}>{fmtLong(entryDate)}</Text>
+                  <Ionicons name="chevron-down" size={14} color="rgba(255,255,255,0.8)" />
+                </TouchableOpacity>
+                <View style={{ width: '100%' }}>
+                  <CustomDatePicker
+                    visible={showEntryPicker}
+                    selectedDate={entryDate}
+                    onSelect={(d) => { setEntryDate(d > today ? today : d); setShowEntryPicker(false); }}
+                    onClose={() => setShowEntryPicker(false)}
+                    colors={pickerColors}
+                  />
+                </View>
 
-            <View style={styles.inputContainer}>
-              <Text style={styles.currencySymbol}>₹</Text>
-              <TextInput
-                style={styles.revenueInput}
-                value={revenue}
-                onChangeText={setRevenue}
-                keyboardType="numeric"
-                placeholder="0.00"
-                placeholderTextColor="#ffffff50"
-              />
-            </View>
+                <View style={styles.inputContainer}>
+                  <Text style={styles.currencySymbol}>₹</Text>
+                  <TextInput
+                    style={styles.revenueInput}
+                    value={revenue}
+                    onChangeText={setRevenue}
+                    keyboardType="numeric"
+                    placeholder="0.00"
+                    placeholderTextColor="#ffffff50"
+                  />
+                </View>
 
-            <TouchableOpacity 
-              style={[styles.submitBtn, submitting && { opacity: 0.7 }]} 
-              onPress={handleSubmitRevenue}
-              disabled={submitting}
-            >
-              {submitting ? (
-                <ActivityIndicator color="#fff" />
+                <TouchableOpacity
+                  style={[styles.submitBtn, (submitting || !vendor) && { opacity: 0.7 }]}
+                  onPress={handleSubmitRevenue}
+                  disabled={submitting || !vendor}
+                >
+                  {submitting ? (
+                    <ActivityIndicator color="#fff" />
+                  ) : (
+                    <Text style={styles.submitBtnText}>Submit Revenue</Text>
+                  )}
+                </TouchableOpacity>
+              </GlassTile>
+            </Animated.View>
+
+            <Animated.View entering={FadeInUp.delay(200).springify()}>
+              <GlassTile style={styles.cycleCard}>
+                <View style={styles.cycleHeader}>
+                  <Ionicons name="calendar-outline" size={20} color="#60A5FA" />
+                  <Text style={styles.cycleTitle}>
+                    Current Commission Cycle{currentCycle ? ` (C${currentCycle.cycle_number})` : ''}
+                  </Text>
+                </View>
+
+                {currentCycle ? (
+                  <>
+                    <Text style={[styles.historyStatus, { marginBottom: 12 }]}>
+                      {fmtShort(currentCycle.cycle_start)} – {fmtShort(currentCycle.cycle_end)}
+                    </Text>
+                    <View style={styles.cycleStats}>
+                      <View style={styles.statBox}>
+                        <Text style={styles.statLabel}>Revenue so far</Text>
+                        <Text style={styles.statValue}>₹{(Number(currentCycle.total_revenue) || 0).toLocaleString('en-IN')}</Text>
+                      </View>
+                      <View style={styles.divider} />
+                      <View style={styles.statBox}>
+                        <Text style={styles.statLabel}>Commission ({vendor?.commission_rate}%)</Text>
+                        <Text style={[styles.statValue, { color: '#F87171' }]}>
+                          ₹{commissionDue.toLocaleString('en-IN')}
+                        </Text>
+                      </View>
+                    </View>
+                    <TouchableOpacity
+                      style={[styles.payBtn, !(commissionDue > 0) && { opacity: 0.4 }]}
+                      disabled={!(commissionDue > 0)}
+                      onPress={() => setShowPayment(true)}
+                    >
+                      <Ionicons name="wallet-outline" size={18} color="#fff" />
+                      <Text style={styles.submitBtnText}>Pay Commission</Text>
+                    </TouchableOpacity>
+                  </>
+                ) : (
+                  <Text style={styles.noCycleText}>No active cycle</Text>
+                )}
+              </GlassTile>
+            </Animated.View>
+
+            <Animated.View entering={FadeInUp.delay(300).springify()}>
+              <View style={styles.sectionRow}>
+                <Text style={styles.historySectionTitle}>Recent Entries</Text>
+                <TouchableOpacity onPress={() => setTab('history')}>
+                  <Text style={styles.linkText}>View History</Text>
+                </TouchableOpacity>
+              </View>
+              {history.length > 0 ? (
+                history.slice(0, 5).map(renderEntry)
               ) : (
-                <Text style={styles.submitBtnText}>Submit Revenue</Text>
+                <Text style={styles.noHistoryText}>No revenue entries this period.</Text>
               )}
-            </TouchableOpacity>
-          </GlassTile>
-        </Animated.View>
+            </Animated.View>
+          </>
+        )}
 
-        <Animated.View entering={FadeInUp.delay(200).springify()}>
-          <GlassTile style={styles.cycleCard}>
-            <View style={styles.cycleHeader}>
-              <Ionicons name="calendar-outline" size={20} color="#60A5FA" />
-              <Text style={styles.cycleTitle}>Current Commission Cycle</Text>
-            </View>
-            
-            {currentCycle ? (
-              <View style={styles.cycleStats}>
+        {tab === 'history' && (
+          <>
+            <GlassTile style={styles.filterCard}>
+              <Text style={styles.statLabel}>Period</Text>
+              <View style={styles.rangeRow}>
+                <TouchableOpacity style={styles.rangeBtn} onPress={() => setRangePicker('start')}>
+                  <Text style={styles.rangeText}>{fmtShort(rangeStart)}</Text>
+                </TouchableOpacity>
+                <Text style={styles.statLabel}>to</Text>
+                <TouchableOpacity style={styles.rangeBtn} onPress={() => setRangePicker('end')}>
+                  <Text style={styles.rangeText}>{fmtShort(rangeEnd)}</Text>
+                </TouchableOpacity>
+                {(rangeStart !== monthStartStr() || rangeEnd !== today) && (
+                  <TouchableOpacity
+                    onPress={() => { setRangeStart(monthStartStr()); setRangeEnd(istTodayStr()); }}
+                    accessibilityLabel="Reset filter"
+                  >
+                    <Ionicons name="close-circle" size={20} color="rgba(255,255,255,0.7)" />
+                  </TouchableOpacity>
+                )}
+              </View>
+              <CustomDatePicker
+                visible={rangePicker !== null}
+                selectedDate={rangePicker === 'start' ? rangeStart : rangeEnd}
+                onSelect={(d) => {
+                  const capped = d > today ? today : d;
+                  if (rangePicker === 'start') {
+                    setRangeStart(capped);
+                    if (capped > rangeEnd) setRangeEnd(capped);
+                  } else {
+                    setRangeEnd(capped < rangeStart ? rangeStart : capped);
+                  }
+                  setRangePicker(null);
+                }}
+                onClose={() => setRangePicker(null)}
+                colors={pickerColors}
+              />
+              <View style={[styles.cycleStats, { marginTop: 16 }]}>
                 <View style={styles.statBox}>
-                  <Text style={styles.statLabel}>Total Revenue</Text>
-                  <Text style={styles.statValue}>₹{currentCycle.total_revenue.toLocaleString('en-IN')}</Text>
+                  <Text style={styles.statLabel}>Revenue ({rangeTotals.count} days)</Text>
+                  <Text style={styles.statValue}>₹{rangeTotals.total.toLocaleString('en-IN')}</Text>
                 </View>
                 <View style={styles.divider} />
                 <View style={styles.statBox}>
-                  <Text style={styles.statLabel}>Commission ({vendor?.commission_rate}%)</Text>
+                  <Text style={styles.statLabel}>Commission ({vendor?.commission_rate ?? 0}%)</Text>
                   <Text style={[styles.statValue, { color: '#F87171' }]}>
-                    ₹{(Number(currentCycle.commission_due) || 0).toLocaleString('en-IN')}
+                    ₹{Number(rangeTotals.commission.toFixed(2)).toLocaleString('en-IN')}
                   </Text>
                 </View>
               </View>
-            ) : (
-              <Text style={styles.noCycleText}>No active cycle</Text>
-            )}
-          </GlassTile>
-        </Animated.View>
+            </GlassTile>
 
-        <Animated.View entering={FadeInUp.delay(300).springify()}>
-          <Text style={styles.historySectionTitle}>Recent Entries</Text>
-          {history.length > 0 ? (
-            history.map((entry, idx) => (
-              <GlassTile key={entry.id || idx} style={styles.historyRow}>
-                <View style={styles.historyLeft}>
-                  <View style={styles.historyIcon}>
-                    <Ionicons name="receipt-outline" size={20} color="#fff" />
-                  </View>
-                  <View>
-                    <Text style={styles.historyDate}>
-                      {new Date(entry.entry_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
-                    </Text>
-                    <Text style={styles.historyStatus}>{entry.status || 'recorded'}</Text>
-                  </View>
-                </View>
-                <Text style={styles.historyAmount}>
-                  ₹{entry.revenue_amount.toLocaleString('en-IN')}
-                </Text>
-              </GlassTile>
-            ))
-          ) : (
-            <Text style={styles.noHistoryText}>No recent revenue entries.</Text>
-          )}
-        </Animated.View>
-        
+            <View style={styles.actionRow}>
+              <TouchableOpacity
+                style={styles.secondaryBtn}
+                onPress={() => { setTab('portal'); setShowEntryPicker(true); }}
+                disabled={!vendor}
+              >
+                <Ionicons name="add" size={18} color="#fff" />
+                <Text style={styles.secondaryText}>Record Missing Date</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.secondaryBtn} onPress={() => setShowExport(true)} disabled={!vendor}>
+                <Ionicons name="download-outline" size={18} color="#fff" />
+                <Text style={styles.secondaryText}>Export</Text>
+              </TouchableOpacity>
+            </View>
+
+            {historyLoading ? (
+              <ActivityIndicator color="#fff" style={{ marginTop: 20 }} />
+            ) : history.length > 0 ? (
+              history.map(renderEntry)
+            ) : (
+              <Text style={styles.noHistoryText}>No history entries found.</Text>
+            )}
+          </>
+        )}
+
+        {tab === 'shops' && (
+          <>
+            <View style={styles.sectionRow}>
+              <Text style={styles.historySectionTitle}>My Shops</Text>
+              <TouchableOpacity onPress={() => setShowAddShop(true)} disabled={!shopPropertyId}>
+                <Text style={styles.linkText}>+ Add Shop</Text>
+              </TouchableOpacity>
+            </View>
+            {vendors.length === 0 ? (
+              <Text style={styles.noHistoryText}>No shop is linked to your account yet.</Text>
+            ) : (
+              vendors.map(v => {
+                const active = v.id === activeShopId;
+                return (
+                  <TouchableOpacity key={v.id} onPress={() => { setActiveShopId(v.id); setVendor(v); setTab('portal'); }}>
+                    <GlassTile style={StyleSheet.flatten([styles.historyRow, active && { borderColor: '#818CF8', borderWidth: 1 }])}>
+                      <View style={styles.historyLeft}>
+                        <View style={styles.historyIcon}>
+                          <Ionicons name="storefront-outline" size={20} color="#fff" />
+                        </View>
+                        <View>
+                          <Text style={styles.historyDate}>{v.shop_name}</Text>
+                          <Text style={styles.historyStatus}>{v.commission_rate}% commission</Text>
+                        </View>
+                      </View>
+                      {active ? (
+                        <Ionicons name="checkmark-circle" size={22} color="#818CF8" />
+                      ) : (
+                        <Ionicons name="chevron-forward" size={20} color="rgba(255,255,255,0.5)" />
+                      )}
+                    </GlassTile>
+                  </TouchableOpacity>
+                );
+              })
+            )}
+          </>
+        )}
+
         <View style={{ height: 100 }} />
       </ScrollView>
 
-      <GlobalNavigationDrawer 
-        visible={showDrawer} 
-        onClose={() => setShowDrawer(false)} 
-        propertyId={propertyId} 
+      <GlobalNavigationDrawer
+        visible={showDrawer}
+        onClose={() => setShowDrawer(false)}
+        propertyId={propertyId}
+      />
+
+      {shopPropertyId && (
+        <VendorFormModal
+          visible={showAddShop}
+          onClose={() => setShowAddShop(false)}
+          propertyId={shopPropertyId}
+          isVendorMode
+          onSuccess={() => fetchVendors()}
+          colors={pickerColors}
+          isDark
+        />
+      )}
+
+      {vendor && (
+        <VendorExportModal
+          visible={showExport}
+          onClose={() => setShowExport(false)}
+          propertyId={vendor.property_id}
+          vendorId={vendor.id}
+          colors={pickerColors}
+        />
+      )}
+
+      <VendorPaymentModal
+        visible={showPayment}
+        onClose={() => setShowPayment(false)}
+        amountDue={commissionDue}
+        vendorName={vendor?.shop_name || ''}
+        onPay={handlePay}
       />
     </View>
   );
@@ -309,7 +558,7 @@ const styles = StyleSheet.create({
   },
   header: {
     paddingHorizontal: 20,
-    paddingBottom: 20,
+    paddingBottom: 12,
     zIndex: 10,
   },
   headerTop: {
@@ -336,6 +585,30 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     textAlign: 'center',
   },
+  tabRow: {
+    flexDirection: 'row',
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderRadius: 14,
+    padding: 4,
+    marginTop: 16,
+  },
+  tabBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  tabBtnActive: {
+    backgroundColor: '#4F46E5',
+  },
+  tabText: {
+    color: 'rgba(255,255,255,0.6)',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  tabTextActive: {
+    color: '#fff',
+  },
   scrollContent: {
     padding: 20,
   },
@@ -348,12 +621,22 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 22,
     fontWeight: '700',
-    marginBottom: 4,
+    marginBottom: 8,
   },
-  cardSubtitle: {
-    color: 'rgba(255,255,255,0.6)',
-    fontSize: 15,
-    marginBottom: 24,
+  dateChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    marginBottom: 20,
+  },
+  dateChipText: {
+    color: 'rgba(255,255,255,0.85)',
+    fontSize: 14,
+    fontWeight: '600',
   },
   inputContainer: {
     flexDirection: 'row',
@@ -391,6 +674,16 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '700',
   },
+  payBtn: {
+    flexDirection: 'row',
+    gap: 8,
+    backgroundColor: '#059669',
+    paddingVertical: 14,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 18,
+  },
   cycleCard: {
     padding: 20,
     marginBottom: 24,
@@ -398,7 +691,7 @@ const styles = StyleSheet.create({
   cycleHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 8,
   },
   cycleTitle: {
     color: '#fff',
@@ -434,12 +727,63 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontStyle: 'italic',
   },
+  sectionRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  linkText: {
+    color: '#A5B4FC',
+    fontSize: 14,
+    fontWeight: '700',
+  },
   historySectionTitle: {
     color: '#fff',
     fontSize: 18,
     fontWeight: '700',
-    marginBottom: 16,
     marginLeft: 4,
+  },
+  filterCard: {
+    padding: 18,
+    marginBottom: 16,
+  },
+  rangeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  rangeBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    alignItems: 'center',
+  },
+  rangeText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  actionRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 16,
+  },
+  secondaryBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    borderRadius: 14,
+    backgroundColor: 'rgba(79,70,229,0.6)',
+  },
+  secondaryText: {
+    color: '#fff',
+    fontSize: 13,
+    fontWeight: '700',
   },
   historyRow: {
     flexDirection: 'row',
@@ -470,7 +814,6 @@ const styles = StyleSheet.create({
   historyStatus: {
     color: 'rgba(255,255,255,0.5)',
     fontSize: 12,
-    textTransform: 'capitalize',
   },
   historyAmount: {
     color: '#fff',

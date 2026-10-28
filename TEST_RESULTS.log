@@ -753,3 +753,8 @@ Commits: 165c16a/3240356 tickets · 46ff4e1/416cd68 checklist (+AI) · 8d94bc9 v
 QA: tsc server 0 errors; app 5 errors (pre-existing). Not run on device / live DB.
 Watch: legacy users with is_approved NULL + approval_status NULL + onboarding_completed will now be held
 on mobile (web does the same).
+
+=== 2026-10-28 — Feature batch: Flow Map, Settings, Reports, Water, Cafeteria (branch parity/bugfixes) ===
+Commits: 1930bc8 flow map · 78cacb2 settings · 8028e48 reports · (this) water + cafeteria
+Server dependency added: exceljs@^4.4.0 (web's version) for water/vendor Excel export.
+QA: tsc server 0 errors; app 5 errors (pre-existing). Not run on device / live DB.

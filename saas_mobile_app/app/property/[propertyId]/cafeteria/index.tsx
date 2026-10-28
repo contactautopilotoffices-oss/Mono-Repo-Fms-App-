@@ -19,7 +19,7 @@ import { CafeteriaRevenueCard } from '@/components/cafeteria/CafeteriaRevenueCar
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { queryKeys } from '@/utils/queryKeys';
 import { Ionicons } from '@expo/vector-icons';
-import { UtensilsCrossed, TrendingUp, Clock } from 'lucide-react-native';
+import { UtensilsCrossed, TrendingUp, Clock, Store } from 'lucide-react-native';
 import { useQueryClient } from '@tanstack/react-query';
 
 export default function CafeteriaRevenueScreen() {
@@ -200,6 +200,15 @@ export default function CafeteriaRevenueScreen() {
             <TrendingUp size={16} color="#0EA5E9" />
             <Text style={[styles.actionBtnText, { color: colors.text }]}>Analytics</Text>
           </TouchableOpacity>
+          {!isVendor && (
+            <TouchableOpacity
+              style={[styles.actionBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
+              onPress={() => router.push(`/property/${propertyId}/vendor` as never)}
+            >
+              <Store size={16} color="#6366F1" />
+              <Text style={[styles.actionBtnText, { color: colors.text }]}>Vendors</Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         {isLoading ? (
@@ -213,6 +222,12 @@ export default function CafeteriaRevenueScreen() {
             <Text style={[styles.emptySub, { color: colors.textSecondary }]}>
               Use the Analytics and History buttons above to view cafeteria insights.
             </Text>
+            <TouchableOpacity
+              style={[styles.manageBtn]}
+              onPress={() => router.push(`/property/${propertyId}/vendor` as never)}
+            >
+              <Text style={styles.manageBtnText}>Manage Vendors & Revenue</Text>
+            </TouchableOpacity>
           </View>
         ) : visibleVendors.length === 0 ? (
           <View style={[styles.emptyState, { borderColor: colors.border }]}>
@@ -388,6 +403,18 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     marginTop: 16,
     marginBottom: 6,
+  },
+  manageBtn: {
+    marginTop: 16,
+    backgroundColor: '#6366F1',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 14,
+  },
+  manageBtnText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '800',
   },
   emptySub: {
     fontSize: 13,

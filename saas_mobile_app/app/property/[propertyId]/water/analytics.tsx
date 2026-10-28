@@ -7,6 +7,7 @@ import {
   ScrollView,
   TouchableOpacity,
   RefreshControl,
+  Modal,
 } from 'react-native';
 import SkeletonLoader from '@/components/ui/SkeletonLoader';
 
@@ -18,8 +19,10 @@ import { waterService, WaterReading, WaterSource, WaterTariff, computeReadingCos
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { queryKeys } from '@/utils/queryKeys';
 import { Ionicons } from '@expo/vector-icons';
-import { Droplets, IndianRupee, Calendar, ChevronDown, TrendingUp, Activity } from 'lucide-react-native';
+import { Droplets, IndianRupee, Calendar, ChevronDown, TrendingUp, Activity, Plus, X } from 'lucide-react-native';
 import { CustomDatePicker } from '@/components/shared/CustomDatePicker';
+import { WaterLoggerCard } from '@/components/water/WaterLoggerCard';
+import { useQueryClient } from '@tanstack/react-query';
 
 export default function WaterAnalyticsScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
@@ -38,6 +41,10 @@ export default function WaterAnalyticsScreen() {
   const [showFromPicker, setShowFromPicker] = useState(false);
   const [showToPicker, setShowToPicker] = useState(false);
   const [trendPeriod, setTrendPeriod] = useState<'7D' | '30D'>('7D');
+  // Web WaterAnalyticsDashboard: trend metric toggle and the "Log Entry" modal.
+  const [trendMetric, setTrendMetric] = useState<'cost' | 'quantity'>('cost');
+  const [showLogModal, setShowLogModal] = useState(false);
+  const queryClient = useQueryClient();
   const todayStr = istToday();
   // A custom range is only applied once both ends are picked (web behaviour).
   const rangeActive = isCustomRange && !!dateFrom && !!dateTo;
@@ -144,8 +151,22 @@ export default function WaterAnalyticsScreen() {
   }, [rawReadings, filterFn, isCustomRange, dateFrom, dateTo, trendPeriod, todayStr]);
 
   const maxChartValue = useMemo(() => {
-    return Math.max(...chartData.map(d => d.cost), 1);
-  }, [chartData]);
+    return Math.max(...chartData.map(d => d[trendMetric]), 1);
+  }, [chartData, trendMetric]);
+  const chartEmpty = chartData.every(d => d[trendMetric] === 0);
+  const barColor = trendMetric === 'cost' ? '#10B981' : '#3B82F6';
+
+  const handleSaveReading = useCallback(async (payload: { source_id: string; reading_date: string; quantity: number }) => {
+    const res = await waterService.submitReading({
+      property_id: propertyId,
+      source_id: payload.source_id,
+      reading_date: payload.reading_date,
+      quantity: payload.quantity,
+    });
+    if (!res.success) throw new Error(String(res.error || 'Failed to save'));
+    queryClient.invalidateQueries({ queryKey: queryKeys.property.water(propertyId) });
+    queryClient.invalidateQueries({ queryKey: queryKeys.property.waterAnalytics(propertyId) });
+  }, [propertyId, queryClient]);
 
   const fmtCost = (val: number) => `₹${Math.round(val || 0).toLocaleString()}`;
   const fmtQty = (val: number) => `${(val || 0).toFixed(val % 1 === 0 ? 0 : 1)}`;
@@ -160,7 +181,13 @@ export default function WaterAnalyticsScreen() {
             <Ionicons name="chevron-back" size={24} color={colors.text} />
           </TouchableOpacity>
           <Text style={[styles.headerTitle, { color: colors.text }]}>Water Analytics</Text>
-          <View style={styles.backBtn} />
+          <TouchableOpacity
+            onPress={() => setShowLogModal(true)}
+            style={[styles.backBtn, { backgroundColor: '#0EA5E9' }]}
+            accessibilityLabel="Log entry"
+          >
+            <Plus size={20} color="#fff" />
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -299,7 +326,7 @@ export default function WaterAnalyticsScreen() {
             <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
               <View style={styles.cardHeader}>
                 <TrendingUp size={18} color="#0EA5E9" />
-                <Text style={[styles.cardTitle, { color: colors.text }]}>Cost Trend</Text>
+                <Text style={[styles.cardTitle, { color: colors.text }]}>Consumption Trends</Text>
                 <View style={styles.periodToggle}>
                   <TouchableOpacity
                     style={[styles.periodBtn, trendPeriod === '7D' && { backgroundColor: '#0EA5E9' }]}
@@ -316,16 +343,31 @@ export default function WaterAnalyticsScreen() {
                 </View>
               </View>
 
-              {chartData.length === 0 ? (
-                <Text style={[styles.emptyChart, { color: colors.textTertiary }]}>No data for selected range</Text>
+              <View style={[styles.periodToggle, { alignSelf: 'flex-start', marginBottom: 12 }]}>
+                <TouchableOpacity
+                  style={[styles.periodBtn, trendMetric === 'cost' && { backgroundColor: '#10B981' }]}
+                  onPress={() => setTrendMetric('cost')}
+                >
+                  <Text style={{ color: trendMetric === 'cost' ? '#fff' : colors.text, fontWeight: '700', fontSize: 12 }}>₹ Cost</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.periodBtn, trendMetric === 'quantity' && { backgroundColor: '#3B82F6' }]}
+                  onPress={() => setTrendMetric('quantity')}
+                >
+                  <Text style={{ color: trendMetric === 'quantity' ? '#fff' : colors.text, fontWeight: '700', fontSize: 12 }}>Quantity</Text>
+                </TouchableOpacity>
+              </View>
+
+              {chartData.length === 0 || chartEmpty ? (
+                <Text style={[styles.emptyChart, { color: colors.textTertiary }]}>No data logged for selected period</Text>
               ) : (
                 <View style={styles.chart}>
                   {chartData.map((point, idx) => {
-                    const heightPct = (point.cost / maxChartValue) * 100;
+                    const heightPct = (point[trendMetric] / maxChartValue) * 100;
                     return (
                       <View key={idx} style={styles.barColumn}>
                         <View style={styles.barWrap}>
-                          <View style={[styles.bar, { height: `${Math.max(heightPct, 4)}%`, backgroundColor: '#0EA5E9' }]} />
+                          <View style={[styles.bar, { height: `${Math.max(heightPct, 4)}%`, backgroundColor: barColor }]} />
                         </View>
                         <Text style={[styles.barLabel, { color: colors.textTertiary }]} numberOfLines={1}>{point.date}</Text>
                       </View>
@@ -337,6 +379,37 @@ export default function WaterAnalyticsScreen() {
           </>
         )}
       </ScrollView>
+
+      {/* Log Entry (web: "Log Water Data" modal over the analytics) */}
+      <Modal visible={showLogModal} animationType="slide" transparent onRequestClose={() => setShowLogModal(false)}>
+        <View style={styles.logOverlay}>
+          <View style={[styles.logSheet, { backgroundColor: colors.background, paddingBottom: insets.bottom + 12 }]}>
+            <View style={[styles.logHeader, { borderBottomColor: colors.border }]}>
+              <Text style={[styles.cardTitle, { color: colors.text, fontSize: 18 }]}>Log Water Data</Text>
+              <TouchableOpacity onPress={() => setShowLogModal(false)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                <X size={22} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+              {sources.length === 0 ? (
+                <Text style={[styles.emptyChart, { color: colors.textTertiary }]}>No water sources configured.</Text>
+              ) : (
+                sources.map((source) => (
+                  <WaterLoggerCard
+                    key={source.id}
+                    source={source}
+                    readings={rawReadings.month}
+                    tariffs={tariffs}
+                    onSaveReading={handleSaveReading}
+                    colors={colors}
+                    isDark={isDark}
+                  />
+                ))
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
 
       <CustomDatePicker
         visible={showFromPicker}
@@ -370,6 +443,24 @@ export default function WaterAnalyticsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  logOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'flex-end',
+  },
+  logSheet: {
+    maxHeight: '90%',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    overflow: 'hidden',
+  },
+  logHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 16,
+    borderBottomWidth: 1,
   },
   header: {
     paddingHorizontal: 16,

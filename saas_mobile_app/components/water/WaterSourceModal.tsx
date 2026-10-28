@@ -10,6 +10,7 @@ import {
   Platform,
   ScrollView,
   ActivityIndicator,
+  Alert,
 } from 'react-native';
 import { X, Droplets, Truck } from 'lucide-react-native';
 import { Colors } from '@/constants/Colors';
@@ -20,7 +21,8 @@ interface WaterSourceModalProps {
   onClose: () => void;
   propertyId: string;
   source?: WaterSource | null;
-  onSave: (payload: Partial<WaterSource>) => Promise<void>;
+  /** initial_rate is only sent when creating (web WaterSourceConfigModal "Initial Rate"). */
+  onSave: (payload: Partial<WaterSource> & { initial_rate?: number | null }) => Promise<void>;
   colors: typeof Colors.light;
   isDark?: boolean;
 }
@@ -29,6 +31,7 @@ export function WaterSourceModal({ visible, onClose, source, onSave, colors, isD
   const [name, setName] = useState('');
   const [sourceType, setSourceType] = useState<WaterSourceType>('jar');
   const [capacity, setCapacity] = useState('');
+  const [initialRate, setInitialRate] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
@@ -36,21 +39,26 @@ export function WaterSourceModal({ visible, onClose, source, onSave, colors, isD
       setName(source?.name || '');
       setSourceType(source?.source_type || 'jar');
       setCapacity(source?.capacity_litres ? String(source.capacity_litres) : '');
+      setInitialRate('');
     }
   }, [visible, source]);
 
+  const rateValue = initialRate.trim() === '' ? null : parseFloat(initialRate);
+  const rateInvalid = rateValue !== null && (!Number.isFinite(rateValue) || rateValue < 0);
+
   const handleSave = async () => {
-    if (!name.trim()) return;
+    if (!name.trim() || rateInvalid) return;
     setIsSubmitting(true);
     try {
       await onSave({
         name: name.trim(),
         source_type: sourceType,
         capacity_litres: capacity ? parseFloat(capacity) : null,
+        ...(source ? {} : { initial_rate: rateValue }),
       });
       onClose();
-    } catch (e) {
-      console.error(e);
+    } catch (e: any) {
+      Alert.alert("Error", e?.message || "Failed to save source");
     } finally {
       setIsSubmitting(false);
     }
@@ -116,9 +124,28 @@ export function WaterSourceModal({ visible, onClose, source, onSave, colors, isD
                 keyboardType="decimal-pad"
               />
 
+              {!source && (
+                <>
+                  <Text style={[styles.fieldLabel, { color: colors.textSecondary, marginTop: 16 }]}>
+                    Initial Rate per {sourceType === 'jar' ? 'Jar' : 'Load'} (₹) — optional
+                  </Text>
+                  <TextInput
+                    style={[styles.input, { backgroundColor: colors.background, borderColor: rateInvalid ? '#ef4444' : colors.border, color: colors.text }]}
+                    value={initialRate}
+                    onChangeText={setInitialRate}
+                    placeholder="e.g. 45"
+                    placeholderTextColor={colors.textTertiary}
+                    keyboardType="decimal-pad"
+                  />
+                  <Text style={{ color: colors.textTertiary, fontSize: 12, marginTop: 6 }}>
+                    Effective from today. You can change it later in Water Costs.
+                  </Text>
+                </>
+              )}
+
               <TouchableOpacity
-                style={[styles.submitBtn, { backgroundColor: name.trim() ? '#0EA5E9' : colors.border }]}
-                disabled={!name.trim() || isSubmitting}
+                style={[styles.submitBtn, { backgroundColor: name.trim() && !rateInvalid ? '#0EA5E9' : colors.border }]}
+                disabled={!name.trim() || rateInvalid || isSubmitting}
                 onPress={handleSave}
               >
                 {isSubmitting ? <ActivityIndicator color="#fff" size="small" /> : (

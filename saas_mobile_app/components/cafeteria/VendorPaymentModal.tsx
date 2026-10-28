@@ -1,0 +1,150 @@
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, Modal, ActivityIndicator } from 'react-native';
+import { X, Smartphone, CreditCard, Landmark, Wallet, CheckCircle2 } from 'lucide-react-native';
+
+type Method = 'upi' | 'card' | 'netbanking' | 'paytm';
+
+interface VendorPaymentModalProps {
+  visible: boolean;
+  onClose: () => void;
+  amountDue: number;
+  vendorName: string;
+  /** Records the payment; throw to show the error and go back to method selection. */
+  onPay: (data: { method: Method; amount: number }) => Promise<void>;
+}
+
+const METHODS: { value: Method; label: string; hint: string; Icon: any }[] = [
+  { value: 'upi', label: 'UPI', hint: 'Google Pay, PhonePe, BHIM', Icon: Smartphone },
+  { value: 'card', label: 'Card', hint: 'Debit or credit card', Icon: CreditCard },
+  { value: 'netbanking', label: 'Net Banking', hint: 'All major banks', Icon: Landmark },
+  { value: 'paytm', label: 'Paytm', hint: 'Paytm wallet', Icon: Wallet },
+];
+
+/**
+ * Port of web VendorPaymentModal: pick a method, confirm, then a success step.
+ * Like the web there is no payment gateway behind it: the payment is recorded
+ * against the commission cycle (vendor_payments + payment_transactions).
+ */
+export function VendorPaymentModal({ visible, onClose, amountDue, vendorName, onPay }: VendorPaymentModalProps) {
+  const [step, setStep] = useState<'method' | 'processing' | 'success'>('method');
+  const [method, setMethod] = useState<Method | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (visible) {
+      setStep('method');
+      setMethod(null);
+      setError(null);
+    }
+  }, [visible]);
+
+  const handlePay = async () => {
+    if (!method) return;
+    setError(null);
+    setStep('processing');
+    try {
+      await onPay({ method, amount: amountDue });
+      setStep('success');
+    } catch (e: any) {
+      setError(e?.message || 'Payment could not be recorded');
+      setStep('method');
+    }
+  };
+
+  const amountText = `₹${(Number(amountDue) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={step === 'processing' ? undefined : onClose}>
+      <View style={styles.overlay}>
+        <View style={styles.card}>
+          <View style={styles.header}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.headerLabel}>Pay Commission</Text>
+              <Text style={styles.headerTitle} numberOfLines={1}>{vendorName}</Text>
+            </View>
+            {step !== 'processing' && (
+              <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                <X size={22} color="#fff" />
+              </TouchableOpacity>
+            )}
+          </View>
+
+          <View style={styles.body}>
+            {step === 'method' && (
+              <>
+                <Text style={styles.amountLabel}>Amount Due</Text>
+                <Text style={styles.amount}>{amountText}</Text>
+                {error && <Text style={styles.error}>{error}</Text>}
+                {METHODS.map(({ value, label, hint, Icon }) => {
+                  const active = method === value;
+                  return (
+                    <TouchableOpacity
+                      key={value}
+                      onPress={() => setMethod(value)}
+                      style={[styles.method, active && styles.methodActive]}
+                    >
+                      <View style={[styles.methodIcon, active && { backgroundColor: '#6366F1' }]}>
+                        <Icon size={18} color={active ? '#fff' : '#6366F1'} />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.methodLabel}>{label}</Text>
+                        <Text style={styles.methodHint}>{hint}</Text>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+                <TouchableOpacity
+                  style={[styles.payBtn, (!method || !(amountDue > 0)) && { opacity: 0.4 }]}
+                  disabled={!method || !(amountDue > 0)}
+                  onPress={handlePay}
+                >
+                  <Text style={styles.payText}>Pay {amountText}</Text>
+                </TouchableOpacity>
+              </>
+            )}
+
+            {step === 'processing' && (
+              <View style={styles.center}>
+                <ActivityIndicator size="large" color="#6366F1" />
+                <Text style={styles.centerTitle}>Processing payment…</Text>
+              </View>
+            )}
+
+            {step === 'success' && (
+              <View style={styles.center}>
+                <CheckCircle2 size={56} color="#10B981" />
+                <Text style={styles.centerTitle}>Payment recorded</Text>
+                <Text style={styles.centerSub}>{amountText} paid for {vendorName}.</Text>
+                <TouchableOpacity style={[styles.payBtn, { alignSelf: 'stretch' }]} onPress={onClose}>
+                  <Text style={styles.payText}>Done</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 20 },
+  card: { backgroundColor: '#fff', borderRadius: 24, overflow: 'hidden' },
+  header: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#4F46E5', padding: 18 },
+  headerLabel: { color: 'rgba(255,255,255,0.7)', fontSize: 12, fontWeight: '700', textTransform: 'uppercase' },
+  headerTitle: { color: '#fff', fontSize: 18, fontWeight: '800', marginTop: 2 },
+  body: { padding: 18 },
+  amountLabel: { color: '#64748b', fontSize: 12, fontWeight: '700', textTransform: 'uppercase' },
+  amount: { color: '#0f172a', fontSize: 30, fontWeight: '900', marginBottom: 14 },
+  error: { color: '#b91c1c', fontSize: 13, fontWeight: '600', marginBottom: 10 },
+  method: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 14, borderWidth: 2, borderColor: '#e2e8f0', marginBottom: 10 },
+  methodActive: { borderColor: '#6366F1', backgroundColor: '#eef2ff' },
+  methodIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: '#eef2ff', alignItems: 'center', justifyContent: 'center' },
+  methodLabel: { color: '#0f172a', fontSize: 14, fontWeight: '800' },
+  methodHint: { color: '#64748b', fontSize: 12 },
+  payBtn: { backgroundColor: '#4F46E5', borderRadius: 16, padding: 16, alignItems: 'center', marginTop: 8 },
+  payText: { color: '#fff', fontSize: 15, fontWeight: '800' },
+  center: { alignItems: 'center', paddingVertical: 24, gap: 10 },
+  centerTitle: { color: '#0f172a', fontSize: 18, fontWeight: '800' },
+  centerSub: { color: '#64748b', fontSize: 13, textAlign: 'center', marginBottom: 8 },
+});

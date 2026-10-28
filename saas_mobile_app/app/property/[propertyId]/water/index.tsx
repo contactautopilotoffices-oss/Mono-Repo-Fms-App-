@@ -8,20 +8,23 @@ import {
   TouchableOpacity,
   RefreshControl,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
 import SkeletonLoader from '@/components/ui/SkeletonLoader';
 import { useGlobalSearchParams, useRouter, Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/context';
 import { Colors } from '@/constants/Colors';
-import { waterService, WaterSource, WaterTariff, computeReadingCost } from '@/services/waterService';
+import { waterService, WaterSource, WaterTariff, computeReadingCost, monthLabel } from '@/services/waterService';
+import { MonthPickerModal } from '@/components/water/MonthPickerModal';
+import { downloadServerFile, pickSpreadsheet, uploadServerFile, XLSX_MIME } from '@/components/water/serverFile';
 import { WaterLoggerCard } from '@/components/water/WaterLoggerCard';
 import { WaterSourceModal } from '@/components/water/WaterSourceModal';
 import { WaterTariffModal } from '@/components/water/WaterTariffModal';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { queryKeys } from '@/utils/queryKeys';
 import { Ionicons } from '@expo/vector-icons';
-import { Droplets, TrendingUp, Plus, Coins, Clock } from 'lucide-react-native';
+import { Droplets, TrendingUp, Plus, Coins, Clock, Upload, FileDown, Download } from 'lucide-react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { LiveWaterSphere } from '@/components/dashboard/DashboardComponents';
 
@@ -44,20 +47,7 @@ export default function WaterLoggerScreen() {
   const [showTariffModal, setShowTariffModal] = useState(false);
   const [selectedSourceId, setSelectedSourceId] = useState<string>('all');
   const [showSourcePicker, setShowSourcePicker] = useState(false);
-
-  const monthOptions = useMemo(() => {
-    const opts: { label: string; value: string }[] = [];
-    const now = new Date();
-    for (let i = 0; i < 12; i++) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-      opts.push({
-        value,
-        label: d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
-      });
-    }
-    return opts;
-  }, []);
+  const [fileBusy, setFileBusy] = useState<null | 'import' | 'template' | 'export'>(null);
 
   const {
     data,
@@ -115,13 +105,25 @@ export default function WaterLoggerScreen() {
     queryClient.invalidateQueries({ queryKey: queryKeys.property.waterAnalytics(propertyId) });
   }, [propertyId, queryClient]);
 
-  const handleSaveSource = async (payload: Partial<WaterSource>) => {
+  const handleSaveSource = async (payload: Partial<WaterSource> & { initial_rate?: number | null }) => {
+    const { initial_rate, ...sourcePayload } = payload;
     if (editingSource) {
-      const res = await waterService.updateSource(editingSource.id, payload);
+      const res = await waterService.updateSource(editingSource.id, sourcePayload);
       if (!res.success) throw new Error(String(res.error));
     } else {
-      const res = await waterService.createSource({ ...payload, property_id: propertyId });
+      const res = await waterService.createSource({ ...sourcePayload, property_id: propertyId });
       if (!res.success) throw new Error(String(res.error));
+      // Web: an initial rate creates the first tariff right away (effective today).
+      if (initial_rate !== null && initial_rate !== undefined && res.data?.id) {
+        const tariffRes = await waterService.createTariff({
+          property_id: propertyId,
+          source_id: res.data.id,
+          rate_per_unit: initial_rate,
+        });
+        if (!tariffRes.success) {
+          Alert.alert('Source added', `The initial rate could not be saved: ${tariffRes.error}. Add it in Water Costs.`);
+        }
+      }
     }
     setEditingSource(null);
     setShowSourceModal(false);
@@ -152,9 +154,58 @@ export default function WaterLoggerScreen() {
   const handleSaveTariff = async (payload: { source_id: string; rate_per_unit: number; effective_from: string; property_id: string }) => {
     const res = await waterService.createTariff(payload);
     if (!res.success) throw new Error(String(res.error));
-    setShowTariffModal(false);
-    refetch();
+    await refetch();
     queryClient.invalidateQueries({ queryKey: queryKeys.property.waterAnalytics(propertyId) });
+  };
+
+  const handleDeleteTariff = async (tariffId: string) => {
+    const res = await waterService.deleteTariff(tariffId);
+    if (!res.success) throw new Error(String(res.error));
+    await refetch();
+    queryClient.invalidateQueries({ queryKey: queryKeys.property.waterAnalytics(propertyId) });
+  };
+
+  // ── Import / template / export (web WaterDashboard action bar) ────────────
+  const handleImport = async () => {
+    try {
+      const file = await pickSpreadsheet({ extensions: ['csv', 'xlsx'], maxBytes: 5 * 1024 * 1024 });
+      if (!file) return;
+      setFileBusy('import');
+      const result = await uploadServerFile('/api/water/import', file, { propertyId });
+      const skipped = Number(result?.skippedRows) || 0;
+      Alert.alert(
+        'Import complete',
+        `Successfully imported ${result?.count ?? 0} records${skipped ? `. ${skipped} row(s) skipped (unreadable date).` : '.'}`
+      );
+      queryClient.invalidateQueries({ queryKey: queryKeys.property.water(propertyId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.property.waterAnalytics(propertyId) });
+    } catch (e: any) {
+      Alert.alert('Import failed', e?.message || 'Failed to import file');
+    } finally {
+      setFileBusy(null);
+    }
+  };
+
+  const handleDownloadTemplate = async () => {
+    setFileBusy('template');
+    try {
+      await downloadServerFile(`/api/water/import-template?propertyId=${propertyId}`, 'Water_Import_Template.xlsx', XLSX_MIME);
+    } catch (e: any) {
+      Alert.alert('Template', e?.message || 'Failed to download template');
+    } finally {
+      setFileBusy(null);
+    }
+  };
+
+  const handleExport = async () => {
+    setFileBusy('export');
+    try {
+      await downloadServerFile(`/api/water/export?propertyId=${propertyId}&month=${month}`, `Water_Export_${month}.xlsx`, XLSX_MIME);
+    } catch (e: any) {
+      Alert.alert('Export failed', e?.message || 'Failed to export data');
+    } finally {
+      setFileBusy(null);
+    }
   };
 
   const openAddSource = () => {
@@ -193,23 +244,10 @@ export default function WaterLoggerScreen() {
           >
             <Ionicons name="calendar-outline" size={16} color={colors.textSecondary} />
             <Text style={[styles.monthText, { color: colors.text }]}>
-              {monthOptions.find(m => m.value === month)?.label || month}
+              {monthLabel(month)}
             </Text>
-            <Ionicons name={showMonthPicker ? 'chevron-up' : 'chevron-down'} size={14} color={colors.textSecondary} />
+            <Ionicons name="chevron-down" size={14} color={colors.textSecondary} />
           </TouchableOpacity>
-          {showMonthPicker && (
-            <View style={[styles.monthDropdown, { backgroundColor: colors.card, borderColor: colors.border }]}>
-              {monthOptions.map((opt) => (
-                <TouchableOpacity
-                  key={opt.value}
-                  style={[styles.monthOption, opt.value === month && { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)' }]}
-                  onPress={() => { setMonth(opt.value); setShowMonthPicker(false); }}
-                >
-                  <Text style={[styles.monthOptionText, { color: colors.text }]}>{opt.label}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          )}
 
           {/* Source Filter */}
           <TouchableOpacity
@@ -290,6 +328,33 @@ export default function WaterLoggerScreen() {
           </TouchableOpacity>
         </View>
 
+        <View style={[styles.actionRow, { marginTop: -10 }]}>
+          <TouchableOpacity
+            style={[styles.actionBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
+            onPress={handleImport}
+            disabled={!!fileBusy}
+          >
+            {fileBusy === 'import' ? <ActivityIndicator size="small" color="#6366F1" /> : <Upload size={16} color="#6366F1" />}
+            <Text style={[styles.actionBtnText, { color: colors.text }]}>Import</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.actionBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
+            onPress={handleDownloadTemplate}
+            disabled={!!fileBusy}
+          >
+            {fileBusy === 'template' ? <ActivityIndicator size="small" color="#2563EB" /> : <FileDown size={16} color="#2563EB" />}
+            <Text style={[styles.actionBtnText, { color: colors.text }]}>Template</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.actionBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
+            onPress={handleExport}
+            disabled={!!fileBusy}
+          >
+            {fileBusy === 'export' ? <ActivityIndicator size="small" color="#10B981" /> : <Download size={16} color="#10B981" />}
+            <Text style={[styles.actionBtnText, { color: colors.text }]}>Export</Text>
+          </TouchableOpacity>
+        </View>
+
         {/* Loading / Empty */}
         {isLoading ? (
           <View style={{ flex: 1, padding: 16 }}>
@@ -339,8 +404,17 @@ export default function WaterLoggerScreen() {
         propertyId={propertyId}
         sources={sources}
         onSave={handleSaveTariff}
+        onDelete={handleDeleteTariff}
         colors={colors}
         isDark={theme === 'dark'}
+      />
+
+      <MonthPickerModal
+        visible={showMonthPicker}
+        value={month}
+        onSelect={setMonth}
+        onClose={() => setShowMonthPicker(false)}
+        colors={colors}
       />
     </View>
   );

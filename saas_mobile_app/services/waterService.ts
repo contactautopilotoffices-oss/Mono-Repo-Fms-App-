@@ -101,6 +101,31 @@ export function shortDateLabel(dateStr: string): string {
   return `${SHORT_MONTHS[(m || 1) - 1]} ${d || ''}`.trim();
 }
 
+/** "Server error 403: {"error":"..."}" (serverApi) -> "...". */
+export function cleanError(message?: string | null): string {
+  const raw = message || 'Request failed';
+  const m = raw.match(/^Server error \d+:\s*([\s\S]*)$/);
+  if (!m) return raw;
+  try {
+    const parsed = JSON.parse(m[1]);
+    return parsed?.error || parsed?.message || raw;
+  } catch {
+    return m[1] || raw;
+  }
+}
+
+/** "June 2026" for a YYYY-MM string. */
+export function monthLabel(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  const LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  return `${LONG[(m || 1) - 1]} ${y}`;
+}
+
+/** Unit label as the web shows it: Jars for jar sources, Loads for tankers. */
+export function unitLabel(type?: WaterSourceType | string | null): string {
+  return type === 'jar' ? 'Jars' : 'Loads';
+}
+
 // ---------------------------------------------------------------------------
 // Service
 // ---------------------------------------------------------------------------
@@ -191,6 +216,16 @@ export const waterService = {
       return { success: true, data: res.data?.tariff, status: 201 };
     } catch (err: any) {
       return { success: false, data: null as any, error: err.message, status: 500 };
+    }
+  },
+
+  // ── Delete Tariff (web water/tariffs/[tariffId] DELETE) ──────────────────
+  async deleteTariff(tariffId: string): Promise<ApiResponse<boolean>> {
+    try {
+      await serverApi.request(`/api/water/tariffs/${tariffId}`, 'DELETE');
+      return { success: true, data: true, status: 200 };
+    } catch (err: any) {
+      return { success: false, data: false, error: cleanError(err?.message), status: 500 };
     }
   },
 

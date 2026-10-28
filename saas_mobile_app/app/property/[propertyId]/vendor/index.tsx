@@ -1,5 +1,5 @@
 // @ts-nocheck
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -10,6 +10,8 @@ import {
   ScrollView,
   StatusBar,
   Modal,
+  Alert,
+  ActivityIndicator,
 } from 'react-native';
 import SkeletonLoader from '@/components/ui/SkeletonLoader';
 import { useGlobalSearchParams, useRouter, Stack } from 'expo-router';
@@ -23,20 +25,31 @@ import SafeBlurView from '@/components/ui/SafeBlurView';
 import {
   ChevronLeft,
   Store,
-  Wallet,
   TrendingUp,
-  Clock,
-  CheckCircle2,
-  AlertCircle,
   Calendar,
-  DollarSign,
   ChevronRight,
-  X
+  X,
+  Plus,
+  FileDown,
+  Settings,
+  Trash2,
+  CheckCircle2,
 } from 'lucide-react-native';
 import { format } from 'date-fns';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { queryKeys } from '@/utils/queryKeys';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  cafeteriaService,
+  presetRange,
+  istTodayStr,
+  RangePreset,
+  CafeteriaRevenue,
+} from '@/services/cafeteriaService';
+import { CustomDatePicker } from '@/components/shared/CustomDatePicker';
+import { VendorFormModal } from '@/components/cafeteria/VendorFormModal';
+import { VendorExportModal } from '@/components/cafeteria/VendorExportModal';
 
 // Real vendors columns (database.types.ts): shop_name / vendor_name, no name / service_type.
 interface Vendor {
@@ -45,6 +58,7 @@ interface Vendor {
   organization_id?: string;
   shop_name: string;
   vendor_name?: string;
+  owner_name?: string | null;
   user_id?: string;
   commission_rate?: number;
   status: string | null;
@@ -66,6 +80,23 @@ interface CommissionCycle {
   paid_at?: string;
 }
 
+// Roles that can manage vendors (server enforces canManageProperty either way).
+const MANAGER_ROLES = [
+  'property_admin', 'org_admin', 'org_super_admin', 'master_admin', 'admin', 'owner',
+  'mst', 'super_admin', 'manager', 'property_manager', 'facility_manager', 'spoc', 'administrator',
+];
+
+// Web PropertyAdminDashboard range buttons, same order and labels.
+const PRESETS: { mode: RangePreset; label: string }[] = [
+  { mode: 'month', label: 'This Month' },
+  { mode: 'week', label: 'Last 7 Days' },
+  { mode: 'today', label: 'Today' },
+  { mode: 'yesterday', label: 'Yesterday' },
+  { mode: 'custom', label: 'Custom' },
+];
+
+const shortDate = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+
 export default function VendorRevenueScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const router = useRouter();
@@ -74,18 +105,40 @@ export default function VendorRevenueScreen() {
   const insets = useSafeAreaInsets();
   const isDark = theme === 'dark';
   const { membership } = useAuth();
+  const queryClient = useQueryClient();
 
   const [selectedVendor, setSelectedVendor] = useState<Vendor | null>(null);
   const [vendorCycles, setVendorCycles] = useState<CommissionCycle[]>([]);
   const [currentCycle, setCurrentCycle] = useState<CommissionCycle | null>(null);
-  const [dailyBreakdown, setDailyBreakdown] = useState<any[]>([]);
   const [isVendorLoading, setIsVendorLoading] = useState(false);
+  const [updatingCycleId, setUpdatingCycleId] = useState<string | null>(null);
 
-  const isAdmin = useMemo(() => {
+  // C15: range presets (default This Month), editable custom range.
+  const [rangeMode, setRangeMode] = useState<RangePreset>('month');
+  const [startDate, setStartDate] = useState(() => presetRange('month').start);
+  const [endDate, setEndDate] = useState(() => presetRange('month').end);
+  const [picker, setPicker] = useState<null | 'start' | 'end'>(null);
+
+  // C12 / C13
+  const [showForm, setShowForm] = useState(false);
+  const [vendorToEdit, setVendorToEdit] = useState<Vendor | null>(null);
+  const [showExport, setShowExport] = useState(false);
+
+  const canManage = useMemo(() => {
     if (!membership || !propertyId) return false;
+    if ((membership as any).isMasterAdmin || (membership as any).is_master_admin) return true;
     const prop = membership.properties.find((p) => p.id === propertyId);
-    return prop ? ['property_admin', 'org_admin', 'org_super_admin', 'master_admin'].includes(prop.role.toLowerCase()) : false;
+    return prop ? MANAGER_ROLES.includes(String(prop.role || '').toLowerCase()) : false;
   }, [membership, propertyId]);
+
+  const handlePresetChange = (mode: RangePreset) => {
+    setRangeMode(mode);
+    if (mode !== 'custom') {
+      const r = presetRange(mode);
+      setStartDate(r.start);
+      setEndDate(r.end);
+    }
+  };
 
   // All vendors of the property (web includes inactive ones), ordered by shop_name.
   // Errors are surfaced to the query instead of being swallowed into an empty list.
@@ -102,20 +155,11 @@ export default function VendorRevenueScreen() {
     setIsVendorLoading(true);
     setVendorCycles([]);
     setCurrentCycle(null);
-    setDailyBreakdown([]);
     try {
-      const { data, error } = await serverApi.get<{
-        cycles: CommissionCycle[];
-        current_cycle: CommissionCycle | null;
-        daily_breakdown: any[];
-      }>(`/api/vendors/${vendorId}/commission-cycles`);
-
-      if (error) throw new Error(error.message || 'Failed to fetch vendor data');
-
-      const allCycles = (data?.cycles || []) as CommissionCycle[];
-      setVendorCycles(allCycles);
-      setCurrentCycle(data?.current_cycle ?? null);
-      setDailyBreakdown(data?.daily_breakdown ?? []);
+      const res = await cafeteriaService.fetchCycles(vendorId);
+      if (!res.success) throw new Error(res.error || 'Failed to fetch vendor data');
+      setVendorCycles((res.data?.cycles || []) as CommissionCycle[]);
+      setCurrentCycle((res.data?.current_cycle as CommissionCycle) ?? null);
     } catch (err) {
       console.error('Error fetching vendor data:', err);
     } finally {
@@ -123,15 +167,61 @@ export default function VendorRevenueScreen() {
     }
   };
 
-  const { data: vendors = [], isLoading, isFetching, refetch, error: vendorsError } = useServerQuery<Vendor[]>(
+  const { data: vendors = [], isLoading, refetch, error: vendorsError } = useServerQuery<Vendor[]>(
     queryKeys.property.vendor(propertyId),
     fetchVendors,
     { staleTime: 1000 * 60 * 5 }
   );
 
+  // Revenue entries of the selected range (web filters vendor_daily_revenue by range).
+  const { data: rangeRevenues = [], refetch: refetchRevenues, isFetching: revenuesFetching } = useServerQuery<CafeteriaRevenue[]>(
+    [...queryKeys.property.vendor(propertyId), 'range', startDate, endDate],
+    async () => {
+      const res = await cafeteriaService.fetchRevenues(propertyId, { fromDate: startDate, toDate: endDate });
+      if (!res.success) throw new Error(res.error || 'Failed to load revenue');
+      return res.data ?? [];
+    },
+    { staleTime: 1000 * 60 * 2 }
+  );
+
+  const refreshAll = useCallback(async () => {
+    await Promise.all([refetch(), refetchRevenues()]);
+  }, [refetch, refetchRevenues]);
+
   // Pull-to-refresh spinner is driven by the gesture, not by isFetching:
   // bound to isFetching, every background revalidation looked like a full reload.
-  const { refreshing: pullRefreshing, onRefresh: onPullRefresh } = usePullToRefresh(refetch);
+  const { refreshing: pullRefreshing, onRefresh: onPullRefresh } = usePullToRefresh(refreshAll);
+
+  const entriesByVendor = useMemo(() => {
+    const map = new Map<string, CafeteriaRevenue[]>();
+    rangeRevenues.forEach((r) => {
+      const list = map.get(r.vendor_id) || [];
+      list.push(r);
+      map.set(r.vendor_id, list);
+    });
+    return map;
+  }, [rangeRevenues]);
+
+  const vendorRange = (v: Vendor) => {
+    const entries = entriesByVendor.get(v.id) || [];
+    const revenue = entries.reduce((s, r) => s + (Number(r.revenue_amount) || 0), 0);
+    return { entries, revenue, commission: revenue * ((Number(v.commission_rate) || 0) / 100) };
+  };
+
+  const totals = useMemo(() => {
+    let revenue = 0;
+    let commission = 0;
+    let entries = 0;
+    vendors.forEach((v) => {
+      const r = vendorRange(v);
+      revenue += r.revenue;
+      commission += r.commission;
+      entries += r.entries.length;
+    });
+    return { revenue, commission, entries };
+  }, [vendors, entriesByVendor]);
+
+  const isSingleDay = startDate === endDate;
 
   const cycleCommission = (cycle: CommissionCycle) =>
     Number(cycle.commission_due ?? cycle.commission_amount ?? 0) || 0;
@@ -169,6 +259,61 @@ export default function VendorRevenueScreen() {
     fetchVendorData(vendor.id);
   };
 
+  const invalidateCafeteria = () => {
+    queryClient.invalidateQueries({ queryKey: queryKeys.property.vendor(propertyId) });
+    queryClient.invalidateQueries({ queryKey: queryKeys.property.cafeteria(propertyId) });
+    queryClient.invalidateQueries({ queryKey: queryKeys.property.cafeteriaAnalytics(propertyId) });
+    queryClient.invalidateQueries({ queryKey: queryKeys.property.cafeteriaHistory(propertyId) });
+  };
+
+  const handleDeleteVendor = (vendor: Vendor) => {
+    Alert.alert(
+      'Delete Vendor?',
+      `Are you sure you want to delete "${vendor.shop_name}"? Its revenue entries, commission cycles and payments are deleted too. This cannot be undone.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            const res = await cafeteriaService.deleteVendor(propertyId, vendor.id);
+            if (!res.success) {
+              Alert.alert('Error', String(res.error || 'Failed to delete vendor'));
+              return;
+            }
+            if (selectedVendor?.id === vendor.id) setSelectedVendor(null);
+            invalidateCafeteria();
+            Alert.alert('Deleted', `Vendor "${vendor.shop_name}" deleted successfully!`);
+          },
+        },
+      ]
+    );
+  };
+
+  const handleMarkPaid = (cycle: CommissionCycle) => {
+    if (!selectedVendor) return;
+    Alert.alert(
+      'Mark as Paid?',
+      `Mark cycle ${cycle.cycle_number} (${formatCurrency(cycleCommission(cycle))}) as paid?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Mark Paid',
+          onPress: async () => {
+            setUpdatingCycleId(cycle.id);
+            const res = await cafeteriaService.setCycleStatus(selectedVendor.id, cycle.id, 'paid');
+            setUpdatingCycleId(null);
+            if (!res.success) {
+              Alert.alert('Error', String(res.error || 'Failed to update cycle'));
+              return;
+            }
+            fetchVendorData(selectedVendor.id);
+          },
+        },
+      ]
+    );
+  };
+
   if (isLoading && vendors.length === 0) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background, paddingTop: insets.top }]}>
@@ -178,6 +323,97 @@ export default function VendorRevenueScreen() {
       </View>
     );
   }
+
+  const cardBg = isDark ? 'rgba(255,255,255,0.05)' : '#FFFFFF';
+  const cardBorder = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)';
+  const selectedEntries = selectedVendor ? vendorRange(selectedVendor).entries.slice().sort((a, b) => b.revenue_date.localeCompare(a.revenue_date)) : [];
+
+  const renderCycleActions = (cycle: CommissionCycle) =>
+    canManage && cycle.status !== 'paid' ? (
+      <TouchableOpacity
+        style={[styles.markPaidBtn, { borderColor: '#10B981' }]}
+        onPress={() => handleMarkPaid(cycle)}
+        disabled={updatingCycleId === cycle.id}
+      >
+        {updatingCycleId === cycle.id ? <ActivityIndicator size="small" color="#10B981" /> : <CheckCircle2 size={14} color="#10B981" />}
+        <Text style={styles.markPaidText}>Mark Paid</Text>
+      </TouchableOpacity>
+    ) : null;
+
+  const listHeader = (
+    <View>
+      {/* Range presets (web Filter Range) */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.presetRow}>
+        {PRESETS.map((p) => {
+          const active = rangeMode === p.mode;
+          return (
+            <TouchableOpacity
+              key={p.mode}
+              onPress={() => handlePresetChange(p.mode)}
+              style={[styles.presetBtn, { backgroundColor: active ? colors.primary : cardBg, borderColor: active ? colors.primary : cardBorder }]}
+            >
+              <Text style={[styles.presetText, { color: active ? '#fff' : colors.text }]}>{p.label}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+      <View style={[styles.rangeRow, { backgroundColor: cardBg, borderColor: cardBorder }]}>
+        <Calendar size={16} color={colors.textSecondary} />
+        <TouchableOpacity style={styles.rangeBtn} onPress={() => { setPicker('start'); }}>
+          <Text style={[styles.rangeText, { color: colors.text }]}>{shortDate(startDate)}</Text>
+        </TouchableOpacity>
+        <Text style={{ color: colors.textTertiary, fontWeight: '700' }}>to</Text>
+        <TouchableOpacity style={styles.rangeBtn} onPress={() => { setPicker('end'); }}>
+          <Text style={[styles.rangeText, { color: colors.text }]}>{shortDate(endDate)}</Text>
+        </TouchableOpacity>
+        {revenuesFetching && <ActivityIndicator size="small" color={colors.primary} />}
+      </View>
+      <CustomDatePicker
+        visible={picker !== null}
+        selectedDate={picker === 'start' ? startDate : endDate}
+        onSelect={(d) => {
+          const today = istTodayStr();
+          setRangeMode('custom');
+          if (picker === 'start') {
+            const next = d > today ? today : d;
+            setStartDate(next);
+            if (next > endDate) setEndDate(next);
+          } else {
+            let next = d > today ? today : d;
+            if (next < startDate) next = startDate;
+            setEndDate(next);
+          }
+          setPicker(null);
+        }}
+        onClose={() => setPicker(null)}
+        colors={colors}
+      />
+
+      {/* Stat tiles (web StatCards) */}
+      <View style={styles.tilesRow}>
+        <View style={[styles.tile, { backgroundColor: cardBg, borderColor: cardBorder }]}>
+          <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
+            {isSingleDay ? `REVENUE (${shortDate(startDate)})` : 'TOTAL REVENUE'}
+          </Text>
+          <Text style={[styles.tileValue, { color: colors.text }]}>{formatCurrency(totals.revenue)}</Text>
+        </View>
+        <View style={[styles.tile, { backgroundColor: cardBg, borderColor: cardBorder }]}>
+          <Text style={[styles.statLabel, { color: colors.textSecondary }]}>TOTAL COMMISSION</Text>
+          <Text style={[styles.tileValue, { color: '#10B981' }]}>{formatCurrency(Math.round(totals.commission))}</Text>
+        </View>
+      </View>
+      <View style={styles.tilesRow}>
+        <View style={[styles.tile, { backgroundColor: cardBg, borderColor: cardBorder }]}>
+          <Text style={[styles.statLabel, { color: colors.textSecondary }]}>LOGGED DAILY ENTRIES</Text>
+          <Text style={[styles.tileValue, { color: colors.text }]}>{totals.entries}</Text>
+        </View>
+        <View style={[styles.tile, { backgroundColor: cardBg, borderColor: cardBorder }]}>
+          <Text style={[styles.statLabel, { color: colors.textSecondary }]}>VENDORS</Text>
+          <Text style={[styles.tileValue, { color: colors.text }]}>{vendors.length}</Text>
+        </View>
+      </View>
+    </View>
+  );
 
   return (
     <View style={[styles.container, { paddingBottom: Math.max(insets.bottom, 12) }]}>
@@ -195,6 +431,22 @@ export default function VendorRevenueScreen() {
             <Text style={[styles.headerTitle, { color: isDark ? '#FFFFFF' : '#0f172a' }]}>Vendor Revenue</Text>
             <Text style={[styles.headerSubtitle, { color: isDark ? 'rgba(255,255,255,0.5)' : '#64748B' }]}>{vendors.length} Vendors</Text>
           </View>
+          <TouchableOpacity
+            onPress={() => setShowExport(true)}
+            style={[styles.headerAction, { backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)' }]}
+            accessibilityLabel="Export revenue"
+          >
+            <FileDown size={20} color={isDark ? '#FFFFFF' : '#0f172a'} />
+          </TouchableOpacity>
+          {canManage && (
+            <TouchableOpacity
+              onPress={() => { setVendorToEdit(null); setShowForm(true); }}
+              style={[styles.headerAction, { backgroundColor: colors.primary }]}
+              accessibilityLabel="Add vendor"
+            >
+              <Plus size={20} color="#fff" />
+            </TouchableOpacity>
+          )}
         </View>
       </SafeBlurView>
 
@@ -203,45 +455,70 @@ export default function VendorRevenueScreen() {
         keyExtractor={(item) => item.id}
         refreshControl={<RefreshControl refreshing={pullRefreshing} onRefresh={onPullRefresh} tintColor={colors.primary} />}
         contentContainerStyle={styles.listContent}
+        ListHeaderComponent={listHeader}
         ListEmptyComponent={
           <View style={styles.emptyState}>
             <Store size={48} color={colors.textTertiary} />
             <Text style={[styles.emptyTitle, { color: colors.text }]}>
-              {vendorsError ? `Could not load vendors: ${vendorsError.message}` : 'No vendors found'}
+              {vendorsError ? `Could not load vendors: ${vendorsError.message}` : 'No vendors found for this property.'}
             </Text>
           </View>
         }
-        renderItem={({ item: vendor }) => (
-          <TouchableOpacity 
-            style={[styles.vendorCard, { backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#FFFFFF', borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)' }]} 
-            onPress={() => openVendorDetails(vendor)}
-          >
-            <View style={styles.vendorHeader}>
-              <View style={[styles.vendorIconWrap, { backgroundColor: colors.primary + '20' }]}>
-                <Store size={20} color={colors.primary} />
+        renderItem={({ item: vendor }) => {
+          const r = vendorRange(vendor);
+          const logged = r.entries.length;
+          const logLabel = isSingleDay ? (logged > 0 ? 'Submitted' : 'Pending') : `${logged} day${logged === 1 ? '' : 's'} logged`;
+          return (
+            <TouchableOpacity
+              style={[styles.vendorCard, { backgroundColor: cardBg, borderColor: cardBorder }]}
+              onPress={() => openVendorDetails(vendor)}
+            >
+              <View style={styles.vendorHeader}>
+                <View style={[styles.vendorIconWrap, { backgroundColor: colors.primary + '20' }]}>
+                  <Store size={20} color={colors.primary} />
+                </View>
+                <View style={styles.vendorInfo}>
+                  <Text style={[styles.vendorName, { color: colors.text }]}>{vendor.shop_name}</Text>
+                  <Text style={[styles.vendorType, { color: colors.textSecondary }]}>
+                    {vendor.owner_name || vendor.vendor_name || 'Vendor'} · {vendor.commission_rate || 0}% · {vendor.status || '-'}
+                  </Text>
+                </View>
+                {canManage && (
+                  <>
+                    <TouchableOpacity
+                      onPress={() => { setVendorToEdit(vendor); setShowForm(true); }}
+                      style={styles.iconBtn}
+                      accessibilityLabel="Vendor settings"
+                    >
+                      <Settings size={18} color={colors.textSecondary} />
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={() => handleDeleteVendor(vendor)} style={styles.iconBtn} accessibilityLabel="Delete vendor">
+                      <Trash2 size={18} color="#F43F5E" />
+                    </TouchableOpacity>
+                  </>
+                )}
+                <ChevronRight size={20} color={colors.textTertiary} />
               </View>
-              <View style={styles.vendorInfo}>
-                <Text style={[styles.vendorName, { color: colors.text }]}>{vendor.shop_name}</Text>
-                <Text style={[styles.vendorType, { color: colors.textSecondary }]}>{vendor.vendor_name || 'Vendor'}</Text>
+
+              <View style={[styles.vendorStats, { borderTopColor: cardBorder }]}>
+                <View style={styles.statItem}>
+                  <Text style={[styles.statLabel, { color: colors.textSecondary }]}>RANGE REVENUE</Text>
+                  <Text style={[styles.statValue, { color: colors.text }]}>₹{r.revenue.toLocaleString('en-IN')}</Text>
+                </View>
+                <View style={styles.statItem}>
+                  <Text style={[styles.statLabel, { color: colors.textSecondary }]}>COMMISSION DUE</Text>
+                  <Text style={[styles.statValue, { color: colors.text }]}>₹{Number(r.commission.toFixed(2)).toLocaleString('en-IN')}</Text>
+                </View>
+                <View style={[styles.logBadge, { backgroundColor: logged > 0 ? 'rgba(16,185,129,0.12)' : 'rgba(245,158,11,0.12)' }]}>
+                  <Text style={[styles.logBadgeText, { color: logged > 0 ? '#059669' : '#D97706' }]}>{logLabel}</Text>
+                </View>
               </View>
-              <ChevronRight size={20} color={colors.textTertiary} />
-            </View>
-            
-            <View style={[styles.vendorStats, { borderTopColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)' }]}>
-              <View style={styles.statItem}>
-                <Text style={[styles.statLabel, { color: colors.textSecondary }]}>COMMISSION</Text>
-                <Text style={[styles.statValue, { color: colors.text }]}>{vendor.commission_rate || 0}%</Text>
-              </View>
-              <View style={styles.statItem}>
-                <Text style={[styles.statLabel, { color: colors.textSecondary }]}>STATUS</Text>
-                <Text style={[styles.statValue, { color: colors.text, textTransform: 'capitalize' }]}>{vendor.status || '-'}</Text>
-              </View>
-            </View>
-          </TouchableOpacity>
-        )}
+            </TouchableOpacity>
+          );
+        }}
       />
 
-      <Modal visible={!!selectedVendor} animationType="slide" transparent>
+      <Modal visible={!!selectedVendor} animationType="slide" transparent onRequestClose={() => setSelectedVendor(null)}>
         <View style={styles.modalOverlay}>
           <View style={[styles.modalSheet, { backgroundColor: colors.background, paddingBottom: insets.bottom }]}>
             <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
@@ -277,7 +554,7 @@ export default function VendorRevenueScreen() {
                         {format(new Date(currentCycle.cycle_start), 'MMM d, yyyy')} - {format(new Date(currentCycle.cycle_end), 'MMM d, yyyy')}
                       </Text>
                     </View>
-                    
+
                     <View style={styles.cycleMoneyRow}>
                       <View style={styles.moneyBox}>
                         <Text style={[styles.moneyLabel, { color: colors.textSecondary }]}>TOTAL REVENUE</Text>
@@ -289,10 +566,34 @@ export default function VendorRevenueScreen() {
                         <Text style={[styles.moneyValue, { color: colors.primary }]}>{formatCurrency(cycleCommission(currentCycle))}</Text>
                       </View>
                     </View>
+                    {renderCycleActions(currentCycle)}
                   </View>
                 ) : (
                   <View style={[styles.noCycleCard, { backgroundColor: colors.surface }]}>
                     <Text style={[styles.noCycleText, { color: colors.textSecondary }]}>No active commission cycle</Text>
+                  </View>
+                )}
+
+                <Text style={[styles.sectionTitle, { color: colors.text }]}>
+                  Daily Logs ({shortDate(startDate)} – {shortDate(endDate)})
+                </Text>
+                {selectedEntries.length === 0 ? (
+                  <Text style={[styles.emptyText, { color: colors.textTertiary, marginBottom: 20 }]}>
+                    No daily revenue entries recorded for this selected date range.
+                  </Text>
+                ) : (
+                  <View style={[styles.logTable, { borderColor: colors.border }]}>
+                    {selectedEntries.map((e, i) => (
+                      <View key={e.id} style={[styles.logRow, i > 0 && { borderTopWidth: 1, borderTopColor: colors.border }]}>
+                        <Text style={[styles.logDate, { color: colors.text }]}>
+                          {new Date(e.revenue_date + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                        </Text>
+                        <Text style={[styles.logAmount, { color: colors.text }]}>₹{Number(e.revenue_amount).toLocaleString('en-IN')}</Text>
+                        <Text style={[styles.logCommission, { color: colors.textSecondary }]}>
+                          C: ₹{((Number(e.revenue_amount) * (Number(selectedVendor?.commission_rate) || 0)) / 100).toLocaleString('en-IN')}
+                        </Text>
+                      </View>
+                    ))}
                   </View>
                 )}
 
@@ -308,11 +609,13 @@ export default function VendorRevenueScreen() {
                       </View>
                       <Text style={[styles.historyDates, { color: colors.textSecondary }]}>
                         {format(new Date(cycle.cycle_start), 'MMM d')} - {format(new Date(cycle.cycle_end), 'MMM d, yyyy')}
+                        {cycle.paid_at ? ` · paid ${format(new Date(cycle.paid_at), 'MMM d, yyyy')}` : ''}
                       </Text>
                       <View style={styles.historyMoneyRow}>
                         <Text style={[styles.historyRevenue, { color: colors.textSecondary }]}>Rev: {formatCurrency(cycle.total_revenue || 0)}</Text>
                         <Text style={[styles.historyCommission, { color: colors.text }]}>Fee: {formatCurrency(cycleCommission(cycle))}</Text>
                       </View>
+                      {renderCycleActions(cycle)}
                     </View>
                   ))
                 ) : (
@@ -323,6 +626,28 @@ export default function VendorRevenueScreen() {
           </View>
         </View>
       </Modal>
+
+      <VendorFormModal
+        visible={showForm}
+        onClose={() => setShowForm(false)}
+        propertyId={propertyId}
+        vendorToEdit={vendorToEdit as any}
+        onSuccess={({ loginCreated, created }) => {
+          invalidateCafeteria();
+          if (created) {
+            Alert.alert('Vendor added', loginCreated ? 'The shop and its login account were created.' : 'The shop was created without a login.');
+          }
+        }}
+        colors={colors}
+        isDark={isDark}
+      />
+
+      <VendorExportModal
+        visible={showExport}
+        onClose={() => setShowExport(false)}
+        propertyId={propertyId}
+        colors={colors}
+      />
     </View>
   );
 }
@@ -332,36 +657,50 @@ const styles = StyleSheet.create({
   header: { paddingHorizontal: 20, paddingBottom: 18, borderBottomWidth: 1, zIndex: 10 },
   headerTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   backBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  headerAction: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   headerTitleWrap: { flex: 1 },
   headerTitle: { fontSize: 22, fontFamily: 'Poppins-Bold', letterSpacing: -0.5 },
   headerSubtitle: { fontSize: 12, fontFamily: 'Urbanist-Medium', marginTop: 1 },
-  
+
   listContent: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 40 },
-  emptyState: { alignItems: 'center', marginTop: 100 },
-  emptyTitle: { marginTop: 16, fontSize: 18, fontFamily: 'Poppins-Bold' },
+  emptyState: { alignItems: 'center', marginTop: 60 },
+  emptyTitle: { marginTop: 16, fontSize: 16, fontFamily: 'Poppins-Bold', textAlign: 'center' },
   emptyText: { fontSize: 14, fontFamily: 'Urbanist-Regular', textAlign: 'center', marginTop: 10 },
-  
+
+  presetRow: { gap: 8, paddingBottom: 10 },
+  presetBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1 },
+  presetText: { fontSize: 12, fontFamily: 'Urbanist-Bold' },
+  rangeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8, marginBottom: 12 },
+  rangeBtn: { flex: 1, alignItems: 'center', paddingVertical: 4 },
+  rangeText: { fontSize: 14, fontFamily: 'Poppins-Bold' },
+  tilesRow: { flexDirection: 'row', gap: 10, marginBottom: 10 },
+  tile: { flex: 1, borderWidth: 1, borderRadius: 14, padding: 14 },
+  tileValue: { fontSize: 18, fontFamily: 'Poppins-Bold' },
+
   vendorCard: { borderRadius: 16, borderWidth: 1, padding: 16, marginBottom: 12 },
-  vendorHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  vendorIconWrap: { width: 48, height: 48, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
+  vendorHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  vendorIconWrap: { width: 44, height: 44, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
   vendorInfo: { flex: 1 },
   vendorName: { fontSize: 16, fontFamily: 'Poppins-Bold' },
-  vendorType: { fontSize: 12, fontFamily: 'Urbanist-Medium' },
-  
-  vendorStats: { flexDirection: 'row', marginTop: 16, paddingTop: 16, borderTopWidth: 1 },
+  vendorType: { fontSize: 12, fontFamily: 'Urbanist-Medium', textTransform: 'capitalize' },
+  iconBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+
+  vendorStats: { flexDirection: 'row', alignItems: 'center', marginTop: 14, paddingTop: 14, borderTopWidth: 1 },
   statItem: { flex: 1 },
   statLabel: { fontSize: 10, fontFamily: 'Urbanist-Bold', letterSpacing: 0.5, marginBottom: 4 },
-  statValue: { fontSize: 16, fontFamily: 'Poppins-Bold' },
-  
+  statValue: { fontSize: 15, fontFamily: 'Poppins-Bold' },
+  logBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
+  logBadgeText: { fontSize: 10, fontFamily: 'Urbanist-Bold', textTransform: 'uppercase' },
+
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   modalSheet: { height: '85%', borderTopLeftRadius: 24, borderTopRightRadius: 24, overflow: 'hidden' },
   modalHeader: { flexDirection: 'row', alignItems: 'center', padding: 20, borderBottomWidth: 1 },
   modalTitle: { fontSize: 20, fontFamily: 'Poppins-Bold' },
   modalSubtitle: { fontSize: 14, fontFamily: 'Urbanist-Medium' },
   closeBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  
+
   modalScroll: { padding: 20 },
-  
+
   activeCycleCard: { borderRadius: 16, borderWidth: 1, padding: 16, marginBottom: 24 },
   cycleHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
   cycleCardTitle: { fontSize: 14, fontFamily: 'Poppins-Bold' },
@@ -369,18 +708,25 @@ const styles = StyleSheet.create({
   statusText: { fontSize: 10, fontFamily: 'Urbanist-Bold', textTransform: 'uppercase' },
   cycleDates: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 16 },
   cycleDateText: { fontSize: 12, fontFamily: 'Urbanist-Medium' },
-  
+
   cycleMoneyRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 12, padding: 12 },
   moneyBox: { flex: 1 },
   moneyLabel: { fontSize: 10, fontFamily: 'Urbanist-Bold', marginBottom: 4 },
   moneyValue: { fontSize: 18, fontFamily: 'Poppins-Bold' },
   moneyDivider: { width: 1, height: '100%', marginHorizontal: 12 },
-  
+  markPaidBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6, marginTop: 12 },
+  markPaidText: { color: '#10B981', fontSize: 12, fontFamily: 'Urbanist-Bold' },
+
   noCycleCard: { padding: 20, borderRadius: 12, alignItems: 'center', marginBottom: 24 },
   noCycleText: { fontFamily: 'Urbanist-Medium' },
-  
+
   sectionTitle: { fontSize: 18, fontFamily: 'Poppins-Bold', marginBottom: 12 },
-  
+  logTable: { borderWidth: 1, borderRadius: 12, marginBottom: 24, overflow: 'hidden' },
+  logRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 10 },
+  logDate: { flex: 1, fontSize: 13, fontFamily: 'Urbanist-Bold' },
+  logAmount: { fontSize: 13, fontFamily: 'Poppins-Bold', marginRight: 10 },
+  logCommission: { fontSize: 12, fontFamily: 'Urbanist-Medium' },
+
   historyCard: { borderRadius: 12, borderWidth: 1, padding: 14, marginBottom: 10 },
   historyTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
   historyCycleNum: { fontSize: 14, fontFamily: 'Poppins-Bold' },
