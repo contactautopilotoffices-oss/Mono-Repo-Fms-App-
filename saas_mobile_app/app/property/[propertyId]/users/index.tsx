@@ -21,10 +21,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/context';
 import { Colors } from '@/constants/Colors';
 import { apiFetch } from '@/utils/api/mobileApi';
-import { updateMemberRole } from '@/utils/api/mobileApi';
 import {
   fetchPropertyDirectory,
+  fetchOrganizationDirectory,
   removePropertyMember,
+  removeOrganizationMember,
   deactivatePropertyMember,
   addExistingMember,
   inviteOrganizationMember,
@@ -32,7 +33,28 @@ import {
   canApproveRegistrations,
   approveRegistration,
   rejectRegistration,
+  sendPasswordReset,
+  updateUserRole,
+  fetchUserSkills,
+  createUserAccount,
+  assignSuperTenantProperties,
+  fetchOrganizationProperties,
+  assignableRoles,
+  formatRoleLabel,
+  isOrganizationUserManagerRole,
+  canAssignPropertiesRole,
+  matchesStatusFilter,
+  isPendingUser,
+  STATUS_FILTER_OPTIONS,
+  CREATE_ROLE_GROUPS,
+  ORG_WIDE_ROLES,
+  ORG_LEVEL_ROLES,
+  SKILL_OPTIONS,
+  SKILL_EDIT_ROLES,
+  type DirectoryStatusFilter,
 } from '@/services/userService';
+import PropertyAccessPanel from '@/components/users/PropertyAccessPanel';
+import InviteLinkGeneratorModal from '@/components/users/InviteLinkGeneratorModal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -65,6 +87,7 @@ import {
   MoreVertical,
   Wrench,
   Star,
+  Link2,
 } from 'lucide-react-native';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
@@ -79,13 +102,33 @@ interface UserWithMembership {
   user_photo_url?: string;
   phone?: string;
   propertyRole?: string;
+  orgRole?: string;
+  propertyId?: string;
+  propertyName?: string;
   is_active: boolean;
   joined_at: string;
   role: string;
   is_accepted: boolean;
+  is_approved?: boolean;
   approval_status?: string | null;
   rejection_reason?: string | null;
   organizationId?: string;
+}
+
+type DirectoryScope = 'property' | 'organization';
+
+/** Web UserDirectory: the role shown/edited is orgRole || propertyRole. */
+const displayRole = (u: UserWithMembership) => u.orgRole || u.propertyRole || u.role || '';
+
+/** Caller's permissions on this screen (servers re-check every action). */
+interface DirectoryPermissions {
+  isMasterAdmin: boolean;
+  /** Organization user manager (org_super_admin/ops_super_admin/admin/owner) or master admin. */
+  canManageOrganization: boolean;
+  /** assign-property: org_super_admin or master admin. */
+  canAssignProperties: boolean;
+  /** super-tenant portfolio editor: master admin or org_super_admin (what /api/super-tenant accepts). */
+  canManagePortfolio: boolean;
 }
 
 // Matches the web directory status badge (UserDirectory.tsx): Pending Approval / Active / Inactive.
@@ -101,18 +144,9 @@ interface UserSkills {
 
 // ─── Role Helpers ─────────────────────────────────────────────────────────────
 
-const PROPERTY_ROLE_OPTIONS = ['property_admin', 'staff', 'mst', 'security'];
-
+// Labels follow web UserDirectory formatRole.
 function formatRole(role: string): string {
-  if (!role) return 'Member';
-  if (role === 'tenant') return 'Client';
-  if (role === 'super_tenant') return 'Super Client';
-  if (role === 'property_admin') return 'Admin';
-  if (role === 'mst') return 'MST';
-  if (role === 'staff') return 'Staff';
-  if (role === 'security') return 'Security';
-  if (role === 'soft_service_manager') return 'SSM';
-  return role.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
+  return formatRoleLabel(role);
 }
 
 function getRoleBadgeColor(role: string): {
@@ -204,6 +238,7 @@ function UserCard({
   isActing = false,
   onApprove,
   onReject,
+  showProperty = false,
 }: {
   user: UserWithMembership;
   onPress: () => void;
@@ -212,8 +247,9 @@ function UserCard({
   isActing?: boolean;
   onApprove?: () => void;
   onReject?: () => void;
+  showProperty?: boolean;
 }) {
-  const roleBadge = getRoleBadgeColor(user.propertyRole || user.role || 'staff');
+  const roleBadge = getRoleBadgeColor(displayRole(user) || 'staff');
   const status = getStatusDisplay(user);
   const initials = user.full_name
     ? user.full_name
@@ -274,7 +310,7 @@ function UserCard({
               ]}
             >
               <Text style={[styles.roleBadgeText, { color: roleBadge.text }]}>
-                {formatRole(user.propertyRole || user.role)}
+                {formatRole(displayRole(user))}
               </Text>
             </View>
           </View>
@@ -285,6 +321,13 @@ function UserCard({
           >
             {user.email}
           </Text>
+
+          {showProperty && user.propertyName ? (
+            <View style={styles.cardPropertyRow}>
+              <Building2 size={11} color="#708F96" />
+              <Text style={styles.cardPropertyText} numberOfLines={1}>{user.propertyName}</Text>
+            </View>
+          ) : null}
 
           <View style={styles.userCardMeta}>
             <View
@@ -404,55 +447,80 @@ function LoadingState({ colors }: { colors: typeof Colors.light }) {
 function UserDetailSheet({
   user,
   propertyId,
+  organizationId,
+  scope,
+  permissions,
   bottomSheetRef,
   colors,
   onUpdate,
 }: {
   user: UserWithMembership;
   propertyId: string;
+  organizationId: string;
+  scope: DirectoryScope;
+  permissions: DirectoryPermissions;
   bottomSheetRef: React.RefObject<BottomSheetModal | null>;
   colors: typeof Colors.light;
   onUpdate: () => void;
 }) {
-  const snapPoints = useMemo(() => ['55%', '80%'], []);
+  const snapPoints = useMemo(() => ['60%', '92%'], []);
   const [showRolePicker, setShowRolePicker] = useState(false);
-  const [selectedRole, setSelectedRole] = useState(user.propertyRole || user.role);
+  const [selectedRole, setSelectedRole] = useState(displayRole(user));
+  // Saved skills (shown in the details) and the skills being edited with the role (web editingSkills).
   const [skills, setSkills] = useState<string[]>([]);
+  const [editingSkills, setEditingSkills] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [showConfirmDelete, setShowConfirmDelete] = useState(false);
-  const { user: authUser } = useAuth();
 
+  // The sheet instance is reused for every tapped user: reset and reload when the user changes.
   useEffect(() => {
-    loadSkills();
-  }, []);
-
-  async function loadSkills() {
-    if (user.propertyRole === 'mst' || user.propertyRole === 'staff') {
-      const response = await apiFetch<{ success: boolean; data: UserSkills[] }>(`/api/users/${user.id}/skills`);
-      if (response.success && response.data) {
-        setSkills(response.data.map((s: UserSkills) => s.skill_code));
-      }
+    setShowRolePicker(false);
+    setShowConfirmDelete(false);
+    setSelectedRole(displayRole(user));
+    setSkills([]);
+    setEditingSkills([]);
+    let cancelled = false;
+    if (SKILL_EDIT_ROLES.includes(displayRole(user))) {
+      fetchUserSkills(user.id).then((codes) => {
+        if (cancelled) return;
+        setSkills(codes);
+        setEditingSkills(codes);
+      });
     }
-  }
+    return () => {
+      cancelled = true;
+    };
+  }, [user.id, user.propertyRole, user.orgRole]);
+
+  // Web roleOptions for the scope; organization-level roles only for organization user managers.
+  const roleOptions = useMemo(() => {
+    const options = assignableRoles({ scope, canManageOrganization: permissions.canManageOrganization });
+    const current = displayRole(user);
+    return current && !options.includes(current) ? [current, ...options] : options;
+  }, [scope, permissions.canManageOrganization, user]);
+
+  const skillChoices = SKILL_EDIT_ROLES.includes(selectedRole) ? SKILL_OPTIONS[selectedRole] ?? [] : [];
 
   async function handleUpdateRole() {
     setIsLoading(true);
     try {
-      const response = await updateMemberRole({
+      // Web: org view sends the user's property + the organization; property view sends the property,
+      // plus the organization when the change crosses into (or out of) an organization-level role.
+      const crossesOrgLevel = ORG_LEVEL_ROLES.includes(selectedRole) || (!!user.orgRole && ORG_LEVEL_ROLES.includes(user.orgRole));
+      const response = await updateUserRole({
         userId: user.id,
         newRole: selectedRole,
-        propertyId,
-        skills,
-        oldRole: user.propertyRole || user.role,
+        propertyId: scope === 'organization' ? user.propertyId : propertyId,
+        organizationId: scope === 'organization' || crossesOrgLevel ? organizationId : undefined,
+        skills: SKILL_EDIT_ROLES.includes(selectedRole) ? editingSkills : [],
       });
-      if (response.error) {
-        throw new Error(response.error);
-      }
+      if (!response.success) throw new Error(response.error || 'Failed to update role');
+      Toast.show({ type: 'success', text1: 'Role updated successfully' });
       setShowRolePicker(false);
       onUpdate();
       bottomSheetRef.current?.dismiss();
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Failed to update role');
+      Alert.alert('Error', 'Failed to update role: ' + (err.message || 'Unknown error'));
     } finally {
       setIsLoading(false);
     }
@@ -473,16 +541,33 @@ function UserDetailSheet({
     }
   }
 
-  async function handleResetPassword() {
-    // Note: Password reset via email should go through auth API
-    Alert.alert('Info', 'Password reset feature coming soon');
+  // Web handleResetPassword: confirm, then POST /api/users/reset-password { email }.
+  function handleResetPassword() {
+    if (!user.email) {
+      Alert.alert('Error', 'This user has no email address.');
+      return;
+    }
+    Alert.alert('Reset Password', `Send password reset email to ${user.email}?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Send',
+        onPress: async () => {
+          const res = await sendPasswordReset(user.email);
+          if (res.success) Toast.show({ type: 'success', text1: 'Password reset email sent!' });
+          else Toast.show({ type: 'error', text1: res.error || 'Failed to send reset email' });
+        },
+      },
+    ]);
   }
 
   async function handleRemoveUser() {
     setIsLoading(true);
     try {
       // Web POST /api/users/remove-membership: membership set inactive + audit log (never hard-deleted).
-      const response = await removePropertyMember(user.id, propertyId);
+      // Organization view removes the organization membership and every property membership in it.
+      const response = scope === 'organization'
+        ? await removeOrganizationMember(user.id, organizationId)
+        : await removePropertyMember(user.id, propertyId);
       if (!response.success) throw new Error(response.error);
       onUpdate();
       bottomSheetRef.current?.dismiss();
@@ -502,7 +587,7 @@ function UserDetailSheet({
         .toUpperCase()
     : 'U';
 
-  const roleBadge = getRoleBadgeColor(user.propertyRole || user.role || 'staff');
+  const roleBadge = getRoleBadgeColor(displayRole(user) || 'staff');
   const status = getStatusDisplay(user);
 
   return (
@@ -528,7 +613,7 @@ function UserDetailSheet({
             </View>
             <Text style={styles.sheetName}>{user.full_name || 'Unknown'}</Text>
             <View style={[styles.sheetRoleBadge, { backgroundColor: roleBadge.bg + '22', borderColor: roleBadge.border + '88' }]}>
-              <Text style={[styles.sheetRoleBadgeText, { color: roleBadge.border }]}>{formatRole(user.propertyRole || user.role)}</Text>
+              <Text style={[styles.sheetRoleBadgeText, { color: roleBadge.border }]}>{formatRole(displayRole(user))}</Text>
             </View>
             <View style={[styles.sheetStatusBadge, { backgroundColor: status.bg }]}>
               <View style={[styles.sheetStatusDot, { backgroundColor: status.color, shadowColor: status.color, shadowOpacity: 0.8, shadowRadius: 4 }]} />
@@ -541,7 +626,10 @@ function UserDetailSheet({
         <View style={styles.sheetSection}>
           <DetailRow icon={<Mail size={14} color="#708F96" />} label="Email" value={user.email} colors={colors} />
           {user.phone && <DetailRow icon={<Phone size={14} color="#708F96" />} label="Phone" value={user.phone} colors={colors} />}
-          <DetailRow icon={<Building2 size={14} color="#708F96" />} label="Role" value={formatRole(user.propertyRole || user.role)} colors={colors} />
+          <DetailRow icon={<Building2 size={14} color="#708F96" />} label="Role" value={formatRole(displayRole(user))} colors={colors} />
+          {scope === 'organization' && user.propertyName ? (
+            <DetailRow icon={<Building2 size={14} color="#708F96" />} label="Property" value={user.propertyName} colors={colors} />
+          ) : null}
           {user.joined_at && <DetailRow icon={<Calendar size={14} color="#708F96" />} label="Joined" value={new Date(user.joined_at).toLocaleDateString()} colors={colors} />}
           {skills.length > 0 && <DetailRow icon={<Wrench size={14} color="#708F96" />} label="Skills" value={skills.join(', ')} colors={colors} />}
         </View>
@@ -552,7 +640,7 @@ function UserDetailSheet({
           <TouchableOpacity style={styles.actionButton} onPress={() => setShowRolePicker(!showRolePicker)} activeOpacity={0.75}>
             <View style={styles.actionLeft}>
               <View style={[styles.actionIconWrap, { backgroundColor: 'rgba(112,143,150,0.18)' }]}><Shield size={16} color="#708F96" /></View>
-              <Text style={styles.actionText}>Change Role</Text>
+              <Text style={styles.actionText}>Change Role / Skills</Text>
             </View>
             <ChevronRight size={16} color="rgba(255,255,255,0.25)" />
           </TouchableOpacity>
@@ -564,7 +652,7 @@ function UserDetailSheet({
                 { backgroundColor: colors.surface, borderColor: colors.border },
               ]}
             >
-              {PROPERTY_ROLE_OPTIONS.map((role) => {
+              {roleOptions.map((role) => {
                 const isSelected = selectedRole === role;
                 return (
                   <TouchableOpacity
@@ -573,7 +661,12 @@ function UserDetailSheet({
                       styles.roleOption,
                       isSelected && { backgroundColor: colors.primaryLight },
                     ]}
-                    onPress={() => setSelectedRole(role)}
+                    onPress={() => {
+                      setSelectedRole(role);
+                      // Web keeps the loaded skills; a role without skill boxes clears them on save.
+                      if (!SKILL_EDIT_ROLES.includes(role)) setEditingSkills([]);
+                      else if (role === displayRole(user)) setEditingSkills(skills);
+                    }}
                     activeOpacity={0.7}
                   >
                     <Text
@@ -595,6 +688,31 @@ function UserDetailSheet({
                   </TouchableOpacity>
                 );
               })}
+              {skillChoices.length > 0 && (
+                <View style={{ marginTop: 12 }}>
+                  <Text style={[styles.sectionLabel, { marginBottom: 8 }]}>Skills</Text>
+                  <View style={styles.skillListContainer}>
+                    {skillChoices.map((skill) => {
+                      const isOn = editingSkills.includes(skill.code);
+                      return (
+                        <TouchableOpacity
+                          key={skill.code}
+                          style={[styles.skillItem, isOn && styles.skillItemActive]}
+                          onPress={() =>
+                            setEditingSkills((prev) => (isOn ? prev.filter((c) => c !== skill.code) : [...prev, skill.code]))
+                          }
+                          activeOpacity={0.7}
+                        >
+                          <Text style={[styles.skillItemText, isOn && styles.skillItemTextActive]}>{skill.label}</Text>
+                          <View style={[styles.skillCheckbox, isOn && styles.skillCheckboxActive]}>
+                            {isOn && <Ionicons name="checkmark" size={12} color="#FFFFFF" />}
+                          </View>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+              )}
               <Button
                 title="Save Role"
                 variant="primary"
@@ -615,8 +733,33 @@ function UserDetailSheet({
             <ChevronRight size={16} color="rgba(255,255,255,0.25)" />
           </TouchableOpacity>
 
-          {/* Deactivate (active members only; pending members go through the approval flow) */}
-          {user.is_active && (
+          {/* Property access / super client portfolio (web UserDirectory property badges) */}
+          {organizationId && (displayRole(user) === 'super_tenant' || user.propertyRole === 'super_tenant' || user.propertyRole || user.propertyName) ? (
+            <View style={{ marginHorizontal: -16, marginTop: -12 }}>
+              <PropertyAccessPanel
+                key={user.id}
+                userId={user.id}
+                userName={user.full_name}
+                organizationId={organizationId}
+                isSuperTenant={user.orgRole === 'super_tenant' || user.propertyRole === 'super_tenant'}
+                currentRole={user.propertyRole}
+                fallback={
+                  (scope === 'organization' ? user.propertyId : propertyId)
+                    ? {
+                        property_id: (scope === 'organization' ? user.propertyId : propertyId) as string,
+                        name: user.propertyName || 'This property',
+                        role: user.propertyRole,
+                      }
+                    : null
+                }
+                canManagePortfolio={permissions.canManagePortfolio}
+                canAssignProperties={permissions.canAssignProperties}
+              />
+            </View>
+          ) : null}
+
+          {/* Deactivate (property view, active members only; pending members go through the approval flow) */}
+          {scope === 'property' && user.is_active && (
             <TouchableOpacity style={styles.actionButton} onPress={handleToggleActive} activeOpacity={0.75} disabled={isLoading}>
               <View style={styles.actionLeft}>
                 <View style={[styles.actionIconWrap, { backgroundColor: 'rgba(239,68,68,0.12)' }]}><RefreshCw size={16} color="#EF4444" /></View>
@@ -629,7 +772,9 @@ function UserDetailSheet({
           {/* Remove */}
           {showConfirmDelete ? (
             <View style={styles.confirmDeleteContainer}>
-              <Text style={styles.confirmDeleteText}>Remove {user.full_name} from this property?</Text>
+              <Text style={styles.confirmDeleteText}>
+                Remove {user.full_name} from {scope === 'organization' ? 'this organization and all its properties' : 'this property'}?
+              </Text>
               <View style={styles.confirmDeleteButtons}>
                 <Button title="Cancel" variant="ghost" size="sm" onPress={() => setShowConfirmDelete(false)} />
                 <Button title="Remove" variant="danger" size="sm" onPress={handleRemoveUser} loading={isLoading} />
@@ -639,7 +784,9 @@ function UserDetailSheet({
             <TouchableOpacity style={[styles.actionButton, { borderColor: 'rgba(239,68,68,0.3)', backgroundColor: 'rgba(239,68,68,0.08)' }]} onPress={() => setShowConfirmDelete(true)} activeOpacity={0.75}>
               <View style={styles.actionLeft}>
                 <View style={[styles.actionIconWrap, { backgroundColor: 'rgba(239,68,68,0.15)' }]}><Trash2 size={16} color="#EF4444" /></View>
-                <Text style={[styles.actionText, { color: '#EF4444' }]}>Remove from Property</Text>
+                <Text style={[styles.actionText, { color: '#EF4444' }]}>
+                  {scope === 'organization' ? 'Remove from Organization' : 'Remove from Property'}
+                </Text>
               </View>
               <ChevronRight size={16} color="rgba(239,68,68,0.5)" />
             </TouchableOpacity>
@@ -674,20 +821,22 @@ function DetailRow({
   );
 }
 
-// ─── Invite Member Bottom Sheet ───────────────────────────────────────────────
-
-// ─── Invite Member Bottom Sheet ───────────────────────────────────────────────
+// ─── Add Member Bottom Sheet (web AddMemberModal + AddUserModal invite mode) ──
 
 function InviteMemberSheet({
   bottomSheetRef,
   propertyId,
   organizationId,
+  scope,
+  permissions,
   colors,
   onSuccess,
 }: {
   bottomSheetRef: React.RefObject<BottomSheetModal | null>;
   propertyId: string;
   organizationId: string;
+  scope: DirectoryScope;
+  permissions: DirectoryPermissions;
   colors: typeof Colors.light;
   onSuccess: () => void;
 }) {
@@ -701,6 +850,9 @@ function InviteMemberSheet({
   const [role, setRole] = useState('staff');
   const [specialization, setSpecialization] = useState('');
   const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
+  const [targetPropertyId, setTargetPropertyId] = useState(scope === 'property' ? propertyId : '');
+  const [superTenantPropertyIds, setSuperTenantPropertyIds] = useState<string[]>([]);
+  const [orgProperties, setOrgProperties] = useState<Array<{ id: string; name: string }>>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -713,22 +865,32 @@ function InviteMemberSheet({
     { code: 'electrical', label: 'Electrical' },
   ];
 
-  const SKILL_OPTIONS = useMemo(() => {
-    if (role === 'mst') {
-      return [
-        { code: 'technical', label: 'Technical' },
-        { code: 'plumbing', label: 'Plumbing' },
-        { code: 'vendor', label: 'Vendor Coordination' },
-      ];
-    }
-    if (role === 'staff') {
-      return [
-        { code: 'technical', label: 'Technical' },
-        { code: 'soft_services', label: 'Soft Services' },
-      ];
-    }
-    return [];
-  }, [role]);
+  useEffect(() => {
+    if (!organizationId) return;
+    fetchOrganizationProperties(organizationId).then((props) => setOrgProperties(props));
+  }, [organizationId]);
+
+  useEffect(() => {
+    setTargetPropertyId(scope === 'property' ? propertyId : '');
+  }, [scope, propertyId]);
+
+  // Web AddMemberModal role groups. On a fixed property org_super_admin / ops_super_admin / tech are hidden;
+  // organization-wide roles need an organization user manager (web users/create rule).
+  const roleGroups = useMemo(
+    () =>
+      CREATE_ROLE_GROUPS.map((g) => ({
+        label: g.label,
+        roles: g.roles.filter(
+          (r) =>
+            !(scope === 'property' && g.orgViewOnly?.includes(r)) &&
+            (permissions.canManageOrganization || !ORG_WIDE_ROLES.includes(r)),
+        ),
+      })).filter((g) => g.roles.length > 0),
+    [scope, permissions.canManageOrganization],
+  );
+
+  const isOrgWideRole = ORG_WIDE_ROLES.includes(role);
+  const skillChoices = SKILL_OPTIONS[role] ?? [];
 
   function resetForm() {
     setFullName('');
@@ -738,6 +900,8 @@ function InviteMemberSheet({
     setRole('staff');
     setSpecialization('');
     setSelectedSkills([]);
+    setSuperTenantPropertyIds([]);
+    setTargetPropertyId(scope === 'property' ? propertyId : '');
     setError('');
     setSuccess('');
   }
@@ -758,32 +922,67 @@ function InviteMemberSheet({
       setError('Full Name is required');
       return;
     }
+    // Never invent a password: the admin types one, or sends an email invitation instead.
+    if (mode === 'create' && password.length < 6) {
+      setError('Enter a password of at least 6 characters, or use "Invite via Email" to let the user set their own.');
+      return;
+    }
     if (!organizationId) {
       setError('Organization not resolved. Please reload.');
+      return;
+    }
+    if (!isOrgWideRole && !targetPropertyId) {
+      setError('Select a target property for this role');
+      return;
+    }
+    if (mode === 'create' && role === 'super_tenant' && superTenantPropertyIds.length === 0) {
+      setError('Select at least one property for the Super Client');
       return;
     }
 
     setIsLoading(true);
     try {
       const normalizedEmail = email.trim().toLowerCase();
-      // Existing accounts are added to this property with the selected role (POST /api/members/add).
-      const added = await addExistingMember({
-        email: normalizedEmail,
-        propertyId: propertyId ?? '',
-        organizationId: organizationId!,
-        role,
-      });
-
       let successMessage: string;
-      if (added.success) {
-        successMessage = added.message || 'Member added successfully';
-      } else if (mode === 'invite' && added.status === 404) {
-        // No account for this email: send the web email invitation (POST /api/users/invite).
-        const invited = await inviteOrganizationMember(normalizedEmail, organizationId!);
-        if (!invited.success) throw new Error(invited.error || 'Failed to send invitation');
-        successMessage = `${invited.message || `Invitation sent to ${normalizedEmail}`}. They join the organization as a member; add them to this property once they have signed in.`;
+
+      if (mode === 'create') {
+        // Web POST /api/users/create (account + memberships + skills, auto-approved).
+        const created = await createUserAccount({
+          email: normalizedEmail,
+          password,
+          fullName,
+          phone,
+          organizationId,
+          role,
+          propertyId: isOrgWideRole ? null : targetPropertyId,
+          skills: selectedSkills,
+          specialization,
+        });
+        if (!created.success) throw new Error(created.error || 'Failed to create user');
+        // Web: a super client's portfolio is assigned right after creation.
+        if (role === 'super_tenant' && created.userId) {
+          const st = await assignSuperTenantProperties(created.userId, superTenantPropertyIds, organizationId);
+          if (!st.success) throw new Error(st.error || 'User created but failed to assign properties');
+        }
+        successMessage = created.message || `User ${normalizedEmail} created successfully.`;
       } else {
-        throw new Error(added.error || 'Failed to add member');
+        // Existing accounts are added with the selected role (POST /api/members/add).
+        const added = await addExistingMember({
+          email: normalizedEmail,
+          propertyId: isOrgWideRole ? '' : targetPropertyId,
+          organizationId,
+          role,
+        });
+        if (added.success) {
+          successMessage = added.message || 'Member added successfully';
+        } else if (added.status === 404) {
+          // No account for this email: web email invitation (POST /api/users/invite).
+          const invited = await inviteOrganizationMember(normalizedEmail, organizationId);
+          if (!invited.success) throw new Error(invited.error || 'Failed to send invitation');
+          successMessage = `${invited.message || `Invitation sent to ${normalizedEmail}`}. They join the organization as a member; set their role once they have signed in.`;
+        } else {
+          throw new Error(added.error || 'Failed to add member');
+        }
       }
 
       setSuccess(successMessage);
@@ -822,7 +1021,9 @@ function InviteMemberSheet({
             </View>
             <Text style={styles.inviteTitle}>Add Team Member</Text>
             <Text style={styles.inviteSubtitle}>
-              {mode === 'invite' ? 'Add an existing account, or email an invitation to a new one.' : 'Add an existing account to this property.'}
+              {mode === 'invite'
+                ? 'Add an existing account, or email an invitation to a new one.'
+                : 'Create the account with a password you set. It is approved straight away.'}
             </Text>
           </LinearGradient>
         </View>
@@ -905,7 +1106,7 @@ function InviteMemberSheet({
               </View>
               <TextInput
                 style={[styles.glassInput, { flex: 1, paddingRight: 40 }]}
-                placeholder="Password (auto-generated if blank)"
+                placeholder="Password (min 6 characters)"
                 placeholderTextColor="rgba(255,255,255,0.3)"
                 secureTextEntry={!showPassword}
                 value={password}
@@ -940,37 +1141,90 @@ function InviteMemberSheet({
             />
           </View>
 
-          {/* Role */}
+          {/* Role (web AddMemberModal groups) */}
           <View style={styles.inputGroup}>
             <Text style={styles.sectionLabel}>Role</Text>
-            <View style={styles.roleSelectorContainer}>
-              {PROPERTY_ROLE_OPTIONS.map((r) => {
-                const isSelected = role === r;
-                return (
-                  <TouchableOpacity
-                    key={r}
-                    style={[
-                      styles.roleChip,
-                      isSelected && styles.roleChipActive,
-                    ]}
-                    onPress={() => {
-                      setRole(r);
-                      setSelectedSkills([]);
-                      setSpecialization('');
-                    }}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={[styles.roleChipText, isSelected && styles.roleChipTextActive]}>
-                      {formatRole(r)}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+            {roleGroups.map((group) => (
+              <View key={group.label} style={{ marginBottom: 8 }}>
+                <Text style={styles.roleGroupLabel}>{group.label}</Text>
+                <View style={styles.roleSelectorContainer}>
+                  {group.roles.map((r) => {
+                    const isSelected = role === r;
+                    return (
+                      <TouchableOpacity
+                        key={r}
+                        style={[styles.roleChip, isSelected && styles.roleChipActive]}
+                        onPress={() => {
+                          setRole(r);
+                          setSelectedSkills([]);
+                          setSpecialization('');
+                          setSuperTenantPropertyIds([]);
+                        }}
+                        activeOpacity={0.7}
+                      >
+                        <Text style={[styles.roleChipText, isSelected && styles.roleChipTextActive]}>
+                          {formatRole(r)}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+            ))}
           </View>
 
+          {/* Target property: fixed in the property view, picked in the organization view (web) */}
+          {!isOrgWideRole && scope === 'organization' && (
+            <View style={styles.inputGroup}>
+              <Text style={styles.sectionLabel}>Target Property</Text>
+              <View style={styles.roleSelectorContainer}>
+                {orgProperties.map((p) => {
+                  const isSelected = targetPropertyId === p.id;
+                  return (
+                    <TouchableOpacity
+                      key={p.id}
+                      style={[styles.roleChip, isSelected && styles.roleChipActive]}
+                      onPress={() => setTargetPropertyId(p.id)}
+                      activeOpacity={0.7}
+                    >
+                      <Text style={[styles.roleChipText, isSelected && styles.roleChipTextActive]} numberOfLines={1}>
+                        {p.name}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+          )}
+
+          {/* Super client portfolio (web: assigned via /api/super-tenant after creation) */}
+          {mode === 'create' && role === 'super_tenant' && orgProperties.length > 0 && (
+            <View style={styles.inputGroup}>
+              <Text style={styles.sectionLabel}>Assign Properties</Text>
+              <View style={styles.roleSelectorContainer}>
+                {orgProperties.map((p) => {
+                  const isSelected = superTenantPropertyIds.includes(p.id);
+                  return (
+                    <TouchableOpacity
+                      key={p.id}
+                      style={[styles.roleChip, isSelected && styles.roleChipActive]}
+                      onPress={() =>
+                        setSuperTenantPropertyIds((prev) => (isSelected ? prev.filter((id) => id !== p.id) : [...prev, p.id]))
+                      }
+                      activeOpacity={0.7}
+                    >
+                      <Text style={[styles.roleChipText, isSelected && styles.roleChipTextActive]} numberOfLines={1}>
+                        {p.name}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+          )}
+
           {/* Specialization */}
-          {role === 'staff' && (
+          {mode === 'create' && role === 'staff' && (
             <View style={styles.inputGroup}>
               <Text style={styles.sectionLabel}>Specialization</Text>
               <View style={styles.roleSelectorContainer}>
@@ -994,11 +1248,11 @@ function InviteMemberSheet({
           )}
 
           {/* Skills */}
-          {(role === 'mst' || role === 'staff') && (
+          {mode === 'create' && skillChoices.length > 0 && (
             <View style={styles.inputGroup}>
               <Text style={styles.sectionLabel}>Member Skills</Text>
               <View style={styles.skillListContainer}>
-                {SKILL_OPTIONS.map((skill) => {
+                {skillChoices.map((skill) => {
                   const isSelected = selectedSkills.includes(skill.code);
                   return (
                     <TouchableOpacity
@@ -1114,22 +1368,22 @@ function RejectReasonModal({
 
 // ─── Main Screen ─────────────────────────────────────────────────────────────
 
-const PENDING_TAB = '__pending__';
-
 export default function UsersScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const router = useRouter();
   const { theme } = useTheme();
   const colors = Colors[theme];
-  const isDark = theme === 'dark';
   const insets = useSafeAreaInsets();
-
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTab, setSelectedTab] = useState('all');
+  // Web UserDirectory status filter: all / pending / approved / active / inactive.
+  const [statusFilter, setStatusFilter] = useState<DirectoryStatusFilter>('all');
+  // Web: the directory is per property, or organization-wide for organization user managers.
+  const [scope, setScope] = useState<DirectoryScope>('property');
+  const [showInviteLinks, setShowInviteLinks] = useState(false);
   const [selectedUser, setSelectedUser] = useState<UserWithMembership | null>(null);
 
-  // Moved availableRoles below fetch
   const [organizationId, setOrganizationId] = useState<string | null>(null);
 
   // Bottom sheet refs
@@ -1147,17 +1401,42 @@ export default function UsersScreen() {
     }
   }, [propertyId]);
 
+  // Caller permissions for this property's organization (every action is re-checked server-side).
+  const { membership } = useAuth();
+  const permissions = useMemo<DirectoryPermissions>(() => {
+    // org_role belongs to the primary organization; only count it for this property's organization.
+    const orgRole = organizationId && membership?.org_id === organizationId ? membership?.org_role ?? null : null;
+    const isMaster = !!membership?.is_master_admin;
+    return {
+      isMasterAdmin: isMaster,
+      canManageOrganization: isMaster || isOrganizationUserManagerRole(orgRole),
+      canAssignProperties: isMaster || canAssignPropertiesRole(orgRole),
+      // /api/super-tenant: GET of another user needs master admin or org_super_admin (POST/DELETE also
+      // accept org_admin/admin/owner), so the portfolio editor is shown to the roles that pass both.
+      canManagePortfolio: isMaster || orgRole === 'org_super_admin',
+    };
+  }, [membership, organizationId]);
+
+  useEffect(() => {
+    if (scope === 'organization' && !permissions.canManageOrganization) setScope('property');
+  }, [scope, permissions.canManageOrganization]);
+
   const [listError, setListError] = useState<string | null>(null);
 
   async function fetchUsers() {
     if (!propertyId) return [] as UserWithMembership[];
+    const orgView = scope === 'organization' && !!organizationId;
 
     try {
-      // Web GET /api/users/list?propertyId= : flat users (active + pending approval), managers only.
-      const response = await fetchPropertyDirectory(propertyId);
+      // Web GET /api/users/list?propertyId= | ?orgId= : flat users (active + pending approval), managers only.
+      const response = orgView
+        ? await fetchOrganizationDirectory(organizationId!)
+        : await fetchPropertyDirectory(propertyId);
       if (response.error) {
         setListError(response.status === 403
-          ? 'You do not have permission to manage users for this property.'
+          ? orgView
+            ? 'You do not have permission to manage users for this organization.'
+            : 'You do not have permission to manage users for this property.'
           : response.error);
         return [] as UserWithMembership[];
       }
@@ -1170,9 +1449,13 @@ export default function UsersScreen() {
         user_photo_url: u.user_photo_url ?? undefined,
         phone: u.phone ?? undefined,
         propertyRole: u.propertyRole,
+        orgRole: u.orgRole,
+        propertyId: u.propertyId,
+        propertyName: u.propertyName,
         role: u.propertyRole || u.orgRole || '',
         is_active: u.is_active === true,
         is_accepted: u.is_active === true,
+        is_approved: u.is_approved,
         approval_status: u.approval_status ?? null,
         rejection_reason: u.rejection_reason ?? null,
         organizationId: u.organizationId,
@@ -1186,8 +1469,10 @@ export default function UsersScreen() {
     }
   }
 
-  const { data, isLoading, isFetching, refetch } = useServerQuery<UserWithMembership[]>(
-    queryKeys.property.users(propertyId),
+  const { data, isLoading, refetch } = useServerQuery<UserWithMembership[]>(
+    scope === 'organization'
+      ? [...queryKeys.property.users(propertyId), 'organization', organizationId ?? '']
+      : queryKeys.property.users(propertyId),
     fetchUsers,
     { staleTime: 1000 * 60 * 5 }
   );
@@ -1197,23 +1482,16 @@ export default function UsersScreen() {
   const { refreshing: pullRefreshing, onRefresh: onPullRefresh } = usePullToRefresh(refetch);
   const users = Array.isArray(data) ? data : [];
 
-  // Dynamically extract all unique roles present in the team
+  // Role tabs from the roles present (web role filter), using the displayed role (orgRole || propertyRole).
   const availableRoles = useMemo(() => {
     const unique = new Set<string>();
-    const safeUsers = Array.isArray(users) ? users : [];
-    for (const u of safeUsers) {
-      const r = u?.propertyRole || u?.role;
+    for (const u of users) {
+      const r = displayRole(u);
       if (r) unique.add(r);
     }
-
-    const activeRoles = Array.from(unique);
-    const pending = safeUsers.filter((u) => isPendingApproval(u)).length;
-
     return [
-      { key: 'all', label: 'All' },
-      // Web UserDirectory "Pending Approval" tab with its count.
-      { key: PENDING_TAB, label: pending > 0 ? `Pending (${pending})` : 'Pending' },
-      ...activeRoles.map((r) => {
+      { key: 'all', label: 'All Roles' },
+      ...Array.from(unique).map((r) => {
         let label = formatRole(r);
         if (r === 'property_admin') label = 'Admins';
         else if (r === 'staff') label = 'Staff';
@@ -1221,14 +1499,17 @@ export default function UsersScreen() {
         else if (r === 'security') label = 'Security';
         else if (r === 'tenant') label = 'Clients';
         else if (r === 'super_tenant') label = 'Super Clients';
-        else {
-          if (!label.endsWith('s')) {
-            label = label + 's';
-          }
-        }
         return { key: r, label };
       }),
     ];
+  }, [users]);
+
+  const statusTabs = useMemo(() => {
+    const pending = users.filter((u) => isPendingUser(u)).length;
+    return STATUS_FILTER_OPTIONS.map((o) => ({
+      key: o.key,
+      label: o.key === 'pending' && pending > 0 ? `Pending (${pending})` : o.label,
+    }));
   }, [users]);
 
   // If the selected tab is no longer available in the roles list, reset it to 'all'
@@ -1240,7 +1521,6 @@ export default function UsersScreen() {
 
   // -- Registration approval (web UserDirectory handleApproveUser / handleRejectUser) --
   // Buttons follow web's approver rule; the server (POST /api/users/approve) re-checks it.
-  const { membership } = useAuth();
   const canApprove = useMemo(() => {
     const propertyRole = membership?.properties?.find((p) => p.id === propertyId)?.role ?? null;
     // org_role belongs to the primary organization; only count it for this property's organization.
@@ -1257,7 +1537,8 @@ export default function UsersScreen() {
     try {
       const res = await approveRegistration({
         userId: target.id,
-        propertyId,
+        // Web passes the directory's property (none in the organization-wide view).
+        propertyId: scope === 'property' ? propertyId : undefined,
         organizationId: organizationId || target.organizationId,
       });
       if (!res.success) throw new Error(res.error || 'Failed to approve user');
@@ -1277,7 +1558,7 @@ export default function UsersScreen() {
     try {
       const res = await rejectRegistration({
         userId: target.id,
-        propertyId,
+        propertyId: scope === 'property' ? propertyId : undefined,
         organizationId: organizationId || target.organizationId,
         reason,
       });
@@ -1307,18 +1588,16 @@ export default function UsersScreen() {
       u.full_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       u.email.toLowerCase().includes(searchQuery.toLowerCase());
 
-    const matchesTab =
-      selectedTab === 'all' ||
-      (selectedTab === PENDING_TAB
-        ? isPendingApproval(u)
-        : (u.propertyRole || u.role) === selectedTab || u.role === selectedTab);
+    // Web: role filter on orgRole || propertyRole, plus the status filter.
+    const matchesTab = selectedTab === 'all' || displayRole(u) === selectedTab;
+    const matchesStatus = matchesStatusFilter(u, statusFilter);
 
-    return matchesSearch && matchesTab;
+    return matchesSearch && matchesTab && matchesStatus;
   });
 
   const totalCount = users.length;
   const activeCount = users.filter((u) => u.is_active).length;
-  const pendingCount = users.filter((u) => isPendingApproval(u)).length;
+  const pendingCount = users.filter((u) => isPendingUser(u)).length;
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -1339,11 +1618,21 @@ export default function UsersScreen() {
             <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
           </TouchableOpacity>
           <View style={styles.headerTitleWrap}>
-            <Text style={[styles.headerTitleMain, { color: '#FFFFFF' }]}>Team</Text>
+            <Text style={[styles.headerTitleMain, { color: '#FFFFFF' }]}>{scope === 'organization' ? 'Organization Users' : 'Team'}</Text>
             <Text style={[styles.headerSubtitleMain, { color: '#94A3B8' }]}>
               {totalCount} members · {activeCount} active{pendingCount > 0 ? ` · ${pendingCount} pending` : ''}
             </Text>
           </View>
+          {/* Web InviteLinkGenerator is a master-admin tool (route is master-admin only). */}
+          {permissions.isMasterAdmin && organizationId ? (
+            <TouchableOpacity
+              style={[styles.headerAddBtn, { backgroundColor: 'rgba(255,255,255,0.12)', marginRight: 8 }]}
+              onPress={() => setShowInviteLinks(true)}
+              activeOpacity={0.8}
+            >
+              <Link2 size={18} color="#FFFFFF" />
+            </TouchableOpacity>
+          ) : null}
           <TouchableOpacity
             style={[styles.headerAddBtn, { backgroundColor: colors.primary }]}
             onPress={handleAddMember}
@@ -1352,6 +1641,30 @@ export default function UsersScreen() {
             <UserPlus size={18} color="#FFFFFF" />
           </TouchableOpacity>
         </View>
+
+        {/* Property / organization-wide view (web org directory; organization user managers only) */}
+        {permissions.canManageOrganization && organizationId ? (
+          <View style={styles.scopeToggle}>
+            {(['property', 'organization'] as DirectoryScope[]).map((key) => {
+              const on = scope === key;
+              return (
+                <TouchableOpacity
+                  key={key}
+                  style={[styles.scopeBtn, on && styles.scopeBtnOn]}
+                  onPress={() => {
+                    setScope(key);
+                    setSelectedTab('all');
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[styles.scopeText, on && styles.scopeTextOn]}>
+                    {key === 'property' ? 'This Property' : 'Whole Organization'}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        ) : null}
       </SafeBlurView>
 
       {/* Search Bar */}
@@ -1404,6 +1717,16 @@ export default function UsersScreen() {
         />
       </View>
 
+      {/* Status filter (web UserDirectory: all / pending / approved / active / inactive) */}
+      <View style={styles.statusWrapper}>
+        <SegmentedControl
+          selected={statusFilter}
+          onSelect={(key) => setStatusFilter(key as DirectoryStatusFilter)}
+          colors={colors}
+          tabs={statusTabs}
+        />
+      </View>
+
       {/* User List */}
       {isLoading ? (
         <LoadingState colors={colors} />
@@ -1420,6 +1743,7 @@ export default function UsersScreen() {
               isActing={actingUserId === item.id}
               onApprove={() => handleApprove(item)}
               onReject={() => setRejectTarget(item)}
+              showProperty={scope === 'organization'}
             />
           )}
           style={{ flex: 1 }}
@@ -1451,6 +1775,9 @@ export default function UsersScreen() {
         <UserDetailSheet
           user={selectedUser}
           propertyId={propertyId || ''}
+          organizationId={organizationId || ''}
+          scope={scope}
+          permissions={permissions}
           bottomSheetRef={userDetailSheetRef}
           colors={colors}
           onUpdate={refetch}
@@ -1470,10 +1797,22 @@ export default function UsersScreen() {
           bottomSheetRef={inviteSheetRef}
           propertyId={propertyId}
           organizationId={organizationId || ''}
+          scope={scope}
+          permissions={permissions}
           colors={colors}
           onSuccess={refetch}
         />
       )}
+
+      {/* Invite link generator (web InviteLinkGenerator, master admin) */}
+      {permissions.isMasterAdmin && organizationId ? (
+        <InviteLinkGeneratorModal
+          visible={showInviteLinks}
+          onClose={() => setShowInviteLinks(false)}
+          organizationId={organizationId}
+          defaultPropertyId={propertyId}
+        />
+      ) : null}
 
       {/* Mobile Footer */}
 
@@ -1486,6 +1825,30 @@ export default function UsersScreen() {
 // ─── Styles ────────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
+  scopeToggle: {
+    flexDirection: 'row',
+    marginTop: 12,
+    padding: 3,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+  },
+  scopeBtn: { flex: 1, paddingVertical: 8, borderRadius: 9, alignItems: 'center' },
+  scopeBtnOn: { backgroundColor: 'rgba(255,255,255,0.15)' },
+  scopeText: { color: '#94A3B8', fontSize: 12, fontWeight: '700' },
+  scopeTextOn: { color: '#FFFFFF', fontWeight: '800' },
+  statusWrapper: { paddingHorizontal: 16, paddingBottom: 12, marginTop: -4 },
+  cardPropertyRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
+  cardPropertyText: { color: '#708F96', fontSize: 11, fontWeight: '700', flexShrink: 1 },
+  roleGroupLabel: {
+    color: 'rgba(255,255,255,0.3)',
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+    marginBottom: 6,
+  },
   approvalRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
   approveBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: '#059669' },
   approveBtnText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800', letterSpacing: 0.5, textTransform: 'uppercase' },

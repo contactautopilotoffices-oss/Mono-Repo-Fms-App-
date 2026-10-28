@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/auth";
-import { canManageOrganization, canManageProperty, getUserProfile } from "@/lib/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { checkOrganizationUserManager, checkPropertyUserManager, isMasterAdmin } from "../../users/_lib/managementRoles";
+import { CREATE_ALLOWED_ROLES } from "../../users/_lib/roles";
 
 // Mirrors web isOrganizationWideUserRole (saas_one/backend/lib/users/managementRoles.ts).
 const ORG_WIDE_ROLES = new Set(["org_super_admin", "ops_super_admin", "procurement", "accounts", "hr", "hr_head", "super_tenant", "tech"]);
@@ -23,21 +24,34 @@ export async function POST(request: NextRequest) {
     const memberRole: string = role || "staff";
     const isOrgWideRole = ORG_WIDE_ROLES.has(memberRole);
 
-    if (memberRole === "master_admin") {
-      const callerProfile = await getUserProfile(auth.user.id);
-      if (!callerProfile?.is_master_admin) {
-        return NextResponse.json({ error: "Forbidden. Only Master Admins can create other Master Admins." }, { status: 403 });
-      }
+    if (!(CREATE_ALLOWED_ROLES as readonly string[]).includes(memberRole)) {
+      return NextResponse.json({ error: `Invalid role "${memberRole}"` }, { status: 400 });
+    }
+    if (!organization_id && !property_id) {
+      return NextResponse.json({ error: "organization_id or property_id is required" }, { status: 400 });
+    }
+    if (isOrgWideRole && !organization_id) {
+      return NextResponse.json({ error: "organization_id is required for organization-wide roles" }, { status: 400 });
     }
 
-    // Same split as web POST /api/users/create: org-wide roles (or no property) go to
-    // organization_memberships and need an org manager; property roles need a property manager.
-    const writesOrgMembership = !!organization_id && (isOrgWideRole || !property_id);
-    if (writesOrgMembership && !(await canManageOrganization(auth.user.id, organization_id))) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const callerIsMaster = await isMasterAdmin(auth.user.id);
+    if (memberRole === "master_admin" && !callerIsMaster) {
+      return NextResponse.json({ error: "Forbidden. Only Master Admins can create other Master Admins." }, { status: 403 });
     }
-    if (property_id && !(await canManageProperty(auth.user.id, property_id))) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+    // Same split and rule as web POST /api/users/create: org-wide roles (or no property) go to
+    // organization_memberships and need an organization user manager; property roles need the
+    // property's user manager (property_admin or organization user manager). Master admins pass both.
+    const writesOrgMembership = !!organization_id && (isOrgWideRole || !property_id);
+    if (!callerIsMaster) {
+      if (writesOrgMembership || (isOrgWideRole && property_id)) {
+        const scope = await checkOrganizationUserManager(auth.user.id, organization_id);
+        if (!scope.ok) return NextResponse.json({ error: scope.error }, { status: scope.status });
+      }
+      if (property_id) {
+        const scope = await checkPropertyUserManager(auth.user.id, property_id);
+        if (!scope.ok) return NextResponse.json({ error: scope.error }, { status: scope.status });
+      }
     }
 
     const admin = createAdminClient();
