@@ -12,6 +12,7 @@ import StatusBadge from './StatusBadge';
 import { useSharedTicker } from '@/hooks/useSharedTicker';
 import SafeBlurView from '@/components/ui/SafeBlurView';
 import { isTicketSlaBreached } from '@/services/ticketService';
+import TicketEscalationBadge from '@/components/escalation/TicketEscalationBadge';
 
 interface TicketListItemProps {
   id: string;
@@ -203,6 +204,7 @@ function TicketListItem({
                 <Text style={styles.clientText}>CLIENT</Text>
               </View>
             )}
+            <TicketEscalationBadge ticketId={id} variant="list" />
             {!!propertyName && (
               <View style={styles.propertyBadge}>
                 <Ionicons name="business-outline" size={10} color="#A5B4FC" />

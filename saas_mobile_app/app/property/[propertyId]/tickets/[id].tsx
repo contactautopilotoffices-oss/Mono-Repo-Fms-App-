@@ -60,6 +60,7 @@ import AIClassificationCard from '@/components/tickets/detail/AIClassificationCa
 import SLABreakdownCard from '@/components/tickets/detail/SLABreakdownCard';
 import AssetsWorkedOnCard from '@/components/tickets/detail/AssetsWorkedOnCard';
 import LogAssetWorkModal from '@/components/tickets/detail/LogAssetWorkModal';
+import TicketEscalationBadge from '@/components/escalation/TicketEscalationBadge';
 import { MentionPicker, MentionText, mentionQueryFrom, stripMentionQuery } from '@/components/tickets/detail/CommentMentions';
 import {
   claimTicket,
@@ -1498,7 +1499,7 @@ export default function TicketDetailScreen() {
               <View style={[styles.priorityBadge, { backgroundColor: pCfg.bg }]}>
                 <Text style={[styles.priorityText, { color: pCfg.text }]}>{pCfg.label}</Text>
               </View>
-
+              <TicketEscalationBadge ticketId={ticket.id} />
             </View>
           </SafeBlurView>
 

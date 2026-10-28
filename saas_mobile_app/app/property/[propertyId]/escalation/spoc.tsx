@@ -1,0 +1,59 @@
+/**
+ * Escalation SPOCs — web /[orgId]/settings/escalation (SpocMatrix, org-wide only).
+ * Reached from the escalation screen header (org admins). Who gets notified when
+ * something is raised as critical, per domain and escalation level.
+ */
+
+import React from 'react';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { useGlobalSearchParams, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
+import { ChevronLeft } from 'lucide-react-native';
+import SafeBlurView from '@/components/ui/SafeBlurView';
+import { useTheme } from '@/context';
+import { useAuth } from '@/hooks/useAuth';
+import SpocMatrix from '@/components/escalation/SpocMatrix';
+
+export default function EscalationSpocScreen() {
+  const { organizationId } = useGlobalSearchParams<{ propertyId: string; organizationId?: string }>();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { theme } = useTheme();
+  const { membership } = useAuth();
+  const isDark = theme === 'dark';
+  const orgId = (organizationId as string) || membership?.org_id || '';
+
+  return (
+    <View style={{ flex: 1 }}>
+      <LinearGradient colors={isDark ? ['#0f172a', '#1e1b4b', '#0f172a'] : ['#1e293b', '#334155', '#1e293b']} style={StyleSheet.absoluteFillObject} />
+      <SafeBlurView intensity={80} tint="dark" style={[styles.header, { paddingTop: insets.top + 10 }]}>
+        <View style={styles.headerTop}>
+          <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
+            <ChevronLeft size={22} color="#FFFFFF" />
+          </TouchableOpacity>
+          <View style={{ flex: 1, alignItems: 'center' }}>
+            <Text style={styles.headerTitle}>Escalation SPOCs</Text>
+            <Text style={styles.headerSub}>Per domain and level, organization-wide</Text>
+          </View>
+          <View style={{ width: 40 }} />
+        </View>
+      </SafeBlurView>
+      {orgId ? (
+        <SpocMatrix organizationId={orgId} />
+      ) : (
+        <View style={styles.empty}><Text style={styles.emptyText}>No organization selected</Text></View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: { paddingHorizontal: 16, paddingBottom: 16, borderBottomWidth: 1.5, borderBottomColor: 'rgba(255,255,255,0.12)', zIndex: 10 },
+  headerTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center' },
+  headerTitle: { fontSize: 20, fontFamily: 'Poppins-Bold', color: '#FFFFFF' },
+  headerSub: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: '#94A3B8', marginTop: 2 },
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  emptyText: { color: '#94A3B8', fontFamily: 'Urbanist-Medium' },
+});

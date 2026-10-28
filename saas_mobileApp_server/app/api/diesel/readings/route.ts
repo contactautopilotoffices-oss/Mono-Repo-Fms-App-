@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
 import { canManageProperty } from "@/lib/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { buildDieselReading, propertyGeneratorIds, saveDieselReading, type DieselReadingRow } from "../_lib/readings";
 
 export async function GET(request: NextRequest) {
   try {
@@ -30,7 +31,7 @@ export async function GET(request: NextRequest) {
     }
 
     const admin = createAdminClient();
-    let query = admin.from("diesel_readings").select("*, user:users(full_name)").eq("property_id", propertyId);
+    let query = admin.from("diesel_readings").select("*, user:users(full_name), generator:generators(name, make, tank_capacity_litres)").eq("property_id", propertyId);
 
     if (generatorId) query = query.eq("generator_id", generatorId);
     if (fromDate) query = query.gte("reading_date", fromDate);
@@ -52,6 +53,16 @@ export async function GET(request: NextRequest) {
   }
 }
 
+const MAX_BATCH = 500;
+
+/**
+ * POST /api/diesel/readings
+ *  - single: { property_id, generator_id, reading_date, ... }
+ *  - batch:  { property_id, readings: [{ generator_id, reading_date, ... }] } — web's
+ *    batch path (import / spreadsheet / scan quick-log): every row is priced with the
+ *    tariff active on its date and upserted on (generator_id, reading_date). Rows that
+ *    fail validation are skipped and reported in `errors` instead of failing the batch.
+ */
 export async function POST(request: NextRequest) {
   try {
     const auth = await getAuthenticatedUser(request);
@@ -59,10 +70,12 @@ export async function POST(request: NextRequest) {
       return auth.response ?? NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await request.json();
-    const propertyId = body.property_id;
+    const body = await request.json().catch(() => null);
+    if (!body) return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    const propertyId = body.property_id || body.propertyId;
+    const isBatch = Array.isArray(body.readings);
 
-    if (!propertyId || !body.generator_id || !body.reading_date) {
+    if (!propertyId || (!isBatch && (!body.generator_id || !body.reading_date))) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
     }
 
@@ -72,98 +85,81 @@ export async function POST(request: NextRequest) {
     }
 
     const admin = createAdminClient();
+    const generatorIds = await propertyGeneratorIds(admin, propertyId);
 
-    const { data: generator } = await admin
-      .from("generators")
-      .select("id")
-      .eq("id", body.generator_id)
-      .eq("property_id", propertyId)
-      .maybeSingle();
-    if (!generator) {
+    if (isBatch) {
+      const raw: any[] = body.readings;
+      if (raw.length === 0) return NextResponse.json({ error: "readings must be a non-empty array" }, { status: 400 });
+      if (raw.length > MAX_BATCH) {
+        return NextResponse.json({ error: `At most ${MAX_BATCH} readings per request` }, { status: 400 });
+      }
+
+      const errors: { index: number; reading_date?: string; error: string }[] = [];
+      const rows: DieselReadingRow[] = [];
+      const seen = new Set<string>();
+      const tariffCache = new Map<string, { id: string | null; rate: number }>();
+      for (let i = 0; i < raw.length; i++) {
+        const r = raw[i];
+        if (!r?.generator_id || !generatorIds.has(r.generator_id)) {
+          errors.push({ index: i, reading_date: r?.reading_date, error: "Generator not found in this property" });
+          continue;
+        }
+        const built = await buildDieselReading(admin, propertyId, auth.user.id, r, tariffCache);
+        if ("error" in built) {
+          errors.push({ index: i, reading_date: r?.reading_date, error: built.error });
+          continue;
+        }
+        // Postgres rejects an upsert that touches the same key twice; the last row wins.
+        const key = `${built.row.generator_id}::${built.row.reading_date}`;
+        if (seen.has(key)) {
+          const at = rows.findIndex((x) => `${x.generator_id}::${x.reading_date}` === key);
+          rows[at] = built.row;
+        } else {
+          seen.add(key);
+          rows.push(built.row);
+        }
+      }
+
+      if (rows.length === 0) {
+        return NextResponse.json({ error: errors[0]?.error || "No valid readings", errors }, { status: 400 });
+      }
+
+      const { data, error } = await admin
+        .from("diesel_readings")
+        .upsert(rows, { onConflict: "generator_id,reading_date", ignoreDuplicates: false })
+        .select("*");
+
+      if (!error) {
+        return NextResponse.json({ success: true, readings: data ?? [], saved: data?.length ?? rows.length, errors }, { status: 201 });
+      }
+
+      // Same fallback as web: no usable unique index -> update or insert row by row.
+      console.warn("[saas-mobile-server] diesel batch upsert fallback:", error.message);
+      const saved: any[] = [];
+      let lastErr: string | null = null;
+      for (const row of rows) {
+        const res = await saveDieselReading(admin, row);
+        if (res.error) {
+          lastErr = res.error.message;
+          errors.push({ index: -1, reading_date: row.reading_date, error: res.error.message });
+        } else if (res.data) {
+          saved.push(res.data);
+        }
+      }
+      if (saved.length === 0) {
+        return NextResponse.json({ error: lastErr || "Failed to save readings", errors }, { status: 500 });
+      }
+      return NextResponse.json({ success: true, readings: saved, saved: saved.length, errors }, { status: 201 });
+    }
+
+    if (!generatorIds.has(body.generator_id)) {
       return NextResponse.json({ error: "Generator not found in this property" }, { status: 404 });
     }
 
-    // Mirrors computeReadingWithCost in web POST /api/properties/[propertyId]/diesel-readings.
-    // computed_run_hours is a generated column, so it is never written.
-    const toNum = (v: unknown, fallback: number | null) =>
-      v !== "" && v !== null && v !== undefined ? Number(v) : fallback;
-    const readingDate = body.reading_date;
-    const openingHours = toNum(body.opening_hours, 0);
-    const closingHours = toNum(body.closing_hours, null);
-    const openingKwh = toNum(body.opening_kwh, 0);
-    const closingKwh = toNum(body.closing_kwh, null);
-    const openingDiesel = toNum(body.opening_diesel_level, 0) as number;
-    const closingDiesel = toNum(body.closing_diesel_level, null);
-    const addedLitres = Number(body.diesel_added_litres) || 0;
+    const built = await buildDieselReading(admin, propertyId, auth.user.id, body);
+    if ("error" in built) return NextResponse.json({ error: built.error }, { status: 400 });
 
-    if (addedLitres < 0) {
-      return NextResponse.json({ error: "diesel_added_litres cannot be negative" }, { status: 400 });
-    }
-    if (closingDiesel !== null && (!Number.isFinite(closingDiesel) || closingDiesel < 0)) {
-      return NextResponse.json({ error: "closing_diesel_level must be a non-negative number" }, { status: 400 });
-    }
-    // The tank cannot hold more at closing than it had (opening + added)
-    if (closingDiesel !== null && closingDiesel > openingDiesel + addedLitres + 1e-9) {
-      return NextResponse.json(
-        { error: `Closing level (${closingDiesel} L) cannot exceed opening + added (${openingDiesel + addedLitres} L)` },
-        { status: 400 },
-      );
-    }
-
-    // Consumption is never negative (web clamps with Math.max(0, ...))
-    const suppliedConsumed = body.computed_consumed_litres !== undefined && body.computed_consumed_litres !== null
-      ? Number(body.computed_consumed_litres)
-      : NaN;
-    const consumedLitres = Number.isFinite(suppliedConsumed)
-      ? Math.max(0, suppliedConsumed)
-      : (closingDiesel !== null ? Math.max(0, (openingDiesel + addedLitres) - closingDiesel) : 0);
-
-    let tariffRate = 0;
-    let tariffId: string | null = null;
-    const { data: tariffData } = await admin.rpc("get_active_dg_tariff", {
-      p_generator_id: body.generator_id,
-      p_date: readingDate,
-    });
-    if (Array.isArray(tariffData) && tariffData.length > 0) {
-      tariffId = tariffData[0].id;
-      tariffRate = tariffData[0].cost_per_litre || 0;
-    }
-
-    // Cost = units x DG rate (litres consumed, falling back to kWh)
-    const consumedKwh = closingKwh !== null && openingKwh !== null ? Math.max(0, closingKwh - openingKwh) : 0;
-    const units = consumedLitres > 0 ? consumedLitres : (consumedKwh > 0 ? consumedKwh : 0);
-
-    const readingPayload = {
-      property_id: propertyId,
-      generator_id: body.generator_id,
-      reading_date: readingDate,
-      opening_hours: openingHours,
-      closing_hours: closingHours,
-      opening_kwh: openingKwh,
-      closing_kwh: closingKwh,
-      opening_diesel_level: openingDiesel,
-      closing_diesel_level: closingDiesel,
-      diesel_added_litres: addedLitres,
-      computed_consumed_litres: consumedLitres,
-      notes: body.notes || null,
-      alert_status: ["normal", "warning", "critical"].includes(body.alert_status) ? body.alert_status : "normal",
-      created_by: auth.user.id,
-      tariff_id: tariffId,
-      tariff_rate_used: tariffRate,
-      computed_cost: units * tariffRate,
-    };
-
-    // One reading per generator per day: update the existing one, like web.
-    const { data: existing } = await admin
-      .from("diesel_readings")
-      .select("id")
-      .eq("generator_id", body.generator_id)
-      .eq("reading_date", readingDate)
-      .maybeSingle();
-
-    const { data, error } = existing
-      ? await admin.from("diesel_readings").update(readingPayload).eq("id", existing.id).select("*").maybeSingle()
-      : await admin.from("diesel_readings").insert(readingPayload).select("*").maybeSingle();
+    const { data, error } = await saveDieselReading(admin, built.row);
 
     if (error) {
       console.error("[saas-mobile-server] diesel readings POST error:", error);
@@ -173,6 +169,45 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true, reading: data }, { status: 201 });
   } catch (error) {
     console.error("[saas-mobile-server] diesel readings POST error:", error);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  }
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * DELETE /api/diesel/readings?propertyId=&ids=a,b,c — bulk delete (web DieselHistoryModal /
+ * DieselRegisterView loop DELETE ?id= per row; one scoped request here). Same gate as
+ * DELETE /api/diesel/readings/[id]. Carry-forward is derived on read, so nothing else changes.
+ */
+export async function DELETE(request: NextRequest) {
+  try {
+    const auth = await getAuthenticatedUser(request);
+    if (auth.response || !auth.user) {
+      return auth.response ?? NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const propertyId = request.nextUrl.searchParams.get("propertyId");
+    const ids = (request.nextUrl.searchParams.get("ids") || "")
+      .split(",").map((s) => s.trim()).filter(Boolean);
+    if (!propertyId) return NextResponse.json({ error: "Missing propertyId" }, { status: 400 });
+    if (ids.length === 0) return NextResponse.json({ error: "ids is required" }, { status: 400 });
+    if (ids.length > 500) return NextResponse.json({ error: "At most 500 ids per request" }, { status: 400 });
+    if (ids.some((id) => !UUID_RE.test(id))) return NextResponse.json({ error: "ids must be uuids" }, { status: 400 });
+    if (!(await canManageProperty(auth.user.id, propertyId))) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+    const admin = createAdminClient();
+    const { data, error } = await admin
+      .from("diesel_readings")
+      .delete()
+      .eq("property_id", propertyId)
+      .in("id", ids)
+      .select("id");
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+    const deleted = data?.length ?? 0;
+    return NextResponse.json({ success: true, deleted, failed: ids.length - deleted });
+  } catch (error) {
+    console.error("[saas-mobile-server] diesel readings bulk DELETE error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

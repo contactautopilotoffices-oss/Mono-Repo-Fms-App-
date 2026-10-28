@@ -12,20 +12,59 @@ const HIERARCHY_SELECT = `
   )
 `;
 
+/**
+ * GET /api/escalation
+ *   ?propertyId=…            property hierarchies (any property member), like web's property tab.
+ *   ?organizationId=…&scope=org
+ *                            every hierarchy of the organization, including org-wide ones
+ *                            (property_id NULL) — web OrgAdminDashboard "All properties"
+ *                            (EscalationHierarchyBuilder without propertyId). Org admins only.
+ *   &includeUsers=true       also returns the escalation employee pool.
+ */
 export async function GET(request: NextRequest) {
   try {
     const auth = await getAuthenticatedUser(request);
     if (auth.response || !auth.user) {
       return auth.response ?? NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    const propertyId = request.nextUrl.searchParams.get("propertyId");
-    const includeUsers = request.nextUrl.searchParams.get("includeUsers") === "true";
+    const sp = request.nextUrl.searchParams;
+    const propertyId = sp.get("propertyId");
+    const includeUsers = sp.get("includeUsers") === "true";
+    const orgScope = sp.get("scope") === "org";
+    const admin = createAdminClient();
+
+    if (orgScope) {
+      const requestedOrgId = sp.get("organizationId");
+      // A property id (when sent) pins the organization so the client can't name another one.
+      const organizationId = propertyId ? await getPropertyOrganizationId(propertyId) : requestedOrgId;
+      if (!organizationId) return NextResponse.json({ error: "organizationId is required" }, { status: 400 });
+      if (requestedOrgId && requestedOrgId !== organizationId) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+      if (!(await canManageOrganization(auth.user.id, organizationId))) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+
+      const { data: hierarchies, error } = await admin
+        .from("escalation_hierarchies")
+        .select(`${HIERARCHY_SELECT}, property:properties(id, name)`)
+        .eq("organization_id", organizationId)
+        .order("created_at", { ascending: false });
+      if (error) return NextResponse.json({ error: "Failed to fetch hierarchies" }, { status: 500 });
+
+      let users: any[] = [];
+      if (includeUsers) {
+        const pool = await loadEscalationEmployeePool(admin, auth.user.id, organizationId, null);
+        users = pool.employees;
+      }
+      return NextResponse.json({ hierarchies: normalizeHierarchies(hierarchies), users, canManage: true, organizationId });
+    }
+
     if (!propertyId) return NextResponse.json({ error: "Missing propertyId" }, { status: 400 });
 
     const access = await getPropertyAccess(auth.user.id, propertyId);
     if (!access.authorized) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
-    const admin = createAdminClient();
     // Levels joined with their employee, like web /api/escalation/hierarchies GET
     const { data: hierarchies, error } = await admin
       .from("escalation_hierarchies")
@@ -34,28 +73,30 @@ export async function GET(request: NextRequest) {
       .order("created_at", { ascending: false });
     if (error) return NextResponse.json({ error: "Failed to fetch hierarchies" }, { status: 500 });
 
-    const normalized = (hierarchies ?? []).map((h: any) => ({
-      ...h,
-      levels: (h.levels ?? []).slice().sort((a: any, b: any) => (a.level_number ?? 0) - (b.level_number ?? 0)),
-    }));
-
+    const organizationId = await getPropertyOrganizationId(propertyId);
     let users: any[] = [];
-    if (includeUsers) {
-      const organizationId = await getPropertyOrganizationId(propertyId);
-      if (organizationId) {
-        const pool = await loadEscalationEmployeePool(admin, auth.user.id, organizationId, propertyId);
-        users = pool.employees;
-      }
+    if (includeUsers && organizationId) {
+      const pool = await loadEscalationEmployeePool(admin, auth.user.id, organizationId, propertyId);
+      users = pool.employees;
     }
 
     // Same gate the write routes use, so the app can show/hide the builder consistently
     const canManage = await canManageProperty(auth.user.id, propertyId);
+    // Lets the app offer the org-wide view only to the people the org scope admits.
+    const canManageOrg = organizationId ? await canManageOrganization(auth.user.id, organizationId) : false;
 
-    return NextResponse.json({ hierarchies: normalized, users, canManage });
+    return NextResponse.json({ hierarchies: normalizeHierarchies(hierarchies), users, canManage, canManageOrg, organizationId });
   } catch (error) {
     console.error("[saas-mobile-server] escalation hierarchies GET error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
+}
+
+function normalizeHierarchies(rows: any[] | null) {
+  return (rows ?? []).map((h: any) => ({
+    ...h,
+    levels: (h.levels ?? []).slice().sort((a: any, b: any) => (a.level_number ?? 0) - (b.level_number ?? 0)),
+  }));
 }
 
 export async function POST(request: NextRequest) {

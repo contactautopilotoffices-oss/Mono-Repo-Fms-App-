@@ -1,10 +1,15 @@
 // @ts-nocheck
 import React, { useState, useEffect, useMemo } from 'react';
-import { View, Text, StyleSheet, TextInput, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, TextInput, TouchableOpacity, ActivityIndicator, Alert, Image } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming, interpolate, interpolateColor } from 'react-native-reanimated';
-import { Settings2, RotateCcw, Save, Trash2, Pencil } from 'lucide-react-native';
+import { Settings2, RotateCcw, Save, Trash2, Pencil, Camera, CheckCircle2, AlertCircle, Zap, X } from 'lucide-react-native';
+import * as ImagePicker from 'expo-image-picker';
+import * as ImageManipulator from 'expo-image-manipulator';
 import { Colors } from '@/constants/Colors';
-import { ElectricityMeter, MeterMultiplier, ElectricityReading, istToday, localDateFromYmd, ymdFromLocalDate } from '@/services/electricityService';
+import {
+  ElectricityMeter, MeterMultiplier, ElectricityReading, MeterOcrResult, istToday, localDateFromYmd, ymdFromLocalDate,
+  electricityService, ocrStatusFor,
+} from '@/services/electricityService';
 import { CustomDatePicker } from '@/components/shared/CustomDatePicker';
 
 interface MobileElectricityLoggerCardProps {
@@ -19,6 +24,10 @@ interface MobileElectricityLoggerCardProps {
   locationName?: string;
   colors: typeof Colors.light;
   isDark?: boolean;
+  /** Needed for the meter photo + AI OCR check (web ElectricityLoggerCard). */
+  propertyId?: string;
+  /** A reading an admin flagged for re-capture (ocr_status 'retake'): date and opening are locked to it. */
+  retakeTask?: ElectricityReading | null;
 }
 
 export function MobileElectricityLoggerCard({
@@ -32,11 +41,24 @@ export function MobileElectricityLoggerCard({
   sheetName,
   locationName,
   colors,
-  isDark
+  isDark,
+  propertyId,
+  retakeTask,
 }: MobileElectricityLoggerCardProps) {
   const [closingReading, setClosingReading] = useState('');
   // Default to today's IST business date (local-midnight Date so the picker fields line up)
-  const [readingDate, setReadingDate] = useState(() => localDateFromYmd(istToday()));
+  const [readingDate, setReadingDate] = useState(() => localDateFromYmd(retakeTask?.reading_date?.slice(0, 10) || istToday()));
+
+  // Photo + AI OCR (web ElectricityLoggerCard processMeterPhoto)
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [ocrResult, setOcrResult] = useState<MeterOcrResult | null>(null);
+  const [photoBusy, setPhotoBusy] = useState<null | 'upload'>(null);
+  const [statusMessage, setStatusMessage] = useState<{ text: string; type: 'info' | 'success' | 'error' } | null>(null);
+
+  // Retake mode: lock the date to the flagged reading (web disables the date input)
+  useEffect(() => {
+    if (retakeTask?.reading_date) setReadingDate(localDateFromYmd(retakeTask.reading_date.slice(0, 10)));
+  }, [retakeTask?.id, retakeTask?.reading_date]);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -133,8 +155,13 @@ export function MobileElectricityLoggerCard({
       openVal = 0;
     }
     
+    // Retake: web opens on the flagged reading's own opening
+    if (retakeTask && readingDateStr === (retakeTask.reading_date || '').slice(0, 10)) {
+      openVal = Number(retakeTask.opening_reading) || 0;
+    }
+
     return { opening: openVal };
-  }, [meter.id, meter.last_reading, readings, readingDate]);
+  }, [meter.id, meter.last_reading, readings, readingDate, retakeTask?.id, retakeTask?.opening_reading]);
 
   // Pre-fill closing reading if selecting a date that already has a reading
   useEffect(() => {
@@ -150,10 +177,74 @@ export function MobileElectricityLoggerCard({
   const numericClosing = closingReading === '' ? 0 : parseFloat(closingReading);
   const hasValidReading = !isNaN(numericClosing) && closingReading !== '' && numericClosing > opening;
 
+  // Web: photo -> compress (1024px) -> upload -> OCR; auto-fill the closing when confidence > 80.
+  const processMeterPhoto = async (source: 'camera' | 'gallery') => {
+    if (!propertyId) return;
+    try {
+      const perm = source === 'camera'
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('Permission needed', source === 'camera' ? 'Allow camera access to photograph the meter.' : 'Allow photo access to choose a meter photo.');
+        return;
+      }
+      const opts = { mediaTypes: ['images'] as ImagePicker.MediaType[], quality: 0.8, allowsEditing: false };
+      const picked = source === 'camera' ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
+      if (picked.canceled || !picked.assets?.[0]?.uri) return;
+
+      setPhotoBusy('upload');
+      setStatusMessage({ text: 'Compressing image...', type: 'info' });
+      const asset = picked.assets[0];
+      const compressed = await ImageManipulator.manipulateAsync(
+        asset.uri,
+        asset.width && asset.width > 1024 ? [{ resize: { width: 1024 } }] : [],
+        { compress: 0.7, format: ImageManipulator.SaveFormat.JPEG },
+      );
+      setStatusMessage({ text: 'Uploading photo & AI extraction...', type: 'info' });
+      const res = await electricityService.uploadMeterPhotoForOcr(propertyId, meter.id, {
+        uri: compressed.uri,
+        name: `${meter.id}_${Date.now()}.jpg`,
+        mimeType: 'image/jpeg',
+      });
+      if (res.photoUrl) setPhotoUrl(res.photoUrl);
+      if (res.error || !res.result) throw new Error(res.error || 'OCR failed');
+
+      setOcrResult(res.result);
+      setStatusMessage({ text: 'OCR Completed Successfully', type: 'success' });
+      setTimeout(() => setStatusMessage(null), 3000);
+      if (res.result.reading && res.result.confidence > 80) setClosingReading(String(res.result.reading));
+    } catch (e: any) {
+      console.error('Photo upload/OCR failed:', e);
+      setStatusMessage({ text: 'Upload or OCR failed. Try again.', type: 'error' });
+      setTimeout(() => setStatusMessage(null), 4000);
+    } finally {
+      setPhotoBusy(null);
+    }
+  };
+
+  const openPhotoMenu = () => {
+    Alert.alert('Meter Photo', 'Capture the meter display for an AI check', [
+      { text: 'Camera', onPress: () => processMeterPhoto('camera') },
+      { text: 'Gallery', onPress: () => processMeterPhoto('gallery') },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  };
+
+  const clearPhoto = () => { setPhotoUrl(null); setOcrResult(null); };
+
   const handleSaveEntry = async () => {
     if (!hasValidReading) return;
     setIsSubmitting(true);
     try {
+      // Web sends the photo + OCR fields only when an OCR result exists for the entry.
+      const ocrFields = ocrResult
+        ? {
+            photo_url: photoUrl || ocrResult.photo_url || null,
+            ocr_reading: ocrResult.reading,
+            ocr_confidence: ocrResult.confidence,
+            ocr_status: ocrStatusFor(numericClosing, ocrResult),
+          }
+        : {};
       await onSaveReading({
         meter_id: meter.id,
         reading_date: getLocalDateStr(readingDate),
@@ -161,13 +252,17 @@ export function MobileElectricityLoggerCard({
         closing_reading: numericClosing,
         // Log against the selected (most recent) multiplier version, like web
         multiplier_id: activeMultiplier?.id ?? null,
+        ...ocrFields,
       });
       setClosingReading('');
-      
-      // Auto-advance date by 1 day for consecutive logging
-      const nextDate = new Date(readingDate);
-      nextDate.setDate(nextDate.getDate() + 1);
-      setReadingDate(nextDate);
+      clearPhoto();
+
+      // Auto-advance date by 1 day for consecutive logging (not while answering a retake)
+      if (!retakeTask) {
+        const nextDate = new Date(readingDate);
+        nextDate.setDate(nextDate.getDate() + 1);
+        setReadingDate(nextDate);
+      }
     } catch (e) {
       console.error(e);
     } finally {
@@ -214,6 +309,18 @@ export function MobileElectricityLoggerCard({
         <View style={[styles.statusStrip, { backgroundColor: hasValidReading ? colors.primary : colors.border }]} />
 
         <View style={styles.cardContent}>
+          {retakeTask && (
+            <View style={styles.retakeBanner}>
+              <AlertCircle size={16} color="#f43f5e" />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.retakeTitle}>RETAKE REQUIRED</Text>
+                <Text style={styles.retakeSub}>PHOTO MISMATCH OR BLUR</Text>
+              </View>
+              <Text style={styles.retakeDate}>
+                {localDateFromYmd(retakeTask.reading_date.slice(0, 10)).toLocaleDateString('en-US', { day: '2-digit', month: 'short' })}
+              </Text>
+            </View>
+          )}
           {/* Header */}
           <View style={styles.headerRow}>
             <View style={styles.headerTitleContainer}>
@@ -244,7 +351,11 @@ export function MobileElectricityLoggerCard({
           {/* Reading Date */}
           <View style={styles.fieldSection}>
             <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Reading Date</Text>
-            <TouchableOpacity onPress={() => setShowDatePicker(true)} style={[styles.dateInput, { backgroundColor: colors.background, borderColor: colors.border }]}>
+            <TouchableOpacity
+              disabled={!!retakeTask}
+              onPress={() => setShowDatePicker(true)}
+              style={[styles.dateInput, { backgroundColor: colors.background, borderColor: colors.border, opacity: retakeTask ? 0.6 : 1 }]}
+            >
               <Text style={[styles.dateText, { color: colors.text }]}>
                 {readingDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
               </Text>
@@ -271,7 +382,28 @@ export function MobileElectricityLoggerCard({
 
           {/* Closing Reading */}
           <View style={styles.fieldSection}>
-            <Text style={[styles.fieldLabel, { color: colors.primary }]}>Closing Reading</Text>
+            <View style={styles.closingLabelRow}>
+              <Text style={[styles.fieldLabel, { color: colors.primary, marginBottom: 0 }]}>Closing Reading</Text>
+              {photoBusy ? (
+                <View style={styles.ocrChip}>
+                  <ActivityIndicator size="small" color={colors.primary} />
+                  <Text style={[styles.ocrChipText, { color: colors.primary }]}>AI EXTRACTING...</Text>
+                </View>
+              ) : ocrResult ? (
+                <View style={styles.ocrChip}>
+                  {ocrResult.confidence >= 92 ? <CheckCircle2 size={12} color="#10b981" /> : <AlertCircle size={12} color="#f59e0b" />}
+                  <Text style={[styles.ocrChipText, { color: ocrResult.confidence >= 92 ? '#10b981' : '#f59e0b' }]}>
+                    AI READ: {ocrResult.reading ?? '—'} ({ocrResult.confidence}%)
+                  </Text>
+                  {ocrResult.conversion_applied && (
+                    <View style={styles.pfChip}>
+                      <Zap size={10} color="#3b82f6" />
+                      <Text style={styles.pfChipText}>PF {ocrResult.pf_used}</Text>
+                    </View>
+                  )}
+                </View>
+              ) : null}
+            </View>
             <View style={styles.closingInputContainer}>
               <TextInput
                 value={closingReading}
@@ -283,8 +415,35 @@ export function MobileElectricityLoggerCard({
               />
               <View style={styles.closingRight}>
                 <Text style={[styles.unitText, { color: colors.textSecondary }]}>kWh</Text>
+                {propertyId && (
+                  <TouchableOpacity
+                    onPress={openPhotoMenu}
+                    disabled={!!photoBusy}
+                    style={[styles.cameraBtn, { backgroundColor: photoUrl ? 'rgba(16,185,129,0.15)' : colors.card, borderColor: photoUrl ? '#10b981' : colors.border }]}
+                  >
+                    {photoBusy ? <ActivityIndicator size="small" color={colors.primary} /> : <Camera size={16} color={photoUrl ? '#10b981' : colors.textSecondary} />}
+                  </TouchableOpacity>
+                )}
               </View>
             </View>
+            {statusMessage && (
+              <Text style={[styles.statusText, { color: statusMessage.type === 'error' ? '#ef4444' : statusMessage.type === 'success' ? '#10b981' : colors.textSecondary }]}>
+                {statusMessage.text}
+              </Text>
+            )}
+            {photoUrl && (
+              <View style={styles.photoRow}>
+                <Image source={{ uri: photoUrl }} style={styles.photoThumb} />
+                <Text style={[styles.statusText, { flex: 1, color: colors.textSecondary }]}>
+                  {ocrResult && closingReading !== '' && !isNaN(numericClosing)
+                    ? `Check: ${ocrStatusFor(numericClosing, ocrResult).toUpperCase()}`
+                    : 'Photo attached'}
+                </Text>
+                <TouchableOpacity onPress={clearPhoto} style={{ padding: 6 }}>
+                  <X size={14} color={colors.textSecondary} />
+                </TouchableOpacity>
+              </View>
+            )}
           </View>
 
           {/* Multiplied Preview */}
@@ -382,6 +541,19 @@ const styles = StyleSheet.create({
   container: {
     marginBottom: 16,
   },
+  retakeBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: 'rgba(244,63,94,0.25)', backgroundColor: 'rgba(244,63,94,0.1)', marginBottom: 12 },
+  retakeTitle: { fontSize: 11, fontFamily: 'Poppins-Bold', color: '#f43f5e', letterSpacing: 0.5 },
+  retakeSub: { fontSize: 9, fontFamily: 'Urbanist-Bold', color: '#f43f5e', opacity: 0.8 },
+  retakeDate: { fontSize: 10, fontFamily: 'Poppins-Bold', color: '#f43f5e', opacity: 0.7 },
+  closingLabelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 6, flexWrap: 'wrap' },
+  ocrChip: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  ocrChipText: { fontSize: 10, fontFamily: 'Poppins-Bold' },
+  pfChip: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 4, paddingVertical: 1, borderRadius: 4, backgroundColor: 'rgba(59,130,246,0.1)' },
+  pfChipText: { fontSize: 9, fontFamily: 'Poppins-Bold', color: '#3b82f6' },
+  cameraBtn: { marginLeft: 6, width: 32, height: 32, borderRadius: 8, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  statusText: { fontSize: 11, fontFamily: 'Urbanist-SemiBold', marginTop: 6 },
+  photoRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
+  photoThumb: { width: 44, height: 44, borderRadius: 8, backgroundColor: '#0002' },
   card: {
     borderRadius: 20,
     borderWidth: 1,

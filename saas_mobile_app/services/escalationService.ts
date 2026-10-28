@@ -65,6 +65,8 @@ export interface EscalationHierarchy {
   created_at?: string;
   updated_at?: string;
   levels?: EscalationLevel[];
+  /** Joined in the org-wide view; null for an org-wide hierarchy (property_id NULL). */
+  property?: { id: string; name: string } | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -74,7 +76,14 @@ export interface EscalationHierarchy {
 export async function fetchEscalationHierarchies(
   propertyId: string,
   _organizationId?: string | null
-): Promise<{ hierarchies?: EscalationHierarchy[]; users?: EscalationEmployee[]; canManage?: boolean; error?: string }> {
+): Promise<{
+  hierarchies?: EscalationHierarchy[];
+  users?: EscalationEmployee[];
+  canManage?: boolean;
+  canManageOrg?: boolean;
+  organizationId?: string | null;
+  error?: string;
+}> {
   try {
     // Scoped server route: hierarchies + levels + level employee, the employee pool
     // (web /api/escalation/employees rules) and the server's manage permission.
@@ -82,17 +91,161 @@ export async function fetchEscalationHierarchies(
       hierarchies?: EscalationHierarchy[];
       users?: EscalationEmployee[];
       canManage?: boolean;
+      canManageOrg?: boolean;
+      organizationId?: string | null;
     }>('/api/escalation', { propertyId, includeUsers: 'true' });
 
     if (error) throw new Error(routeErrorMessage(error));
 
-    const hierarchies = (data?.hierarchies ?? []).map((h) => ({
-      ...h,
-      levels: (h.levels ?? []).slice().sort((a, b) => (a.level_number ?? 0) - (b.level_number ?? 0)),
-    }));
-    return { hierarchies, users: data?.users ?? [], canManage: !!data?.canManage };
+    return {
+      hierarchies: sortLevels(data?.hierarchies),
+      users: data?.users ?? [],
+      canManage: !!data?.canManage,
+      canManageOrg: !!data?.canManageOrg,
+      organizationId: data?.organizationId ?? null,
+    };
   } catch (err: any) {
     console.error('[escalationService] fetchEscalationHierarchies:', err);
+    return { error: err.message };
+  }
+}
+
+function sortLevels(rows?: EscalationHierarchy[] | null): EscalationHierarchy[] {
+  return (rows ?? []).map((h) => ({
+    ...h,
+    levels: (h.levels ?? []).slice().sort((a, b) => (a.level_number ?? 0) - (b.level_number ?? 0)),
+  }));
+}
+
+// ---------------------------------------------------------------------------
+// Organization view (web OrgAdminDashboard escalation tab, "All properties"):
+// every hierarchy of the org, including org-wide ones (property_id NULL).
+// Org admins only: the server derives the org from the property and checks canManageOrganization.
+// ---------------------------------------------------------------------------
+
+export async function fetchOrgEscalationHierarchies(
+  propertyId: string
+): Promise<{ hierarchies?: EscalationHierarchy[]; users?: EscalationEmployee[]; organizationId?: string | null; error?: string }> {
+  try {
+    const { data, error } = await serverApi.get<{
+      hierarchies?: EscalationHierarchy[];
+      users?: EscalationEmployee[];
+      organizationId?: string | null;
+    }>('/api/escalation', { propertyId, scope: 'org', includeUsers: 'true' });
+    if (error) throw new Error(routeErrorMessage(error));
+    return { hierarchies: sortLevels(data?.hierarchies), users: data?.users ?? [], organizationId: data?.organizationId ?? null };
+  } catch (err: any) {
+    console.error('[escalationService] fetchOrgEscalationHierarchies:', err);
+    return { error: err.message };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Enable / disable (web toggleActive: PUT { is_active })
+// ---------------------------------------------------------------------------
+
+export async function setEscalationHierarchyActive(hierarchyId: string, isActive: boolean): Promise<{ error?: string }> {
+  try {
+    const { error } = await serverApi.patch(`/api/escalation/${hierarchyId}`, { is_active: isActive });
+    if (error) throw new Error(routeErrorMessage(error));
+    return {};
+  } catch (err: any) {
+    console.error('[escalationService] setEscalationHierarchyActive:', err);
+    return { error: err.message };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Ticket escalation state for the "Level N Active" / "Escalation paused" badges
+// ---------------------------------------------------------------------------
+
+export interface TicketEscalationStatus { level: number; paused: boolean; hasHierarchy: boolean }
+
+export async function fetchTicketEscalationStatuses(
+  ticketIds: string[]
+): Promise<{ statuses?: Record<string, TicketEscalationStatus>; error?: string }> {
+  try {
+    if (ticketIds.length === 0) return { statuses: {} };
+    const { data, error } = await serverApi.get<{ statuses?: Record<string, TicketEscalationStatus> }>(
+      '/api/escalation/ticket-status',
+      { ticketIds: ticketIds.join(',') }
+    );
+    if (error) throw new Error(routeErrorMessage(error));
+    return { statuses: data?.statuses ?? {} };
+  } catch (err: any) {
+    return { error: err.message };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// SPOC matrix (web /api/workflows/spoc + SpocMatrix)
+// ---------------------------------------------------------------------------
+
+export type SpocDomain = 'ticket' | 'procurement' | 'petty_cash' | 'payment';
+
+export interface SpocRule {
+  id: string;
+  property_id: string | null;
+  domain: SpocDomain;
+  stage: string;
+  level: number;
+  spoc_user_id: string | null;
+  spoc_role: string | null;
+  sla_hours: number | null;
+  is_active: boolean;
+  spoc?: { id: string; full_name: string | null; email: string | null } | null;
+}
+
+export interface SpocRuleInput {
+  stage: string;
+  level: number;
+  spoc_user_id: string | null;
+  spoc_role: string | null;
+  sla_hours: number | null;
+}
+
+export async function fetchSpocMatrix(params: {
+  organizationId: string;
+  domain: SpocDomain;
+  propertyId?: string | null;
+}): Promise<{ rules?: SpocRule[]; employees?: EscalationEmployee[]; canEdit?: boolean; error?: string }> {
+  try {
+    const query: Record<string, string> = {
+      organization_id: params.organizationId,
+      domain: params.domain,
+      includeEmployees: 'true',
+    };
+    if (params.propertyId) query.property_id = params.propertyId;
+    const { data, error } = await serverApi.get<{ rules?: SpocRule[]; employees?: EscalationEmployee[]; can_edit?: boolean }>(
+      '/api/workflows/spoc',
+      query
+    );
+    if (error) throw new Error(routeErrorMessage(error));
+    return { rules: data?.rules ?? [], employees: data?.employees ?? [], canEdit: data?.can_edit !== false };
+  } catch (err: any) {
+    console.error('[escalationService] fetchSpocMatrix:', err);
+    return { error: err.message };
+  }
+}
+
+export async function saveSpocMatrix(payload: {
+  organizationId: string;
+  domain: SpocDomain;
+  propertyId?: string | null;
+  rules: SpocRuleInput[];
+}): Promise<{ error?: string }> {
+  try {
+    // The route takes PUT like web; it also accepts POST because serverApi has no put().
+    const { error } = await serverApi.post('/api/workflows/spoc', {
+      organization_id: payload.organizationId,
+      property_id: payload.propertyId || null,
+      domain: payload.domain,
+      rules: payload.rules,
+    });
+    if (error) throw new Error(routeErrorMessage(error));
+    return {};
+  } catch (err: any) {
+    console.error('[escalationService] saveSpocMatrix:', err);
     return { error: err.message };
   }
 }
@@ -138,7 +291,8 @@ function routeErrorMessage(error: { message: string }): string {
 // ---------------------------------------------------------------------------
 
 export async function createEscalationHierarchy(payload: {
-  propertyId: string;
+  /** null creates an org-wide hierarchy (property_id NULL); needs organizationId and an org admin. */
+  propertyId: string | null;
   organizationId: string;
   name: string;
   description?: string | null;
@@ -148,7 +302,7 @@ export async function createEscalationHierarchy(payload: {
 }): Promise<{ hierarchy?: EscalationHierarchy; error?: string }> {
   try {
     const { data, error } = await serverApi.post<{ hierarchy?: EscalationHierarchy }>('/api/escalation', {
-      propertyId: payload.propertyId,
+      propertyId: payload.propertyId || null,
       organizationId: payload.organizationId || undefined,
       name: payload.name,
       description: payload.description ?? null,

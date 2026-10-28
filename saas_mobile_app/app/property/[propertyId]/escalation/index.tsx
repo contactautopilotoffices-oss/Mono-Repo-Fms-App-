@@ -2,7 +2,7 @@
 import React, { useState, useCallback, useMemo } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput,
-  Modal, Alert, ActivityIndicator, RefreshControl, ScrollView, KeyboardAvoidingView, Platform,
+  Modal, Alert, ActivityIndicator, RefreshControl, ScrollView, KeyboardAvoidingView, Platform, Switch,
 } from 'react-native';
 import { useGlobalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,7 +13,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import SafeBlurView from '@/components/ui/SafeBlurView';
 import {
   ArrowUpCircle, Plus, ChevronRight, X, ArrowUp, Clock, Users,
-  Save, Trash2, ChevronLeft, Shield, Zap, Timer, User, Bell, Mail, Star,
+  Save, Trash2, ChevronLeft, Shield, Zap, Timer, User, Bell, Mail, Star, Building2, Globe, Network,
 } from 'lucide-react-native';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
@@ -21,6 +21,7 @@ import { queryKeys } from '@/utils/queryKeys';
 import {
   fetchEscalationHierarchies, createEscalationHierarchy,
   updateEscalationHierarchy, deleteEscalationHierarchy,
+  fetchOrgEscalationHierarchies, setEscalationHierarchyActive,
   EscalationHierarchy, EscalationLevel,
   NOTIFICATION_CHANNELS, DEFAULT_NOTIFICATION_CHANNELS,
 } from '@/services/escalationService';
@@ -135,9 +136,12 @@ export default function EscalationScreen() {
   // Web builder: "Escalate if MST idle for N minutes" (1-1440) and "Set as default for this property"
   const [formTrigger, setFormTrigger] = useState('30');
   const [formIsDefault, setFormIsDefault] = useState(false);
+  // Web OrgAdminDashboard: "All properties" shows every org hierarchy incl. org-wide (property_id NULL)
+  const [scope, setScope] = useState<'property' | 'org'>('property');
+  const [togglingId, setTogglingId] = useState<string | null>(null);
 
   const fetchAll = useCallback(async () => {
-    if (!propertyId) return { hierarchies: [] as EscalationHierarchy[], users: [] as UserOption[], canManage: false };
+    if (!propertyId) return { hierarchies: [] as EscalationHierarchy[], users: [] as UserOption[], canManage: false, canManageOrg: false, organizationId: null as string | null };
     // One scoped server call: hierarchies (levels + employee joined), the web employee pool and the manage gate
     const hRes = await fetchEscalationHierarchies(propertyId, membership?.org_id ?? undefined);
     if (hRes.error) throw new Error(hRes.error);
@@ -145,6 +149,8 @@ export default function EscalationScreen() {
       hierarchies: (hRes.hierarchies || []) as EscalationHierarchy[],
       users: (hRes.users || []) as UserOption[],
       canManage: !!hRes.canManage,
+      canManageOrg: !!hRes.canManageOrg,
+      organizationId: hRes.organizationId ?? null,
     };
   }, [propertyId, membership?.org_id]);
 
@@ -156,10 +162,31 @@ export default function EscalationScreen() {
 
   // Pull-to-refresh spinner is driven by the gesture, not by isFetching:
   // bound to isFetching, every background revalidation looked like a full reload.
-  const { refreshing: pullRefreshing, onRefresh: onPullRefresh } = usePullToRefresh(refetch);
+  const canManageOrg = !!data?.canManageOrg;
+  const isOrgScope = scope === 'org' && canManageOrg;
 
-  const hierarchies = data?.hierarchies ?? [];
-  const users = data?.users ?? [];
+  const fetchOrg = useCallback(async () => {
+    const res = await fetchOrgEscalationHierarchies(propertyId);
+    if (res.error) throw new Error(res.error);
+    return { hierarchies: res.hierarchies ?? [], users: (res.users ?? []) as UserOption[], organizationId: res.organizationId ?? null };
+  }, [propertyId]);
+
+  const { data: orgData, isLoading: orgLoading, refetch: refetchOrg } = useServerQuery(
+    [...queryKeys.property.escalation(propertyId), 'org'],
+    fetchOrg,
+    { staleTime: 1000 * 60 * 5, enabled: !!propertyId && isOrgScope },
+  );
+
+  // After a write both views can be stale (an org-wide edit shows up in neither cache otherwise).
+  const refetchAll = useCallback(async () => {
+    await Promise.all([refetch(), canManageOrg ? refetchOrg() : Promise.resolve()]);
+  }, [refetch, refetchOrg, canManageOrg]);
+
+  const { refreshing: pullRefreshing, onRefresh: onPullRefresh } = usePullToRefresh(isOrgScope ? refetchOrg : refetch);
+
+  const hierarchies = (isOrgScope ? orgData?.hierarchies : data?.hierarchies) ?? [];
+  const users = (isOrgScope ? orgData?.users : data?.users) ?? [];
+  const organizationId = (isOrgScope ? orgData?.organizationId : data?.organizationId) || data?.organizationId || membership?.org_id || '';
 
   // Same gate as the write routes (server canManageProperty) — includes MST, like web
   const roleFallback = useMemo(() => {
@@ -169,7 +196,8 @@ export default function EscalationScreen() {
     const or = membership.org_role?.toLowerCase();
     return (!!pr && MANAGE_PROPERTY_ROLES.includes(pr)) || (!!or && MANAGE_ORG_ROLES.includes(or));
   }, [membership, propertyId]);
-  const isAdmin = data ? !!data.canManage : roleFallback;
+  // Org view is served only to org admins (server canManageOrganization), so they can manage everything in it.
+  const isAdmin = isOrgScope ? true : data ? !!data.canManage : roleFallback;
 
   const parsedTrigger = () => Math.min(1440, Math.max(1, parseInt(formTrigger, 10) || 1));
 
@@ -208,7 +236,9 @@ export default function EscalationScreen() {
         activeOpacity={0.8}
       >
         <Star size={14} color={formIsDefault ? '#FFFFFF' : '#94A3B8'} />
-        <Text style={[styles.defaultToggleText, formIsDefault && { color: '#FFFFFF' }]}>Set as default for this property</Text>
+        <Text style={[styles.defaultToggleText, formIsDefault && { color: '#FFFFFF' }]}>
+          {isOrgScope && !(selectedHierarchy?.property_id) ? 'Set as default for the organization' : 'Set as default for this property'}
+        </Text>
       </TouchableOpacity>
       {formIsDefault && <Text style={styles.defaultHint}>New tickets will auto-attach this hierarchy.</Text>}
     </View>
@@ -246,8 +276,9 @@ export default function EscalationScreen() {
     setIsSaving(true);
     try {
       const res = await createEscalationHierarchy({
-        propertyId,
-        organizationId: membership?.org_id || '',
+        // Org view creates an org-wide hierarchy (property_id NULL), like web without a property selected
+        propertyId: isOrgScope ? null : propertyId,
+        organizationId,
         name: formName.trim(),
         description: formDescription.trim() || null,
         trigger_after_minutes: parsedTrigger(),
@@ -261,7 +292,7 @@ export default function EscalationScreen() {
       if (res.error) throw new Error(res.error);
       setShowCreateModal(false);
       resetForm();
-      await refetch();
+      await refetchAll();
       Alert.alert('✅ Created', 'Escalation hierarchy created');
     } catch (err: any) { Alert.alert('Error', err.message); }
     finally { setIsSaving(false); }
@@ -290,7 +321,7 @@ export default function EscalationScreen() {
       if (res.error) throw new Error(res.error);
       setShowEditModal(false); setSelectedHierarchy(null);
       resetForm();
-      await refetch();
+      await refetchAll();
       Alert.alert('✅ Updated', 'Escalation hierarchy updated');
     } catch (err: any) { Alert.alert('Error', err.message); }
     finally { setIsSaving(false); }
@@ -305,11 +336,22 @@ export default function EscalationScreen() {
         onPress: async () => {
           const res = await deleteEscalationHierarchy(h.id, propertyId);
           if (res.error) { Alert.alert('Error', res.error); return; }
-          await refetch();
+          await refetchAll();
           Alert.alert('✅ Deleted', 'Hierarchy deleted');
         },
       },
     ]);
+  };
+
+  // ── Enable / disable (web toggleActive) ─────────────────────────────────
+  const handleToggleActive = async (h: EscalationHierarchy) => {
+    const next = h.is_active === false;
+    setTogglingId(h.id);
+    try {
+      const res = await setEscalationHierarchyActive(h.id, next);
+      if (res.error) { Alert.alert('Error', res.error); return; }
+      await refetchAll();
+    } finally { setTogglingId(null); }
   };
 
   const openEdit = (h: EscalationHierarchy) => {
@@ -330,7 +372,7 @@ export default function EscalationScreen() {
 
   // ─── Render ───────────────────────────────────────────────────────────────
 
-  if (isLoading && hierarchies.length === 0) {
+  if ((isLoading || (isOrgScope && orgLoading)) && hierarchies.length === 0) {
     return (
       <View style={[styles.container, { paddingTop: insets.top }]}>
         <LinearGradient colors={isDark ? ['#0f172a', '#1e1b4b'] : ['#eef2f6', '#f8fafc']} style={StyleSheet.absoluteFillObject} />
@@ -356,8 +398,34 @@ export default function EscalationScreen() {
             <Text style={styles.headerTitle}>Escalation</Text>
             <Text style={styles.headerSub}>{stats.total} hierarchy, {stats.active} active</Text>
           </View>
-          <View style={{ width: 40 }} />
+          {canManageOrg ? (
+            <TouchableOpacity
+              style={styles.backBtn}
+              onPress={() => router.push({ pathname: '/property/[propertyId]/escalation/spoc', params: { propertyId, organizationId } } as any)}
+              accessibilityLabel="SPOC matrix"
+            >
+              <Network size={18} color="#FFFFFF" />
+            </TouchableOpacity>
+          ) : (
+            <View style={{ width: 40 }} />
+          )}
         </View>
+        {canManageOrg && (
+          <View style={styles.scopeRow}>
+            {[
+              { key: 'property', label: 'This Property', icon: Building2 },
+              { key: 'org', label: 'Organization', icon: Globe },
+            ].map((opt) => {
+              const on = scope === opt.key;
+              return (
+                <TouchableOpacity key={opt.key} style={[styles.scopeChip, on && styles.scopeChipActive]} onPress={() => setScope(opt.key as any)}>
+                  <opt.icon size={13} color={on ? '#FFFFFF' : '#94A3B8'} />
+                  <Text style={[styles.scopeChipText, on && { color: '#FFFFFF' }]}>{opt.label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
       </SafeBlurView>
 
       {/* Stats Row */}
@@ -403,6 +471,19 @@ export default function EscalationScreen() {
                     <Text style={styles.hCardName}>{item.name}</Text>
                     {item.description && <Text style={styles.hCardDesc}>{item.description}</Text>}
                     <View style={styles.badgeRow}>
+                      {isOrgScope && (
+                        <View style={[styles.badge, { backgroundColor: item.property_id ? '#6366F122' : '#10B98122' }]}>
+                          {item.property_id ? <Building2 size={10} color="#A5B4FC" /> : <Globe size={10} color="#34D399" />}
+                          <Text style={[styles.badgeText, { color: item.property_id ? '#A5B4FC' : '#34D399' }]} numberOfLines={1}>
+                            {item.property_id ? item.property?.name || 'Property' : 'Org-wide'}
+                          </Text>
+                        </View>
+                      )}
+                      {item.is_active === false && (
+                        <View style={[styles.badge, { backgroundColor: '#64748B33' }]}>
+                          <Text style={[styles.badgeText, { color: '#94A3B8' }]}>Disabled</Text>
+                        </View>
+                      )}
                       {item.is_default && (
                         <View style={[styles.badge, { backgroundColor: '#708F9633' }]}>
                           <Star size={10} color="#A5C3C9" />
@@ -417,9 +498,22 @@ export default function EscalationScreen() {
                   </View>
                 </View>
                 {isAdmin && (
-                  <TouchableOpacity onPress={() => handleDelete(item)} style={{ padding: 8 }}>
-                    <Trash2 size={18} color="#EF4444" />
-                  </TouchableOpacity>
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    {togglingId === item.id ? (
+                      <ActivityIndicator size="small" color="#10B981" style={{ marginHorizontal: 10 }} />
+                    ) : (
+                      <Switch
+                        value={item.is_active !== false}
+                        onValueChange={() => handleToggleActive(item)}
+                        trackColor={{ false: '#334155', true: '#10B98199' }}
+                        thumbColor={item.is_active !== false ? '#10B981' : '#94A3B8'}
+                        accessibilityLabel={item.is_active !== false ? 'Disable hierarchy' : 'Enable hierarchy'}
+                      />
+                    )}
+                    <TouchableOpacity onPress={() => handleDelete(item)} style={{ padding: 8 }}>
+                      <Trash2 size={18} color="#EF4444" />
+                    </TouchableOpacity>
+                  </View>
                 )}
               </View>
               {/* Levels preview */}
@@ -445,7 +539,7 @@ export default function EscalationScreen() {
 
       {/* FAB */}
       {isAdmin && (
-        <TouchableOpacity style={styles.fab} onPress={() => { resetForm(); setShowCreateModal(true); }}>
+        <TouchableOpacity style={styles.fab} onPress={() => { resetForm(); setSelectedHierarchy(null); setShowCreateModal(true); }}>
           <Plus size={24} color="#FFFFFF" />
         </TouchableOpacity>
       )}
@@ -457,7 +551,7 @@ export default function EscalationScreen() {
             <View style={[styles.modalSheet, { backgroundColor: '#1E293B' }]}>
               <View style={styles.modalHandle} />
               <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>New Escalation Hierarchy</Text>
+                <Text style={styles.modalTitle}>{isOrgScope ? 'New Org-wide Hierarchy' : 'New Escalation Hierarchy'}</Text>
                 <TouchableOpacity onPress={() => setShowCreateModal(false)}><X size={20} color="#94A3B8" /></TouchableOpacity>
               </View>
               <ScrollView style={{ maxHeight: '70%' }} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
@@ -646,6 +740,10 @@ const styles = StyleSheet.create({
   defaultToggleText: { fontSize: 12, fontFamily: 'Urbanist-Bold', color: '#94A3B8' },
   defaultHint: { fontSize: 11, fontFamily: 'Urbanist-Medium', color: '#A5C3C9' },
   channelChip: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  scopeRow: { flexDirection: 'row', gap: 8, marginTop: 12, justifyContent: 'center' },
+  scopeChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.08)' },
+  scopeChipActive: { backgroundColor: '#708F96' },
+  scopeChipText: { fontSize: 12, fontFamily: 'Urbanist-Bold', color: '#94A3B8' },
   channelChipActive: { backgroundColor: '#3B82F6' },
   // unused
   levelRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },

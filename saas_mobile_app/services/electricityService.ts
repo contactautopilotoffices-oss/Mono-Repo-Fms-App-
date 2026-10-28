@@ -1,4 +1,7 @@
 import { serverApi } from '@/lib/serverApi';
+import { getSupabaseToken } from '@/utils/supabase/mobile-auth';
+
+const MOBILE_SERVER_URL = process.env.EXPO_PUBLIC_MOBILE_SERVER_URL ?? 'http://192.168.31.236:3000';
 
 // ---------------------------------------------------------------------------
 // Types (aligned with saas_one schema)
@@ -84,6 +87,65 @@ export interface ReadingPayload {
   multiplier_value_used?: number | null;
   /** 'warning' when units exceed 1.25x the 30-day average (web ElectricityStaffDashboard). */
   alert_status?: 'normal' | 'warning' | 'critical';
+  /** Photo + AI OCR check (web ElectricityLoggerCard). */
+  ocr_reading?: number | null;
+  ocr_confidence?: number | null;
+  ocr_status?: OcrStatus | null;
+}
+
+export type OcrStatus = 'verified' | 'mismatch' | 'review' | 'retake' | 'pending';
+
+/** What POST /api/electricity/ocr returns (web /api/ocr/meter content + the uploaded photo). */
+export interface MeterOcrResult {
+  reading: number | null;
+  confidence: number;
+  unit?: 'kWh' | 'kVAh' | 'unknown';
+  is_blurry?: boolean;
+  digits_found?: string[];
+  conversion_applied?: boolean;
+  pf_used?: number;
+  photo_url: string;
+}
+
+/**
+ * Web ElectricityLoggerCard status rule for a reading checked against its photo:
+ * verified (>= 92% and equal), retake (< 75% or blurry), review / mismatch otherwise.
+ */
+export function ocrStatusFor(manual: number, ocr: { reading: number | null; confidence: number; is_blurry?: boolean }): OcrStatus {
+  const isMatch = ocr.reading != null && Math.abs(manual - ocr.reading) < 0.01;
+  if (ocr.confidence >= 92 && isMatch) return 'verified';
+  if (ocr.confidence < 75 || ocr.is_blurry) return 'retake';
+  if (!isMatch) return ocr.confidence >= 75 ? 'review' : 'mismatch';
+  return 'pending';
+}
+
+export interface ParsedImportRow {
+  rowNum: number;
+  date: string;
+  openingReading: number;
+  closingReading: number;
+  notes: string;
+  error?: string;
+}
+
+export interface FacilityHierarchySheet {
+  sheetName: string;
+  groups: { locationName: string; meters: { name: string; unit: string; meterConstant: number }[] }[];
+}
+
+export interface OrgElectricityData {
+  properties: { id: string; name: string; code?: string | null }[];
+  meters: ElectricityMeter[];
+  readings: (ElectricityReading & { property?: { id: string; name: string } | null })[];
+}
+
+function errorFromBody(text: string, fallback: string): string {
+  try {
+    const parsed = JSON.parse(text);
+    return parsed?.error || parsed?.message || fallback;
+  } catch {
+    return text && text.length < 200 ? text : fallback;
+  }
 }
 
 export interface MultiplierSavePayload {
@@ -200,6 +262,79 @@ export const electricityService = {
       property_id: propertyId
     });
     return { success: !res.error, data: res.data?.reading ?? null, error: res.error };
+  },
+
+  // ── Batch submit ("Submit all meters" / CSV import, web batch POST) ──────
+  async submitReadingsBatch(propertyId: string, readings: ReadingPayload[]) {
+    const res = await serverApi.post<{ count: number; created: number; updated: number }>('/api/electricity/readings', {
+      property_id: propertyId,
+      readings,
+    });
+    return { success: !res.error, data: res.data ?? null, error: res.error };
+  },
+
+  // ── Verify / retake / manual override (web PATCH) ─────────────────────────
+  async updateReading(propertyId: string, readingId: string, updates: Partial<ReadingPayload>) {
+    const res = await serverApi.patch<{ reading: ElectricityReading }>('/api/electricity/readings', {
+      ...updates,
+      id: readingId,
+      propertyId,
+    });
+    return { success: !res.error, data: res.data?.reading ?? null, error: res.error };
+  },
+
+  // ── Meter photo upload + AI OCR (web storage upload + /api/ocr/meter) ────
+  async uploadMeterPhotoForOcr(
+    propertyId: string,
+    meterId: string,
+    photo: { uri: string; name: string; mimeType: string }
+  ): Promise<{ result?: MeterOcrResult; photoUrl?: string; error?: string }> {
+    const send = async (forceRefresh: boolean) => {
+      const form = new FormData();
+      form.append('propertyId', propertyId);
+      form.append('meterId', meterId);
+      form.append('photo', { uri: photo.uri, name: photo.name, type: photo.mimeType } as any);
+      const token = await getSupabaseToken(forceRefresh);
+      return fetch(`${MOBILE_SERVER_URL}/api/electricity/ocr`, {
+        method: 'POST',
+        body: form,
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+    };
+    try {
+      let res = await send(false);
+      if (res.status === 401) res = await send(true);
+      const text = await res.text().catch(() => '');
+      let body: any = {};
+      try { body = text ? JSON.parse(text) : {}; } catch { body = {}; }
+      if (!res.ok) return { error: errorFromBody(text, `OCR failed (${res.status})`), photoUrl: body?.photo_url };
+      return { result: body as MeterOcrResult, photoUrl: body?.photo_url };
+    } catch (err: any) {
+      return { error: err?.message || 'Upload failed' };
+    }
+  },
+
+  // ── Facility spreadsheet config import (web facility-meters/bulk-config) ──
+  async saveFacilityConfig(propertyId: string, hierarchy: FacilityHierarchySheet[]) {
+    const res = await serverApi.post<{ message: string; count: number }>('/api/electricity/facility-config', { propertyId, hierarchy });
+    return { success: !res.error, data: res.data ?? null, error: res.error };
+  },
+
+  // ── Org-wide main-meter readings (web organizations/[orgId]/electricity-readings) ─
+  async fetchOrgElectricity(orgId: string, filters?: { startDate?: string; endDate?: string }) {
+    const query: Record<string, string> = {};
+    if (filters?.startDate) query.startDate = filters.startDate;
+    if (filters?.endDate) query.endDate = filters.endDate;
+    const res = await serverApi.get<OrgElectricityData>(`/api/organizations/${orgId}/electricity/readings`, query);
+    return {
+      success: !res.error,
+      data: {
+        properties: res.data?.properties ?? [],
+        meters: res.data?.meters ?? [],
+        readings: res.data?.readings ?? [],
+      } as OrgElectricityData,
+      error: res.error,
+    };
   },
 
   // ── Delete Reading ────────────────────────────────────────────────────────

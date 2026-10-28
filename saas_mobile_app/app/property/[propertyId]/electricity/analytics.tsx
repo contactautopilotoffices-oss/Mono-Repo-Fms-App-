@@ -13,11 +13,17 @@ import {
 } from 'react-native';
 import { useGlobalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useTheme } from '@/context';
+import { useTheme, useAuth } from '@/context';
 import { Colors } from '@/constants/Colors';
 
 import { serverApi } from '@/lib/serverApi';
-import { istToday, addDaysYmd, monthStartYmd, monthEndYmd } from '@/services/electricityService';
+import { istToday, addDaysYmd, monthStartYmd, monthEndYmd, electricityService } from '@/services/electricityService';
+import ElectricityOCRModule from '@/components/electricity/ElectricityOCRModule';
+import { ShieldCheck, Building2 } from 'lucide-react-native';
+
+// Org-wide analytics (web ElectricityAnalyticsDashboard mounted with orgId): same gate as
+// the server route (canManageOrganization).
+const ORG_ANALYTICS_ROLES = ['org_super_admin', 'org_admin', 'admin', 'owner'];
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { queryKeys } from '@/utils/queryKeys';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -264,11 +270,46 @@ export default function ElectricityAnalyticsScreen() {
 
   // Data State
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [showOCRCenter, setShowOCRCenter] = useState(false);
+
+  // Scope: this property, or every property of the organization (org admins)
+  const { membership } = useAuth();
+  const [scope, setScope] = useState<'property' | 'org'>('property');
+  const orgId = membership?.org_id ?? null;
+  const canViewOrg = !!orgId && (!!membership?.is_master_admin || ORG_ANALYTICS_ROLES.includes(String(membership?.org_role || '').toLowerCase()));
 
   const todayStr = istToday();
 
   const fetchData = useCallback(async () => {
     if (!propertyId) return { meters: [] as ElectricityMeter[], activeTariff: 0, rawReadings: { today: [] as ElectricityReading[], month: [] as ElectricityReading[], prevMonth: [] as ElectricityReading[], trend: [] as ElectricityReading[], custom: [] as ElectricityReading[] } };
+    if (scope === 'org' && orgId) {
+      // Web: org view reads /organizations/[orgId]/electricity-readings (main meters only, no tariff fallback).
+      const monthStart = monthStartYmd(todayStr, 0);
+      const prevMonthStart = monthStartYmd(todayStr, -1);
+      const prevMonthEnd = monthEndYmd(todayStr, -1);
+      const trendStart = addDaysYmd(todayStr, -30);
+      const recentStart = [todayStr, monthStart, trendStart, prevMonthStart].sort()[0];
+      const [recentRes, customRes] = await Promise.all([
+        electricityService.fetchOrgElectricity(orgId, { startDate: recentStart }),
+        isCustomRange && dateFrom && dateTo
+          ? electricityService.fetchOrgElectricity(orgId, { startDate: dateFrom, endDate: dateTo })
+          : Promise.resolve(null),
+      ]);
+      if (!recentRes.success) throw new Error(String(recentRes.error?.message || 'Failed to load organization readings'));
+      const rows = recentRes.data.readings as any[];
+      return {
+        meters: recentRes.data.meters as any[],
+        properties: recentRes.data.properties,
+        activeTariff: 0,
+        rawReadings: {
+          today: rows.filter((r) => r.reading_date === todayStr),
+          month: rows.filter((r) => r.reading_date >= monthStart),
+          prevMonth: rows.filter((r) => r.reading_date >= prevMonthStart && r.reading_date <= prevMonthEnd),
+          trend: rows.filter((r) => r.reading_date >= trendStart),
+          custom: (customRes?.data.readings as any[]) || [],
+        },
+      };
+    }
     try {
       const metersRes = await serverApi.query<ElectricityMeter[]>({
         table: 'electricity_meters',
@@ -293,11 +334,12 @@ export default function ElectricityAnalyticsScreen() {
           { op: 'lte', column: 'effective_from', value: todayStr },
         ],
         orders: [{ column: 'effective_from', ascending: false }],
-        limit: 1,
       });
       const tariffs = (tariffRes.data || []) as GridTariff[];
-      if (tariffs.length > 0) {
-        currentTariff = tariffs[0].rate_per_unit || 0;
+      // Same window as get_active_grid_tariff: started on/before today and not ended (effective_to)
+      const active = tariffs.find((t) => !t.effective_to || t.effective_to >= todayStr);
+      if (active) {
+        currentTariff = active.rate_per_unit || 0;
       }
 
       // Calendar-month boundaries of the IST business date (string arithmetic, no TZ shift)
@@ -339,10 +381,11 @@ export default function ElectricityAnalyticsScreen() {
       console.error('Electricity analytics fetch error:', e);
       return { meters: [] as ElectricityMeter[], activeTariff: 0, rawReadings: { today: [] as ElectricityReading[], month: [] as ElectricityReading[], prevMonth: [] as ElectricityReading[], trend: [] as ElectricityReading[], custom: [] as ElectricityReading[] } };
     }
-  }, [propertyId, isCustomRange, dateFrom, dateTo]);
+  }, [propertyId, isCustomRange, dateFrom, dateTo, scope, orgId, todayStr]);
 
+  const analyticsKey = queryKeys.property.electricityAnalytics(propertyId);
   const { data, isLoading, refetch } = useServerQuery(
-    queryKeys.property.electricityAnalytics(propertyId),
+    scope === 'org' ? [...analyticsKey, 'org'] : analyticsKey,
     fetchData,
     { staleTime: 1000 * 60 * 5, refetchOnMount: true }
   );
@@ -512,8 +555,30 @@ export default function ElectricityAnalyticsScreen() {
             <Zap size={18} color="#F59E0B" />
             <Text style={styles.headerTitle}>Grid Power Analytics</Text>
           </View>
-          <View style={{ width: 36 }} />
+          <TouchableOpacity style={styles.backBtn} onPress={() => setShowOCRCenter(true)}>
+            <ShieldCheck size={18} color="#34D399" />
+          </TouchableOpacity>
         </View>
+
+        {canViewOrg && (
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+            {([['property', 'This Property', Zap], ['org', 'All Properties', Building2]] as const).map(([key, label, Icon]) => (
+              <TouchableOpacity
+                key={key}
+                onPress={() => { setScope(key); setSelectedMeterId('all'); setViewMode('combined'); }}
+                style={{
+                  flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+                  paddingVertical: 8, borderRadius: 12, borderWidth: 1,
+                  backgroundColor: scope === key ? 'rgba(245,158,11,0.18)' : 'rgba(255,255,255,0.04)',
+                  borderColor: scope === key ? 'rgba(245,158,11,0.45)' : 'rgba(255,255,255,0.1)',
+                }}
+              >
+                <Icon size={14} color={scope === key ? '#F59E0B' : '#94A3B8'} />
+                <Text style={{ fontSize: 12, fontFamily: 'Urbanist-Bold', color: scope === key ? '#F59E0B' : '#94A3B8' }}>{label}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
 
         {/* Tariff Badge */}
         {activeTariff > 0 ? (
@@ -869,6 +934,17 @@ export default function ElectricityAnalyticsScreen() {
           </GlassCard>
         </SafeBlurView>
       </Modal>
+
+      {/* OCR Control Center — web feeds it this month's readings */}
+      <ElectricityOCRModule
+        visible={showOCRCenter}
+        onClose={() => setShowOCRCenter(false)}
+        readings={rawReadings.month as any}
+        properties={scope === 'org' ? (data?.properties ?? []) : []}
+        meterNames={Object.fromEntries(meters.map((m) => [m.id, m.name]))}
+        colors={colors}
+        onChanged={() => refetch()}
+      />
     </View>
   );
 }

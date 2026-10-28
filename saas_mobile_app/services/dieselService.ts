@@ -93,6 +93,52 @@ export interface LastClosing {
   diesel: number;
 }
 
+export interface OrgDieselPropertySummary {
+  property_id: string;
+  property_name: string;
+  property_code?: string | null;
+  period_total_litres: number;
+  period_total_kwh: number;
+  period_total_units: number;
+  period_added_litres: number;
+  refill_count: number;
+  total_cost: number;
+  today_litres: number;
+  today_kwh: number;
+  readings_count: number;
+  tank_capacity_litres: number;
+  rank: number;
+}
+
+export interface OrgDieselSummary {
+  period: string;
+  org_summary: {
+    total_litres: number;
+    total_kwh: number;
+    total_units: number;
+    total_cost: number;
+    refill_count: number;
+    today_total: number;
+    today_total_kwh: number;
+    properties_count: number;
+    total_capacity_litres: number;
+  };
+  properties: OrgDieselPropertySummary[];
+}
+
+/** serverApi errors read "Server error 400: {"error":"..."}" — keep only the route's message. */
+function cleanError(message?: string): string {
+  const raw = message || 'Request failed';
+  const m = raw.match(/^Server error \d+:\s*([\s\S]*)$/);
+  if (!m) return raw;
+  try {
+    const body = JSON.parse(m[1]);
+    return body?.error || body?.message || raw;
+  } catch {
+    return m[1].length < 200 ? m[1] : raw;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // HIGH-PERFORMANCE: Parallel fetch with carry-forward processing
 // Replaces sequential fetches with parallel Promise.all()
@@ -240,7 +286,7 @@ export const dieselService = {
         alert_status: payload.alert_status ?? 'normal',
       });
 
-      if (res.error) throw new Error(res.error.message ?? 'Unknown error');
+      if (res.error) throw new Error(cleanError(res.error.message));
       return { success: true, data: res.data?.reading, status: 201 };
     } catch (err: any) {
       console.error('dieselService.submitReading:', err);
@@ -256,6 +302,59 @@ export const dieselService = {
       return { success: true, data: true, status: 200 };
     } catch (err: any) {
       return { success: false, data: false, error: err.message, status: 500 };
+    }
+  },
+
+  // ── Bulk delete (web DieselHistoryModal / DieselRegisterView bulk delete) ──
+  async bulkDeleteReadings(propertyId: string, ids: string[]): Promise<ApiResponse<{ deleted: number; failed: number }>> {
+    try {
+      const res = await serverApi.delete<any>(`/api/diesel/readings?propertyId=${propertyId}&ids=${ids.map(encodeURIComponent).join(',')}`);
+      if (res.error) throw new Error(cleanError(res.error.message));
+      return { success: true, data: { deleted: res.data?.deleted ?? 0, failed: res.data?.failed ?? 0 }, status: 200 };
+    } catch (err: any) {
+      return { success: false, data: { deleted: 0, failed: ids.length }, error: err.message, status: 500 };
+    }
+  },
+
+  // ── Batch upsert (web POST { readings } — import / scan quick-log) ─────────
+  async submitBatch(
+    propertyId: string,
+    readings: Array<Partial<ReadingPayload> & { generator_id: string; reading_date: string; computed_consumed_litres?: number }>,
+  ): Promise<ApiResponse<{ saved: number; errors: { index: number; reading_date?: string; error: string }[] }>> {
+    try {
+      const res = await serverApi.post<any>(`/api/diesel/readings`, { property_id: propertyId, readings });
+      if (res.error) throw new Error(cleanError(res.error.message));
+      return { success: true, data: { saved: res.data?.saved ?? 0, errors: res.data?.errors ?? [] }, status: 201 };
+    } catch (err: any) {
+      return { success: false, data: { saved: 0, errors: [] }, error: err.message, status: 500 };
+    }
+  },
+
+  // ── Scanned generator tag (web app/scan/[generatorId]) ────────────────────
+  async fetchGeneratorForScan(generatorId: string): Promise<ApiResponse<{
+    generator: Generator;
+    property: { id: string; name: string; code?: string | null } | null;
+    previousClosing: LastClosing;
+    activeTariff: DGTariff | null;
+    latestReading: DieselReading | null;
+  }>> {
+    try {
+      const res = await serverApi.get<any>(`/api/diesel/generators/${encodeURIComponent(generatorId)}`);
+      if (res.error) throw new Error(cleanError(res.error.message));
+      return { success: true, data: res.data, status: 200 };
+    } catch (err: any) {
+      return { success: false, data: null as any, error: err.message, status: 500 };
+    }
+  },
+
+  // ── Org-wide summary (web /api/organizations/[orgId]/diesel-summary) ──────
+  async fetchOrgSummary(orgId: string, period: 'today' | 'week' | 'month' | 'all'): Promise<ApiResponse<OrgDieselSummary>> {
+    try {
+      const res = await serverApi.get<any>(`/api/organizations/${orgId}/diesel/summary?period=${period}`);
+      if (res.error) throw new Error(cleanError(res.error.message));
+      return { success: true, data: res.data, status: 200 };
+    } catch (err: any) {
+      return { success: false, data: null as any, error: err.message, status: 500 };
     }
   },
 

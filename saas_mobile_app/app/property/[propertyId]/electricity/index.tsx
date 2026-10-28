@@ -45,6 +45,9 @@ import { useServerQuery } from '@/hooks/useServerQuery';
 import { queryKeys } from '@/utils/queryKeys';
 import { MobileElectricityLoggerCard } from "@/components/electricity/MobileElectricityLoggerCard";
 import { MeterEditModal } from "@/components/electricity/MeterEditModal";
+import ElectricityImportModal from "@/components/electricity/ElectricityImportModal";
+import ElectricityBatchLogModal from "@/components/electricity/ElectricityBatchLogModal";
+import { downloadServerFile, cleanServerError } from "@/components/water/serverFile";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -1081,6 +1084,9 @@ function TariffModal({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showDatePicker, setShowDatePicker] = useState(false);
+  // Optional end date of the new version (web grid-tariffs POST stores effective_to)
+  const [effectiveTo, setEffectiveTo] = useState<string | null>(null);
+  const [pickerTarget, setPickerTarget] = useState<'from' | 'to'>('from');
 
   const fetchTariffs = async () => {
     setIsLoading(true);
@@ -1122,12 +1128,14 @@ function TariffModal({
         utility_provider: provider || null,
         unit_type: 'kVAh',
         effective_from: effectiveFrom,
+        effective_to: effectiveTo && effectiveTo >= effectiveFrom ? effectiveTo : null,
         created_by: authUser?.id,
       });
-      if (!res.success) throw new Error(String(res.error || 'Failed to save tariff'));
+      if (!res.success) throw new Error(cleanServerError(res.error?.message) || 'Failed to save tariff');
 
       setRate("");
       setProvider("");
+      setEffectiveTo(null);
       await fetchTariffs();
       await onTariffChange();
     } catch (e: any) {
@@ -1272,7 +1280,7 @@ function TariffModal({
                   justifyContent: "space-between",
                 },
               ]}
-              onPress={() => setShowDatePicker(true)}
+              onPress={() => { setPickerTarget('from'); setShowDatePicker(true); }}
             >
               <Text
                 style={{
@@ -1288,6 +1296,37 @@ function TariffModal({
               </Text>
               <CalendarDays size={18} color={colors.textSecondary} />
             </TouchableOpacity>
+            <Text style={[styles.tariffFieldLabel, { color: colors.textSecondary }]}>
+              Effective To (optional)
+            </Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <TouchableOpacity
+                style={[
+                  styles.tariffInput,
+                  {
+                    flex: 1,
+                    backgroundColor: colors.background,
+                    borderColor: colors.border,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                  },
+                ]}
+                onPress={() => { setPickerTarget('to'); setShowDatePicker(true); }}
+              >
+                <Text style={{ color: effectiveTo ? colors.text : colors.textTertiary, fontFamily: "Urbanist-Regular", fontSize: 15 }}>
+                  {effectiveTo
+                    ? new Date(effectiveTo + "T00:00:00").toLocaleDateString("en-US", { day: "2-digit", month: "long", year: "numeric" })
+                    : "Open-ended"}
+                </Text>
+                <CalendarDays size={18} color={colors.textSecondary} />
+              </TouchableOpacity>
+              {effectiveTo && (
+                <TouchableOpacity onPress={() => setEffectiveTo(null)} style={{ padding: 8 }}>
+                  <X size={18} color={colors.textSecondary} />
+                </TouchableOpacity>
+              )}
+            </View>
             <TouchableOpacity
               style={[
                 styles.tariffSubmitBtn,
@@ -1324,7 +1363,7 @@ function TariffModal({
           ) : (
             tariffs.map((tariff, idx) => {
               const isActive =
-                !tariff.effective_to && tariff.effective_from <= today;
+                tariff.effective_from <= today && (!tariff.effective_to || tariff.effective_to >= today);
               return (
                 <View
                   key={tariff.id}
@@ -1445,13 +1484,19 @@ function TariffModal({
               </TouchableOpacity>
             </View>
             <Calendar
-              current={effectiveFrom}
+              current={pickerTarget === 'to' ? (effectiveTo || effectiveFrom) : effectiveFrom}
+              minDate={pickerTarget === 'to' ? effectiveFrom : undefined}
               onDayPress={(day: any) => {
-                setEffectiveFrom(day.dateString);
+                if (pickerTarget === 'to') {
+                  setEffectiveTo(day.dateString);
+                } else {
+                  setEffectiveFrom(day.dateString);
+                  if (effectiveTo && effectiveTo < day.dateString) setEffectiveTo(null);
+                }
                 setShowDatePicker(false);
               }}
               markedDates={{
-                [effectiveFrom]: {
+                [pickerTarget === 'to' ? (effectiveTo || effectiveFrom) : effectiveFrom]: {
                   selected: true,
                   selectedColor: colors.primary,
                 },
@@ -1905,6 +1950,84 @@ export default function ElectricityScreen() {
   const [hasMoreHistory, setHasMoreHistory] = useState(true);
   const [isFetchingMoreHistory, setIsFetchingMoreHistory] = useState(false);
 
+  // Import / batch log / export (web ElectricityStaffDashboard + ElectricityReadingHistory)
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [showBatchModal, setShowBatchModal] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const [historySelectMode, setHistorySelectMode] = useState(false);
+  const [selectedReadingIds, setSelectedReadingIds] = useState<Set<string>>(new Set());
+  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+
+  const historyRange = (): { start?: string; end?: string } => {
+    if (historyPeriod === 'all') return {};
+    if (historyPeriod === 'custom') return { start: historyStartDateStr, end: historyEndDateStr };
+    return getPeriodDates(historyPeriod as Period);
+  };
+
+  // Web staff dashboard "Export": last 30 days; history "Export CSV": the history filters.
+  const handleExport = async (scope: 'recent' | 'history') => {
+    if (!propertyId || isExporting) return;
+    setIsExporting(true);
+    try {
+      const today = istToday();
+      const range = scope === 'recent' ? { start: addDaysYmd(today, -30), end: today } : historyRange();
+      const params = new URLSearchParams({ propertyId: String(propertyId) });
+      if (range.start) params.set('startDate', range.start);
+      if (range.end) params.set('endDate', range.end);
+      if (scope === 'history' && historyMeterFilter !== 'all') params.set('meterId', historyMeterFilter);
+      await downloadServerFile(
+        `/api/electricity/export?${params.toString()}`,
+        `electricity_${range.start || 'all'}_to_${range.end || 'now'}.csv`,
+        'text/csv',
+      );
+    } catch (e: any) {
+      Alert.alert('Export Failed', e?.message || 'Failed to export data');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const toggleReadingSelected = (id: string) => {
+    setSelectedReadingIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+
+  // Web ElectricityReadingHistory handleBulkDelete: one DELETE per selected reading.
+  const handleBulkDelete = () => {
+    if (selectedReadingIds.size === 0) return;
+    Alert.alert(
+      'Delete Readings',
+      `Delete ${selectedReadingIds.size} selected reading(s)? This cannot be undone.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            setIsBulkDeleting(true);
+            let failed = 0;
+            const ids = [...selectedReadingIds];
+            for (const id of ids) {
+              const res = await electricityService.deleteReading(id, '', propertyId as string);
+              if (!res.success) failed++;
+            }
+            setIsBulkDeleting(false);
+            setSelectedReadingIds(new Set());
+            setHistorySelectMode(false);
+            await refetch();
+            setHistoryOffset(0);
+            setHasMoreHistory(true);
+            fetchHistoryReadings(true, 0);
+            if (failed > 0) Alert.alert('Delete', `${ids.length - failed} deleted, ${failed} failed.`);
+          },
+        },
+      ],
+    );
+  };
+
   const handleDeleteReading = async (id: string) => {
     Alert.alert(
       "Delete Reading",
@@ -2148,6 +2271,22 @@ export default function ElectricityScreen() {
   const spreadsheets = data?.spreadsheets ?? [];
   const meterIdsBySpreadsheet = data?.meterIdsBySpreadsheet ?? {};
   const averages: Record<string, number> = data?.averages ?? {};
+
+  // Web ElectricityStaffDashboard retake tasks: readings an admin flagged ocr_status 'retake', one per meter.
+  const retakeTasks = useMemo(() => {
+    const map: Record<string, any> = {};
+    readings.forEach((r: any) => {
+      if (r.ocr_status === 'retake' && !map[r.meter_id]) map[r.meter_id] = r;
+    });
+    return map;
+  }, [readings]);
+  const meterLayoutMap = useMemo(() => {
+    const map: Record<string, { sheetName?: string; locationName?: string }> = {};
+    Object.keys(data?.meterLocations ?? {}).forEach((id) => {
+      map[id] = { sheetName: data?.meterSheets?.[id], locationName: data?.meterLocations?.[id] };
+    });
+    return map;
+  }, [data?.meterLocations, data?.meterSheets]);
 
   const meters = useMemo(() => {
     if (!selectedSpreadsheetId) return rawMeters;
@@ -2412,9 +2551,35 @@ const totalUnits = filteredReadings.reduce(
           }
           estimatedItemSize={280}
           ListHeaderComponent={
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>
-              Meters
-            </Text>
+            <View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 12 }}>
+                {rawMeters.length > 0 && (
+                  <TouchableOpacity style={[styles.toolChip, { backgroundColor: colors.primary, borderColor: colors.primary }]} onPress={() => setShowBatchModal(true)}>
+                    <Ionicons name="checkmark-done-outline" size={15} color="#FFFFFF" />
+                    <Text style={[styles.toolChipText, { color: '#FFFFFF' }]}>Log All Meters</Text>
+                  </TouchableOpacity>
+                )}
+                <TouchableOpacity style={[styles.toolChip, { backgroundColor: colors.card, borderColor: colors.border }]} onPress={() => setShowImportModal(true)}>
+                  <Ionicons name="cloud-upload-outline" size={15} color={colors.text} />
+                  <Text style={[styles.toolChipText, { color: colors.text }]}>Import</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={[styles.toolChip, { backgroundColor: colors.card, borderColor: colors.border }]} onPress={() => handleExport('recent')} disabled={isExporting}>
+                  {isExporting ? <ActivityIndicator size="small" color={colors.primary} /> : <Ionicons name="download-outline" size={15} color={colors.text} />}
+                  <Text style={[styles.toolChipText, { color: colors.text }]}>Export CSV</Text>
+                </TouchableOpacity>
+              </ScrollView>
+              {Object.keys(retakeTasks).length > 0 && (
+                <View style={[styles.toolChip, { alignSelf: 'flex-start', marginBottom: 10, backgroundColor: 'rgba(244,63,94,0.1)', borderColor: 'rgba(244,63,94,0.3)' }]}>
+                  <Ionicons name="camera-reverse-outline" size={15} color="#f43f5e" />
+                  <Text style={[styles.toolChipText, { color: '#f43f5e' }]}>
+                    {Object.keys(retakeTasks).length} photo retake{Object.keys(retakeTasks).length === 1 ? '' : 's'} requested
+                  </Text>
+                </View>
+              )}
+              <Text style={[styles.sectionTitle, { color: colors.text }]}>
+                Meters
+              </Text>
+            </View>
           }
           ListEmptyComponent={
             <View
@@ -2496,6 +2661,8 @@ const totalUnits = filteredReadings.reduce(
                 isDark={isDark}
                 locationName={data?.meterLocations?.[m.id]}
                 sheetName={data?.meterSheets?.[m.id]}
+                propertyId={propertyId as string}
+                retakeTask={retakeTasks[m.id] ?? null}
                 onSaveReading={async (payload) => {
                   const picked = (multipliers[m.id] || []).find((x: any) => x.id === payload.multiplier_id);
                   const units = (payload.closing_reading - payload.opening_reading) * (Number(picked?.multiplier_value) || 1);
@@ -2621,13 +2788,44 @@ const totalUnits = filteredReadings.reduce(
             </ScrollView>
           </View>
 
+          {/* Export + bulk delete (web ElectricityReadingHistory) */}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.08)' }}>
+            <TouchableOpacity style={[styles.toolChip, { backgroundColor: colors.card, borderColor: colors.border }]} onPress={() => handleExport('history')} disabled={isExporting}>
+              {isExporting ? <ActivityIndicator size="small" color={colors.primary} /> : <Ionicons name="download-outline" size={15} color={colors.text} />}
+              <Text style={[styles.toolChipText, { color: colors.text }]}>Export CSV</Text>
+            </TouchableOpacity>
+            {canManage && (
+              <TouchableOpacity
+                style={[styles.toolChip, { backgroundColor: historySelectMode ? 'rgba(239,68,68,0.12)' : colors.card, borderColor: historySelectMode ? '#EF4444' : colors.border }]}
+                onPress={() => { setHistorySelectMode((v) => !v); setSelectedReadingIds(new Set()); }}
+              >
+                <Ionicons name={historySelectMode ? 'close-outline' : 'checkbox-outline'} size={15} color={historySelectMode ? '#EF4444' : colors.text} />
+                <Text style={[styles.toolChipText, { color: historySelectMode ? '#EF4444' : colors.text }]}>{historySelectMode ? 'Cancel' : 'Select'}</Text>
+              </TouchableOpacity>
+            )}
+            {historySelectMode && (
+              <TouchableOpacity
+                style={[styles.toolChip, { backgroundColor: colors.card, borderColor: colors.border }]}
+                onPress={() => setSelectedReadingIds(selectedReadingIds.size === historyReadings.length ? new Set() : new Set(historyReadings.map((r) => r.id)))}
+              >
+                <Text style={[styles.toolChipText, { color: colors.text }]}>{selectedReadingIds.size === historyReadings.length && historyReadings.length > 0 ? 'Deselect All' : 'Select All'}</Text>
+              </TouchableOpacity>
+            )}
+            {historySelectMode && selectedReadingIds.size > 0 && (
+              <TouchableOpacity style={[styles.toolChip, { backgroundColor: '#EF4444', borderColor: '#EF4444' }]} onPress={handleBulkDelete} disabled={isBulkDeleting}>
+                {isBulkDeleting ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Trash2 size={14} color="#FFFFFF" />}
+                <Text style={[styles.toolChipText, { color: '#FFFFFF' }]}>Delete {selectedReadingIds.size} Selected</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+
           {isLoadingHistory ? (
             <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
               <ActivityIndicator size="large" color={colors.primary} />
             </View>
           ) : (
-            <ScrollView 
-              style={{ flex: 1 }} 
+            <ScrollView
+              style={{ flex: 1 }}
               contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24 }} 
               showsVerticalScrollIndicator={false}
               scrollEventThrottle={400}
@@ -2706,7 +2904,15 @@ const totalUnits = filteredReadings.reduce(
                                   {r.notes ? ` · ${r.notes}` : ''}
                                 </Text>
                               </View>
-                              {canManage && (
+                              {historySelectMode ? (
+                                <TouchableOpacity style={{ padding: 6, marginTop: -4 }} onPress={() => toggleReadingSelected(r.id)}>
+                                  <Ionicons
+                                    name={selectedReadingIds.has(r.id) ? 'checkbox' : 'square-outline'}
+                                    size={20}
+                                    color={selectedReadingIds.has(r.id) ? '#EF4444' : colors.textSecondary}
+                                  />
+                                </TouchableOpacity>
+                              ) : canManage && (
                                 <TouchableOpacity
                                   style={{ padding: 6, marginTop: -4 }}
                                   onPress={() => handleDeleteReading(r.id)}
@@ -2805,6 +3011,36 @@ const totalUnits = filteredReadings.reduce(
           const res = await electricityService.updateMeter(meterId, updates);
           if (!res.success) throw new Error(String(res.error || 'Failed to update meter'));
           await refetch();
+        }}
+      />
+
+      <ElectricityImportModal
+        visible={showImportModal}
+        onClose={() => setShowImportModal(false)}
+        propertyId={propertyId as string}
+        meters={rawMeters as any}
+        meterLayoutMap={meterLayoutMap}
+        canConfigure={canManage}
+        colors={colors}
+        onSuccess={async (message) => {
+          await refetch();
+          Alert.alert('Import', message);
+        }}
+      />
+
+      <ElectricityBatchLogModal
+        visible={showBatchModal}
+        onClose={() => setShowBatchModal(false)}
+        propertyId={propertyId as string}
+        meters={meters as any}
+        readings={readings as any}
+        multipliers={multipliers}
+        averages={averages}
+        meterLocations={data?.meterLocations ?? {}}
+        colors={colors}
+        onSubmitted={async (count) => {
+          await refetch();
+          Alert.alert('Submitted', `${count} reading${count === 1 ? '' : 's'} submitted successfully!`);
         }}
       />
 
@@ -2914,6 +3150,19 @@ const totalUnits = filteredReadings.reduce(
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
+  toolChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 18,
+    borderWidth: 1,
+  },
+  toolChipText: {
+    fontSize: 12,
+    fontFamily: "Urbanist-Bold",
+  },
   container: { flex: 1 },
   loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
   scrollContent: { padding: 16 },

@@ -36,8 +36,14 @@ export async function POST(request: NextRequest) {
     if (!propertyId || !body.rate_per_unit || !body.effective_from) return NextResponse.json({ error: "Missing tariff fields" }, { status: 400 });
     if (!(await canManageProperty(auth.user.id, propertyId))) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
-    const admin = createAdminClient();
     const effectiveFrom = String(body.effective_from);
+    // Web grid-tariffs POST stores an optional effective_to with the new version.
+    const effectiveTo = body.effective_to ? String(body.effective_to).slice(0, 10) : null;
+    if (effectiveTo && (!/^\d{4}-\d{2}-\d{2}$/.test(effectiveTo) || effectiveTo < effectiveFrom.slice(0, 10))) {
+      return NextResponse.json({ error: "effective_to must be a date on or after effective_from" }, { status: 400 });
+    }
+
+    const admin = createAdminClient();
     const dayBeforeStr = addDaysYmd(effectiveFrom, -1);
 
     await admin
@@ -55,6 +61,7 @@ export async function POST(request: NextRequest) {
         utility_provider: body.utility_provider ?? null,
         unit_type: body.unit_type ?? "kVAh",
         effective_from: effectiveFrom,
+        effective_to: effectiveTo,
         created_by: auth.user.id,
       })
       .select("*")
