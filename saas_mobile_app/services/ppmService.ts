@@ -104,6 +104,93 @@ export interface ScannedAsset {
   status?: string | null;
 }
 
+/** GET /api/ppm/reports (web PPMReports / PPMCompliance). */
+export interface PPMReportSummary {
+  total: number;
+  done: number;
+  pending: number;
+  postponed: number;
+  skipped: number;
+  compliance_pct: number;
+}
+export interface PPMReportSystemRow extends PPMReportSummary {
+  system_name: string;
+}
+export interface PPMReportMonthRow {
+  month: string; // "Mar 2026"
+  total: number;
+  done: number;
+  pending: number;
+}
+export interface PPMReportData {
+  summary: PPMReportSummary;
+  by_system: PPMReportSystemRow[];
+  by_month: PPMReportMonthRow[];
+  tasks: PPMSchedule[];
+}
+
+/** GET /api/ppm/audit (web AuditDashboard "Digital Audit"). */
+export interface PPMAuditItem {
+  id: string;
+  system_name: string;
+  scheduled_date: string;
+  status: string;
+  has_report: boolean;
+  attachment_url: string | null;
+}
+export interface PPMAuditData {
+  summary: { total: number; completed: number; pending: number; compliance_pct: number };
+  items: PPMAuditItem[];
+}
+
+/** Maintenance vendor as listed in the Vendors tab (web VendorManagement). */
+export interface ManagedVendor extends MaintenanceVendor {
+  whatsapp_number?: string | null;
+  kyc_status?: 'pending' | 'submitted' | 'verified' | 'rejected' | string | null;
+  kyc_rejection_reason?: string | null;
+  user_id?: string | null;
+  created_at?: string;
+  gst_number?: string | null;
+  pan_number?: string | null;
+  msme_number?: string | null;
+  gst_doc_url?: string | null;
+  pan_doc_url?: string | null;
+  msme_doc_url?: string | null;
+  cancelled_cheque_url?: string | null;
+  task_counts: { total: number; pending: number; done: number };
+}
+
+export interface VendorInput {
+  company_name?: string;
+  contact_person?: string;
+  phone?: string;
+  email?: string | null;
+  whatsapp_number?: string | null;
+  specialization?: string[];
+  is_active?: boolean;
+  kyc_status?: 'pending' | 'submitted' | 'verified' | 'rejected';
+  kyc_rejection_reason?: string | null;
+}
+
+export interface AMCContractInput {
+  system_name: string;
+  vendor_name: string;
+  vendor_contact?: string | null;
+  contract_start_date: string;
+  contract_end_date: string;
+  contract_value?: number | null;
+  payment_terms?: string | null;
+  scope_of_work?: string | null;
+  notes?: string | null;
+}
+
+/** A local file to send as multipart (picked document, photo, ...). */
+export interface UploadableFile {
+  uri: string;
+  name: string;
+  mimeType: string;
+}
+
 export interface PPMStats {
   total: number;
   done: number;
@@ -162,6 +249,32 @@ function cleanServerError(message?: string): string {
   const raw = message || 'Request failed';
   const m = raw.match(/^Server error \d+:\s*([\s\S]*)$/);
   return m ? errorFromBody(m[1], raw) : raw;
+}
+
+/**
+ * POST a multipart form to the mobile server with the bearer token
+ * (retrying once with a refreshed token on 401). Returns the parsed JSON.
+ */
+async function postMultipart(endpoint: string, formData: FormData): Promise<any> {
+  const send = async (forceRefresh: boolean) => {
+    const token = await getSupabaseToken(forceRefresh);
+    return fetch(`${MOBILE_SERVER_URL}${endpoint}`, {
+      method: 'POST',
+      body: formData,
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+  };
+  let response = await send(false);
+  if (response.status === 401) response = await send(true);
+  const text = await response.text().catch(() => '');
+  if (!response.ok) {
+    throw new Error(errorFromBody(text, `Upload failed (${response.status})`));
+  }
+  try {
+    return text ? JSON.parse(text) : {};
+  } catch {
+    return {};
+  }
 }
 
 function daysUntil(dateStr: string): number {
@@ -410,6 +523,8 @@ export const ppmService = {
         : ext === 'png' ? 'image/png'
         : ext === 'heic' ? 'image/heic'
         : ext === 'pdf' ? 'application/pdf'
+        : ext === 'doc' ? 'application/msword'
+        : ext === 'docx' ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
         : 'image/jpeg';
 
       const formData = new FormData();
@@ -467,6 +582,190 @@ export const ppmService = {
       return { success: true, data: true, status: 200 };
     } catch (err: any) {
       console.error('[PPM] deleteAttachment:', err);
+      return { success: false, data: false, error: err.message, status: 500 };
+    }
+  },
+
+  // ── Verify / reject a submitted completion (web PPMCalendar Approve / Reject) ──
+  async reviewCompletion(scheduleId: string, decision: 'verified' | 'rejected'): Promise<ApiResponse<PPMSchedule>> {
+    // Web: Approve -> { verification_status: 'verified' };
+    //      Reject  -> { verification_status: 'rejected', status: 'pending' }.
+    return ppmService.updateSchedule(
+      decision === 'verified'
+        ? { id: scheduleId, verification_status: 'verified' }
+        : { id: scheduleId, verification_status: 'rejected', status: 'pending' }
+    );
+  },
+
+  // ── Reports / compliance (GET /api/ppm/reports) ───────────────────────────
+  async fetchReport(propertyId: string, fromDate: string, toDate: string): Promise<ApiResponse<PPMReportData>> {
+    try {
+      const result = await serverApi.get<PPMReportData>('/api/ppm/reports', {
+        propertyId,
+        from_date: fromDate,
+        to_date: toDate,
+      });
+      if (result.error) throw new Error(cleanServerError(result.error.message));
+      return { success: true, data: result.data as PPMReportData, status: 200 };
+    } catch (err: any) {
+      console.error('[PPM] fetchReport:', err);
+      return { success: false, data: null as any, error: err.message, status: 500 };
+    }
+  },
+
+  // ── Digital audit (GET /api/ppm/audit) ────────────────────────────────────
+  async fetchAudit(propertyId: string, auditMonth: string): Promise<ApiResponse<PPMAuditData>> {
+    try {
+      const result = await serverApi.get<PPMAuditData>('/api/ppm/audit', {
+        propertyId,
+        audit_month: auditMonth,
+      });
+      if (result.error) throw new Error(cleanServerError(result.error.message));
+      return { success: true, data: result.data as PPMAuditData, status: 200 };
+    } catch (err: any) {
+      console.error('[PPM] fetchAudit:', err);
+      return { success: false, data: null as any, error: err.message, status: 500 };
+    }
+  },
+
+  // ── AMC contracts (web AMCContracts; /api/amc/contracts/**) ───────────────
+  async createContract(propertyId: string, input: AMCContractInput): Promise<ApiResponse<AMCContract>> {
+    try {
+      const result = await serverApi.post<any>('/api/amc/contracts', { ...input, property_id: propertyId });
+      if (result.error) throw new Error(cleanServerError(result.error.message));
+      return { success: true, data: result.data?.contract, status: 201 };
+    } catch (err: any) {
+      console.error('[PPM] createContract:', err);
+      return { success: false, data: null as any, error: err.message, status: 500 };
+    }
+  },
+
+  async updateContract(contractId: string, input: Partial<AMCContractInput>): Promise<ApiResponse<AMCContract>> {
+    try {
+      const result = await serverApi.patch<any>(`/api/amc/contracts/${contractId}`, input);
+      if (result.error) throw new Error(cleanServerError(result.error.message));
+      return { success: true, data: result.data?.contract, status: 200 };
+    } catch (err: any) {
+      console.error('[PPM] updateContract:', err);
+      return { success: false, data: null as any, error: err.message, status: 500 };
+    }
+  },
+
+  async deleteContract(contractId: string): Promise<ApiResponse<boolean>> {
+    try {
+      const result = await serverApi.delete(`/api/amc/contracts/${contractId}`);
+      if (result.error) throw new Error(cleanServerError(result.error.message));
+      return { success: true, data: true, status: 200 };
+    } catch (err: any) {
+      console.error('[PPM] deleteContract:', err);
+      return { success: false, data: false, error: err.message, status: 500 };
+    }
+  },
+
+  async uploadContractDocument(
+    contractId: string,
+    file: UploadableFile,
+    docType: 'contract' | 'invoice' | 'renewal' | 'certificate'
+  ): Promise<ApiResponse<boolean>> {
+    try {
+      const formData = new FormData();
+      formData.append('file', { uri: file.uri, name: file.name, type: file.mimeType } as any);
+      formData.append('doc_type', docType);
+      await postMultipart(`/api/amc/contracts/${contractId}/documents`, formData);
+      return { success: true, data: true, status: 201 };
+    } catch (err: any) {
+      console.error('[PPM] uploadContractDocument:', err);
+      return { success: false, data: false, error: err.message || 'Upload failed', status: 500 };
+    }
+  },
+
+  async deleteContractDocument(contractId: string, docId: string): Promise<ApiResponse<boolean>> {
+    try {
+      const result = await serverApi.delete(
+        `/api/amc/contracts/${contractId}/documents?doc_id=${encodeURIComponent(docId)}`
+      );
+      if (result.error) throw new Error(cleanServerError(result.error.message));
+      return { success: true, data: true, status: 200 };
+    } catch (err: any) {
+      console.error('[PPM] deleteContractDocument:', err);
+      return { success: false, data: false, error: err.message, status: 500 };
+    }
+  },
+
+  // ── Vendors tab (web VendorManagement; /api/ppm/vendors/**) ───────────────
+  async fetchManagedVendors(propertyId: string): Promise<ApiResponse<ManagedVendor[]>> {
+    try {
+      const result = await serverApi.get<{ vendors: ManagedVendor[] }>('/api/ppm/vendors', {
+        propertyId,
+        manage: 1,
+      });
+      if (result.error) throw new Error(cleanServerError(result.error.message));
+      return { success: true, data: result.data?.vendors ?? [], status: 200 };
+    } catch (err: any) {
+      console.error('[PPM] fetchManagedVendors:', err);
+      return { success: false, data: [], error: err.message, status: 500 };
+    }
+  },
+
+  async createVendor(propertyId: string, input: VendorInput): Promise<ApiResponse<ManagedVendor>> {
+    try {
+      const result = await serverApi.post<any>('/api/ppm/vendors', { ...input, property_id: propertyId });
+      if (result.error) throw new Error(cleanServerError(result.error.message));
+      return { success: true, data: result.data?.vendor, status: 201 };
+    } catch (err: any) {
+      console.error('[PPM] createVendor:', err);
+      return { success: false, data: null as any, error: err.message, status: 500 };
+    }
+  },
+
+  async updateVendor(propertyId: string, vendorId: string, input: VendorInput): Promise<ApiResponse<ManagedVendor>> {
+    try {
+      const result = await serverApi.patch<any>(
+        `/api/ppm/vendors/${vendorId}?propertyId=${encodeURIComponent(propertyId)}`,
+        input
+      );
+      if (result.error) throw new Error(cleanServerError(result.error.message));
+      return { success: true, data: result.data?.vendor, status: 200 };
+    } catch (err: any) {
+      console.error('[PPM] updateVendor:', err);
+      return { success: false, data: null as any, error: err.message, status: 500 };
+    }
+  },
+
+  async deactivateVendor(propertyId: string, vendorId: string): Promise<ApiResponse<boolean>> {
+    try {
+      const result = await serverApi.delete(
+        `/api/ppm/vendors/${vendorId}?propertyId=${encodeURIComponent(propertyId)}`
+      );
+      if (result.error) throw new Error(cleanServerError(result.error.message));
+      return { success: true, data: true, status: 200 };
+    } catch (err: any) {
+      console.error('[PPM] deactivateVendor:', err);
+      return { success: false, data: false, error: err.message, status: 500 };
+    }
+  },
+
+  // ── 52-week Excel import / clear data (web PPMCalendar upload modal) ──────
+  async importExcel(propertyId: string, file: UploadableFile): Promise<ApiResponse<number>> {
+    try {
+      const formData = new FormData();
+      formData.append('file', { uri: file.uri, name: file.name, type: file.mimeType } as any);
+      formData.append('property_id', propertyId);
+      const json = await postMultipart('/api/ppm/upload', formData);
+      return { success: true, data: Number(json?.inserted ?? 0), status: 200 };
+    } catch (err: any) {
+      console.error('[PPM] importExcel:', err);
+      return { success: false, data: 0, error: err.message || 'Upload failed', status: 500 };
+    }
+  },
+
+  async clearData(propertyId: string): Promise<ApiResponse<boolean>> {
+    try {
+      const result = await serverApi.delete('/api/ppm/clear', { property_id: propertyId });
+      if (result.error) throw new Error(cleanServerError(result.error.message));
+      return { success: true, data: true, status: 200 };
+    } catch (err: any) {
+      console.error('[PPM] clearData:', err);
       return { success: false, data: false, error: err.message, status: 500 };
     }
   },

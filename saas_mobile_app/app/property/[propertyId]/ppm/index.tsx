@@ -39,7 +39,6 @@ import {
   X,
   AlertTriangle,
   CheckCircle2,
-  Clock,
   Building2,
   Plus,
   Camera,
@@ -51,6 +50,20 @@ import {
   Upload,
   DownloadCloud,
 } from "lucide-react-native";
+import {
+  BarChart2,
+  ShieldCheck,
+  SearchCheck,
+  FileSpreadsheet,
+} from "lucide-react-native";
+import AMCContractsPanel from "@/components/ppm/mobile/AMCContractsPanel";
+import PPMReportsPanel from "@/components/ppm/mobile/PPMReportsPanel";
+import PPMCompliancePanel from "@/components/ppm/mobile/PPMCompliancePanel";
+import PPMAuditPanel from "@/components/ppm/mobile/PPMAuditPanel";
+import PPMVendorsPanel from "@/components/ppm/mobile/PPMVendorsPanel";
+import PPMImportModal from "@/components/ppm/mobile/PPMImportModal";
+import CompletionProofDocs from "@/components/ppm/mobile/CompletionProofDocs";
+import VerificationPanel from "@/components/ppm/mobile/VerificationPanel";
 import { useServerQuery } from "@/hooks/useServerQuery";
 import { queryKeys } from '@/utils/queryKeys';
 
@@ -227,120 +240,8 @@ const ScheduleCard = React.memo(function ScheduleCard({
   );
 });
 
-interface ContractCardProps {
-  contract: any;
-  colors: typeof Colors.light;
-}
+// AMC list rendering lives in components/ppm/mobile/AMCContractsPanel.tsx.
 
-const ContractCard = React.memo(function ContractCard({
-  contract,
-  colors,
-}: ContractCardProps) {
-  const days = daysUntil(contract.contract_end_date ?? contract.end_date);
-  const isExpired = days < 0;
-  const isExpiringSoon = days >= 0 && days <= 30;
-  const statusColor = isExpired
-    ? colors.error
-    : isExpiringSoon
-      ? colors.warning
-      : colors.success;
-  const statusBg = isExpired
-    ? colors.errorBg
-    : isExpiringSoon
-      ? colors.warningBg
-      : colors.successBg;
-  return (
-    <TouchableOpacity
-      style={[
-        styles.contractCard,
-        {
-          backgroundColor: "rgba(255,255,255,0.08)",
-          borderColor: "rgba(255,255,255,0.15)",
-          borderWidth: 1,
-        },
-      ]}
-    >
-      <View style={styles.contractHeader}>
-        <View style={[styles.contractIcon, { backgroundColor: statusBg }]}>
-          <Building2 size={18} color={statusColor} />
-        </View>
-        <View style={styles.contractContent}>
-          <Text
-            style={[styles.contractAsset, { color: colors.text }]}
-            numberOfLines={1}
-          >
-            {contract.system_name ?? contract.asset_name}
-          </Text>
-          <Text
-            style={[styles.contractVendor, { color: colors.textSecondary }]}
-          >
-            {contract.vendor_name}
-          </Text>
-        </View>
-        <View style={[styles.statusBadge, { backgroundColor: statusBg }]}>
-          <Text style={[styles.statusBadgeText, { color: statusColor }]}>
-            {isExpired ? "EXPIRED" : isExpiringSoon ? "EXPIRING" : "ACTIVE"}
-          </Text>
-        </View>
-      </View>
-      <View style={styles.contractDates}>
-        <View style={styles.dateItem}>
-          <Text style={[styles.dateLabel, { color: colors.textTertiary }]}>
-            Start
-          </Text>
-          <Text style={[styles.dateValue, { color: colors.text }]}>
-            {formatDate(contract.contract_start_date ?? contract.start_date)}
-          </Text>
-        </View>
-        <View style={styles.dateDivider} />
-        <View style={styles.dateItem}>
-          <Text style={[styles.dateLabel, { color: colors.textTertiary }]}>
-            End
-          </Text>
-          <Text
-            style={[
-              styles.dateValue,
-              { color: isExpired ? colors.error : colors.text },
-            ]}
-          >
-            {formatDate(contract.contract_end_date ?? contract.end_date)}
-          </Text>
-        </View>
-        {contract.contract_value && (
-          <>
-            <View style={styles.dateDivider} />
-            <View style={styles.dateItem}>
-              <Text style={[styles.dateLabel, { color: colors.textTertiary }]}>
-                Value
-              </Text>
-              <Text style={[styles.dateValue, { color: colors.text }]}>
-                ₹{contract.contract_value.toLocaleString()}
-              </Text>
-            </View>
-          </>
-        )}
-      </View>
-      {isExpiringSoon && !isExpired && (
-        <View
-          style={[styles.expiryAlert, { backgroundColor: colors.warningBg }]}
-        >
-          <Clock size={12} color={colors.warning} />
-          <Text style={[styles.expiryAlertText, { color: colors.warning }]}>
-            Expires in {days} day{days !== 1 ? "s" : ""}
-          </Text>
-        </View>
-      )}
-      {contract.description && (
-        <Text
-          style={[styles.contractDesc, { color: colors.textTertiary }]}
-          numberOfLines={2}
-        >
-          {contract.description}
-        </Text>
-      )}
-    </TouchableOpacity>
-  );
-});
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 const STATUS_COLORS: Record<
@@ -509,7 +410,28 @@ function MonthCalendar({
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 
-type PPMTab = "calendar" | "schedules" | "amc";
+type PPMTab =
+  | "calendar"
+  | "schedules"
+  | "amc"
+  | "reports"
+  | "compliance"
+  | "audit"
+  | "vendors";
+
+// Web PPMModule tabs. Read-only (tenant) roles only get the calendar on web
+// (TenantDashboard -> <PPMCalendar readOnly />); on mobile they keep the
+// existing calendar / schedules / AMC views.
+const ALL_TABS: { id: PPMTab; label: string }[] = [
+  { id: "calendar", label: "Calendar" },
+  { id: "schedules", label: "Schedules" },
+  { id: "amc", label: "AMC" },
+  { id: "reports", label: "Reports" },
+  { id: "compliance", label: "Compliance" },
+  { id: "audit", label: "Digital Audit" },
+  { id: "vendors", label: "Vendors" },
+];
+const READ_ONLY_TABS: PPMTab[] = ["calendar", "schedules", "amc"];
 
 export default function PPMScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
@@ -566,6 +488,7 @@ export default function PPMScreen() {
   const [formVendorContact, setFormVendorContact] = useState("");
 
   const [showReport, setShowReport] = useState(false);
+  const [showImport, setShowImport] = useState(false);
 
   // ── Computed ───────────────────────────────────────────────────────────────
   const isAdmin = useMemo(() => {
@@ -588,6 +511,15 @@ export default function PPMScreen() {
     const prop = membership.properties.find((p) => p.id === propertyId);
     return isPpmReadOnlyRole(prop?.role ?? membership.org_role ?? null);
   }, [membership, propertyId]);
+
+  const visibleTabs = useMemo(
+    () => (isReadOnly ? ALL_TABS.filter((t) => READ_ONLY_TABS.includes(t.id)) : ALL_TABS),
+    [isReadOnly],
+  );
+
+  useEffect(() => {
+    if (!visibleTabs.some((t) => t.id === activeTab)) setActiveTab("calendar");
+  }, [visibleTabs, activeTab]);
 
   const fetchData = useCallback(async () => {
     if (!propertyId) return { schedules: [] as PPMSchedule[], contracts: [] as AMCContract[] };
@@ -989,20 +921,42 @@ export default function PPMScreen() {
             </Text>
           </View>
           {isAdmin ? (
-            <TouchableOpacity
-              style={[styles.headerAddBtn, { backgroundColor: colors.primary }]}
-              onPress={() => setShowAdd(true)}
-              activeOpacity={0.8}
-            >
-              <Plus size={22} color="#FFFFFF" />
-            </TouchableOpacity>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              {/* Web "Upload Excel" (52-week import + clear data) */}
+              <TouchableOpacity
+                style={[
+                  styles.headerAddBtn,
+                  {
+                    backgroundColor: isDark
+                      ? "rgba(255,255,255,0.1)"
+                      : "rgba(0,0,0,0.05)",
+                  },
+                ]}
+                onPress={() => setShowImport(true)}
+                activeOpacity={0.8}
+              >
+                <FileSpreadsheet size={20} color={colors.primary} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.headerAddBtn, { backgroundColor: colors.primary }]}
+                onPress={() => setShowAdd(true)}
+                activeOpacity={0.8}
+              >
+                <Plus size={22} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
           ) : (
             <View style={{ width: 44 }} />
           )}
         </View>
 
-        <View style={[styles.tabBar, { marginTop: 20 }]}>
-          {(["calendar", "schedules", "amc"] as PPMTab[]).map((tab) => (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={{ marginTop: 20, marginHorizontal: -20 }}
+          contentContainerStyle={[styles.tabBar, { paddingHorizontal: 20 }]}
+        >
+          {visibleTabs.map(({ id: tab, label }) => (
             <TouchableOpacity
               key={tab}
               style={[
@@ -1035,17 +989,37 @@ export default function PPMScreen() {
                   color={activeTab === tab ? "#fff" : colors.textSecondary}
                 />
               )}
+              {tab === "reports" && (
+                <BarChart2
+                  size={14}
+                  color={activeTab === tab ? "#fff" : colors.textSecondary}
+                />
+              )}
+              {tab === "compliance" && (
+                <ShieldCheck
+                  size={14}
+                  color={activeTab === tab ? "#fff" : colors.textSecondary}
+                />
+              )}
+              {tab === "audit" && (
+                <SearchCheck
+                  size={14}
+                  color={activeTab === tab ? "#fff" : colors.textSecondary}
+                />
+              )}
+              {tab === "vendors" && (
+                <Building2
+                  size={14}
+                  color={activeTab === tab ? "#fff" : colors.textSecondary}
+                />
+              )}
               <Text
                 style={[
                   styles.tabText,
                   { color: activeTab === tab ? "#fff" : colors.textSecondary },
                 ]}
               >
-                {tab === "calendar"
-                  ? "Calendar"
-                  : tab === "schedules"
-                    ? "Schedules"
-                    : "AMC"}
+                {label}
               </Text>
               {tab === "schedules" && overdueSchedules.length > 0 && (
                 <View style={styles.badge}>
@@ -1063,7 +1037,7 @@ export default function PPMScreen() {
               )}
             </TouchableOpacity>
           ))}
-        </View>
+        </ScrollView>
       </SafeBlurView>
 
       {/* Calendar Tab */}
@@ -1344,34 +1318,44 @@ export default function PPMScreen() {
         />
       )}
 
-      {/* AMC Tab */}
-      {activeTab === "amc" && (
-        <FlashList<AMCContract>
-          data={contracts}
-          keyExtractor={(item) => (item as any).id}
-          refreshControl={
-            <RefreshControl
-              refreshing={isRefreshing}
-              onRefresh={handleRefresh}
-              tintColor={colors.primary}
-            />
-          }
-          contentContainerStyle={styles.listContent}
-          showsVerticalScrollIndicator={false}
-          estimatedItemSize={120}
-          ListEmptyComponent={
-            <View style={styles.emptyState}>
-              <FileText size={48} color={colors.textTertiary} />
-              <Text
-                style={[styles.emptyTitle, { color: colors.textSecondary }]}
-              >
-                No AMC contracts
-              </Text>
-            </View>
-          }
-          renderItem={({ item: contract }) => (
-            <ContractCard contract={contract} colors={colors} />
-          )}
+      {/* AMC Tab — web AMCContracts: add / edit / delete + documents */}
+      {activeTab === "amc" && propertyId && (
+        <AMCContractsPanel
+          propertyId={propertyId as string}
+          contracts={contracts}
+          colors={colors}
+          readOnly={isReadOnly}
+          refreshing={isRefreshing}
+          onRefresh={handleRefresh}
+        />
+      )}
+
+      {/* Reports / Compliance / Digital Audit / Vendors — web PPMModule tabs */}
+      {activeTab === "reports" && propertyId && (
+        <PPMReportsPanel propertyId={propertyId as string} colors={colors} />
+      )}
+      {activeTab === "compliance" && propertyId && (
+        <PPMCompliancePanel propertyId={propertyId as string} colors={colors} />
+      )}
+      {activeTab === "audit" && propertyId && (
+        <PPMAuditPanel propertyId={propertyId as string} colors={colors} />
+      )}
+      {activeTab === "vendors" && propertyId && (
+        <PPMVendorsPanel
+          propertyId={propertyId as string}
+          colors={colors}
+          canManage={isAdmin && !isReadOnly}
+        />
+      )}
+
+      {/* Web PPMCalendar "Upload Excel": 52-week import + clear data (admin) */}
+      {isAdmin && propertyId && (
+        <PPMImportModal
+          visible={showImport}
+          onClose={() => setShowImport(false)}
+          propertyId={propertyId as string}
+          colors={colors}
+          onChanged={refetch}
         />
       )}
 
@@ -1926,12 +1910,40 @@ export default function PPMScreen() {
                         )}
                       </TouchableOpacity>
                     )}
+
+                    {/* Web Completion Proof: certificate + invoice (PDF / DOC) */}
+                    <CompletionProofDocs
+                      schedule={selectedSchedule}
+                      canEdit={canEditProof}
+                      colors={colors}
+                      onChanged={async (next) => {
+                        setSelectedSchedule(next);
+                        await refetch();
+                      }}
+                    />
                   </View>
+                )}
+
+                {/* Web: "Vendor Submitted Proof — Review Required" (Approve / Reject) */}
+                {selectedSchedule.verification_status === "submitted" && (
+                  <VerificationPanel
+                    schedule={selectedSchedule}
+                    readOnly={isReadOnly}
+                    colors={colors}
+                    onReviewed={async (next) => {
+                      setSelectedSchedule({ ...selectedSchedule, ...next });
+                      setEditStatus(next.status);
+                      // Same rule as openDetail: a non-done task opens in edit mode.
+                      setIsEditMode(isReadOnly ? false : next.status !== "done");
+                      await refetch();
+                    }}
+                  />
                 )}
 
                 {/* Verification status */}
                 {selectedSchedule.verification_status &&
-                  selectedSchedule.verification_status !== "pending" && (
+                  selectedSchedule.verification_status !== "pending" &&
+                  selectedSchedule.verification_status !== "submitted" && (
                     <View
                       style={[
                         styles.verificationBanner,

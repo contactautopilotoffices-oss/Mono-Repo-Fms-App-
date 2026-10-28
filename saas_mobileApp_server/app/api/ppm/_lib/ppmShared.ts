@@ -16,6 +16,10 @@ import { sendPushNotification, NOTIFICATION_TYPES } from "@/lib/notificationServ
 export const PPM_VALID_STATUSES = ["pending", "done", "postponed", "skipped"] as const;
 export type PPMStatus = (typeof PPM_VALID_STATUSES)[number];
 
+/** ppm_schedules.verification_status values (web PPMSchedule type). */
+export const PPM_VERIFICATION_STATUSES = ["pending", "submitted", "verified", "rejected"] as const;
+export type PPMVerificationStatus = (typeof PPM_VERIFICATION_STATUSES)[number];
+
 export const PPM_SCHEDULE_SELECT =
   "*, maintenance_vendors(id, company_name, contact_person, phone, is_active)";
 
@@ -110,6 +114,33 @@ export async function applyPpmScheduleUpdate(
       ok: false,
       status: 400,
       error: `Invalid status. Must be one of: ${PPM_VALID_STATUSES.join(", ")}`,
+    };
+  }
+
+  if (
+    verification_status !== undefined &&
+    !PPM_VERIFICATION_STATUSES.includes(verification_status as PPMVerificationStatus)
+  ) {
+    return {
+      ok: false,
+      status: 400,
+      error: `Invalid verification_status. Must be one of: ${PPM_VERIFICATION_STATUSES.join(", ")}`,
+    };
+  }
+
+  // Web PPMCalendar offers Approve / Reject only on "Vendor Submitted Proof"
+  // (verification_status = submitted). Approve -> verified; Reject -> rejected
+  // with the task back to pending. Enforce that review only happens on a
+  // submitted completion.
+  if (
+    (verification_status === "verified" || verification_status === "rejected") &&
+    verification_status !== existing.verification_status &&
+    existing.verification_status !== "submitted"
+  ) {
+    return {
+      ok: false,
+      status: 409,
+      error: "Only a submitted completion can be verified or rejected",
     };
   }
 
