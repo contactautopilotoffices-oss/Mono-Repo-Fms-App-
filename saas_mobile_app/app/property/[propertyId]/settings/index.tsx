@@ -15,6 +15,7 @@ import {
   Platform,
   Linking,
 } from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
 import SkeletonLoader from '@/components/ui/SkeletonLoader';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useGlobalSearchParams, useRouter } from 'expo-router';
@@ -458,7 +459,7 @@ export default function SettingsScreen() {
         <TouchableOpacity style={styles.userCard} onPress={() => router.push(`/property/${propertyId}/profile` as any)} activeOpacity={0.8}>
           <View style={[styles.avatarRing, { backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)', borderColor: isDark ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.1)' }]}>
             {userProfile?.user_photo_url || user?.user_metadata?.avatar_url || user?.avatar ? (
-              <Image source={{ uri: userProfile?.user_photo_url || user?.user_metadata?.avatar_url || user?.avatar }} style={styles.avatarImg} />
+              <ExpoImage source={{ uri: userProfile?.user_photo_url || user?.user_metadata?.avatar_url || user?.avatar }} style={[styles.avatarImg, { backgroundColor: 'rgba(148,163,184,0.15)' }]} contentFit="cover" cachePolicy="memory-disk" transition={150} />
             ) : (
               <Text style={[styles.avatarLetter, { color: colors.text }]}>{user?.user_metadata?.full_name?.[0]?.toUpperCase() || userProfile?.full_name?.[0]?.toUpperCase() || user?.email?.[0]?.toUpperCase() || 'U'}</Text>
             )}
@@ -484,7 +485,7 @@ export default function SettingsScreen() {
             <Text style={[styles.sectionLabel, { color: isDark ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.4)' }]}>PROPERTY</Text>
             <View style={styles.propertyRow}>
               {property.image_url ? (
-                <Image source={{ uri: property.image_url }} style={styles.propertyThumb} />
+                <ExpoImage source={{ uri: property.image_url }} style={[styles.propertyThumb, { backgroundColor: 'rgba(148,163,184,0.15)' }]} contentFit="cover" cachePolicy="memory-disk" transition={150} />
               ) : (
                 <View style={styles.widgetIconWrap}>
                   <Building2 size={20} color="#708F96" />

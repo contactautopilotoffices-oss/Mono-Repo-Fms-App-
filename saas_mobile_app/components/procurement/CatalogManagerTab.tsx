@@ -11,10 +11,13 @@
  *
  * Renders inside a tab body: owns its SectionList with pull-to-refresh.
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, SectionList, RefreshControl, ActivityIndicator, StyleSheet } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
+import { useQueryClient } from '@tanstack/react-query';
+import { useServerQuery } from '@/hooks/useServerQuery';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { Chip, Btn, Banner, usePalette, ui, ACCENT, WARN, INFO } from './CatalogUi';
 import CatalogItemFormSheet from './CatalogItemFormSheet';
 import CatalogBulkAddSheet from './CatalogBulkAddSheet';
@@ -40,11 +43,11 @@ const UNCATEGORIZED = '__uncategorized__';
 
 export default function CatalogManagerTab({ organizationId, propertyId, canManage }: Props) {
   const p = usePalette();
-  const [items, setItems] = useState<CatalogItem[]>([]);
-  const [properties, setProperties] = useState<PropertyOption[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState('');
+  const queryClient = useQueryClient();
+  // Action (save / assign) failures; load failures come from the query below.
+  const [actionError, setActionError] = useState('');
+  // The query error object the user closed; a new failure is a new object and shows again.
+  const [dismissedError, setDismissedError] = useState<Error | null>(null);
   const [notice, setNotice] = useState('');
 
   const [section, setSection] = useState<'standard' | 'legacy'>('standard');
@@ -60,28 +63,41 @@ export default function CatalogManagerTab({ organizationId, propertyId, canManag
   const [assignOpen, setAssignOpen] = useState(false);
   const [assigning, setAssigning] = useState(false);
 
-  const load = useCallback(
-    async (isRefresh = false) => {
-      if (!organizationId) return;
-      if (isRefresh) setRefreshing(true);
-      else setLoading(true);
-      setError('');
-      const [catRes, props] = await Promise.all([
-        fetchCatalog(organizationId, propertyId),
-        fetchOrgProperties(organizationId).catch(() => []),
-      ]);
-      if (catRes.error) setError(catRes.error);
-      else setItems(Array.isArray(catRes.data) ? catRes.data : []);
-      setProperties(props || []);
-      setLoading(false);
-      setRefreshing(false);
+  const catalogRoot = ['procurement', organizationId, 'catalog'];
+  const catalogKey = [...catalogRoot, propertyId ?? 'all'];
+  // organizationId undefined -> useServerQuery leaves the query disabled (old code returned early).
+  const catalogQuery = useServerQuery<CatalogItem[]>(
+    catalogKey,
+    async () => {
+      const catRes = await fetchCatalog(organizationId, propertyId);
+      if (catRes.error) throw new Error(catRes.error);
+      return Array.isArray(catRes.data) ? catRes.data : [];
     },
-    [organizationId, propertyId]
+    { enabled: !!organizationId }
   );
+  // Same key and fetcher as FeedbackTab's property chips, so they share one cache entry.
+  const propertiesQuery = useServerQuery<PropertyOption[]>(
+    ['procurement', organizationId ?? '', 'org-properties'],
+    () => fetchOrgProperties(organizationId).catch(() => []),
+    { enabled: !!organizationId }
+  );
+  const items = catalogQuery.data ?? [];
+  const properties = propertiesQuery.data ?? [];
+  const loading = catalogQuery.isLoading;
+  const refetchAll = () => Promise.all([catalogQuery.refetch(), propertiesQuery.refetch()]);
+  const { refreshing, onRefresh } = usePullToRefresh(refetchAll);
+  const queryError = catalogQuery.error && catalogQuery.error !== dismissedError ? catalogQuery.error.message : '';
+  const error = actionError || queryError;
+  const setError = (msg: string) => {
+    setActionError(msg);
+    if (!msg && catalogQuery.error) setDismissedError(catalogQuery.error);
+  };
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  // Local cache edit (kept from the old setItems updates), then a background refetch of every
+  // catalog scope for this org so other property views pick the change up too.
+  const setItems = (updater: (prev: CatalogItem[]) => CatalogItem[]) =>
+    queryClient.setQueryData<CatalogItem[]>(catalogKey, (prev) => updater(prev || []));
+  const invalidateCatalog = () => queryClient.invalidateQueries({ queryKey: catalogRoot });
 
   const showPrice = useMemo(() => items.some((i) => i.estimated_price !== null && i.estimated_price !== undefined), [items]);
 
@@ -211,6 +227,7 @@ export default function CatalogManagerTab({ organizationId, propertyId, canManag
       setSelected(new Set());
       setAssignOpen(false);
     } finally {
+      invalidateCatalog();
       setAssigning(false);
     }
   };
@@ -401,7 +418,7 @@ export default function CatalogManagerTab({ organizationId, propertyId, canManag
         }
         stickySectionHeadersEnabled={false}
         contentContainerStyle={{ padding: 16, paddingBottom: selectionMode ? 120 : 40 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} tintColor={ACCENT} colors={[ACCENT]} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={ACCENT} colors={[ACCENT]} />}
         keyboardShouldPersistTaps="handled"
       />
 
@@ -438,18 +455,22 @@ export default function CatalogManagerTab({ organizationId, propertyId, canManag
         readOnly={!canManage}
         onSaved={(saved) => {
           setItems((prev) => (prev.some((i) => i.id === saved.id) ? prev.map((i) => (i.id === saved.id ? { ...i, ...saved } : i)) : [saved, ...prev]));
+          invalidateCatalog();
         }}
-        onDeleted={(id) => setItems((prev) => prev.filter((i) => i.id !== id))}
+        onDeleted={(id) => {
+          setItems((prev) => prev.filter((i) => i.id !== id));
+          invalidateCatalog();
+        }}
       />
 
       {canManage && (
         <>
-          <CatalogBulkAddSheet visible={bulkOpen} onClose={() => setBulkOpen(false)} organizationId={organizationId} onDone={() => load(true)} />
+          <CatalogBulkAddSheet visible={bulkOpen} onClose={() => setBulkOpen(false)} organizationId={organizationId} onDone={invalidateCatalog} />
           <CatalogTemplateImportSheet
             visible={importOpen}
             onClose={() => setImportOpen(false)}
             organizationId={organizationId}
-            onCommitted={() => load(true)}
+            onCommitted={invalidateCatalog}
           />
           <CatalogPropertyPicker
             visible={assignOpen}

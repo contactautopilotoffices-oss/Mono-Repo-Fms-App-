@@ -13,10 +13,13 @@
  * Issue PO is not on mobile. Site Prices / Budgets admin / Export Master stay hidden
  * (web SHOW_LEGACY_PER_PROPERTY_CONTROLS = false).
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { View, Text, TextInput, FlatList, TouchableOpacity, RefreshControl, ActivityIndicator, Alert, ScrollView, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { useTheme } from '@/context';
+import { useServerQuery } from '@/hooks/useServerQuery';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import {
   MONTH_NAMES,
   deleteRequisition,
@@ -54,21 +57,13 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
   const palette = usePalette(isDark);
   const { isPropertyAdmin, isProcurementRole, isSuperAdmin, isOpsSuperAdmin } = roles || {};
 
-  const [requisitions, setRequisitions] = useState<MonthlyRequisition[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
 
   const [statusFilter, setStatusFilter] = useState('all');
   const [monthFilter, setMonthFilter] = useState<number | 'all'>('all');
   const [yearFilter, setYearFilter] = useState<number | 'all'>('all');
   const [search, setSearch] = useState('');
   const [showFilters, setShowFilters] = useState(false);
-
-  const [approvers, setApprovers] = useState<RequisitionApprover[]>([]);
-  const [approversLoading, setApproversLoading] = useState(false);
-  const [approversError, setApproversError] = useState('');
-  const approverReq = useRef(0);
 
   const [showSheet, setShowSheet] = useState(false);
   const [detailReq, setDetailReq] = useState<MonthlyRequisition | null>(null);
@@ -83,54 +78,53 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
   // Web ApproverRequisitionModal / approve API: org super admin or master admin (not ops) or designated approver.
   const isApprovalSuperAdmin = Boolean(isSuperAdmin && !isOpsSuperAdmin);
 
-  const fetchRequisitions = useCallback(async (mode: 'initial' | 'refresh' | 'silent' = 'silent') => {
-    if (!propertyId) return;
-    if (mode === 'initial') setLoading(true);
-    if (mode === 'refresh') setRefreshing(true);
-    try {
-      const list = await listRequisitions({
+  // Every requisitions list for this org sits under this prefix, so a mutation
+  // invalidates all filter combinations at once.
+  const requisitionsRoot = ['procurement', organizationId ?? '', 'requisitions'];
+  // propertyId undefined -> useServerQuery leaves the query disabled (old code returned early).
+  const requisitionsKey = [...requisitionsRoot, propertyId, statusFilter, String(monthFilter), String(yearFilter)];
+  const {
+    data: requisitions = [],
+    isLoading: loading,
+    error: requisitionsError,
+    refetch: refetchRequisitions,
+  } = useServerQuery<MonthlyRequisition[]>(
+    requisitionsKey,
+    () =>
+      listRequisitions({
         organizationId,
         propertyId,
         status: statusFilter === 'all' ? 'all' : statusFilter,
         month: monthFilter,
         year: yearFilter,
-      });
-      setRequisitions(list);
-      setLoadError(null);
-    } catch (e) {
-      setLoadError(e?.message || 'Could not load requisitions');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [propertyId, organizationId, statusFilter, monthFilter, yearFilter]);
+      }),
+    { placeholderData: keepPreviousData }
+  );
+  const loadError = requisitionsError ? requisitionsError.message || 'Could not load requisitions' : null;
+  const { refreshing, onRefresh } = usePullToRefresh(refetchRequisitions);
 
-  const fetchApprovers = useCallback(async () => {
-    const id = ++approverReq.current;
-    setApprovers([]);
-    setApproversError('');
-    if (!organizationId) {
-      setApproversError('Select an organization to load approvers.');
-      return;
-    }
-    setApproversLoading(true);
-    try {
-      const list = await fetchRequisitionApprovers(organizationId);
-      if (id === approverReq.current) setApprovers(list);
-    } catch (e) {
-      if (id === approverReq.current) setApproversError(e?.message || 'Could not load approvers. Please retry.');
-    } finally {
-      if (id === approverReq.current) setApproversLoading(false);
-    }
-  }, [organizationId]);
+  const invalidateRequisitions = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: requisitionsRoot }),
+    // requisitionsRoot is rebuilt each render; organizationId is its only input.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [queryClient, organizationId]
+  );
 
-  useEffect(() => {
-    fetchRequisitions(requisitions.length ? 'silent' : 'initial');
-  }, [fetchRequisitions]);
-
-  useEffect(() => {
-    if (canQuote) fetchApprovers();
-  }, [canQuote, fetchApprovers]);
+  const approversQuery = useServerQuery<RequisitionApprover[]>(
+    ['procurement', organizationId ?? '', 'requisition-approvers'],
+    () => fetchRequisitionApprovers(organizationId),
+    { enabled: canQuote && !!organizationId }
+  );
+  const approvers = approversQuery.data ?? [];
+  const approversLoading = approversQuery.isFetching && !approversQuery.data;
+  const approversError = !organizationId
+    ? 'Select an organization to load approvers.'
+    : approversQuery.error
+      ? approversQuery.error.message || 'Could not load approvers. Please retry.'
+      : '';
+  const fetchApprovers = useCallback(() => {
+    approversQuery.refetch();
+  }, [approversQuery.refetch]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -179,8 +173,8 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
             setDeletingId(r.id);
             try {
               await deleteRequisition(r.id);
-              setRequisitions((prev) => prev.filter((x) => x.id !== r.id));
-              fetchRequisitions('silent');
+              queryClient.setQueryData<MonthlyRequisition[]>(requisitionsKey, (prev) => (prev || []).filter((x) => x.id !== r.id));
+              invalidateRequisitions();
             } catch (e) {
               Alert.alert('Error', e?.message || 'Failed to delete requisition');
             } finally {
@@ -327,7 +321,7 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
         renderItem={renderItem}
         ListHeaderComponent={header}
         contentContainerStyle={{ padding: 16, paddingBottom: 60 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => fetchRequisitions('refresh')} tintColor={ACCENT} colors={[ACCENT]} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={ACCENT} colors={[ACCENT]} />}
         ListEmptyComponent={
           loading ? (
             <ActivityIndicator color={ACCENT} size="large" style={{ marginTop: 40 }} />
@@ -352,7 +346,7 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
         onClose={() => setShowSheet(false)}
         onSubmitted={() => {
           setShowSheet(false);
-          fetchRequisitions('silent');
+          invalidateRequisitions();
         }}
       />
 
@@ -362,7 +356,7 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
         canApprove={detailReq ? canApproveReq(detailReq) : false}
         palette={palette}
         onClose={() => setDetailReq(null)}
-        onChanged={() => fetchRequisitions('silent')}
+        onChanged={() => invalidateRequisitions()}
         onExport={handleExport}
         exporting={!!detailReq && exportingId === detailReq.id}
       />
@@ -378,7 +372,7 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
         onRetryApprovers={fetchApprovers}
         palette={palette}
         onClose={() => setQuoteReq(null)}
-        onDone={() => fetchRequisitions('silent')}
+        onDone={() => invalidateRequisitions()}
       />
 
       <RequisitionQuoteModal
@@ -392,7 +386,7 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
         onRetryApprovers={fetchApprovers}
         palette={palette}
         onClose={() => setShowBulk(false)}
-        onDone={() => fetchRequisitions('silent')}
+        onDone={() => invalidateRequisitions()}
       />
 
       <DeliveryChallanModal
@@ -401,7 +395,7 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
         title={challanReq ? `${challanReq.property?.name || 'Property'} · ${MONTH_NAMES[(challanReq.requisition_month || 1) - 1]} ${challanReq.requisition_year}` : ''}
         palette={palette}
         onClose={() => setChallanReq(null)}
-        onConfirmed={() => fetchRequisitions('silent')}
+        onConfirmed={() => invalidateRequisitions()}
       />
     </View>
   );

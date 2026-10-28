@@ -13,9 +13,12 @@
  *
  * Renders inside a tab body: owns its ScrollView with pull-to-refresh.
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, ScrollView, RefreshControl, ActivityIndicator, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useQueryClient } from '@tanstack/react-query';
+import { useServerQuery } from '@/hooks/useServerQuery';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { Chip, Btn, Banner, usePalette, ui, ACCENT, SUCCESS, WARN, DANGER } from './CatalogUi';
 import {
   fetchOrgProperties,
@@ -64,16 +67,11 @@ type VisMap = Record<string, { roles: string[]; users: string[] }>;
 
 export default function ProcurementSettingsTab({ organizationId, propertyId }: Props) {
   const p = usePalette();
-  const [properties, setProperties] = useState([]);
+  const queryClient = useQueryClient();
   const [selectedPropertyId, setSelectedPropertyId] = useState(propertyId || '');
   const [visibilityPropertyId, setVisibilityPropertyId] = useState(propertyId || '');
-  const [budgets, setBudgets] = useState<Budget[]>([]);
   const [budgetInputs, setBudgetInputs] = useState<Record<string, string>>({});
-  const [employees, setEmployees] = useState<Employee[]>([]);
-  const [visibility, setVisibility] = useState<VisMap>({});
   const [search, setSearch] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [savingAccounts, setSavingAccounts] = useState(false);
   const [savingVisibility, setSavingVisibility] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
@@ -83,54 +81,83 @@ export default function ProcurementSettingsTab({ organizationId, propertyId }: P
     if (type === 'success') setTimeout(() => setMessage((m) => (m.text === text ? { type: '', text: '' } : m)), 3000);
   };
 
-  const loadBudgets = useCallback(async (pid: string) => {
-    if (!pid) return;
-    const res = await fetchBudgets(pid);
-    const list = Array.isArray(res.data) ? res.data : [];
-    setBudgets(list);
+  const orgEnabled = !!organizationId;
+  // Same key and fetcher as the other procurement tabs' property lists (one shared cache entry).
+  const propertiesQuery = useServerQuery(
+    ['procurement', organizationId ?? '', 'org-properties'],
+    () => fetchOrgProperties(organizationId).catch(() => []),
+    { enabled: orgEnabled }
+  );
+  const visibilityKey = ['procurement', organizationId ?? '', 'settings', 'price-visibility'];
+  const visibilityQuery = useServerQuery<VisMap>(
+    visibilityKey,
+    async () => {
+      const visRes = await fetchAllVisibility(organizationId);
+      if (visRes.error) throw new Error(visRes.error);
+      const map: VisMap = {};
+      (Array.isArray(visRes.data) ? visRes.data : []).forEach((row) => {
+        map[row.property_id] = { roles: row.roles || [], users: row.users || [] };
+      });
+      return map;
+    },
+    { enabled: orgEnabled }
+  );
+  const employeesQuery = useServerQuery<Employee[]>(
+    ['procurement', organizationId ?? '', 'settings', 'employees'],
+    () => fetchEmployees(organizationId).catch(() => []),
+    { enabled: orgEnabled }
+  );
+  const budgetsKey = ['procurement', organizationId ?? '', 'settings', 'budgets', selectedPropertyId];
+  const budgetsQuery = useServerQuery<Budget[]>(
+    budgetsKey,
+    async () => {
+      const res = await fetchBudgets(selectedPropertyId);
+      if (res.error) throw new Error(res.error);
+      return Array.isArray(res.data) ? res.data : [];
+    },
+    { enabled: !!selectedPropertyId }
+  );
+
+  const properties = propertiesQuery.data ?? [];
+  const visibility = visibilityQuery.data ?? {};
+  const employees = employeesQuery.data ?? [];
+  const budgets = budgetsQuery.data ?? [];
+  const loading = propertiesQuery.isLoading || visibilityQuery.isLoading || employeesQuery.isLoading;
+  const loadErrorText =
+    (visibilityQuery.error && (visibilityQuery.error.message || 'Failed to load visibility rules.')) ||
+    (budgetsQuery.error && (budgetsQuery.error.message || 'Failed to load budgets.')) ||
+    '';
+
+  const { refreshing, onRefresh } = usePullToRefresh(() =>
+    Promise.all([
+      propertiesQuery.refetch(),
+      visibilityQuery.refetch(),
+      employeesQuery.refetch(),
+      selectedPropertyId ? budgetsQuery.refetch() : null,
+    ])
+  );
+
+  // Once properties are known, fall back to a property that exists in the org (as the old loadAll did).
+  useEffect(() => {
+    const props = propertiesQuery.data;
+    if (!props) return;
+    const fallback = props.find((x) => x.id === propertyId)?.id || props[0]?.id || propertyId || '';
+    setSelectedPropertyId((cur) => (cur && props.some((x) => x.id === cur) ? cur : fallback));
+    setVisibilityPropertyId((cur) => (cur && props.some((x) => x.id === cur) ? cur : fallback));
+  }, [propertiesQuery.data, propertyId]);
+
+  // Seed the limit inputs from the server whenever the budgets data actually changes.
+  // Structural sharing keeps the reference stable on an identical refetch, so typing is not clobbered.
+  useEffect(() => {
+    const list = budgetsQuery.data;
+    if (!list) return;
     const inputs = {};
     ['rnm', 'general'].forEach((t) => {
       const b = list.find((x) => x.budget_type === t);
       inputs[t] = b?.total_amount !== null && b?.total_amount !== undefined ? String(b.total_amount) : '';
     });
     setBudgetInputs(inputs);
-  }, []);
-
-  const loadAll = useCallback(
-    async (isRefresh = false) => {
-      if (!organizationId) return;
-      if (isRefresh) setRefreshing(true);
-      else setLoading(true);
-      const [props, visRes, emps] = await Promise.all([
-        fetchOrgProperties(organizationId).catch(() => []),
-        fetchAllVisibility(organizationId),
-        fetchEmployees(organizationId).catch(() => []),
-      ]);
-      setProperties(props);
-      if (visRes.error) flash('error', visRes.error);
-      const map: VisMap = {};
-      (Array.isArray(visRes.data) ? visRes.data : []).forEach((row) => {
-        map[row.property_id] = { roles: row.roles || [], users: row.users || [] };
-      });
-      setVisibility(map);
-      setEmployees(emps);
-
-      const fallback = props.find((x) => x.id === propertyId)?.id || props[0]?.id || propertyId || '';
-      setSelectedPropertyId((cur) => (cur && props.some((x) => x.id === cur) ? cur : fallback));
-      setVisibilityPropertyId((cur) => (cur && props.some((x) => x.id === cur) ? cur : fallback));
-      setLoading(false);
-      setRefreshing(false);
-    },
-    [organizationId, propertyId]
-  );
-
-  useEffect(() => {
-    loadAll();
-  }, [loadAll]);
-
-  useEffect(() => {
-    loadBudgets(selectedPropertyId);
-  }, [selectedPropertyId, loadBudgets]);
+  }, [budgetsQuery.data]);
 
   const propName = (id?: string | null) => properties.find((x) => x.id === id)?.name || 'Global';
 
@@ -144,7 +171,7 @@ export default function ProcurementSettingsTab({ organizationId, propertyId }: P
       return false;
     }
     if (!quiet) flash('success', `${type.toUpperCase()} Budget updated!`);
-    await loadBudgets(selectedPropertyId);
+    await queryClient.invalidateQueries({ queryKey: budgetsKey });
     return true;
   };
 
@@ -165,7 +192,9 @@ export default function ProcurementSettingsTab({ organizationId, propertyId }: P
 
   // ─── Price visibility ───────────────────────────────────────────────────
   const persistVisibility = async (updated: VisMap, propertyIds: string[]) => {
-    setVisibility(updated);
+    // Optimistic: paint the new rules immediately, then reconcile with the server below.
+    await queryClient.cancelQueries({ queryKey: visibilityKey });
+    queryClient.setQueryData<VisMap>(visibilityKey, updated);
     setSavingVisibility(true);
     const results = await Promise.all(
       propertyIds.map((pid) =>
@@ -181,6 +210,7 @@ export default function ProcurementSettingsTab({ organizationId, propertyId }: P
     const failed = results.find((r) => r.error);
     if (failed) flash('error', failed.error || 'Failed to save visibility.');
     else flash('success', 'Visibility rules saved!');
+    queryClient.invalidateQueries({ queryKey: visibilityKey });
   };
 
   const toggleRole = (role: string) => {
@@ -244,10 +274,7 @@ export default function ProcurementSettingsTab({ organizationId, propertyId }: P
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
-          onRefresh={async () => {
-            await loadAll(true);
-            await loadBudgets(selectedPropertyId);
-          }}
+          onRefresh={onRefresh}
           tintColor={ACCENT}
           colors={[ACCENT]}
         />
@@ -264,6 +291,7 @@ export default function ProcurementSettingsTab({ organizationId, propertyId }: P
       </View>
 
       <Banner text={message.text} kind={message.type === 'success' ? 'success' : 'error'} onClose={() => setMessage({ type: '', text: '' })} />
+      {!message.text && !!loadErrorText && <Banner text={loadErrorText} kind="error" />}
 
       {properties.length === 0 ? (
         <View style={[ui.card, { backgroundColor: p.card, borderColor: p.border, alignItems: 'center' }]}>

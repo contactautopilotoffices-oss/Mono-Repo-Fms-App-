@@ -61,8 +61,9 @@ export async function GET(request: NextRequest) {
       ppmStatsResult,
       visitorStatsResult,
     ] = await Promise.all([
-      // Profile
-      admin.from("users").select("*").eq("id", userId).single(),
+      // Profile: the identity fields a dashboard header needs, not the whole users row
+      // (no app screen reads anything else from this payload).
+      admin.from("users").select("id, full_name, email, phone, user_photo_url, role, is_master_admin").eq("id", userId).single(),
       
       // Notifications (unread count)
       admin.from("notifications")

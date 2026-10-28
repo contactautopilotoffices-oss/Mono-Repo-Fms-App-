@@ -1,13 +1,13 @@
 'use client';
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Platform } from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import Svg, { Path, Circle } from 'react-native-svg';
 import { useAuth } from '@/hooks/useAuth';
 import { apiFetch } from '@/utils/api/mobileApi';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { queryKeys } from '@/utils/queryKeys';
-import { Image } from 'react-native';
 
 interface ProfileTabProps {
   onSignOut?: () => void;
@@ -93,7 +93,7 @@ export function ProfileTab({ onSignOut }: ProfileTabProps) {
         <View style={styles.avatarGlow} />
         <View style={styles.avatar}>
           {profile?.user_photo_url ? (
-            <Image source={{ uri: profile.user_photo_url }} style={{ width: '100%', height: '100%', borderRadius: 40 }} />
+            <ExpoImage source={{ uri: profile.user_photo_url }} style={{ width: '100%', height: '100%', borderRadius: 40, backgroundColor: 'rgba(148,163,184,0.15)' }} contentFit="cover" cachePolicy="memory-disk" transition={150} />
           ) : (
             <Text style={styles.avatarText}>{initials}</Text>
           )}

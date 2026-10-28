@@ -2,12 +2,24 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
 import { canManageOrganization, canManageProperty, getUserProfile } from "@/lib/authorization";
-import { canUserSeePrices } from "@/lib/procurement";
+import { createPriceVisibilityChecker } from "@/lib/procurement";
 import { afterMaterialRequestAssigned, afterMaterialRequestCreated } from "../_lib/notifications";
 import { canActOnComparative, getComparativeActor, type ComparativeActor } from "../_lib/comparatives";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HO_ROLES = ["org_super_admin", "master_admin", "procurement"];
+// Optional paging (limit / offset). Without `limit` the list is capped at PostgREST's max-rows
+// (1000), which is what the unbounded select already returned, so existing callers that expect
+// the whole list (procurement screen stats, ticket detail, HO overview) see the same rows.
+const MAX_PAGE_SIZE = 1000;
+
+function parsePaging(searchParams: URLSearchParams): { from: number; to: number } {
+  const rawLimit = parseInt(searchParams.get("limit") ?? "", 10);
+  const rawOffset = parseInt(searchParams.get("offset") ?? "", 10);
+  const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, MAX_PAGE_SIZE) : MAX_PAGE_SIZE;
+  const offset = Number.isFinite(rawOffset) && rawOffset > 0 ? rawOffset : 0;
+  return { from: offset, to: offset + limit - 1 };
+}
 
 /**
  * Scope for a list without a property (web GET's HO path): HO users (org_super_admin /
@@ -91,7 +103,9 @@ export async function GET(request: NextRequest) {
         assignee:users!material_requests_assignee_uid_fkey(full_name)
         `
       )
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+      // Tie-breaker so limit/offset pages are stable.
+      .order("id", { ascending: true });
 
     if (organizationId) query = query.eq("organization_id", organizationId);
     if (hasProperty) query = query.eq("property_id", propertyId!);
@@ -112,7 +126,8 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    const { data, error } = await query;
+    const { from, to } = parsePaging(searchParams);
+    const { data, error } = await query.range(from, to);
     if (error) {
       console.error("[saas-mobile-server] procurement requests GET error:", error);
       return NextResponse.json({ error: error.message }, { status: 500 });
@@ -150,11 +165,15 @@ export async function GET(request: NextRequest) {
       return actorCache.get(key)!;
     };
 
+    // Price visibility: same rule as canUserSeePrices, but its reads run once per request
+    // (per organization) instead of 2-3 queries for every row.
+    const canSeePrices = createPriceVisibilityChecker(userId);
+
     const formatted = await Promise.all(
       rows.map(async (item: any) => {
         const items = [...(Array.isArray(item.items) ? item.items : []), ...(item.line_items ?? [])];
         const showPrices = item.organization_id
-          ? await canUserSeePrices(userId, item.organization_id, item.property_id ?? undefined)
+          ? await canSeePrices(item.organization_id, item.property_id ?? undefined)
           : false;
 
         const maskedItems = items.map((entry: any) =>

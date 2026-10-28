@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Modal, Pressable, ActivityIndicator, Alert, Platform, RefreshControl } from 'react-native';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { Clock, Pencil, Plus, Trash2, X } from 'lucide-react-native';
@@ -10,6 +11,11 @@ import {
   MeetingRoomSlot,
 } from '@/services/meetingRoomService';
 import { useMeetingRoomStore } from '@/stores/meetingRoomStore';
+import { useServerQuery } from '@/hooks/useServerQuery';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
+
+const SLOTS_KEY = ['meeting-rooms', 'slots'] as const;
+const NO_SLOTS: MeetingRoomSlot[] = [];
 
 const toInput = (t?: string) => (t ? t.substring(0, 5) : '09:00');
 
@@ -66,8 +72,7 @@ function TimeField({ label, value, onChange }: { label: string; value: string; o
 
 /** Web AdminSlotManager: predefined quick-pick time slots shown to everyone booking a room. */
 export default function AdminSlotManager() {
-  const [slots, setSlots] = useState<MeetingRoomSlot[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<MeetingRoomSlot | null>(null);
   const [start, setStart] = useState('09:00');
@@ -77,17 +82,16 @@ export default function AdminSlotManager() {
   // The booking screens cache slots for 5 minutes; drop that cache so a change shows up right away.
   const invalidateBookingSlots = () => useMeetingRoomStore.setState({ slotsTimestamp: null });
 
-  const fetchSlots = useCallback(async () => {
-    setIsLoading(true);
-    const res = await getMeetingRoomSlotsApi();
-    if (res.error) Alert.alert('Error', res.error);
-    setSlots(res.slots ?? []);
-    setIsLoading(false);
-  }, []);
-
-  useEffect(() => {
-    fetchSlots();
-  }, [fetchSlots]);
+  // Slots are scoped server-side by the caller (GET /api/meeting-room-slots takes no params).
+  const { data: slots = NO_SLOTS, isLoading, error: slotsError, refetch } = useServerQuery<MeetingRoomSlot[]>(
+    SLOTS_KEY,
+    async () => {
+      const res = await getMeetingRoomSlotsApi();
+      if (res.error) throw new Error(res.error);
+      return res.slots ?? [];
+    }
+  );
+  const { refreshing, onRefresh } = usePullToRefresh(refetch);
 
   const openAdd = () => {
     setEditing(null);
@@ -115,8 +119,9 @@ export default function AdminSlotManager() {
             Alert.alert('Error', res.error);
             return;
           }
-          setSlots((prev) => prev.filter((s) => s.id !== slot.id));
+          queryClient.setQueryData(SLOTS_KEY, (prev: MeetingRoomSlot[] | undefined) => (prev ?? []).filter((s) => s.id !== slot.id));
           invalidateBookingSlots();
+          queryClient.invalidateQueries({ queryKey: SLOTS_KEY });
         },
       },
     ]);
@@ -138,14 +143,14 @@ export default function AdminSlotManager() {
     }
     setModalOpen(false);
     invalidateBookingSlots();
-    fetchSlots();
+    queryClient.invalidateQueries({ queryKey: SLOTS_KEY });
   };
 
   return (
     <View style={{ flex: 1 }}>
       <ScrollView
         contentContainerStyle={{ padding: 16, paddingBottom: 80, gap: 12 }}
-        refreshControl={<RefreshControl refreshing={false} onRefresh={fetchSlots} tintColor="#708F96" />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#708F96" />}
       >
         <View style={styles.headerCard}>
           <View style={{ flex: 1 }}>
@@ -160,6 +165,11 @@ export default function AdminSlotManager() {
 
         {isLoading ? (
           <ActivityIndicator color="#708F96" style={{ marginTop: 32 }} />
+        ) : slotsError && slots.length === 0 ? (
+          <View style={styles.empty}>
+            <Text style={styles.emptyTitle}>Couldn't load slots</Text>
+            <Text style={styles.headerSub}>{slotsError.message}. Pull down to retry.</Text>
+          </View>
         ) : slots.length === 0 ? (
           <View style={styles.empty}>
             <Clock size={36} color="rgba(255,255,255,0.25)" />

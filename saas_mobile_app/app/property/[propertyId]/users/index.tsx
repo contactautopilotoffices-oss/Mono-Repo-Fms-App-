@@ -12,9 +12,9 @@ import {
   Alert,
   Keyboard,
   ScrollView,
-  Image,
   Modal,
 } from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
 import Toast from 'react-native-toast-message';
 import { useGlobalSearchParams, useRouter, Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -283,9 +283,11 @@ function UserCard({
           ]}
         >
           {user.user_photo_url ? (
-            <Image
+            <ExpoImage
               source={{ uri: user.user_photo_url }}
-              style={styles.avatarImage}
+              style={[styles.avatarImage, { backgroundColor: 'rgba(148,163,184,0.15)' }]}
+              contentFit="cover"
+              cachePolicy="memory-disk" transition={150}
             />
           ) : (
             <Text style={[styles.avatarInitials, { color: '#FFFFFF' }]}>
@@ -605,7 +607,7 @@ function UserDetailSheet({
             <View style={styles.sheetAvatarGlow}>
               <View style={styles.sheetAvatar}>
                 {user.user_photo_url ? (
-                  <Image source={{ uri: user.user_photo_url }} style={styles.sheetAvatarImage} />
+                  <ExpoImage source={{ uri: user.user_photo_url }} style={[styles.sheetAvatarImage, { backgroundColor: 'rgba(148,163,184,0.15)' }]} contentFit="cover" cachePolicy="memory-disk" transition={150} />
                 ) : (
                   <Text style={styles.sheetAvatarText}>{initials}</Text>
                 )}

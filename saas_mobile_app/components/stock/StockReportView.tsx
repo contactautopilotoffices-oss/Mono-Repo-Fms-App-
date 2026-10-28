@@ -1,4 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
+import { useServerQuery } from '@/hooks/useServerQuery';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, Alert, Modal, Platform } from 'react-native';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import {
@@ -141,36 +143,60 @@ interface Props {
   title?: string;
 }
 
+const NO_ITEMS: StockItem[] = [];
+const NO_MOVEMENTS: StockMovement[] = [];
+const errorMessage = (err: unknown, fallback: string) =>
+  typeof err === 'string' ? err : (err as { message?: string } | null | undefined)?.message || fallback;
+
 export default function StockReportView({ propertyId, itemSource, refreshKey = 0, title = 'Stock Analytics' }: Props) {
-  const [items, setItems] = useState<StockItem[]>([]);
-  const [movements, setMovements] = useState<StockMovement[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [dateRange, setDateRange] = useState<RangeKind>('30d');
   const today = istYmd(new Date());
   const [customStart, setCustomStart] = useState(addDays(today, -7));
   const [customEnd, setCustomEnd] = useState(today);
   const [isExporting, setIsExporting] = useState(false);
-  const requestId = useRef(0);
 
-  const fetchData = useCallback(async () => {
-    if (!propertyId) return;
-    const id = ++requestId.current;
-    setIsLoading(true);
-    const { start, end } = rangeBounds(dateRange, customStart, customEnd);
-    const [itemsRes, movementsRes] = await Promise.all([
-      stockService.getItems(propertyId, { source: itemSource }),
+  const source = itemSource ?? 'default';
+  // Relative ranges resolve against today (IST), so today is part of the key;
+  // custom bounds only matter for the custom range.
+  const rangeStartKey = dateRange === 'custom' ? customStart : '';
+  const rangeEndKey = dateRange === 'custom' ? customEnd : '';
+  const itemsKey = ['stock', propertyId, 'report', source, 'items'] as const;
+  const movementsKey = ['stock', propertyId, 'report', source, 'movements', dateRange, rangeStartKey, rangeEndKey, today] as const;
+
+  const itemsQuery = useServerQuery<StockItem[]>(
+    itemsKey,
+    async () => {
+      const res = await stockService.getItems(propertyId, { source: itemSource });
+      if (!res.success) throw new Error(errorMessage(res.error, 'Failed to load stock items'));
+      return res.data ?? [];
+    },
+    { enabled: !!propertyId }
+  );
+  const movementsQuery = useServerQuery<StockMovement[]>(
+    movementsKey,
+    async () => {
+      const { start, end } = rangeBounds(dateRange, customStart, customEnd);
       // Web reads up to 1000 movements ("All" is capped at 1000 newest).
-      stockService.getMovements(propertyId, 1000, { startDate: start, endDate: end, source: itemSource }),
-    ]);
-    if (id !== requestId.current) return;
-    setItems(itemsRes.success ? itemsRes.data ?? [] : []);
-    setMovements(movementsRes.success ? movementsRes.data ?? [] : []);
-    setIsLoading(false);
-  }, [propertyId, itemSource, dateRange, customStart, customEnd]);
+      const res = await stockService.getMovements(propertyId, 1000, { startDate: start, endDate: end, source: itemSource });
+      if (!res.success) throw new Error(errorMessage(res.error, 'Failed to load stock movements'));
+      return res.data ?? [];
+    },
+    // Keep the current report on screen while a new range loads.
+    { enabled: !!propertyId, placeholderData: keepPreviousData }
+  );
+  const items = itemsQuery.data ?? NO_ITEMS;
+  const movements = movementsQuery.data ?? NO_MOVEMENTS;
+  const isLoading = itemsQuery.isLoading || movementsQuery.isLoading;
+  const loadError = itemsQuery.error?.message || movementsQuery.error?.message || '';
 
+  // refreshKey bumps (e.g. after a movement) invalidate this report's cache.
+  const lastRefreshKey = useRef(refreshKey);
   useEffect(() => {
-    fetchData();
-  }, [fetchData, refreshKey]);
+    if (lastRefreshKey.current === refreshKey) return;
+    lastRefreshKey.current = refreshKey;
+    queryClient.invalidateQueries({ queryKey: ['stock', propertyId, 'report', source] });
+  }, [refreshKey, propertyId, source, queryClient]);
 
   const handleExport = async () => {
     if (dateRange === 'custom' && customStart > customEnd) {
@@ -282,6 +308,7 @@ export default function StockReportView({ propertyId, itemSource, refreshKey = 0
         </View>
       ) : (
         <>
+          {loadError ? <Text style={[styles.empty, { color: '#F87171' }]}>{loadError}</Text> : null}
           <View style={styles.kpiGrid}>
             <Kpi icon={<Package size={16} color="#60A5FA" />} label="Total Items" value={String(totalItems)} sub={`${fmt(totalUnits)} total units`} />
             <Kpi icon={<ArrowUpCircle size={16} color="#34D399" />} label="Added" value={`+${fmt(totalAdded)}`} valueColor="#34D399" sub={`${added.length} movements`} />

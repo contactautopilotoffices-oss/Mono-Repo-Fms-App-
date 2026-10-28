@@ -11,11 +11,14 @@
  *
  * Renders inside a tab body: owns its FlatList with pull-to-refresh.
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, FlatList, RefreshControl, ActivityIndicator, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
+import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
+import { useServerQuery } from '@/hooks/useServerQuery';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { Chip, Btn, Banner, Sheet, usePalette, ui, ACCENT, SUCCESS, WARN, DANGER, INFO } from './CatalogUi';
 import FeedbackFormSheet from './FeedbackFormSheet';
 import { fetchFeedback, fetchOrgProperties, type FeedbackItem, type FeedbackStats } from '@/services/procurementCatalogService';
@@ -34,12 +37,11 @@ const toneOf = (v: string) => (good(v) ? SUCCESS : ['Medium', 'Average'].include
 
 export default function FeedbackTab({ organizationId, propertyId, isPropertyAdmin }: Props) {
   const p = usePalette();
-  const [items, setItems] = useState<FeedbackItem[]>([]);
-  const [stats, setStats] = useState<FeedbackStats>(EMPTY_STATS);
-  const [properties, setProperties] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState('');
+  const queryClient = useQueryClient();
+  // Export failures (local); load failures come from the query below.
+  const [actionError, setActionError] = useState('');
+  // The query error object the user closed; a new failure is a new object and shows again.
+  const [dismissedError, setDismissedError] = useState<Error | null>(null);
 
   const [search, setSearch] = useState('');
   const [selectedPropertyId, setSelectedPropertyId] = useState<string>(isPropertyAdmin ? propertyId : '');
@@ -52,39 +54,38 @@ export default function FeedbackTab({ organizationId, propertyId, isPropertyAdmi
     if (isPropertyAdmin) setSelectedPropertyId(propertyId);
   }, [isPropertyAdmin, propertyId]);
 
-  useEffect(() => {
-    if (!organizationId) return;
-    fetchOrgProperties(organizationId)
-      .then(setProperties)
-      .catch(() => setProperties([]));
-  }, [organizationId]);
+  // Property filter chips. A failure only hides the filter, as before.
+  const { data: properties = [] } = useServerQuery(
+    ['procurement', organizationId ?? '', 'org-properties'],
+    () => fetchOrgProperties(organizationId).catch(() => []),
+    { enabled: !!organizationId }
+  );
 
-  const load = useCallback(
-    async (isRefresh = false) => {
-      if (!organizationId && !selectedPropertyId) return;
-      if (isRefresh) setRefreshing(true);
-      else setLoading(true);
-      setError('');
+  const feedbackRoot = ['procurement', organizationId ?? '', 'feedback'];
+  const feedbackQuery = useServerQuery<{ items: FeedbackItem[]; stats: FeedbackStats }>(
+    [...feedbackRoot, selectedPropertyId || 'all', month, String(issuesOnly)],
+    async () => {
       const res = await fetchFeedback({
         organizationId,
         propertyId: selectedPropertyId || undefined,
         month,
         hasIssues: issuesOnly,
       });
-      if (res.error) setError(res.error);
-      else {
-        setItems(res.data?.data || []);
-        setStats(res.data?.stats || EMPTY_STATS);
-      }
-      setLoading(false);
-      setRefreshing(false);
+      if (res.error) throw new Error(res.error);
+      return { items: res.data?.data || [], stats: res.data?.stats || EMPTY_STATS };
     },
-    [organizationId, selectedPropertyId, month, issuesOnly]
+    { enabled: !!(organizationId || selectedPropertyId), placeholderData: keepPreviousData }
   );
-
-  useEffect(() => {
-    load();
-  }, [load]);
+  const items = feedbackQuery.data?.items ?? [];
+  const stats = feedbackQuery.data?.stats ?? EMPTY_STATS;
+  const loading = feedbackQuery.isLoading;
+  const { refreshing, onRefresh } = usePullToRefresh(feedbackQuery.refetch);
+  const queryError = feedbackQuery.error && feedbackQuery.error !== dismissedError ? feedbackQuery.error.message : '';
+  const error = actionError || queryError;
+  const clearError = () => {
+    setActionError('');
+    if (feedbackQuery.error) setDismissedError(feedbackQuery.error);
+  };
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase();
@@ -128,7 +129,7 @@ export default function FeedbackTab({ organizationId, propertyId, isPropertyAdmi
         await Sharing.shareAsync(file.uri, { mimeType: 'text/csv', dialogTitle: 'Feedback responses', UTI: 'public.comma-separated-values-text' });
       }
     } catch (e: any) {
-      setError(e?.message || 'Could not export responses');
+      setActionError(e?.message || 'Could not export responses');
     }
   };
 
@@ -157,7 +158,7 @@ export default function FeedbackTab({ organizationId, propertyId, isPropertyAdmi
         <Btn label="Export CSV" icon="download-outline" outline color={SUCCESS} disabled={items.length === 0} onPress={exportCsv} style={{ flex: 1 }} />
       </View>
 
-      <Banner text={error} onClose={() => setError('')} />
+      <Banner text={error} onClose={clearError} />
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }}>
         <StatCard label="Total Evaluated" value={stats.total} sub="Monthly Property Reports" color={p.text} icon="document-text-outline" />
@@ -260,7 +261,7 @@ export default function FeedbackTab({ organizationId, propertyId, isPropertyAdmi
           )
         }
         contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} tintColor={ACCENT} colors={[ACCENT]} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={ACCENT} colors={[ACCENT]} />}
         keyboardShouldPersistTaps="handled"
       />
 
@@ -268,7 +269,7 @@ export default function FeedbackTab({ organizationId, propertyId, isPropertyAdmi
         <FeedbackFormSheet
           visible={formOpen}
           onClose={() => setFormOpen(false)}
-          onSuccess={() => load(true)}
+          onSuccess={() => queryClient.invalidateQueries({ queryKey: feedbackRoot })}
           properties={formProperties}
           selectedPropertyId={propertyId}
         />

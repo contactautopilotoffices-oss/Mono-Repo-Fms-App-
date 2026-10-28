@@ -13,8 +13,9 @@
  * 2. Fallback: strictly "sunny" if location disabled or fetch fails
  */
 
-import { useState, useEffect, useCallback } from 'react';
-import { mmkvAsyncStorage as AsyncStorage } from '@/utils/storage';
+import { useCallback } from 'react';
+import { useServerQuery } from '@/hooks/useServerQuery';
+import { mmkvAsyncStorage as AsyncStorage, mmkvStorage, isMMKVAvailable } from '@/utils/storage';
 
 export type WeatherCondition = 'clear-night' | 'sunny' | 'cloudy' | 'rainy' | 'cosmic';
 
@@ -128,90 +129,112 @@ async function getLocationName(lat: number, lng: number): Promise<string | null>
   }
 }
 
+async function computeWeather(lat: number | null, lng: number | null): Promise<WeatherData> {
+  const now = new Date();
+  const greeting = getGreeting(now.getHours());
+
+  let condition: WeatherCondition = 'sunny';
+  let temp = WEATHER_MODES.find((mode) => mode.id === 'sunny')!.temp;
+  let description = getConditionDescription('sunny');
+  let locationName: string | null = null;
+
+  const storedBg = await AsyncStorage.getItem('fms_dashboard_background');
+  if (storedBg) {
+    const bgToCondition: Record<string, WeatherCondition> = {
+      sunny: 'sunny',
+      night: 'clear-night',
+      midnight: 'clear-night',
+      cloudy: 'cloudy',
+      raining: 'rainy',
+      cosmic: 'cosmic',
+    };
+
+    if (storedBg in bgToCondition) {
+      condition = bgToCondition[storedBg];
+      const meta = WEATHER_MODES.find((mode) => mode.id === condition);
+      if (meta) {
+        temp = meta.temp;
+        description = getConditionDescription(condition);
+      }
+    }
+  } else if (lat !== null && lng !== null) {
+    const live = await fetchLiveWeather(lat, lng);
+    if (live) {
+      condition = live.condition;
+      temp = live.temp;
+      description = live.description;
+    }
+    locationName = await getLocationName(lat, lng);
+  }
+
+  const modeMeta = WEATHER_MODES.find((mode) => mode.id === condition) ?? WEATHER_MODES[1];
+
+  return {
+    condition,
+    label: modeMeta.label.toUpperCase(),
+    temperature: temp,
+    locationName,
+    greeting,
+    description,
+    lastUpdated: now,
+  };
+}
+
+/**
+ * Reads the wallpaper preference synchronously (MMKV) so it can be part of the
+ * query key: picking a new wallpaper in Settings then resolves to a different
+ * cache entry instead of waiting out the long staleTime. Without MMKV the value
+ * is still read inside the query function; the key just can't see it.
+ */
+function readBackgroundPrefSync(): string {
+  if (!isMMKVAvailable) return 'async';
+  try {
+    return mmkvStorage.getString('fms_dashboard_background') ?? 'none';
+  } catch {
+    return 'async';
+  }
+}
+
+const WEATHER_STALE_MS = 30 * 60 * 1000;
+
 export function useWeather() {
-  const [weather, setWeather] = useState<WeatherData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  // Location permission prompts are disabled in mobile dashboards to avoid
+  // blocking the dashboard load path, so there are no coordinates yet; they are
+  // still part of the key so live weather caches per location once re-enabled.
+  const lat: number | null = null;
+  const lng: number | null = null;
+  const bgPref = readBackgroundPrefSync();
 
-  const computeWeather = useCallback(async (lat: number | null, lng: number | null) => {
-    const now = new Date();
-    const greeting = getGreeting(now.getHours());
-
-    let condition: WeatherCondition = 'sunny';
-    let temp = WEATHER_MODES.find((mode) => mode.id === 'sunny')!.temp;
-    let description = getConditionDescription('sunny');
-    let locationName: string | null = null;
-
-    const storedBg = await AsyncStorage.getItem('fms_dashboard_background');
-    if (storedBg) {
-      const bgToCondition: Record<string, WeatherCondition> = {
-        sunny: 'sunny',
-        night: 'clear-night',
-        midnight: 'clear-night',
-        cloudy: 'cloudy',
-        raining: 'rainy',
-        cosmic: 'cosmic',
-      };
-
-      if (storedBg in bgToCondition) {
-        condition = bgToCondition[storedBg];
-        const meta = WEATHER_MODES.find((mode) => mode.id === condition);
-        if (meta) {
-          temp = meta.temp;
-          description = getConditionDescription(condition);
-        }
+  // One shared key: every mounted consumer (e.g. TenantDashboard and
+  // TenantGlassHeader) reads the same cache entry instead of recomputing.
+  const query = useServerQuery<WeatherData>(
+    ['weather', lat === null ? 'no-lat' : String(lat), lng === null ? 'no-lng' : String(lng), bgPref],
+    async () => {
+      try {
+        // `fms_weather_location_enabled` is read for parity with the settings
+        // toggle; both branches currently fall back to the static/cached mode.
+        await AsyncStorage.getItem('fms_weather_location_enabled');
+        return await computeWeather(lat, lng);
+      } catch {
+        return await computeWeather(null, null);
       }
-    } else if (lat !== null && lng !== null) {
-      const live = await fetchLiveWeather(lat, lng);
-      if (live) {
-        condition = live.condition;
-        temp = live.temp;
-        description = live.description;
-      }
-      locationName = await getLocationName(lat, lng);
+    },
+    {
+      staleTime: WEATHER_STALE_MS,
+      // Replaces the old 30-minute setInterval (which only ran with a location).
+      refetchInterval: (q: { state: { data?: WeatherData } }) => (q.state.data?.locationName ? WEATHER_STALE_MS : false),
     }
+  );
 
-    const modeMeta = WEATHER_MODES.find((mode) => mode.id === condition) ?? WEATHER_MODES[1];
+  const { refetch } = query;
+  const refreshWeather = useCallback(async () => {
+    await refetch();
+  }, [refetch]);
 
-    setWeather({
-      condition,
-      label: modeMeta.label.toUpperCase(),
-      temperature: temp,
-      locationName,
-      greeting,
-      description,
-      lastUpdated: now,
-    });
-    setLoading(false);
-  }, []);
-
-  const initWeather = useCallback(async () => {
-    try {
-      const locationEnabled = await AsyncStorage.getItem('fms_weather_location_enabled');
-      if (locationEnabled === 'false') {
-        await computeWeather(null, null);
-        return;
-      }
-
-      // Location permission prompts are disabled in mobile dashboards to avoid
-      // blocking the dashboard load path. We fall back to the cached/static
-      // weather mode instead of asking for foreground location access.
-      await computeWeather(null, null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Location unavailable');
-      await computeWeather(null, null);
-    }
-  }, [computeWeather]);
-
-  useEffect(() => {
-    initWeather();
-  }, [initWeather]);
-
-  useEffect(() => {
-    if (!weather?.locationName) return;
-    const interval = setInterval(initWeather, 30 * 60 * 1000);
-    return () => clearInterval(interval);
-  }, [weather?.locationName, initWeather]);
-
-  return { weather, loading, error, refreshWeather: initWeather };
+  return {
+    weather: query.data ?? null,
+    loading: query.isLoading,
+    error: query.error ? query.error.message : null,
+    refreshWeather,
+  };
 }

@@ -16,7 +16,13 @@
  * Anything else is rejected. Writes are rejected earlier in the route.
  */
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getPropertyAccess } from "@/lib/auth";
+import {
+  getPropertyAccess,
+  getCachedMasterAdmin,
+  cacheMasterAdmin,
+  getCachedOrgMemberships,
+  cacheOrgMemberships,
+} from "@/lib/auth";
 import type { QueryFilter, QueryRequestBody } from "@/lib/mobileClient";
 
 const REFERENCE_TABLES = new Set(["issue_categories", "skill_groups", "meeting_room_slots"]);
@@ -63,33 +69,63 @@ async function canAccessAllProperties(userId: string, propertyIds: string[]): Pr
   return results.every((r) => r.authorized);
 }
 
+/** Master-admin check. Only a positive answer is cached (lib/auth.ts policy). */
 async function isMasterAdmin(userId: string): Promise<boolean> {
+  if (await getCachedMasterAdmin(userId)) return true;
   const admin = createAdminClient();
   const { data } = await admin.from("users").select("is_master_admin").eq("id", userId).maybeSingle();
-  return data?.is_master_admin === true;
+  const isMaster = data?.is_master_admin === true;
+  if (isMaster) await cacheMasterAdmin(userId);
+  return isMaster;
 }
 
-/** Org membership (any role) or a property membership inside the org counts as belonging. */
+/**
+ * Org membership (any role) or a property membership inside the org counts as belonging.
+ *
+ * Cached the same way as getPropertyAccess: per (user, org) positive decisions
+ * only, so the common case (a member reading their own org) costs no DB round
+ * trip, and anything not positively cached is resolved exactly as before.
+ */
 async function belongsToAllOrgs(userId: string, orgIds: string[]): Promise<boolean> {
+  // 1. Every org already known (from cache) to include the user.
+  const ok = await getCachedOrgMemberships(userId, orgIds);
+  if (orgIds.every((o) => ok.has(o))) return true;
+
+  // 2. Master admins belong everywhere.
   if (await isMasterAdmin(userId)) return true;
+
+  // 3. Resolve the unknown orgs against the DB, as before.
+  const unknown = orgIds.filter((o) => !ok.has(o));
+  const resolved = new Set<string>();
   const admin = createAdminClient();
   const { data: orgRows } = await admin
     .from("organization_memberships")
     .select("organization_id")
     .eq("user_id", userId)
-    .in("organization_id", orgIds)
+    .in("organization_id", unknown)
     .or("is_active.eq.true,is_active.is.null");
-  const ok = new Set((orgRows ?? []).map((r: any) => r.organization_id));
-  const missing = orgIds.filter((o) => !ok.has(o));
-  if (missing.length === 0) return true;
-  const { data: propRows } = await admin
-    .from("property_memberships")
-    .select("properties!inner(organization_id)")
-    .eq("user_id", userId)
-    .or("is_active.eq.true,is_active.is.null")
-    .in("properties.organization_id", missing);
-  (propRows ?? []).forEach((r: any) => ok.add(r.properties?.organization_id));
-  return orgIds.every((o) => ok.has(o));
+  (orgRows ?? []).forEach((r: any) => {
+    if (typeof r.organization_id === "string") resolved.add(r.organization_id);
+  });
+  const missing = unknown.filter((o) => !resolved.has(o));
+  if (missing.length > 0) {
+    const { data: propRows } = await admin
+      .from("property_memberships")
+      .select("properties!inner(organization_id)")
+      .eq("user_id", userId)
+      .or("is_active.eq.true,is_active.is.null")
+      .in("properties.organization_id", missing);
+    (propRows ?? []).forEach((r: any) => {
+      const orgId = r.properties?.organization_id;
+      if (typeof orgId === "string") resolved.add(orgId);
+    });
+  }
+
+  // Only orgs that were asked about and verified are cached.
+  const verified = unknown.filter((o) => resolved.has(o));
+  if (verified.length > 0) await cacheOrgMemberships(userId, verified);
+
+  return unknown.every((o) => resolved.has(o));
 }
 
 async function propertyIdsOf(table: string, ids: string[]): Promise<string[] | null> {

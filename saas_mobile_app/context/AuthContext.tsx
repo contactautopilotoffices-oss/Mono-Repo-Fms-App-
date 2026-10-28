@@ -115,53 +115,210 @@ async function clearMembershipCache(userId: string): Promise<void> {
   }
 }
 
+/**
+ * Minimum gap between two background membership re-validations for the same
+ * user. Foregrounding the app and the hourly TOKEN_REFRESHED event both used to
+ * trigger a full re-fetch (up to four queries) every time. Explicit callers
+ * (sign-in, sign-up, refreshMembership) pass `force` and are never throttled.
+ */
+const MEMBERSHIP_REFRESH_MIN_INTERVAL_MS = 5 * 60 * 1000;
+
+const ORG_ADMIN_ROLES = ['org_super_admin', 'org_admin', 'owner'];
+
+/** Cheap structural equality for the small, JSON-shaped membership object. */
+function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  try {
+    return JSON.stringify(a) === JSON.stringify(b);
+  } catch {
+    return false;
+  }
+}
+
+/** Fields of the auth user that UI actually depends on. */
+function userSignature(u: AuthUser | null): string {
+  if (!u) return '';
+  try {
+    return JSON.stringify([u.id, u.email, u.updated_at, u.user_metadata, u.app_metadata]);
+  } catch {
+    return `${u.id}:${u.updated_at}`;
+  }
+}
+
+/** supabase-js default storage key: sb-<project ref>-auth-token. */
+const SUPABASE_STORAGE_KEY = (() => {
+  try {
+    const host = new URL(process.env.EXPO_PUBLIC_SUPABASE_URL || '').hostname;
+    const ref = host.split('.')[0];
+    return ref ? `sb-${ref}-auth-token` : null;
+  } catch {
+    return null;
+  }
+})();
+
+/**
+ * Read the persisted session straight from storage, WITHOUT going through
+ * supabase.auth.getSession(). getSession() awaits a network token refresh when
+ * the stored access token has expired (most cold starts), which used to hold the
+ * whole UI on the splash. The value read here is only used to paint the cached
+ * UI optimistically; getSession() still runs right after and is authoritative —
+ * on any failure the optimistic state is cleared again.
+ */
+async function readStoredSession(): Promise<Session | null> {
+  if (!SUPABASE_STORAGE_KEY) return null;
+  try {
+    let raw: string | null = null;
+    if (Platform.OS === 'web') {
+      raw = typeof window !== 'undefined' && window.localStorage
+        ? window.localStorage.getItem(SUPABASE_STORAGE_KEY)
+        : null;
+    } else {
+      raw = await AsyncStorage.getItem(SUPABASE_STORAGE_KEY);
+    }
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const s = parsed?.currentSession ?? parsed; // tolerate the old wrapped shape
+    if (s && typeof s.access_token === 'string' && typeof s.refresh_token === 'string' && s.user?.id) {
+      return s as Session;
+    }
+  } catch {
+    // Unreadable — fall back to the authoritative path.
+  }
+  return null;
+}
+
+function isInvalidRefreshTokenError(message: string | undefined): boolean {
+  if (!message) return false;
+  return message.includes('refresh_token_not_found') || message.includes('Invalid Refresh Token');
+}
+
 // ---------------------------------------------------------------------------
 // Provider
 // ---------------------------------------------------------------------------
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(null);
+  const [user, setUserState] = useState<AuthUser | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [membership, setMembership] = useState<UserMembership | null>(null);
+  const [membership, setMembershipState] = useState<UserMembership | null>(null);
   const [isMembershipLoading, setIsMembershipLoading] = useState(false);
+
+  // Mirrors of the state above, readable synchronously inside async callbacks.
+  const userRef = useRef<AuthUser | null>(null);
+  const membershipRef = useRef<{ userId: string; data: UserMembership } | null>(null);
 
   // Prevents duplicate parallel membership fetches within the same render pass
   const fetchingRef = useRef(false);
-  // A fetch requested while one is in flight (e.g. refreshMembership right after approval) is
-  // re-run once the current one settles instead of being dropped, so the caller sees fresh state.
-  const queuedFetchRef = useRef<string | null>(null);
-  const fetchMembershipRef = useRef<((userId: string) => Promise<void>) | null>(null);
+  // A FORCED fetch requested while one is in flight (e.g. refreshMembership right after approval)
+  // is re-run once the current one settles instead of being dropped, so the caller sees fresh state.
+  const queuedFetchRef = useRef<{ userId: string; force: boolean } | null>(null);
+  const fetchMembershipRef = useRef<((userId: string, force?: boolean) => Promise<void>) | null>(null);
+  // Last successful network membership fetch, for throttling background re-validation.
+  const lastMembershipFetchRef = useRef<{ userId: string; at: number } | null>(null);
 
   const supabase = useMemo(() => createClient(), []);
+
+  /**
+   * Set the user, keeping the previous object when nothing UI-relevant changed.
+   * TOKEN_REFRESHED hands us a brand-new user object every hour; replacing it
+   * re-ran every effect keyed on `user` (including the property access check).
+   */
+  const setUser = useCallback((next: AuthUser | null) => {
+    const prev = userRef.current;
+    if (prev && next && userSignature(prev) === userSignature(next)) return;
+    userRef.current = next;
+    setUserState(next);
+  }, []);
+
+  /** Set membership, keeping object identity when the content is unchanged. */
+  const setMembership = useCallback((userId: string | null, next: UserMembership | null) => {
+    const prev = membershipRef.current;
+    if (next === null || userId === null) {
+      membershipRef.current = null;
+      setMembershipState(null);
+      return;
+    }
+    if (prev && prev.userId === userId && sameJson(prev.data, next)) return;
+    membershipRef.current = { userId, data: next };
+    setMembershipState(next);
+  }, []);
+
+  /** Keep dashboardStore's selected property inside the user's property list. */
+  const reconcileSelectedProperty = useCallback((m: UserMembership) => {
+    if (!m.properties || m.properties.length === 0) return;
+    const currentPropId = useDashboardStore.getState().selectedPropertyId;
+    const hasAccess = m.properties.some((p) => p.id === currentPropId);
+    if (!hasAccess) {
+      useDashboardStore.getState().setSelectedPropertyId(m.properties[0].id);
+    }
+  }, []);
+
+  /**
+   * Paint from the on-disk membership cache (no network). Only used when there
+   * is no in-memory membership for this user yet.
+   */
+  const hydrateCachedMembership = useCallback(
+    async (userId: string): Promise<UserMembership | null> => {
+      const inMemory = membershipRef.current;
+      if (inMemory && inMemory.userId === userId) return inMemory.data;
+      const cached = await loadCachedMembership(userId);
+      if (cached) {
+        // Validate selected property immediately from cache to prevent 403s on stale data
+        reconcileSelectedProperty(cached);
+        setMembership(userId, cached);
+      }
+      return cached;
+    },
+    [reconcileSelectedProperty, setMembership]
+  );
 
   // ---------------------------------------------------------------------------
   // fetchMembership — queries org + property memberships, caches result
   // ---------------------------------------------------------------------------
   const fetchMembership = useCallback(
-    async (userId: string): Promise<void> => {
+    async (userId: string, force = false): Promise<void> => {
+      // Throttle background re-validation (foreground, hourly token refresh).
+      const last = lastMembershipFetchRef.current;
+      if (
+        !force &&
+        last &&
+        last.userId === userId &&
+        Date.now() - last.at < MEMBERSHIP_REFRESH_MIN_INTERVAL_MS &&
+        membershipRef.current?.userId === userId
+      ) {
+        return;
+      }
+
       if (fetchingRef.current) {
-        queuedFetchRef.current = userId;
+        // A non-forced request is satisfied by the fetch already in flight; a
+        // forced one is re-run once it settles so the caller gets fresh state.
+        if (force) queuedFetchRef.current = { userId, force: true };
         return;
       }
       fetchingRef.current = true;
 
-      // Fast path: return cached data without a loading state flash
-      const cached = await loadCachedMembership(userId);
-      if (cached) {
-        // Validate selected property immediately from cache to prevent 403s on stale data
-        const currentPropId = useDashboardStore.getState().selectedPropertyId;
-        const hasAccess = cached.properties?.some((p: any) => p.id === currentPropId);
-        if (!hasAccess && cached.properties && cached.properties.length > 0) {
-          useDashboardStore.getState().setSelectedPropertyId(cached.properties[0].id);
-        }
-        
-        setMembership(cached);
-        // Even with cache hit, we still fetch in background to refresh,
-        // but we don't block the UI.
-      }
-
+      // Fast path: paint from memory / disk without a loading state flash.
+      const cached = await hydrateCachedMembership(userId);
       setIsMembershipLoading(!cached);
+
+      const ORG_PROPS_SELECT = 'id, name, code, image_url';
+      const fetchOrgProperties = (orgId: string) =>
+        serverApi.query<any[]>({
+          table: 'properties',
+          action: 'select',
+          select: ORG_PROPS_SELECT,
+          filters: [{ op: 'eq', column: 'organization_id', value: orgId }],
+        });
+
+      // Speculative: if the cached membership says this user is an org admin, the
+      // org's property list is fetched in the SAME wave as the membership rows
+      // instead of after them. The result is only used if the fresh org membership
+      // confirms the same org and an admin role; otherwise it is discarded and the
+      // normal sequential path runs. The server scope check applies either way.
+      const speculativeOrgId =
+        cached?.org_id && cached.org_role && ORG_ADMIN_ROLES.includes(cached.org_role)
+          ? cached.org_id
+          : null;
 
       try {
         // Org membership and property memberships are independent lookups, so they
@@ -172,6 +329,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           { data: orgData, error: orgError },
           { data: propData, error: propError },
           approval,
+          speculativeOrgProps,
         ] = await Promise.all([
           serverApi.query<any>({
             table: 'organization_memberships',
@@ -193,13 +351,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           serverApi.query<any[]>({
             table: 'property_memberships',
             action: 'select',
+            // organization_id rides along on the join so a property-only user's org
+            // no longer needs a second, sequential lookup.
             select: `
               role,
               property:properties (
                 id,
                 name,
                 code,
-                image_url
+                image_url,
+                organization_id
               )
             `,
             filters: [
@@ -210,6 +371,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           // Caller's own approval state (web AuthContext reads users.is_approved / approval_status).
           // A failed read must not fail the membership fetch; the cached state is kept instead.
           fetchApprovalStatus().catch(() => null),
+          speculativeOrgId
+            ? fetchOrgProperties(speculativeOrgId).catch(() => null)
+            : Promise.resolve(null),
         ]);
 
         if (orgError) {
@@ -228,11 +392,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           throw new Error(`Failed to fetch properties: ${propError.message || 'Unknown error'}`);
         }
 
+        let firstPropertyOrgId: string | null = null;
         let builtProperties: PropertyInfo[] = (propData ?? []).reduce<PropertyInfo[]>(
           (acc, p: any) => {
             const prop = p.property as any;
             if (!prop?.id) return acc;
 
+            if (acc.length === 0 && typeof prop.organization_id === 'string') {
+              firstPropertyOrgId = prop.organization_id;
+            }
             acc.push({
               id: prop.id as string,
               name: (prop.name as string) ?? '',
@@ -246,16 +414,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         );
 
         const fetchedOrgRole = (orgData as any)?.role;
-        const ORG_ADMIN_ROLES = ['org_super_admin', 'org_admin', 'owner'];
 
         if (fetchedOrgId && fetchedOrgRole && ORG_ADMIN_ROLES.includes(fetchedOrgRole)) {
-          const { data: orgPropsData } = await serverApi.query<any[]>({
-            table: 'properties',
-            action: 'select',
-            select: 'id, name, code, image_url',
-            filters: [{ op: 'eq', column: 'organization_id', value: fetchedOrgId }],
-          });
-            
+          const useSpeculative =
+            speculativeOrgId === fetchedOrgId && speculativeOrgProps && !speculativeOrgProps.error;
+          const { data: orgPropsData } = useSpeculative
+            ? speculativeOrgProps!
+            : await fetchOrgProperties(fetchedOrgId);
+
           if (orgPropsData) {
             const existingIds = new Set(builtProperties.map(p => p.id));
             const additionalProps = orgPropsData
@@ -267,7 +433,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 role: fetchedOrgRole, // Inherit org role
                 image_url: p.image_url || null,
               }));
-              
+
             builtProperties = [...builtProperties, ...additionalProps];
           }
         }
@@ -275,19 +441,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         // PERMANENT FIX: Derive org_id from properties if no org membership exists.
         // This handles property-only users who lack an organization_memberships row.
+        // The first property's organization_id now comes back on the membership join;
+        // the extra lookup only runs if the join did not carry it.
         let resolvedOrgId = fetchedOrgId;
         if (!resolvedOrgId && builtProperties.length > 0) {
-          // Look up the organization_id from the first property's parent org
-          const firstPropId = builtProperties[0].id;
-          const { data: propOrgData } = await serverApi.query<any>({
-            table: 'properties',
-            action: 'select',
-            select: 'organization_id',
-            filters: [{ op: 'eq', column: 'id', value: firstPropId }],
-            single: true,
-          });
-          resolvedOrgId = (propOrgData as any)?.organization_id ?? null;
-          console.log('[AuthContext] Derived org_id from property:', resolvedOrgId);
+          resolvedOrgId = firstPropertyOrgId;
+          if (!resolvedOrgId) {
+            const firstPropId = builtProperties[0].id;
+            const { data: propOrgData } = await serverApi.query<any>({
+              table: 'properties',
+              action: 'select',
+              select: 'organization_id',
+              filters: [{ op: 'eq', column: 'id', value: firstPropId }],
+              single: true,
+            });
+            resolvedOrgId = (propOrgData as any)?.organization_id ?? null;
+          }
         }
 
         const membershipData: UserMembership = {
@@ -314,26 +483,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               : {}),
         };
 
+        // A sign-out (or account switch) may have happened while the queries ran.
+        if (userRef.current?.id !== userId) return;
+
         // Validate or initialize dashboardStore selectedPropertyId
         // This overrides any stale persisted propertyId from a previous session,
         // but preserves it if the user still has access.
-        if (builtProperties.length > 0) {
-          const currentPropId = useDashboardStore.getState().selectedPropertyId;
-          const hasAccess = builtProperties.some((p) => p.id === currentPropId);
-          if (!hasAccess) {
-            useDashboardStore.getState().setSelectedPropertyId(builtProperties[0].id);
-          }
-        }
+        reconcileSelectedProperty(membershipData);
 
+        // Always persisted (also refreshes the timestamp; refreshMembership may have
+        // cleared the disk copy even when the content is unchanged).
         await persistMembershipCache(userId, membershipData);
-        setMembership(membershipData);
+        // Identity is kept when unchanged, so dependents do not re-run.
+        setMembership(userId, membershipData);
+        lastMembershipFetchRef.current = { userId, at: Date.now() };
       } catch (err) {
         console.error('[AuthContext] fetchMembership error:', err);
         // FALLBACK: if network fetch fails but we have stale cached data,
         // keep using it rather than leaving membership null.
-        if (cached) {
+        if (cached && userRef.current?.id === userId) {
           console.log('[AuthContext] Using stale cached membership as fallback');
-          setMembership(cached);
+          setMembership(userId, cached);
         }
       } finally {
         fetchingRef.current = false;
@@ -343,12 +513,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (queued) {
           // Only for the still-signed-in user: a sign-out may have happened meanwhile.
           supabase.auth.getSession().then(({ data }) => {
-            if (data.session?.user?.id === queued) fetchMembershipRef.current?.(queued);
+            if (data.session?.user?.id === queued.userId) {
+              fetchMembershipRef.current?.(queued.userId, queued.force);
+            }
           }).catch(() => {});
         }
       }
     },
-    [supabase]
+    [supabase, hydrateCachedMembership, reconcileSelectedProperty, setMembership]
   );
   fetchMembershipRef.current = fetchMembership;
 
@@ -358,7 +530,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const refreshMembership = useCallback(async () => {
     if (user?.id) {
       await clearMembershipCache(user.id);
-      await fetchMembership(user.id);
+      await fetchMembership(user.id, true);
     }
   }, [user?.id, fetchMembership]);
 
@@ -368,8 +540,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextAppState) => {
       if (nextAppState === 'active' && user?.id) {
-        console.log('[AuthContext] App foregrounded — re-validating membership');
-        // Re-fetch membership in background; if user was removed,
+        // Re-fetch membership in background (throttled to once per
+        // MEMBERSHIP_REFRESH_MIN_INTERVAL_MS); if the user was removed,
         // this will clear membership and trigger UI logout gates.
         fetchMembership(user.id);
       }
@@ -381,83 +553,130 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Auth state initialisation + onAuthStateChange subscription
   // ---------------------------------------------------------------------------
   useEffect(() => {
-    console.log('[AuthContext] useEffect firing — fetching session...');
-    supabase.auth
-      .getSession()
-      .then(async ({ data: { session: initialSession }, error }) => {
+    let cancelled = false;
+    // True once the UI was painted from the stored session + cached membership.
+    let optimistic = false;
+
+    const clearAuthState = () => {
+      setSession(null);
+      setUser(null);
+      setMembership(null, null);
+    };
+
+    const init = async () => {
+      // 1. Optimistic paint: stored session + cached membership, no network.
+      //    Only when BOTH exist; otherwise the original gate (wait for the
+      //    authoritative session and a fresh membership) is kept.
+      try {
+        const stored = await readStoredSession();
+        if (!cancelled && stored?.user?.id) {
+          const cached = await loadCachedMembership(stored.user.id);
+          if (!cancelled && cached) {
+            optimistic = true;
+            setSession(stored);
+            setUser(enrichUser(stored.user));
+            reconcileSelectedProperty(cached);
+            setMembership(stored.user.id, cached);
+            setIsLoading(false);
+          }
+        }
+      } catch {
+        // Fall through to the authoritative path.
+      }
+
+      // 2. Authoritative session. supabase-js refreshes an expired token inside
+      //    getSession(); that network wait no longer blocks the first paint when
+      //    step 1 succeeded.
+      let initialSession: Session | null = null;
+      try {
+        const { data, error } = await supabase.auth.getSession();
+        if (cancelled) return;
         if (error) {
           console.error('[AuthContext] getSession error:', error.message);
-          if (error.message.includes('refresh_token_not_found') || error.message.includes('Invalid Refresh Token')) {
-             supabase.auth.signOut().catch(() => {});
-             setSession(null);
-             setUser(null);
+          if (isInvalidRefreshTokenError(error.message)) {
+            supabase.auth.signOut().catch(() => {});
           }
+          // Same end state as before: no session → signed-out UI.
+          clearAuthState();
           setIsLoading(false);
           return;
         }
-
-        let activeSession = initialSession;
-        // If session exists but JWT is expired or close to expiry, attempt auto-refresh
-        if (activeSession && activeSession.expires_at && activeSession.expires_at * 1000 < Date.now() + 120000) {
-          console.log('[AuthContext] Token expired/expiring on boot, refreshing session...');
-          try {
-            const { data: refreshData, error: refreshErr } = await supabase.auth.refreshSession();
-            if (!refreshErr && refreshData.session) {
-              activeSession = refreshData.session;
-            } else if (refreshErr) {
-              console.warn('[AuthContext] Refresh session warning:', refreshErr.message);
-              // Only sign out if the refresh token is explicitly invalidated on the server
-              if (refreshErr.message.includes('refresh_token_not_found') || refreshErr.message.includes('Invalid Refresh Token')) {
-                console.error('[AuthContext] Refresh token invalid, signing out:', refreshErr.message);
-                await supabase.auth.signOut().catch(() => {});
-                setSession(null);
-                setUser(null);
-                setIsLoading(false);
-                return;
-              }
-              // If it's a network error/offline, keep the activeSession so user stays logged in
-            }
-          } catch (e) {
-            console.warn('[AuthContext] Session refresh network exception:', e);
-          }
-        }
-
-        console.log('[AuthContext] Initial session result:', activeSession ? `user=${activeSession.user?.email}` : 'null session');
-        setSession(activeSession);
-        setUser(enrichUser(activeSession?.user ?? null));
-        if (activeSession?.user) {
-          fetchMembership(activeSession.user.id);
-        }
-        setIsLoading(false);
-      })
-      .catch((err) => {
+        initialSession = data.session;
+      } catch (err) {
         console.error('[AuthContext] getSession exception:', err);
+        if (cancelled) return;
+        if (optimistic) clearAuthState();
         setIsLoading(false);
-      });
+        return;
+      }
+
+      if (!initialSession) {
+        clearAuthState();
+        setIsLoading(false);
+        return;
+      }
+
+      setSession(initialSession);
+      setUser(enrichUser(initialSession.user ?? null));
+      setIsLoading(false);
+
+      if (initialSession.user) {
+        fetchMembership(initialSession.user.id);
+      }
+
+      // Token close to expiry: refresh in the background instead of blocking boot.
+      // API calls refresh on demand anyway (getSupabaseToken), and supabase-js
+      // de-duplicates concurrent refreshes.
+      if (initialSession.expires_at && initialSession.expires_at * 1000 < Date.now() + 120000) {
+        supabase.auth
+          .refreshSession()
+          .then(async ({ error: refreshErr }) => {
+            if (!refreshErr) return;
+            console.warn('[AuthContext] Refresh session warning:', refreshErr.message);
+            // Only sign out if the refresh token is explicitly invalidated on the server;
+            // a network error keeps the user signed in, as before.
+            if (isInvalidRefreshTokenError(refreshErr.message)) {
+              console.error('[AuthContext] Refresh token invalid, signing out:', refreshErr.message);
+              await supabase.auth.signOut().catch(() => {});
+              if (!cancelled) clearAuthState();
+            }
+          })
+          .catch((e) => console.warn('[AuthContext] Session refresh network exception:', e));
+      }
+    };
+
+    init();
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, nextSession) => {
-      console.log('[AuthContext] onAuthStateChange event:', event, nextSession?.user?.email);
+      if (__DEV__) console.log('[AuthContext] onAuthStateChange event:', event);
       if (nextSession) {
         setSession(nextSession);
         setUser(enrichUser(nextSession.user ?? null));
       }
 
-      if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && nextSession?.user) {
+      if (event === 'SIGNED_IN' && nextSession?.user) {
+        fetchMembership(nextSession.user.id);
+      } else if (event === 'TOKEN_REFRESHED' && nextSession?.user) {
+        // Hourly. Throttled inside fetchMembership; a token refresh does not
+        // change memberships, so this only re-validates if the last fetch is old.
         fetchMembership(nextSession.user.id);
       } else if (event === 'SIGNED_OUT') {
-        setSession(null);
-        setUser(null);
-        setMembership(null);
+        clearAuthState();
+        lastMembershipFetchRef.current = null;
         clearToken().catch(() => {});
       }
 
-      setIsLoading(false);
+      // INITIAL_SESSION is handled by init() above.
+      if (event !== 'INITIAL_SESSION') setIsLoading(false);
     });
 
-    return () => subscription.unsubscribe();
-  }, [supabase, fetchMembership]);
+    return () => {
+      cancelled = true;
+      subscription.unsubscribe();
+    };
+  }, [supabase, fetchMembership, setUser, setMembership, reconcileSelectedProperty]);
 
   // ---------------------------------------------------------------------------
   // Auth actions
@@ -488,7 +707,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(enrichedUser);
 
       // fetchMembership sets selectedPropertyId in dashboardStore
-      await fetchMembership(data.session.user.id);
+      await fetchMembership(data.session.user.id, true);
 
       // Trigger prefetch once we have property context
       const propId = useDashboardStore.getState().selectedPropertyId;
@@ -522,7 +741,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // Server takes id/email/full_name from the verified auth user (full_name is in signUp metadata).
         await serverApi.post('/api/auth/profile');
 
-        await fetchMembership(data.session.user.id);
+        await fetchMembership(data.session.user.id, true);
       }
 
       return {
@@ -538,7 +757,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // 1. Instantly unmount protected components to prevent refetches
     setUser(null);
     setSession(null);
-    setMembership(null);
+    setMembership(null, null);
 
     // 2. Cancel in-flight queries
     queryClient.cancelQueries();

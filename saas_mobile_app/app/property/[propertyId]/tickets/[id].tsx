@@ -1,6 +1,6 @@
 // @ts-nocheck
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -24,8 +24,6 @@ import { Ionicons } from '@expo/vector-icons';
 import Toast from 'react-native-toast-message';
 
 import { Video, ResizeMode } from 'expo-av';
-import { createClient } from '@/utils/supabase/client';
-import { createClientFromToken } from '@/utils/supabase/mobile-auth';
 import { serverApi } from '@/lib/serverApi';
 import { useTheme, useAuth } from '@/context';
 import { useUnreadStore } from '@/stores/unreadStore';
@@ -66,7 +64,6 @@ import {
   claimTicket,
   deleteTicket,
   getMentionUsers,
-  getTicketAssets,
   resolveWebTicketRole,
   type LinkedAssetEvent,
   type MentionUser,
@@ -242,8 +239,8 @@ export default function TicketDetailScreen() {
   const router = useRouter();
   const { theme } = useTheme();
   const { user: authUser, session, membership } = useAuth();
-  // Authenticated client — uses session token so auth works on mobile
-  const supabase = session?.access_token ? createClientFromToken(session.access_token) : createClient();
+  // (A Supabase client used to be created here on EVERY render; nothing used it —
+  // all reads go through serverApi — so it was removed.)
   const isDark = theme === 'dark';
   const insets = useSafeAreaInsets();
 
@@ -315,26 +312,33 @@ export default function TicketDetailScreen() {
       // AuthContext's client on Expo Go (separate AsyncStorage hydration), so we bypass it.
       console.log('[fetchTicket] Auth user (from context):', authUser?.id, authUser?.email);
 
-      // Fetch ticket with property_id filter for segregation.
-      // IMPORTANT: We fetch assigned_to as a raw column alongside the users!assigned_to
-      // relationship. On mobile (Expo Go), the PostgREST foreign-key join can silently
-      // return null even when assigned_to is populated — the raw column serves as a
-      // reliable fallback for the isAssignee check.
-      const ticketRes = await serverApi.query<Ticket>({
-        table: 'tickets',
-        action: 'select',
-        select: `*, assigned_to, category:issue_categories(name, code), skill_group:skill_groups(name, code), assignee:users!assigned_to(id, full_name, user_photo_url, property_memberships!property_memberships_user_id_fkey(role, property_id)), creator:users!raised_by(id, full_name, email, property_memberships!property_memberships_user_id_fkey(role, property_id))`,
-        filters: [
-          { op: 'eq', column: 'id', value: id },
-          { op: 'eq', column: 'property_id', value: propertyId }
-        ],
-        single: true
-      });
-      const ticketData = ticketRes.data;
-      const ticketError = ticketRes.error;
+      // ONE request for the whole screen: GET /api/tickets/[id]/details returns the
+      // ticket (+ joins), comments, activity with actor names, escalation logs, the
+      // caller's role/profile, the validation feature, assignable staff, procurement
+      // logs, price-visibility settings and linked assets. It used to be 13
+      // `/api/query` calls (each re-authenticating and re-scoping on the server).
+      // Material requests stay on /api/procurement/requests (it redacts prices
+      // server-side) and run in parallel.
+      const [detailsRes, procurementRes] = await Promise.all([
+        serverApi.get<any>(`/api/tickets/${id}/details`, { propertyId }),
+        serverApi.get<any[]>('/api/procurement/requests', { propertyId, ticketId: id as string }),
+      ]);
 
-      if (ticketError || !ticketData) {
-        console.error('[fetchTicket] Server fetch returned error/empty:', ticketError);
+      const details = detailsRes.data;
+      const ticketData = details?.ticket as Ticket | undefined;
+
+      // Internal Ticket Security Guard: the server refuses internal tickets to
+      // tenants (403 code internal_ticket); same alert and back-navigation as before.
+      if (detailsRes.error && String(detailsRes.error.message ?? '').includes('internal_ticket')) {
+        console.warn('[fetchTicket] Unauthorized access to internal ticket');
+        Alert.alert('Access Denied', 'This is an internal maintenance ticket and is not visible to tenants.');
+        router.back();
+        setLoading(false);
+        return null;
+      }
+
+      if (detailsRes.error || !ticketData) {
+        console.error('[fetchTicket] Server fetch returned error/empty:', detailsRes.error);
         if (!initialTicket && !ticket) {
           setTicket(null);
         }
@@ -342,123 +346,10 @@ export default function TicketDetailScreen() {
         return null;
       }
 
-      // ─────────────────────────────────────────────────────────────────────
-      // This used to be ~10 sequential awaits. Each one was its own HTTP round
-      // trip, so opening a ticket cost ten serialised network hops before the
-      // screen had everything it needed. Nothing below depends on anything else
-      // in the same wave, so they now run concurrently: 3 waves instead of 10.
-      // ─────────────────────────────────────────────────────────────────────
-
-      const ticketOrgId = (ticketData as any)?.organization_id ?? null;
-
-      // ── Wave 1: everything that only needs the ticket we already have ──────
-      const [
-        memberRes,
-        commentsRes,
-        activityRes,
-        escRes,
-        featRes,
-        mstRes,
-        procurementRes,
-        visRes,
-        profileRes,
-        linkedAssetsData,
-      ] = await Promise.all([
-        authUser?.id
-          ? serverApi.query<any>({
-              table: 'property_memberships',
-              action: 'select',
-              select: 'role',
-              filters: [
-                { op: 'eq', column: 'user_id', value: authUser.id },
-                { op: 'eq', column: 'property_id', value: propertyId },
-                { op: 'eq', column: 'is_active', value: true },
-              ],
-              single: true,
-            })
-          : Promise.resolve({ data: null, error: null }),
-
-        serverApi.query<Comment[]>({
-          table: 'ticket_comments',
-          action: 'select',
-          select: `*, user:users(full_name, user_photo_url)`,
-          filters: [{ op: 'eq', column: 'ticket_id', value: id }],
-          orders: [{ column: 'created_at', ascending: true }],
-        }),
-
-        serverApi.query<Activity[]>({
-          table: 'ticket_activity_log',
-          action: 'select',
-          select: `*`,
-          filters: [{ op: 'eq', column: 'ticket_id', value: id }],
-          orders: [{ column: 'created_at', ascending: true }],
-        }),
-
-        serverApi.query<EscalationLog[]>({
-          table: 'ticket_escalation_logs',
-          action: 'select',
-          select: `*, from_employee:users!from_employee_id(full_name), to_employee:users!to_employee_id(full_name)`,
-          filters: [{ op: 'eq', column: 'ticket_id', value: id }],
-          orders: [{ column: 'escalated_at', ascending: true }],
-        }),
-
-        serverApi.query<any>({
-          table: 'property_features',
-          action: 'select',
-          select: 'feature_key, is_enabled',
-          filters: [
-            { op: 'eq', column: 'property_id', value: propertyId },
-            { op: 'eq', column: 'feature_key', value: 'ticket_validation' },
-          ],
-          single: true,
-        }),
-
-        serverApi.query<any[]>({
-          table: 'property_memberships',
-          action: 'select',
-          select: 'role, user:users!user_id(id, full_name)',
-          filters: [
-            { op: 'eq', column: 'property_id', value: propertyId },
-            { op: 'eq', column: 'is_active', value: true },
-          ],
-        }),
-
-        // Material requests come from the procurement route, NOT /api/query: the
-        // route applies canUserSeePrices server-side (unit_price / total_price /
-        // estimated_cost / total_amount are nulled for callers who may not see
-        // prices), so un-permitted prices never reach the phone. It returns the
-        // requests newest-first with `items` (line items), requester, assignee
-        // and comparatives, scoped by the caller's property access.
-        serverApi.get<any[]>('/api/procurement/requests', { propertyId, ticketId: id as string }),
-
-        ticketOrgId
-          ? serverApi.query<ProcurementPriceVisibilitySetting[]>({
-              table: 'procurement_price_visibility',
-              action: 'select',
-              select: 'property_id, roles, users',
-              filters: [{ op: 'eq', column: 'organization_id', value: ticketOrgId }],
-            })
-          : Promise.resolve({ data: [], error: null }),
-
-        // Web determineUserRole reads the caller's own profile (master admin / super admin).
-        authUser?.id
-          ? serverApi.query<any>({
-              table: 'users',
-              action: 'select',
-              select: 'is_master_admin, role',
-              filters: [{ op: 'eq', column: 'id', value: authUser.id }],
-              single: true,
-            })
-          : Promise.resolve({ data: null, error: null }),
-
-        // "Asset(s) Worked On" (web GET /api/tickets/[id]/assets) — non-critical.
-        getTicketAssets(id as string).catch(() => [] as LinkedAssetEvent[]),
-      ]);
-
-      const userRole = memberRes.data?.role ?? null;
+      const userRole = details.currentUserRole ?? null;
       setCurrentUserRole(userRole);
 
-      // Internal Ticket Security Guard — still enforced before anything renders.
+      // Defence in depth: the server already refuses this, keep the client guard.
       const isTenant = userRole === 'tenant' || userRole === 'super_tenant';
       if ((ticketData.internal || ticketData.is_internal) && isTenant) {
         console.warn('[fetchTicket] Unauthorized access to internal ticket');
@@ -476,24 +367,10 @@ export default function TicketDetailScreen() {
         return null;
       }
 
-      if (commentsRes.error) console.error('[fetchTicket] Comments error:', commentsRes.error);
-      const commentData = commentsRes.data ?? [];
+      const commentData = (details.comments ?? []) as Comment[];
       if (activeTab !== 'chat' && commentData.length > 0) {
         useUnreadStore.getState().setTicketChat(commentData.length);
       }
-
-      if (activityRes.error) console.error('[fetchTicket] Activity error:', activityRes.error);
-      const activityData = activityRes.data ?? [];
-
-      if (escRes.error) console.error('[fetchTicket] Escalation error:', escRes.error);
-      const escData = escRes.data ?? [];
-
-      const featData = featRes.data;
-
-      const msts = (mstRes.data ?? [])
-        .filter((m: any) => !REQUESTER_ROLES.includes(m.role))
-        .map((m: any) => ({ id: m.user?.id, full_name: m.user?.full_name }))
-        .filter((u: any) => u.id && u.full_name);
 
       if (procurementRes.error) console.error('[fetchTicket] Procurement error:', procurementRes.error);
       const procurementRequestsData: any[] = Array.isArray(procurementRes.data)
@@ -504,99 +381,27 @@ export default function TicketDetailScreen() {
           }))
         : [];
 
-      if (visRes.error) console.error('[fetchTicket] Price visibility error:', visRes.error);
-      const priceVisibilityData = (visRes.data ?? []) as ProcurementPriceVisibilitySetting[];
-
-      // ── Build the actor-id set from the activity log ───────────────────────
-      const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-      const newMap: Record<string, string> = {};
-
-      activityData.forEach((act: Activity) => {
-        if (act.performed_by && UUID_RE.test(act.performed_by)) {
-          newMap[act.performed_by] = act.performed_by;
-        }
-        if ((act as any).user_id && UUID_RE.test((act as any).user_id)) {
-          newMap[(act as any).user_id] = (act as any).user_id;
-        }
-        const detailObj = activityValues(act);
-        if (act.action === 'assigned' || act.action === 'reassigned') {
-          if (detailObj?.new_value && UUID_RE.test(detailObj.new_value)) {
-            newMap[detailObj.new_value] = detailObj.new_value;
-          }
-          if (detailObj?.old_value && UUID_RE.test(detailObj.old_value)) {
-            newMap[detailObj.old_value] = detailObj.old_value;
-          }
-        }
-      });
-
-      // Names we already hold from the ticket's own joins cost no extra lookup.
-      if (ticketData.assignee?.id && ticketData.assignee?.full_name) {
-        newMap[ticketData.assignee.id] = ticketData.assignee.full_name;
-      }
-      if (ticketData.creator?.id && ticketData.creator?.full_name) {
-        newMap[ticketData.creator.id] = ticketData.creator.full_name;
-      }
-      // The MST list we just fetched covers most actors, so reuse it instead of
-      // asking the server for those ids again.
-      msts.forEach((m: { id: string; full_name: string }) => {
-        if (newMap[m.id] === m.id) newMap[m.id] = m.full_name;
-      });
-
-      // ── Wave 2: only the lookups that genuinely depend on wave 1 ───────────
-      const unresolvedIds = Object.keys(newMap).filter((k) => newMap[k] === k && UUID_RE.test(k));
-      const matReqIds = procurementRequestsData.map((r: any) => r.id).filter(Boolean);
-
-      const [userRes, logRes] = await Promise.all([
-        unresolvedIds.length > 0
-          ? serverApi.query<any[]>({
-              table: 'users',
-              action: 'select',
-              select: 'id, full_name',
-              filters: [{ op: 'in', column: 'id', values: unresolvedIds }],
-            })
-          : Promise.resolve({ data: [], error: null }),
-
-        matReqIds.length > 0
-          ? serverApi.query<ProcurementActivityLog[]>({
-              table: 'procurement_activity_log',
-              action: 'select',
-              select: `*, user:users!user_id(full_name), material_request:material_requests!inner(ticket_id, ticket:tickets(ticket_number, title))`,
-              filters: [{ op: 'in', column: 'material_request_id', values: matReqIds }],
-              orders: [{ column: 'created_at', ascending: false }],
-            })
-          : Promise.resolve({ data: [], error: null }),
-      ]);
-
-      (userRes.data ?? []).forEach((u: { id: string; full_name: string }) => {
-        newMap[u.id] = u.full_name;
-      });
-
-      if (logRes.error) console.error('[fetchTicket] Procurement logs error:', logRes.error);
-      const procurementLogsData = (logRes.data ?? []) as ProcurementActivityLog[];
-
-      const populatedActivities = activityData.map((act: Activity) => {
-        const actorId = act.performed_by || (act as any).user_id;
-        if (actorId && newMap[actorId] && newMap[actorId] !== actorId) {
-          return { ...act, user: { full_name: newMap[actorId] } };
-        }
-        return act;
-      });
-
+      // Procurement logs only for the requests the procurement route returned
+      // (the same set the old follow-up query asked for).
+      const matReqIds = new Set(procurementRequestsData.map((r: any) => r.id).filter(Boolean));
+      const procurementLogsData = ((details.procurementLogs ?? []) as ProcurementActivityLog[]).filter(
+        (l) => matReqIds.has(l.material_request_id)
+      );
 
       return {
         ticket: ticketData as Ticket,
         currentUserRole: userRole,
-        comments: (commentData ?? []) as Comment[],
-        activities: populatedActivities as Activity[],
-        escalationLogs: (escData ?? []) as EscalationLog[],
-        validationEnabled: featData ? featData.is_enabled === true : true,
-        userNameMap: newMap,
-        availableMSTs: msts,
+        comments: commentData,
+        activities: (details.activities ?? []) as Activity[],
+        escalationLogs: (details.escalationLogs ?? []) as EscalationLog[],
+        validationEnabled: details.validationEnabled !== false,
+        userNameMap: details.userNameMap ?? {},
+        availableMSTs: details.availableMSTs ?? [],
         procurementRequests: procurementRequestsData,
         procurementLogs: procurementLogsData,
-        priceVisibilitySettings: priceVisibilityData,
-        userProfile: profileRes.data ?? null,
-        linkedAssets: linkedAssetsData ?? [],
+        priceVisibilitySettings: (details.priceVisibilitySettings ?? []) as ProcurementPriceVisibilitySetting[],
+        userProfile: details.userProfile ?? null,
+        linkedAssets: (details.linkedAssets ?? []) as LinkedAssetEvent[],
       };
 
     } catch (err) {
@@ -1097,7 +902,9 @@ export default function TicketDetailScreen() {
       const res = await uploadTicketMedia(id as string, finalUri, currentType, media.type);
       if (!res.success) throw new Error(res.error || 'Failed to upload media');
 
-      await fetchTicket();
+      // refetch() writes into the query cache (and so the screen). Calling
+      // fetchTicket() directly discarded its result, leaving the UI stale.
+      await refetch();
     } catch (err) {
       console.error('[handleMediaUpload] Error:', err);
       // Revert optimistic state on error
@@ -1276,6 +1083,53 @@ export default function TicketDetailScreen() {
   const { colors } = useTheme();
   const primary = colors.primary;
   const textTertiary = colors.textTertiary;
+
+  // Chat rows are memoised: the comment input lives on this tab, so every
+  // keystroke re-rendered the whole feed. They only depend on these values.
+  const chatFeedRows = useMemo(() => (
+    [
+        ...comments
+          .filter(c => !(isTenant && c.is_internal))
+          .map(c => ({ ...c, type: 'comment' as const }))
+      ].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
+       .map(event => {
+          const isMe = Boolean(authUser?.id && event.user_id === authUser.id);
+          return (
+            <View key={`com_${event.id}`} style={[styles.chatRow, isMe ? styles.chatRowRight : styles.chatRowLeft]}>
+              {!isMe && (
+                <View style={[styles.chatAvatar, { backgroundColor: isDark ? '#2D3748' : '#E2E8F0' }]}>
+                  {event.user?.user_photo_url ? (
+                    <Image source={{ uri: event.user.user_photo_url }} style={styles.chatAvatarImg} />
+                  ) : (
+                    <Text style={[styles.chatAvatarText, { color: isDark ? '#A0AEC0' : '#64748B' }]}>
+                      {event.user?.full_name?.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase() ?? '?'}
+                    </Text>
+                  )}
+                </View>
+              )}
+              <View style={[
+                styles.chatBubble,
+                isMe ? [styles.chatBubbleMe, { backgroundColor: isDark ? '#005C4B' : '#D9FDD3' }]
+                     : [styles.chatBubbleOther, { backgroundColor: isDark ? '#202C33' : '#FFFFFF', borderColor: isDark ? 'transparent' : '#E2E8F0', borderWidth: isDark ? 0 : 1 }]
+              ]}>
+                {!isMe && (
+                  <Text style={[styles.chatAuthorName, { color: isDark ? '#A0AEC0' : '#3B82F6' }]}>
+                    {event.user?.full_name ?? 'Unknown'}
+                  </Text>
+                )}
+                <MentionText
+                  text={event.comment}
+                  style={[styles.chatMessageText, { color: isMe ? (isDark ? '#FFF' : '#111') : textPrimary }]}
+                  mentionColor={isDark ? '#53BDEB' : '#027EB5'}
+                />
+                <Text style={[styles.chatMessageTime, { color: isMe ? (isDark ? 'rgba(255,255,255,0.7)' : 'rgba(0,0,0,0.45)') : textSecondary }]}>
+                  {formatDate(event.created_at)}
+                </Text>
+              </View>
+            </View>
+          );
+      })
+  ), [comments, isTenant, authUser?.id, isDark, textPrimary, textSecondary]);
 
   if (loading || isLoading || (!ticket && (isLoading || isFetching))) {
     return <TicketDetailSkeleton />;
@@ -2517,48 +2371,7 @@ export default function TicketDetailScreen() {
               {/* Chat Feed */}
               {((comments?.length ?? 0) > 0) && (
               <View style={styles.whatsappChatContainer}>
-                {[
-                  ...comments
-                    .filter(c => !(isTenant && c.is_internal))
-                    .map(c => ({ ...c, type: 'comment' as const }))
-                ].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
-                 .map(event => {
-                    const isMe = Boolean(authUser?.id && event.user_id === authUser.id);
-                    return (
-                      <View key={`com_${event.id}`} style={[styles.chatRow, isMe ? styles.chatRowRight : styles.chatRowLeft]}>
-                        {!isMe && (
-                          <View style={[styles.chatAvatar, { backgroundColor: isDark ? '#2D3748' : '#E2E8F0' }]}>
-                            {event.user?.user_photo_url ? (
-                              <Image source={{ uri: event.user.user_photo_url }} style={styles.chatAvatarImg} />
-                            ) : (
-                              <Text style={[styles.chatAvatarText, { color: isDark ? '#A0AEC0' : '#64748B' }]}>
-                                {event.user?.full_name?.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase() ?? '?'}
-                              </Text>
-                            )}
-                          </View>
-                        )}
-                        <View style={[
-                          styles.chatBubble,
-                          isMe ? [styles.chatBubbleMe, { backgroundColor: isDark ? '#005C4B' : '#D9FDD3' }]
-                               : [styles.chatBubbleOther, { backgroundColor: isDark ? '#202C33' : '#FFFFFF', borderColor: isDark ? 'transparent' : '#E2E8F0', borderWidth: isDark ? 0 : 1 }]
-                        ]}>
-                          {!isMe && (
-                            <Text style={[styles.chatAuthorName, { color: isDark ? '#A0AEC0' : '#3B82F6' }]}>
-                              {event.user?.full_name ?? 'Unknown'}
-                            </Text>
-                          )}
-                          <MentionText
-                            text={event.comment}
-                            style={[styles.chatMessageText, { color: isMe ? (isDark ? '#FFF' : '#111') : textPrimary }]}
-                            mentionColor={isDark ? '#53BDEB' : '#027EB5'}
-                          />
-                          <Text style={[styles.chatMessageTime, { color: isMe ? (isDark ? 'rgba(255,255,255,0.7)' : 'rgba(0,0,0,0.45)') : textSecondary }]}>
-                            {formatDate(event.created_at)}
-                          </Text>
-                        </View>
-                      </View>
-                    );
-                })}
+                {chatFeedRows}
               </View>
           )}
             </View>
@@ -2689,7 +2502,7 @@ export default function TicketDetailScreen() {
         propertyId={propertyId as string}
         organizationId={ticket?.organization_id}
         allowCustomItems={false}
-        onSuccess={fetchTicket}
+        onSuccess={() => { refetch(); }}
       />
 
       {/* Existing Material Requests Modal */}
@@ -3071,7 +2884,7 @@ export default function TicketDetailScreen() {
                       throw new Error(updateRes.error.message ?? 'Update failed');
                     }
                     setIsEditing(false);
-                    await fetchTicket();
+                    await refetch();
                     Alert.alert('Success', 'Request updated successfully.');
                   } catch (err: any) {
                     console.error('Edit error:', err);

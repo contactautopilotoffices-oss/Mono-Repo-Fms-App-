@@ -62,21 +62,78 @@ export const queryClient = new QueryClient({
 // Only cold-start-critical entries are worth persisting: the things a user sees
 // first and that make the app feel instant on launch. Everything else is cheap
 // to refetch and stays in memory only.
-const PERSISTED_QUERY_PREFIXES = [
-  'mst-dashboard',
-  'staff-dashboard',
-  'property-dashboard',
-  'dashboard',
-  'tickets',
-  'ticket-detail',
-  'user-profile',
-  'memberships',
-  'property-modules',
-  'capabilities',
-];
+//
+// These are the REAL key roots (see utils/queryKeys.ts and the call sites). The
+// previous list named roots that no query uses ('mst-dashboard',
+// 'staff-dashboard', 'property-dashboard', 'user-profile', 'memberships', …), so
+// the MST / Staff / Soft-Service dashboards and the profile were never persisted,
+// while every ticket-detail seed and every tickets filter/page combination was.
+const PERSISTED_QUERY_ROOTS = new Set<string>([
+  'mst-dashboard-lovable',       // MST, Staff and Soft-Service dashboards
+  'mst-dashboard-ticket-counts', // the count tiles on those dashboards
+  'dashboard',                   // property admin dashboard (useDashboardQuery)
+  'dashboard-staff',             // useStaffDashboardQuery
+  'super-admin',                 // org super admin dashboard
+  'profile',                     // queryKeys.user.profile
+  'property-access',             // property layout access gate (authorized only)
+  'tickets',                     // default first page only, see isDefaultTicketsEntry
+]);
 
-/** Entries larger than this are skipped by the persister (keeps the blob small). */
-const MAX_PERSISTED_ENTRY_BYTES = 256 * 1024;
+/** Values the ticket list uses for "no filter" (tickets/index.tsx defaults). */
+const DEFAULT_TICKET_KEY_SEGMENTS = new Set<unknown>([
+  '', 'all', 'newest', 'false', '20', 'null', 'undefined', null, undefined,
+]);
+
+/**
+ * Upper bound on rows in one persisted entry. Counting rows is O(keys), unlike
+ * the JSON.stringify size probe it replaces, which serialised every candidate
+ * entry a second time on every 5 s flush.
+ */
+const MAX_PERSISTED_ROWS = 300;
+
+/** Rough row count: array lengths at the top level and one level down. */
+function approxRowCount(data: unknown): number {
+  if (Array.isArray(data)) return data.length;
+  if (!data || typeof data !== 'object') return 0;
+  let rows = 0;
+  for (const value of Object.values(data as Record<string, unknown>)) {
+    if (Array.isArray(value)) {
+      rows += value.length;
+    } else if (value && typeof value === 'object') {
+      for (const inner of Object.values(value as Record<string, unknown>)) {
+        if (Array.isArray(inner)) rows += inner.length;
+      }
+    }
+  }
+  return rows;
+}
+
+function isInfiniteData(data: unknown): data is { pages: unknown[]; pageParams: unknown[] } {
+  return !!data && typeof data === 'object' && Array.isArray((data as any).pages) && Array.isArray((data as any).pageParams);
+}
+
+/**
+ * Only the unfiltered, first-page ticket list is worth restoring on a cold start.
+ * Filter / search / "load more" variants are excluded, as is anything with more
+ * than one loaded page (works for both the current useQuery list and a
+ * useInfiniteQuery list under the same 'tickets' root).
+ */
+function isDefaultTicketsEntry(queryKey: readonly unknown[], data: unknown): boolean {
+  // ['tickets', propertyId, ...segments]
+  const segments = queryKey.slice(2);
+  for (const seg of segments) {
+    if (seg !== null && typeof seg === 'object') {
+      // Infinite/filter objects: every value must be a default.
+      if (!Object.values(seg as Record<string, unknown>).every((v) => DEFAULT_TICKET_KEY_SEGMENTS.has(v))) {
+        return false;
+      }
+    } else if (!DEFAULT_TICKET_KEY_SEGMENTS.has(seg)) {
+      return false;
+    }
+  }
+  if (isInfiniteData(data)) return data.pages.length === 1;
+  return true;
+}
 
 export const mmkvPersister = createSyncStoragePersister({
   storage: clientStorage,
@@ -85,27 +142,58 @@ export const mmkvPersister = createSyncStoragePersister({
   throttleTime: 5000,
 });
 
+/** Bump when the persisted shape or the allowlist rules change. */
+const PERSIST_SCHEMA_VERSION = '2';
+
+/**
+ * Persisted caches from another app version are discarded on restore, so a
+ * release that changes a payload shape can never hydrate old data into new code.
+ */
+export const PERSIST_BUSTER = (() => {
+  let version = 'dev';
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const Constants = require('expo-constants').default;
+    version =
+      Constants?.expoConfig?.version ??
+      Constants?.nativeApplicationVersion ??
+      'dev';
+    const build = Constants?.nativeBuildVersion;
+    if (build) version = `${version}+${build}`;
+  } catch {
+    // expo-constants unavailable (tests): fall back to the schema version alone.
+  }
+  return `${version}:${PERSIST_SCHEMA_VERSION}`;
+})();
+
+/** A persisted cache older than this is dropped on restore instead of hydrated. */
+export const PERSIST_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
 /**
  * Decides whether a query is written to disk.
  *
  * Passed to PersistQueryClientProvider's `dehydrateOptions`. Keep this in sync
- * with PERSISTED_QUERY_PREFIXES rather than inlining the rule at the call site.
+ * with PERSISTED_QUERY_ROOTS rather than inlining the rule at the call site.
  */
 export function shouldPersistQuery(query: any): boolean {
   if (query?.state?.status !== 'success') return false;
 
-  const root = Array.isArray(query.queryKey) ? query.queryKey[0] : query.queryKey;
-  if (typeof root !== 'string') return false;
-  if (!PERSISTED_QUERY_PREFIXES.includes(root)) return false;
+  const key = Array.isArray(query.queryKey) ? query.queryKey : [query.queryKey];
+  const root = key[0];
+  if (typeof root !== 'string' || !PERSISTED_QUERY_ROOTS.has(root)) return false;
 
-  // Guard against one oversized entry (a long list, a base64 blob) bloating the
-  // whole persisted payload and slowing every future flush and the next boot.
-  try {
-    const size = JSON.stringify(query.state.data)?.length ?? 0;
-    if (size > MAX_PERSISTED_ENTRY_BYTES) return false;
-  } catch {
-    return false; // non-serialisable payload
-  }
+  const data = query.state.data;
+  if (data === undefined) return false;
 
-  return true;
+  if (root === 'tickets' && !isDefaultTicketsEntry(key, data)) return false;
+
+  // Only positive access decisions are persisted; a denial must be re-checked.
+  if (root === 'property-access' && (data as any)?.authorized !== true) return false;
+
+  // Guard against one oversized entry (a long list) bloating the whole persisted
+  // payload and slowing every future flush and the next boot.
+  const rows = isInfiniteData(data)
+    ? data.pages.reduce<number>((n, page) => n + approxRowCount(page), 0)
+    : approxRowCount(data);
+  return rows <= MAX_PERSISTED_ROWS;
 }

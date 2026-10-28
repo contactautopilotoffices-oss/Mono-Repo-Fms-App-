@@ -8,12 +8,12 @@ import {
   TextInput,
   ActivityIndicator,
   RefreshControl,
-  Image,
   ScrollView,
   Modal,
   Pressable,
   Alert,
 } from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
 import { Search, Users, User, X, LogIn, LogOut, FileDown, Building2, ChevronLeft } from 'lucide-react-native';
@@ -159,7 +159,7 @@ export default function OrgVisitorDashboard({ orgId, orgName, onClose }: { orgId
         activeOpacity={0.75}
       >
         <View style={[styles.avatar, { backgroundColor: colors.primary + '22' }]}>
-          {item.photo_url ? <Image source={{ uri: item.photo_url }} style={styles.avatarImg} /> : <User size={20} color={colors.primary} />}
+          {item.photo_url ? <ExpoImage source={{ uri: item.photo_url }} style={[styles.avatarImg, { backgroundColor: 'rgba(148,163,184,0.15)' }]} contentFit="cover" cachePolicy="memory-disk" transition={150} recyclingKey={item.id} /> : <User size={20} color={colors.primary} />}
         </View>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>

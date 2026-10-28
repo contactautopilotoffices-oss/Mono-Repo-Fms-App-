@@ -45,7 +45,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 
     // Get public URL
     const { data: urlData } = supabase.storage.from("user-photos").getPublicUrl(filePath);
-    const publicUrl = urlData.publicUrl;
+    // The file name never changes, so add a version: image caches (expo-image disk cache,
+    // browsers) would otherwise keep showing the old photo at the same URL.
+    const publicUrl = `${urlData.publicUrl}?v=${Date.now()}`;
 
     // Update user profile with photo URL
     const { data: updatedUsers, error: updateError } = await supabase

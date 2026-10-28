@@ -196,6 +196,109 @@ export async function getPropertyAccess(
   return result;
 }
 
+// ── Org-scope caching helpers (used by lib/queryScope.ts) ──────────────────
+// Same policy as getPropertyAccess above: positive decisions only, Redis TTL
+// ACCESS_CACHE_TTL_SECONDS, in-process memo ACCESS_MEMO_TTL_MS, and an explicit
+// invalidate call for membership changes. A denial is never cached, so a user
+// who was just added is not locked out, and no answer here is ever more
+// permissive than the uncached lookup it replaces.
+
+function orgMemberCacheKey(userId: string, orgId: string): string {
+  return `orgmember:${userId}:${orgId}`;
+}
+
+function masterAdminCacheKey(userId: string): string {
+  return `masteradmin:${userId}`;
+}
+
+/** Memo first, then Redis (re-warming the memo). Null when neither has it. */
+async function readPositiveDecision(key: string): Promise<string | null> {
+  const memo = readMemo(key);
+  if (memo) return memo;
+  const cached = await getCache<{ role: string }>(key);
+  if (cached?.role) {
+    writeMemo(key, cached.role);
+    return cached.role;
+  }
+  return null;
+}
+
+async function writePositiveDecision(key: string, value: string): Promise<void> {
+  writeMemo(key, value);
+  await setCache(key, { role: value }, ACCESS_CACHE_TTL_SECONDS);
+}
+
+/** True only if a cached positive "is master admin" decision exists. */
+export async function getCachedMasterAdmin(userId: string): Promise<boolean> {
+  return (await readPositiveDecision(masterAdminCacheKey(userId))) !== null;
+}
+
+/** Record a positive "is master admin" decision. Never call with a negative. */
+export async function cacheMasterAdmin(userId: string): Promise<void> {
+  await writePositiveDecision(masterAdminCacheKey(userId), "master_admin");
+}
+
+/**
+ * Orgs (of those asked) the user is already known, from cache, to belong to.
+ * Missing orgs are simply "unknown" and must be resolved against the DB.
+ */
+export async function getCachedOrgMemberships(userId: string, orgIds: string[]): Promise<Set<string>> {
+  const hits = await Promise.all(
+    orgIds.map(async (orgId) => ((await readPositiveDecision(orgMemberCacheKey(userId, orgId))) ? orgId : null))
+  );
+  return new Set(hits.filter((o): o is string => o !== null));
+}
+
+/** Record that the user belongs to these orgs (verified against the DB). */
+export async function cacheOrgMemberships(userId: string, orgIds: string[]): Promise<void> {
+  await Promise.all(orgIds.map((orgId) => writePositiveDecision(orgMemberCacheKey(userId, orgId), "member")));
+}
+
+/**
+ * Drop cached org-scope decisions for a user.
+ *
+ * Call whenever an org membership or a property membership in that org changes
+ * (removed, deactivated), and with no orgId when master-admin status changes.
+ * Same contract as invalidatePropertyAccess.
+ */
+export async function invalidateOrgAccess(userId: string, orgId?: string): Promise<void> {
+  const keys = orgId ? [orgMemberCacheKey(userId, orgId)] : [masterAdminCacheKey(userId)];
+  for (const key of keys) {
+    accessMemo.delete(key);
+    await deleteCache(key);
+  }
+}
+
+/**
+ * Drop every cached access decision for a user: all their property decisions, all their
+ * org decisions and the master-admin flag. Call after any membership removal, deactivation
+ * or role change so a revoked user doesn't keep access for the cache TTL.
+ * Org-level roles grant access to every property of the org, so those are cleared too.
+ * Best effort: failures are logged, never thrown.
+ */
+export async function invalidateAllAccessForUser(userId: string): Promise<void> {
+  try {
+    const admin = createAdminClient();
+    const [{ data: props }, { data: orgs }] = await Promise.all([
+      admin.from("property_memberships").select("property_id").eq("user_id", userId),
+      admin.from("organization_memberships").select("organization_id").eq("user_id", userId),
+    ]);
+    const orgIds = Array.from(new Set((orgs ?? []).map((r: any) => r.organization_id).filter(Boolean)));
+    const propertyIds = new Set<string>((props ?? []).map((r: any) => r.property_id).filter(Boolean));
+    if (orgIds.length > 0) {
+      const { data: orgProps } = await admin.from("properties").select("id").in("organization_id", orgIds);
+      for (const p of orgProps ?? []) propertyIds.add((p as any).id);
+    }
+    await Promise.all([
+      ...Array.from(propertyIds).map((pid) => invalidatePropertyAccess(userId, pid)),
+      ...orgIds.map((oid) => invalidateOrgAccess(userId, oid)),
+      invalidateOrgAccess(userId),
+    ]);
+  } catch (err) {
+    console.error("[auth] invalidateAllAccessForUser failed:", err);
+  }
+}
+
 async function resolvePropertyAccess(userId: string, propertyId: string): Promise<PropertyAccess> {
   const admin = createAdminClient();
 

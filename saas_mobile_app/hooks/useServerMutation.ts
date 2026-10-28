@@ -20,7 +20,11 @@ export function useServerMutation<TData, TVariables = void>(
 ): UseMutationResult<TData, Error, TVariables, unknown> {
   return useMutation<TData, Error, TVariables, unknown>({
     mutationFn,
-    retry: 1,
+    // Never auto-replay a write: React Query cannot tell whether a failed attempt
+    // reached the server, so a retry after a timeout can duplicate the write.
+    // (serverApi already refreshes the token and retries once on a 401, which is
+    // safe because a 401 is rejected before the handler runs.)
+    retry: 0,
     networkMode: 'offlineFirst',
     ...options,
   });

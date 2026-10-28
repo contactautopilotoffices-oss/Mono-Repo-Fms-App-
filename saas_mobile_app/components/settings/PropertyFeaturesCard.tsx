@@ -1,4 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useServerQuery } from '@/hooks/useServerQuery';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Settings2 } from 'lucide-react-native';
 import { useTheme } from '@/context';
@@ -15,30 +17,29 @@ import {
  * Web PropertyFeaturesModal "Operational Toggles": property_features flags per property
  * (today only ticket_validation). Shown to property managers; the server re-checks.
  */
+const NO_FEATURES: PropertyFeature[] = [];
+
 export default function PropertyFeaturesCard({ propertyId }: { propertyId: string }) {
   const { theme } = useTheme();
   const colors = Colors[theme];
   const isDark = theme === 'dark';
 
-  const [features, setFeatures] = useState<PropertyFeature[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const featuresKey = ['settings', propertyId, 'property-features'] as const;
+  const { data: features = NO_FEATURES, isLoading: loading, error: loadError } = useServerQuery<PropertyFeature[]>(
+    featuresKey,
+    async () => {
+      try {
+        return await getPropertyFeatures(propertyId);
+      } catch (e) {
+        console.error('[PropertyFeaturesCard] load error:', e);
+        throw e;
+      }
+    },
+    { enabled: !!propertyId }
+  );
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      setFeatures(await getPropertyFeatures(propertyId));
-    } catch (e) {
-      console.error('[PropertyFeaturesCard] load error:', e);
-    } finally {
-      setLoading(false);
-    }
-  }, [propertyId]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
 
   const flash = (type: 'success' | 'error', text: string) => {
     setMessage({ type, text });
@@ -50,7 +51,8 @@ export default function PropertyFeaturesCard({ propertyId }: { propertyId: strin
     setSavingKey(key);
     try {
       const feature = await setPropertyFeature(propertyId, key, !current);
-      setFeatures((prev) =>
+      // Write the saved row straight into the cache (no refetch needed).
+      queryClient.setQueryData(featuresKey, (prev: PropertyFeature[] = []) =>
         prev.some((f) => f.feature_key === key) ? prev.map((f) => (f.feature_key === key ? feature : f)) : [...prev, feature]
       );
       flash('success', 'Settings updated');
@@ -66,6 +68,8 @@ export default function PropertyFeaturesCard({ propertyId }: { propertyId: strin
     <View>
       {loading ? (
         <ActivityIndicator color="#708F96" style={{ paddingVertical: 12 }} />
+      ) : loadError && features.length === 0 ? (
+        <Text style={[styles.message, { color: '#EF4444' }]}>Could not load property settings</Text>
       ) : (
         MANAGED_FEATURES.map((f) => {
           const on = isFeatureEnabled(features, f.key);

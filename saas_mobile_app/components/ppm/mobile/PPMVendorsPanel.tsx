@@ -10,7 +10,7 @@
  * this property only.
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -24,7 +24,10 @@ import {
   Alert,
 } from 'react-native';
 import { Plus, Search, Phone, Mail, ChevronDown, ChevronUp, X, Building2, ExternalLink } from 'lucide-react-native';
+import { useQueryClient } from '@tanstack/react-query';
 import { ppmService, type ManagedVendor, type VendorInput } from '@/services/ppmService';
+import { useServerQuery } from '@/hooks/useServerQuery';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { openDocumentUrl } from './pickDocument';
 import { Field, FieldLabel, Chip, Button, EmptyState, Loading, panelStyles, type PPMColors } from './ui';
 
@@ -62,9 +65,7 @@ export default function PPMVendorsPanel({
   colors: PPMColors;
   canManage: boolean;
 }) {
-  const [vendors, setVendors] = useState<ManagedVendor[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [expanded, setExpanded] = useState<string | null>(null);
 
@@ -78,19 +79,22 @@ export default function PPMVendorsPanel({
   const [rejectReason, setRejectReason] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const vendorsKey = ['ppm', propertyId, 'vendors'];
+  const vendorsQuery = useServerQuery<ManagedVendor[]>(vendorsKey, async () => {
     const res = await ppmService.fetchManagedVendors(propertyId);
-    setLoading(false);
-    if (res.success) {
-      setVendors(res.data || []);
-      setError('');
-    } else setError(String(res.error || 'Failed to load vendors'));
-  }, [propertyId]);
+    if (!res.success) throw new Error(String(res.error || 'Failed to load vendors'));
+    return res.data || [];
+  });
+  const vendors = vendorsQuery.data ?? [];
+  const loading = vendorsQuery.isLoading;
+  const error = vendorsQuery.error ? vendorsQuery.error.message || 'Failed to load vendors' : '';
+  const { refreshing, onRefresh } = usePullToRefresh(vendorsQuery.refetch);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  // Local cache edit (kept from the old setVendors merges) + background reconcile with the server.
+  const setVendors = (updater: (prev: ManagedVendor[]) => ManagedVendor[]) => {
+    queryClient.setQueryData(vendorsKey, (prev: ManagedVendor[] | undefined) => updater(prev || []));
+    queryClient.invalidateQueries({ queryKey: vendorsKey });
+  };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -202,7 +206,7 @@ export default function PPMVendorsPanel({
     <>
       <ScrollView
         contentContainerStyle={panelStyles.scroll}
-        refreshControl={<RefreshControl refreshing={loading && vendors.length > 0} onRefresh={load} tintColor={colors.primary} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
         keyboardShouldPersistTaps="handled"
       >
         <View style={st.header}>
@@ -224,8 +228,8 @@ export default function PPMVendorsPanel({
         </View>
 
         {error ? <Text style={{ color: colors.error, fontFamily: 'Urbanist-Medium' }}>{error}</Text> : null}
-        {loading && vendors.length === 0 ? <Loading colors={colors} /> : null}
-        {!loading && filtered.length === 0 ? (
+        {loading ? <Loading colors={colors} /> : null}
+        {!loading && !error && filtered.length === 0 ? (
           <EmptyState colors={colors} icon={<Building2 size={40} color={colors.textTertiary} />} title="No vendors found." />
         ) : null}
 

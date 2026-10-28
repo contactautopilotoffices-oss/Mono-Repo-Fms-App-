@@ -1,12 +1,30 @@
 'use client';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl, ScrollView, Platform, Alert, Modal, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { useMeetingRoomStore } from '@/stores/meetingRoomStore';
 import { MeetingRoomCard, Room } from './MeetingRoomCard';
-import { createMeetingRoomBooking } from '@/services/meetingRoomService';
+import {
+  createMeetingRoomBooking,
+  getMeetingRoomSlotsApi,
+  getMeetingRooms,
+  getMeetingRoomBookingsByDate,
+  MeetingRoom,
+  MeetingRoomBooking,
+  MeetingRoomSlot,
+} from '@/services/meetingRoomService';
+import { useServerQuery } from '@/hooks/useServerQuery';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
+
+const NO_SLOTS: MeetingRoomSlot[] = [];
+
+/** Shared with AdminSlotManager, so admin slot edits invalidate this list too. */
+const SLOTS_KEY = ['meeting-rooms', 'slots'] as const;
+const availabilityKey = (propertyId: string, dateStr: string) =>
+  ['meeting-rooms', propertyId, 'availability', dateStr] as const;
 
 interface RoomBookingTabProps {
   propertyId: string;
@@ -31,11 +49,9 @@ const formatLocalDate = (d: Date) => {
 };
 
 export function RoomBookingTab({ propertyId, userId, refreshing, onRefresh }: RoomBookingTabProps) {
-  const { slots, cachedAvailability, fetchSlots, fetchAvailability, invalidateDateCache } = useMeetingRoomStore();
-  
+  const queryClient = useQueryClient();
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [selectedCapacity, setSelectedCapacity] = useState<number | null>(null);
-  const [loading, setLoading] = useState(true);
   const [modalConfig, setModalConfig] = useState<{ visible: boolean; type: 'error' | 'success'; title: string; message: string }>({ 
     visible: false, 
     type: 'error', 
@@ -51,27 +67,64 @@ export function RoomBookingTab({ propertyId, userId, refreshing, onRefresh }: Ro
   });
 
   const dateStr = formatLocalDate(selectedDate);
-  const currentData = cachedAvailability[`${propertyId}_${dateStr}`];
 
+  const { data: slots = NO_SLOTS } = useServerQuery<MeetingRoomSlot[]>(SLOTS_KEY, async () => {
+    const res = await getMeetingRoomSlotsApi();
+    if (res.error) throw new Error(res.error);
+    return res.slots ?? [];
+  });
+
+  // No keepPreviousData here: showing the previous day's bookings under a new
+  // date would make booked slots look free. Each date paints from its own cache.
+  const {
+    data: currentData,
+    isLoading: loading,
+    error: availabilityError,
+    refetch: refetchAvailability,
+  } = useServerQuery<{ rooms: MeetingRoom[]; bookings: MeetingRoomBooking[] }>(
+    availabilityKey(propertyId, dateStr),
+    async () => {
+      const [roomsRes, bookingsRes] = await Promise.all([
+        getMeetingRooms(propertyId, 'active'),
+        getMeetingRoomBookingsByDate(propertyId, dateStr),
+      ]);
+      if (roomsRes.error) throw new Error(roomsRes.error);
+      if (bookingsRes.error) throw new Error(bookingsRes.error);
+      const rooms = roomsRes.rooms || [];
+      const bookings = bookingsRes.bookings || [];
+      // Keep the legacy store entry in sync for screens that still read it.
+      useMeetingRoomStore.setState((state) => ({
+        cachedAvailability: {
+          ...state.cachedAvailability,
+          [`${propertyId}_${dateStr}`]: { rooms, bookings, timestamp: Date.now() },
+        },
+      }));
+      return { rooms, bookings };
+    },
+    // Same freshness window the store used (30 s); availability changes often.
+    { enabled: !!propertyId, staleTime: 30 * 1000 }
+  );
+
+  // Bridge: AdminBookingList still invalidates the store's per-date entry after
+  // a cancellation. Mirror that into the query cache so this tab refetches.
   useEffect(() => {
-    fetchSlots();
-  }, []);
+    if (!propertyId) return;
+    const prefix = `${propertyId}_`;
+    return useMeetingRoomStore.subscribe((state, prev) => {
+      if (state.cachedAvailability === prev.cachedAvailability) return;
+      Object.keys(prev.cachedAvailability).forEach((k) => {
+        if (k.startsWith(prefix) && !(k in state.cachedAvailability)) {
+          queryClient.invalidateQueries({ queryKey: availabilityKey(propertyId, k.slice(prefix.length)) });
+        }
+      });
+    });
+  }, [propertyId, queryClient]);
 
-  const loadData = async () => {
-    setLoading(true);
-    await fetchAvailability(propertyId, dateStr);
-    setLoading(false);
-  };
-
-  useEffect(() => {
-    loadData();
-  }, [propertyId, dateStr]);
-
-  const handleRefresh = async () => {
-    invalidateDateCache(propertyId, dateStr);
-    await loadData();
+  const refreshAll = useCallback(async () => {
+    await refetchAvailability();
     onRefresh?.();
-  };
+  }, [refetchAvailability, onRefresh]);
+  const { refreshing: pullRefreshing, onRefresh: handleRefresh } = usePullToRefresh(refreshAll);
 
   const handleBookRoom = async (room: Room, startTime: string, endTime: string, comment?: string, attendeeEmail?: string) => {
     const res = await createMeetingRoomBooking({
@@ -102,9 +155,8 @@ export function RoomBookingTab({ propertyId, userId, refreshing, onRefresh }: Ro
           message: cleanError
         });
     } else {
-        // Invalidate cache for this date so it refetches immediately
-        invalidateDateCache(propertyId, dateStr);
-        await fetchAvailability(propertyId, dateStr);
+        // Invalidate this date so it refetches immediately
+        await queryClient.invalidateQueries({ queryKey: availabilityKey(propertyId, dateStr) });
         
         if (onRefresh) {
             onRefresh();
@@ -195,7 +247,7 @@ export function RoomBookingTab({ propertyId, userId, refreshing, onRefresh }: Ro
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={refreshing ?? loading}
+            refreshing={refreshing ?? pullRefreshing}
             onRefresh={handleRefresh}
             tintColor="#708F96"
             colors={['#708F96']}
@@ -210,10 +262,14 @@ export function RoomBookingTab({ propertyId, userId, refreshing, onRefresh }: Ro
               </Svg>
             </View>
             <Text style={styles.emptyText}>
-              {loading ? 'Finding available rooms...' : 'No rooms available'}
+              {loading ? 'Finding available rooms...' : availabilityError ? "Couldn't load rooms" : 'No rooms available'}
             </Text>
             <Text style={styles.emptySubtext}>
-              {loading ? '' : 'Try adjusting your capacity filter or selecting a different date.'}
+              {loading
+                ? ''
+                : availabilityError
+                  ? `${availabilityError.message}. Pull down to retry.`
+                  : 'Try adjusting your capacity filter or selecting a different date.'}
             </Text>
           </Animated.View>
         }

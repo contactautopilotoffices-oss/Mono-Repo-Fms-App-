@@ -5,7 +5,7 @@
  * Pending / Arranged / All, with "Mark Vendor Arranged" (or edit the details).
  * The requester email is sent by the DB outbox trigger, as on web.
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -19,7 +19,10 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useQueryClient } from '@tanstack/react-query';
 import SafeBlurView from '@/components/ui/SafeBlurView';
+import { useServerQuery } from '@/hooks/useServerQuery';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { listVendorTickets, markTicketVendorArranged, type VendorTicket } from '@/utils/api/mobileApi';
 
 interface Props {
@@ -33,8 +36,7 @@ interface Props {
 type Filter = 'pending' | 'arranged' | 'all';
 
 export default function VendorRequestsTab({ propertyId, organizationId, canArrange, isDark }: Props) {
-  const [tickets, setTickets] = useState<VendorTicket[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [filter, setFilter] = useState<Filter>('pending');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [details, setDetails] = useState('');
@@ -44,21 +46,20 @@ export default function VendorRequestsTab({ propertyId, organizationId, canArran
   const subtextColor = isDark ? '#94A3B8' : '#64748B';
   const borderColor = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)';
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      setTickets(await listVendorTickets({ propertyId, organizationId }));
-    } catch (err: any) {
-      console.error('[VendorRequestsTab] load error:', err);
-      Alert.alert('Error', err?.message || 'Failed to load vendor requests');
-    } finally {
-      setLoading(false);
-    }
-  }, [propertyId, organizationId]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
+  // Rooted at the org so a "Mark arranged" invalidates both the per-property and
+  // the all-properties view. propertyId undefined = all properties in scope.
+  const ticketsQueryKey = ['procurement', organizationId ?? '', 'vendor-tickets', propertyId ?? 'all'];
+  const {
+    data: tickets = [],
+    isLoading: loading,
+    error: loadError,
+    refetch,
+  } = useServerQuery<VendorTicket[]>(
+    ticketsQueryKey,
+    () => listVendorTickets({ propertyId, organizationId }),
+    { enabled: true }
+  );
+  const { refreshing, onRefresh } = usePullToRefresh(refetch);
 
   const pendingCount = useMemo(() => tickets.filter(t => t.vendor_procurement_status !== 'vendor_arranged').length, [tickets]);
   const visible = useMemo(
@@ -78,7 +79,7 @@ export default function VendorRequestsTab({ propertyId, organizationId, canArran
       setSelectedId(null);
       setDetails('');
       Alert.alert('Done', res?.message || 'Vendor marked as arranged.');
-      await load();
+      await queryClient.invalidateQueries({ queryKey: ['procurement', organizationId ?? '', 'vendor-tickets'] });
     } catch (err: any) {
       Alert.alert('Error', err?.message || 'Failed to update vendor status');
     } finally {
@@ -196,16 +197,27 @@ export default function VendorRequestsTab({ propertyId, organizationId, canArran
       renderItem={renderItem}
       contentContainerStyle={{ padding: 20, paddingBottom: 60 }}
       keyboardShouldPersistTaps="handled"
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor="#7CB9A8" />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#7CB9A8" />}
       ListHeaderComponent={
-        <View style={{ flexDirection: 'row', marginBottom: 12 }}>
-          {filterBtn('pending', 'Pending Arrangement', pendingCount)}
-          {filterBtn('arranged', 'Arranged')}
-          {filterBtn('all', 'All')}
+        <View>
+          <View style={{ flexDirection: 'row', marginBottom: 12 }}>
+            {filterBtn('pending', 'Pending Arrangement', pendingCount)}
+            {filterBtn('arranged', 'Arranged')}
+            {filterBtn('all', 'All')}
+          </View>
+          {!!loadError && (
+            <TouchableOpacity onPress={() => refetch()} style={[styles.noteBox, { borderColor: 'rgba(239,68,68,0.4)', marginTop: 0, marginBottom: 12 }]}>
+              <Text style={[styles.noteText, { color: '#EF4444' }]}>
+                {loadError?.message || 'Failed to load vendor requests'} — tap to retry
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
       }
       ListEmptyComponent={
-        !loading ? (
+        loading ? (
+          <ActivityIndicator style={{ marginTop: 20 }} color="#7CB9A8" />
+        ) : !loadError ? (
           <Text style={{ color: subtextColor, textAlign: 'center', marginTop: 20 }}>No vendor requests.</Text>
         ) : null
       }

@@ -6,10 +6,13 @@
  * `xlsx` package (client-side), which this app does not have.
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { View, Text, ScrollView, RefreshControl, StyleSheet } from 'react-native';
 import { BarChart2, AlertCircle } from 'lucide-react-native';
+import { keepPreviousData } from '@tanstack/react-query';
 import { ppmService, type PPMReportData } from '@/services/ppmService';
+import { useServerQuery } from '@/hooks/useServerQuery';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import {
   Card,
   SectionTitle,
@@ -34,40 +37,46 @@ export default function PPMReportsPanel({ propertyId, colors }: { propertyId: st
   // Web defaults: 1 Jan of the current year -> today.
   const [fromDate, setFromDate] = useState(`${today.slice(0, 4)}-01-01`);
   const [toDate, setToDate] = useState(today);
-  const [report, setReport] = useState<PPMReportData | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  // The range the report was generated for. The fields above are typed freely and only
+  // applied on "Generate Report" (web refetches on every range change; typing would thrash).
+  const [range, setRange] = useState({ from: `${today.slice(0, 4)}-01-01`, to: today });
+  const [validationError, setValidationError] = useState('');
 
-  const load = useCallback(async () => {
+  const reportQuery = useServerQuery<PPMReportData>(
+    ['ppm', propertyId, 'reports', range.from, range.to],
+    async () => {
+      const res = await ppmService.fetchReport(propertyId, range.from, range.to);
+      if (res.success && res.data) return res.data;
+      throw new Error(String(res.error || 'Failed to load report'));
+    },
+    { placeholderData: keepPreviousData }
+  );
+  const report = reportQuery.data ?? null;
+  const loading = reportQuery.isFetching;
+  const error = validationError || (reportQuery.error ? reportQuery.error.message || 'Failed to load report' : '');
+  const { refreshing, onRefresh } = usePullToRefresh(reportQuery.refetch);
+
+  const generate = () => {
     if (!isIsoDate(fromDate) || !isIsoDate(toDate)) {
-      setError('Enter both dates as YYYY-MM-DD');
+      setValidationError('Enter both dates as YYYY-MM-DD');
       return;
     }
     if (fromDate > toDate) {
-      setError('From date must be on or before To date');
+      setValidationError('From date must be on or before To date');
       return;
     }
-    setError('');
-    setLoading(true);
-    const res = await ppmService.fetchReport(propertyId, fromDate, toDate);
-    setLoading(false);
-    if (res.success && res.data) setReport(res.data);
-    else setError(String(res.error || 'Failed to load report'));
-  }, [propertyId, fromDate, toDate]);
-
-  // Load once on open (web fetches on mount and whenever the range changes;
-  // here the range is typed, so it reloads on "Generate Report").
-  useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [propertyId]);
+    setValidationError('');
+    // Same range -> explicit regenerate; new range -> new key (previous report stays visible meanwhile).
+    if (fromDate === range.from && toDate === range.to) reportQuery.refetch();
+    else setRange({ from: fromDate, to: toDate });
+  };
 
   const summary = report?.summary;
 
   return (
     <ScrollView
       contentContainerStyle={panelStyles.scroll}
-      refreshControl={<RefreshControl refreshing={loading && !!report} onRefresh={load} tintColor={colors.primary} />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
       keyboardShouldPersistTaps="handled"
     >
       <Card colors={colors}>
@@ -85,14 +94,14 @@ export default function PPMReportsPanel({ propertyId, colors }: { propertyId: st
         <Button
           colors={colors}
           label="Generate Report"
-          onPress={load}
+          onPress={generate}
           loading={loading}
           icon={<BarChart2 size={16} color="#FFFFFF" />}
           style={{ marginTop: 14 }}
         />
       </Card>
 
-      {loading && !report ? <Loading colors={colors} /> : null}
+      {reportQuery.isLoading ? <Loading colors={colors} /> : null}
 
       {summary ? (
         <>

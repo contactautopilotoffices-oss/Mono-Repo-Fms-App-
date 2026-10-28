@@ -4,7 +4,8 @@
  * Uses the same visitor_logs table via server API.
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState } from 'react';
+import { Image } from 'expo-image';
 import {
   View,
   Text,
@@ -14,12 +15,13 @@ import {
   TextInput,
   ActivityIndicator,
   RefreshControl,
-  Image,
 } from 'react-native';
 import { useTheme } from '@/context';
 import { Colors } from '@/constants/Colors';
 import { serverApi } from '@/lib/serverApi';
 import { Search, Users, User, Building2, Truck, ChevronRight } from 'lucide-react-native';
+import { useServerQuery } from '@/hooks/useServerQuery';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 
 interface VisitorLog {
   id: string;
@@ -48,18 +50,19 @@ const CATEGORY_CONFIG: Record<string, { bg: string; text: string; icon: React.Re
   delivery: { bg: '#8B5CF620', text: '#8B5CF6', icon: <Building2 size={10} color="#8B5CF6" /> },
 };
 
+const NO_VISITORS: VisitorLog[] = [];
+
 export default function VMSOrgVisitorDashboard({ organizationId, onVisitorPress }: VMSOrgVisitorDashboardProps) {
   const { theme } = useTheme();
   const colors = Colors[theme];
 
-  const [visitors, setVisitors] = useState<VisitorLog[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState('');
-  const [stats, setStats] = useState({ total: 0, checked_in: 0, checked_out: 0 });
+  const todayStr = new Date().toISOString().split('T')[0];
 
-  const fetchVisitors = useCallback(async () => {
-    try {
+  // Search filters client-side, so it stays out of the key; the day is in it.
+  const { data: visitors = NO_VISITORS, isLoading: loading, error, refetch } = useServerQuery<VisitorLog[]>(
+    ['org_visitors', organizationId, 'dashboard', todayStr],
+    async () => {
       const propRes = await serverApi.query<{ id: string }[]>({
         table: 'properties',
         action: 'select',
@@ -67,15 +70,15 @@ export default function VMSOrgVisitorDashboard({ organizationId, onVisitorPress 
         filters: [{ op: 'eq', column: 'organization_id', value: organizationId }],
       });
 
-      if (propRes.error || !propRes.data?.length) {
-        setVisitors([]);
-        return;
+      if (propRes.error) {
+        console.error('[VMSOrg] fetch error:', propRes.error);
+        throw new Error(propRes.error.message || 'Failed to load properties');
       }
+      if (!propRes.data?.length) return [];
 
       const propertyIds = propRes.data.map((p) => p.id);
-      const todayStr = new Date().toISOString().split('T')[0];
 
-      const { data, error } = await serverApi.query<VisitorLog[]>({
+      const { data, error: logsError } = await serverApi.query<VisitorLog[]>({
         table: 'visitor_logs',
         action: 'select',
         select: '*',
@@ -87,30 +90,20 @@ export default function VMSOrgVisitorDashboard({ organizationId, onVisitorPress 
         orders: [{ column: 'checkin_time', ascending: false }],
       });
 
-      if (error) throw new Error(error.message);
+      if (logsError) {
+        console.error('[VMSOrg] fetch error:', logsError);
+        throw new Error(logsError.message);
+      }
+      return (data ?? []) as VisitorLog[];
+    },
+    { enabled: !!organizationId }
+  );
+  const { refreshing, onRefresh: handleRefresh } = usePullToRefresh(refetch);
 
-      const rows = (data ?? []) as VisitorLog[];
-      setStats({
-        total: rows.length,
-        checked_in: rows.filter((v) => v.status === 'checked_in').length,
-        checked_out: rows.filter((v) => v.status === 'checked_out').length,
-      });
-      setVisitors(rows);
-    } catch (err: any) {
-      console.error('[VMSOrg] fetch error:', err);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [organizationId]);
-
-  useEffect(() => {
-    fetchVisitors();
-  }, [fetchVisitors]);
-
-  const handleRefresh = () => {
-    setRefreshing(true);
-    fetchVisitors();
+  const stats = {
+    total: visitors.length,
+    checked_in: visitors.filter((v) => v.status === 'checked_in').length,
+    checked_out: visitors.filter((v) => v.status === 'checked_out').length,
   };
 
   const filtered = search
@@ -142,7 +135,14 @@ export default function VMSOrgVisitorDashboard({ organizationId, onVisitorPress 
         <View style={styles.cardRow}>
           <View style={[styles.avatar, { backgroundColor: cat.bg }]}>
             {item.photo_url ? (
-              <Image source={{ uri: item.photo_url }} style={styles.avatarImg} />
+              <Image
+                source={{ uri: item.photo_url }}
+                style={styles.avatarImg}
+                contentFit="cover"
+                cachePolicy="memory-disk"
+                transition={150}
+                recyclingKey={item.id}
+              />
             ) : (
               <User size={20} color={cat.text} />
             )}
@@ -226,6 +226,13 @@ export default function VMSOrgVisitorDashboard({ organizationId, onVisitorPress 
       {loading ? (
         <View style={styles.centered}>
           <ActivityIndicator size="large" color={colors.primary} />
+        </View>
+      ) : error && visitors.length === 0 ? (
+        <View style={styles.centered}>
+          <Users size={40} color={colors.textTertiary} />
+          <Text style={[styles.emptyTitle, { color: colors.textSecondary }]}>
+            {"Couldn't load visitors"}: {error.message}
+          </Text>
         </View>
       ) : filtered.length === 0 ? (
         <View style={styles.centered}>

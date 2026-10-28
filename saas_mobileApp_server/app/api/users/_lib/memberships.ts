@@ -1,3 +1,4 @@
+import { invalidateAllAccessForUser } from "@/lib/auth";
 // Membership soft-removal shared by users/remove-membership, property-memberships and
 // organization-memberships. Mirrors web POST /api/users/remove-membership: memberships are
 // set is_active=false (never deleted) and every removal is written to user_management_audit_logs.
@@ -35,6 +36,7 @@ export async function removePropertyMembership(params: {
     propertyId: params.propertyId,
     reason: REASON,
   });
+  await invalidateAllAccessForUser(params.userId);
   return { found: true };
 }
 
@@ -78,6 +80,7 @@ export async function removeOrganizationMembership(params: {
       orgId: params.organizationId,
       reason: REASON,
     });
+    await invalidateAllAccessForUser(params.userId);
   }
   return { found };
 }

@@ -150,8 +150,8 @@ export async function GET(request: NextRequest) {
           });
         }
       }
-      await attachEmployeeProfiles(users);
-      await attachApproverNames(users);
+      // Independent lookups writing different fields: run them together.
+      await Promise.all([attachEmployeeProfiles(users), attachApproverNames(users)]);
 
       return NextResponse.json({ users, organizationId: resolvedOrgId });
     }
@@ -215,8 +215,7 @@ export async function GET(request: NextRequest) {
     });
 
     const users = Array.from(userMap.values()).sort((a, b) => a.full_name.localeCompare(b.full_name));
-    await attachEmployeeProfiles(users);
-    await attachApproverNames(users);
+    await Promise.all([attachEmployeeProfiles(users), attachApproverNames(users)]);
 
     return NextResponse.json({ users });
   } catch (error: any) {

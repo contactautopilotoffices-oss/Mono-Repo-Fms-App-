@@ -1,4 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { useServerQuery } from '@/hooks/useServerQuery';
+import { Image } from 'expo-image';
 import {
   View,
   Text,
@@ -8,7 +10,6 @@ import {
   Modal,
   ActivityIndicator,
   Platform,
-  Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
@@ -27,19 +28,13 @@ interface Props {
 
 type TabKey = 'notifications' | 'pending';
 
+const NO_NOTIFICATIONS: any[] = [];
+
 export default function NotificationModal({ visible, onClose, propertyId, role }: Props) {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<TabKey>('notifications');
-  const [notifications, setNotifications] = useState<any[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const router = useRouter();
   const insets = useSafeAreaInsets();
-
-  useEffect(() => {
-    if (visible && user) {
-      fetchNotifications();
-    }
-  }, [visible, user]);
 
   const isChecklistNotif = (n: any) => {
     const typeStr = String(n.type || n.notification_type || n.entity_type || '').toLowerCase();
@@ -55,25 +50,24 @@ export default function NotificationModal({ visible, onClose, propertyId, role }
     );
   };
 
-  const fetchNotifications = async () => {
-    setIsLoading(true);
-    try {
+  // The endpoint scopes by the signed-in user and the optional role; propertyId
+  // is only used for navigation, so it stays out of the key.
+  const { data: notifications = NO_NOTIFICATIONS, isLoading, error } = useServerQuery<any[]>(
+    ['notifications', user?.id ?? '', role ?? 'all'],
+    async () => {
       const url = role ? `/api/users/notifications?role=${encodeURIComponent(role)}` : '/api/users/notifications';
       const response = await apiFetch<{ success: boolean; data: any[] }>(url);
       if (!response.success || !response.data) {
-        setNotifications([]);
-      } else {
-        const rawData = response.data || [];
-        const isTenant = role === 'tenant';
-        const filtered = isTenant ? rawData.filter(n => !isChecklistNotif(n)) : rawData;
-        setNotifications(filtered);
+        throw new Error('Failed to load notifications');
       }
-    } catch (e) {
-      setNotifications([]);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+      const rawData = response.data || [];
+      const isTenant = role === 'tenant';
+      return isTenant ? rawData.filter((n) => !isChecklistNotif(n)) : rawData;
+    },
+    // Only fetch while the modal is open. staleTime 0 keeps the old behaviour of
+    // revalidating on every open, but cached rows now paint immediately.
+    { enabled: visible && !!user, staleTime: 0 }
+  );
 
   const getIconName = (type?: string) => {
     switch (type) {
@@ -126,7 +120,14 @@ export default function NotificationModal({ visible, onClose, propertyId, role }
       activeOpacity={0.7}
     >
       {item.photo_url ? (
-        <Image source={{ uri: item.photo_url }} style={[styles.iconContainer, { resizeMode: 'cover' }]} />
+        <Image
+          source={{ uri: item.photo_url }}
+          style={[styles.iconContainer, styles.imagePlaceholder]}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          transition={150}
+          recyclingKey={String(item.id)}
+        />
       ) : (
         <View style={[styles.iconContainer, { backgroundColor: `${getIconColor(item.type)}20` }]}>
           <Ionicons name={getIconName(item.type)} size={20} color={getIconColor(item.type)} />
@@ -167,7 +168,9 @@ export default function NotificationModal({ visible, onClose, propertyId, role }
                 ListEmptyComponent={
                   <View style={styles.emptyState}>
                     <Ionicons name="notifications-outline" size={48} color="rgba(255,255,255,0.2)" />
-                    <Text style={styles.emptyText}>No notifications yet</Text>
+                    <Text style={styles.emptyText}>
+                      {error ? "Couldn't load notifications" : 'No notifications yet'}
+                    </Text>
                   </View>
                 }
               />
@@ -190,6 +193,7 @@ const styles = StyleSheet.create({
   listContent: { paddingBottom: 100 },
   notificationItem: { flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 12, padding: 14, marginBottom: 10 },
   iconContainer: { width: 44, height: 44, borderRadius: 12, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
+  imagePlaceholder: { backgroundColor: 'rgba(255,255,255,0.08)', overflow: 'hidden' },
   notificationContent: { flex: 1 },
   notificationHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 4 },
   notificationTitle: { fontSize: 15, fontWeight: '600', color: '#fff', flex: 1 },

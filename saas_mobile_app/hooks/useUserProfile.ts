@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback } from 'react';
+import { useServerQuery } from '@/hooks/useServerQuery';
 import { serverApi } from '@/lib/serverApi';
 import { useAuth } from './useAuth';
 
@@ -12,49 +13,49 @@ export interface UserProfile {
   designation: string | null;
 }
 
+/** Query key for the signed-in user's profile row; invalidate after profile edits. */
+export const userProfileQueryKey = (userId: string) => ['user-profile', userId] as const;
+
 /**
  * Fetches the user's profile row from the `users` table.
  * Includes photo, name, phone, role.
+ *
+ * Cached under ['user-profile', userId] (persisted for cold start, 5 min stale).
  */
 export function useUserProfile() {
   const { user } = useAuth();
-  const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const userId = user?.id;
 
-  const fetchProfile = useCallback(async () => {
-    if (!user?.id) {
-      setProfile(null);
-      return;
-    }
-    setIsLoading(true);
-    try {
+  const query = useServerQuery<UserProfile | null>(
+    userProfileQueryKey(userId ?? ''),
+    async () => {
       const { data, error } = await serverApi.query({
         table: 'users',
         action: 'select',
         select: 'id, full_name, email, phone, user_photo_url, role, designation',
-        filters: [{ column: 'id', op: 'eq', value: user.id }],
+        filters: [{ column: 'id', op: 'eq', value: userId }],
         maybeSingle: true,
       });
 
       if (error) {
         console.error('[useUserProfile] fetch error:', error);
-        setProfile(null);
-      } else if (data) {
-        setProfile(data as UserProfile);
+        throw error instanceof Error ? error : new Error(String((error as any)?.message ?? error));
       }
-    } catch (e) {
-      console.error('[useUserProfile] exception:', e);
-      setProfile(null);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [user?.id]);
+      return (data as UserProfile) ?? null;
+    },
+    { enabled: !!userId, staleTime: 1000 * 60 * 5 }
+  );
 
-  useEffect(() => {
-    fetchProfile();
-  }, [fetchProfile]);
+  const { refetch } = query;
+  const refresh = useCallback(async () => {
+    await refetch();
+  }, [refetch]);
 
-  return { profile, isLoading, refresh: fetchProfile };
+  return {
+    profile: userId ? query.data ?? null : null,
+    isLoading: query.isLoading,
+    refresh,
+  };
 }
 
 /**

@@ -1,5 +1,6 @@
 import React, { memo, useMemo } from 'react';
-import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/context';
 import type { FlowMstGroup, FlowTicket } from '@/services/flowMapService';
@@ -55,7 +56,7 @@ function MstLaneCardImpl({ group, savingTicketIds, onTicketPress, onTicketLongPr
       >
         <View style={styles.avatarWrap}>
           {photo ? (
-            <Image source={{ uri: photo }} style={styles.avatar} />
+            <ExpoImage source={{ uri: photo }} style={[styles.avatar, { backgroundColor: 'rgba(148,163,184,0.15)' }]} contentFit="cover" cachePolicy="memory-disk" transition={150} />
           ) : (
             <View style={[styles.avatar, styles.avatarFallback, { backgroundColor: colors.primary + '22' }]}>
               <Ionicons name="person" size={18} color={colors.primary} />

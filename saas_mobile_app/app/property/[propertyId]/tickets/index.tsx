@@ -1,5 +1,5 @@
 // @ts-nocheck
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -247,7 +247,6 @@ export default function TicketsScreen() {
   const colors = Colors[theme];
   const isDark = theme === 'dark';
 
-  const [limit, setLimit] = useState(PAGE_SIZE);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [dateRange, setDateRange] = useState<DateRangeFilter>('all');
   const [showDateFilter, setShowDateFilter] = useState(false);
@@ -265,14 +264,12 @@ export default function TicketsScreen() {
   const [materialFilter, setMaterialFilter] = useState<MaterialFilter>('all');
   const [ticketTypeFilter, setTicketTypeFilter] = useState<TicketTypeFilter>('all');
   const [showTypeFilter, setShowTypeFilter] = useState(false);
-  const [allUsers, setAllUsers] = useState<{ id: string; full_name: string }[]>([]);
   // Custom date range (web dateFrom / dateTo), YYYY-MM-DD; used when dateRange === 'custom'
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [showDateRangeSheet, setShowDateRangeSheet] = useState(false);
   // Floor filter (web floorNumber): 'all' | 'unspecified' | floor value
   const [floorFilter, setFloorFilter] = useState<FloorFilter>('all');
-  const [floorOptions, setFloorOptions] = useState<{ floors: string[]; hasUnspecified: boolean } | null>(null);
   // Card actions (web onEdit / onDelete)
   const [actionTicketId, setActionTicketId] = useState<string | null>(null);
   const [editingTicket, setEditingTicket] = useState<Ticket | null>(null);
@@ -300,35 +297,35 @@ export default function TicketsScreen() {
   const canSeeFlowMap = isValidProperty && propertyId !== 'all' && !isTenant && propertyRole !== 'super_tenant' &&
     !FLOW_MAP_HIDDEN_ORG_ROLES.includes(String(membership?.org_role ?? '').toLowerCase());
 
-  // Distinct floors of the shown properties' tickets, like web /api/tickets/filter-options
-  useEffect(() => {
-    if (!isValidProperty) return;
-    const propIds = propertyId === 'all' ? (membership?.properties?.map(p => p.id) ?? []) : [propertyId];
-    if (propIds.length === 0) return;
-    let cancelled = false;
-    serverApi
-      .query<{ floor_number: number | string | null }[]>({
-        table: 'tickets',
-        action: 'select',
-        select: 'floor_number',
-        filters: [
-          propertyId === 'all'
-            ? { op: 'in', column: 'property_id', values: propIds }
-            : { op: 'eq', column: 'property_id', value: propertyId },
-        ],
-        limit: 5000,
-      })
-      .then((res) => {
-        if (cancelled || res.error) return;
-        const rows = res.data ?? [];
-        const isUnset = (v: unknown) => v === null || v === undefined || v === '';
-        const floors = Array.from(new Set(rows.map((r) => r.floor_number).filter((v) => !isUnset(v)).map(String)))
-          .sort((a, b) => Number(a) - Number(b));
-        setFloorOptions({ floors, hasUnspecified: rows.some((r) => isUnset(r.floor_number)) });
-      })
-      .catch(() => { /* keep the fallback options */ });
-    return () => { cancelled = true; };
-  }, [propertyId, membership?.properties, isValidProperty]);
+  // Ids of the properties this screen shows ('all' = every membership property).
+  // Memoised so the queries below key on the ids themselves, not on `membership`
+  // object identity (which changes on foreground / token refresh).
+  const scopePropertyIds = useMemo<string[]>(() => {
+    if (!isValidProperty) return [];
+    return propertyId === 'all' ? (membership?.properties?.map((p: any) => p.id) ?? []) : [propertyId];
+  }, [isValidProperty, propertyId, membership?.properties]);
+  const scopePropertyKey = scopePropertyIds.join(',');
+
+  // Distinct floors of the shown properties' tickets, like web /api/tickets/filter-options.
+  // Computed server-side (GET /api/tickets/floors) instead of downloading up to 5000
+  // rows, and cached: it used to re-run in a useEffect on every `membership` change.
+  const { data: floorOptions } = useServerQuery<{ floors: string[]; hasUnspecified: boolean } | null>(
+    [...queryKeys.property.tickets(propertyId), 'floors', scopePropertyKey],
+    async () => {
+      const res = await serverApi.get<{ floors?: string[]; hasUnspecified?: boolean }>(
+        '/api/tickets/floors',
+        propertyId === 'all' ? { propertyIds: scopePropertyKey } : { propertyId }
+      );
+      if (res.error) throw new Error(res.error.message);
+      return { floors: res.data?.floors ?? [], hasUnspecified: res.data?.hasUnspecified === true };
+    },
+    {
+      enabled: isValidProperty && scopePropertyIds.length > 0,
+      staleTime: 1000 * 60 * 30,
+      // On failure keep the fallback options (floorChoices handles a missing value).
+      retry: 0,
+    }
+  );
 
   const floorChoices = useMemo<{ key: FloorFilter; label: string }[]>(() => {
     if (!floorOptions) return FLOOR_FILTERS;
@@ -472,89 +469,83 @@ const defaultCounts: Record<StatusFilter, number> = {
 const getStatusCounts = useCallback(async () => {
   if (!isValidProperty) return defaultCounts;
   try {
-    const counts: Record<StatusFilter, number> = { ...defaultCounts };
+    if (scopePropertyIds.length === 0) return { ...defaultCounts };
 
-    const propIds = propertyId === 'all'
-      ? (membership?.properties?.map(p => p.id) ?? [])
-      : [propertyId];
-
-    if (propIds.length === 0) return counts;
-
-    // Same IST bounds as the list itself (presets and custom range)
-    const baseFilters: any[] = [...dateBoundFilters(dateRange, dateFrom, dateTo)];
-    if (propertyId === 'all') {
-      baseFilters.push({ op: 'in', column: 'property_id', values: propIds });
-    } else {
-      baseFilters.push({ op: 'eq', column: 'property_id', value: propertyId });
+    // ONE request: GET /api/tickets/counts runs the same seven head counts
+    // (all / mine / open / waitlist / pending / sla / closed) in parallel on the
+    // server, with the same property, IST date-range and tenant-internal rules.
+    // It used to be seven separate /api/query calls, each re-authenticating.
+    const { gte, lte } = dateBounds(dateRange, dateFrom, dateTo);
+    const res = await serverApi.get<{ counts?: Partial<Record<StatusFilter, number>> }>('/api/tickets/counts', {
+      ...(propertyId === 'all' ? { propertyIds: scopePropertyKey } : { propertyId }),
+      gte,
+      lte,
+      // Tenants must never see internal tickets in counts either
+      excludeInternal: isTenant ? '1' : undefined,
+    });
+    if (res.error) {
+      console.error('Error fetching status counts:', res.error);
+      return defaultCounts;
     }
-    // Tenants must never see internal tickets in counts either
-    if (isTenant) {
-      baseFilters.push({ op: 'neq', column: 'internal', value: true });
-    }
-
-    const fetchCount = async (additionalFilters: any[]) => {
-      const res = await serverApi.query({
-        table: 'tickets',
-        action: 'select',
-        select: 'id',
-        selectOptions: { count: 'exact', head: true },
-        filters: [...baseFilters, ...additionalFilters],
-      });
-      return res.count ?? 0;
+    const c = res.data?.counts ?? {};
+    return {
+      all: c.all ?? 0,
+      // "My Tickets" needs a signed-in user, as before
+      mine: authUser?.id ? (c.mine ?? 0) : 0,
+      open: c.open ?? 0,
+      waitlist: c.waitlist ?? 0,
+      pending: c.pending ?? 0,
+      sla: c.sla ?? 0,
+      closed: c.closed ?? 0,
     };
-
-    // These four counts are independent, so they run concurrently. Awaiting them
-    // one by one meant the list waited on four serialised round trips (on top of
-    // the ticket query itself) before it could paint.
-    const [all, mine, open, waitlist, pending, sla, closed] = await Promise.all([
-      fetchCount([]),
-      authUser?.id
-        ? fetchCount([{ op: 'or', expression: `assigned_to.eq.${authUser.id},raised_by.eq.${authUser.id}` }])
-        : Promise.resolve(0),
-      fetchCount([{ op: 'in', column: 'status', values: OPEN_STATUSES }]),
-      fetchCount([{ op: 'eq', column: 'status', value: 'waitlist' }]),
-      fetchCount([{ op: 'eq', column: 'status', value: 'pending_validation' }]),
-      fetchCount(slaBreachedFilters()),
-      fetchCount([{ op: 'in', column: 'status', values: CLOSED_STATUSES }]),
-    ]);
-
-    counts.all = all;
-    counts.mine = mine;
-    counts.open = open;
-    counts.waitlist = waitlist;
-    counts.pending = pending;
-    counts.sla = sla;
-    counts.closed = closed;
-
-    return counts;
   } catch (err) {
     console.error('Error fetching status counts:', err);
     return defaultCounts;
   }
-}, [propertyId, dateRange, dateFrom, dateTo, authUser?.id, membership?.properties, isTenant]);
+}, [propertyId, dateRange, dateFrom, dateTo, authUser?.id, scopePropertyIds, scopePropertyKey, isTenant]);
 
-const fetchTickets = useCallback(async () => {
-  if (!isValidProperty) return { tickets: [] as Ticket[], hasMore: false };
+// Paging: the list key does NOT include a row limit. "Load more" fetches only the
+// next PAGE_SIZE rows (offset/range) and appends them to this same cache entry.
+// It used to raise `limit`, which changed the key and re-downloaded every row
+// from offset 0. The cached shape stays `{ tickets, hasMore }` (+ `loaded`, the
+// number of server rows requested so far) because utils/ticketing/ticketCache.ts
+// patches lists by that shape; a useInfiniteQuery `{ pages }` entry would silently
+// stop receiving those optimistic patches.
+//
+// A refetch (invalidation, staleness, realtime) reloads every row already loaded
+// in one request, as before. Pull-to-refresh goes back to the first page.
+const resetPagingRef = useRef(false);
+
+const fetchRows = useCallback(async (offset: number, count: number) => {
+  const qParams = buildQueryParams(offset, count);
+  if (!qParams) return [] as Ticket[];
+
+  const res = await serverApi.query<Ticket[]>(qParams as any);
+
+  let items: Ticket[] = (res.data ?? []) as Ticket[];
+  if (res.error && (res.error as any).code === 'PGRST116') {
+    items = [];
+  } else if (res.error) {
+    throw new Error(res.error.message);
+  }
+
+  const isTenant = membership?.role === 'tenant';
+  if (isTenant) {
+    items = items.filter(t => !t.internal);
+  }
+  return items;
+}, [buildQueryParams, membership?.role]);
+
+const fetchTickets = useCallback(async ({ queryKey }: { queryKey: readonly unknown[] }) => {
+  if (!isValidProperty) return { tickets: [] as Ticket[], hasMore: false, loaded: 0 };
   try {
-    const qParams = buildQueryParams(0, limit + 1);
-    if (!qParams) return { tickets: [] as Ticket[], hasMore: false };
+    const cached: any = queryClient.getQueryData(queryKey);
+    const want = resetPagingRef.current ? PAGE_SIZE : Math.max(PAGE_SIZE, cached?.loaded ?? 0);
+    resetPagingRef.current = false;
 
-    const res = await serverApi.query<Ticket[]>(qParams as any);
-
-    let items: Ticket[] = (res.data ?? []) as Ticket[];
-    if (res.error && (res.error as any).code === 'PGRST116') {
-      items = [];
-    } else if (res.error) {
-      throw new Error(res.error.message);
-    }
-
-    const isTenant = membership?.role === 'tenant';
-    if (isTenant) {
-      items = items.filter(t => !t.internal);
-    }
-
-    const hasMoreItems = items.length > limit;
-    return { tickets: items.slice(0, limit), hasMore: hasMoreItems };
+    const items = await fetchRows(0, want + 1);
+    const hasMoreItems = items.length > want;
+    return { tickets: items.slice(0, want), hasMore: hasMoreItems, loaded: want };
   } catch (err) {
     // Rethrow so React Query reports the failure. Returning an empty list here
     // made a broken query (e.g. PGRST201 on an ambiguous embed) look exactly like
@@ -562,7 +553,7 @@ const fetchTickets = useCallback(async () => {
     console.error('Error fetching tickets:', err);
     throw err;
   }
-}, [propertyId, buildQueryParams, limit, membership?.role]);
+}, [isValidProperty, fetchRows]);
 
 // EVERY input that changes the server query belongs in the key. Previously
 // category/raisedBy/assignedTo/sortBy/search were missing from it, so changing a
@@ -570,13 +561,11 @@ const fetchTickets = useCallback(async () => {
 // refetch() effect to stay correct. With them in the key React Query refetches on
 // its own, each filter combination is cached separately, and going back to a
 // previous filter is instant instead of another round trip.
-const { data, isLoading, isFetching, isError, refetch } = useServerQuery(
-  [
+const listKey = [
     ...queryKeys.property.tickets(propertyId),
     statusFilter,
     dateRange,
     String(isNeedsAttentionMode),
-    String(limit),
     categoryFilter,
     raisedByFilter,
     assignedToFilter,
@@ -588,7 +577,9 @@ const { data, isLoading, isFetching, isError, refetch } = useServerQuery(
     String(floorFilter),
     ticketTypeFilter,
     ticketTypeFilter === 'client_raised' ? tenantUserIds.join(',') : '',
-  ],
+  ];
+const { data, isLoading, isFetching, isError, refetch } = useServerQuery(
+  listKey,
   fetchTickets,
   {
     staleTime: 1000 * 60 * 5,
@@ -676,19 +667,18 @@ const displayedTickets = useMemo(() => {
   }, [data, isNeedsAttentionMode, searchQuery, materialFilter, ticketTypeFilter, sortBy]);
 
   // Seed the detail cache from rows we already hold, so tapping a ticket paints
-  // instantly instead of showing a skeleton.
+  // instantly (from the list row) while the full detail loads.
   //
-  // Two things were wrong here before:
-  //   1. It also prefetched full detail for the top 5 rows — five extra requests
-  //      that re-fired whenever `displayedTickets` changed identity (i.e. on every
-  //      search keystroke), and wrote a RAW ticket object under the detail key,
-  //      which is not the shape the detail screen stores. Removed: the list query
-  //      already carries everything the seed needs.
-  //   2. The seed was written with a current timestamp, so the entry looked FRESH
-  //      while holding empty comments/activities. `updatedAt: 1` marks it
-  //      immediately stale, so the detail screen paints the seed and then
-  //      revalidates. Without this, cache-respecting refetch would show a ticket
-  //      with no comments.
+  //   - Only when there is no full entry yet. A seed is marked `__seed` and is
+  //     written with `updatedAt: 1` so it is immediately stale: the detail screen
+  //     paints it and fetches the real thing.
+  //   - A FULL entry (loaded by the detail screen) is never overwritten and keeps
+  //     its own updatedAt, so reopening a recently viewed ticket costs no request.
+  //     The old code merged the row into it AND stamped `updatedAt: 1`, which made
+  //     every detail permanently stale and refetched on every open.
+  //   - If the list row shows the ticket changed since that full entry was loaded
+  //     (different updated_at), the entry is only marked stale (no refetch now),
+  //     so the next open revalidates.
   //
   // Keyed on `data` rather than `displayedTickets`: client-side filtering and
   // sorting produce a new array identity but no new ticket data to seed.
@@ -698,24 +688,39 @@ const displayedTickets = useMemo(() => {
 
     for (const t of rows) {
       if (!t?.id) continue;
+      const key = queryKeys.property.ticketDetail(t.id);
+      const existing: any = queryClient.getQueryData(key);
+
+      if (existing?.ticket && !existing.__seed) {
+        if (t.updated_at && existing.ticket.updated_at && t.updated_at !== existing.ticket.updated_at) {
+          const state = queryClient.getQueryState(key);
+          if (state && !state.isInvalidated) {
+            queryClient.invalidateQueries({ queryKey: key, exact: true, refetchType: 'none' });
+          }
+        }
+        continue;
+      }
+      // Refresh an existing seed only when the row actually changed.
+      if (
+        existing?.__seed &&
+        (existing.ticket === t || (t.updated_at && existing.ticket?.updated_at === t.updated_at && existing.ticket?.status === t.status))
+      ) continue;
+
       queryClient.setQueryData(
-        queryKeys.property.ticketDetail(t.id),
-        (old: any) => {
-          // Never overwrite a fully loaded entry with the list's partial row.
-          if (old?.ticket) return { ...old, ticket: { ...old.ticket, ...t } };
-          return {
-            ticket: t,
-            currentUserRole: null,
-            comments: [],
-            activities: [],
-            escalationLogs: [],
-            validationEnabled: false,
-            userNameMap: {},
-            availableMSTs: [],
-            procurementRequests: [],
-            procurementLogs: [],
-            priceVisibilitySettings: [],
-          };
+        key,
+        {
+          __seed: true,
+          ticket: t,
+          currentUserRole: null,
+          comments: [],
+          activities: [],
+          escalationLogs: [],
+          validationEnabled: false,
+          userNameMap: {},
+          availableMSTs: [],
+          procurementRequests: [],
+          procurementLogs: [],
+          priceVisibilitySettings: [],
         },
         { updatedAt: 1 }
       );
@@ -725,9 +730,39 @@ const displayedTickets = useMemo(() => {
 const hasMore = data?.hasMore ?? false;
 const statusCounts = statusCountsData ?? defaultCounts;
 
-const loadMore = () => {
-  if (!hasMore || !propertyId) return;
-  setLimit(prev => prev + PAGE_SIZE);
+const [loadingMore, setLoadingMore] = useState(false);
+const loadingMoreRef = useRef(false);
+
+const loadMore = async () => {
+  if (!hasMore || !propertyId || loadingMoreRef.current || isFetching) return;
+  const key = listKey;
+  const current: any = queryClient.getQueryData(key);
+  if (!current?.tickets) return;
+  const offset: number = current.loaded ?? current.tickets.length;
+
+  loadingMoreRef.current = true;
+  setLoadingMore(true);
+  try {
+    const items = await fetchRows(offset, PAGE_SIZE + 1);
+    const page = items.slice(0, PAGE_SIZE);
+    queryClient.setQueryData(key, (old: any) => {
+      // A refetch replaced the entry meanwhile with a different row count: drop
+      // this page rather than splice it at the wrong offset.
+      if (!old?.tickets || (old.loaded ?? old.tickets.length) !== offset) return old;
+      const seen = new Set(old.tickets.map((t: Ticket) => t.id));
+      return {
+        ...old,
+        tickets: [...old.tickets, ...page.filter((t) => !seen.has(t.id))],
+        hasMore: items.length > PAGE_SIZE,
+        loaded: offset + PAGE_SIZE,
+      };
+    });
+  } catch (err) {
+    console.error('Error loading more tickets:', err);
+  } finally {
+    loadingMoreRef.current = false;
+    setLoadingMore(false);
+  }
 };
 
 // Tracked separately from isFetching so the pull-to-refresh spinner reflects a
@@ -737,21 +772,20 @@ const [isRefreshing, setIsRefreshing] = useState(false);
 const onRefresh = useCallback(async () => {
   setIsRefreshing(true);
   try {
-    if (limit !== PAGE_SIZE) {
-      // Changing `limit` changes the query key, which refetches on its own.
-      setLimit(PAGE_SIZE);
-    } else {
-      await refetch();
-    }
+    // Back to the first page, like the old `setLimit(PAGE_SIZE)`.
+    resetPagingRef.current = true;
+    await refetch();
   } finally {
+    resetPagingRef.current = false;
     setIsRefreshing(false);
   }
-}, [limit, refetch]);
+}, [refetch]);
 
-  // Fetch users for Raised By / Assigned To filters
-  const fetchFilterOptions = useCallback(async () => {
-    if (!isValidProperty || propertyId === 'all') return;
-    try {
+  // Users for Raised By / Assigned To filters. A cached query keyed only on the
+  // property (it depends on nothing else), so revisiting the list costs nothing.
+  const { data: filterUsersData } = useServerQuery<{ id: string; full_name: string }[]>(
+    [...queryKeys.property.tickets(propertyId), 'filter-users'],
+    async () => {
       const res = await serverApi.query<{ user_id: string; users?: { id: string; full_name: string } }>({
         table: 'property_memberships',
         action: 'select',
@@ -761,26 +795,27 @@ const onRefresh = useCallback(async () => {
           { op: 'eq', column: 'is_active', value: true }
         ],
       });
-      const data = res.data ?? [];
-      const users = data
+      if (res.error) throw new Error(res.error.message);
+      const users = (res.data ?? [])
         .map((m: any) => ({ id: m.users?.id, full_name: m.users?.full_name }))
         .filter((u: any) => u.id && u.full_name);
       // Deduplicate by id
       const seen = new Set<string>();
-      const unique = users.filter((u: any) => {
+      return users.filter((u: any) => {
         if (seen.has(u.id)) return false;
         seen.add(u.id);
         return true;
       });
-      setAllUsers(unique);
-    } catch (err) {
-      console.error('Error fetching filter options:', err);
+    },
+    {
+      enabled: isValidProperty && propertyId !== 'all',
+      staleTime: 1000 * 60 * 30,
     }
-  }, [propertyId]);
-
-  useEffect(() => {
-    fetchFilterOptions();
-  }, [fetchFilterOptions]);
+  );
+  const allUsers = useMemo(
+    () => (isValidProperty && propertyId !== 'all' ? filterUsersData ?? [] : []),
+    [filterUsersData, isValidProperty, propertyId]
+  );
 
   // Override status filter to 'all' when entering needs-attention mode
   useEffect(() => {
@@ -1058,7 +1093,6 @@ const onRefresh = useCallback(async () => {
                     setShowDateRangeSheet(true);
                   } else {
                     setDateRange(opt.key);
-                    setLimit(PAGE_SIZE);
                   }
                 }}
               >
@@ -1086,7 +1120,7 @@ const onRefresh = useCallback(async () => {
                 styles.dateFilterOption,
                 ticketTypeFilter === type.key && { backgroundColor: isDark ? 'rgba(124,185,168,0.12)' : 'rgba(124,185,168,0.08)' },
               ]}
-              onPress={() => { setTicketTypeFilter(type.key); setShowTypeFilter(false); setLimit(PAGE_SIZE); }}
+              onPress={() => { setTicketTypeFilter(type.key); setShowTypeFilter(false); }}
             >
               <Text style={[styles.dateFilterOptionText, {
                 color: ticketTypeFilter === type.key ? '#7CB9A8' : textSecondary,
@@ -1161,7 +1195,7 @@ const onRefresh = useCallback(async () => {
             onEndReached={loadMore}
             onEndReachedThreshold={0.3}
             ListFooterComponent={
-              isFetching && limit > PAGE_SIZE ? (
+              loadingMore ? (
                 <View style={styles.loadingMore}>
                   <ActivityIndicator size="small" color="#7CB9A8" />
                 </View>
@@ -1499,7 +1533,6 @@ const onRefresh = useCallback(async () => {
             setDateTo(to);
             // An empty range is the same as "All Time"
             setDateRange(from || to ? 'custom' : 'all');
-            setLimit(PAGE_SIZE);
           }}
         />
 

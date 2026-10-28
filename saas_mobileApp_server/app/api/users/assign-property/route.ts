@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAuthenticatedUser } from "@/lib/auth";
+import { getAuthenticatedUser, invalidateAllAccessForUser } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { canAssignProperties, isMasterAdmin } from "../_lib/managementRoles";
 import { UPDATE_ALLOWED_ROLES } from "../_lib/roles";
@@ -118,6 +118,7 @@ export async function POST(request: NextRequest) {
         admin_user_id: actorId,
         details: { propertyId, organizationId },
       });
+      await invalidateAllAccessForUser(userId);
       return NextResponse.json({ success: true, action: "removed" });
     }
 
@@ -166,6 +167,7 @@ export async function POST(request: NextRequest) {
       details: { propertyId, organizationId, role: role || (existing ? existing.role : "property_admin") },
     });
 
+    await invalidateAllAccessForUser(userId);
     return NextResponse.json({ success: true, action: "added" });
   } catch (error) {
     console.error("[saas-mobile-server] users/assign-property error:", error);

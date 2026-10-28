@@ -1,7 +1,10 @@
 // @ts-nocheck
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
+import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
+import { useServerQuery } from '@/hooks/useServerQuery';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import {
   View,
   Text,
@@ -54,113 +57,105 @@ const entryDay = (e: any) => e.revenue_date || e.entry_date;
 const fmtLong = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
 const fmtShort = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
+const NO_VENDORS: VendorProfile[] = [];
+const NO_ENTRIES: any[] = [];
+
 export default function FoodVendorDashboard({ propertyId }: { propertyId?: string }) {
   const { user } = useAuth();
   const supabase = createClient();
   const insets = useSafeAreaInsets();
   const pickerColors = Colors.dark;
 
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const queryClient = useQueryClient();
   const [submitting, setSubmitting] = useState(false);
   const [tab, setTab] = useState<Tab>('portal');
 
-  const [vendors, setVendors] = useState<VendorProfile[]>([]);
   const [activeShopId, setActiveShopId] = useState<string | null>(null);
-  const [vendor, setVendor] = useState<VendorProfile | null>(null);
 
   const [revenue, setRevenue] = useState('');
   // Entry date is the IST calendar day; "Record Missing Date" picks an earlier one.
   const [entryDate, setEntryDate] = useState(() => istTodayStr());
   const [showEntryPicker, setShowEntryPicker] = useState(false);
 
-  const [currentCycle, setCurrentCycle] = useState<CommissionCycle | null>(null);
 
   // History tab: date range with filtered totals (web isFiltered startDate/endDate).
   const [rangeStart, setRangeStart] = useState(monthStartStr);
   const [rangeEnd, setRangeEnd] = useState(() => istTodayStr());
   const [rangePicker, setRangePicker] = useState<null | 'start' | 'end'>(null);
-  const [history, setHistory] = useState<any[]>([]);
-  const [historyLoading, setHistoryLoading] = useState(false);
 
   const [showDrawer, setShowDrawer] = useState(false);
   const [showAddShop, setShowAddShop] = useState(false);
   const [showExport, setShowExport] = useState(false);
   const [showPayment, setShowPayment] = useState(false);
 
-  useEffect(() => {
-    if (user) {
-      fetchVendors();
-    }
-  }, [user]);
-
-  useEffect(() => {
-    if (activeShopId && vendor) {
-      fetchShopData(vendor);
-    }
-  }, [activeShopId, vendor]);
-
-  useEffect(() => {
-    if (vendor) fetchHistory(vendor);
-  }, [vendor, rangeStart, rangeEnd]);
-
-  const fetchVendors = async () => {
-    try {
+  // -- Queries (all rooted at 'food-vendor') --
+  const vendorsKey = ['food-vendor', user?.id, 'shops'] as const;
+  const vendorsQuery = useServerQuery<VendorProfile[]>(
+    vendorsKey as any,
+    async () => {
       const { data: vendorsData, error } = await supabase
         .from('vendors')
         .select('*')
         .eq('user_id', user?.id)
         .order('shop_name', { ascending: true });
-
-      if (error) throw error;
-
-      if (vendorsData && vendorsData.length > 0) {
-        setVendors(vendorsData as any);
-        const keep = activeShopId && vendorsData.find(v => v.id === activeShopId);
-        const next: any = keep || vendorsData[0];
-        setActiveShopId(next.id);
-        setVendor(next);
-      } else {
-        setVendors([]);
+      if (error) {
+        console.error('Error fetching vendors:', error);
+        throw error;
       }
-    } catch (err) {
-      console.error('Error fetching vendors:', err);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  };
+      return (vendorsData ?? []) as VendorProfile[];
+    },
+    { enabled: !!user?.id }
+  );
+  const vendors = vendorsQuery.data ?? NO_VENDORS;
+  // Keep the chosen shop while it still exists, otherwise fall back to the first.
+  const vendor: VendorProfile | null = vendors.find((v) => v.id === activeShopId) ?? vendors[0] ?? null;
+  const loading = !user || vendorsQuery.isLoading;
 
   // Cycle through the vendor endpoint (checks the vendor owns the shop).
-  const fetchShopData = async (activeVendor: VendorProfile) => {
-    const res = await cafeteriaService.fetchCycles(activeVendor.id);
-    if (res.success) setCurrentCycle((res.data?.current_cycle as any) ?? null);
-    else console.error('Error fetching cycle:', res.error);
-  };
+  const cycleQuery = useServerQuery<CommissionCycle | null>(
+    ['food-vendor', vendor?.id, 'cycle'] as any,
+    async () => {
+      const res = await cafeteriaService.fetchCycles(vendor!.id);
+      if (!res.success) {
+        console.error('Error fetching cycle:', res.error);
+        throw new Error(res.error || 'Failed to load commission cycle');
+      }
+      return (res.data?.current_cycle as any) ?? null;
+    },
+    { enabled: !!vendor?.id }
+  );
+  const currentCycle = cycleQuery.data ?? null;
 
-  const fetchHistory = async (activeVendor: VendorProfile) => {
-    setHistoryLoading(true);
-    const res = await cafeteriaService.fetchRevenues(activeVendor.property_id, {
-      vendorId: activeVendor.id,
-      fromDate: rangeStart,
-      toDate: rangeEnd,
-    });
-    setHistoryLoading(false);
-    if (res.success) {
-      setHistory((res.data ?? []).slice().sort((a, b) => String(entryDay(b)).localeCompare(String(entryDay(a)))));
-    } else {
-      console.error('Error fetching history:', res.error);
-    }
-  };
+  const historyQuery = useServerQuery<any[]>(
+    ['food-vendor', vendor?.id, 'revenues', vendor?.property_id, rangeStart, rangeEnd] as any,
+    async () => {
+      const res = await cafeteriaService.fetchRevenues(vendor!.property_id, {
+        vendorId: vendor!.id,
+        fromDate: rangeStart,
+        toDate: rangeEnd,
+      });
+      if (!res.success) {
+        console.error('Error fetching history:', res.error);
+        throw new Error(res.error || 'Failed to load revenue history');
+      }
+      return (res.data ?? []).slice().sort((a, b) => String(entryDay(b)).localeCompare(String(entryDay(a))));
+    },
+    // Changing the date range keeps the current list visible until the new one lands.
+    { enabled: !!vendor?.id && !!vendor?.property_id, placeholderData: keepPreviousData }
+  );
+  const history = historyQuery.data ?? NO_ENTRIES;
+  const historyLoading = historyQuery.isLoading;
+  const historyError = historyQuery.error?.message;
 
-  const onRefresh = useCallback(() => {
-    setRefreshing(true);
-    fetchVendors();
-    if (vendor) {
-      fetchShopData(vendor);
-      fetchHistory(vendor);
-    }
-  }, [vendor, rangeStart, rangeEnd]);
+  const { refetch: refetchVendors } = vendorsQuery;
+  const { refetch: refetchCycle } = cycleQuery;
+  const { refetch: refetchHistory } = historyQuery;
+  const refreshAll = useCallback(async () => {
+    const jobs: Promise<unknown>[] = [refetchVendors()];
+    if (vendor?.id) jobs.push(refetchCycle(), refetchHistory());
+    await Promise.all(jobs);
+  }, [refetchVendors, refetchCycle, refetchHistory, vendor?.id]);
+  const { refreshing, onRefresh } = usePullToRefresh(refreshAll);
 
   const rangeTotals = useMemo(() => {
     const total = history.reduce((s, e) => s + (Number(e.revenue_amount) || 0), 0);
@@ -194,8 +189,8 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
       Alert.alert('Success', 'Revenue recorded successfully!');
       setRevenue('');
       setEntryDate(istTodayStr());
-      fetchShopData(vendor);
-      fetchHistory(vendor);
+      // Revenue moves the running cycle total and the history list.
+      queryClient.invalidateQueries({ queryKey: ['food-vendor', vendor.id] });
     } catch (err) {
       console.error('Submit error:', err);
       Alert.alert('Error', 'Failed to record revenue.');
@@ -209,7 +204,7 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
     if (!vendor || !currentCycle) throw new Error('No active commission cycle');
     const res = await cafeteriaService.recordPayment(vendor.id, { cycle_id: currentCycle.id, amount, gateway_name: method });
     if (!res.success) throw new Error(res.error || 'Payment recording failed');
-    fetchShopData(vendor);
+    queryClient.invalidateQueries({ queryKey: ['food-vendor', vendor.id, 'cycle'] });
   };
 
   if (loading) {
@@ -259,7 +254,9 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
           </TouchableOpacity>
           <View>
             <Text style={styles.greeting}>Food Vendor</Text>
-            <Text style={styles.shopName}>{vendor?.shop_name || 'No Shop Found'}</Text>
+            <Text style={styles.shopName}>
+              {vendor?.shop_name || (vendorsQuery.error ? 'Could not load shops' : 'No Shop Found')}
+            </Text>
           </View>
           <TouchableOpacity onPress={() => setShowExport(true)} style={styles.menuBtn} disabled={!vendor} accessibilityLabel="Export revenue">
             <Ionicons name="download-outline" size={22} color={vendor ? '#fff' : 'rgba(255,255,255,0.3)'} />
@@ -367,7 +364,7 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
                     </TouchableOpacity>
                   </>
                 ) : (
-                  <Text style={styles.noCycleText}>No active cycle</Text>
+                  <Text style={styles.noCycleText}>{cycleQuery.error ? cycleQuery.error.message : 'No active cycle'}</Text>
                 )}
               </GlassTile>
             </Animated.View>
@@ -382,7 +379,7 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
               {history.length > 0 ? (
                 history.slice(0, 5).map(renderEntry)
               ) : (
-                <Text style={styles.noHistoryText}>No revenue entries this period.</Text>
+                <Text style={styles.noHistoryText}>{historyError || 'No revenue entries this period.'}</Text>
               )}
             </Animated.View>
           </>
@@ -460,7 +457,7 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
             ) : history.length > 0 ? (
               history.map(renderEntry)
             ) : (
-              <Text style={styles.noHistoryText}>No history entries found.</Text>
+              <Text style={styles.noHistoryText}>{historyError || 'No history entries found.'}</Text>
             )}
           </>
         )}
@@ -474,12 +471,14 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
               </TouchableOpacity>
             </View>
             {vendors.length === 0 ? (
-              <Text style={styles.noHistoryText}>No shop is linked to your account yet.</Text>
+              <Text style={styles.noHistoryText}>
+                {vendorsQuery.error ? 'Could not load shops: ' + vendorsQuery.error.message : 'No shop is linked to your account yet.'}
+              </Text>
             ) : (
               vendors.map(v => {
-                const active = v.id === activeShopId;
+                const active = v.id === vendor?.id;
                 return (
-                  <TouchableOpacity key={v.id} onPress={() => { setActiveShopId(v.id); setVendor(v); setTab('portal'); }}>
+                  <TouchableOpacity key={v.id} onPress={() => { setActiveShopId(v.id); setTab('portal'); }}>
                     <GlassTile style={StyleSheet.flatten([styles.historyRow, active && { borderColor: '#818CF8', borderWidth: 1 }])}>
                       <View style={styles.historyLeft}>
                         <View style={styles.historyIcon}>
@@ -518,7 +517,7 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
           onClose={() => setShowAddShop(false)}
           propertyId={shopPropertyId}
           isVendorMode
-          onSuccess={() => fetchVendors()}
+          onSuccess={() => queryClient.invalidateQueries({ queryKey: vendorsKey as any })}
           colors={pickerColors}
           isDark
         />

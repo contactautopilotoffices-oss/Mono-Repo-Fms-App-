@@ -4,7 +4,9 @@
  * Uses same visitor_logs table via vmsService.
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Image } from 'expo-image';
 import {
   View,
   Text,
@@ -13,7 +15,6 @@ import {
   FlatList,
   ActivityIndicator,
   RefreshControl,
-  Image,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/context';
@@ -21,6 +22,11 @@ import { Colors } from '@/constants/Colors';
 import { vmsService, VisitorLog, VisitorStats, DateFilter } from '@/services/vmsService';
 import { Users, LogIn, LogOut, Monitor, User, Truck, Building2, ChevronRight, RefreshCw } from 'lucide-react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { useServerQuery } from '@/hooks/useServerQuery';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
+
+const EMPTY_STATS: VisitorStats = { total_today: 0, checked_in: 0, checked_out: 0 };
+const NO_VISITORS: VisitorLog[] = [];
 
 interface VMSAdminDashboardProps {
   propertyId: string;
@@ -76,7 +82,14 @@ function VisitorRow({
     <View style={[styles.visitorRow, { backgroundColor: 'rgba(255,255,255,0.04)', borderColor: 'rgba(255,255,255,0.08)' }]}>
       <View style={[styles.visitorAvatar, { backgroundColor: cat.bg }]}>
         {visitor.photo_url ? (
-          <Image source={{ uri: visitor.photo_url }} style={styles.visitorAvatarImg} />
+          <Image
+            source={{ uri: visitor.photo_url }}
+            style={styles.visitorAvatarImg}
+            contentFit="cover"
+            cachePolicy="memory-disk"
+            transition={150}
+            recyclingKey={visitor.id}
+          />
         ) : (
           <User size={18} color={cat.text} />
         )}
@@ -115,42 +128,34 @@ export default function VMSAdminDashboard({ propertyId }: VMSAdminDashboardProps
   const colors = Colors[theme];
   const router = useRouter();
 
-  const [visitors, setVisitors] = useState<VisitorLog[]>([]);
-  const [stats, setStats] = useState<VisitorStats>({ total_today: 0, checked_in: 0, checked_out: 0 });
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const queryClient = useQueryClient();
   const [checkoutLoading, setCheckoutLoading] = useState<string | null>(null);
 
-  const fetchData = useCallback(async () => {
-    try {
+  // Rooted under ['visitors', propertyId] so visitor-screen invalidations reach it.
+  const { data, isLoading: loading, error, refetch } = useServerQuery<{ visitors: VisitorLog[]; stats: VisitorStats }>(
+    ['visitors', propertyId, 'admin-dashboard', 'today'],
+    async () => {
       const res = await vmsService.fetchVisitors(propertyId, { dateFilter: 'today' });
-      if (res.success && res.data) {
-        setVisitors(res.data.visitors);
-        setStats(res.data.stats);
+      if (!res.success || !res.data) {
+        console.error('[VMSAdmin] fetch error:', res.error);
+        const msg = typeof res.error === 'string' ? res.error : res.error?.message;
+        throw new Error(msg || 'Failed to load visitors');
       }
-    } catch (err: any) {
-      console.error('[VMSAdmin] fetch error:', err);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [propertyId]);
-
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
-
-  const handleRefresh = () => {
-    setRefreshing(true);
-    fetchData();
-  };
+      return { visitors: res.data.visitors, stats: res.data.stats };
+    },
+    { enabled: !!propertyId }
+  );
+  const visitors = data?.visitors ?? NO_VISITORS;
+  const stats = data?.stats ?? EMPTY_STATS;
+  const { refreshing, onRefresh: handleRefresh } = usePullToRefresh(refetch);
 
   const handleCheckOut = async (visitorId: string) => {
     setCheckoutLoading(visitorId);
     try {
       const res = await vmsService.checkOut(visitorId, propertyId);
       if (res.success) {
-        fetchData();
+        // Check-out changes this dashboard and the full visitors list for the property.
+        queryClient.invalidateQueries({ queryKey: ['visitors', propertyId] });
       }
     } catch (err: any) {
       console.error('[VMSAdmin] checkout error:', err);
@@ -201,6 +206,13 @@ export default function VMSAdminDashboard({ propertyId }: VMSAdminDashboardProps
       {loading ? (
         <View style={styles.loadingWrap}>
           <ActivityIndicator size="large" color={colors.primary} />
+        </View>
+      ) : error && !data ? (
+        <View style={styles.emptyWrap}>
+          <User size={32} color={colors.textTertiary} />
+          <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
+            {"Couldn't load visitors"}: {error.message}
+          </Text>
         </View>
       ) : onPremiseVisitors.length === 0 ? (
         <View style={styles.emptyWrap}>

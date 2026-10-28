@@ -9,11 +9,11 @@ import {
   RefreshControl,
   ActivityIndicator,
   StatusBar,
-  Image,
   TextInput,
   Alert,
   Modal,
 } from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useGlobalSearchParams, useRouter } from 'expo-router';
 import { useTheme } from '@/context';
@@ -298,7 +298,7 @@ export default function ProfileScreen() {
           <View style={s.avatarWrap}>
             <TouchableOpacity onPress={() => { if (profile?.user_photo_url) setShowFullPhoto(true); }} activeOpacity={0.8}>
               {profile?.user_photo_url ? (
-                <Image source={{ uri: profile.user_photo_url }} style={s.avatarImg} />
+                <ExpoImage source={{ uri: profile.user_photo_url }} style={[s.avatarImg, { backgroundColor: 'rgba(148,163,184,0.15)' }]} contentFit="cover" cachePolicy="memory-disk" transition={150} />
               ) : (
                 <View style={s.avatarPlaceholder}>
                   <Text style={s.avatarPlaceholderText}>{getInitials()}</Text>
@@ -468,7 +468,7 @@ export default function ProfileScreen() {
             <X size={30} color="#fff" />
           </TouchableOpacity>
           {profile?.user_photo_url && (
-             <Image source={{ uri: profile.user_photo_url }} style={{ width: '100%', height: '80%', resizeMode: 'contain' }} />
+             <ExpoImage source={{ uri: profile.user_photo_url }} style={{ width: '100%', height: '80%' }} contentFit="contain" cachePolicy="memory-disk" transition={150} />
           )}
         </View>
       </Modal>

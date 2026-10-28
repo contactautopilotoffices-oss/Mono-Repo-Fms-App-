@@ -14,6 +14,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/hooks/useAuth';
+import { useQuery } from '@tanstack/react-query';
+import { queryKeys } from '@/utils/queryKeys';
 import { isAwaitingApproval } from '@/types/membership';
 import { Colors } from '@/constants/Colors';
 import { useTheme } from '@/context';
@@ -333,6 +335,58 @@ function isUuid(val: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
 }
 
+/** How long an "allowed" property-access decision is reused without re-checking. */
+const ACCESS_CHECK_STALE_MS = 5 * 60 * 1000;
+
+const PROPERTY_ADMIN_OR_HIGHER_ROLES = [
+  'property_admin', 'admin', 'manager', 'property_manager', 'facility_manager', 'spoc', 'administrator',
+  'org_super_admin', 'org_admin', 'owner',
+];
+
+/**
+ * The layout's access decision from the server response + membership.
+ * Unchanged rules from the previous effect, including the membership
+ * defense-in-depth fallback when the server check fails (may be RLS).
+ * `guardPath` says whether the role path guard applies (it did not for the
+ * org-wide 'all' admin fallback).
+ */
+function decidePropertyAccess(
+  data: { authorized: boolean; role?: string | null },
+  membership: any,
+  propertyId: string
+): { authorized: boolean; role: string | null; guardPath: boolean } {
+  if (data.authorized) {
+    return { authorized: true, role: data.role ?? '', guardPath: true };
+  }
+
+  // ---- DEFENSE-IN-DEPTH: checkPropertyAccess failed (may be RLS)
+  // Try membership data as the fallback before declaring unauthorized.
+  // This is the core fix for the blank-screen bug: when membership loaded
+  // after the initial render, propMembership was null, role was "",
+  // and isMobileRole was false → admin sidebar with blank Slot.
+  const propMembership = membership?.properties?.find((p: any) => p.id === propertyId);
+  const membershipRole = propMembership?.role ?? null;
+
+  if (propertyId === 'all') {
+    const isPropAdminOrHigher = membership?.properties?.some((p: any) =>
+      PROPERTY_ADMIN_OR_HIGHER_ROLES.includes((p.role || '').toLowerCase())
+    );
+    if (isPropAdminOrHigher) {
+      return { authorized: true, role: 'property_admin', guardPath: false };
+    }
+  }
+
+  if (membershipRole && MOBILE_ROLES.includes(membershipRole)) {
+    return { authorized: true, role: membershipRole, guardPath: false };
+  }
+  if (membershipRole) {
+    // Path guard for non-mobile roles
+    return { authorized: true, role: membershipRole, guardPath: true };
+  }
+
+  return { authorized: false, role: null, guardPath: false };
+}
+
 // ---- Property Layout ----
 export default function PropertyLayout() {
   const insets = useSafeAreaInsets();
@@ -350,15 +404,8 @@ export default function PropertyLayout() {
   const { width: windowWidth } = useWindowDimensions();
   const isMobile = windowWidth < 768;
 
-  const [accessState, setAccessState] = useState<{
-    authorized: boolean | null;
-    role: string | null;
-    checking: boolean;
-  }>({ authorized: null, role: null, checking: true });
-
   const [ticketModalVisible, setTicketModalVisible] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(isMobile);
-  const versionRef = React.useRef(0);
 
   // Auto-collapse/expand sidebar when screen size changes
   useEffect(() => {
@@ -366,130 +413,99 @@ export default function PropertyLayout() {
   }, [isMobile]);
 
   // ---- Access check via web API (mirrors GET /api/auth/property-access) ----
-  // CRITICAL: membership is in deps — without it, the layout renders blank when
-  // membership loads AFTER the initial effect run (a classic React async race condition).
+  // Previously an effect with `pathname` in its deps re-ran the network check on
+  // EVERY navigation inside the property, and on every new membership object.
+  // It is now a cached query keyed on user + property (+ the user's membership
+  // role for it), so:
+  //  - navigation inside a property costs no network call (the role path guard
+  //    below re-runs on pathname, locally);
+  //  - a cold start paints from the persisted "allowed" decision while the check
+  //    revalidates in the background, and a background "denied" replaces it;
+  //  - a denial is never trusted from cache (staleTime 0, never persisted).
+
+  // Torn State Synchronization Guard: parse propertyId from pathname to detect
+  // Expo Router transitions where the search param lags the path.
+  const pathParts = pathname.split('/').filter(Boolean);
+  const pathPropertyId = pathParts[0] === 'property' ? pathParts[1] : null;
+  const isTornState =
+    !!pathPropertyId && propertyId !== 'all' && pathPropertyId !== 'all' && pathPropertyId !== propertyId;
+
+  const awaitingApproval = isAwaitingApproval(membership);
+  const isValidPropertyId = !!propertyId && (isUuid(propertyId) || propertyId === 'all');
+
+  const propMembershipForCheck = membership?.properties?.find((p) => p.id === propertyId);
+  const membershipFingerprint = `${membership?.org_role ?? ''}|${propMembershipForCheck?.role ?? 'none'}`;
+
+  const accessEnabled =
+    !authLoading && !!user && !!membership && !awaitingApproval && isValidPropertyId;
+
+  const accessQuery = useQuery({
+    queryKey: queryKeys.property.access(user?.id ?? '', propertyId ?? '', membershipFingerprint),
+    // Pass user from AuthContext so checkPropertyAccess doesn't need to re-hydrate
+    // the session — the AuthContext client has it; the mobileApi singleton may not.
+    queryFn: () => checkPropertyAccess(propertyId, user),
+    enabled: accessEnabled,
+    // Trust an "allowed" for 5 minutes; always re-check a "denied".
+    staleTime: (query) => (query.state.data?.authorized ? ACCESS_CHECK_STALE_MS : 0),
+    retry: 0, // checkPropertyAccess never throws; network failures come back as denied
+    refetchOnMount: true,
+  });
+
+  const accessData = accessEnabled ? accessQuery.data : undefined;
+
+  // Same decision rules as before, now derived instead of stored.
+  const accessDecision = useMemo(() => {
+    if (accessEnabled && accessQuery.isError) {
+      return { authorized: false, role: null, guardPath: false };
+    }
+    if (!accessData) return null;
+    return decidePropertyAccess(accessData, membership, propertyId);
+  }, [accessEnabled, accessQuery.isError, accessData, membership, propertyId]);
+
+  let accessState: { authorized: boolean | null; role: string | null; checking: boolean };
+  if (!authLoading && user && !awaitingApproval && !isValidPropertyId) {
+    accessState = { authorized: false, role: null, checking: false };
+  } else if (accessDecision) {
+    accessState = {
+      authorized: accessDecision.authorized,
+      role: accessDecision.role,
+      // Keep the gate up while a cached/previous denial is being re-checked.
+      checking: !accessDecision.authorized && accessQuery.isFetching,
+    };
+  } else {
+    accessState = { authorized: null, role: null, checking: true };
+  }
+
+  // ---- Redirects that do not need the access check ----
   useEffect(() => {
-    let isMounted = true;
-    const currentVersion = ++versionRef.current;
-    
-    const checkAccess = async () => {
-      // 1. Torn State Synchronization Guard
-      // Parse propertyId from pathname to detect Expo Router transitions
-      const pathParts = pathname.split('/').filter(Boolean);
-      const pathPropertyId = pathParts[0] === 'property' ? pathParts[1] : null;
-      
-      if (pathPropertyId && propertyId !== 'all' && pathPropertyId !== 'all' && pathPropertyId !== propertyId) {
-        return;
-      }
+    if (isTornState || authLoading) return;
+    if (!user) {
+      router.replace('/login');
+      return;
+    }
+    // USER APPROVAL GATE (web property layout 1.5): a non-master-admin who is not approved
+    // goes to the waiting room instead of into the workspace.
+    if (awaitingApproval) {
+      router.replace('/waiting-approval');
+    }
+  }, [isTornState, authLoading, user, awaitingApproval, router]);
 
-      if (authLoading) {
-        return;
-      }
-      if (!user) {
-        if (isMounted && currentVersion === versionRef.current) {
-          router.replace('/login');
-        }
-        return;
-      }
-
-      // USER APPROVAL GATE (web property layout 1.5): a non-master-admin who is not approved
-      // goes to the waiting room instead of into the workspace.
-      if (isAwaitingApproval(membership)) {
-        if (isMounted && currentVersion === versionRef.current) {
-          router.replace('/waiting-approval');
-        }
-        return;
-      }
-
-      if (!propertyId || (!isUuid(propertyId) && propertyId !== 'all')) {
-        if (isMounted && currentVersion === versionRef.current) {
-          setAccessState({ authorized: false, role: null, checking: false });
-        }
-        return;
-      }
-
-      try {
-        // Pass user from AuthContext so checkPropertyAccess doesn't need to re-hydrate
-        // the session — the AuthContext client has it; the mobileApi singleton may not.
-        const data = await checkPropertyAccess(propertyId, user);
-        
-        // Stale check prevention: discard if component unmounted or a newer check started
-        if (!isMounted || currentVersion !== versionRef.current) {
-          return;
-        }
-        
-        if (!data.authorized) {
-          // ---- DEFENSE-IN-DEPTH: checkPropertyAccess failed (may be RLS)
-          // Try membership data as the fallback before declaring unauthorized.
-          // This is the core fix for the blank-screen bug: when membership loaded
-          // after the initial render, propMembership was null, role was "",
-          // and isMobileRole was false → admin sidebar with blank Slot.
-          const propMembership = membership?.properties?.find((p) => p.id === propertyId);
-          const membershipRole = propMembership?.role ?? null;
-
-          if (propertyId === 'all') {
-            const isPropAdminOrHigher = membership?.properties?.some(p => 
-              ['property_admin', 'admin', 'manager', 'property_manager', 'facility_manager', 'spoc', 'administrator'].includes((p.role || '').toLowerCase()) || 
-              ['org_super_admin', 'org_admin', 'owner'].includes((p.role || '').toLowerCase())
-            );
-            if (isPropAdminOrHigher) {
-              setAccessState({ authorized: true, role: 'property_admin', checking: false });
-              return;
-            }
-          }
-
-          if (membershipRole && MOBILE_ROLES.includes(membershipRole)) {
-            setAccessState({ authorized: true, role: membershipRole, checking: false });
-            return;
-          }
-          if (membershipRole && !MOBILE_ROLES.includes(membershipRole)) {
-            setAccessState({ authorized: true, role: membershipRole, checking: false });
-            // Path guard for non-mobile roles
-            const allowedPaths = getRoleAllowedPaths(membershipRole, propertyId);
-            const isPathAllowed = allowedPaths.some(
-              (allowed) => pathname.startsWith(allowed) || pathname === allowed
-            );
-            if (!isPathAllowed) {
-              const defaultPath = getRoleDefaultPath(membershipRole, propertyId);
-              router.replace(defaultPath as never);
-            }
-            return;
-          }
-
-          setAccessState({ authorized: false, role: null, checking: false });
-          return;
-        }
-
-        const role = data.role ?? '';
-        console.log(`[PropertyLayout] [v${currentVersion}] Authorized, role: ${role}, isMobile: ${MOBILE_ROLES.includes(role)}`);
-        setAccessState({ authorized: true, role, checking: false });
-
-        // ---- Role path guards (exact match to web layout) ----
-        if (!MOBILE_ROLES.includes(role)) {
-          const allowedPaths = getRoleAllowedPaths(role, propertyId);
-          const isPathAllowed = allowedPaths.some(
-            (allowed) => pathname.startsWith(allowed) || pathname === allowed
-          );
-
-          if (!isPathAllowed) {
-            const defaultPath = getRoleDefaultPath(role, propertyId);
-            console.log(`[PropertyLayout] [v${currentVersion}] Path not allowed — redirecting to: ${defaultPath}`);
-            router.replace(defaultPath as never);
-          }
-        }
-      } catch (err) {
-        if (!isMounted || currentVersion !== versionRef.current) return;
-        console.error(`[PropertyLayout] [v${currentVersion}] Access check failed:`, err);
-        setAccessState({ authorized: false, role: null, checking: false });
-      }
-    };
-
-    checkAccess();
-    
-    return () => {
-      isMounted = false;
-    };
-  }, [user, authLoading, propertyId, pathname, router, membership]);
+  // ---- Role path guards (exact match to web layout) — local, no network ----
+  const decidedRole = accessDecision?.authorized ? accessDecision.role : null;
+  const guardPath = !!accessDecision?.authorized && accessDecision.guardPath;
+  useEffect(() => {
+    if (isTornState || !guardPath || decidedRole === null || !propertyId) return;
+    if (MOBILE_ROLES.includes(decidedRole)) return;
+    const allowedPaths = getRoleAllowedPaths(decidedRole, propertyId);
+    const isPathAllowed = allowedPaths.some(
+      (allowed) => pathname.startsWith(allowed) || pathname === allowed
+    );
+    if (!isPathAllowed) {
+      const defaultPath = getRoleDefaultPath(decidedRole, propertyId);
+      console.log(`[PropertyLayout] Path not allowed — redirecting to: ${defaultPath}`);
+      router.replace(defaultPath as never);
+    }
+  }, [isTornState, guardPath, decidedRole, propertyId, pathname, router]);
 
   const propertyInfo = useMemo(() => {
     if (!membership?.properties)

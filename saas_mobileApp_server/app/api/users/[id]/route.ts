@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAuthenticatedUser } from "@/lib/auth";
+import { getAuthenticatedUser, invalidateAllAccessForUser } from "@/lib/auth";
 import { canManageOrganization, canManageProperty, getUserProfile } from "@/lib/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendWhatsAppMessage } from "@/lib/whatsapp/whatsappService";
@@ -355,6 +355,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
             .in("property_id", properties.map((property) => property.id));
         }
       }
+      await invalidateAllAccessForUser(id);
     }
 
     // Self-service profile save: same side effects as web /api/users/profile
@@ -496,6 +497,7 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
       details: { reason: "Deleted via admin dashboard" },
     });
 
+    await invalidateAllAccessForUser(id);
     return NextResponse.json({ success: true, message: "User deleted successfully" });
   } catch (error: any) {
     console.error("[saas-mobile-server] users/[id] DELETE error:", error);

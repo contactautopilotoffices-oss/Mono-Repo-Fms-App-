@@ -16,7 +16,13 @@
 import React, { useEffect, useState } from 'react';
 import { View, ActivityIndicator, StyleSheet, Text } from 'react-native';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
-import { queryClient, mmkvPersister, shouldPersistQuery } from '@/utils/queryClient';
+import {
+  queryClient,
+  mmkvPersister,
+  shouldPersistQuery,
+  PERSIST_BUSTER,
+  PERSIST_MAX_AGE_MS,
+} from '@/utils/queryClient';
 
 interface PersistGateProps {
   children: React.ReactNode;
@@ -38,6 +44,11 @@ export function PersistGate({ children, onReady }: PersistGateProps) {
       client={queryClient}
       persistOptions={{
         persister: mmkvPersister,
+        // A cache written by a different app version is discarded, not hydrated.
+        buster: PERSIST_BUSTER,
+        // Default is 24 h; a week keeps the instant cold start for users who do
+        // not open the app daily. Individual entries still revalidate per staleTime.
+        maxAge: PERSIST_MAX_AGE_MS,
         dehydrateOptions: {
           // Allowlist, not "everything that succeeded". See shouldPersistQuery:
           // persisting the whole cache meant a multi-MB JSON.stringify on the JS
@@ -46,6 +57,9 @@ export function PersistGate({ children, onReady }: PersistGateProps) {
         },
       }}
       onSuccess={() => setIsRestored(true)}
+      // A corrupt/unreadable cache is removed by the persister; render anyway
+      // instead of staying on the splash forever.
+      onError={() => setIsRestored(true)}
     >
       {/* Wait for cache restoration before rendering children */}
       {isRestored ? children : null}

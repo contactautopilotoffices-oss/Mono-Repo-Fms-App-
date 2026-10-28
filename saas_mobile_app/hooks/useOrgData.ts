@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback } from 'react';
+import { useServerQuery } from '@/hooks/useServerQuery';
 import { serverApi } from '@/lib/serverApi';
 
 export interface OrgData {
@@ -14,26 +15,20 @@ export interface OrgData {
   attentionItems: any[];
 }
 
-export default function useOrgData(orgId: string) {
-  const [data, setData] = useState<OrgData>({
-    orgName: 'Organization',
-    properties: [],
-    tickets: [],
-    sopCount: 0,
-    sopTotal: 0,
-    energyKwh: 0,
-    vmsStats: { total: 0, in: 0, out: 0 },
-    vendorStats: { revenue: 0, commission: 0 },
-    healthScore: 100,
-    attentionItems: [],
-  });
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+const EMPTY_ORG_DATA: OrgData = {
+  orgName: 'Organization',
+  properties: [],
+  tickets: [],
+  sopCount: 0,
+  sopTotal: 0,
+  energyKwh: 0,
+  vmsStats: { total: 0, in: 0, out: 0 },
+  vendorStats: { revenue: 0, commission: 0 },
+  healthScore: 100,
+  attentionItems: [],
+};
 
-  const fetchOrgData = useCallback(async () => {
-    if (!orgId) return;
-    setIsLoading(true);
-
+async function fetchOrgData(orgId: string): Promise<OrgData> {
     try {
       // ───────────────────────────────────────────────────────────────────────
       // This used to be ~7 serial awaits PLUS three separate `for` loops that
@@ -67,20 +62,7 @@ export default function useOrgData(orgId: string) {
       const propIds = propertyList.map((p: any) => p.id);
 
       if (propIds.length === 0) {
-        setData({
-          orgName,
-          properties: [],
-          tickets: [],
-          sopCount: 0,
-          sopTotal: 0,
-          energyKwh: 0,
-          vmsStats: { total: 0, in: 0, out: 0 },
-          vendorStats: { revenue: 0, commission: 0 },
-          healthScore: 100,
-          attentionItems: [],
-        });
-        setIsLoading(false);
-        return;
+        return { ...EMPTY_ORG_DATA, orgName };
       }
 
       // ── Wave 2: everything else, all at once ───────────────────────────────
@@ -188,7 +170,7 @@ export default function useOrgData(orgId: string) {
         Array.isArray(r?.data) ? r.data : []
       );
 
-      setData({
+      return {
         orgName,
         properties: propertyList,
         tickets,
@@ -199,19 +181,31 @@ export default function useOrgData(orgId: string) {
         vendorStats,
         healthScore,
         attentionItems: attentionItems.slice(0, 10), // cap at 10 items
-      });
-      setError(null);
+      };
     } catch (err) {
       console.error('[useOrgData] fetch error:', err);
-      setError(err instanceof Error ? err.message : 'Failed to fetch org data');
-    } finally {
-      setIsLoading(false);
+      throw err instanceof Error ? err : new Error('Failed to fetch org data');
     }
-  }, [orgId]);
+}
 
-  useEffect(() => {
-    fetchOrgData();
-  }, [fetchOrgData]);
+/** Cached under ['org-data', orgId]. */
+export default function useOrgData(orgId: string) {
+  const query = useServerQuery<OrgData>(['org-data', orgId], () => fetchOrgData(orgId), {
+    enabled: !!orgId,
+    staleTime: 1000 * 60 * 5,
+  });
 
-  return { data, isLoading, error, refetch: fetchOrgData };
+  const { refetch: queryRefetch } = query;
+  const refetch = useCallback(async () => {
+    await queryRefetch();
+  }, [queryRefetch]);
+
+  return {
+    data: query.data ?? EMPTY_ORG_DATA,
+    // Previously stayed true forever without an orgId; now true only while the
+    // first fetch is in flight with nothing cached.
+    isLoading: query.isLoading,
+    error: query.error ? query.error.message || 'Failed to fetch org data' : null,
+    refetch,
+  };
 }

@@ -25,7 +25,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useGamification } from '@/hooks/mst/useGamification';
 import { queryKeys } from '@/utils/queryKeys';
 import { useServerQuery } from '@/hooks/useServerQuery';
-import { useQuery } from '@tanstack/react-query';
+import { useStaffDashboardStats } from '@/hooks/useStaffDashboardStats';
 import { queryClient } from '@/utils/queryClient';
 import SkeletonLoader from './lovable/SkeletonLoader';
 import ContentSkeletonLoader from './lovable/ContentSkeletonLoader';
@@ -107,7 +107,6 @@ type MstDashboardQueryData = {
   property: { name: string } | null;
   tickets: Ticket[];
   isCheckedIn: boolean;
-  checklistStats?: { completed: number; total: number };
 };
 
 const TICKET_TIME_FILTER_OPTIONS: Array<{ key: TimeFilter; label: string }> = [
@@ -538,56 +537,6 @@ const CountdownTimer = memo(function CountdownTimer() {
 type TimeFilter = 'today' | 'month' | 'all_time';
 type ScopeFilter = 'property' | 'my_tasks';
 
-function getCountDateRange(timeFilter: TimeFilter) {
-  if (timeFilter === 'all_time') return {};
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  if (timeFilter === 'today') {
-    const d = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-    return { dateFrom: `${d}T00:00:00+05:30`, dateTo: `${d}T23:59:59+05:30` };
-  }
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  const d = `${monthStart.getFullYear()}-${pad(monthStart.getMonth() + 1)}-${pad(monthStart.getDate())}`;
-  return { dateFrom: `${d}T00:00:00+05:30` };
-}
-
-async function fetchTicketCountBatch(
-  propertyId: string,
-  scopeFilter: ScopeFilter,
-  timeFilter: TimeFilter,
-  userId?: string,
-) {
-  const dateRange = getCountDateRange(timeFilter);
-  const baseParams: Record<string, string> = {
-    propertyId,
-    limit: '1',
-    ...dateRange,
-  };
-  if (scopeFilter === 'my_tasks' && userId) {
-    baseParams.userId = userId;
-  }
-
-  const OPEN_STATUSES = 'open,waitlist,assigned,in_progress';
-  const CLOSED_STATUSES = 'closed,completed,resolved,pending_validation';
-
-  const [totalRes, openRes, closedRes] = await Promise.all([
-    serverApi.get<{ tickets: any[]; total: number }>('/api/tickets', { ...baseParams }),
-    serverApi.get<{ tickets: any[]; total: number }>('/api/tickets', { ...baseParams, status: OPEN_STATUSES }),
-    serverApi.get<{ tickets: any[]; total: number }>('/api/tickets', { ...baseParams, status: CLOSED_STATUSES }),
-  ]);
-
-  const getTotal = (res: any) =>
-    typeof (res?.data as any)?.total === 'number'
-      ? (res?.data as any).total
-      : ((res?.data as any)?.tickets?.length ?? 0);
-
-  return {
-    total: getTotal(totalRes),
-    open: getTotal(openRes),
-    closed: getTotal(closedRes),
-  };
-}
-
 export default function LovableMstDashboard({ propertyId }: Props) {
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
@@ -625,11 +574,10 @@ export default function LovableMstDashboard({ propertyId }: Props) {
     property: { name: string } | null;
     tickets: Ticket[];
     isCheckedIn: boolean;
-    checklistStats?: { completed: number; total: number };
   }>(
     queryKeys.property.mstDashboardLovable(propertyId),
     async () => {
-      const [propRes, ticketRes, shiftRes, checklistRes] = await Promise.all([
+      const [propRes, ticketRes, shiftRes] = await Promise.all([
         serverApi.query<{ name: string }[]>({
           table: 'properties',
           action: 'select',
@@ -651,33 +599,16 @@ export default function LovableMstDashboard({ propertyId }: Props) {
           ],
           limit: 1,
         }),
-        serverApi.get<{ templates: any[] }>('/api/checklist', { propertyId }),
       ]);
-
-      let totalChecklists = 0;
-      let completedChecklists = 0;
-      const todayStr = new Date().toISOString().split('T')[0];
-
-      if (checklistRes.data?.templates) {
-        checklistRes.data.templates.forEach((t) => {
-          if (t.frequency?.toLowerCase() === 'daily') {
-            totalChecklists++;
-            const todaysCompletion = t.completions?.find((c: any) => c.completion_date === todayStr || c.created_at?.startsWith(todayStr));
-            if (todaysCompletion && todaysCompletion.status === 'completed') {
-              completedChecklists++;
-            }
-          }
-        });
-      }
 
       return {
         property: propRes.data?.[0] ?? null,
         tickets: (ticketRes.data as any)?.tickets ?? ticketRes.data ?? [],
         isCheckedIn: shiftRes.data?.[0]?.is_checked_in ?? false,
-        checklistStats: { completed: completedChecklists, total: totalChecklists },
       };
     },
-    { staleTime: 1000 * 60 * 5, refetchOnMount: false }
+    // Return visits show the cached dashboard instantly and refresh it in the background once stale.
+    { staleTime: 1000 * 60 }
   );
 
 
@@ -709,13 +640,13 @@ export default function LovableMstDashboard({ propertyId }: Props) {
     return result;
   }, [tickets, timeFilter, scopeFilter, user?.id]);
 
-  // Exact ticket counts — not capped by the 100-row list limit
-  const { data: exactTicketCounts } = useQuery({
-    queryKey: ['mst-dashboard-ticket-counts', propertyId, scopeFilter, timeFilter, user?.id || ''],
-    queryFn: () => fetchTicketCountBatch(propertyId, scopeFilter, timeFilter, user?.id),
-    enabled: !!propertyId,
-    staleTime: 1000 * 60 * 5,
-  });
+  // Exact ticket counts (not capped by the 100-row list limit) and today's daily checklist
+  // progress, from one lightweight stats route shared by the MST / Staff / Soft-Service dashboards.
+  const {
+    ticketCounts: exactTicketCounts,
+    checklistStats,
+    refreshStats,
+  } = useStaffDashboardStats({ propertyId, userId: user?.id, scopeFilter, timeFilter });
 
   const shuffledTickets = useMemo(() => {
     // Only show open tickets on shuffled cards
@@ -758,7 +689,7 @@ export default function LovableMstDashboard({ propertyId }: Props) {
 
   const onRefresh = () => {
     refetch();
-    queryClient.invalidateQueries({ queryKey: ['mst-dashboard-ticket-counts'] });
+    refreshStats();
   };
 
   // ── Shift toggle ──
@@ -978,7 +909,7 @@ export default function LovableMstDashboard({ propertyId }: Props) {
         )}
       </View>
 
-      <ChecklistProgressCard completed={data?.checklistStats?.completed ?? 0} total={data?.checklistStats?.total ?? 0} delay={280} style={{ marginHorizontal: 0 }} />
+      <ChecklistProgressCard completed={checklistStats?.completed ?? 0} total={checklistStats?.total ?? 0} delay={280} style={{ marginHorizontal: 0 }} />
     </>
   );
 

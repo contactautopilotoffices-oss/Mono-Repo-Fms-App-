@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { View, Text, StyleSheet, TouchableOpacity, TextInput, ActivityIndicator, ScrollView, RefreshControl, Alert } from 'react-native';
 import { Check, ChevronRight, Clock, History, Pencil, User, X, Zap } from 'lucide-react-native';
 import {
@@ -12,6 +13,12 @@ import {
   RefillRequest,
 } from '@/services/meetingRoomService';
 import CreditHistorySheet from './CreditHistorySheet';
+import { useServerQuery } from '@/hooks/useServerQuery';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
+
+const NO_TENANTS: PropertyTenant[] = [];
+const NO_CREDITS: AdminCreditRecord[] = [];
+const NO_REQUESTS: RefillRequest[] = [];
 
 interface AdminCreditsPanelProps {
   propertyId: string;
@@ -45,14 +52,6 @@ export default function AdminCreditsPanel({ propertyId, onPendingCountChange }: 
   const [section, setSection] = useState<'credits' | 'requests'>('credits');
   const [requestTab, setRequestTab] = useState<'pending' | 'history'>('pending');
 
-  const [tenants, setTenants] = useState<PropertyTenant[]>([]);
-  const [credits, setCredits] = useState<AdminCreditRecord[]>([]);
-  const [pending, setPending] = useState<RefillRequest[]>([]);
-  const [history, setHistory] = useState<RefillRequest[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
-  const [loadError, setLoadError] = useState('');
-
   const [editHours, setEditHours] = useState<Record<string, string>>({});
   const [editRemaining, setEditRemaining] = useState<Record<string, string>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -63,47 +62,80 @@ export default function AdminCreditsPanel({ propertyId, onPendingCountChange }: 
 
   const [historyTarget, setHistoryTarget] = useState<{ userId: string; title: string } | null>(null);
 
-  const fetchData = useCallback(async () => {
-    if (!propertyId) return;
-    setIsLoading(true);
-    setLoadError('');
-    const [tenantsRes, creditsRes, pendingRes] = await Promise.all([
-      getPropertyTenantsApi(propertyId),
-      getAdminMeetingRoomCreditsApi(propertyId),
-      getRefillRequestsApi(propertyId, 'pending'),
-    ]);
-    if (tenantsRes.error || creditsRes.error) setLoadError(tenantsRes.error || creditsRes.error || '');
-    setTenants(tenantsRes.tenants ?? []);
-    setCredits(creditsRes.credits ?? []);
-    setPending(pendingRes.requests ?? []);
-    setIsLoading(false);
-  }, [propertyId]);
+  const queryClient = useQueryClient();
+  const tenantsKey = ['meeting-rooms', propertyId, 'tenants'] as const;
+  const creditsKey = ['meeting-rooms', propertyId, 'admin-credits'] as const;
+  const pendingKey = ['meeting-rooms', propertyId, 'refill-requests', 'pending'] as const;
+  const historyKey = ['meeting-rooms', propertyId, 'refill-requests', 'history'] as const;
+  const enabled = !!propertyId;
 
-  const fetchHistory = useCallback(async () => {
-    if (!propertyId) return;
-    setIsLoadingHistory(true);
-    const [approved, rejected] = await Promise.all([
-      getRefillRequestsApi(propertyId, 'approved'),
-      getRefillRequestsApi(propertyId, 'rejected'),
-    ]);
-    const combined = [...(approved.requests ?? []), ...(rejected.requests ?? [])].sort(
-      (a, b) => new Date(b.reviewed_at || b.created_at).getTime() - new Date(a.reviewed_at || a.created_at).getTime()
-    );
-    setHistory(combined);
-    setIsLoadingHistory(false);
-  }, [propertyId]);
+  const tenantsQuery = useServerQuery<PropertyTenant[]>(
+    tenantsKey,
+    async () => {
+      const res = await getPropertyTenantsApi(propertyId);
+      if (res.error) throw new Error(res.error);
+      return res.tenants ?? [];
+    },
+    { enabled }
+  );
+  const creditsQuery = useServerQuery<AdminCreditRecord[]>(
+    creditsKey,
+    async () => {
+      const res = await getAdminMeetingRoomCreditsApi(propertyId);
+      if (res.error) throw new Error(res.error);
+      return res.credits ?? [];
+    },
+    { enabled }
+  );
+  const pendingQuery = useServerQuery<RefillRequest[]>(
+    pendingKey,
+    async () => {
+      const res = await getRefillRequestsApi(propertyId, 'pending');
+      if (res.error) throw new Error(res.error);
+      return res.requests ?? [];
+    },
+    { enabled }
+  );
+  const historyQuery = useServerQuery<RefillRequest[]>(
+    historyKey,
+    async () => {
+      const [approved, rejected] = await Promise.all([
+        getRefillRequestsApi(propertyId, 'approved'),
+        getRefillRequestsApi(propertyId, 'rejected'),
+      ]);
+      if (approved.error && rejected.error) throw new Error(approved.error);
+      return [...(approved.requests ?? []), ...(rejected.requests ?? [])].sort(
+        (a, b) => new Date(b.reviewed_at || b.created_at).getTime() - new Date(a.reviewed_at || a.created_at).getTime()
+      );
+    },
+    // Only fetched once the History tab is opened, as before.
+    { enabled: enabled && section === 'requests' && requestTab === 'history' }
+  );
 
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+  const tenants = tenantsQuery.data ?? NO_TENANTS;
+  const credits = creditsQuery.data ?? NO_CREDITS;
+  const pending = pendingQuery.data ?? NO_REQUESTS;
+  const history = historyQuery.data ?? NO_REQUESTS;
+  const isLoading = tenantsQuery.isLoading || creditsQuery.isLoading || pendingQuery.isLoading;
+  const isLoadingHistory = historyQuery.isLoading;
+  const loadError = tenantsQuery.error?.message || creditsQuery.error?.message || '';
+  const pendingError = pendingQuery.error?.message || '';
+  const historyError = historyQuery.error?.message || '';
+
+  const { refetch: refetchTenants } = tenantsQuery;
+  const { refetch: refetchCredits } = creditsQuery;
+  const { refetch: refetchPending } = pendingQuery;
+  const { refetch: refetchHistory } = historyQuery;
+  const refreshAll = useCallback(async () => {
+    const jobs: Promise<unknown>[] = [refetchTenants(), refetchCredits(), refetchPending()];
+    if (section === 'requests' && requestTab === 'history') jobs.push(refetchHistory());
+    await Promise.all(jobs);
+  }, [refetchTenants, refetchCredits, refetchPending, refetchHistory, section, requestTab]);
+  const { refreshing, onRefresh } = usePullToRefresh(refreshAll);
 
   useEffect(() => {
     onPendingCountChange?.(pending.length);
   }, [pending.length, onPendingCountChange]);
-
-  useEffect(() => {
-    if (section === 'requests' && requestTab === 'history') fetchHistory();
-  }, [section, requestTab, fetchHistory]);
 
   // Individual credit rows only (company credits live on the Companies tab).
   const creditFor = (tenantId: string) => credits.find((c) => c.user_id === tenantId && !c.company_id) ?? null;
@@ -151,7 +183,7 @@ export default function AdminCreditsPanel({ propertyId, onPendingCountChange }: 
       return;
     }
     stopEditing(tenantId);
-    fetchData();
+    queryClient.invalidateQueries({ queryKey: creditsKey });
   };
 
   const handleReview = async (requestId: string, action: 'approve' | 'reject') => {
@@ -167,9 +199,10 @@ export default function AdminCreditsPanel({ propertyId, onPendingCountChange }: 
       Alert.alert('Error', res.error);
       return;
     }
-    setPending((prev) => prev.filter((r) => r.id !== requestId));
-    fetchData();
-    if (requestTab === 'history') fetchHistory();
+    queryClient.setQueryData(pendingKey, (prev: RefillRequest[] | undefined) => (prev ?? []).filter((r) => r.id !== requestId));
+    // Covers both the pending list and the approved/rejected history.
+    queryClient.invalidateQueries({ queryKey: ['meeting-rooms', propertyId, 'refill-requests'] });
+    queryClient.invalidateQueries({ queryKey: creditsKey });
   };
 
   const renderTenant = (tenant: PropertyTenant) => {
@@ -399,14 +432,7 @@ export default function AdminCreditsPanel({ propertyId, onPendingCountChange }: 
         contentContainerStyle={{ padding: 16, paddingBottom: 80, gap: 12 }}
         keyboardShouldPersistTaps="handled"
         refreshControl={
-          <RefreshControl
-            refreshing={false}
-            onRefresh={() => {
-              fetchData();
-              if (section === 'requests' && requestTab === 'history') fetchHistory();
-            }}
-            tintColor="#708F96"
-          />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#708F96" />
         }
       >
         {isLoading ? (
@@ -434,6 +460,8 @@ export default function AdminCreditsPanel({ propertyId, onPendingCountChange }: 
                 <Text style={[styles.toggleText, requestTab === 'history' && styles.toggleTextActive]}>History</Text>
               </TouchableOpacity>
             </View>
+            {requestTab === 'pending' && pendingError ? <Text style={styles.errorText}>{pendingError}</Text> : null}
+            {requestTab === 'history' && historyError ? <Text style={styles.errorText}>{historyError}</Text> : null}
             {requestTab === 'pending'
               ? pending.length === 0
                 ? empty(Check, 'No pending requests', 'All caught up!')

@@ -1,4 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useServerQuery } from '@/hooks/useServerQuery';
 import {
   View,
   Text,
@@ -167,10 +169,7 @@ export default function OrgServiceSettingsModal({ visible, organizationId, organ
   const insets = useSafeAreaInsets();
 
   const [tab, setTab] = useState<Tab>('notifications');
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [loadError, setLoadError] = useState('');
-  const [settings, setSettings] = useState<OrgSettings | null>(null);
 
   const [matrix, setMatrix] = useState<NotificationMatrix | null>(null);
   const [expandedModule, setExpandedModule] = useState<string | null>(null);
@@ -182,34 +181,44 @@ export default function OrgServiceSettingsModal({ visible, organizationId, organ
 
   const [templates, setTemplates] = useState<Record<string, WhatsAppTemplate>>(WA_DEFAULTS);
 
+  const queryClient = useQueryClient();
+  const settingsKey = ['org-settings', organizationId] as const;
+  const settingsQuery = useServerQuery<OrgSettings>(settingsKey, () => getOrgSettings(organizationId), {
+    // Only while the modal is open, as before.
+    enabled: visible && !!organizationId,
+    // A reconnect refetch would re-seed the form below and wipe unsaved edits.
+    refetchOnReconnect: false,
+  });
+  const settings: OrgSettings | null = settingsQuery.data ?? null;
+  const loading = settingsQuery.isLoading;
+  const loadError =
+    settingsQuery.error && !settingsQuery.data
+      ? String(settingsQuery.error.message || '').includes('403')
+        ? 'You do not have access to these settings.'
+        : 'Could not load organization settings.'
+      : '';
+
+  // Seed the editable form from the cached/fetched settings each time the modal
+  // opens or a fresh copy arrives. Cached settings paint immediately on reopen.
+  const { dataUpdatedAt } = settingsQuery;
+  // Set right before our own post-save cache write so it doesn't re-seed the form.
+  const skipNextSeed = useRef(false);
   useEffect(() => {
-    if (!visible || !organizationId) return;
-    let cancelled = false;
-    (async () => {
-      setLoading(true);
-      setLoadError('');
-      try {
-        const data = await getOrgSettings(organizationId);
-        if (cancelled) return;
-        setSettings(data);
-        const m = data?.notification_matrix;
-        setMatrix(m && typeof m === 'object' && Object.keys(m).length ? m : null);
-        const prefs = data?.email_preferences || null;
-        setFromName(prefs?.from_name || EMAIL_DEFAULTS.from_name);
-        setFromEmail(prefs?.from_email || EMAIL_DEFAULTS.from_email);
-        setReplyTo(prefs?.reply_to || EMAIL_DEFAULTS.reply_to);
-        setEmailEnabled(prefs?.enabled !== false);
-        setTemplates({ ...WA_DEFAULTS, ...(data?.whatsapp_templates || {}) });
-      } catch (e: any) {
-        if (!cancelled) setLoadError(String(e?.message || '').includes('403') ? 'You do not have access to these settings.' : 'Could not load organization settings.');
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [visible, organizationId]);
+    if (!visible || !settings) return;
+    if (skipNextSeed.current) {
+      skipNextSeed.current = false;
+      return;
+    }
+    const m = settings.notification_matrix;
+    setMatrix(m && typeof m === 'object' && Object.keys(m).length ? m : null);
+    const prefs = settings.email_preferences || null;
+    setFromName(prefs?.from_name || EMAIL_DEFAULTS.from_name);
+    setFromEmail(prefs?.from_email || EMAIL_DEFAULTS.from_email);
+    setReplyTo(prefs?.reply_to || EMAIL_DEFAULTS.reply_to);
+    setEmailEnabled(prefs?.enabled !== false);
+    setTemplates({ ...WA_DEFAULTS, ...(settings.whatsapp_templates || {}) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, dataUpdatedAt]);
 
   // Saved templates outside the web categories (e.g. petty cash) are listed too
   const extraTemplateKeys = useMemo(() => {
@@ -231,12 +240,14 @@ export default function OrgServiceSettingsModal({ visible, organizationId, organ
   const save = async () => {
     setSaving(true);
     try {
+      let patch: Partial<OrgSettings>;
       if (tab === 'notifications') {
         if (!matrix) return;
-        await updateOrgSettings(organizationId, buildMatrixSavePayload(matrix));
+        patch = buildMatrixSavePayload(matrix) as Partial<OrgSettings>;
+        await updateOrgSettings(organizationId, patch);
         Alert.alert('Saved', 'Notification matrix and communication channels saved.');
       } else if (tab === 'email') {
-        await updateOrgSettings(organizationId, {
+        patch = {
           email_preferences: {
             from_name: fromName.trim(),
             from_email: fromEmail.trim(),
@@ -244,12 +255,20 @@ export default function OrgServiceSettingsModal({ visible, organizationId, organ
             enabled: emailEnabled,
             updated_at: new Date().toISOString(),
           },
-        });
+        } as Partial<OrgSettings>;
+        await updateOrgSettings(organizationId, patch);
         Alert.alert('Saved', 'Email gateway settings saved.');
       } else {
-        await updateOrgSettings(organizationId, { whatsapp_templates: templates });
+        patch = { whatsapp_templates: templates } as Partial<OrgSettings>;
+        await updateOrgSettings(organizationId, patch);
         Alert.alert('Saved', 'WhatsApp template campaign names saved.');
       }
+      // Fold the saved fields into the cache and mark it stale without refetching
+      // now: an immediate refetch would re-seed the form and drop unsaved edits on
+      // the other tabs. The next open shows the saved values, then revalidates.
+      if (queryClient.getQueryData(settingsKey)) skipNextSeed.current = true;
+      queryClient.setQueryData(settingsKey, (prev: OrgSettings | undefined) => (prev ? ({ ...prev, ...patch } as OrgSettings) : prev));
+      queryClient.invalidateQueries({ queryKey: settingsKey, refetchType: 'none' });
     } catch (e) {
       console.error('[OrgServiceSettingsModal] save error:', e);
       Alert.alert('Error', 'Failed to save settings.');

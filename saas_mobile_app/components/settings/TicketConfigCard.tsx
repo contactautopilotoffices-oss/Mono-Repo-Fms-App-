@@ -1,4 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useServerQuery } from '@/hooks/useServerQuery';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
 import { ChevronDown, ChevronUp, Layers, Tags } from 'lucide-react-native';
 import { useTheme } from '@/context';
@@ -22,28 +24,25 @@ export default function TicketConfigCard({ propertyId }: { propertyId: string })
   const colors = Colors[theme];
   const isDark = theme === 'dark';
 
-  const [config, setConfig] = useState<TicketConfig | null>(null);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [seeding, setSeeding] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [error, setError] = useState('');
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      setConfig(await getTicketConfig(propertyId));
-    } catch (e) {
-      console.error('[TicketConfigCard] load error:', e);
-      setError('Could not load ticket configuration');
-    } finally {
-      setLoading(false);
-    }
-  }, [propertyId]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
+  const configKey = ['settings', propertyId, 'ticket-config'] as const;
+  const { data: config = null, isLoading: loading, error: loadError } = useServerQuery<TicketConfig | null>(
+    configKey,
+    async () => {
+      try {
+        return await getTicketConfig(propertyId);
+      } catch (e) {
+        console.error('[TicketConfigCard] load error:', e);
+        throw e;
+      }
+    },
+    { enabled: !!propertyId }
+  );
+  // Cached config stays on screen if a background refresh fails.
+  const error = loadError && !config ? 'Could not load ticket configuration' : '';
 
   const categoriesByGroup = useMemo(() => {
     const map: Record<string, TicketConfig['issue_categories']> = {};
@@ -58,7 +57,7 @@ export default function TicketConfigCard({ propertyId }: { propertyId: string })
     setSeeding(true);
     try {
       await seedTicketConfig(propertyId);
-      await load();
+      await queryClient.invalidateQueries({ queryKey: configKey });
       Alert.alert('Done', 'Default skill groups and issue categories are set up.');
     } catch (e: any) {
       console.error('[TicketConfigCard] seed error:', e);

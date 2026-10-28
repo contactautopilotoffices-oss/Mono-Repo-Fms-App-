@@ -4,11 +4,14 @@
  * ring, KPIs, status distribution, 12-month trend, per-system compliance.
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { View, Text, ScrollView, RefreshControl, TouchableOpacity, StyleSheet } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { keepPreviousData } from '@tanstack/react-query';
 import { ppmService, type PPMReportData } from '@/services/ppmService';
+import { useServerQuery } from '@/hooks/useServerQuery';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import {
   Card,
   SectionTitle,
@@ -31,25 +34,28 @@ const ALL_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep
 export default function PPMCompliancePanel({ propertyId, colors }: { propertyId: string; colors: PPMColors }) {
   const currentYear = Number(todayISTStr().slice(0, 4));
   const [year, setYear] = useState(currentYear);
-  const [report, setReport] = useState<PPMReportData | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const from = `${year}-01-01`;
+  const to = `${year}-12-31`;
+  // Same key shape and fetcher as PPMReportsPanel, so an identical range shares one cache entry.
+  const reportQuery = useServerQuery<PPMReportData>(
+    ['ppm', propertyId, 'reports', from, to],
+    async () => {
+      const res = await ppmService.fetchReport(propertyId, from, to);
+      if (res.success && res.data) return res.data;
+      throw new Error(String(res.error || 'Failed to load compliance'));
+    },
+    { placeholderData: keepPreviousData }
+  );
+  const report = reportQuery.data ?? null;
+  const loading = reportQuery.isLoading;
+  const error = reportQuery.error ? reportQuery.error.message || 'Failed to load compliance' : '';
+  const { refreshing, onRefresh } = usePullToRefresh(reportQuery.refetch);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    const res = await ppmService.fetchReport(propertyId, `${year}-01-01`, `${year}-12-31`);
-    setLoading(false);
-    if (res.success && res.data) setReport(res.data);
-    else {
-      setReport(null);
-      setError(String(res.error || 'Failed to load compliance'));
-    }
-  }, [propertyId, year]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
+  // While a new year loads, the previous year's report stays on screen; label it with
+  // the year it belongs to, not the one being fetched.
+  const shownYearRef = useRef(year);
+  if (reportQuery.data && !reportQuery.isPlaceholderData) shownYearRef.current = year;
+  const shownYear = reportQuery.isPlaceholderData ? shownYearRef.current : year;
 
   const summary = report?.summary;
   const pct = summary?.compliance_pct || 0;
@@ -58,7 +64,7 @@ export default function PPMCompliancePanel({ propertyId, colors }: { propertyId:
   const circumference = 2 * Math.PI * radius;
 
   const chartRows = ALL_MONTHS.map((m) => {
-    const found = report?.by_month.find((r) => r.month === `${m} ${year}`);
+    const found = report?.by_month.find((r) => r.month === `${m} ${shownYear}`);
     return { label: m, done: found?.done || 0, pending: found?.pending || 0 };
   });
 
@@ -75,7 +81,7 @@ export default function PPMCompliancePanel({ propertyId, colors }: { propertyId:
   return (
     <ScrollView
       contentContainerStyle={panelStyles.scroll}
-      refreshControl={<RefreshControl refreshing={loading && !!report} onRefresh={load} tintColor={colors.primary} />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
     >
       <View style={st.header}>
         <View style={{ flex: 1 }}>
@@ -96,7 +102,7 @@ export default function PPMCompliancePanel({ propertyId, colors }: { propertyId:
       </View>
 
       {error ? <Text style={{ color: colors.error, fontFamily: 'Urbanist-Medium' }}>{error}</Text> : null}
-      {loading && !report ? <Loading colors={colors} /> : null}
+      {loading ? <Loading colors={colors} /> : null}
 
       {summary ? (
         <>
@@ -151,7 +157,7 @@ export default function PPMCompliancePanel({ propertyId, colors }: { propertyId:
           ) : null}
 
           <Card colors={colors}>
-            <SectionTitle colors={colors}>Monthly Trend {year}</SectionTitle>
+            <SectionTitle colors={colors}>Monthly Trend {shownYear}</SectionTitle>
             <MonthlyBars colors={colors} rows={chartRows} />
           </Card>
 
@@ -180,7 +186,7 @@ export default function PPMCompliancePanel({ propertyId, colors }: { propertyId:
             </Card>
           ) : null}
 
-          {summary.total === 0 ? <EmptyState colors={colors} title={`No PPM tasks found for ${year}`} /> : null}
+          {summary.total === 0 ? <EmptyState colors={colors} title={`No PPM tasks found for ${shownYear}`} /> : null}
         </>
       ) : null}
     </ScrollView>

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAuthenticatedUser } from "@/lib/auth";
+import { getAuthenticatedUser, invalidateAllAccessForUser } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   checkOrganizationUserManager,
@@ -341,6 +341,7 @@ export async function POST(request: NextRequest) {
     });
     if (auditError) console.error("[users/update-role] audit log error:", auditError);
 
+    await invalidateAllAccessForUser(userId);
     return NextResponse.json({ success: true });
   } catch (error: any) {
     console.error("[saas-mobile-server] users/update-role error:", error);

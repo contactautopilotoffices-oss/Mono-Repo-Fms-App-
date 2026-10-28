@@ -118,6 +118,14 @@ const property = {
   propertyAdminLegacy: (propertyId: string) => ['property-admin-legacy', propertyId] as const,
   /** Legacy staff for a property */
   staffLegacy: (propertyId: string) => ['staff-legacy', propertyId] as const,
+  /**
+   * Property layout access decision (GET /api/auth/property-access) for a user.
+   * `membershipFingerprint` changes whenever the user's membership role for this
+   * property changes, so a role change or removal forces a fresh check instead of
+   * reusing a cached "allowed".
+   */
+  access: (userId: string, propertyId: string, membershipFingerprint: string) =>
+    ['property-access', userId, propertyId, membershipFingerprint] as const,
   /** Property selection list (accepts multiple property IDs) */
   propertySelection: (...propertyIds: string[]) => ['property-selection', ...propertyIds] as const,
 }

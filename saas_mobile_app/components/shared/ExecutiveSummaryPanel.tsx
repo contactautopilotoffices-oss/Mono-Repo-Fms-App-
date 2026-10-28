@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
+import { useServerQuery } from '@/hooks/useServerQuery';
 import {
   View,
   Text,
@@ -29,10 +30,6 @@ function formatShortMonth(date: Date) {
 }
 
 export default function ExecutiveSummaryPanel({ propertyId }: ExecutiveSummaryPanelProps) {
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [dashboardData, setDashboardData] = useState<any>(null);
-
   const currentDate = new Date();
   const currentMonthDate = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1);
   const previousMonthDate = new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1);
@@ -41,83 +38,43 @@ export default function ExecutiveSummaryPanel({ propertyId }: ExecutiveSummaryPa
   const shortCurrMonth = formatShortMonth(currentMonthDate);
   const shortPrevMonth = formatShortMonth(previousMonthDate);
 
-  useEffect(() => {
-    if (!propertyId) return;
-    const loadData = async () => {
-      setIsLoading(true);
-      setError(null);
-      try {
-        // Use server API to fetch executive summary data
-        const response = await apiFetch<{
-          property: { id: string; name: string; code: string };
-          allTimeTotal: number;
-          prevMonth: { label: string; total: number; closed: number; open: number; closureRate: number };
-          currMonth: { label: string; total: number; closed: number; open: number; closureRate: number };
-          topCategories: { name: string; count: number }[];
-          trends: { prev: number[]; curr: number[] };
-        }>(`/api/reports/executive-summary?propertyId=${propertyId}`);
+  // The server buckets by the current month, so the month is part of the key.
+  const monthKey = `${currentMonthDate.getFullYear()}-${currentMonthDate.getMonth() + 1}`;
+  const { data: dashboardData, isLoading, error: queryError } = useServerQuery<any>(
+    ['reports', propertyId, 'executive-summary', monthKey],
+    async () => {
+      // Use server API to fetch executive summary data
+      const response = await apiFetch<{
+        property: { id: string; name: string; code: string };
+        allTimeTotal: number;
+        prevMonth: { label: string; total: number; closed: number; open: number; closureRate: number };
+        currMonth: { label: string; total: number; closed: number; open: number; closureRate: number };
+        topCategories: { name: string; count: number }[];
+        trends: { prev: number[]; curr: number[] };
+      }>(`/api/reports/executive-summary?propertyId=${propertyId}`);
 
-        const normalised: TicketData[] = [];
-        // Build property info from API response
-        const property = response.property;
-
-        setDashboardData({
-          property,
-          prevStats: {
-            total: response.prevMonth.total,
-            closed: response.prevMonth.closed,
-            open: response.prevMonth.open,
-            rate: response.prevMonth.closureRate,
-            topCategories: response.topCategories,
-          },
-          currStats: {
-            total: response.currMonth.total,
-            closed: response.currMonth.closed,
-            open: response.currMonth.open,
-            rate: response.currMonth.closureRate,
-            topCategories: response.topCategories,
-          },
-          allTimeTotal: response.allTimeTotal,
-        });
-      } catch (err: any) {
-        setError(err.message || 'Failed to load data');
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    loadData();
-  }, [propertyId]);
-
-  const processData = (tickets: TicketData[], property: any) => {
-    const allTimeTotal = tickets.length;
-
-    const prevTickets = tickets.filter(t => {
-      const d = new Date(t.created_at);
-      return d.getMonth() === previousMonthDate.getMonth() && d.getFullYear() === previousMonthDate.getFullYear();
-    });
-    const currTickets = tickets.filter(t => {
-      const d = new Date(t.created_at);
-      return d.getMonth() === currentMonthDate.getMonth() && d.getFullYear() === currentMonthDate.getFullYear();
-    });
-
-    const getStats = (tickArr: TicketData[]) => {
-      const total = tickArr.length;
-      const closed = tickArr.filter(t => t.status === 'resolved' || t.status === 'closed').length;
-      const open = total - closed;
-      const rate = total > 0 ? (closed / total) * 100 : 0;
-      const cats: Record<string, number> = {};
-      tickArr.forEach(t => { const c = t.category || 'Other'; cats[c] = (cats[c] || 0) + 1; });
-      const topCategories = Object.entries(cats).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count);
-      return { total, closed, open, rate, topCategories };
-    };
-
-    setDashboardData({
-      property,
-      prevStats: getStats(prevTickets),
-      currStats: getStats(currTickets),
-      allTimeTotal,
-    });
-  };
+      return {
+        property: response.property,
+        prevStats: {
+          total: response.prevMonth.total,
+          closed: response.prevMonth.closed,
+          open: response.prevMonth.open,
+          rate: response.prevMonth.closureRate,
+          topCategories: response.topCategories,
+        },
+        currStats: {
+          total: response.currMonth.total,
+          closed: response.currMonth.closed,
+          open: response.currMonth.open,
+          rate: response.currMonth.closureRate,
+          topCategories: response.topCategories,
+        },
+        allTimeTotal: response.allTimeTotal,
+      };
+    },
+    { enabled: !!propertyId }
+  );
+  const error = queryError ? queryError.message || 'Failed to load data' : null;
 
   if (isLoading) {
     return (

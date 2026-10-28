@@ -5,12 +5,12 @@ import {
   View,
   Text,
   TouchableOpacity,
-  Image,
   StyleSheet,
   ViewStyle,
   Share,
   Platform,
 } from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { Ionicons } from '@expo/vector-icons';
@@ -167,7 +167,7 @@ const TicketCard = memo(function TicketCard({
       {/* Header */}
       <View style={[styles.headerRow, { gap: compact ? 8 : 12 }]}>
         {photoUrl && (
-          <Image source={{ uri: photoUrl }} style={[styles.thumbnail, compact && { width: 44, height: 44 }]} />
+          <ExpoImage source={{ uri: photoUrl }} style={[styles.thumbnail, { backgroundColor: 'rgba(148,163,184,0.15)' }, compact && { width: 44, height: 44 }]} contentFit="cover" cachePolicy="memory-disk" transition={150} />
         )}
         <Text style={[styles.title, { color: colors.textPrimary, fontWeight: '700' }, compact && { fontSize: 14, lineHeight: 18 }]} numberOfLines={compact ? 1 : 2}>{title}</Text>
         <View style={styles.topActions}>
@@ -241,7 +241,7 @@ const TicketCard = memo(function TicketCard({
         <View style={[styles.assigneeRow, { gap: compact ? 4 : 6 }]}>
           <Text style={[styles.assigneeLabel, { color: colors.textSecondary }, compact && { fontSize: 11 }]}>Serving:</Text>
           {assigneePhotoUrl ? (
-            <Image source={{ uri: assigneePhotoUrl }} style={[styles.assigneeAvatar, compact && { width: 18, height: 18 }]} />
+            <ExpoImage source={{ uri: assigneePhotoUrl }} style={[styles.assigneeAvatar, { backgroundColor: 'rgba(148,163,184,0.15)' }, compact && { width: 18, height: 18 }]} contentFit="cover" cachePolicy="memory-disk" transition={150} />
           ) : (
             <View style={[styles.assigneeInitials, { backgroundColor: colors.background, borderColor: colors.border }, compact && { width: 18, height: 18 }]}>
               <Text style={[styles.initialsText, { color: colors.primary }, compact && { fontSize: 7 }]}>
@@ -264,7 +264,7 @@ const TicketCard = memo(function TicketCard({
               <React.Fragment key={i}>
                 <View style={[styles.escalationCircle, { width: compact ? 20 : 24, height: compact ? 20 : 24 }, isLast ? { borderColor: '#FCA5A5' } : { borderColor: colors.border, backgroundColor: colors.background }]}>
                   {person.avatar ? (
-                    <Image source={{ uri: person.avatar }} style={{ width: compact ? 20 : 24, height: compact ? 20 : 24, borderRadius: compact ? 10 : 12 }} />
+                    <ExpoImage source={{ uri: person.avatar }} style={{ width: compact ? 20 : 24, height: compact ? 20 : 24, borderRadius: compact ? 10 : 12, backgroundColor: 'rgba(148,163,184,0.15)' }} contentFit="cover" cachePolicy="memory-disk" transition={150} />
                   ) : (
                     <Text style={[styles.escalationInitials, { fontSize: compact ? 7 : 8 }, isLast && { color: '#EF4444' }]}>{initials}</Text>
                   )}

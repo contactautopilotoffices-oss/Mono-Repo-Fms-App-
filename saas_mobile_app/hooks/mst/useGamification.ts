@@ -1,5 +1,7 @@
 'use client';
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
+import { useServerQuery } from '@/hooks/useServerQuery';
 import { getLeaderboard, getMyGamificationStats, LeaderboardEntry, MyStatsResponse } from '@/utils/api/mobileApi';
 export type { LeaderboardEntry };
 import { supabase } from '@/utils/supabase/client';
@@ -14,54 +16,47 @@ export interface GamificationState {
   setPeriod: (p: 'daily' | 'weekly') => void;
 }
 
+const NO_ENTRIES: LeaderboardEntry[] = [];
+
+/**
+ * Cache layout (all rooted at ['mst-gamification', propertyId]):
+ *   ['mst-gamification', propertyId, 'leaderboard', period]
+ *   ['mst-gamification', propertyId, 'my-stats']
+ * Realtime score changes and refetch() invalidate the whole property subtree.
+ */
 export function useGamification(propertyId: string): GamificationState {
-  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
-  const [myStats, setMyStats] = useState<MyStatsResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
   const [period, setPeriod] = useState<'daily' | 'weekly'>('daily');
-  const [refreshKey, setRefreshKey] = useState(0);
-  const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
 
-  const fetchData = useCallback(async () => {
-    if (!propertyId) return;
+  const leaderboardQuery = useServerQuery<LeaderboardEntry[]>(
+    ['mst-gamification', propertyId, 'leaderboard', period],
+    async () => {
+      const res = await getLeaderboard(propertyId, period);
+      if (res.error) throw new Error(res.error);
+      return res.leaderboard;
+    },
+    // Switching daily <-> weekly keeps the current board on screen until the
+    // other period arrives.
+    { enabled: !!propertyId, placeholderData: keepPreviousData }
+  );
 
-    setLoading(true);
-    setError(null);
-
-    try {
-      const [lbRes, statsRes] = await Promise.allSettled([
-        getLeaderboard(propertyId, period),
-        getMyGamificationStats(propertyId),
-      ]);
-
-      if (lbRes.status === 'fulfilled') {
-        if (lbRes.value.error) {
-          setError(lbRes.value.error);
-        } else {
-          setLeaderboard(lbRes.value.leaderboard);
-        }
-      } else {
-        setError(lbRes.reason instanceof Error ? lbRes.reason.message : 'Failed to fetch leaderboard');
+  const statsQuery = useServerQuery<MyStatsResponse>(
+    ['mst-gamification', propertyId, 'my-stats'],
+    async () => {
+      const res = await getMyGamificationStats(propertyId);
+      if (res.error) {
+        console.warn('[useGamification] myStats error:', res.error);
+        throw new Error(res.error);
       }
-
-      if (statsRes.status === 'fulfilled') {
-        if (statsRes.value.error) {
-          console.warn('[useGamification] myStats error:', statsRes.value.error);
-        } else {
-          setMyStats(statsRes.value);
-        }
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [propertyId, period, refreshKey]);
+      return res;
+    },
+    { enabled: !!propertyId }
+  );
 
   // Subscribe to realtime score updates
   useEffect(() => {
     if (!propertyId) return;
 
-    // Subscribe to score changes
     const channel = supabase
       .channel(`mst_gamification_${propertyId}`)
       .on(
@@ -73,32 +68,26 @@ export function useGamification(propertyId: string): GamificationState {
           filter: `property_id=eq.${propertyId}`,
         },
         () => {
-          // Debounce: only refresh once every 5 seconds max
-          setRefreshKey(prev => prev + 1);
+          queryClient.invalidateQueries({ queryKey: ['mst-gamification', propertyId] });
         }
       )
       .subscribe();
 
-    channelRef.current = channel;
-
     return () => {
       channel.unsubscribe();
     };
-  }, [propertyId]);
-
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+  }, [propertyId, queryClient]);
 
   const refetch = useCallback(() => {
-    setRefreshKey(prev => prev + 1);
-  }, []);
+    if (!propertyId) return;
+    queryClient.invalidateQueries({ queryKey: ['mst-gamification', propertyId] });
+  }, [propertyId, queryClient]);
 
   return {
-    leaderboard,
-    myStats,
-    loading,
-    error,
+    leaderboard: leaderboardQuery.data ?? NO_ENTRIES,
+    myStats: statsQuery.data ?? null,
+    loading: leaderboardQuery.isLoading,
+    error: leaderboardQuery.error ? leaderboardQuery.error.message : null,
     period,
     refetch,
     setPeriod,

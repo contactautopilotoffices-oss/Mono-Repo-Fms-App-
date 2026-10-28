@@ -65,6 +65,20 @@ function buildAuthHeaders(tokens: AuthTokens | null, contentType?: string): Reco
   return headers;
 }
 
+/**
+ * Whether a response means "your token was rejected" (refresh and retry once).
+ *
+ * Only 401. The server (lib/auth.ts getAuthenticatedUser) answers every missing,
+ * expired or invalid token with 401, and every 403 is an access decision read
+ * from the database (property/org membership, role). Refreshing on 403 never
+ * changed the outcome; it only fired TOKEN_REFRESHED, which re-fetched the
+ * membership and re-ran every membership-dependent effect, then repeated the
+ * denied request.
+ */
+function shouldRefreshAndRetry(response: Response): boolean {
+  return response.status === 401;
+}
+
 /** Writes must not be auto-replayed; a timed-out mutation may already have landed. */
 function retryPolicyFor(body: unknown): FetchRetryOptions {
   const action = (body as { action?: string } | null)?.action;
@@ -132,10 +146,10 @@ async function serverFetch(endpoint: string, body: unknown): Promise<unknown> {
   let tokens = await getAuthTokens();
   let response = await doFetch(tokens);
 
-  // Retry once on 401 (expired token) or 403 (property-switch race: the request
-  // went out before the session carried the new property membership). Both are
-  // fixed by forcing a fresh token, and one retry covers both cases.
-  if (response.status === 401 || response.status === 403) {
+  // Retry once, with a forced token refresh, only when the token itself was
+  // rejected. See shouldRefreshAndRetry: a 403 is an authorization decision the
+  // server made from the database, and a new token cannot change it.
+  if (shouldRefreshAndRetry(response)) {
     clearAuthTokenCache();
     tokens = await getAuthTokens(true);
     if (tokens) {
@@ -176,9 +190,8 @@ async function serverGet(
   let tokens = await getAuthTokens();
   let response = await doFetch(tokens);
 
-  // One forced-refresh retry covers both an expired token (401) and the
-  // property-switch race (403).
-  if (response.status === 401 || response.status === 403) {
+  // One forced-refresh retry, for a rejected token only (see shouldRefreshAndRetry).
+  if (shouldRefreshAndRetry(response)) {
     clearAuthTokenCache();
     tokens = await getAuthTokens(true);
     if (tokens) {
@@ -337,7 +350,7 @@ export const serverApi = {
     let tokens = await getAuthTokens();
     let response = await doFetch(tokens);
 
-    if (response.status === 401 || response.status === 403) {
+    if (shouldRefreshAndRetry(response)) {
       clearAuthTokenCache();
       tokens = await getAuthTokens(true);
       if (tokens) {

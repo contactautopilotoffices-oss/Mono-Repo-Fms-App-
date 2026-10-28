@@ -8,9 +8,9 @@ import {
   ScrollView,
   StyleSheet,
   ActivityIndicator,
-  Image,
   Alert,
 } from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/hooks/useAuth';
 import { apiFetch } from '@/utils/api/mobileApi';
@@ -179,7 +179,7 @@ export default function SettingsView({ onUpdate }: SettingsViewProps) {
         {/* Avatar */}
         <TouchableOpacity style={styles.avatarContainer} onPress={handlePickAvatar}>
           {avatarPreview ? (
-            <Image source={{ uri: avatarPreview }} style={styles.avatar} />
+            <ExpoImage source={{ uri: avatarPreview }} style={[styles.avatar, { backgroundColor: 'rgba(148,163,184,0.15)' }]} contentFit="cover" cachePolicy="memory-disk" transition={150} />
           ) : (
             <View style={styles.avatarPlaceholder}>
               <Ionicons name="person" size={40} color="#CBD5E1" />

@@ -12,6 +12,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, RefreshControl } from 'react-native';
 import { useGlobalSearchParams } from 'expo-router';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { procurementService, MaterialRequest, ProcurementActivityLog } from '@/services/procurementService';
 import SafeBlurView from '@/components/ui/SafeBlurView';
@@ -27,6 +28,9 @@ import ProcurementSettingsTab from '@/components/procurement/ProcurementSettings
 // Statuses still waiting on procurement / approval (everything before ordered/delivered,
 // and not rejected/cancelled).
 const PENDING_STATUSES = new Set(['pending', 'pending_quotation', 'pending_approval', 'negotiating', 'quoted', 'approved']);
+
+const EMPTY_REQUESTS: MaterialRequest[] = [];
+const EMPTY_LOGS: ProcurementActivityLog[] = [];
 
 type Tab = 'overview' | 'orders' | 'vendor' | 'requisitions' | 'feedback' | 'items' | 'history' | 'settings';
 
@@ -89,35 +93,64 @@ export default function ProcurementDashboard() {
 
   const [activeTab, setActiveTab] = useState<Tab>('overview');
   const [scope, setScope] = useState<'property' | 'all'>('property');
-  const [requests, setRequests] = useState<MaterialRequest[]>([]);
-  const [logs, setLogs] = useState<ProcurementActivityLog[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Cached per property / scope / org (under the 'procurement' root that
+  // invalidations.procurement(propertyId) clears): a revisit paints the last list at once
+  // and refreshes it in the background. Two queries, so one failing source never blanks
+  // the other; a failed refresh keeps the last good data, as before.
+  const hasPropertyId = !!propertyId && propertyId !== 'undefined';
+  const pidKey = String(propertyId || '');
+  const orgIdForAll = membership?.org_id || '';
+  const requestsQuery = useQuery<MaterialRequest[]>({
+    queryKey: ['procurement', pidKey, 'requests', scope, scope === 'all' ? orgIdForAll : ''],
+    queryFn: () =>
+      scope === 'all'
+        ? procurementService.fetchRequests('all', orgIdForAll || undefined)
+        : procurementService.fetchRequests(pidKey),
+    enabled: hasPropertyId,
+    staleTime: 0,
+    // Switching scope keeps the current list on screen until the new one arrives.
+    placeholderData: keepPreviousData,
+  });
+  const logsQuery = useQuery<ProcurementActivityLog[]>({
+    queryKey: ['procurement', pidKey, 'logs'],
+    queryFn: () => procurementService.fetchLogs(pidKey),
+    enabled: hasPropertyId,
+    staleTime: 0,
+  });
+
+  const requests = requestsQuery.data ?? EMPTY_REQUESTS;
+  const logs = logsQuery.data ?? EMPTY_LOGS;
+  // Spinner while there is nothing to show yet (first load, or a scope switch), and during an
+  // explicit refresh; background refreshes of cached data stay silent.
+  const loading =
+    refreshing ||
+    requestsQuery.isLoading ||
+    logsQuery.isLoading ||
+    (requestsQuery.isPlaceholderData && requestsQuery.isFetching);
+
+  useEffect(() => {
+    if (requestsQuery.error) console.error(requestsQuery.error);
+  }, [requestsQuery.error]);
+  useEffect(() => {
+    if (logsQuery.error) console.error(logsQuery.error);
+  }, [logsQuery.error]);
 
   const organizationId = membership?.org_id || requests[0]?.organization_id || '';
 
+  const refetchRequests = requestsQuery.refetch;
+  const refetchLogs = logsQuery.refetch;
+  // Refresh button, pull-to-refresh and the orders tab's onChanged.
   const fetchData = useCallback(async () => {
-    if (!propertyId || propertyId === 'undefined') return;
-    setLoading(true);
+    if (!hasPropertyId) return;
+    setRefreshing(true);
     try {
-      // One failing source must not blank the other.
-      const [reqRes, logRes] = await Promise.allSettled([
-        scope === 'all'
-          ? procurementService.fetchRequests('all', membership?.org_id || undefined)
-          : procurementService.fetchRequests(propertyId as string),
-        procurementService.fetchLogs(propertyId as string),
-      ]);
-      if (reqRes.status === 'fulfilled') setRequests(reqRes.value);
-      else console.error(reqRes.reason);
-      if (logRes.status === 'fulfilled') setLogs(logRes.value);
-      else console.error(logRes.reason);
+      await Promise.all([refetchRequests(), refetchLogs()]);
     } finally {
-      setLoading(false);
+      setRefreshing(false);
     }
-  }, [propertyId, scope, membership?.org_id]);
-
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+  }, [hasPropertyId, refetchRequests, refetchLogs]);
 
   // Deep links: /procurement?tab=orders (notifications), monthly-requisitions, etc.
   useEffect(() => {
