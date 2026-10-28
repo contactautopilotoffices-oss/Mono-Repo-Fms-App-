@@ -768,3 +768,13 @@ Debts: electricity bill tracker + spreadsheet loggers not ported; diesel /scan d
   invite_links codes have no redeem page (web too); procurement Tasks tab waits on Task Manager module;
   requisition email/WhatsApp replaced by push; bulk-approval outbox hand-off untested.
 Next: device QA of all parity modules, then new modules (Field ops, then HR & Meetings) after user OK.
+
+=== 2026-10-28 Batch 1 fixes: security + broken data (branch parity/bugfixes, 12e13fe) ===
+Status: In-Progress (type-checked only; not run on device or live server)
+QA: server tsc 0 errors; app tsc 5 baseline errors
+Changes: rpc allow-list; storage upload/remove scoped to caller (buckets ticket_photos, meeting-rooms, procurement-items);
+  tickets/stats access check; ticket material requests via price-masked route; login prefetch removed;
+  reading-card save errors; checklist step save errors; stock search/filter/threshold; ticket double-submit;
+  custom-item photo upload; site-team delivery gate; diesel notes clear.
+Debts: comparatives (total_cost, vendor_details) not price-masked (web same); photo retry after cancel can orphan files.
+Next: batch 2 (speed + cache).
