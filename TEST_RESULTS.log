@@ -758,3 +758,13 @@ on mobile (web does the same).
 Commits: 1930bc8 flow map · 78cacb2 settings · 8028e48 reports · (this) water + cafeteria
 Server dependency added: exceljs@^4.4.0 (web's version) for water/vendor Excel export.
 QA: tsc server 0 errors; app 5 errors (pre-existing). Not run on device / live DB.
+
+=== 2026-10-28 Parity batch: Users / Electricity / Diesel / Escalation / Procurement (branch parity/bugfixes) ===
+Status: In-Progress (built; type-checked only, not run on device or against live server)
+Commits: 9620a29 users, 55fc02b electricity+diesel+escalation, 70cdec5 procurement (no finance)
+QA: server tsc 0 errors; app tsc 5 baseline errors (utils/permissions.ts:61, 4x ticketCache.ts)
+Env: electricity OCR uses GROQ_API_KEY (already required by AI checklist). No .env, port or router changes.
+Debts: electricity bill tracker + spreadsheet loggers not ported; diesel /scan deep link not wired;
+  invite_links codes have no redeem page (web too); procurement Tasks tab waits on Task Manager module;
+  requisition email/WhatsApp replaced by push; bulk-approval outbox hand-off untested.
+Next: device QA of all parity modules, then new modules (Field ops, then HR & Meetings) after user OK.
