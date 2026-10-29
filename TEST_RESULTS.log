@@ -791,3 +791,12 @@ New routes: tickets/counts, tickets/floors, dashboard/staff-stats.
 Risks: cold start with revoked refresh token shows cached UI briefly then login; offline >5 min shows access denied (as before).
 Unverified: production SUPABASE_JWT_SECRET and Upstash Redis.
 Next: batch 3 (feel).
+
+=== 2026-10-29 Batch 3: smoothness + UI bugs (branch parity/bugfixes) ===
+Status: In-Progress (type-checked only; not run on device)
+Commits: 5f0e7d5 UI kit + animated navigation; 5145590 tickets/flow/users/auth; deba654 checklist/PPM/visitors/rooms/dashboards;
+  aece3fa water/cafeteria/reports/settings/notifications/tenant/vendor; (this) stock/procurement/escalation/electricity/diesel
+QA: app tsc 5 baseline errors
+Notes: ThemeContext forces dark, so light-mode fixes are latent. Tenant meeting-room UI and visitor pickers remain dark-only by design.
+  Hard-coded test-account route in property index removed (account now routed by role).
+Next: device test of batches 1-3 (parity/TEST_PLAN_BATCH1_2.md + batch 3 checks), then batch 4 (remaining parity).
