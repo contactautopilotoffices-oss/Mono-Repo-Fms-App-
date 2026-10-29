@@ -10,6 +10,7 @@ import { StyleSheet } from 'react-native';
 import { isAwaitingApproval } from '@/types/membership';
 import { useTheme } from '@/context/ThemeContext';
 import TasksEntryButton from '@/components/tasks/TasksEntryButton';
+import BookRoomEntryButton from '@/components/book-room/BookRoomEntryButton';
 
 export default function Index() {
   const { user, isLoading, membership, isMembershipLoading, signOut } = useAuth();
@@ -122,6 +123,8 @@ export default function Index() {
       </Text>
       {/* HR / Tech users without a property can still use the org-wide Task Manager */}
       <TasksEntryButton style={{ alignSelf: 'stretch', marginBottom: 12 }} />
+      {/* HR / CRM users book meeting rooms across the org's properties (web /[orgId]/book-room) */}
+      <BookRoomEntryButton style={{ alignSelf: 'stretch', marginBottom: 12 }} />
       <TouchableOpacity 
         onPress={() => signOut()}
         style={{ paddingVertical: 12, paddingHorizontal: 24, backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)', borderRadius: 8 }}

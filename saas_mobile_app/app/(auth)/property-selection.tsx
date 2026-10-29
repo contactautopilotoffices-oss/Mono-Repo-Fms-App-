@@ -20,6 +20,7 @@ import { serverApi } from '@/lib/serverApi';
 import { queryClient } from '@/utils/queryClient';
 import { AutopilotLogo } from '@/components/ui/AutopilotLogo';
 import TasksEntryButton from '@/components/tasks/TasksEntryButton';
+import BookRoomEntryButton from '@/components/book-room/BookRoomEntryButton';
 
 interface PropertyItem {
   id: string;
@@ -254,6 +255,9 @@ export default function PropertySelectionScreen() {
 
           {/* Task Manager is org-wide: reachable without picking a property (HR / Tech users) */}
           <TasksEntryButton style={{ marginBottom: 12 }} />
+
+          {/* HR / CRM users book meeting rooms without picking a property here (web /[orgId]/book-room) */}
+          <BookRoomEntryButton style={{ marginBottom: 12 }} />
 
           {/* Sign out */}
           <TouchableOpacity

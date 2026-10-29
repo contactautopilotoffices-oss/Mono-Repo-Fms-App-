@@ -28,6 +28,7 @@ import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-g
 
 import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 import { useShowTasksEntry } from '@/components/tasks/TasksEntryButton';
+import { isCreditFreeBookingRole } from '@/services/meetingRoomService';
 const DRAWER_WIDTH = 288;
 
 interface GlobalNavigationDrawerProps {
@@ -317,7 +318,7 @@ export default function GlobalNavigationDrawer({ visible, onClose, propertyId }:
   // Task Manager: one "Tasks" item for anyone GET /api/task-manager/me finds an employee profile for (same org-wide
   // tasks whichever property is open).
   const showTasks = useShowTasksEntry();
-  const sections = useMemo((): MenuSection[] => {
+  const withTasks = useMemo((): MenuSection[] => {
     if (!showTasks || menuSections.length === 0) return menuSections;
     const [first, ...rest] = menuSections;
     if (first.items.some((i) => i.route === '/tasks')) return menuSections;
@@ -326,6 +327,18 @@ export default function GlobalNavigationDrawer({ visible, onClose, propertyId }:
     items.splice(at === -1 ? Math.min(1, items.length) : at + 1, 0, { label: 'Tasks', route: '/tasks', icon: 'checkbox-outline' });
     return [{ ...first, items }, ...rest];
   }, [menuSections, showTasks]);
+
+  // HR and CRM teams book meeting rooms across the org's properties, without credits (web DashboardSidebar
+  // "Book Meeting Room": same role test on the user's role or org role). Goes in the last (system) section.
+  const showBookRoom = isCreditFreeBookingRole(userRole) || isCreditFreeBookingRole(membership?.org_role);
+  const sections = useMemo((): MenuSection[] => {
+    if (!showBookRoom || withTasks.length === 0) return withTasks;
+    if (withTasks.some((s) => s.items.some((i) => i.route === '/book-room'))) return withTasks;
+    const lastIndex = withTasks.length - 1;
+    const last = withTasks[lastIndex];
+    const items = [{ label: 'Book Meeting Room', route: '/book-room', icon: 'calendar-outline' }, ...last.items];
+    return [...withTasks.slice(0, lastIndex), { ...last, items }];
+  }, [withTasks, showBookRoom]);
 
   if (!visible) return null;
 
