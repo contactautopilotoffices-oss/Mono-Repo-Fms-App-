@@ -36,6 +36,7 @@ import { friendlyError } from '@/lib/errors';
 import IconButton from '@/components/ui/IconButton';
 import { AppToast } from '@/components/ui/AppToast';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 interface TicketCreateModalProps {
@@ -59,6 +60,8 @@ export function TicketCreateModal({
   organizations = [],
   properties = [],
 }: TicketCreateModalProps) {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   const isAdminMode = role === 'super_admin';
   const showInternalToggle = role !== 'tenant';
   const { colors } = useTheme();
@@ -358,13 +361,13 @@ export function TicketCreateModal({
           {/* Header */}
           <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
             <View style={styles.closeBtn}>
-              <BlurView intensity={20} tint="dark" style={StyleSheet.absoluteFill} />
+              <BlurView intensity={20} tint={tp.blurTint} style={StyleSheet.absoluteFill} />
               <IconButton
                 accessibilityLabel="Close"
                 onPress={onClose}
                 disabled={isSubmitting}
                 size={18}
-                color="rgba(255,255,255,0.8)"
+                color={tp.icon(0.8)}
               />
             </View>
 
@@ -379,11 +382,11 @@ export function TicketCreateModal({
               disabled={!description.trim() || isSubmitting}
               activeOpacity={0.75}
             >
-              <BlurView intensity={30} tint="dark" style={StyleSheet.absoluteFill} />
+              <BlurView intensity={30} tint={tp.blurTint} style={StyleSheet.absoluteFill} />
               {isSubmitting ? (
-                <ActivityIndicator size="small" color="#fff" />
+                <ActivityIndicator size="small" color={tp.text} />
               ) : (
-                <Ionicons name="send" size={16} color="#fff" />
+                <Ionicons name="send" size={16} color={tp.text} />
               )}
             </TouchableOpacity>
           </View>
@@ -396,7 +399,7 @@ export function TicketCreateModal({
           >
             {success ? (
               <View style={styles.successContainer}>
-                <BlurView intensity={25} tint="dark" style={StyleSheet.absoluteFill} />
+                <BlurView intensity={25} tint={tp.blurTint} style={StyleSheet.absoluteFill} />
                 <View style={styles.successIconRing}>
                   <Ionicons name="checkmark-circle" size={64} color="#10B981" />
                 </View>
@@ -408,9 +411,9 @@ export function TicketCreateModal({
                 {/* Admin Mode Pickers */}
                 {isAdminMode && (
                   <View style={styles.glassCard}>
-                    <BlurView intensity={20} tint="dark" style={StyleSheet.absoluteFill} />
+                    <BlurView intensity={20} tint={tp.blurTint} style={StyleSheet.absoluteFill} />
                     <Text style={styles.sectionLabel}>
-                      <Ionicons name="business-outline" size={11} color="rgba(255,255,255,0.4)" /> Organization
+                      <Ionicons name="business-outline" size={11} color={tp.icon(0.4)} /> Organization
                     </Text>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingTop: 8 }} showsVerticalScrollIndicator={false}>
                       {organizations.map(org => (
@@ -427,7 +430,7 @@ export function TicketCreateModal({
                     </ScrollView>
 
                     <Text style={[styles.sectionLabel, { marginTop: 16 }]}>
-                      <Ionicons name="location-outline" size={11} color="rgba(255,255,255,0.4)" /> Property
+                      <Ionicons name="location-outline" size={11} color={tp.icon(0.4)} /> Property
                     </Text>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingTop: 8 }} showsVerticalScrollIndicator={false}>
                       {availableProperties.map(prop => (
@@ -456,7 +459,7 @@ export function TicketCreateModal({
                         width={inputLayout.width}
                         height={inputLayout.height}
                         borderRadius={24}
-                        isDark={true}
+                        isDark={tp.isDark}
                       />
                     </View>
                   )}
@@ -465,7 +468,7 @@ export function TicketCreateModal({
                     <TextInput
                       style={[styles.textArea, Platform.OS === 'web' && { outlineStyle: 'none' } as any]}
                       placeholder="e.g., Water leaking from the AC on the 2nd Floor..."
-                      placeholderTextColor="rgba(255,255,255,0.45)"
+                      placeholderTextColor={tp.dk('rgba(255,255,255,0.45)', '#9CA3AF')}
                       selectionColor={colors.primary}
                       multiline
                       value={description}
@@ -487,7 +490,7 @@ export function TicketCreateModal({
                     {/* Mention Dropdown */}
                     {showMentionDropdown && propertyUsers.length > 0 && (
                       <View style={styles.mentionDropdown}>
-                        <BlurView intensity={30} tint="dark" style={StyleSheet.absoluteFill} />
+                        <BlurView intensity={30} tint={tp.blurTint} style={StyleSheet.absoluteFill} />
                         {propertyUsers
                           .filter(u => u.full_name.toLowerCase().includes(mentionQuery.toLowerCase()))
                           .slice(0, 5)
@@ -530,10 +533,10 @@ export function TicketCreateModal({
                     {/* Media Attachment Badge */}
                     {media && (
                       <View style={styles.mediaBadge}>
-                        <Ionicons name={media.type === 'image' ? 'image' : 'videocam'} size={13} color="#60A5FA" />
+                        <Ionicons name={media.type === 'image' ? 'image' : 'videocam'} size={13} color={tp.accent('#60A5FA')} />
                         <Text style={styles.mediaBadgeText}>Before photo attached</Text>
                         <TouchableOpacity onPress={() => setMedia(null)} style={{ marginLeft: 4 }}>
-                          <Ionicons name="close-circle" size={14} color="rgba(255,255,255,0.4)" />
+                          <Ionicons name="close-circle" size={14} color={tp.icon(0.4)} />
                         </TouchableOpacity>
                       </View>
                     )}
@@ -542,9 +545,9 @@ export function TicketCreateModal({
                     {(isRecording || isTranscribing) && (
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8, paddingHorizontal: 4 }}>
                         {isTranscribing ? (
-                           <ActivityIndicator size="small" color="#A5B4FC" />
+                           <ActivityIndicator size="small" color={tp.accent('#A5B4FC')} />
                         ) : (
-                           <Ionicons name="mic" size={14} color="#F87171" />
+                           <Ionicons name="mic" size={14} color={tp.accent('#F87171')} />
                         )}
                         <Text style={{ color: isTranscribing ? '#A5B4FC' : '#F87171', fontSize: 12, fontStyle: 'italic', fontWeight: '600' }}>
                           {isTranscribing ? 'Processing voice...' : `Listening... (${recordDuration}s)`}
@@ -556,7 +559,7 @@ export function TicketCreateModal({
                     <View style={styles.toolbar}>
                       <View style={styles.toolbarLeft}>
                         <TouchableOpacity style={styles.toolBtn} onPress={() => setShowMediaModal(true)} activeOpacity={0.7}>
-                          <Ionicons name="add" size={17} color="rgba(255,255,255,0.55)" />
+                          <Ionicons name="add" size={17} color={tp.icon(0.55)} />
                         </TouchableOpacity>
 
                         <TouchableOpacity
@@ -566,10 +569,10 @@ export function TicketCreateModal({
                           activeOpacity={0.7}
                         >
                           {isEnhancing ? (
-                            <ActivityIndicator size="small" color="rgba(255,255,255,0.6)" />
+                            <ActivityIndicator size="small" color={tp.icon(0.6)} />
                           ) : (
                             <>
-                              <Ionicons name="sparkles-outline" size={13} color="rgba(255,255,255,0.7)" />
+                              <Ionicons name="sparkles-outline" size={13} color={tp.icon(0.7)} />
                               <Text style={styles.pillBtnText}>Enhance</Text>
                             </>
                           )}
@@ -582,15 +585,15 @@ export function TicketCreateModal({
                           activeOpacity={0.7}
                         >
                           {isTranscribing ? (
-                             <ActivityIndicator size="small" color="#A5B4FC" />
+                             <ActivityIndicator size="small" color={tp.accent('#A5B4FC')} />
                           ) : (
                             <Ionicons
                               name={isRecording ? 'stop-circle' : 'mic-outline'}
                               size={13}
-                              color={isRecording ? '#F87171' : 'rgba(255,255,255,0.7)'}
+                              color={isRecording ? tp.accent('#F87171') : tp.icon(0.7)}
                             />
                           )}
-                          <Text style={[styles.pillBtnText, isRecording && { color: '#F87171' }, isTranscribing && { color: '#A5B4FC' }]}>
+                          <Text style={[styles.pillBtnText, isRecording && { color: tp.accent('#F87171') }, isTranscribing && { color: tp.accent('#A5B4FC') }]}>
                             {isTranscribing ? 'Parsing' : isRecording ? `${recordDuration}s` : 'Voice'}
                           </Text>
                         </TouchableOpacity>
@@ -603,9 +606,9 @@ export function TicketCreateModal({
                         activeOpacity={0.8}
                       >
                         {isSubmitting ? (
-                          <ActivityIndicator size="small" color="#fff" />
+                          <ActivityIndicator size="small" color={tp.text} />
                         ) : (
-                          <Ionicons name="send" size={15} color="#fff" style={{ marginLeft: 1 }} />
+                          <Ionicons name="send" size={15} color={tp.text} style={{ marginLeft: 1 }} />
                         )}
                       </TouchableOpacity>
                     </View>
@@ -615,7 +618,7 @@ export function TicketCreateModal({
                 {/* AI Classification */}
                 {(isClassifying || classification) && hasContent && (
                   <View style={styles.classificationCard}>
-                    <BlurView intensity={18} tint="dark" style={StyleSheet.absoluteFill} />
+                    <BlurView intensity={18} tint={tp.blurTint} style={StyleSheet.absoluteFill} />
                     <View style={styles.classificationHeader}>
                       <Ionicons name="git-network-outline" size={13} color={colors.primary} />
                       <Text style={[styles.classificationLabel, { color: colors.primary }]}>AI Auto-Classification</Text>
@@ -624,10 +627,10 @@ export function TicketCreateModal({
                     {classification && !isClassifying && (
                       <View style={styles.classificationBadges}>
                         <View style={[styles.sgBadge, {
-                          backgroundColor: sgColorObj ? sgColorObj.bg : 'rgba(255,255,255,0.08)',
-                          borderColor: sgColorObj ? sgColorObj.border : 'rgba(255,255,255,0.1)',
+                          backgroundColor: sgColorObj ? sgColorObj.bg : tp.fill(0.08),
+                          borderColor: sgColorObj ? sgColorObj.border : tp.line(0.1),
                         }]}>
-                          <Text style={[styles.sgBadgeText, { color: sgColorObj ? sgColorObj.text : '#fff' }]}>
+                          <Text style={[styles.sgBadgeText, { color: sgColorObj ? sgColorObj.text : tp.text }]}>
                             {getSkillGroupDisplayName(classification.skill_group)}
                           </Text>
                         </View>
@@ -656,7 +659,7 @@ export function TicketCreateModal({
                 <View style={styles.togglesContainer}>
                   {showInternalToggle && (
                     <TouchableOpacity style={styles.toggleCard} onPress={() => setIsInternal(!isInternal)} activeOpacity={0.8}>
-                      <BlurView intensity={18} tint="dark" style={StyleSheet.absoluteFill} />
+                      <BlurView intensity={18} tint={tp.blurTint} style={StyleSheet.absoluteFill} />
                       <View style={styles.toggleCardLeft}>
                         <View style={[styles.toggleIconBg, { backgroundColor: 'rgba(245,158,11,0.12)' }]}>
                           <Ionicons name="eye-off-outline" size={16} color="#F59E0B" />
@@ -673,7 +676,7 @@ export function TicketCreateModal({
                   )}
 
                   <TouchableOpacity style={styles.toggleCard} onPress={() => setIsCritical(!isCritical)} activeOpacity={0.8}>
-                    <BlurView intensity={18} tint="dark" style={StyleSheet.absoluteFill} />
+                    <BlurView intensity={18} tint={tp.blurTint} style={StyleSheet.absoluteFill} />
                     <View style={styles.toggleCardLeft}>
                       <View style={[styles.toggleIconBg, { backgroundColor: isCritical ? 'rgba(239,68,68,0.15)' : 'rgba(239,68,68,0.08)' }]}>
                         <Ionicons name="warning-outline" size={16} color="#EF4444" />
@@ -692,7 +695,7 @@ export function TicketCreateModal({
                 {/* Error */}
                 {error && (
                   <View style={styles.errorCard}>
-                    <BlurView intensity={18} tint="dark" style={StyleSheet.absoluteFill} />
+                    <BlurView intensity={18} tint={tp.blurTint} style={StyleSheet.absoluteFill} />
                     <Ionicons name="alert-circle" size={16} color="#EF4444" />
                     <Text style={styles.errorText}>{error}</Text>
                   </View>
@@ -714,10 +717,10 @@ export function TicketCreateModal({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: '#05050A',
+    backgroundColor: tp.screen('#05050A'),
   },
   header: {
     flexDirection: 'row',
@@ -734,8 +737,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderColor: tp.line(0.1),
+    backgroundColor: tp.fill(0.06),
   },
   headerCenter: {
     alignItems: 'center',
@@ -743,12 +746,12 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: tp.text,
     letterSpacing: 0.5,
   },
   headerSubtitle: {
     fontSize: 11,
-    color: 'rgba(255,255,255,0.35)',
+    color: tp.ink(0.35),
     marginTop: 1,
     fontWeight: '500',
   },
@@ -774,14 +777,14 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: tp.line(0.08),
     padding: 18,
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    backgroundColor: tp.fill(0.03),
   },
   sectionLabel: {
     fontSize: 10,
     fontWeight: '800',
-    color: 'rgba(255,255,255,0.35)',
+    color: tp.ink(0.35),
     textTransform: 'uppercase',
     letterSpacing: 1.5,
   },
@@ -790,8 +793,8 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderColor: tp.line(0.1),
+    backgroundColor: tp.fill(0.05),
   },
   filterChipActive: {
     backgroundColor: 'rgba(99,102,241,0.25)',
@@ -800,10 +803,10 @@ const styles = StyleSheet.create({
   filterChipText: {
     fontSize: 12,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.5)',
+    color: tp.ink(0.5),
   },
   filterChipTextActive: {
-    color: '#A5B4FC',
+    color: tp.accent('#A5B4FC'),
   },
 
   // Main Input
@@ -818,13 +821,13 @@ const styles = StyleSheet.create({
     paddingTop: 16,
     paddingBottom: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
-    backgroundColor: 'rgba(30, 35, 55, 0.75)',
+    borderColor: tp.line(0.14),
+    backgroundColor: tp.dk('rgba(30, 35, 55, 0.75)', '#FFFFFF'),
     overflow: 'hidden',
   },
   textArea: {
     fontSize: 15,
-    color: '#FFFFFF',
+    color: tp.text,
     height: 150,
     fontWeight: '400',
     lineHeight: 22,
@@ -843,7 +846,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(99,102,241,0.35)',
   },
   suggestionText: {
-    color: '#A5B4FC',
+    color: tp.accent('#A5B4FC'),
     fontSize: 12,
     fontWeight: '600',
   },
@@ -852,7 +855,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: tp.line(0.1),
   },
   mentionItem: {
     flexDirection: 'row',
@@ -860,7 +863,7 @@ const styles = StyleSheet.create({
     gap: 10,
     padding: 10,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.06)',
+    borderBottomColor: tp.line(0.06),
   },
   avatarMini: {
     width: 30,
@@ -869,9 +872,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  avatarText: { color: '#fff', fontSize: 11, fontWeight: '800' },
-  mentionName: { fontSize: 13, fontWeight: '700', color: '#fff' },
-  mentionRole: { fontSize: 10, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', marginTop: 1 },
+  avatarText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
+  mentionName: { fontSize: 13, fontWeight: '700', color: tp.text },
+  mentionRole: { fontSize: 10, color: tp.ink(0.4), textTransform: 'uppercase', marginTop: 1 },
   taggedRow: { flexDirection: 'row', marginTop: 8 },
   taggedChip: {
     flexDirection: 'row',
@@ -898,7 +901,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(96,165,250,0.25)',
   },
-  mediaBadgeText: { color: '#60A5FA', fontSize: 12, fontWeight: '600' },
+  mediaBadgeText: { color: tp.accent('#60A5FA'), fontSize: 12, fontWeight: '600' },
   toolbar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -916,9 +919,9 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.07)',
+    backgroundColor: tp.fill(0.07),
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: tp.line(0.1),
   },
   pillBtn: {
     flexDirection: 'row',
@@ -927,9 +930,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.07)',
+    backgroundColor: tp.fill(0.07),
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: tp.line(0.1),
   },
   pillBtnRecording: {
     backgroundColor: 'rgba(239,68,68,0.1)',
@@ -938,7 +941,7 @@ const styles = StyleSheet.create({
   pillBtnText: {
     fontSize: 12,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.65)',
+    color: tp.ink(0.65),
   },
   sendBtn: {
     width: 36,
@@ -998,13 +1001,13 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 999,
     borderWidth: 1,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: tp.fill(0.06),
+    borderColor: tp.line(0.12),
   },
   issueBadgeText: {
     fontSize: 11,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.7)',
+    color: tp.ink(0.7),
   },
   confidenceBadge: {
     paddingHorizontal: 10,
@@ -1018,7 +1021,7 @@ const styles = StyleSheet.create({
   },
   classifyingText: {
     fontSize: 12,
-    color: 'rgba(255,255,255,0.4)',
+    color: tp.ink(0.4),
     fontStyle: 'italic',
   },
 
@@ -1030,13 +1033,13 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: tp.line(0.08),
     paddingHorizontal: 16,
     paddingVertical: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    backgroundColor: tp.fill(0.03),
   },
   toggleCardLeft: {
     flexDirection: 'row',
@@ -1054,18 +1057,18 @@ const styles = StyleSheet.create({
   toggleCardLabel: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: tp.text,
   },
   toggleCardSub: {
     fontSize: 11,
-    color: 'rgba(255,255,255,0.38)',
+    color: tp.ink(0.38),
     marginTop: 1,
   },
   iosToggle: {
     width: 46,
     height: 26,
     borderRadius: 13,
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: tp.fill(0.12),
     padding: 3,
     justifyContent: 'center',
   },
@@ -1097,7 +1100,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(239,68,68,0.08)',
   },
   errorText: {
-    color: '#FCA5A5',
+    color: tp.accent('#FCA5A5'),
     fontSize: 13,
     fontWeight: '600',
     flex: 1,
@@ -1128,13 +1131,14 @@ const styles = StyleSheet.create({
   successTitle: {
     fontSize: 22,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: tp.text,
     marginBottom: 8,
   },
   successBody: {
     fontSize: 14,
-    color: 'rgba(255,255,255,0.45)',
+    color: tp.ink(0.45),
     textAlign: 'center',
     lineHeight: 20,
   },
 });
+const useStyles = createThemedStyles(makeStyles);

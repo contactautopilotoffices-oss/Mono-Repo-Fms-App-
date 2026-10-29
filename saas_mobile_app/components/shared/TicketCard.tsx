@@ -18,6 +18,7 @@ import SafeBlurView from '@/components/ui/SafeBlurView';
 import { useTheme } from '@/context';
 import { getPriorityConfig, getStatusConfig } from '@/utils/StatusColors';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 export interface TicketCardProps {
   id: string;
   title: string;
@@ -58,6 +59,7 @@ const TicketCard = memo(function TicketCard({
   onClick, onEdit, onDelete, onShare, onValidate, onReject, style, compact,
   tick, glass, blurIntensity = 40, blurContent = false, raisedByName,
 }: TicketCardProps) {
+  const tp = useThemedPalette();
   const dateObj = useMemo(() => new Date(createdAt), [createdAt]);
   const resolvedObj = useMemo(() => resolvedAt ? new Date(resolvedAt) : null, [resolvedAt]);
   const dateStr = dateObj.toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -269,7 +271,7 @@ const TicketCard = memo(function TicketCard({
                     <Text style={[styles.escalationInitials, { fontSize: compact ? 7 : 8 }, isLast && { color: '#EF4444' }]}>{initials}</Text>
                   )}
                 </View>
-                {!isLast && <Ionicons name="chevron-forward" size={compact ? 8 : 10} color="#FCA5A5" />}
+                {!isLast && <Ionicons name="chevron-forward" size={compact ? 8 : 10} color={tp.accent('#FCA5A5')} />}
               </React.Fragment>
             );
           })}

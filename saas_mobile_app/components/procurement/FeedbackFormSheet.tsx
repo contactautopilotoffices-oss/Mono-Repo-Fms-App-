@@ -6,7 +6,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text } from 'react-native';
 import { friendlyError } from '@/lib/errors';
-import { Sheet, Chip, Field, Btn, Banner, usePalette, ui, ACCENT, SUCCESS, WARN, DANGER } from './CatalogUi';
+import { Sheet, Chip, Field, Btn, Banner, usePalette, ui, ACCENT, SUCCESS, WARN, DANGER, toneText } from './CatalogUi';
 import { submitFeedback } from '@/services/procurementCatalogService';
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -150,7 +150,7 @@ export default function FeedbackFormSheet({ visible, onClose, onSuccess, propert
         ))}
       </View>
 
-      <Text style={[ui.sectionTitle, { color: ACCENT, marginBottom: 10 }]}>Housekeeping, Beverages & Tissue</Text>
+      <Text style={[ui.sectionTitle, { color: toneText(ACCENT, p.isDark), marginBottom: 10 }]}>Housekeeping, Beverages & Tissue</Text>
       <Question
         text="1. Was the material received as per your approved requisition?"
         options={['Yes', 'No']}
@@ -170,7 +170,7 @@ export default function FeedbackFormSheet({ visible, onClose, onSuccess, propert
         remarkPlaceholder="Remark for Q2 (Optional)..."
       />
 
-      <Text style={[ui.sectionTitle, { color: ACCENT, marginBottom: 10 }]}>Manpower</Text>
+      <Text style={[ui.sectionTitle, { color: toneText(ACCENT, p.isDark), marginBottom: 10 }]}>Manpower</Text>
       <Question
         text="1. How satisfied are you with the quality of manpower services provided?"
         options={['Good', 'Average', 'Poor']}
@@ -190,7 +190,7 @@ export default function FeedbackFormSheet({ visible, onClose, onSuccess, propert
         remarkPlaceholder="Remark for Reliever Punctuality (Optional)..."
       />
 
-      <Text style={[ui.sectionTitle, { color: ACCENT, marginBottom: 10 }]}>AMC (Annual Maintenance Contract)</Text>
+      <Text style={[ui.sectionTitle, { color: toneText(ACCENT, p.isDark), marginBottom: 10 }]}>AMC (Annual Maintenance Contract)</Text>
       <Question
         text="1. Does the vendor provide the service report on time?"
         options={['Yes', 'No']}

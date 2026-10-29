@@ -1,5 +1,5 @@
 // @ts-nocheck
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   View,
   Text,
@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import IconButton from '@/components/ui/IconButton';
+import { useTheme } from '@/context';
 import { AppToast } from '@/components/ui/AppToast';
 import { LoadingState } from '@/components/ui/StateViews';
 import { toast } from '@/lib/toast';
@@ -74,6 +75,11 @@ export default function ProcurementCatalogModal({
   onSuccess,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const { isDark } = useTheme();
+  const styles = useMemo(() => makeStyles(isDark), [isDark]);
+  // Light mode: darker shades of the status colours so text/icons stay readable on white.
+  const green = isDark ? '#10B981' : '#047857';
+  const red = isDark ? '#F43F5E' : '#BE123C';
 
   const [procurementUsers, setProcurementUsers] = useState<any[]>([]);
   const [selectedProcurementId, setSelectedProcurementId] = useState<string | null>(null);
@@ -351,10 +357,10 @@ export default function ProcurementCatalogModal({
     <Modal visible={isOpen} animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={{ flex: 1, backgroundColor: '#0F1521' }}
+        style={{ flex: 1, backgroundColor: isDark ? '#0F1521' : '#F8FAFC' }}
       >
         <View style={[styles.header, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
-          <IconButton icon="chevron-down" size={24} color="#FFF" accessibilityLabel="Close" onPress={onClose} />
+          <IconButton icon="chevron-down" size={24} color={isDark ? '#FFF' : '#1D1D1F'} accessibilityLabel="Close" onPress={onClose} />
           <View style={{ alignItems: 'center' }}>
             <Text style={styles.headerTitle}>Material Request</Text>
             <Text style={styles.headerSubtitle}>Add items for procurement</Text>
@@ -391,13 +397,13 @@ export default function ProcurementCatalogModal({
                       <Ionicons
                         name={type === 'rnm' ? 'pricetag-outline' : 'cube-outline'}
                         size={20}
-                        color={active ? '#7CB9A8' : '#64748B'}
+                        color={active ? (isDark ? '#7CB9A8' : '#3A7768') : '#64748B'}
                       />
                       <Text style={[styles.budgetCardText, active && styles.budgetCardTextActive]}>
                         {type === 'rnm' ? 'Repair &\nMaintenance' : 'General\nAccount'}
                       </Text>
                       {hasAmount && (
-                        <Text style={{ marginTop: 6, fontSize: 13, fontWeight: '800', color: remaining >= cartTotal ? '#10B981' : '#F43F5E' }}>
+                        <Text style={{ marginTop: 6, fontSize: 13, fontWeight: '800', color: remaining >= cartTotal ? green : red }}>
                           {money(remaining)} left
                         </Text>
                       )}
@@ -438,10 +444,10 @@ export default function ProcurementCatalogModal({
                         setShowProcurementDropdown(false);
                       }}
                     >
-                      <Text style={[styles.dropdownItemText, selectedProcurementId === u.id && { color: '#10B981', fontWeight: '700' }]}>
+                      <Text style={[styles.dropdownItemText, selectedProcurementId === u.id && { color: green, fontWeight: '700' }]}>
                         {u.full_name}
                       </Text>
-                      {selectedProcurementId === u.id && <Ionicons name="checkmark" size={16} color="#10B981" />}
+                      {selectedProcurementId === u.id && <Ionicons name="checkmark" size={16} color={green} />}
                     </TouchableOpacity>
                   ))}
                 </View>
@@ -501,7 +507,7 @@ export default function ProcurementCatalogModal({
                 <TextInput
                   style={[styles.customInput, { marginBottom: 10 }]}
                   placeholder="Search catalog"
-                  placeholderTextColor="#64748B"
+                  placeholderTextColor={isDark ? '#64748B' : '#9CA3AF'}
                   value={search}
                   onChangeText={setSearch}
                 />
@@ -510,9 +516,9 @@ export default function ProcurementCatalogModal({
                     <TouchableOpacity
                       key={cat}
                       onPress={() => setCategory(cat)}
-                      style={[styles.addItemBtn, { marginRight: 8 }, category !== cat && { backgroundColor: 'rgba(255,255,255,0.05)' }]}
+                      style={[styles.addItemBtn, { marginRight: 8 }, category !== cat && { backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.05)' }]}
                     >
-                      <Text style={[styles.addItemBtnText, category !== cat && { color: '#94A3B8' }]}>{cat}</Text>
+                      <Text style={[styles.addItemBtnText, category !== cat && { color: isDark ? '#94A3B8' : '#4B5563' }]}>{cat}</Text>
                     </TouchableOpacity>
                   ))}
                 </ScrollView>
@@ -536,7 +542,7 @@ export default function ProcurementCatalogModal({
                             height: 44,
                             borderRadius: 8,
                             marginRight: 10,
-                            backgroundColor: 'rgba(255,255,255,0.05)',
+                            backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.05)',
                             alignItems: 'center',
                             justifyContent: 'center',
                           }}
@@ -555,7 +561,7 @@ export default function ProcurementCatalogModal({
                       <Ionicons
                         name={inCart ? 'checkmark-circle' : 'add-circle-outline'}
                         size={24}
-                        color={inCart ? '#10B981' : '#7CB9A8'}
+                        color={inCart ? green : (isDark ? '#7CB9A8' : '#3A7768')}
                       />
                     </TouchableOpacity>
                   );
@@ -588,7 +594,7 @@ export default function ProcurementCatalogModal({
                   <TextInput
                     style={[styles.customInput, { marginBottom: 10 }]}
                     placeholder="Item Name (e.g. 50W LED Bulb)"
-                    placeholderTextColor="#64748B"
+                    placeholderTextColor={isDark ? '#64748B' : '#9CA3AF'}
                     value={item.name}
                     onChangeText={(v) => updateItem(item.id, 'name', v)}
                   />
@@ -597,14 +603,14 @@ export default function ProcurementCatalogModal({
                     <TextInput
                       style={[styles.customInput, { flex: 1 }]}
                       placeholder="Unit (pcs, kg, etc.)"
-                      placeholderTextColor="#64748B"
+                      placeholderTextColor={isDark ? '#64748B' : '#9CA3AF'}
                       value={item.unit}
                       onChangeText={(v) => updateItem(item.id, 'unit', v)}
                     />
                     <TextInput
                       style={[styles.customInput, { width: 80 }]}
                       placeholder="Qty"
-                      placeholderTextColor="#64748B"
+                      placeholderTextColor={isDark ? '#64748B' : '#9CA3AF'}
                       keyboardType="number-pad"
                       value={item.quantity}
                       onChangeText={(v) => updateItem(item.id, 'quantity', v)}
@@ -614,7 +620,7 @@ export default function ProcurementCatalogModal({
                   <TextInput
                     style={[styles.customInput, { marginTop: 10, height: 60, textAlignVertical: 'top' }]}
                     placeholder="Details, Specs, or Comments"
-                    placeholderTextColor="#64748B"
+                    placeholderTextColor={isDark ? '#64748B' : '#9CA3AF'}
                     multiline
                     value={item.description}
                     onChangeText={(v) => updateItem(item.id, 'description', v)}
@@ -623,7 +629,7 @@ export default function ProcurementCatalogModal({
                   <TextInput
                     style={[styles.customInput, { marginTop: 10 }]}
                     placeholder="Purchase Links (comma separated)"
-                    placeholderTextColor="#64748B"
+                    placeholderTextColor={isDark ? '#64748B' : '#9CA3AF'}
                     value={item.links}
                     onChangeText={(v) => updateItem(item.id, 'links', v)}
                   />
@@ -639,7 +645,7 @@ export default function ProcurementCatalogModal({
                       ) : (
                         <Ionicons name="camera-outline" size={20} color={item.photo ? '#10B981' : '#64748B'} />
                       )}
-                      <Text style={[styles.photoBtnText, item.photo && { color: '#10B981' }]}>
+                      <Text style={[styles.photoBtnText, item.photo && { color: green }]}>
                         {item.photo ? 'Photo Selected' : 'Add Photo'}
                       </Text>
                     </TouchableOpacity>
@@ -688,33 +694,33 @@ export default function ProcurementCatalogModal({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (isDark: boolean) => StyleSheet.create({
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingBottom: 16,
-    backgroundColor: '#0F1521',
+    backgroundColor: isDark ? '#0F1521' : '#FFFFFF',
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.05)',
+    borderBottomColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.08)',
   },
   backBtn: {
     width: 40,
     height: 40,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.05)',
     borderRadius: 20,
   },
   headerTitle: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#FFF',
+    color: isDark ? '#FFF' : '#1D1D1F',
   },
   headerSubtitle: {
     fontSize: 12,
-    color: 'rgba(255,255,255,0.5)',
+    color: isDark ? 'rgba(255,255,255,0.5)' : '#6B7280',
     marginTop: 2,
   },
   centered: {
@@ -737,7 +743,7 @@ const styles = StyleSheet.create({
   sectionLabel: {
     fontSize: 13,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.7)',
+    color: isDark ? 'rgba(255,255,255,0.7)' : '#4B5563',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
@@ -753,15 +759,15 @@ const styles = StyleSheet.create({
   addItemBtnText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#10B981',
+    color: isDark ? '#10B981' : '#047857',
   },
   budgetCard: {
     flex: 1,
     padding: 16,
     borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : '#FFFFFF',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.10)',
     alignItems: 'center',
   },
   budgetCardActive: {
@@ -777,22 +783,22 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   budgetCardTextActive: {
-    color: '#7CB9A8',
+    color: isDark ? '#7CB9A8' : '#3A7768',
   },
   dropdownTrigger: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#FFFFFF',
     borderRadius: 12,
     padding: 16,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.10)',
   },
   dropdownText: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#FFF',
+    color: isDark ? '#FFF' : '#1D1D1F',
   },
   dropdownPlaceholder: {
     fontSize: 15,
@@ -800,10 +806,10 @@ const styles = StyleSheet.create({
   },
   dropdownMenu: {
     marginTop: 8,
-    backgroundColor: '#1E293B',
+    backgroundColor: isDark ? '#1E293B' : '#FFFFFF',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.10)',
     overflow: 'hidden',
   },
   dropdownItem: {
@@ -812,22 +818,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.05)',
+    borderBottomColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.08)',
   },
   dropdownItemActive: {
     backgroundColor: 'rgba(16,185,129,0.05)',
   },
   dropdownItemText: {
     fontSize: 15,
-    color: '#FFF',
+    color: isDark ? '#FFF' : '#1D1D1F',
   },
   itemCard: {
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : '#FFFFFF',
     borderRadius: 16,
     padding: 16,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.10)',
   },
   itemHeader: {
     flexDirection: 'row',
@@ -838,7 +844,7 @@ const styles = StyleSheet.create({
   itemNumber: {
     fontSize: 14,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.7)',
+    color: isDark ? 'rgba(255,255,255,0.7)' : '#4B5563',
   },
   removeItemBtn: {
     padding: 4,
@@ -848,13 +854,13 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   customInput: {
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#FFFFFF',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.10)',
     paddingHorizontal: 16,
     paddingVertical: 14,
-    color: '#FFF',
+    color: isDark ? '#FFF' : '#1D1D1F',
     fontSize: 15,
   },
   photoBtn: {
@@ -864,10 +870,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     paddingVertical: 14,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#FFFFFF',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.10)',
   },
   photoBtnActive: {
     backgroundColor: 'rgba(16,185,129,0.08)',
@@ -893,14 +899,14 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     marginTop: 10,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.10)',
   },
   footer: {
     paddingTop: 16,
     paddingHorizontal: 20,
-    backgroundColor: '#0F1521',
+    backgroundColor: isDark ? '#0F1521' : '#FFFFFF',
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.05)',
+    borderTopColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.08)',
   },
   submitBtn: {
     flexDirection: 'row',

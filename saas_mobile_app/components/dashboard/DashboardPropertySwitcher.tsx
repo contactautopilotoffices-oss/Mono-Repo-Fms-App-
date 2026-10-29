@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import PropertySwitcherModal from '@/components/dashboard/PropertySwitcherModal';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 interface Props {
   canSwitchProperty: boolean;
   propertyPhoto?: string | null;
@@ -18,6 +19,7 @@ export default function DashboardPropertySwitcher({
   propertyId,
   orgId,
 }: Props) {
+  const tp = useThemedPalette();
   const router = useRouter();
   const [showModal, setShowModal] = useState(false);
 
@@ -34,9 +36,9 @@ export default function DashboardPropertySwitcher({
           overflow: 'hidden',
           padding: 0,
           borderWidth: 1,
-          borderColor: 'rgba(255,255,255,0.2)',
+          borderColor: tp.line(0.2),
           borderRadius: 18,
-          backgroundColor: 'rgba(255,255,255,0.1)',
+          backgroundColor: tp.fill(0.1),
         }}
         onPress={() => setShowModal(true)}
         activeOpacity={0.7}
@@ -48,14 +50,14 @@ export default function DashboardPropertySwitcher({
             resizeMode="cover"
           />
         ) : (
-          <Ionicons name="business" size={18} color="#FFFFFF" />
+          <Ionicons name="business" size={18} color={tp.text} />
         )}
         <View
           style={{
             position: 'absolute',
             bottom: -2,
             right: -2,
-            backgroundColor: '#0B0B0F',
+            backgroundColor: tp.surface('#0B0B0F'),
             borderRadius: 8,
             width: 16,
             height: 16,
@@ -63,7 +65,7 @@ export default function DashboardPropertySwitcher({
             justifyContent: 'center',
           }}
         >
-          <Ionicons name="swap-vertical" size={10} color="#FFFFFF" />
+          <Ionicons name="swap-vertical" size={10} color={tp.text} />
         </View>
       </TouchableOpacity>
 

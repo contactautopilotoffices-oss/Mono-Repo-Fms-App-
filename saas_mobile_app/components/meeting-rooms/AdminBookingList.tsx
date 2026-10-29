@@ -26,6 +26,7 @@ import { Image as ExpoImage } from 'expo-image';
 import { toast } from '@/lib/toast';
 import IconButton from '@/components/ui/IconButton';
 import { AppToast } from '@/components/ui/AppToast';
+import { useTenantGlass, readableTone, type TenantGlass } from '@/components/tenant/tenantGlass';
 
 // Web AdminBookingList (property admin "Bookings" view): day timeline with free gaps you can quick-book
 // (with a guest email), a list view with CONFIRMED / PAST / CANCELLED labels, and a booking detail sheet.
@@ -82,6 +83,8 @@ const isBookingPast = (bookingDate: string, startTime: string) => {
 };
 
 export default function AdminBookingList({ propertyId, rooms, bookings, currentUserId, propertyRole, isMasterAdmin, refreshing, onChanged }: Props) {
+  const g = useTenantGlass();
+  const styles = useMemo(() => makeStyles(g), [g]);
   const todayStr = useMemo(() => toDateStr(new Date()), []);
   const [selectedDate, setSelectedDate] = useState(todayStr);
   const [viewMode, setViewMode] = useState<'timeline' | 'list'>('timeline');
@@ -160,7 +163,7 @@ export default function AdminBookingList({ propertyId, rooms, bookings, currentU
   const liveStatus = (roomBookings: MeetingRoomBooking[]): { label: string; sub?: string; color: string; bg: string } => {
     if (selectedDate !== todayStr) {
       const n = roomBookings.filter((b) => b.status === 'confirmed').length;
-      return { label: n > 0 ? `${n} Bookings` : 'No Bookings', color: '#94A3B8', bg: 'rgba(255,255,255,0.06)' };
+      return { label: n > 0 ? `${n} Bookings` : 'No Bookings', color: '#94A3B8', bg: g.pick('rgba(255,255,255,0.06)', 'rgba(15,23,42,0.05)') };
     }
     const cur = nowMins();
     const active = roomBookings.find((b) => b.status === 'confirmed' && cur >= timeToMins(b.start_time) && cur < timeToMins(b.end_time));
@@ -267,7 +270,7 @@ export default function AdminBookingList({ propertyId, rooms, bookings, currentU
     const color = cancelled ? '#F43F5E' : past ? '#94A3B8' : '#10B981';
     return (
       <View style={[styles.badge, { borderColor: `${color}55`, backgroundColor: `${color}1F` }]}>
-        <Text style={[styles.badgeText, { color }]}>{label}</Text>
+        <Text style={[styles.badgeText, { color: readableTone(color, g.isDark) }]}>{label}</Text>
       </View>
     );
   };
@@ -287,14 +290,14 @@ export default function AdminBookingList({ propertyId, rooms, bookings, currentU
             <ExpoImage source={{ uri: room.photo_url }} style={styles.roomPhoto} contentFit="cover" cachePolicy="memory-disk" transition={150} />
           ) : (
             <View style={[styles.roomPhoto, styles.roomPhotoEmpty]}>
-              <LayoutGrid size={20} color="#94A3B8" />
+              <LayoutGrid size={20} color={g.pick('#94A3B8', '#64748B')} />
             </View>
           )}
           <View style={{ flex: 1, minWidth: 0 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
               <Text style={styles.roomName} numberOfLines={1}>{room.name}</Text>
               <View style={[styles.badge, { backgroundColor: status.bg, borderColor: `${status.color}55` }]}>
-                <Text style={[styles.badgeText, { color: status.color }]}>{status.label}</Text>
+                <Text style={[styles.badgeText, { color: readableTone(status.color, g.isDark) }]}>{status.label}</Text>
               </View>
             </View>
             <Text style={styles.meta} numberOfLines={1}>
@@ -361,13 +364,13 @@ export default function AdminBookingList({ propertyId, rooms, bookings, currentU
                   style={[
                     styles.interval,
                     booked
-                      ? { backgroundColor: cancelled ? 'rgba(244,63,94,0.08)' : 'rgba(255,255,255,0.04)', borderColor: 'rgba(255,255,255,0.1)' }
+                      ? { backgroundColor: cancelled ? 'rgba(244,63,94,0.08)' : g.pick('rgba(255,255,255,0.04)', 'rgba(15,23,42,0.04)'), borderColor: g.line(0.1) }
                       : { backgroundColor: 'rgba(16,185,129,0.08)', borderColor: 'rgba(16,185,129,0.3)' },
                   ]}
                 >
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Clock size={13} color={booked ? '#CBD5E1' : '#34D399'} />
+                      <Clock size={13} color={booked ? g.pick('#CBD5E1', '#64748B') : g.pick('#34D399', '#059669')} />
                       <Text style={styles.intervalTime}>
                         {formatTime12h(int.start)} - {formatTime12h(int.end)}
                       </Text>
@@ -405,7 +408,7 @@ export default function AdminBookingList({ propertyId, rooms, bookings, currentU
           <ExpoImage source={{ uri: b.meeting_room.photo_url }} style={styles.roomPhoto} contentFit="cover" cachePolicy="memory-disk" transition={150} />
         ) : (
           <View style={[styles.roomPhoto, styles.roomPhotoEmpty]}>
-            <CalendarDays size={20} color="#94A3B8" />
+            <CalendarDays size={20} color={g.pick('#94A3B8', '#64748B')} />
           </View>
         )}
         <View style={{ flex: 1, minWidth: 0 }}>
@@ -417,7 +420,7 @@ export default function AdminBookingList({ propertyId, rooms, bookings, currentU
             {new Date(`${cleanDate(b.booking_date)}T00:00:00`).toLocaleDateString('en-GB')} • {formatTime12h(b.start_time)} - {formatTime12h(b.end_time)}
           </Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
-            <User size={11} color="#94A3B8" />
+            <User size={11} color={g.pick('#94A3B8', '#64748B')} />
             <Text style={styles.meta}>{b.tenant?.full_name || 'Member'}</Text>
           </View>
           {b.attendee_email ? <Text style={styles.guest}>Guest Email: {b.attendee_email}</Text> : null}
@@ -446,14 +449,14 @@ export default function AdminBookingList({ propertyId, rooms, bookings, currentU
         <View style={styles.controls}>
           <View style={styles.dateNav}>
             <TouchableOpacity style={styles.navBtn} onPress={() => shiftDay(-1)}>
-              <ChevronLeft size={16} color="#CBD5E1" />
+              <ChevronLeft size={16} color={g.pick('#CBD5E1', '#475569')} />
             </TouchableOpacity>
             <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
               <CalendarDays size={14} color="#708F96" />
               <Text style={styles.dateText}>{displayDate(selectedDate)}</Text>
             </View>
             <TouchableOpacity style={styles.navBtn} onPress={() => shiftDay(1)}>
-              <ChevronRight size={16} color="#CBD5E1" />
+              <ChevronRight size={16} color={g.pick('#CBD5E1', '#475569')} />
             </TouchableOpacity>
             {selectedDate !== todayStr && (
               <TouchableOpacity style={styles.todayBtn} onPress={() => setSelectedDate(todayStr)}>
@@ -464,11 +467,11 @@ export default function AdminBookingList({ propertyId, rooms, bookings, currentU
 
           <View style={styles.switchRow}>
             <TouchableOpacity style={[styles.switchBtn, viewMode === 'list' && styles.switchBtnActive]} onPress={() => setViewMode('list')}>
-              <ListFilter size={13} color={viewMode === 'list' ? '#FFF' : '#94A3B8'} />
+              <ListFilter size={13} color={viewMode === 'list' ? '#FFF' : g.pick('#94A3B8', '#64748B')} />
               <Text style={[styles.switchText, viewMode === 'list' && styles.switchTextActive]}>List View</Text>
             </TouchableOpacity>
             <TouchableOpacity style={[styles.switchBtn, viewMode === 'timeline' && styles.switchBtnActive]} onPress={() => setViewMode('timeline')}>
-              <LayoutGrid size={13} color={viewMode === 'timeline' ? '#FFF' : '#94A3B8'} />
+              <LayoutGrid size={13} color={viewMode === 'timeline' ? '#FFF' : g.pick('#94A3B8', '#64748B')} />
               <Text style={[styles.switchText, viewMode === 'timeline' && styles.switchTextActive]}>Visual Timeline</Text>
             </TouchableOpacity>
           </View>
@@ -487,13 +490,13 @@ export default function AdminBookingList({ propertyId, rooms, bookings, currentU
           </ScrollView>
 
           <View style={styles.searchBox}>
-            <Search size={14} color="#94A3B8" />
+            <Search size={14} color={g.pick('#94A3B8', '#64748B')} />
             <TextInput
               style={styles.searchInput}
               value={searchTerm}
               onChangeText={setSearchTerm}
               placeholder="Search client or room..."
-              placeholderTextColor="rgba(255,255,255,0.3)"
+              placeholderTextColor={g.ink(0.3)}
             />
           </View>
 
@@ -516,7 +519,7 @@ export default function AdminBookingList({ propertyId, rooms, bookings, currentU
           )
         ) : listBookings.length === 0 ? (
           <View style={styles.empty}>
-            <CalendarDays size={36} color="rgba(255,255,255,0.2)" />
+            <CalendarDays size={36} color={g.ink(0.2)} />
             <Text style={styles.meta}>No bookings found for selected criteria</Text>
           </View>
         ) : (
@@ -538,22 +541,22 @@ export default function AdminBookingList({ propertyId, rooms, bookings, currentU
                     </Text>
                   </View>
                   {statusBadge(detail)}
-                  <IconButton accessibilityLabel="Close" onPress={() => setDetail(null)} size={18} color="#94A3B8" style={{ marginRight: -10 }} />
+                  <IconButton accessibilityLabel="Close" onPress={() => setDetail(null)} size={18} color={g.pick('#94A3B8', '#64748B')} style={{ marginRight: -10 }} />
                 </View>
                 <View style={{ padding: 16, gap: 8 }}>
                   <View style={styles.detailRow}>
-                    <User size={14} color="#94A3B8" />
+                    <User size={14} color={g.pick('#94A3B8', '#64748B')} />
                     <Text style={styles.detailText}>{detail.tenant?.full_name || 'Member'}</Text>
                   </View>
                   {detail.tenant?.email ? (
                     <View style={styles.detailRow}>
-                      <Mail size={14} color="#94A3B8" />
+                      <Mail size={14} color={g.pick('#94A3B8', '#64748B')} />
                       <Text style={styles.detailText}>{detail.tenant.email}</Text>
                     </View>
                   ) : null}
                   {detail.attendee_email ? (
                     <Text style={styles.detailText}>
-                      <Text style={{ color: '#94A3B8' }}>Invited Guest: </Text>
+                      <Text style={{ color: g.pick('#94A3B8', '#475569') }}>Invited Guest: </Text>
                       {detail.attendee_email}
                     </Text>
                   ) : null}
@@ -592,7 +595,7 @@ export default function AdminBookingList({ propertyId, rooms, bookings, currentU
                       onPress={() => setQuickBook(null)}
                       disabled={qbSubmitting}
                       size={18}
-                      color="#94A3B8"
+                      color={g.pick('#94A3B8', '#64748B')}
                       style={{ marginTop: -10, marginRight: -10 }}
                     />
                   </View>
@@ -605,7 +608,7 @@ export default function AdminBookingList({ propertyId, rooms, bookings, currentU
                         value={qbComment}
                         onChangeText={setQbComment}
                         placeholder="e.g. Client meeting"
-                        placeholderTextColor="rgba(255,255,255,0.3)"
+                        placeholderTextColor={g.ink(0.3)}
                         multiline
                       />
                     </View>
@@ -616,7 +619,7 @@ export default function AdminBookingList({ propertyId, rooms, bookings, currentU
                         value={qbGuestEmail}
                         onChangeText={setQbGuestEmail}
                         placeholder="guest@company.com"
-                        placeholderTextColor="rgba(255,255,255,0.3)"
+                        placeholderTextColor={g.ink(0.3)}
                         keyboardType="email-address"
                         autoCapitalize="none"
                         autoCorrect={false}
@@ -643,66 +646,66 @@ export default function AdminBookingList({ propertyId, rooms, bookings, currentU
   );
 }
 
-const styles = StyleSheet.create({
-  controls: { gap: 10, padding: 12, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
-  dateNav: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.2)', borderRadius: 12, padding: 4 },
+const makeStyles = (g: TenantGlass) => StyleSheet.create({
+  controls: { gap: 10, padding: 12, borderRadius: 16, backgroundColor: g.glass(0.05), borderWidth: 1, borderColor: g.line(0.1) },
+  dateNav: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: g.recess(0.2), borderRadius: 12, padding: 4 },
   navBtn: { padding: 6, borderRadius: 8 },
-  dateText: { fontSize: 13, fontFamily: 'Urbanist-Bold', color: '#FFFFFF' },
-  todayBtn: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.08)' },
-  todayText: { fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#E2E8F0', textTransform: 'uppercase' },
-  switchRow: { flexDirection: 'row', gap: 4, backgroundColor: 'rgba(0,0,0,0.2)', borderRadius: 12, padding: 4 },
+  dateText: { fontSize: 13, fontFamily: 'Urbanist-Bold', color: g.ink() },
+  todayBtn: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: g.glass(0.08) },
+  todayText: { fontSize: 10, fontFamily: 'Urbanist-Bold', color: g.pick('#E2E8F0', '#1E293B'), textTransform: 'uppercase' },
+  switchRow: { flexDirection: 'row', gap: 4, backgroundColor: g.recess(0.2), borderRadius: 12, padding: 4 },
   switchBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 8, borderRadius: 10 },
   switchBtnActive: { backgroundColor: '#4a7c7d' },
-  switchText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: '#94A3B8', textTransform: 'uppercase' },
+  switchText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: g.pick('#94A3B8', '#475569'), textTransform: 'uppercase' },
   switchTextActive: { color: '#FFFFFF' },
-  chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
+  chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10, backgroundColor: g.glass(0.06), borderWidth: 1, borderColor: g.line(0.1) },
   chipActive: { backgroundColor: '#4a7c7d', borderColor: '#4a7c7d' },
-  chipText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: '#CBD5E1' },
+  chipText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: g.pick('#CBD5E1', '#334155') },
   chipTextActive: { color: '#FFFFFF' },
-  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.2)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
-  searchInput: { flex: 1, paddingVertical: 8, color: '#FFFFFF', fontFamily: 'Urbanist-Medium', fontSize: 13 },
-  card: { padding: 14, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
+  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderRadius: 10, backgroundColor: g.recess(0.2), borderWidth: 1, borderColor: g.line(0.08) },
+  searchInput: { flex: 1, paddingVertical: 8, color: g.ink(), fontFamily: 'Urbanist-Medium', fontSize: 13 },
+  card: { padding: 14, borderRadius: 16, backgroundColor: g.glass(0.05), borderWidth: 1, borderColor: g.line(0.1) },
   roomHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   roomPhoto: { width: 52, height: 52, borderRadius: 12 },
-  roomPhotoEmpty: { backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center' },
-  roomName: { flexShrink: 1, fontSize: 15, fontFamily: 'Poppins-Bold', color: '#FFFFFF' },
-  meta: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: '#94A3B8', marginTop: 2 },
-  tiny: { fontSize: 10, fontFamily: 'Urbanist-Bold', color: 'rgba(148,163,184,0.8)', marginTop: 4, textTransform: 'uppercase' },
-  guest: { fontSize: 12, fontFamily: 'Urbanist-Bold', color: '#708F96', marginTop: 3 },
-  comment: { fontSize: 12, fontFamily: 'Urbanist-SemiBold', fontStyle: 'italic', color: '#CBD5E1', marginTop: 3 },
+  roomPhotoEmpty: { backgroundColor: g.glass(0.06), alignItems: 'center', justifyContent: 'center' },
+  roomName: { flexShrink: 1, fontSize: 15, fontFamily: 'Poppins-Bold', color: g.ink() },
+  meta: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: g.pick('#94A3B8', '#475569'), marginTop: 2 },
+  tiny: { fontSize: 10, fontFamily: 'Urbanist-Bold', color: g.pick('rgba(148,163,184,0.8)', '#64748B'), marginTop: 4, textTransform: 'uppercase' },
+  guest: { fontSize: 12, fontFamily: 'Urbanist-Bold', color: g.pick('#708F96', '#5A737A'), marginTop: 3 },
+  comment: { fontSize: 12, fontFamily: 'Urbanist-SemiBold', fontStyle: 'italic', color: g.pick('#CBD5E1', '#334155'), marginTop: 3 },
   badge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, borderWidth: 1, alignSelf: 'flex-start' },
   badgeText: { fontSize: 9, fontFamily: 'Urbanist-Bold', letterSpacing: 0.5 },
   stripLabels: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
-  stripLabel: { fontSize: 9, fontFamily: 'Urbanist-Bold', color: '#94A3B8' },
-  strip: { height: 38, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.25)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', overflow: 'hidden' },
-  stripHour: { flex: 1, borderRightWidth: 1, borderRightColor: 'rgba(255,255,255,0.06)' },
+  stripLabel: { fontSize: 9, fontFamily: 'Urbanist-Bold', color: g.pick('#94A3B8', '#475569') },
+  strip: { height: 38, borderRadius: 10, backgroundColor: g.recess(0.25), borderWidth: 1, borderColor: g.line(0.08), overflow: 'hidden' },
+  stripHour: { flex: 1, borderRightWidth: 1, borderRightColor: g.line(0.06) },
   stripBlock: { position: 'absolute', top: 4, bottom: 4, borderRadius: 7, paddingHorizontal: 4, justifyContent: 'center' },
   stripBlockText: { fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#FFFFFF' },
   nowLine: { position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: '#F43F5E' },
-  scheduleToggle: { marginTop: 12, paddingVertical: 9, borderRadius: 10, alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
-  scheduleToggleText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: '#E2E8F0', textTransform: 'uppercase' },
+  scheduleToggle: { marginTop: 12, paddingVertical: 9, borderRadius: 10, alignItems: 'center', backgroundColor: g.glass(0.05), borderWidth: 1, borderColor: g.line(0.1) },
+  scheduleToggleText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: g.pick('#E2E8F0', '#1E293B'), textTransform: 'uppercase' },
   interval: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 12, borderWidth: 1 },
-  intervalTime: { fontSize: 12, fontFamily: 'Urbanist-Bold', color: '#FFFFFF' },
+  intervalTime: { fontSize: 12, fontFamily: 'Urbanist-Bold', color: g.ink() },
   bookBtn: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: '#4a7c7d' },
   bookBtnText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: '#FFFFFF', textTransform: 'uppercase' },
-  detailsBtn: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)' },
-  detailsBtnText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: '#CBD5E1' },
+  detailsBtn: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: g.line(0.15) },
+  detailsBtnText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: g.pick('#CBD5E1', '#334155') },
   cancelBtn: { marginTop: 10, alignSelf: 'flex-end', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, backgroundColor: 'rgba(244,63,94,0.12)', borderWidth: 1, borderColor: 'rgba(244,63,94,0.35)', alignItems: 'center' },
-  cancelBtnText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: '#F43F5E', textTransform: 'uppercase' },
-  empty: { alignItems: 'center', gap: 8, paddingVertical: 40, borderRadius: 16, borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,0.12)' },
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', padding: 20 },
-  modal: { backgroundColor: '#1E293B', borderRadius: 20, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
-  modalHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 16, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.1)' },
-  modalTitle: { fontSize: 17, fontFamily: 'Poppins-Bold', color: '#FFFFFF' },
-  modalFooter: { flexDirection: 'row', gap: 10, padding: 16, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)' },
+  cancelBtnText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: g.pick('#F43F5E', '#BE123C'), textTransform: 'uppercase' },
+  empty: { alignItems: 'center', gap: 8, paddingVertical: 40, borderRadius: 16, borderWidth: 1.5, borderStyle: 'dashed', borderColor: g.line(0.12) },
+  overlay: { flex: 1, backgroundColor: g.overlay(0.65), justifyContent: 'center', padding: 20 },
+  modal: { backgroundColor: g.pick('#1E293B', '#FFFFFF'), borderRadius: 20, overflow: 'hidden', borderWidth: 1, borderColor: g.line(0.1) },
+  modalHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 16, borderBottomWidth: 1, borderBottomColor: g.line(0.1) },
+  modalTitle: { fontSize: 17, fontFamily: 'Poppins-Bold', color: g.ink() },
+  modalFooter: { flexDirection: 'row', gap: 10, padding: 16, borderTopWidth: 1, borderTopColor: g.line(0.1) },
   detailRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  detailText: { fontSize: 13, fontFamily: 'Urbanist-SemiBold', color: '#E2E8F0' },
-  inputLabel: { fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#94A3B8', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 6 },
-  input: { backgroundColor: 'rgba(0,0,0,0.25)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, color: '#FFFFFF', fontFamily: 'Urbanist-Medium', fontSize: 14 },
-  errorText: { fontSize: 12, fontFamily: 'Urbanist-SemiBold', color: '#F87171', backgroundColor: 'rgba(244,63,94,0.1)', padding: 10, borderRadius: 10 },
+  detailText: { fontSize: 13, fontFamily: 'Urbanist-SemiBold', color: g.pick('#E2E8F0', '#1E293B') },
+  inputLabel: { fontSize: 10, fontFamily: 'Urbanist-Bold', color: g.pick('#94A3B8', '#475569'), textTransform: 'uppercase', letterSpacing: 1, marginBottom: 6 },
+  input: { backgroundColor: g.recess(0.25), borderWidth: 1, borderColor: g.line(0.1), borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, color: g.ink(), fontFamily: 'Urbanist-Medium', fontSize: 14 },
+  errorText: { fontSize: 12, fontFamily: 'Urbanist-SemiBold', color: g.pick('#F87171', '#B91C1C'), backgroundColor: 'rgba(244,63,94,0.1)', padding: 10, borderRadius: 10 },
   footerBtn: { flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingVertical: 12, borderRadius: 12 },
-  footerCancel: { borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)' },
-  footerCancelText: { fontSize: 14, fontFamily: 'Urbanist-Bold', color: '#CBD5E1' },
+  footerCancel: { borderWidth: 1, borderColor: g.line(0.15) },
+  footerCancelText: { fontSize: 14, fontFamily: 'Urbanist-Bold', color: g.pick('#CBD5E1', '#334155') },
   footerConfirm: { backgroundColor: '#4a7c7d' },
   footerConfirmText: { fontSize: 14, fontFamily: 'Urbanist-Bold', color: '#FFFFFF' },
 });

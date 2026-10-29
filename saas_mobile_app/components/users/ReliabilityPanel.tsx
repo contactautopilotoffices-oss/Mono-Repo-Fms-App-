@@ -9,6 +9,7 @@ import { ShieldCheck, AlertTriangle, Check } from 'lucide-react-native';
 import Skeleton from '@/components/ui/Skeleton';
 import { fetchReliability, type ReliabilityScore, type ReliabilityStrike } from '@/services/userService';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 const TONES = {
   emerald: { fg: '#10B981', bg: 'rgba(16,185,129,0.15)' },
   amber: { fg: '#F59E0B', bg: 'rgba(245,158,11,0.15)' },
@@ -16,6 +17,7 @@ const TONES = {
 };
 
 export default function ReliabilityPanel({ userId }: { userId: string }) {
+  const styles = useStyles();
   const [score, setScore] = useState<ReliabilityScore | null>(null);
   const [strikes, setStrikes] = useState<ReliabilityStrike[]>([]);
   const [loading, setLoading] = useState(true);
@@ -95,22 +97,22 @@ export default function ReliabilityPanel({ userId }: { userId: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   card: {
     padding: 16,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderColor: tp.line(0.08),
+    backgroundColor: tp.fill(0.04),
   },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   left: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   iconWrap: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  label: { color: '#94A3B8', fontSize: 10, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase' },
-  value: { color: '#FFFFFF', fontSize: 22, fontWeight: '900' },
-  outOf: { color: '#94A3B8', fontSize: 13, fontWeight: '700' },
-  meta: { color: '#94A3B8', fontSize: 11, marginTop: 4 },
-  strikes: { marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.08)', gap: 8 },
+  label: { color: tp.accent('#94A3B8'), fontSize: 10, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase' },
+  value: { color: tp.text, fontSize: 22, fontWeight: '900' },
+  outOf: { color: tp.accent('#94A3B8'), fontSize: 13, fontWeight: '700' },
+  meta: { color: tp.accent('#94A3B8'), fontSize: 11, marginTop: 4 },
+  strikes: { marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: tp.line(0.08), gap: 8 },
   strike: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -118,12 +120,13 @@ const styles = StyleSheet.create({
     padding: 10,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    borderColor: tp.line(0.08),
+    backgroundColor: tp.fill(0.03),
   },
   strikeOverturned: { borderColor: 'rgba(16,185,129,0.25)', backgroundColor: 'rgba(16,185,129,0.06)' },
-  strikeNote: { color: '#E2E8F0', fontSize: 12, fontWeight: '700' },
+  strikeNote: { color: tp.accent('#E2E8F0'), fontSize: 12, fontWeight: '700' },
   strikeNoteOverturned: { color: '#10B981', textDecorationLine: 'line-through' },
   overturned: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   overturnedText: { color: '#10B981', fontSize: 10, fontWeight: '900' },
 });
+const useStyles = createThemedStyles(makeStyles);

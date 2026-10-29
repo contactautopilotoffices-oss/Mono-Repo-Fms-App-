@@ -8,6 +8,7 @@ import SidekickFace, { type FaceState } from '@/components/dashboard/SidekickFac
 import { useCassandraStore } from '@/stores/cassandraStore';
 import type { CassandraVoiceState } from '@/hooks/voice/useCassandraVoice';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 export type NavActiveState = 'properties' | 'console' | 'analytics' | 'detail';
 
 interface BottomNavProps {
@@ -27,6 +28,8 @@ export default function BottomNav({
   onChat,
   insets,
 }: BottomNavProps) {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   const isPropsActive = active === 'properties' || active === 'detail';
 
   // Read live voice state from the shared Cassandra store
@@ -49,7 +52,7 @@ export default function BottomNav({
   return (
     <SafeBlurView
       intensity={40}
-      tint="dark"
+      tint={tp.blurTint}
       style={[
         styles.bottomNav,
         { paddingBottom: insets.bottom > 0 ? insets.bottom + 8 : 16 },
@@ -62,7 +65,7 @@ export default function BottomNav({
         <Ionicons
           name={isPropsActive ? 'grid' : 'grid-outline'}
           size={22}
-          color={isPropsActive ? '#FFF' : 'rgba(255,255,255,0.40)'}
+          color={isPropsActive ? tp.text : tp.icon(0.4)}
         />
         <Text style={[styles.navText, isPropsActive && styles.navTextActive]}>
           Properties
@@ -76,7 +79,7 @@ export default function BottomNav({
         <Ionicons
           name={active === 'console' ? 'settings' : 'settings-outline'}
           size={22}
-          color={active === 'console' ? '#FFF' : 'rgba(255,255,255,0.40)'}
+          color={active === 'console' ? tp.text : tp.icon(0.4)}
         />
         <Text style={[styles.navText, active === 'console' && styles.navTextActive]}>
           Console
@@ -97,7 +100,7 @@ export default function BottomNav({
         <Ionicons
           name={active === 'analytics' ? 'bar-chart' : 'bar-chart-outline'}
           size={22}
-          color={active === 'analytics' ? '#FFF' : 'rgba(255,255,255,0.40)'}
+          color={active === 'analytics' ? tp.text : tp.icon(0.4)}
         />
         <Text style={[styles.navText, active === 'analytics' && styles.navTextActive]}>
           Analytics
@@ -108,7 +111,7 @@ export default function BottomNav({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   bottomNav: {
     position: 'absolute',
     bottom: 24,
@@ -116,12 +119,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: tp.fill(0.05),
     paddingVertical: 10,
     paddingHorizontal: 20,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: tp.line(0.1),
     gap: 12,
     overflow: 'hidden',
     shadowColor: '#000',
@@ -139,13 +142,13 @@ const styles = StyleSheet.create({
     borderRadius: 22 
   },
   navItemActive: {
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: tp.fill(0.1),
   },
   navText: {
     display: 'none',
   },
   navTextActive: { 
-    color: '#FFFFFF' 
+    color: tp.text 
   },
   orbNavContainer: { 
     width: 44, 
@@ -155,3 +158,4 @@ const styles = StyleSheet.create({
     marginHorizontal: 2 
   },
 });
+const useStyles = createThemedStyles(makeStyles);

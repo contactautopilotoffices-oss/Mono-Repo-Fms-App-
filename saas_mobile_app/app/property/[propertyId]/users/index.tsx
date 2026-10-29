@@ -125,6 +125,7 @@ import { useServerQuery } from '@/hooks/useServerQuery';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { queryKeys } from '@/utils/queryKeys';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 interface UserWithMembership {
@@ -215,6 +216,8 @@ function SegmentedControl({
   colors: typeof Colors.light;
   tabs: Array<{ key: string; label: string }>;
 }) {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   return (
     <ScrollView
       horizontal
@@ -223,14 +226,14 @@ function SegmentedControl({
       contentContainerStyle={styles.segmentScrollContent} showsVerticalScrollIndicator={false}>
       <SafeBlurView
         intensity={60}
-        tint="dark"
+        tint={tp.blurTint}
         style={[
           styles.segmentContainer,
-          { borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', backgroundColor: 'rgba(15,23,42,0.65)', overflow: 'hidden' },
+          { borderWidth: 1, borderColor: tp.line(0.1), backgroundColor: tp.surface('rgba(15,23,42,0.65)'), overflow: 'hidden' },
         ]}
       >
         <LinearGradient
-          colors={['rgba(255,255,255,0.1)', 'rgba(255,255,255,0.04)', 'rgba(0,0,0,0.05)']}
+          colors={tp.isDark ? ['rgba(255,255,255,0.1)', 'rgba(255,255,255,0.04)', 'rgba(0,0,0,0.05)'] : ['rgba(255,255,255,0.5)', 'rgba(255,255,255,0.2)', 'rgba(255,255,255,0)']}
           style={StyleSheet.absoluteFillObject}
         />
         {tabs.map((tab) => {
@@ -240,7 +243,7 @@ function SegmentedControl({
               key={tab.key}
               style={[
                 styles.segmentItemScroll,
-                isSelected && { backgroundColor: 'rgba(255,255,255,0.15)' },
+                isSelected && { backgroundColor: tp.fill(0.15) },
               ]}
               onPress={() => onSelect(tab.key)}
               activeOpacity={0.7}
@@ -248,7 +251,7 @@ function SegmentedControl({
               <Text
                 style={[
                   styles.segmentText,
-                  { color: isSelected ? '#FFFFFF' : '#94A3B8' },
+                  { color: isSelected ? tp.text : tp.accent('#94A3B8') },
                   isSelected && styles.segmentTextSelected,
                 ]}
               >
@@ -283,6 +286,8 @@ function UserCard({
   onReject?: () => void;
   showProperty?: boolean;
 }) {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   const roleBadge = getRoleBadgeColor(displayRole(user) || 'staff');
   const status = getStatusDisplay(user);
   const initials = user.full_name
@@ -302,18 +307,18 @@ function UserCard({
     >
       <SafeBlurView
         intensity={60}
-        tint="dark"
+        tint={tp.blurTint}
         style={styles.userCard}
       >
         <LinearGradient
-          colors={['rgba(255,255,255,0.1)', 'rgba(255,255,255,0.04)', 'rgba(0,0,0,0.05)']}
+          colors={tp.isDark ? ['rgba(255,255,255,0.1)', 'rgba(255,255,255,0.04)', 'rgba(0,0,0,0.05)'] : ['rgba(255,255,255,0.5)', 'rgba(255,255,255,0.2)', 'rgba(255,255,255,0)']}
           style={StyleSheet.absoluteFillObject}
         />
         {/* Avatar */}
         <View
           style={[
             styles.avatarCircle,
-            { backgroundColor: 'rgba(255,255,255,0.08)', borderColor: 'rgba(255,255,255,0.15)' },
+            { backgroundColor: tp.fill(0.08), borderColor: tp.line(0.15) },
           ]}
         >
           {user.user_photo_url ? (
@@ -324,7 +329,7 @@ function UserCard({
               cachePolicy="memory-disk" transition={150}
             />
           ) : (
-            <Text style={[styles.avatarInitials, { color: '#FFFFFF' }]}>
+            <Text style={[styles.avatarInitials, { color: tp.text }]}>
               {initials}
             </Text>
           )}
@@ -334,7 +339,7 @@ function UserCard({
         <View style={styles.userCardInfo}>
           <View style={styles.userCardNameRow}>
             <Text
-              style={[styles.userCardName, { color: '#FFFFFF' }]}
+              style={[styles.userCardName, { color: tp.text }]}
               numberOfLines={1}
             >
               {user.full_name || 'Unknown'}
@@ -352,7 +357,7 @@ function UserCard({
           </View>
 
           <Text
-            style={[styles.userCardEmail, { color: '#94A3B8' }]}
+            style={[styles.userCardEmail, { color: tp.accent('#94A3B8') }]}
             numberOfLines={1}
           >
             {user.email}
@@ -374,16 +379,16 @@ function UserCard({
                 },
               ]}
             />
-            <Text style={[styles.statusText, { color: isPendingApproval(user) ? status.color : '#94A3B8' }]}>
+            <Text style={[styles.statusText, { color: isPendingApproval(user) ? status.color : tp.accent('#94A3B8') }]}>
               {status.label}
             </Text>
             {user.joined_at && (
               <>
-                <Text style={[styles.metaDivider, { color: 'rgba(255,255,255,0.3)' }]}>
+                <Text style={[styles.metaDivider, { color: tp.ink(0.3) }]}>
                   {' '}
                   ·{' '}
                 </Text>
-                <Text style={[styles.statusText, { color: '#94A3B8' }]}>
+                <Text style={[styles.statusText, { color: tp.accent('#94A3B8') }]}>
                   Joined {formatJoinDate(user.joined_at)}
                 </Text>
               </>
@@ -416,7 +421,7 @@ function UserCard({
         {/* Chevron */}
         <ChevronRight
           size={18}
-          color="rgba(255,255,255,0.4)"
+          color={tp.icon(0.4)}
           style={styles.chevron}
         />
       </SafeBlurView>
@@ -442,18 +447,20 @@ function formatJoinDate(dateStr: string): string {
 // ─── Empty State ─────────────────────────────────────────────────────────────
 
 function EmptyState({ colors }: { colors: typeof Colors.light }) {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   return (
     <View style={styles.emptyState}>
       <SafeBlurView
         intensity={40}
-        tint="dark"
+        tint={tp.blurTint}
         style={[
           styles.emptyIconWrap,
-          { borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)', backgroundColor: 'rgba(255,255,255,0.08)', overflow: 'hidden' },
+          { borderWidth: 1, borderColor: tp.line(0.15), backgroundColor: tp.fill(0.08), overflow: 'hidden' },
         ]}
       >
         <LinearGradient
-          colors={['rgba(255,255,255,0.12)', 'rgba(255,255,255,0.05)', 'rgba(0,0,0,0.05)']}
+          colors={tp.isDark ? ['rgba(255,255,255,0.12)', 'rgba(255,255,255,0.05)', 'rgba(0,0,0,0.05)'] : ['rgba(255,255,255,0.6)', 'rgba(255,255,255,0.25)', 'rgba(255,255,255,0)']}
           style={StyleSheet.absoluteFillObject}
         />
         <Search size={32} color={colors.primary} />
@@ -499,6 +506,8 @@ function UserDetailSheet({
   colors: typeof Colors.light;
   onUpdate: () => void;
 }) {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   const snapPoints = useMemo(() => ['60%', '92%'], []);
   const [showRolePicker, setShowRolePicker] = useState(false);
   const [selectedRole, setSelectedRole] = useState(displayRole(user));
@@ -640,8 +649,8 @@ function UserDetailSheet({
       enablePanDownToClose
       backdropComponent={SheetBackdrop}
       onChange={onSheetChange}
-      backgroundStyle={{ backgroundColor: '#0a0f1e' }}
-      handleIndicatorStyle={{ backgroundColor: 'rgba(255,255,255,0.25)', width: 40 }}
+      backgroundStyle={{ backgroundColor: tp.surface('#0a0f1e') }}
+      handleIndicatorStyle={{ backgroundColor: tp.fill(0.25), width: 40 }}
     >
       <BottomSheetScrollView contentContainerStyle={styles.sheetContent} showsVerticalScrollIndicator={false}>
         {/* Header */}
@@ -694,7 +703,7 @@ function UserDetailSheet({
               <View style={[styles.actionIconWrap, { backgroundColor: 'rgba(112,143,150,0.18)' }]}><Shield size={16} color="#708F96" /></View>
               <Text style={styles.actionText}>Change Role / Skills</Text>
             </View>
-            <ChevronRight size={16} color="rgba(255,255,255,0.25)" />
+            <ChevronRight size={16} color={tp.icon(0.25)} />
           </TouchableOpacity>
 
           {showRolePicker && (
@@ -757,7 +766,7 @@ function UserDetailSheet({
                         >
                           <Text style={[styles.skillItemText, isOn && styles.skillItemTextActive]}>{skill.label}</Text>
                           <View style={[styles.skillCheckbox, isOn && styles.skillCheckboxActive]}>
-                            {isOn && <Ionicons name="checkmark" size={12} color="#FFFFFF" />}
+                            {isOn && <Ionicons name="checkmark" size={12} color={tp.text} />}
                           </View>
                         </TouchableOpacity>
                       );
@@ -782,7 +791,7 @@ function UserDetailSheet({
               <View style={[styles.actionIconWrap, { backgroundColor: 'rgba(59,130,246,0.15)' }]}><Key size={16} color="#3B82F6" /></View>
               <Text style={styles.actionText}>Reset Password</Text>
             </View>
-            <ChevronRight size={16} color="rgba(255,255,255,0.25)" />
+            <ChevronRight size={16} color={tp.icon(0.25)} />
           </TouchableOpacity>
 
           {/* Property access / super client portfolio (web UserDirectory property badges) */}
@@ -817,7 +826,7 @@ function UserDetailSheet({
                 <View style={[styles.actionIconWrap, { backgroundColor: 'rgba(239,68,68,0.12)' }]}><RefreshCw size={16} color="#EF4444" /></View>
                 <Text style={[styles.actionText, { color: '#EF4444' }]}>Deactivate</Text>
               </View>
-              <ChevronRight size={16} color="rgba(255,255,255,0.25)" />
+              <ChevronRight size={16} color={tp.icon(0.25)} />
             </TouchableOpacity>
           )}
 
@@ -860,6 +869,7 @@ function DetailRow({
   value: string;
   colors: typeof Colors.light;
 }) {
+  const styles = useStyles();
   return (
     <View style={styles.detailRow}>
       <View style={styles.detailIcon}>{icon}</View>
@@ -892,6 +902,8 @@ function InviteMemberSheet({
   colors: typeof Colors.light;
   onSuccess: () => void;
 }) {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   const snapPoints = useMemo(() => ['92%'], []);
   const [mode, setMode] = useState<'invite' | 'create'>('create');
   const [fullName, setFullName] = useState('');
@@ -1052,8 +1064,8 @@ function InviteMemberSheet({
   }
 
   const inputGlass = {
-    backgroundColor: 'rgba(255,255,255,0.03)',
-    borderColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: tp.fill(0.03),
+    borderColor: tp.line(0.08),
   };
   const onSheetChange = useSheetBackHandler(bottomSheetRef);
 
@@ -1068,8 +1080,8 @@ function InviteMemberSheet({
       keyboardBehavior="interactive"
       keyboardBlurBehavior="restore"
       android_keyboardInputMode="adjustResize"
-      backgroundStyle={{ backgroundColor: '#0B0F1A' }}
-      handleIndicatorStyle={{ backgroundColor: 'rgba(255,255,255,0.2)', width: 40 }}
+      backgroundStyle={{ backgroundColor: tp.surface('#0B0F1A') }}
+      handleIndicatorStyle={{ backgroundColor: tp.fill(0.2), width: 40 }}
     >
       <BottomSheetScrollView contentContainerStyle={styles.sheetContent} showsVerticalScrollIndicator={false}>
         {/* Header */}
@@ -1127,12 +1139,12 @@ function InviteMemberSheet({
           {/* Email */}
           <View style={styles.glassInputGroup}>
             <View style={styles.glassInputIcon}>
-              <Mail size={16} color="rgba(255,255,255,0.4)" />
+              <Mail size={16} color={tp.icon(0.4)} />
             </View>
             <BottomSheetTextInput
               style={styles.glassInput}
               placeholder="Email Address"
-              placeholderTextColor="rgba(255,255,255,0.3)"
+              placeholderTextColor={tp.dk('rgba(255,255,255,0.3)', '#9CA3AF')}
               value={email}
               onChangeText={(text) => { setEmail(text); setError(''); }}
               keyboardType="email-address"
@@ -1145,12 +1157,12 @@ function InviteMemberSheet({
           {mode === 'create' && (
             <View style={styles.glassInputGroup}>
               <View style={styles.glassInputIcon}>
-                <User size={16} color="rgba(255,255,255,0.4)" />
+                <User size={16} color={tp.icon(0.4)} />
               </View>
               <BottomSheetTextInput
                 style={styles.glassInput}
                 placeholder="Full Name"
-                placeholderTextColor="rgba(255,255,255,0.3)"
+                placeholderTextColor={tp.dk('rgba(255,255,255,0.3)', '#9CA3AF')}
                 value={fullName}
                 onChangeText={setFullName}
               />
@@ -1161,12 +1173,12 @@ function InviteMemberSheet({
           {mode === 'create' && (
             <View style={styles.glassInputGroup}>
               <View style={styles.glassInputIcon}>
-                <Key size={16} color="rgba(255,255,255,0.4)" />
+                <Key size={16} color={tp.icon(0.4)} />
               </View>
               <BottomSheetTextInput
                 style={[styles.glassInput, { flex: 1, paddingRight: 40 }]}
                 placeholder="Password (min 6 characters)"
-                placeholderTextColor="rgba(255,255,255,0.3)"
+                placeholderTextColor={tp.dk('rgba(255,255,255,0.3)', '#9CA3AF')}
                 secureTextEntry={!showPassword}
                 value={password}
                 onChangeText={setPassword}
@@ -1179,7 +1191,7 @@ function InviteMemberSheet({
                 <Ionicons
                   name={showPassword ? 'eye-off-outline' : 'eye-outline'}
                   size={18}
-                  color="rgba(255,255,255,0.4)"
+                  color={tp.icon(0.4)}
                 />
               </TouchableOpacity>
             </View>
@@ -1188,12 +1200,12 @@ function InviteMemberSheet({
           {/* Phone */}
           <View style={styles.glassInputGroup}>
             <View style={styles.glassInputIcon}>
-              <Phone size={16} color="rgba(255,255,255,0.4)" />
+              <Phone size={16} color={tp.icon(0.4)} />
             </View>
             <BottomSheetTextInput
               style={styles.glassInput}
               placeholder="Phone Number (optional)"
-              placeholderTextColor="rgba(255,255,255,0.3)"
+              placeholderTextColor={tp.dk('rgba(255,255,255,0.3)', '#9CA3AF')}
               value={phone}
               onChangeText={setPhone}
               keyboardType="phone-pad"
@@ -1328,7 +1340,7 @@ function InviteMemberSheet({
                         {skill.label}
                       </Text>
                       <View style={[styles.skillCheckbox, isSelected && styles.skillCheckboxActive]}>
-                        {isSelected && <Ionicons name="checkmark" size={12} color="#FFFFFF" />}
+                        {isSelected && <Ionicons name="checkmark" size={12} color={tp.text} />}
                       </View>
                     </TouchableOpacity>
                   );
@@ -1352,10 +1364,10 @@ function InviteMemberSheet({
               style={StyleSheet.absoluteFill}
             />
             {isLoading ? (
-              <ActivityIndicator size="small" color="#fff" />
+              <ActivityIndicator size="small" color={tp.text} />
             ) : (
               <>
-                <UserPlus size={16} color="#fff" />
+                <UserPlus size={16} color={tp.text} />
                 <Text style={styles.submitBtnText}>
                   {mode === 'invite' ? 'Send Invitation' : 'Create Member'}
                 </Text>
@@ -1391,6 +1403,8 @@ function RejectReasonModal({
   onCancel: () => void;
   onConfirm: (reason: string) => void;
 }) {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   const [reason, setReason] = useState(DEFAULT_REJECTION_REASON);
   useEffect(() => {
     if (target) setReason(DEFAULT_REJECTION_REASON);
@@ -1409,7 +1423,7 @@ function RejectReasonModal({
             value={reason}
             onChangeText={setReason}
             placeholder="Reason"
-            placeholderTextColor="#64748B"
+            placeholderTextColor={tp.dk('#64748B', '#9CA3AF')}
             multiline
           />
           <View style={styles.modalActions}>
@@ -1430,6 +1444,8 @@ function RejectReasonModal({
 // ─── Main Screen ─────────────────────────────────────────────────────────────
 
 export default function UsersScreen() {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const router = useRouter();
   const { theme } = useTheme();
@@ -1705,16 +1721,16 @@ export default function UsersScreen() {
       {/* Modern Header */}
       <SafeBlurView
         intensity={80}
-        tint="dark"
+        tint={tp.blurTint}
         style={[styles.header, { paddingTop: insets.top + 10 }]}
       >
         <View style={styles.headerTop}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
+            <Ionicons name="chevron-back" size={24} color={tp.text} />
           </TouchableOpacity>
           <View style={styles.headerTitleWrap}>
-            <Text style={[styles.headerTitleMain, { color: '#FFFFFF' }]}>{scope === 'organization' ? 'Organization Users' : 'Team'}</Text>
-            <Text style={[styles.headerSubtitleMain, { color: '#94A3B8' }]}>
+            <Text style={[styles.headerTitleMain, { color: tp.text }]}>{scope === 'organization' ? 'Organization Users' : 'Team'}</Text>
+            <Text style={[styles.headerSubtitleMain, { color: tp.accent('#94A3B8') }]}>
               {totalCount} members · {activeCount} active{pendingCount > 0 ? ` · ${pendingCount} pending` : ''}
             </Text>
           </View>
@@ -1727,17 +1743,17 @@ export default function UsersScreen() {
               accessibilityRole="button"
               accessibilityLabel="Client Onboarding QR"
             >
-              <QrCode size={18} color="#FFFFFF" />
+              <QrCode size={18} color={tp.text} />
             </TouchableOpacity>
           ) : null}
           {/* Web InviteLinkGenerator is a master-admin tool (route is master-admin only). */}
           {permissions.isMasterAdmin && organizationId ? (
             <TouchableOpacity
-              style={[styles.headerAddBtn, { backgroundColor: 'rgba(255,255,255,0.12)', marginRight: 8 }]}
+              style={[styles.headerAddBtn, { backgroundColor: tp.fill(0.12), marginRight: 8 }]}
               onPress={() => setShowInviteLinks(true)}
               activeOpacity={0.8}
             >
-              <Link2 size={18} color="#FFFFFF" />
+              <Link2 size={18} color={tp.text} />
             </TouchableOpacity>
           ) : null}
           <TouchableOpacity
@@ -1745,7 +1761,7 @@ export default function UsersScreen() {
             onPress={handleAddMember}
             activeOpacity={0.8}
           >
-            <UserPlus size={18} color="#FFFFFF" />
+            <UserPlus size={18} color={tp.text} />
           </TouchableOpacity>
         </View>
 
@@ -1779,14 +1795,14 @@ export default function UsersScreen() {
       <View style={styles.searchContainer}>
         <SafeBlurView
           intensity={60}
-          tint="dark"
+          tint={tp.blurTint}
           style={[
             styles.searchBar,
-            { borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', backgroundColor: 'rgba(15,23,42,0.65)', overflow: 'hidden' },
+            { borderWidth: 1, borderColor: tp.line(0.1), backgroundColor: tp.surface('rgba(15,23,42,0.65)'), overflow: 'hidden' },
           ]}
         >
           <LinearGradient
-            colors={['rgba(255,255,255,0.1)', 'rgba(255,255,255,0.04)', 'rgba(0,0,0,0.05)']}
+            colors={tp.isDark ? ['rgba(255,255,255,0.1)', 'rgba(255,255,255,0.04)', 'rgba(0,0,0,0.05)'] : ['rgba(255,255,255,0.5)', 'rgba(255,255,255,0.2)', 'rgba(255,255,255,0)']}
             style={StyleSheet.absoluteFillObject}
           />
           <TouchableOpacity
@@ -1794,12 +1810,12 @@ export default function UsersScreen() {
             activeOpacity={0.7}
             style={styles.searchIconBtn}
           >
-            <Search size={16} color="#94A3B8" />
+            <Search size={16} color={tp.accent('#94A3B8')} />
           </TouchableOpacity>
           <TextInput
-            style={[styles.searchInput, { color: '#FFFFFF' }]}
+            style={[styles.searchInput, { color: tp.text }]}
             placeholder="Search members..."
-            placeholderTextColor="#94A3B8"
+            placeholderTextColor={tp.dk('#94A3B8', '#9CA3AF')}
             value={searchQuery}
             onChangeText={setSearchQuery}
             autoCapitalize="none"
@@ -1809,7 +1825,7 @@ export default function UsersScreen() {
           />
           {searchQuery.length > 0 && (
             <TouchableOpacity onPress={() => setSearchQuery('')}>
-              <X size={16} color="#94A3B8" />
+              <X size={16} color={tp.accent('#94A3B8')} />
             </TouchableOpacity>
           )}
         </SafeBlurView>
@@ -1949,25 +1965,25 @@ export default function UsersScreen() {
 
 // ─── Styles ────────────────────────────────────────────────────────────────────
 
-const styles = StyleSheet.create({
+const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   scopeToggle: {
     flexDirection: 'row',
     marginTop: 12,
     padding: 3,
     borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: tp.fill(0.06),
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: tp.line(0.1),
   },
   scopeBtn: { flex: 1, paddingVertical: 8, borderRadius: 9, alignItems: 'center' },
-  scopeBtnOn: { backgroundColor: 'rgba(255,255,255,0.15)' },
-  scopeText: { color: '#94A3B8', fontSize: 12, fontWeight: '700' },
-  scopeTextOn: { color: '#FFFFFF', fontWeight: '800' },
+  scopeBtnOn: { backgroundColor: tp.fill(0.15) },
+  scopeText: { color: tp.accent('#94A3B8'), fontSize: 12, fontWeight: '700' },
+  scopeTextOn: { color: tp.text, fontWeight: '800' },
   statusWrapper: { paddingHorizontal: 16, paddingBottom: 12, marginTop: -4 },
   cardPropertyRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
   cardPropertyText: { color: '#708F96', fontSize: 11, fontWeight: '700', flexShrink: 1 },
   roleGroupLabel: {
-    color: 'rgba(255,255,255,0.3)',
+    color: tp.ink(0.3),
     fontSize: 9,
     fontWeight: '800',
     letterSpacing: 1,
@@ -1988,28 +2004,28 @@ const styles = StyleSheet.create({
   rejectBtnText: { color: '#FB7185', fontSize: 11, fontWeight: '800', letterSpacing: 0.5, textTransform: 'uppercase' },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 24 },
   modalCard: {
-    backgroundColor: '#0f172a',
+    backgroundColor: tp.surface('#0f172a'),
     borderRadius: 20,
     padding: 20,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: tp.line(0.1),
   },
-  modalTitle: { color: '#FFFFFF', fontSize: 17, fontWeight: '800', marginBottom: 6 },
-  modalSubtitle: { color: '#94A3B8', fontSize: 13, marginBottom: 12 },
+  modalTitle: { color: tp.text, fontSize: 17, fontWeight: '800', marginBottom: 6 },
+  modalSubtitle: { color: tp.accent('#94A3B8'), fontSize: 13, marginBottom: 12 },
   modalInput: {
     minHeight: 72,
-    color: '#FFFFFF',
+    color: tp.text,
     fontSize: 14,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.15)',
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderColor: tp.line(0.15),
+    backgroundColor: tp.fill(0.05),
     padding: 12,
     textAlignVertical: 'top',
   },
   modalActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 16 },
-  modalCancelBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.08)' },
-  modalCancelText: { color: '#CBD5E1', fontSize: 14, fontWeight: '600' },
+  modalCancelBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, backgroundColor: tp.fill(0.08) },
+  modalCancelText: { color: tp.accent('#CBD5E1'), fontSize: 14, fontWeight: '600' },
   modalRejectBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, backgroundColor: '#E11D48' },
   modalRejectText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
   container: {
@@ -2019,7 +2035,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 16,
     borderBottomWidth: 1.5,
-    borderBottomColor: 'rgba(255,255,255,0.12)',
+    borderBottomColor: tp.line(0.12),
     zIndex: 10,
   },
   headerTop: {
@@ -2032,11 +2048,11 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: tp.fill(0.08),
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.15)',
+    borderColor: tp.line(0.15),
   },
   headerTitleWrap: {
     alignItems: 'center',
@@ -2059,7 +2075,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.15)',
+    borderColor: tp.line(0.15),
   },
   searchContainer: {
     paddingHorizontal: 16,
@@ -2142,9 +2158,9 @@ const styles = StyleSheet.create({
     padding: 14,
     borderRadius: 18,
     overflow: 'hidden',
-    backgroundColor: 'rgba(15,23,42,0.65)',
+    backgroundColor: tp.surface('rgba(15,23,42,0.65)'),
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: tp.line(0.1),
   },
   avatarCircle: {
     width: 48,
@@ -2265,8 +2281,8 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
   },
   sheetAvatarImage: { width: '100%', height: '100%' },
-  sheetAvatarText: { fontSize: 30,  color: '#FFFFFF' },
-  sheetName: { fontSize: 22,  color: '#FFFFFF', marginBottom: 8, letterSpacing: -0.3 },
+  sheetAvatarText: { fontSize: 30,  color: tp.text },
+  sheetName: { fontSize: 22,  color: tp.text, marginBottom: 8, letterSpacing: -0.3 },
   sheetRoleBadge: { paddingHorizontal: 14, paddingVertical: 5, borderRadius: 20, borderWidth: 1, marginBottom: 8 },
   sheetRoleBadgeText: { fontSize: 10,  textTransform: 'uppercase', letterSpacing: 1 },
   sheetStatusBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20 },
@@ -2274,43 +2290,43 @@ const styles = StyleSheet.create({
   sheetStatusText: { fontSize: 12, },
   sheetSection: {
     borderRadius: 18, borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderColor: tp.line(0.1),
+    backgroundColor: tp.fill(0.05),
     overflow: 'hidden', marginBottom: 16,
   },
   detailRow: {
     flexDirection: 'row', alignItems: 'center',
     paddingVertical: 13, paddingHorizontal: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(255,255,255,0.07)',
+    borderBottomColor: tp.line(0.07),
   },
   detailIcon: { width: 28, alignItems: 'center' },
   detailContent: { flex: 1, marginLeft: 10 },
-  detailLabel: { fontSize: 9,  textTransform: 'uppercase', letterSpacing: 1, color: 'rgba(255,255,255,0.4)', marginBottom: 2 },
-  detailValue: { fontSize: 14,  color: '#FFFFFF' },
+  detailLabel: { fontSize: 9,  textTransform: 'uppercase', letterSpacing: 1, color: tp.ink(0.4), marginBottom: 2 },
+  detailValue: { fontSize: 14,  color: tp.text },
   sheetActions: { gap: 10 },
   actionButton: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingVertical: 14, paddingHorizontal: 16,
     borderRadius: 16, borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderColor: tp.line(0.1),
+    backgroundColor: tp.fill(0.05),
   },
   actionButtonDanger: { borderWidth: 1 },
   actionIconWrap: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   actionLeft: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  actionText: { fontSize: 15,  color: '#FFFFFF' },
+  actionText: { fontSize: 15,  color: tp.text },
   rolePickerContainer: {
     borderRadius: 16, borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderColor: tp.line(0.1),
+    backgroundColor: tp.fill(0.04),
     padding: 10, marginBottom: 4,
   },
   roleOption: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingVertical: 12, paddingHorizontal: 14, borderRadius: 12,
   },
-  roleOptionText: { fontSize: 14,  color: '#FFFFFF' },
+  roleOptionText: { fontSize: 14,  color: tp.text },
   roleOptionDot: { width: 8, height: 8, borderRadius: 4 },
   confirmDeleteContainer: {
     borderRadius: 16, borderWidth: 1,
@@ -2318,7 +2334,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(239,68,68,0.08)',
     padding: 18,
   },
-  confirmDeleteText: { fontSize: 14,  color: '#FCA5A5', textAlign: 'center', marginBottom: 14 },
+  confirmDeleteText: { fontSize: 14,  color: tp.accent('#FCA5A5'), textAlign: 'center', marginBottom: 14 },
   confirmDeleteButtons: { flexDirection: 'row', gap: 10, justifyContent: 'center' },
 
 
@@ -2349,23 +2365,23 @@ const styles = StyleSheet.create({
   inviteTitle: {
     fontSize: 20,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: tp.text,
     marginBottom: 6,
   },
   inviteSubtitle: {
     fontSize: 13,
-    color: 'rgba(255,255,255,0.45)',
+    color: tp.ink(0.45),
     textAlign: 'center',
     paddingHorizontal: 20,
   },
   modeToggleContainer: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: tp.fill(0.04),
     borderRadius: 14,
     padding: 4,
     marginBottom: 20,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
+    borderColor: tp.line(0.06),
   },
   modeToggleBtn: {
     flex: 1,
@@ -2379,7 +2395,7 @@ const styles = StyleSheet.create({
   modeToggleText: {
     fontSize: 13,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.5)',
+    color: tp.ink(0.5),
   },
   modeToggleTextActive: {
     color: '#FFFFFF',
@@ -2391,10 +2407,10 @@ const styles = StyleSheet.create({
   glassInputGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    backgroundColor: tp.fill(0.03),
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: tp.line(0.08),
     paddingHorizontal: 14,
     height: 52,
     overflow: 'hidden',
@@ -2408,14 +2424,14 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 52,
     fontSize: 15,
-    color: '#FFFFFF',
+    color: tp.text,
     marginLeft: 8,
   },
   inputGroup: {},
   sectionLabel: {
     fontSize: 11,
     fontWeight: '800',
-    color: 'rgba(255,255,255,0.35)',
+    color: tp.ink(0.35),
     textTransform: 'uppercase',
     letterSpacing: 1.2,
     marginBottom: 10,
@@ -2432,7 +2448,7 @@ const styles = StyleSheet.create({
   },
   alertText: {
     fontSize: 13,
-    color: '#FCA5A5',
+    color: tp.accent('#FCA5A5'),
     flex: 1,
   },
   roleSelectorContainer: {
@@ -2445,8 +2461,8 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderColor: tp.line(0.1),
+    backgroundColor: tp.fill(0.04),
   },
   roleChipActive: {
     backgroundColor: '#708F96',
@@ -2455,7 +2471,7 @@ const styles = StyleSheet.create({
   roleChipText: {
     fontSize: 13,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.6)',
+    color: tp.ink(0.6),
   },
   roleChipTextActive: {
     color: '#FFFFFF',
@@ -2487,7 +2503,7 @@ const styles = StyleSheet.create({
   cancelBtnText: {
     fontSize: 15,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.5)',
+    color: tp.ink(0.5),
   },
   skillListContainer: {
     gap: 8,
@@ -2501,8 +2517,8 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    borderColor: tp.line(0.08),
+    backgroundColor: tp.fill(0.03),
   },
   skillItemActive: {
     backgroundColor: 'rgba(112,143,150,0.12)',
@@ -2511,10 +2527,10 @@ const styles = StyleSheet.create({
   skillItemText: {
     fontSize: 14,
     fontWeight: '500',
-    color: 'rgba(255,255,255,0.7)',
+    color: tp.ink(0.7),
   },
   skillItemTextActive: {
-    color: '#FFFFFF',
+    color: tp.text,
     fontWeight: '600',
   },
   skillCheckbox: {
@@ -2522,7 +2538,7 @@ const styles = StyleSheet.create({
     height: 20,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.15)',
+    borderColor: tp.line(0.15),
     backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
@@ -2532,3 +2548,4 @@ const styles = StyleSheet.create({
     borderColor: '#708F96',
   },
 });
+const useStyles = createThemedStyles(makeStyles);

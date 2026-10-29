@@ -8,6 +8,7 @@ import { toast } from '@/lib/toast';
 import { AppToast } from '@/components/ui/AppToast';
 import { X, Download, Upload, FileText, CheckCircle, AlertTriangle, Layers, Zap } from 'lucide-react-native';
 import { Colors } from '@/constants/Colors';
+import { useTheme } from '@/context';
 import {
   electricityService, ElectricityMeter, ParsedImportRow, FacilityHierarchySheet,
 } from '@/services/electricityService';
@@ -167,7 +168,8 @@ export default function ElectricityImportModal({
     }
   };
 
-  const s = makeStyles(colors);
+  const { isDark } = useTheme();
+  const s = makeStyles(colors, isDark);
   const meterLabel = (m: ElectricityMeter) => {
     const layout = meterLayoutMap[m.id];
     const prefix = layout?.sheetName && layout?.locationName ? `${layout.sheetName} > ${layout.locationName} > ` : '';
@@ -259,9 +261,9 @@ export default function ElectricityImportModal({
                         <Text style={s.previewCell}>{r.openingReading}</Text>
                         <Text style={s.previewCell}>{r.closingReading}</Text>
                         {r.error ? (
-                          <View style={[s.row, { flex: 2 }]}><AlertTriangle size={12} color="#ef4444" /><Text style={s.errorText} numberOfLines={2}>{r.error}</Text></View>
+                          <View style={[s.row, { flex: 2 }]}><AlertTriangle size={12} color={isDark ? '#ef4444' : '#DC2626'} /><Text style={s.errorText} numberOfLines={2}>{r.error}</Text></View>
                         ) : (
-                          <View style={[s.row, { flex: 2 }]}><CheckCircle size={12} color="#10b981" /><Text style={s.okText}>{(r.closingReading - r.openingReading).toFixed(2)} kWh</Text></View>
+                          <View style={[s.row, { flex: 2 }]}><CheckCircle size={12} color={isDark ? '#10b981' : '#047857'} /><Text style={s.okText}>{(r.closingReading - r.openingReading).toFixed(2)} kWh</Text></View>
                         )}
                       </View>
                     ))}
@@ -342,7 +344,7 @@ export default function ElectricityImportModal({
   );
 }
 
-function makeStyles(colors: typeof Colors.light) {
+function makeStyles(colors: typeof Colors.light, isDark: boolean) {
   return StyleSheet.create({
     overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
     sheet: { backgroundColor: colors.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '92%' },
@@ -372,8 +374,8 @@ function makeStyles(colors: typeof Colors.light) {
     previewRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 8, borderBottomWidth: 1, borderBottomColor: colors.border },
     previewRowError: { backgroundColor: 'rgba(239,68,68,0.08)' },
     previewCell: { flex: 1, fontSize: 11, fontFamily: 'Urbanist-SemiBold', color: colors.text },
-    errorText: { flex: 1, fontSize: 11, fontFamily: 'Urbanist-SemiBold', color: '#ef4444' },
-    okText: { fontSize: 11, fontFamily: 'Urbanist-SemiBold', color: '#10b981' },
+    errorText: { flex: 1, fontSize: 11, fontFamily: 'Urbanist-SemiBold', color: isDark ? '#ef4444' : '#DC2626' },
+    okText: { fontSize: 11, fontFamily: 'Urbanist-SemiBold', color: isDark ? '#10b981' : '#047857' },
     sheetCard: { padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
     submitBtn: { marginTop: 18, backgroundColor: colors.primary, borderRadius: 14, paddingVertical: 14, alignItems: 'center' },
     submitText: { color: '#fff', fontSize: 15, fontFamily: 'Poppins-Bold' },

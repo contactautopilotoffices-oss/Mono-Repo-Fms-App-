@@ -8,11 +8,11 @@ import {
   TouchableOpacity,
   StyleSheet,
   Platform,
-  useColorScheme,
   Animated,
   Alert,
   ActivityIndicator,
 } from 'react-native';
+import { useTheme } from '@/context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { File } from 'expo-file-system';
@@ -38,7 +38,8 @@ type ScreenState = 'loading' | 'enrolling' | 'submitting' | 'success' | 'error';
 const MAX_PHRASE_DURATION_MS = 10_000; // auto-stop after 10s
 
 export default function VoiceEnrollmentScreen() {
-  const colorScheme = useColorScheme() ?? 'light';
+  // Follows the in-app theme choice (Settings → Appearance), not the phone setting.
+  const { theme: colorScheme } = useTheme();
   const theme = Colors[colorScheme];
   const router = useRouter();
   const { setVoiceEnrollmentDone, setVoiceEnrollmentSkipped } = useOnboardingStore();

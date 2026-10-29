@@ -145,6 +145,11 @@ function makeTokens(c: any, isDark: boolean) {
       amber: { start: "rgba(245,158,11,0.18)", end: "rgba(245,158,11,0.04)" },
       rose: { start: "rgba(239,68,68,0.18)", end: "rgba(239,68,68,0.04)" },
     },
+    // Accent colours for icons / coloured text. Dark keeps the original pastels;
+    // light uses deeper shades so text stays >= 4.5:1 on white.
+    acc: isDark
+      ? { green: "#34D399", greenSoft: "#6EE7B7", blue: "#60A5FA", blueSoft: "#93C5FD", amber: "#FBBF24", roseSoft: "#FCA5A5", rose: "#F87171" }
+      : { green: "#047857", greenSoft: "#047857", blue: "#2563EB", blueSoft: "#1D4ED8", amber: "#B45309", roseSoft: "#DC2626", rose: "#DC2626" },
     text: {
       primary: c.textPrimary,
       secondary: c.textSecondary,
@@ -813,7 +818,7 @@ export default function StockScreen() {
                 onPress={() => setShowScannerModal(true)}
                 activeOpacity={0.7}
               >
-                <Scan size={isCompact ? 16 : 18} color="#34D399" />
+                <Scan size={isCompact ? 16 : 18} color={TOKENS.acc.green} />
               </TouchableOpacity>
               {canManageStockSettings && (
               <TouchableOpacity
@@ -871,7 +876,7 @@ export default function StockScreen() {
               label="Total Items"
               value={stats.total}
               subtitle="All Items"
-              icon={<Package size={16} color="#60A5FA" />}
+              icon={<Package size={16} color={TOKENS.acc.blue} />}
               tint="blue"
               delay={0}
             />
@@ -879,7 +884,7 @@ export default function StockScreen() {
               label="Low Stock"
               value={stats.lowStock}
               subtitle="Need Attention"
-              icon={<AlertTriangle size={16} color="#FBBF24" />}
+              icon={<AlertTriangle size={16} color={TOKENS.acc.amber} />}
               tint="amber"
               delay={80}
             />
@@ -889,7 +894,7 @@ export default function StockScreen() {
               label="Out Of Stock"
               value={stats.outOfStock}
               subtitle="Not Available"
-              icon={<TrendingDown size={16} color="#FCA5A5" />}
+              icon={<TrendingDown size={16} color={TOKENS.acc.roseSoft} />}
               tint="rose"
               delay={160}
             />
@@ -897,7 +902,7 @@ export default function StockScreen() {
               label="Total Value"
               value={formatCurrency(stats.totalValue).replace("₹", "₹")}
               subtitle="Inventory Value"
-              icon={<Package size={16} color="#6EE7B7" />}
+              icon={<Package size={16} color={TOKENS.acc.greenSoft} />}
               tint="green"
               isCurrency
               delay={240}
@@ -929,11 +934,11 @@ export default function StockScreen() {
         {activeTab === "inventory" && items.length > 0 && !selectionMode && (
           <View style={styles.toolbar}>
             <TouchableOpacity style={styles.toolBtn} onPress={() => setShowQRSheet(true)} activeOpacity={0.75}>
-              <QrCode size={15} color="#93C5FD" />
+              <QrCode size={15} color={TOKENS.acc.blueSoft} />
               <Text style={styles.toolBtnText}>QR PDF</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.toolBtn} onPress={() => setShowCurrentStock(true)} activeOpacity={0.75}>
-              <ClipboardList size={15} color="#93C5FD" />
+              <ClipboardList size={15} color={TOKENS.acc.blueSoft} />
               <Text style={styles.toolBtnText}>Update Stock</Text>
             </TouchableOpacity>
             {canSelectItems && (
@@ -943,7 +948,7 @@ export default function StockScreen() {
                 activeOpacity={0.75}
                 accessibilityLabel="Select items"
               >
-                <CheckSquare size={15} color="#93C5FD" />
+                <CheckSquare size={15} color={TOKENS.acc.blueSoft} />
                 <Text style={styles.toolBtnText}>Select</Text>
               </TouchableOpacity>
             )}
@@ -962,7 +967,7 @@ export default function StockScreen() {
               }
               activeOpacity={0.75}
             >
-              <CheckSquare size={15} color="#93C5FD" />
+              <CheckSquare size={15} color={TOKENS.acc.blueSoft} />
               <Text style={styles.toolBtnText}>
                 {filteredItems.length > 0 && filteredItems.every((i) => selectedIds.has(i.id)) ? "None" : "All"}
               </Text>
@@ -972,7 +977,7 @@ export default function StockScreen() {
               onPress={exitSelection}
               activeOpacity={0.75}
             >
-              <X size={15} color="#93C5FD" />
+              <X size={15} color={TOKENS.acc.blueSoft} />
               <Text style={styles.toolBtnText}>Cancel</Text>
             </TouchableOpacity>
             <TouchableOpacity
@@ -985,8 +990,8 @@ export default function StockScreen() {
               disabled={isBulkDeleting || selectedIds.size === 0}
               activeOpacity={0.75}
             >
-              {isBulkDeleting ? <ActivityIndicator size="small" color="#F87171" /> : <Trash2 size={15} color="#F87171" />}
-              <Text style={[styles.toolBtnText, { color: "#F87171" }]}>Delete {selectedIds.size}</Text>
+              {isBulkDeleting ? <ActivityIndicator size="small" color={TOKENS.acc.rose} /> : <Trash2 size={15} color={TOKENS.acc.rose} />}
+              <Text style={[styles.toolBtnText, { color: TOKENS.acc.rose }]}>Delete {selectedIds.size}</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -999,7 +1004,7 @@ export default function StockScreen() {
         )}
         {activeTab === "old" && (
           <View style={[styles.infoBanner, { backgroundColor: "rgba(245,158,11,0.10)", borderColor: "rgba(245,158,11,0.25)" }]}>
-            <Archive size={14} color="#FBBF24" />
+            <Archive size={14} color={TOKENS.acc.amber} />
             <Text style={styles.infoBannerText}>
               Your stock list before the switch to requisition items. Kept for reference with its full history. Nothing here can be changed.
             </Text>
@@ -1042,7 +1047,7 @@ export default function StockScreen() {
             >
               <Filter
                 size={16}
-                color={selectedCategory ? "#60A5FA" : TOKENS.text.secondary}
+                color={selectedCategory ? TOKENS.acc.blue : TOKENS.text.secondary}
               />
             </TouchableOpacity>
           </View>
@@ -1341,7 +1346,7 @@ export default function StockScreen() {
               >
                 Total value
               </Text>
-              <Text style={[styles.valueBannerValue, { color: "#60A5FA" }]}>
+              <Text style={[styles.valueBannerValue, { color: TOKENS.acc.blue }]}>
                 {formatCurrency(
                   Number(selectedItem.quantity || 0) * Number(selectedItem.per_unit_cost || 0),
                 )}
@@ -1356,8 +1361,8 @@ export default function StockScreen() {
                 ]}
                 onPress={() => openMovementSheet(selectedItem, "add")}
               >
-                <ArrowUpCircle size={20} color="#34D399" />
-                <Text style={[styles.actionBtnText, { color: "#34D399" }]}>
+                <ArrowUpCircle size={20} color={TOKENS.acc.green} />
+                <Text style={[styles.actionBtnText, { color: TOKENS.acc.green }]}>
                   Add stock
                 </Text>
               </TouchableOpacity>
@@ -1368,8 +1373,8 @@ export default function StockScreen() {
                 ]}
                 onPress={() => openMovementSheet(selectedItem, "remove")}
               >
-                <ArrowDownCircle size={20} color="#FCA5A5" />
-                <Text style={[styles.actionBtnText, { color: "#FCA5A5" }]}>
+                <ArrowDownCircle size={20} color={TOKENS.acc.roseSoft} />
+                <Text style={[styles.actionBtnText, { color: TOKENS.acc.roseSoft }]}>
                   Remove stock
                 </Text>
               </TouchableOpacity>
@@ -1381,15 +1386,15 @@ export default function StockScreen() {
                 style={[styles.actionBtn, { backgroundColor: "rgba(59,130,246,0.15)" }]}
                 onPress={() => handleEditItem(selectedItem)}
               >
-                <Pencil size={18} color="#60A5FA" />
-                <Text style={[styles.actionBtnText, { color: "#60A5FA" }]}>Edit</Text>
+                <Pencil size={18} color={TOKENS.acc.blue} />
+                <Text style={[styles.actionBtnText, { color: TOKENS.acc.blue }]}>Edit</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.actionBtn, { backgroundColor: "rgba(239,68,68,0.10)" }]}
                 onPress={() => handleDeleteItem(selectedItem)}
               >
-                <Trash2 size={18} color="#F87171" />
-                <Text style={[styles.actionBtnText, { color: "#F87171" }]}>Delete</Text>
+                <Trash2 size={18} color={TOKENS.acc.rose} />
+                <Text style={[styles.actionBtnText, { color: TOKENS.acc.rose }]}>Delete</Text>
               </TouchableOpacity>
             </View>
             )}
@@ -1489,7 +1494,7 @@ export default function StockScreen() {
                   size={16}
                   color={
                     movementType === "add"
-                      ? "#34D399"
+                      ? TOKENS.acc.green
                       : TOKENS.text.tertiary
                   }
                 />
@@ -1499,7 +1504,7 @@ export default function StockScreen() {
                     {
                       color:
                         movementType === "add"
-                          ? "#34D399"
+                          ? TOKENS.acc.green
                           : TOKENS.text.tertiary,
                     },
                   ]}
@@ -1529,7 +1534,7 @@ export default function StockScreen() {
                   size={16}
                   color={
                     movementType === "remove"
-                      ? "#FCA5A5"
+                      ? TOKENS.acc.roseSoft
                       : TOKENS.text.tertiary
                   }
                 />
@@ -1539,7 +1544,7 @@ export default function StockScreen() {
                     {
                       color:
                         movementType === "remove"
-                          ? "#FCA5A5"
+                          ? TOKENS.acc.roseSoft
                           : TOKENS.text.tertiary,
                     },
                   ]}
@@ -1570,7 +1575,7 @@ export default function StockScreen() {
                           setMoveQty("");
                         }}
                       >
-                        <Text style={[styles.toggleBtnText, { color: moveUnit === u ? "#93C5FD" : TOKENS.text.tertiary }]}>
+                        <Text style={[styles.toggleBtnText, { color: moveUnit === u ? TOKENS.acc.blueSoft : TOKENS.text.tertiary }]}>
                           {u === "base" ? conversion.label : conversion.subLabel}
                         </Text>
                       </TouchableOpacity>
@@ -1610,7 +1615,7 @@ export default function StockScreen() {
               const sign = movementType === "add" ? "+" : "−";
               const subNote = moveUnit === "sub" ? ` (${formatQty(entered)} ${entryUnitLabel(selectedItem.unit, "sub")})` : "";
               return (
-                <Text style={[styles.helperText, { color: tooMuch ? "#FCA5A5" : TOKENS.text.secondary }]}>
+                <Text style={[styles.helperText, { color: tooMuch ? TOKENS.acc.roseSoft : TOKENS.text.secondary }]}>
                   {tooMuch
                     ? `Cannot take more than current stock (${selectedItem.quantity} ${baseUnit})`
                     : `Result: ${selectedItem.quantity} ${sign} ${formatQty(base)} = ${formatQty(result)} ${baseUnit}${subNote}`}
@@ -1679,8 +1684,8 @@ export default function StockScreen() {
                 onPress={handleRegenerateBarcode}
                 disabled={isLoadingBarcode}
               >
-                <RefreshCw size={14} color="#60A5FA" />
-                <Text style={[styles.qrActionText, { color: "#60A5FA" }]}>
+                <RefreshCw size={14} color={TOKENS.acc.blue} />
+                <Text style={[styles.qrActionText, { color: TOKENS.acc.blue }]}>
                   Regenerate
                 </Text>
               </TouchableOpacity>
@@ -1698,8 +1703,8 @@ export default function StockScreen() {
                 onPress={handleRegenerateBarcode}
                 disabled={isLoadingBarcode}
               >
-                <RefreshCw size={14} color="#60A5FA" />
-                <Text style={[styles.qrActionText, { color: "#60A5FA" }]}>
+                <RefreshCw size={14} color={TOKENS.acc.blue} />
+                <Text style={[styles.qrActionText, { color: TOKENS.acc.blue }]}>
                   Generate Barcode
                 </Text>
               </TouchableOpacity>
@@ -1850,7 +1855,7 @@ const StockItemCard = React.memo(function StockItemCard({
             size={16}
             style={{ minWidth: 36, minHeight: 36 }}
           >
-            {qrBusy ? <ActivityIndicator size="small" color="#34D399" /> : <Download size={16} color="#34D399" />}
+            {qrBusy ? <ActivityIndicator size="small" color={TOKENS.acc.green} /> : <Download size={16} color={TOKENS.acc.green} />}
           </IconButton>
         ) : null}
         {!selectionMode && <ChevronRight size={16} color={TOKENS.text.tertiary} />}
@@ -2170,7 +2175,7 @@ const createStyles = (TOKENS: ReturnType<typeof makeTokens>) => StyleSheet.creat
   tabBtn: { flex: 1, paddingVertical: 9, borderRadius: 11, alignItems: "center" },
   tabBtnActive: { backgroundColor: "rgba(59,130,246,0.22)" },
   tabText: { fontSize: 13, fontFamily: "Urbanist-Bold", color: TOKENS.text.tertiary },
-  tabTextActive: { color: "#93C5FD" },
+  tabTextActive: { color: TOKENS.acc.blueSoft },
   toolbar: { flexDirection: "row", gap: 10, marginHorizontal: 20, marginBottom: 12 },
   toolBtn: {
     flex: 1,
@@ -2184,7 +2189,7 @@ const createStyles = (TOKENS: ReturnType<typeof makeTokens>) => StyleSheet.creat
     borderWidth: 1,
     borderColor: "rgba(59,130,246,0.25)",
   },
-  toolBtnText: { fontSize: 13, fontFamily: "Urbanist-Bold", color: "#93C5FD" },
+  toolBtnText: { fontSize: 13, fontFamily: "Urbanist-Bold", color: TOKENS.acc.blueSoft },
   infoBanner: {
     flexDirection: "row",
     gap: 8,

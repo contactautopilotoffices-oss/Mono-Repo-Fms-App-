@@ -13,6 +13,7 @@ import { MONTH_NAMES, decideRequisition } from '@/services/procurementRequisitio
 import { ACCENT, Btn, Chip, SheetModal, StatusBadge, formatINR, siteEstimate, ui } from './RequisitionUi';
 import { toast } from '@/lib/toast';
 import { friendlyError } from '@/lib/errors';
+import { toneText } from './CatalogUi';
 
 export default function RequisitionDetailModal({ visible, requisition: requisitionProp, canApprove, palette, onClose, onChanged, onExport, exporting }) {
   const [remarks, setRemarks] = useState('');
@@ -104,7 +105,7 @@ export default function RequisitionDetailModal({ visible, requisition: requisiti
       ) : null}
     >
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
-        {error ? <View style={ui.errorBox}><Text style={ui.errorText}>{error}</Text></View> : null}
+        {error ? <View style={ui.errorBox}><Text style={[ui.errorText, palette?.isDark === false && ui.errorTextLight]}>{error}</Text></View> : null}
 
         <View style={[ui.card, { borderColor: palette.border, backgroundColor: palette.card }]}>
           <View style={[ui.row, { justifyContent: 'space-between' }]}>
@@ -155,7 +156,7 @@ export default function RequisitionDetailModal({ visible, requisition: requisiti
             {quote.file_url ? (
               <TouchableOpacity onPress={() => openDocumentUrl(quote.file_url)} style={[ui.row, { marginTop: 8 }]}>
                 <Ionicons name="document-attach-outline" size={16} color={ACCENT} />
-                <Text style={{ color: ACCENT, fontWeight: '700', marginLeft: 6 }} numberOfLines={1}>{quote.file_name || 'View quotation document'}</Text>
+                <Text style={{ color: toneText(ACCENT, palette.isDark), fontWeight: '700', marginLeft: 6 }} numberOfLines={1}>{quote.file_name || 'View quotation document'}</Text>
               </TouchableOpacity>
             ) : <Text style={{ color: palette.subtext, fontSize: 12, marginTop: 6 }}>No file attached</Text>}
             {quote.notes ? <Text style={{ color: palette.subtext, fontSize: 12, marginTop: 6, fontStyle: 'italic' }}>"{quote.notes}"</Text> : null}

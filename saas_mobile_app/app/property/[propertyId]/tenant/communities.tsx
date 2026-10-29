@@ -16,6 +16,7 @@ import { useRouter, useGlobalSearchParams } from 'expo-router';
 import { useWeather } from '@/hooks/useWeather';
 import WeatherBackground from '@/components/dashboard/WeatherBackground';
 import SafeBlurView from '@/components/ui/SafeBlurView';
+import { useTenantGlass, type TenantGlass } from '@/components/tenant/tenantGlass';
 
 import { SPACING } from '@/constants/designSystem';
 
@@ -37,16 +38,19 @@ export default function TenantCommunitiesPage() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const insets = useSafeAreaInsets();
   const { weather } = useWeather();
+  const g = useTenantGlass();
+  const styles = React.useMemo(() => makeStyles(g), [g]);
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="light-content" />
-      <LinearGradient colors={['#1a1a1a', '#121212', '#0a0a0a']} style={StyleSheet.absoluteFillObject} />
-      {weather && <WeatherBackground condition={weather.condition} />}
+      <StatusBar barStyle={g.statusBar} />
+      <LinearGradient colors={g.isDark ? ['#1a1a1a', '#121212', '#0a0a0a'] : ['#EAF0F2', '#F8FAFC', '#F1F5F9']} style={StyleSheet.absoluteFillObject} />
+      {/* Weather backdrop is dark-only; light mode keeps the light gradient. */}
+      {g.isDark && weather && <WeatherBackground condition={weather.condition} />}
 
       <View style={[styles.header, { paddingTop: insets.top + 16 }]}>
         <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} activeOpacity={0.7}>
-          <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
+          <Ionicons name="arrow-back" size={24} color={g.ink()} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Communities</Text>
         <View style={{ width: 44 }} />
@@ -54,14 +58,14 @@ export default function TenantCommunitiesPage() {
 
       <View style={styles.content}>
         <Animated.View entering={FadeInUp.delay(100).duration(600)}>
-          <SafeBlurView intensity={40} tint="dark" style={styles.glassCard}>
+          <SafeBlurView intensity={40} tint={g.blurTint} style={styles.glassCard}>
             <LinearGradient
-              colors={['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.1)']}
+              colors={g.isDark ? ['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.1)'] : ['rgba(255,255,255,0.7)', 'rgba(255,255,255,0.4)', 'rgba(15,23,42,0.02)']}
               style={StyleSheet.absoluteFillObject}
             />
             <View style={styles.cardContent}>
               <View style={styles.iconCircle}>
-                <Ionicons name="people" size={40} color="#B8956A" />
+                <Ionicons name="people" size={40} color={g.pick('#B8956A', '#8A6A3F')} />
               </View>
               <Text style={styles.title}>Coming Soon</Text>
               <Text style={styles.subtitle}>
@@ -69,15 +73,15 @@ export default function TenantCommunitiesPage() {
               </Text>
               <View style={styles.badgeRow}>
                 <View style={styles.badge}>
-                  <Ionicons name="chatbubbles-outline" size={14} color="#B8956A" />
+                  <Ionicons name="chatbubbles-outline" size={14} color={g.pick('#B8956A', '#8A6A3F')} />
                   <Text style={styles.badgeText}>Discussions</Text>
                 </View>
                 <View style={styles.badge}>
-                  <Ionicons name="megaphone-outline" size={14} color="#B8956A" />
+                  <Ionicons name="megaphone-outline" size={14} color={g.pick('#B8956A', '#8A6A3F')} />
                   <Text style={styles.badgeText}>Announcements</Text>
                 </View>
                 <View style={styles.badge}>
-                  <Ionicons name="calendar-outline" size={14} color="#B8956A" />
+                  <Ionicons name="calendar-outline" size={14} color={g.pick('#B8956A', '#8A6A3F')} />
                   <Text style={styles.badgeText}>Events</Text>
                 </View>
               </View>
@@ -86,7 +90,7 @@ export default function TenantCommunitiesPage() {
         </Animated.View>
 
         <Animated.View entering={FadeInUp.delay(250).duration(600)} style={styles.hintBox}>
-          <Ionicons name="information-circle-outline" size={18} color="rgba(255,255,255,0.4)" />
+          <Ionicons name="information-circle-outline" size={18} color={g.ink(0.4)} />
           <Text style={styles.hintText}>
             You&apos;ll be notified when Communities goes live.
           </Text>
@@ -98,8 +102,8 @@ export default function TenantCommunitiesPage() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#121212' },
+const makeStyles = (g: TenantGlass) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: g.pick('#121212', '#F4F7F8') },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -111,7 +115,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: g.glass(0.08),
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -119,7 +123,7 @@ const styles = StyleSheet.create({
     fontFamily: FONT_DISPLAY,
     fontSize: 18,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: g.ink(),
   },
   content: {
     flex: 1,
@@ -127,10 +131,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   glassCard: {
+    ...g.shadow,
+    backgroundColor: g.pick(undefined, 'rgba(255,255,255,0.85)'),
     borderRadius: 24,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: g.line(0.12),
   },
   cardContent: {
     padding: 28,
@@ -149,14 +155,14 @@ const styles = StyleSheet.create({
     fontFamily: FONT_DISPLAY,
     fontSize: 24,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: g.ink(),
     marginBottom: 10,
     letterSpacing: -0.3,
   },
   subtitle: {
     fontFamily: FONT_BODY,
     fontSize: 15,
-    color: 'rgba(255,255,255,0.55)',
+    color: g.ink(0.55),
     textAlign: 'center',
     lineHeight: 22,
     marginBottom: 20,
@@ -171,18 +177,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: g.glass(0.08),
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: g.line(0.1),
   },
   badgeText: {
     fontFamily: FONT_BODY,
     fontSize: 12,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.7)',
+    color: g.ink(0.7),
   },
   hintBox: {
     flexDirection: 'row',
@@ -194,6 +200,6 @@ const styles = StyleSheet.create({
   hintText: {
     fontFamily: FONT_BODY,
     fontSize: 13,
-    color: 'rgba(255,255,255,0.4)',
+    color: g.ink(0.4),
   },
 });

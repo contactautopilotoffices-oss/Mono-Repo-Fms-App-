@@ -279,7 +279,7 @@ export default function WaterHistoryScreen() {
             <Text style={[styles.rowQty, { color: colors.text }]}>
               {(Number(item.quantity) || 0).toLocaleString()} {unitLabel(src.type)}
             </Text>
-            <Text style={[styles.rowCost, { color: '#10B981' }]}>{displayCost ? `₹${displayCost.toLocaleString()}` : '-'}</Text>
+            <Text style={[styles.rowCost, { color: (isDark ? '#10B981' : '#047857') }]}>{displayCost ? `₹${displayCost.toLocaleString()}` : '-'}</Text>
           </View>
           {!deleteMode && (
             <TouchableOpacity onPress={() => handleDelete(item)} style={styles.deleteBtn} accessibilityLabel="Delete entry">
@@ -348,7 +348,7 @@ export default function WaterHistoryScreen() {
           <TouchableOpacity onPress={() => { setShowToPicker(false); setShowFromPicker(true); }} style={styles.rangeBtn}>
             <Text style={[styles.rangeText, { color: colors.text }]}>{fmtDay(fromDate)}</Text>
           </TouchableOpacity>
-          <Text style={{ color: colors.textTertiary, fontWeight: '700' }}>to</Text>
+          <Text style={{ color: isDark ? colors.textTertiary : colors.textSecondary, fontWeight: '700' }}>to</Text>
           <TouchableOpacity onPress={() => { setShowFromPicker(false); setShowToPicker(true); }} style={styles.rangeBtn}>
             <Text style={[styles.rangeText, { color: colors.text }]}>{fmtDay(toDate)}</Text>
           </TouchableOpacity>

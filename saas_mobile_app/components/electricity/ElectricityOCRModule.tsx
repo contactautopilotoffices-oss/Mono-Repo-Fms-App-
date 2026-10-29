@@ -9,6 +9,7 @@ import { toast } from '@/lib/toast';
 import { AppToast } from '@/components/ui/AppToast';
 import { X, Search, ShieldCheck, Zap, Target, AlertCircle, BarChart3, ChevronLeft, CheckCircle2, RotateCcw } from 'lucide-react-native';
 import { Colors } from '@/constants/Colors';
+import { useTheme } from '@/context';
 import { electricityService, istToday, localDateFromYmd } from '@/services/electricityService';
 import { cleanServerError } from '@/components/water/serverFile';
 
@@ -52,6 +53,10 @@ interface Props {
 const FILTERS = ['all', 'verified', 'mismatch', 'review', 'retake', 'pending'] as const;
 const STATUS_COLORS: Record<string, string> = {
   verified: '#10b981', mismatch: '#ef4444', review: '#f59e0b', retake: '#94a3b8', pending: '#3b82f6',
+};
+/** Light mode: deeper shades of the status colours so text/icons stay readable on white. */
+const DEEP: Record<string, string> = {
+  '#10b981': '#047857', '#ef4444': '#DC2626', '#f59e0b': '#B45309', '#94a3b8': '#64748B', '#3b82f6': '#1D4ED8',
 };
 const label = (s?: string | null) => {
   const k = s || 'pending';
@@ -113,12 +118,14 @@ export default function ElectricityOCRModule({ visible, onClose, readings, prope
     }
   };
 
+  const { isDark } = useTheme();
+  const tx = (c: string) => (isDark ? c : DEEP[c] ?? c);
   const s = makeStyles(colors);
   const chip = (status?: string | null) => {
     const c = STATUS_COLORS[status || 'pending'] || STATUS_COLORS.pending;
     return (
       <View style={[s.chip, { backgroundColor: c + '1A', borderColor: c + '40' }]}>
-        <Text style={[s.chipText, { color: c }]}>{label(status)}</Text>
+        <Text style={[s.chipText, { color: tx(c) }]}>{label(status)}</Text>
       </View>
     );
   };
@@ -152,7 +159,7 @@ export default function ElectricityOCRModule({ visible, onClose, readings, prope
           <View style={s.compareBox}><Text style={s.compareLabel}>CONFIDENCE</Text><Text style={s.compareVal}>{r.ocr_confidence != null ? `${r.ocr_confidence}%` : '—'}</Text></View>
         </View>
         {diff != null && Math.abs(diff) >= 0.01 && (
-          <Text style={[s.meta, { color: '#f59e0b', marginTop: 8 }]}>Difference: {diff > 0 ? '+' : ''}{diff.toFixed(2)} kWh</Text>
+          <Text style={[s.meta, { color: tx('#f59e0b'), marginTop: 8 }]}>Difference: {diff > 0 ? '+' : ''}{diff.toFixed(2)} kWh</Text>
         )}
         <Text style={[s.meta, { marginTop: 8 }]}>Opening {Number(r.opening_reading).toFixed(2)}</Text>
         <View style={[s.rowBetween, { gap: 10, marginTop: 20 }]}>
@@ -174,7 +181,7 @@ export default function ElectricityOCRModule({ visible, onClose, readings, prope
           <View style={{ flex: 1 }}>
             <Text style={s.headerTitle}>OCR Control Center</Text>
             <View style={[s.row, { marginTop: 2 }]}>
-              <ShieldCheck size={12} color="#10b981" />
+              <ShieldCheck size={12} color={tx('#10b981')} />
               <Text style={s.meta}>AI validation layer for meter readings</Text>
             </View>
           </View>
@@ -191,7 +198,7 @@ export default function ElectricityOCRModule({ visible, onClose, readings, prope
                 { label: 'Avg. Confidence', value: `${stats.avgConfidence}%`, Icon: BarChart3, color: '#f59e0b' },
               ].map((k) => (
                 <View key={k.label} style={s.kpi}>
-                  <k.Icon size={16} color={k.color} />
+                  <k.Icon size={16} color={tx(k.color)} />
                   <Text style={s.kpiLabel}>{k.label}</Text>
                   <Text style={s.kpiValue}>{k.value}</Text>
                 </View>

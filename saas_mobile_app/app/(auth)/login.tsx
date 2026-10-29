@@ -10,10 +10,10 @@ import {
   Platform,
   StyleSheet,
   ActivityIndicator,
-  useColorScheme,
   Dimensions,
   Image,
 } from 'react-native';
+import { useTheme } from '@/context';
 
 // ─── Lovable Dashboard Font Stack ────────────────────────────────────────────
 const FONT_FAMILY = Platform.select({
@@ -279,7 +279,8 @@ const AnimatedToggle = ({ authMode, setAuthMode, onToggle, isDark, theme, disabl
 
 // ─── Main Component ──────────────────────────────────────────────────────────
 export default function LoginScreen() {
-  const colorScheme = useColorScheme() ?? 'light';
+  // Follows the in-app theme choice (Settings → Appearance), not the phone setting.
+  const { theme: colorScheme } = useTheme();
   const theme = Colors[colorScheme];
   const isDark = colorScheme === 'dark';
 

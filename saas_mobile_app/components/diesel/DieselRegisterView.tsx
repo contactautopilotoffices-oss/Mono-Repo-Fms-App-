@@ -6,6 +6,7 @@ import IconButton from '@/components/ui/IconButton';
 import { toast } from '@/lib/toast';
 import { ChevronLeft, ChevronRight, Zap, Clock, Fuel, Pencil, Save, X, Trash2, CheckSquare, Square } from 'lucide-react-native';
 import { Colors } from '@/constants/Colors';
+import { useTheme } from '@/context';
 import { dieselService, type Generator } from '@/services/dieselService';
 import {
   type ReadingWithGenerator, type EditValues, monthKey, monthRange, shiftMonth, formatMonthLabel,
@@ -39,6 +40,7 @@ const dayName = (ymd: string) => new Date(`${ymd}T00:00:00Z`).toLocaleDateString
  * select-all and bulk delete. The web table becomes a compact row list on a phone.
  */
 export default function DieselRegisterView({ propertyId, generators, colors, canManage, averages, onDataChange }: Props) {
+  const { isDark } = useTheme();
   const [tab, setTab] = useState<ViewTab>('energy');
   const [month, setMonth] = useState(monthKey());
   const [genId, setGenId] = useState<string>('');
@@ -147,7 +149,7 @@ export default function DieselRegisterView({ propertyId, generators, colors, can
   };
 
   const toneColor = (tone?: string) =>
-    tone === 'good' ? '#10B981' : tone === 'muted' ? colors.textTertiary : tone === 'cost' ? '#3B82F6' : colors.text;
+    tone === 'good' ? (isDark ? '#10B981' : '#047857') : tone === 'muted' ? colors.textTertiary : tone === 'cost' ? (isDark ? '#3B82F6' : '#1D4ED8') : colors.text;
 
   const renderEdit = (r: ReadingWithGenerator) => {
     const fields: { label: string; key: keyof EditValues }[] =
@@ -235,7 +237,7 @@ export default function DieselRegisterView({ propertyId, generators, colors, can
       {isLoading && !refreshing ? (
         <View style={styles.center}><ActivityIndicator color={colors.primary} /></View>
       ) : error ? (
-        <View style={styles.center}><Text style={{ color: '#EF4444' }}>{error}</Text></View>
+        <View style={styles.center}><Text style={{ color: isDark ? '#EF4444' : '#DC2626' }}>{error}</Text></View>
       ) : readings.length === 0 ? (
         <View style={styles.center}>
           <Text style={[styles.empty, { color: colors.textSecondary }]}>

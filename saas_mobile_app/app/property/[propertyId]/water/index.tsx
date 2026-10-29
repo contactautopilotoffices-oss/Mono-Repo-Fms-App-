@@ -307,7 +307,7 @@ export default function WaterLoggerScreen() {
               {selectedSourceId === 'all' ? 'Month to Date Expense' : `${sources.find(s => s.id === selectedSourceId)?.name || 'Source'} Expense`}
             </Text>
             <Text style={[styles.widgetValue, { color: colors.text }]}>₹{mtdExpense.toLocaleString()}</Text>
-            <Text style={[styles.widgetSub, { color: colors.textTertiary }]}>
+            <Text style={[styles.widgetSub, { color: isDark ? colors.textTertiary : colors.textSecondary }]}>
               {mtdQuantity.toLocaleString()} units logged
             </Text>
           </View>

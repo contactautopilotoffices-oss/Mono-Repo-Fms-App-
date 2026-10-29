@@ -23,8 +23,9 @@ export function useReportColors(isDark: boolean) {
     card: isDark ? '#1E2535' : '#FFFFFF',
     border: isDark ? '#2D3748' : '#E2E8F0',
     text: isDark ? '#F8FAFC' : '#1A2332',
-    sub: '#708F96',
-    muted: isDark ? '#94A3B8' : '#64748B',
+    // Light: darker brand teal / slate so small text stays >= 4.5:1 on white and chips
+    sub: isDark ? '#708F96' : '#56707A',
+    muted: isDark ? '#94A3B8' : '#475569',
     chipBg: isDark ? '#273042' : '#EEF2F5',
   };
 }

@@ -39,7 +39,10 @@ export default function SnagIntakeScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
+  // Light mode: tertiary / brand teal are below 4.5:1 on white, so text uses darker tokens.
+  const mutedText = isDark ? colors.textTertiary : colors.textSecondary;
+  const linkText = isDark ? colors.primary : '#56707A';
   const queryClient = useQueryClient();
 
   const [view, setView] = useState<View_>('upload');
@@ -187,11 +190,11 @@ export default function SnagIntakeScreen() {
           <View style={styles.bannerLinks}>
             {!!result?.importBatchId && (
               <PressableScale onPress={() => openReport(result.importBatchId!)} style={styles.linkBtn} accessibilityRole="link">
-                <Text style={[styles.link, { color: colors.primary }]}>View import report</Text>
+                <Text style={[styles.link, { color: linkText }]}>View import report</Text>
               </PressableScale>
             )}
             <PressableScale onPress={openReports} style={styles.linkBtn} accessibilityRole="link">
-              <Text style={[styles.link, { color: colors.primary }]}>All snag reports</Text>
+              <Text style={[styles.link, { color: linkText }]}>All snag reports</Text>
             </PressableScale>
           </View>
         </View>

@@ -93,6 +93,8 @@ function LevelRow({
   onRemove: () => void;
   isOnly: boolean;
 }) {
+  const isDark = useTheme().theme === 'dark';
+  const styles = useMemo(() => makeStyles(isDark), [isDark]);
   const selectedUser = users.find((u) => u.id === level.employee_id);
 
   return (
@@ -146,6 +148,11 @@ export default function EscalationScreen() {
   const colors = Colors[theme];
   const insets = useSafeAreaInsets();
   const isDark = theme === 'dark';
+  const styles = useMemo(() => makeStyles(isDark), [isDark]);
+  // Accent text on chips/badges: dark keeps the pastels, light uses deeper shades readable on white.
+  const ACC = isDark
+    ? { muted: '#94A3B8', indigo: '#A5B4FC', green: '#34D399', teal: '#A5C3C9', amber: '#F59E0B', timer: '#F59E0B' }
+    : { muted: '#4B5563', indigo: '#4338CA', green: '#047857', teal: '#5A737A', amber: '#B45309', timer: '#B45309' };
 
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
@@ -252,7 +259,7 @@ export default function EscalationScreen() {
   const renderSettings = () => (
     <View style={styles.settingsBox}>
       <View style={styles.settingsRow}>
-        <Timer size={16} color="#F59E0B" />
+        <Timer size={16} color={ACC.timer} />
         <Text style={styles.settingsLabel}>Escalate if MST idle for</Text>
         <TextInput
           style={styles.triggerInput}
@@ -269,7 +276,7 @@ export default function EscalationScreen() {
         onPress={() => setFormIsDefault((v) => !v)}
         activeOpacity={0.8}
       >
-        <Star size={14} color={formIsDefault ? '#FFFFFF' : '#94A3B8'} />
+        <Star size={14} color={formIsDefault ? '#FFFFFF' : ACC.muted} />
         <Text style={[styles.defaultToggleText, formIsDefault && { color: '#FFFFFF' }]}>
           {isOrgScope && !(selectedHierarchy?.property_id) ? 'Set as default for the organization' : 'Set as default for this property'}
         </Text>
@@ -287,7 +294,7 @@ export default function EscalationScreen() {
           const Icon = ch === 'email' ? Mail : Bell;
           return (
             <TouchableOpacity key={ch} style={[styles.timeChip, styles.channelChip, on && styles.channelChipActive]} onPress={() => toggleChannel(i, ch)}>
-              <Icon size={12} color={on ? '#FFFFFF' : '#94A3B8'} />
+              <Icon size={12} color={on ? '#FFFFFF' : ACC.muted} />
               <Text style={[styles.timeChipText, on && styles.timeChipTextActive]}>{ch === 'push' ? 'Push' : 'Email'}</Text>
             </TouchableOpacity>
           );
@@ -300,9 +307,9 @@ export default function EscalationScreen() {
   const renderFormBody = (namePlaceholder: string, descPlaceholder: string) => (
     <>
       <Text style={styles.inputLabel}>NAME *</Text>
-      <TextInput style={styles.input} placeholder={namePlaceholder} placeholderTextColor="#64748B" value={formName} onChangeText={setFormName} />
+      <TextInput style={styles.input} placeholder={namePlaceholder} placeholderTextColor={isDark ? '#64748B' : '#9CA3AF'} value={formName} onChangeText={setFormName} />
       <Text style={styles.inputLabel}>DESCRIPTION</Text>
-      <TextInput style={[styles.input, { height: 60 }]} placeholder={descPlaceholder} placeholderTextColor="#64748B" value={formDescription} onChangeText={setFormDescription} multiline />
+      <TextInput style={[styles.input, { height: 60 }]} placeholder={descPlaceholder} placeholderTextColor={isDark ? '#64748B' : '#9CA3AF'} value={formDescription} onChangeText={setFormDescription} multiline />
       {renderSettings()}
       <Text style={[styles.inputLabel, { marginTop: 12 }]}>LEVELS</Text>
       {formLevels.map((lvl, i) => (
@@ -324,7 +331,7 @@ export default function EscalationScreen() {
             <TextInput
               style={styles.searchInput}
               placeholder="Search name, email or department"
-              placeholderTextColor="#64748B"
+              placeholderTextColor={isDark ? '#64748B' : '#9CA3AF'}
               value={levelSearch[lvl._key] || ''}
               onChangeText={(t) => setLevelSearch((p) => ({ ...p, [lvl._key]: t }))}
               autoCapitalize="none"
@@ -336,7 +343,7 @@ export default function EscalationScreen() {
               <IconButton
                 accessibilityLabel="Clear search"
                 size={14}
-                color="#94A3B8"
+                color={ACC.muted}
                 style={styles.searchClear}
                 onPress={() => setLevelSearch((p) => ({ ...p, [lvl._key]: '' }))}
               />
@@ -573,7 +580,7 @@ export default function EscalationScreen() {
               const on = scope === opt.key;
               return (
                 <TouchableOpacity key={opt.key} style={[styles.scopeChip, on && styles.scopeChipActive]} onPress={() => { if (!on) haptics.select(); setScope(opt.key as any); }}>
-                  <opt.icon size={13} color={on ? '#FFFFFF' : '#94A3B8'} />
+                  <opt.icon size={13} color={on ? '#FFFFFF' : ACC.muted} />
                   <Text style={[styles.scopeChipText, on && { color: '#FFFFFF' }]}>{opt.label}</Text>
                 </TouchableOpacity>
               );
@@ -615,7 +622,7 @@ export default function EscalationScreen() {
         renderItem={({ item }) => (
           <TouchableOpacity activeOpacity={0.75} onPress={() => isAdmin && openEdit(item)}>
             <SafeBlurView intensity={40} tint={isDark ? 'dark' : 'light'} style={styles.hCard}>
-              <LinearGradient colors={['rgba(255,255,255,0.06)', 'rgba(0,0,0,0.15)']} style={StyleSheet.absoluteFillObject} />
+              <LinearGradient colors={isDark ? ['rgba(255,255,255,0.06)', 'rgba(0,0,0,0.15)'] : ['#FFFFFF', '#F8FAFC']} style={StyleSheet.absoluteFillObject} />
               <View style={styles.hCardTop}>
                 <View style={styles.hCardLeft}>
                   <View style={[styles.hCardIcon, { backgroundColor: item.is_active !== false ? '#10B98120' : '#EF444420' }]}>
@@ -627,26 +634,26 @@ export default function EscalationScreen() {
                     <View style={styles.badgeRow}>
                       {isOrgScope && (
                         <View style={[styles.badge, { backgroundColor: item.property_id ? '#6366F122' : '#10B98122' }]}>
-                          {item.property_id ? <Building2 size={10} color="#A5B4FC" /> : <Globe size={10} color="#34D399" />}
-                          <Text style={[styles.badgeText, { color: item.property_id ? '#A5B4FC' : '#34D399' }]} numberOfLines={1}>
+                          {item.property_id ? <Building2 size={10} color={ACC.indigo} /> : <Globe size={10} color={ACC.green} />}
+                          <Text style={[styles.badgeText, { color: item.property_id ? ACC.indigo : ACC.green }]} numberOfLines={1}>
                             {item.property_id ? item.property?.name || 'Property' : 'Org-wide'}
                           </Text>
                         </View>
                       )}
                       {item.is_active === false && (
                         <View style={[styles.badge, { backgroundColor: '#64748B33' }]}>
-                          <Text style={[styles.badgeText, { color: '#94A3B8' }]}>Disabled</Text>
+                          <Text style={[styles.badgeText, { color: ACC.muted }]}>Disabled</Text>
                         </View>
                       )}
                       {item.is_default && (
                         <View style={[styles.badge, { backgroundColor: '#708F9633' }]}>
-                          <Star size={10} color="#A5C3C9" />
-                          <Text style={[styles.badgeText, { color: '#A5C3C9' }]}>Default</Text>
+                          <Star size={10} color={ACC.teal} />
+                          <Text style={[styles.badgeText, { color: ACC.teal }]}>Default</Text>
                         </View>
                       )}
                       <View style={[styles.badge, { backgroundColor: '#F59E0B22' }]}>
-                        <Clock size={10} color="#F59E0B" />
-                        <Text style={[styles.badgeText, { color: '#F59E0B' }]}>{item.trigger_after_minutes ?? 30}m trigger</Text>
+                        <Clock size={10} color={ACC.amber} />
+                        <Text style={[styles.badgeText, { color: ACC.amber }]}>{item.trigger_after_minutes ?? 30}m trigger</Text>
                       </View>
                     </View>
                   </View>
@@ -659,7 +666,7 @@ export default function EscalationScreen() {
                       <Switch
                         value={item.is_active !== false}
                         onValueChange={() => handleToggleActive(item)}
-                        trackColor={{ false: '#334155', true: '#10B98199' }}
+                        trackColor={{ false: isDark ? '#334155' : '#CBD5E1', true: '#10B98199' }}
                         thumbColor={item.is_active !== false ? '#10B981' : '#94A3B8'}
                         accessibilityLabel={item.is_active !== false ? 'Disable hierarchy' : 'Enable hierarchy'}
                       />
@@ -731,92 +738,92 @@ export default function EscalationScreen() {
 
 // ─── Styles ────────────────────────────────────────────────────────────────────
 
-const styles = StyleSheet.create({
+const makeStyles = (isDark: boolean) => StyleSheet.create({
   container: { flex: 1 },
   loadingState: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  loadingText: { color: '#94A3B8', marginTop: 12, fontFamily: 'Urbanist-Medium' },
-  header: { paddingHorizontal: 16, paddingBottom: 16, borderBottomWidth: 1.5, borderBottomColor: 'rgba(255,255,255,0.12)', zIndex: 10 },
+  loadingText: { color: isDark ? '#94A3B8' : '#4B5563', marginTop: 12, fontFamily: 'Urbanist-Medium' },
+  header: { paddingHorizontal: 16, paddingBottom: 16, borderBottomWidth: 1.5, borderBottomColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.12)', zIndex: 10 },
   headerTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { fontSize: 20, fontFamily: 'Poppins-Bold', color: '#FFFFFF' },
-  headerSub: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: '#94A3B8', marginTop: 2 },
+  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)', alignItems: 'center', justifyContent: 'center' },
+  headerTitle: { fontSize: 20, fontFamily: 'Poppins-Bold', color: isDark ? '#FFFFFF' : '#1D1D1F' },
+  headerSub: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: isDark ? '#94A3B8' : '#4B5563', marginTop: 2 },
   statsRow: { flexDirection: 'row', paddingHorizontal: 16, paddingVertical: 12, gap: 10 },
   statCard: { flex: 1, padding: 12, borderRadius: 14, borderWidth: 1, alignItems: 'center' },
   statIcon: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
-  statValue: { fontSize: 20, fontFamily: 'Poppins-Bold', color: '#FFFFFF' },
-  statLabel: { fontSize: 11, fontFamily: 'Urbanist-Medium', color: '#94A3B8', marginTop: 2 },
+  statValue: { fontSize: 20, fontFamily: 'Poppins-Bold', color: isDark ? '#FFFFFF' : '#1D1D1F' },
+  statLabel: { fontSize: 11, fontFamily: 'Urbanist-Medium', color: isDark ? '#94A3B8' : '#4B5563', marginTop: 2 },
   listContent: { padding: 16 },
   emptyState: { alignItems: 'center', paddingTop: 60 },
-  emptyTitle: { fontSize: 18, fontFamily: 'Poppins-Bold', color: '#FFFFFF', marginTop: 16 },
-  emptySub: { fontSize: 14, fontFamily: 'Urbanist-Medium', color: '#94A3B8', marginTop: 4 },
-  hCard: { borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', marginBottom: 12 },
+  emptyTitle: { fontSize: 18, fontFamily: 'Poppins-Bold', color: isDark ? '#FFFFFF' : '#1D1D1F', marginTop: 16 },
+  emptySub: { fontSize: 14, fontFamily: 'Urbanist-Medium', color: isDark ? '#94A3B8' : '#4B5563', marginTop: 4 },
+  hCard: { borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.12)', marginBottom: 12 },
   hCardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 14 },
   hCardLeft: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
   hCardIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  hCardName: { fontSize: 16, fontFamily: 'Poppins-Bold', color: '#FFFFFF' },
-  hCardDesc: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: '#94A3B8', marginTop: 2 },
+  hCardName: { fontSize: 16, fontFamily: 'Poppins-Bold', color: isDark ? '#FFFFFF' : '#1D1D1F' },
+  hCardDesc: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: isDark ? '#94A3B8' : '#4B5563', marginTop: 2 },
   levelsPreview: { paddingHorizontal: 14, paddingBottom: 12, flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   levelPreview: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   levelDot: { width: 6, height: 6, borderRadius: 3 },
-  levelPreviewText: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: '#94A3B8' },
+  levelPreviewText: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: isDark ? '#94A3B8' : '#4B5563' },
   levelMoreText: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: '#64748B' },
   fab: { position: 'absolute', bottom: 30, right: 20, width: 56, height: 56, borderRadius: 28, backgroundColor: '#708F96', alignItems: 'center', justifyContent: 'center', elevation: 4, shadowColor: '#000', shadowOpacity: 0.3 },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' },
   modalSheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '90%' },
-  modalHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#475569', alignSelf: 'center', marginTop: 12 },
-  modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.1)' },
-  modalTitle: { fontSize: 18, fontFamily: 'Poppins-Bold', color: '#FFFFFF' },
-  inputLabel: { fontSize: 12, fontFamily: 'Urbanist-SemiBold', color: '#94A3B8', marginBottom: 8, marginTop: 12 },
-  input: { backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', paddingHorizontal: 14, paddingVertical: 12, color: '#FFFFFF', fontFamily: 'Urbanist-Medium' },
-  formLevel: { backgroundColor: 'rgba(255,255,255,0.04)', borderRadius: 12, padding: 12, marginBottom: 10 },
+  modalHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: isDark ? '#475569' : '#CBD5E1', alignSelf: 'center', marginTop: 12 },
+  modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, borderBottomWidth: 1, borderBottomColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.12)' },
+  modalTitle: { fontSize: 18, fontFamily: 'Poppins-Bold', color: isDark ? '#FFFFFF' : '#1D1D1F' },
+  inputLabel: { fontSize: 12, fontFamily: 'Urbanist-SemiBold', color: isDark ? '#94A3B8' : '#4B5563', marginBottom: 8, marginTop: 12 },
+  input: { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.04)', borderRadius: 12, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.12)', paddingHorizontal: 14, paddingVertical: 12, color: isDark ? '#FFFFFF' : '#1D1D1F', fontFamily: 'Urbanist-Medium' },
+  formLevel: { backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.04)', borderRadius: 12, padding: 12, marginBottom: 10 },
   formLevelHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
-  formLevelNum: { fontSize: 14, fontFamily: 'Poppins-Bold', color: '#FFFFFF' },
+  formLevelNum: { fontSize: 14, fontFamily: 'Poppins-Bold', color: isDark ? '#FFFFFF' : '#1D1D1F' },
   userPickerRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
-  userChip: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.08)', marginRight: 6 },
+  userChip: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)', marginRight: 6 },
   userChipActive: { backgroundColor: '#708F96' },
-  userChipText: { fontSize: 12, fontFamily: 'Urbanist-SemiBold', color: '#94A3B8' },
+  userChipText: { fontSize: 12, fontFamily: 'Urbanist-SemiBold', color: isDark ? '#94A3B8' : '#4B5563' },
   userChipTextActive: { color: '#FFFFFF' },
   userChipSub: { fontSize: 10, fontFamily: 'Urbanist-Medium', color: '#64748B', marginTop: 1 },
   noMatchText: { flex: 1, fontSize: 12, fontFamily: 'Urbanist-SemiBold', color: '#64748B' },
-  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', paddingHorizontal: 10, marginBottom: 8 },
-  searchInput: { flex: 1, paddingVertical: 8, color: '#FFFFFF', fontSize: 13, fontFamily: 'Urbanist-Medium' },
+  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.04)', borderRadius: 10, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.12)', paddingHorizontal: 10, marginBottom: 8 },
+  searchInput: { flex: 1, paddingVertical: 8, color: isDark ? '#FFFFFF' : '#1D1D1F', fontSize: 13, fontFamily: 'Urbanist-Medium' },
   searchClear: { minWidth: 28, minHeight: 28, width: 28, height: 28 },
   customTimeActive: { borderColor: '#F59E0B' },
   timeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  timeChip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.06)', marginRight: 6 },
+  timeChip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.04)', marginRight: 6 },
   timeChipActive: { backgroundColor: '#F59E0B' },
-  timeChipText: { fontSize: 12, fontFamily: 'Urbanist-SemiBold', color: '#94A3B8' },
+  timeChipText: { fontSize: 12, fontFamily: 'Urbanist-SemiBold', color: isDark ? '#94A3B8' : '#4B5563' },
   timeChipTextActive: { color: '#FFFFFF' },
-  addLevelBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', borderRadius: 12, borderStyle: 'dashed', marginTop: 8 },
-  addLevelText: { fontSize: 14, fontFamily: 'Urbanist-SemiBold', color: '#708F96' },
+  addLevelBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 12, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.12)', borderRadius: 12, borderStyle: 'dashed', marginTop: 8 },
+  addLevelText: { fontSize: 14, fontFamily: 'Urbanist-SemiBold', color: isDark ? '#708F96' : '#5A737A' },
   submitBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#708F96', borderRadius: 12, paddingVertical: 16, marginTop: 16 },
   submitText: { fontSize: 16, fontFamily: 'Poppins-Bold', color: '#FFFFFF' },
   badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
   badge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 },
   badgeText: { fontSize: 10, fontFamily: 'Urbanist-Bold' },
-  settingsBox: { marginTop: 12, padding: 12, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.04)', gap: 10 },
+  settingsBox: { marginTop: 12, padding: 12, borderRadius: 12, backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.04)', gap: 10 },
   settingsRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  settingsLabel: { flex: 1, fontSize: 12, fontFamily: 'Urbanist-SemiBold', color: '#94A3B8' },
-  settingsUnit: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: '#94A3B8' },
-  triggerInput: { width: 64, textAlign: 'center', backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 8, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', paddingVertical: 6, color: '#FFFFFF', fontFamily: 'Poppins-Bold' },
-  defaultToggle: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', backgroundColor: 'rgba(255,255,255,0.04)' },
+  settingsLabel: { flex: 1, fontSize: 12, fontFamily: 'Urbanist-SemiBold', color: isDark ? '#94A3B8' : '#4B5563' },
+  settingsUnit: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: isDark ? '#94A3B8' : '#4B5563' },
+  triggerInput: { width: 64, textAlign: 'center', backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.04)', borderRadius: 8, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.12)', paddingVertical: 6, color: isDark ? '#FFFFFF' : '#1D1D1F', fontFamily: 'Poppins-Bold' },
+  defaultToggle: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.12)', backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.04)' },
   defaultToggleActive: { backgroundColor: '#708F96', borderColor: '#708F96' },
-  defaultToggleText: { fontSize: 12, fontFamily: 'Urbanist-Bold', color: '#94A3B8' },
-  defaultHint: { fontSize: 11, fontFamily: 'Urbanist-Medium', color: '#A5C3C9' },
+  defaultToggleText: { fontSize: 12, fontFamily: 'Urbanist-Bold', color: isDark ? '#94A3B8' : '#4B5563' },
+  defaultHint: { fontSize: 11, fontFamily: 'Urbanist-Medium', color: isDark ? '#A5C3C9' : '#5A737A' },
   channelChip: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   levelRemoveBtn: { minWidth: 32, minHeight: 32, width: 32, height: 32 },
   scopeRow: { flexDirection: 'row', gap: 8, marginTop: 12, justifyContent: 'center' },
-  scopeChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.08)' },
+  scopeChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)' },
   scopeChipActive: { backgroundColor: '#708F96' },
-  scopeChipText: { fontSize: 12, fontFamily: 'Urbanist-Bold', color: '#94A3B8' },
+  scopeChipText: { fontSize: 12, fontFamily: 'Urbanist-Bold', color: isDark ? '#94A3B8' : '#4B5563' },
   channelChipActive: { backgroundColor: '#3B82F6' },
   // unused
   levelRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
   levelLeft: { flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   levelNum: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#3B82F6', alignItems: 'center', justifyContent: 'center' },
-  levelNumText: { fontSize: 12, fontFamily: 'Poppins-Bold', color: '#FFFFFF' },
+  levelNumText: { fontSize: 12, fontFamily: 'Poppins-Bold', color: isDark ? '#FFFFFF' : '#1D1D1F' },
   levelContent: { flex: 1 },
-  userPicker: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 8 },
-  userPickerText: { flex: 1, fontSize: 13, fontFamily: 'Urbanist-Medium', color: '#94A3B8' },
+  userPicker: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.04)', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 8 },
+  userPickerText: { flex: 1, fontSize: 13, fontFamily: 'Urbanist-Medium', color: isDark ? '#94A3B8' : '#4B5563' },
   removeBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(239,68,68,0.1)', alignItems: 'center', justifyContent: 'center' },
 });

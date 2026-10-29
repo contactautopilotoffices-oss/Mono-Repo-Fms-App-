@@ -23,6 +23,7 @@ import { useGlobalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/context';
+import { readableTone } from '@/components/tenant/tenantGlass';
 import { Colors } from '@/constants/Colors';
 import SafeBlurView from '@/components/ui/SafeBlurView';
 import { toast } from '@/lib/toast';
@@ -275,7 +276,7 @@ function RoomDetailSheet({
           </View>
           {manageMode && (
             <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, backgroundColor: room.status === 'inactive' ? 'rgba(148,163,184,0.18)' : 'rgba(16,185,129,0.15)' }}>
-              <Text style={{ fontSize: 11, fontFamily: 'Urbanist-Bold', textTransform: 'uppercase', color: room.status === 'inactive' ? colors.textSecondary : '#10B981' }}>
+              <Text style={{ fontSize: 11, fontFamily: 'Urbanist-Bold', textTransform: 'uppercase', color: room.status === 'inactive' ? colors.textSecondary : readableTone('#10B981', isDark) }}>
                 {room.status === 'inactive' ? 'Inactive' : 'Active'}
               </Text>
             </View>
@@ -292,7 +293,7 @@ function RoomDetailSheet({
               style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, borderRadius: 12, borderWidth: 1, borderColor: '#708F96' }}
             >
               <Pencil size={16} color="#708F96" />
-              <Text style={{ color: '#708F96', fontFamily: 'Poppins-Bold', fontSize: 15 }}>Edit</Text>
+              <Text style={{ color: readableTone('#708F96', isDark), fontFamily: 'Poppins-Bold', fontSize: 15 }}>Edit</Text>
             </TouchableOpacity>
             {room.status !== 'inactive' && onDeactivate && (
               <TouchableOpacity
@@ -303,7 +304,7 @@ function RoomDetailSheet({
                 style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, borderRadius: 12, backgroundColor: 'rgba(239,68,68,0.12)', opacity: deactivating ? 0.6 : 1 }}
               >
                 {deactivating ? <ActivityIndicator color="#EF4444" /> : <Trash2 size={16} color="#EF4444" />}
-                <Text style={{ color: '#EF4444', fontFamily: 'Poppins-Bold', fontSize: 15 }}>Deactivate</Text>
+                <Text style={{ color: readableTone('#EF4444', isDark), fontFamily: 'Poppins-Bold', fontSize: 15 }}>Deactivate</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -328,7 +329,7 @@ function RoomDetailSheet({
         {!isAdmin && credit && (
           <View style={{ backgroundColor: 'rgba(255,159,10,0.1)', borderRadius: 12, padding: 12, marginBottom: 16, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <CreditCard size={18} color="#FF9F0A" />
-            <Text style={{ color: '#FF9F0A', fontFamily: 'Urbanist-SemiBold', fontSize: 14 }}>
+            <Text style={{ color: readableTone('#FF9F0A', isDark), fontFamily: 'Urbanist-SemiBold', fontSize: 14 }}>
               {formatRemainingHours(credit.remaining_hours)} remaining · resets {format(new Date(credit.next_reset_at), 'MMM d')}
             </Text>
           </View>
@@ -742,13 +743,13 @@ export default function RoomsScreen() {
                   'No meeting credits remaining'
                 ) : (
                   <>
-                    Monthly Quota: <Text style={{ fontFamily: 'Poppins-Bold' }}>{credit.monthly_hours}h</Text> · <Text style={[styles.creditBannerHighlight, { color: tone }]}>{formatRemainingHours(credit.remaining_hours)}</Text> remaining
+                    Monthly Quota: <Text style={{ fontFamily: 'Poppins-Bold' }}>{credit.monthly_hours}h</Text> · <Text style={[styles.creditBannerHighlight, { color: readableTone(tone, isDark) }]}>{formatRemainingHours(credit.remaining_hours)}</Text> remaining
                   </>
                 )}
               </Text>
               {remaining < monthly * 0.5 && (
                 <TouchableOpacity style={[styles.refillBtn, { borderColor: `${tone}66` }]} onPress={openRefill}>
-                  <Text style={[styles.refillBtnText, { color: tone }]}>Request Refill</Text>
+                  <Text style={[styles.refillBtnText, { color: readableTone(tone, isDark) }]}>Request Refill</Text>
                 </TouchableOpacity>
               )}
             </SafeBlurView>
@@ -903,7 +904,7 @@ export default function RoomsScreen() {
                       {req.reason ? <Text style={[styles.cardMetaText, { color: colors.text, marginTop: 4, fontStyle: 'italic' }]}>"{req.reason}"</Text> : null}
                     </View>
                     <View style={[styles.amenityChip, { backgroundColor: `${tone}26`, borderColor: `${tone}4D`, margin: 0 }]}>
-                      <Text style={[styles.amenityText, { color: tone, textTransform: 'uppercase' }]}>{req.status}</Text>
+                      <Text style={[styles.amenityText, { color: readableTone(tone, isDark), textTransform: 'uppercase' }]}>{req.status}</Text>
                     </View>
                   </View>
                   {req.admin_note ? <Text style={[styles.cardMetaText, { marginTop: 6 }]}>Admin: "{req.admin_note}"</Text> : null}
@@ -998,7 +999,7 @@ export default function RoomsScreen() {
                       borderColor: `${tone}4D`,
                       margin: 0,
                     }]}>
-                      <Text style={[styles.amenityText, { color: tone }]}>
+                      <Text style={[styles.amenityText, { color: readableTone(tone, isDark) }]}>
                         {isCancelled ? 'Cancelled' : isPast ? 'Past' : item.status || 'Confirmed'}
                       </Text>
                     </View>
@@ -1125,10 +1126,10 @@ const makeStyles = (c: typeof Colors.light, isDark: boolean) => StyleSheet.creat
   propertyIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: 'rgba(112,143,150,0.18)', alignItems: 'center', justifyContent: 'center' },
   newRefillBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 12, borderRadius: 12, backgroundColor: '#708F96', marginBottom: 12 },
   newRefillText: { fontSize: 13, fontFamily: 'Urbanist-Bold', color: '#FFFFFF' },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', padding: 24 },
+  modalOverlay: { flex: 1, backgroundColor: isDark ? 'rgba(0,0,0,0.65)' : 'rgba(15,23,42,0.4)', justifyContent: 'center', padding: 24 },
   modalCard: { backgroundColor: c.card, borderRadius: 20, padding: 18, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.1)' : c.border },
   refillInput: { minHeight: 80, textAlignVertical: 'top', backgroundColor: isDark ? 'rgba(0,0,0,0.25)' : c.surface, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.1)' : c.border, borderRadius: 12, padding: 12, color: c.text, fontFamily: 'Urbanist-Medium', fontSize: 14 },
-  refillError: { marginTop: 8, fontSize: 12, fontFamily: 'Urbanist-SemiBold', color: '#F87171' },
+  refillError: { marginTop: 8, fontSize: 12, fontFamily: 'Urbanist-SemiBold', color: isDark ? '#F87171' : '#B91C1C' },
   modalBtn: { flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingVertical: 12, borderRadius: 12 },
   modalBtnGhost: { borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.15)' : c.border },
   modalBtnGhostText: { fontSize: 14, fontFamily: 'Urbanist-Bold', color: c.textSecondary },

@@ -12,6 +12,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Image } from 'react-native';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 // Logo image — the pilot logo with tagline
 const LOGO_SOURCE = require('../../assets/images/autopilot-logo-new.png');
 
@@ -20,6 +21,7 @@ interface AnimatedLogoProps {
 }
 
 export default function AnimatedLogo({ size = 'md' }: AnimatedLogoProps) {
+  const tp = useThemedPalette();
   const slideIn = useSharedValue(-60);
   const opacity = useSharedValue(0);
   const dotPulse = useSharedValue(1);
@@ -58,7 +60,7 @@ export default function AnimatedLogo({ size = 'md' }: AnimatedLogoProps) {
       <Animated.View style={[styles.logoWrap, containerStyle]}>
         <Image
           source={LOGO_SOURCE}
-          style={[styles.logo, { width: w, height: w * (60 / 140), tintColor: '#FFFFFF' }]}
+          style={[styles.logo, { width: w, height: w * (60 / 140), tintColor: tp.text }]}
           resizeMode="contain"
         />
       </Animated.View>

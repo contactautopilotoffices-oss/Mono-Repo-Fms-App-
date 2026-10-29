@@ -9,7 +9,7 @@
  * - Quick access to Diesel and SOPs
  */
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -28,6 +28,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeInUp } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/hooks/useAuth';
+import { useTheme } from '@/context/ThemeContext';
 import { vmsService } from '@/services/vmsService';
 import { ticketService } from '@/services/ticketService';
 import SafeBlurView from '@/components/ui/SafeBlurView';
@@ -85,6 +86,12 @@ function getInitials(name: string): string {
   return name.slice(0, 2).toUpperCase();
 }
 
+function useSecurityStyles() {
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => makeStyles(colors, isDark), [colors, isDark]);
+  return { styles, colors, isDark };
+}
+
 // ─── KPI Card Component ──────────────────────────────────────────────────────
 
 function KpiCard({ label, value, icon, color, delay }: {
@@ -94,6 +101,7 @@ function KpiCard({ label, value, icon, color, delay }: {
   color: string;
   delay: number;
 }) {
+  const { styles } = useSecurityStyles();
   return (
     <Animated.View entering={FadeInUp.delay(delay).duration(400)} style={styles.kpiCard}>
       <View style={[styles.kpiIconWrap, { backgroundColor: color + '20' }]}>
@@ -109,15 +117,16 @@ function KpiCard({ label, value, icon, color, delay }: {
 
 function VisitorRow({ visitor, delay }: { visitor: VisitorLog; delay: number }) {
   const isActive = visitor.status === 'checked_in';
+  const { styles, colors, isDark } = useSecurityStyles();
 
   return (
     <Animated.View entering={FadeInUp.delay(delay).duration(400)}>
       <LinearGradient
-        colors={['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)']}
+        colors={isDark ? ['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)'] : ['#FFFFFF', '#FFFFFF']}
         style={styles.visitorRow}
       >
-        <View style={[styles.visitorAvatar, { backgroundColor: isActive ? 'rgba(16,185,129,0.2)' : 'rgba(255,255,255,0.06)' }]}>
-          <UserCheck size={18} color={isActive ? '#10B981' : 'rgba(255,255,255,0.4)'} />
+        <View style={[styles.visitorAvatar, { backgroundColor: isActive ? 'rgba(16,185,129,0.2)' : isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)' }]}>
+          <UserCheck size={18} color={isActive ? '#10B981' : isDark ? 'rgba(255,255,255,0.4)' : colors.textSecondary} />
         </View>
         <View style={styles.visitorInfo}>
           <Text style={styles.visitorName}>{visitor.name}</Text>
@@ -129,7 +138,7 @@ function VisitorRow({ visitor, delay }: { visitor: VisitorLog; delay: number }) 
           </Text>
         </View>
         <View style={styles.visitorStatus}>
-          <Text style={[styles.statusBadge, { color: isActive ? '#10B981' : '#64748B' }]}>
+          <Text style={[styles.statusBadge, { color: isActive ? (isDark ? '#10B981' : '#047857') : '#64748B' }]}>
             {isActive ? 'Active' : 'Left'}
           </Text>
         </View>
@@ -148,6 +157,7 @@ function QuickAction({ label, icon, color, bgColor, onPress, delay }: {
   onPress: () => void;
   delay: number;
 }) {
+  const { styles, colors, isDark } = useSecurityStyles();
   return (
     <Animated.View entering={FadeInUp.delay(delay).duration(400)} style={styles.quickActionWrap}>
       <TouchableOpacity
@@ -158,7 +168,7 @@ function QuickAction({ label, icon, color, bgColor, onPress, delay }: {
         <View style={[styles.quickActionIcon, { backgroundColor: color + '20' }]}>
           {icon}
         </View>
-        <Text style={[styles.quickActionLabel, { color }]}>{label}</Text>
+        <Text style={[styles.quickActionLabel, { color: isDark ? color : colors.textPrimary }]}>{label}</Text>
       </TouchableOpacity>
     </Animated.View>
   );
@@ -171,6 +181,7 @@ export default function SecurityDashboard() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user, signOut, membership } = useAuth();
+  const { styles, colors, isDark } = useSecurityStyles();
 
   const [showDrawer, setShowDrawer] = useState(false);
   const [showSignOut, setShowSignOut] = useState(false);
@@ -285,16 +296,16 @@ export default function SecurityDashboard() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: '#0F1521' }}>
-      <StatusBar barStyle="light-content" />
+    <View style={{ flex: 1, backgroundColor: isDark ? '#0F1521' : colors.background }}>
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <Stack.Screen options={{ headerShown: false }} />
-      <LinearGradient colors={['#0F1521', '#121824', '#090d16']} style={StyleSheet.absoluteFillObject} />
+      <LinearGradient colors={isDark ? ['#0F1521', '#121824', '#090d16'] : ['#F8FAFC', '#F1F5F9', '#EEF2F6']} style={StyleSheet.absoluteFillObject} />
 
       {/* Modern Header - Same as other pages */}
       <Animated.View entering={FadeInUp.duration(500)} style={[styles.header, { paddingTop: insets.top + 16 }]}>
           <View style={styles.headerLeft}>
             <TouchableOpacity style={styles.iconPill} onPress={() => setShowDrawer(true)} activeOpacity={0.8}>
-              <Ionicons name="menu" size={22} color="#FFFFFF" />
+              <Ionicons name="menu" size={22} color={isDark ? '#FFFFFF' : colors.textPrimary} />
             </TouchableOpacity>
 
             <View style={[styles.avatarCircle, user?.user_metadata?.avatar_url && { backgroundColor: 'transparent' }]}>
@@ -324,7 +335,7 @@ export default function SecurityDashboard() {
               activeOpacity={0.8}
               onPress={() => setShowNotifications(true)}
             >
-              <Ionicons name="notifications-outline" size={22} color="#FFFFFF" />
+              <Ionicons name="notifications-outline" size={22} color={isDark ? '#FFFFFF' : colors.textPrimary} />
               {stats.securityAlerts > 0 && <View style={styles.notificationDot} />}
             </TouchableOpacity>
           </View>
@@ -339,7 +350,7 @@ export default function SecurityDashboard() {
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 80 }]}
-        refreshControl={<RefreshControl refreshing={isLoading} onRefresh={refetch} tintColor="#fff" />}
+        refreshControl={<RefreshControl refreshing={isLoading} onRefresh={refetch} tintColor={isDark ? '#fff' : colors.primary} />}
         showsVerticalScrollIndicator={false}
       >
         {/* KPIs */}
@@ -443,7 +454,7 @@ export default function SecurityDashboard() {
 
         {visitors.length === 0 ? (
           <Animated.View entering={FadeInUp.delay(560).duration(400)} style={styles.emptyState}>
-            <Users size={40} color="rgba(255,255,255,0.15)" />
+            <Users size={40} color={isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.15)'} />
             <Text style={styles.emptyTitle}>No visitors today</Text>
             <Text style={styles.emptySub}>Visitor logs will appear here</Text>
           </Animated.View>
@@ -470,13 +481,13 @@ export default function SecurityDashboard() {
       {/* Drawer */}
       <Modal visible={showDrawer} transparent animationType="fade" onRequestClose={() => setShowDrawer(false)}>
         <View style={{ flex: 1, flexDirection: 'row' }}>
-          <View style={[styles.drawerPanel, { paddingTop: insets.top + 16, backgroundColor: '#0a0a0a' }]}>
+          <View style={[styles.drawerPanel, { paddingTop: insets.top + 16, backgroundColor: isDark ? '#0a0a0a' : colors.surface }]}>
             <View style={styles.drawerHeader}>
               <View style={styles.drawerLogoContainer}>
-                <AutopilotLogo size={54} variant="light" />
+                <AutopilotLogo size={54} variant={isDark ? 'light' : 'dark'} />
               </View>
               <TouchableOpacity onPress={() => setShowDrawer(false)} style={styles.drawerCloseBtn}>
-                <Ionicons name="close" size={24} color="#FFFFFF" />
+                <Ionicons name="close" size={24} color={isDark ? '#FFFFFF' : colors.textPrimary} />
               </TouchableOpacity>
             </View>
             <View style={styles.drawerBadge}>
@@ -496,10 +507,10 @@ export default function SecurityDashboard() {
                       }}
                     >
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-                        <Ionicons name={item.icon as any} size={20} color={item.color || "rgba(255,255,255,0.6)"} />
+                        <Ionicons name={item.icon as any} size={20} color={item.color || (isDark ? 'rgba(255,255,255,0.6)' : colors.textSecondary)} />
                         <Text style={[styles.drawerItemLabel, item.color && { color: item.color }]}>{item.label}</Text>
                       </View>
-                      <Ionicons name="chevron-forward" size={16} color="rgba(255,255,255,0.3)" />
+                      <Ionicons name="chevron-forward" size={16} color={isDark ? 'rgba(255,255,255,0.3)' : colors.textTertiary} />
                     </TouchableOpacity>
                   ))}
                 </View>
@@ -528,7 +539,7 @@ export default function SecurityDashboard() {
 
 // ─── Styles ──────────────────────────────────────────────────────────────────
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: any, isDark: boolean) => StyleSheet.create({
   container: { flex: 1 },
   header: {
     flexDirection: 'row',
@@ -537,7 +548,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 16,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.06)',
+    borderBottomColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)',
   },
   headerLeft: {
     flexDirection: 'row',
@@ -549,11 +560,11 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.04)',
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)',
   },
   avatarCircle: {
     width: 40,
@@ -570,12 +581,12 @@ const styles = StyleSheet.create({
   },
   headerGreeting: {
     fontSize: 13,
-    color: 'rgba(255,255,255,0.6)',
+    color: isDark ? 'rgba(255,255,255,0.6)' : colors.textSecondary,
     fontFamily: 'Urbanist-Medium',
   },
   headerProperty: {
     fontSize: 16,
-    color: '#FFFFFF',
+    color: isDark ? '#FFFFFF' : colors.textPrimary,
     fontFamily: 'Poppins-Bold',
   },
   headerRight: {
@@ -596,7 +607,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.04)',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -615,7 +626,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(16,185,129,0.25)',
   },
   liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#10B981' },
-  liveText: { fontSize: 10, fontWeight: '700', color: '#10B981', letterSpacing: 1 },
+  liveText: { fontSize: 10, fontWeight: '700', color: isDark ? '#10B981' : '#047857', letterSpacing: 1 },
   scroll: { flex: 1 },
   scrollContent: { padding: 16, paddingTop: 8, gap: 14 },
   kpiRow: { flexDirection: 'row', gap: 10 },
@@ -623,9 +634,9 @@ const styles = StyleSheet.create({
     flex: 1,
     borderRadius: 16,
     padding: 16,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : colors.surface,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)',
   },
   kpiIconWrap: {
     width: 40,
@@ -635,11 +646,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 10,
   },
-  kpiValue: { fontSize: 28, fontWeight: '700', color: '#FFFFFF' },
-  kpiLabel: { fontSize: 11, color: 'rgba(255,255,255,0.5)', marginTop: 4 },
+  kpiValue: { fontSize: 28, fontWeight: '700', color: isDark ? '#FFFFFF' : colors.textPrimary },
+  kpiLabel: { fontSize: 11, color: isDark ? 'rgba(255,255,255,0.5)' : colors.textSecondary, marginTop: 4 },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
-  sectionTitle: { fontSize: 16, fontWeight: '700', color: '#FFFFFF' },
-  seeAll: { fontSize: 12, color: '#708F96' },
+  sectionTitle: { fontSize: 16, fontWeight: '700', color: isDark ? '#FFFFFF' : colors.textPrimary },
+  seeAll: { fontSize: 12, color: isDark ? '#708F96' : colors.primaryDark },
   quickActions: { flexDirection: 'row', gap: 10, marginTop: 4 },
   quickActionWrap: { flex: 1 },
   quickAction: {
@@ -670,10 +681,10 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(239,68,68,0.1)',
     marginTop: 8,
   },
-  sosText: { fontSize: 14, fontWeight: '700', color: '#EF4444' },
+  sosText: { fontSize: 14, fontWeight: '700', color: isDark ? '#EF4444' : '#B91C1C' },
   emptyState: { alignItems: 'center', paddingVertical: 40, gap: 8 },
-  emptyTitle: { fontSize: 16, fontWeight: '600', color: 'rgba(255,255,255,0.6)' },
-  emptySub: { fontSize: 13, color: 'rgba(255,255,255,0.4)' },
+  emptyTitle: { fontSize: 16, fontWeight: '600', color: isDark ? 'rgba(255,255,255,0.6)' : colors.textSecondary },
+  emptySub: { fontSize: 13, color: isDark ? 'rgba(255,255,255,0.4)' : colors.textSecondary },
   visitorRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -681,7 +692,7 @@ const styles = StyleSheet.create({
     padding: 14,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)',
     marginBottom: 8,
   },
   visitorAvatar: {
@@ -692,14 +703,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
 visitorInfo: { flex: 1 },
-  visitorName: { fontSize: 15, fontWeight: '600', color: '#FFFFFF' },
-  visitorMeta: { fontSize: 12, color: 'rgba(255,255,255,0.5)', marginTop: 2 },
-  visitorTime: { fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 },
+  visitorName: { fontSize: 15, fontWeight: '600', color: isDark ? '#FFFFFF' : colors.textPrimary },
+  visitorMeta: { fontSize: 12, color: isDark ? 'rgba(255,255,255,0.5)' : colors.textSecondary, marginTop: 2 },
+  visitorTime: { fontSize: 11, color: isDark ? 'rgba(255,255,255,0.4)' : colors.textSecondary, marginTop: 2 },
   visitorStatus: { alignItems: 'flex-end' },
   statusBadge: { fontSize: 12, fontWeight: '700' },
-  drawerOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' },
-  drawerPanel: { width: '80%', maxWidth: 320, backgroundColor: '#0a0a0a', borderRightWidth: 1, borderRightColor: 'rgba(255,255,255,0.1)' },
-  drawerHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingBottom: 24, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.1)', marginBottom: 8, gap: 8 },
+  drawerOverlay: { flex: 1, backgroundColor: isDark ? 'rgba(0,0,0,0.6)' : 'rgba(0,0,0,0.35)' },
+  drawerPanel: { width: '80%', maxWidth: 320, backgroundColor: isDark ? '#0a0a0a' : colors.surface, borderRightWidth: 1, borderRightColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' },
+  drawerHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingBottom: 24, borderBottomWidth: 1, borderBottomColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)', marginBottom: 8, gap: 8 },
   drawerBadge: {
     backgroundColor: 'rgba(59, 130, 246, 0.15)',
     paddingVertical: 4,
@@ -710,7 +721,7 @@ visitorInfo: { flex: 1 },
     marginBottom: 8,
   },
   drawerBadgeText: {
-    color: '#3B82F6',
+    color: isDark ? '#3B82F6' : '#1D4ED8',
     fontSize: 10,
     fontFamily: 'Urbanist-Bold',
     letterSpacing: 1.2,
@@ -722,7 +733,7 @@ visitorInfo: { flex: 1 },
   drawerSectionLabel: {
     fontSize: 12,
     fontFamily: 'Urbanist-Bold',
-    color: 'rgba(255,255,255,0.4)',
+    color: isDark ? 'rgba(255,255,255,0.4)' : colors.textSecondary,
     letterSpacing: 1.2,
     marginBottom: 8,
     marginLeft: 24,
@@ -734,8 +745,8 @@ visitorInfo: { flex: 1 },
     paddingVertical: 14,
     paddingHorizontal: 24,
   },
-  drawerItemLabel: { color: '#FFFFFF', fontSize: 15, fontFamily: 'Urbanist-SemiBold' },
-  drawerFooter: { padding: 20, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)' },
+  drawerItemLabel: { color: isDark ? '#FFFFFF' : colors.textPrimary, fontSize: 15, fontFamily: 'Urbanist-SemiBold' },
+  drawerFooter: { padding: 20, borderTopWidth: 1, borderTopColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' },
   signOutBtn: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   signOutText: { color: '#EF4444', fontSize: 15, fontFamily: 'Urbanist-SemiBold' },
   bottomNav: {
@@ -743,7 +754,7 @@ visitorInfo: { flex: 1 },
     paddingTop: 8,
     paddingHorizontal: 8,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.08)',
+    borderTopColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)',
     position: 'absolute',
     bottom: 0,
     left: 0,

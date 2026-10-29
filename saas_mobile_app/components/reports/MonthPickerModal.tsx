@@ -26,7 +26,7 @@ export default function MonthPickerModal({ visible, value, onClose, onPick, isDa
             <TouchableOpacity onPress={() => setYear(y => y - 1)} hitSlop={10}><ChevronLeft size={20} color={c.sub} /></TouchableOpacity>
             <Text style={[styles.yearText, { color: c.text }]}>{year}</Text>
             <TouchableOpacity onPress={() => setYear(y => y + 1)} disabled={year >= maxYear} hitSlop={10}>
-              <ChevronRight size={20} color={year >= maxYear ? '#CBD5E1' : c.sub} />
+              <ChevronRight size={20} color={year >= maxYear ? (isDark ? '#CBD5E1' : '#94A3B8') : c.sub} />
             </TouchableOpacity>
           </View>
           <View style={styles.grid}>

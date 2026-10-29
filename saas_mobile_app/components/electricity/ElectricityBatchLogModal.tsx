@@ -5,6 +5,7 @@ import {
 import AppSheet from '@/components/ui/AppSheet';
 import { X, CalendarDays, Send } from 'lucide-react-native';
 import { Colors } from '@/constants/Colors';
+import { useTheme } from '@/context';
 import {
   electricityService, ElectricityMeter, ElectricityReading, MeterMultiplier, ReadingPayload,
   istToday, computeAlertStatus,
@@ -103,7 +104,8 @@ export default function ElectricityBatchLogModal({
     }
   };
 
-  const s = makeStyles(colors);
+  const { isDark } = useTheme();
+  const s = makeStyles(colors, isDark);
 
   return (
     <AppSheet
@@ -158,7 +160,7 @@ export default function ElectricityBatchLogModal({
                     </Text>
                     <Text style={s.meta}>Opening {r.opening.toFixed(2)} · ×{r.multVal.toFixed(2)}</Text>
                     {r.valid && <Text style={[s.meta, { color: colors.primary }]}>{r.units.toFixed(1)} kWh</Text>}
-                    {r.raw !== '' && !r.valid && <Text style={[s.meta, { color: '#ef4444' }]}>Must be above opening</Text>}
+                    {r.raw !== '' && !r.valid && <Text style={[s.meta, { color: isDark ? '#ef4444' : '#DC2626' }]}>Must be above opening</Text>}
                   </View>
                   <TextInput
                     style={s.input}
@@ -176,7 +178,7 @@ export default function ElectricityBatchLogModal({
   );
 }
 
-function makeStyles(colors: typeof Colors.light) {
+function makeStyles(colors: typeof Colors.light, isDark: boolean) {
   return StyleSheet.create({
     overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' },
     sheet: { backgroundColor: colors.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '92%', paddingBottom: 20 },
@@ -191,8 +193,8 @@ function makeStyles(colors: typeof Colors.light) {
     meterName: { fontSize: 14, fontFamily: 'Poppins-Bold', color: colors.text },
     meta: { fontSize: 11, fontFamily: 'Urbanist-SemiBold', color: colors.textSecondary, marginTop: 2 },
     input: { width: 110, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, color: colors.text, fontFamily: 'Poppins-Bold', textAlign: 'right' },
-    error: { color: '#ef4444', fontSize: 12, fontFamily: 'Urbanist-SemiBold', marginHorizontal: 16, marginBottom: 6 },
-    warn: { color: '#f59e0b', fontSize: 12, fontFamily: 'Urbanist-SemiBold', marginHorizontal: 16, marginBottom: 6 },
+    error: { color: isDark ? '#ef4444' : '#DC2626', fontSize: 12, fontFamily: 'Urbanist-SemiBold', marginHorizontal: 16, marginBottom: 6 },
+    warn: { color: isDark ? '#f59e0b' : '#B45309', fontSize: 12, fontFamily: 'Urbanist-SemiBold', marginHorizontal: 16, marginBottom: 6 },
     submitBtn: { flexDirection: 'row', gap: 8, marginHorizontal: 16, backgroundColor: colors.primary, borderRadius: 14, paddingVertical: 14, alignItems: 'center', justifyContent: 'center' },
     submitText: { color: '#fff', fontSize: 15, fontFamily: 'Poppins-Bold' },
   });

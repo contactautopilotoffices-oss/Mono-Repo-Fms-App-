@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 interface ScrollableTimePickerProps {
   value: string; // "HH:MM"
   onChange: (value: string) => void;
@@ -16,6 +17,7 @@ export function ScrollableTimePicker({
   maxHour = 21,
   minuteStep = 15,
 }: ScrollableTimePickerProps) {
+  const styles = useStyles();
   const [selectedHour, selectedMinute] = useMemo(() => {
     const [h, m] = value.split(':').map((v) => parseInt(v, 10));
     const hour = Number.isNaN(h) ? minHour : Math.max(minHour, Math.min(maxHour, h));
@@ -85,17 +87,17 @@ export function ScrollableTimePicker({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'stretch',
     justifyContent: 'center',
     gap: 8,
     padding: 8,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: tp.fill(0.06),
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: tp.line(0.1),
   },
   column: {
     flex: 1,
@@ -104,7 +106,7 @@ const styles = StyleSheet.create({
   columnLabel: {
     fontSize: 10,
     fontWeight: 'bold',
-    color: 'rgba(255,255,255,0.5)',
+    color: tp.ink(0.5),
     marginBottom: 6,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
@@ -112,7 +114,7 @@ const styles = StyleSheet.create({
   separator: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#fff',
+    color: tp.text,
     alignSelf: 'center',
     marginTop: 18,
   },
@@ -140,13 +142,14 @@ const styles = StyleSheet.create({
   },
   itemText: {
     fontSize: 15,
-    color: '#fff',
+    color: tp.text,
   },
   itemTextSelected: {
     fontWeight: 'bold',
-    color: '#fff',
+    color: '#FFFFFF',
   },
   itemTextDisabled: {
-    color: 'rgba(255,255,255,0.4)',
+    color: tp.ink(0.4),
   },
 });
+const useStyles = createThemedStyles(makeStyles);

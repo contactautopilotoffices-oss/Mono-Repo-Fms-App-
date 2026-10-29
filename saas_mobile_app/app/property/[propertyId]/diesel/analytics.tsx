@@ -89,6 +89,19 @@ const fmtCost = (val: number) => val > 0 ? `₹${Math.round(val).toLocaleString(
 const fmtLitres = (val: number) => val > 0 ? `${Math.round(val).toLocaleString()} L` : '—';
 const fmtKwh = (val: number) => val > 0 ? `${Math.round(val).toLocaleString()} kWh` : '—';
 
+// Status/accent colours used as TEXT: darker shades in light mode so they stay >= 4.5:1 on white.
+const LIGHT_TEXT_SHADES: Record<string, string> = {
+  '#10B981': '#047857',
+  '#34C759': '#047857',
+  '#F59E0B': '#B45309',
+  '#FF9F0A': '#B45309',
+  '#F97316': '#C2410C',
+  '#3B82F6': '#1D4ED8',
+  '#708F96': '#5A737A',
+};
+const accentText = (color: string, mode: 'dark' | 'light') =>
+  mode === 'dark' ? color : (LIGHT_TEXT_SHADES[color] ?? color);
+
 // ─── Glass Card ───────────────────────────────────────────────────────────────
 
 function GlassCard({ children, style, intensity = 40 }: { children: React.ReactNode; style?: any; intensity?: number }) {
@@ -238,7 +251,7 @@ function MetricTile({
         </View>
         {isCustom ? (
           <View style={[styles.customBadge, { backgroundColor: accentColor + '18' }]}>
-            <Text style={[styles.customBadgeText, { color: accentColor }]}>Custom</Text>
+            <Text style={[styles.customBadgeText, { color: accentText(accentColor, P.mode) }]}>Custom</Text>
           </View>
         ) : onTimeframeChange ? (
           <View style={styles.metricToggle}>
@@ -246,13 +259,13 @@ function MetricTile({
               onPress={() => onTimeframeChange('today')}
               style={[styles.metricToggleBtn, timeframe === 'today' && { backgroundColor: accentColor + '25' }]}
             >
-              <Text style={[styles.metricToggleText, { color: timeframe === 'today' ? accentColor : P.soft }]}>Today</Text>
+              <Text style={[styles.metricToggleText, { color: timeframe === 'today' ? accentText(accentColor, P.mode) : P.soft }]}>Today</Text>
             </TouchableOpacity>
             <TouchableOpacity
               onPress={() => onTimeframeChange('month')}
               style={[styles.metricToggleBtn, timeframe === 'month' && { backgroundColor: accentColor + '25' }]}
             >
-              <Text style={[styles.metricToggleText, { color: timeframe === 'month' ? accentColor : P.soft }]}>Month</Text>
+              <Text style={[styles.metricToggleText, { color: timeframe === 'month' ? accentText(accentColor, P.mode) : P.soft }]}>Month</Text>
             </TouchableOpacity>
           </View>
         ) : null}
@@ -547,7 +560,7 @@ export default function DieselAnalyticsScreen() {
                 }}
               >
                 <Icon size={14} color={scope === key ? '#3B82F6' : P.soft} />
-                <Text style={{ fontSize: 12, fontFamily: 'Urbanist-Bold', color: scope === key ? '#3B82F6' : P.soft }}>{label}</Text>
+                <Text style={{ fontSize: 12, fontFamily: 'Urbanist-Bold', color: scope === key ? accentText('#3B82F6', P.mode) : P.soft }}>{label}</Text>
               </TouchableOpacity>
             ))}
           </View>
@@ -556,12 +569,12 @@ export default function DieselAnalyticsScreen() {
         {/* Tariff Badge (web shows it in the org view too, with no tariff lookup there) */}
         {activeTariff > 0 ? (
           <View style={[styles.tariffBadge, { backgroundColor: 'rgba(52,199,89,0.15)', borderColor: 'rgba(52,199,89,0.25)' }]}>
-            <Text style={[styles.tariffText, { color: '#34C759' }]}>Active Tariff: ₹{activeTariff}/L</Text>
+            <Text style={[styles.tariffText, { color: accentText('#34C759', P.mode) }]}>Active Tariff: ₹{activeTariff}/L</Text>
           </View>
         ) : (
           <View style={[styles.tariffBadge, { backgroundColor: 'rgba(255,159,10,0.15)', borderColor: 'rgba(255,159,10,0.25)' }]}>
-            <AlertTriangle size={12} color="#FF9F0A" />
-            <Text style={[styles.tariffText, { color: '#FF9F0A' }]}>No Tariff Configured</Text>
+            <AlertTriangle size={12} color={accentText('#FF9F0A', P.mode)} />
+            <Text style={[styles.tariffText, { color: accentText('#FF9F0A', P.mode) }]}>No Tariff Configured</Text>
           </View>
         )}
 
@@ -690,8 +703,8 @@ export default function DieselAnalyticsScreen() {
                   onPress={() => setTrendMetric('cost')}
                   style={[styles.chartToggleBtn, trendMetric === 'cost' && { backgroundColor: 'rgba(16,185,129,0.15)' }]}
                 >
-                  <IndianRupee size={12} color={trendMetric === 'cost' ? '#10B981' : P.mute} />
-                  <Text style={[styles.chartToggleText, { color: trendMetric === 'cost' ? '#10B981' : P.mute }]}>Cost</Text>
+                  <IndianRupee size={12} color={trendMetric === 'cost' ? accentText('#10B981', P.mode) : P.mute} />
+                  <Text style={[styles.chartToggleText, { color: trendMetric === 'cost' ? accentText('#10B981', P.mode) : P.mute }]}>Cost</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={() => setTrendMetric('litres')}
@@ -704,8 +717,8 @@ export default function DieselAnalyticsScreen() {
                   onPress={() => setTrendMetric('kwh')}
                   style={[styles.chartToggleBtn, trendMetric === 'kwh' && { backgroundColor: 'rgba(249,115,22,0.15)' }]}
                 >
-                  <Activity size={12} color={trendMetric === 'kwh' ? '#F97316' : P.mute} />
-                  <Text style={[styles.chartToggleText, { color: trendMetric === 'kwh' ? '#F97316' : P.mute }]}>kWh</Text>
+                  <Activity size={12} color={trendMetric === 'kwh' ? accentText('#F97316', P.mode) : P.mute} />
+                  <Text style={[styles.chartToggleText, { color: trendMetric === 'kwh' ? accentText('#F97316', P.mode) : P.mute }]}>kWh</Text>
                 </TouchableOpacity>
               </View>
               <View style={styles.periodToggleRow}>
@@ -772,8 +785,8 @@ export default function DieselAnalyticsScreen() {
               <Text style={[styles.chartTitle, { color: P.text, marginBottom: 10 }]}>Low Fuel Alerts</Text>
               {lowFuelAlerts.map((g) => (
                 <View key={g.id} style={[styles.alertRow, { backgroundColor: 'rgba(255,159,10,0.10)', borderColor: 'rgba(255,159,10,0.20)' }]}>
-                  <AlertTriangle size={14} color="#FF9F0A" />
-                  <Text style={[styles.alertText, { color: '#FF9F0A' }]}>
+                  <AlertTriangle size={14} color={accentText('#FF9F0A', P.mode)} />
+                  <Text style={[styles.alertText, { color: accentText('#FF9F0A', P.mode) }]}>
                     {g.name}: fuel level below 20%
                   </Text>
                 </View>

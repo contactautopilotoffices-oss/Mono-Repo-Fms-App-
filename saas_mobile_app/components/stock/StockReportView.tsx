@@ -1,3 +1,4 @@
+import { useTheme } from '@/context';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { useServerQuery } from '@/hooks/useServerQuery';
@@ -77,6 +78,7 @@ function formatYmd(ymd: string): string {
 }
 
 function DateField({ value, onChange, maxDate }: { value: string; onChange: (v: string) => void; maxDate?: string }) {
+  const { isDark, A, styles } = useReportTheme();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(() => ymdToDate(value));
   return (
@@ -88,7 +90,7 @@ function DateField({ value, onChange, maxDate }: { value: string; onChange: (v: 
           setOpen(true);
         }}
       >
-        <Calendar size={13} color="rgba(255,255,255,0.6)" />
+        <Calendar size={13} color={isDark ? 'rgba(255,255,255,0.6)' : '#4B5563'} />
         <Text style={styles.dateChipText}>{formatYmd(value)}</Text>
       </TouchableOpacity>
       {open && Platform.OS !== 'ios' && (
@@ -116,14 +118,14 @@ function DateField({ value, onChange, maxDate }: { value: string; onChange: (v: 
                     onChange(dateToYmd(draft));
                   }}
                 >
-                  <Text style={[styles.pickerBtn, { color: '#60A5FA' }]}>Done</Text>
+                  <Text style={[styles.pickerBtn, { color: A.blue }]}>Done</Text>
                 </TouchableOpacity>
               </View>
               <DateTimePicker
                 value={draft}
                 mode="date"
                 display="spinner"
-                themeVariant="dark"
+                themeVariant={isDark ? 'dark' : 'light'}
                 maximumDate={maxDate ? ymdToDate(maxDate) : undefined}
                 onChange={(_e: DateTimePickerEvent, date?: Date) => date && setDraft(date)}
               />
@@ -144,12 +146,22 @@ interface Props {
   title?: string;
 }
 
+// Accent colours used for icons, chart bars and coloured text. Dark keeps the
+// original pastels; light uses deeper shades that stay readable on white.
+const ACCENT_DARK = { blue: '#60A5FA', green: '#34D399', red: '#F87171', orange: '#FB923C', violet: '#A78BFA', indigo: '#818CF8' };
+const ACCENT_LIGHT: typeof ACCENT_DARK = { blue: '#2563EB', green: '#047857', red: '#DC2626', orange: '#C2410C', violet: '#7C3AED', indigo: '#4F46E5' };
+function useReportTheme() {
+  const { isDark } = useTheme();
+  return { isDark, A: isDark ? ACCENT_DARK : ACCENT_LIGHT, styles: isDark ? STYLES_DARK : STYLES_LIGHT };
+}
+
 const NO_ITEMS: StockItem[] = [];
 const NO_MOVEMENTS: StockMovement[] = [];
 const errorMessage = (err: unknown, fallback: string) =>
   typeof err === 'string' ? err : (err as { message?: string } | null | undefined)?.message || fallback;
 
 export default function StockReportView({ propertyId, itemSource, refreshKey = 0, title = 'Stock Analytics' }: Props) {
+  const { isDark, A, styles } = useReportTheme();
   const queryClient = useQueryClient();
   const [dateRange, setDateRange] = useState<RangeKind>('30d');
   const today = istYmd(new Date());
@@ -279,7 +291,7 @@ export default function StockReportView({ propertyId, itemSource, refreshKey = 0
     <View style={{ gap: 12 }}>
       <View style={styles.titleRow}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
-          <BarChart3 size={18} color="#60A5FA" />
+          <BarChart3 size={18} color={A.blue} />
           <Text style={styles.title}>{title}</Text>
         </View>
         <TouchableOpacity style={[styles.exportBtn, isExporting && { opacity: 0.6 }]} onPress={handleExport} disabled={isExporting}>
@@ -306,48 +318,48 @@ export default function StockReportView({ propertyId, itemSource, refreshKey = 0
 
       {isLoading ? (
         <View style={{ paddingVertical: 50 }}>
-          <ActivityIndicator color="#60A5FA" />
+          <ActivityIndicator color={A.blue} />
         </View>
       ) : (
         <>
-          {loadError ? <Text style={[styles.empty, { color: '#F87171' }]}>{loadError}</Text> : null}
+          {loadError ? <Text style={[styles.empty, { color: A.red }]}>{loadError}</Text> : null}
           <View style={styles.kpiGrid}>
-            <Kpi icon={<Package size={16} color="#60A5FA" />} label="Total Items" value={String(totalItems)} sub={`${fmt(totalUnits)} total units`} />
-            <Kpi icon={<ArrowUpCircle size={16} color="#34D399" />} label="Added" value={`+${fmt(totalAdded)}`} valueColor="#34D399" sub={`${added.length} movements`} />
-            <Kpi icon={<ArrowDownCircle size={16} color="#F87171" />} label="Removed" value={`−${fmt(totalRemoved)}`} valueColor="#F87171" sub={`${removed.length} movements`} />
+            <Kpi icon={<Package size={16} color={A.blue} />} label="Total Items" value={String(totalItems)} sub={`${fmt(totalUnits)} total units`} />
+            <Kpi icon={<ArrowUpCircle size={16} color={A.green} />} label="Added" value={`+${fmt(totalAdded)}`} valueColor={A.green} sub={`${added.length} movements`} />
+            <Kpi icon={<ArrowDownCircle size={16} color={A.red} />} label="Removed" value={`−${fmt(totalRemoved)}`} valueColor={A.red} sub={`${removed.length} movements`} />
             <Kpi
-              icon={<TrendingUp size={16} color="#A78BFA" />}
+              icon={<TrendingUp size={16} color={A.violet} />}
               label="Net Change"
               value={`${netChange >= 0 ? '+' : ''}${fmt(netChange)}`}
-              valueColor={netChange >= 0 ? '#34D399' : '#F87171'}
+              valueColor={netChange >= 0 ? A.green : A.red}
               sub={`${movements.length} total movements`}
             />
           </View>
 
           {dailyActivity.length > 0 && (
             <View style={styles.card}>
-              <SectionTitle icon={<Activity size={15} color="#60A5FA" />} text="Daily Movement Activity" />
+              <SectionTitle icon={<Activity size={15} color={A.blue} />} text="Daily Movement Activity" />
               <View style={styles.chart}>
                 {dailyActivity.map(([day, d]) => (
                   <View key={day} style={styles.barCol}>
                     <View style={styles.barArea}>
-                      <View style={[styles.bar, { backgroundColor: '#34D399', height: `${Math.max(2, (d.added / maxDaily) * 100)}%` }]} />
-                      <View style={[styles.bar, { backgroundColor: '#F87171', height: `${Math.max(2, (d.removed / maxDaily) * 100)}%` }]} />
+                      <View style={[styles.bar, { backgroundColor: A.green, height: `${Math.max(2, (d.added / maxDaily) * 100)}%` }]} />
+                      <View style={[styles.bar, { backgroundColor: A.red, height: `${Math.max(2, (d.removed / maxDaily) * 100)}%` }]} />
                     </View>
                     <Text style={styles.barLabel}>{d.label}</Text>
                   </View>
                 ))}
               </View>
               <View style={styles.legend}>
-                <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: '#34D399' }]} /><Text style={styles.legendText}>Added</Text></View>
-                <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: '#F87171' }]} /><Text style={styles.legendText}>Removed</Text></View>
+                <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: A.green }]} /><Text style={styles.legendText}>Added</Text></View>
+                <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: A.red }]} /><Text style={styles.legendText}>Removed</Text></View>
               </View>
             </View>
           )}
 
           <View style={styles.card}>
             <SectionTitle
-              icon={<ShieldAlert size={15} color="#FB923C" />}
+              icon={<ShieldAlert size={15} color={A.orange} />}
               text="Low Stock Alerts"
               badge={lowStockItems.length > 0 ? String(lowStockItems.length) : undefined}
             />
@@ -356,13 +368,13 @@ export default function StockReportView({ propertyId, itemSource, refreshKey = 0
             ) : (
               lowStockItems.slice(0, 50).map((item) => (
                 <View key={item.id} style={styles.alertRow}>
-                  <AlertTriangle size={14} color={item.quantity === 0 ? '#F87171' : '#FB923C'} />
+                  <AlertTriangle size={14} color={item.quantity === 0 ? A.red : A.orange} />
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={styles.rowName} numberOfLines={1}>{item.name}</Text>
                     <Text style={styles.rowMeta}>{item.item_code}</Text>
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
-                    <Text style={[styles.rowValue, { color: item.quantity === 0 ? '#F87171' : '#FB923C' }]}>
+                    <Text style={[styles.rowValue, { color: item.quantity === 0 ? A.red : A.orange }]}>
                       {item.quantity === 0 ? 'OUT' : fmt(Number(item.quantity))}
                     </Text>
                     <Text style={styles.rowMeta}>min: {item.min_threshold || 5}</Text>
@@ -373,7 +385,7 @@ export default function StockReportView({ propertyId, itemSource, refreshKey = 0
           </View>
 
           <View style={styles.card}>
-            <SectionTitle icon={<TrendingUp size={15} color="#60A5FA" />} text="Most Active Items" />
+            <SectionTitle icon={<TrendingUp size={15} color={A.blue} />} text="Most Active Items" />
             {topMovers.length === 0 ? (
               <Text style={styles.empty}>No movements in this period</Text>
             ) : (
@@ -383,11 +395,11 @@ export default function StockReportView({ propertyId, itemSource, refreshKey = 0
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={styles.rowName} numberOfLines={1}>{d.name}</Text>
                     <Text style={styles.rowMeta} numberOfLines={1}>
-                      <Text style={{ color: '#34D399' }}>+{fmt(d.added)}</Text>
+                      <Text style={{ color: A.green }}>+{fmt(d.added)}</Text>
                       {' / '}
-                      <Text style={{ color: '#F87171' }}>{'−'}{fmt(d.removed)}</Text>
+                      <Text style={{ color: A.red }}>{'−'}{fmt(d.removed)}</Text>
                       {` ${d.unit} • `}
-                      <Text style={{ color: '#60A5FA' }}>{d.user_name}</Text>
+                      <Text style={{ color: A.blue }}>{d.user_name}</Text>
                     </Text>
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
@@ -401,7 +413,7 @@ export default function StockReportView({ propertyId, itemSource, refreshKey = 0
 
           {categoryMap.length > 0 && (
             <View style={styles.card}>
-              <SectionTitle icon={<Box size={15} color="#818CF8" />} text="Category Breakdown" />
+              <SectionTitle icon={<Box size={15} color={A.indigo} />} text="Category Breakdown" />
               {categoryMap.map(([category, d]) => (
                 <View key={category} style={styles.alertRow}>
                   <View style={{ flex: 1, minWidth: 0 }}>
@@ -418,7 +430,7 @@ export default function StockReportView({ propertyId, itemSource, refreshKey = 0
 
           {outOfStockItems.length > 0 && (
             <View style={[styles.card, { borderColor: 'rgba(239,68,68,0.35)', backgroundColor: 'rgba(239,68,68,0.08)' }]}>
-              <SectionTitle icon={<AlertTriangle size={15} color="#F87171" />} text={`Out of Stock (${outOfStockItems.length})`} />
+              <SectionTitle icon={<AlertTriangle size={15} color={A.red} />} text={`Out of Stock (${outOfStockItems.length})`} />
               <View style={styles.tags}>
                 {outOfStockItems.map((item) => (
                   <View key={item.id} style={styles.tag}><Text style={styles.tagText}>{item.name}</Text></View>
@@ -433,6 +445,7 @@ export default function StockReportView({ propertyId, itemSource, refreshKey = 0
 }
 
 function Kpi({ icon, label, value, sub, valueColor }: { icon: React.ReactNode; label: string; value: string; sub: string; valueColor?: string }) {
+  const { isDark, A, styles } = useReportTheme();
   return (
     <View style={styles.kpi}>
       <View style={styles.kpiIcon}>{icon}</View>
@@ -444,6 +457,7 @@ function Kpi({ icon, label, value, sub, valueColor }: { icon: React.ReactNode; l
 }
 
 function SectionTitle({ icon, text, badge }: { icon: React.ReactNode; text: string; badge?: string }) {
+  const { isDark, A, styles } = useReportTheme();
   return (
     <View style={styles.sectionTitle}>
       {icon}
@@ -453,52 +467,56 @@ function SectionTitle({ icon, text, badge }: { icon: React.ReactNode; text: stri
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (isDark: boolean) => StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  title: { color: '#FFF', fontSize: 16, fontFamily: 'Poppins-Bold' },
+  title: { color: isDark ? '#FFF' : '#1D1D1F', fontSize: 16, fontFamily: 'Poppins-Bold' },
   exportBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#2563EB', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 7 },
   exportText: { color: '#FFF', fontSize: 12, fontFamily: 'Urbanist-Bold' },
-  pills: { gap: 6, backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 12, padding: 4 },
+  pills: { gap: 6, backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.04)', borderRadius: 12, padding: 4 },
   pill: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 9 },
   pillActive: { backgroundColor: 'rgba(59,130,246,0.25)' },
-  pillText: { color: 'rgba(255,255,255,0.55)', fontSize: 12, fontFamily: 'Urbanist-Bold' },
-  pillTextActive: { color: '#93C5FD' },
+  pillText: { color: isDark ? 'rgba(255,255,255,0.55)' : '#4B5563', fontSize: 12, fontFamily: 'Urbanist-Bold' },
+  pillTextActive: { color: isDark ? '#93C5FD' : '#1D4ED8' },
   customRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  to: { color: 'rgba(255,255,255,0.4)', fontSize: 10, fontFamily: 'Urbanist-Bold' },
-  dateChip: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 9, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)' },
-  dateChipText: { color: '#FFF', fontSize: 12, fontFamily: 'Urbanist-SemiBold' },
+  to: { color: isDark ? 'rgba(255,255,255,0.4)' : '#6B7280', fontSize: 10, fontFamily: 'Urbanist-Bold' },
+  dateChip: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 9, borderRadius: 10, backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.04)', borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.10)' : 'rgba(15,23,42,0.12)' },
+  dateChipText: { color: isDark ? '#FFF' : '#1D1D1F', fontSize: 12, fontFamily: 'Urbanist-SemiBold' },
   pickerOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.5)' },
-  pickerSheet: { backgroundColor: '#13232f', paddingBottom: 30, borderTopLeftRadius: 18, borderTopRightRadius: 18 },
+  pickerSheet: { backgroundColor: isDark ? '#13232f' : '#FFFFFF', paddingBottom: 30, borderTopLeftRadius: 18, borderTopRightRadius: 18 },
   pickerHeader: { flexDirection: 'row', justifyContent: 'space-between', padding: 16 },
-  pickerBtn: { color: 'rgba(255,255,255,0.7)', fontSize: 15, fontFamily: 'Urbanist-Bold' },
+  pickerBtn: { color: isDark ? 'rgba(255,255,255,0.7)' : '#4B5563', fontSize: 15, fontFamily: 'Urbanist-Bold' },
   kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  kpi: { width: '48%', flexGrow: 1, backgroundColor: 'rgba(255,255,255,0.04)', borderRadius: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)', padding: 12 },
-  kpiIcon: { width: 30, height: 30, borderRadius: 9, backgroundColor: 'rgba(255,255,255,0.07)', alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
-  kpiLabel: { color: 'rgba(255,255,255,0.45)', fontSize: 10, fontFamily: 'Urbanist-Bold', textTransform: 'uppercase', letterSpacing: 0.6 },
-  kpiValue: { color: '#FFF', fontSize: 22, fontFamily: 'Poppins-Bold' },
-  kpiSub: { color: 'rgba(255,255,255,0.4)', fontSize: 11, fontFamily: 'Urbanist-Medium' },
-  card: { backgroundColor: 'rgba(255,255,255,0.04)', borderRadius: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)', padding: 14 },
+  kpi: { width: '48%', flexGrow: 1, backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.04)', borderRadius: 14, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.08)', padding: 12 },
+  kpiIcon: { width: 30, height: 30, borderRadius: 9, backgroundColor: isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.06)', alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
+  kpiLabel: { color: isDark ? 'rgba(255,255,255,0.45)' : '#6B7280', fontSize: 10, fontFamily: 'Urbanist-Bold', textTransform: 'uppercase', letterSpacing: 0.6 },
+  kpiValue: { color: isDark ? '#FFF' : '#1D1D1F', fontSize: 22, fontFamily: 'Poppins-Bold' },
+  kpiSub: { color: isDark ? 'rgba(255,255,255,0.4)' : '#6B7280', fontSize: 11, fontFamily: 'Urbanist-Medium' },
+  card: { backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.04)', borderRadius: 14, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.08)', padding: 14 },
   sectionTitle: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
-  sectionText: { color: '#FFF', fontSize: 14, fontFamily: 'Urbanist-Bold' },
+  sectionText: { color: isDark ? '#FFF' : '#1D1D1F', fontSize: 14, fontFamily: 'Urbanist-Bold' },
   chart: { flexDirection: 'row', alignItems: 'flex-end', height: 120, gap: 4 },
   barCol: { flex: 1, alignItems: 'center', height: '100%' },
   barArea: { flex: 1, width: '100%', flexDirection: 'row', alignItems: 'flex-end', gap: 1 },
   bar: { flex: 1, borderTopLeftRadius: 2, borderTopRightRadius: 2, minHeight: 2 },
-  barLabel: { color: 'rgba(255,255,255,0.4)', fontSize: 9, marginTop: 3 },
+  barLabel: { color: isDark ? 'rgba(255,255,255,0.4)' : '#6B7280', fontSize: 9, marginTop: 3 },
   legend: { flexDirection: 'row', justifyContent: 'center', gap: 20, marginTop: 10 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   legendDot: { width: 10, height: 10, borderRadius: 2 },
-  legendText: { color: 'rgba(255,255,255,0.55)', fontSize: 11, fontFamily: 'Urbanist-Medium' },
-  empty: { color: 'rgba(255,255,255,0.45)', fontSize: 13, fontFamily: 'Urbanist-Medium', textAlign: 'center', paddingVertical: 14 },
-  alertRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.06)' },
-  rowName: { color: '#FFF', fontSize: 13, fontFamily: 'Urbanist-SemiBold' },
-  rowMeta: { color: 'rgba(255,255,255,0.45)', fontSize: 11, fontFamily: 'Urbanist-Medium' },
-  rowValue: { color: '#FFF', fontSize: 14, fontFamily: 'Urbanist-Bold' },
+  legendText: { color: isDark ? 'rgba(255,255,255,0.55)' : '#4B5563', fontSize: 11, fontFamily: 'Urbanist-Medium' },
+  empty: { color: isDark ? 'rgba(255,255,255,0.45)' : '#6B7280', fontSize: 13, fontFamily: 'Urbanist-Medium', textAlign: 'center', paddingVertical: 14 },
+  alertRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)' },
+  rowName: { color: isDark ? '#FFF' : '#1D1D1F', fontSize: 13, fontFamily: 'Urbanist-SemiBold' },
+  rowMeta: { color: isDark ? 'rgba(255,255,255,0.45)' : '#6B7280', fontSize: 11, fontFamily: 'Urbanist-Medium' },
+  rowValue: { color: isDark ? '#FFF' : '#1D1D1F', fontSize: 14, fontFamily: 'Urbanist-Bold' },
   rank: { width: 30, height: 30, borderRadius: 9, backgroundColor: 'rgba(59,130,246,0.18)', alignItems: 'center', justifyContent: 'center' },
-  rankText: { color: '#93C5FD', fontSize: 11, fontFamily: 'Urbanist-Bold' },
+  rankText: { color: isDark ? '#93C5FD' : '#1D4ED8', fontSize: 11, fontFamily: 'Urbanist-Bold' },
   badge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: 'rgba(251,146,60,0.18)' },
-  badgeText: { color: '#FDBA74', fontSize: 11, fontFamily: 'Urbanist-Bold' },
+  badgeText: { color: isDark ? '#FDBA74' : '#C2410C', fontSize: 11, fontFamily: 'Urbanist-Bold' },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  tag: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 9, backgroundColor: 'rgba(0,0,0,0.2)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.35)' },
-  tagText: { color: '#FCA5A5', fontSize: 12, fontFamily: 'Urbanist-SemiBold' },
+  tag: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 9, backgroundColor: isDark ? 'rgba(0,0,0,0.2)' : '#FFFFFF', borderWidth: 1, borderColor: 'rgba(239,68,68,0.35)' },
+  tagText: { color: isDark ? '#FCA5A5' : '#DC2626', fontSize: 12, fontFamily: 'Urbanist-SemiBold' },
 });
+
+// Built once per theme (makeStyles is defined above, so these run after it).
+const STYLES_DARK = makeStyles(true);
+const STYLES_LIGHT = makeStyles(false);

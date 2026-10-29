@@ -4,6 +4,7 @@ import Animated, { FadeInUp } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import SafeBlurView from '@/components/ui/SafeBlurView';
+import { useTenantGlass, type TenantGlass } from './tenantGlass';
 export function GlassModuleCard({
   icon,
   title,
@@ -23,18 +24,20 @@ export function GlassModuleCard({
   delay?: number;
   onPress?: () => void;
 }) {
+  const g = useTenantGlass();
+  const styles = React.useMemo(() => makeStyles(g), [g]);
   return (
     <Animated.View entering={FadeInUp.delay(delay).duration(500)} style={{ width: '100%' }}>
       <TouchableOpacity activeOpacity={0.9} onPress={onPress} disabled={!onPress} style={styles.cardTouchable}>
-        <SafeBlurView intensity={40} tint="dark" style={styles.card}>
+        <SafeBlurView intensity={40} tint={g.blurTint} style={styles.card}>
           <LinearGradient
-            colors={['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.1)']}
+            colors={g.isDark ? ['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.1)'] : ['rgba(255,255,255,0.7)', 'rgba(255,255,255,0.4)', 'rgba(15,23,42,0.02)']}
             style={StyleSheet.absoluteFillObject}
           />
           <View style={styles.cardContent}>
             <View style={styles.cardTopRow}>
               <View style={styles.iconCircle}>
-                <Ionicons name={icon as any} size={28} color="#A5A5B5" />
+                <Ionicons name={icon as any} size={28} color={g.pick('#A5A5B5', '#5A737A')} />
               </View>
               {typeof badge === 'number' && badge > 0 && (
                 <View style={styles.badge}>
@@ -69,17 +72,17 @@ const FONT_BODY = Platform.select({
   default: 'Urbanist',
 });
 
-const styles = StyleSheet.create({
-  cardTouchable: { width: '100%' },
-  card: { borderRadius: 22, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' },
+const makeStyles = (g: TenantGlass) => StyleSheet.create({
+  cardTouchable: { width: '100%', ...g.shadow, borderRadius: 22 },
+  card: { borderRadius: 22, overflow: 'hidden', borderWidth: 1, borderColor: g.line(0.12), backgroundColor: g.pick(undefined, 'rgba(255,255,255,0.85)') },
   cardContent: { padding: 20 },
   cardTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 },
-  iconCircle: { width: 56, height: 56, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center' },
+  iconCircle: { width: 56, height: 56, borderRadius: 16, backgroundColor: g.pick('rgba(255,255,255,0.08)', 'rgba(112,143,150,0.12)'), alignItems: 'center', justifyContent: 'center' },
   badge: { minWidth: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(239,68,68,0.9)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   badgeText: { fontFamily: FONT_BODY, fontSize: 12, fontWeight: '700', color: '#FFFFFF' },
-  cardTitle: { fontFamily: FONT_DISPLAY, fontSize: 18, fontWeight: '700', color: '#FFFFFF', letterSpacing: -0.3, lineHeight: 24 },
-  cardDescription: { fontFamily: FONT_BODY, fontSize: 14, fontWeight: '400', color: 'rgba(255,255,255,0.55)', lineHeight: 20, marginTop: 4 },
+  cardTitle: { fontFamily: FONT_DISPLAY, fontSize: 18, fontWeight: '700', color: g.ink(), letterSpacing: -0.3, lineHeight: 24 },
+  cardDescription: { fontFamily: FONT_BODY, fontSize: 14, fontWeight: '400', color: g.ink(0.55), lineHeight: 20, marginTop: 4 },
   statusRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 },
-  cardStatus: { fontFamily: FONT_BODY, fontSize: 11, fontWeight: '700', color: '#B8956A', letterSpacing: 1.2, textTransform: 'uppercase' },
-  cardStatusRight: { fontFamily: FONT_BODY, fontSize: 11, fontWeight: '700', color: '#4ade80', letterSpacing: 1.2, textTransform: 'uppercase' },
+  cardStatus: { fontFamily: FONT_BODY, fontSize: 11, fontWeight: '700', color: g.pick('#B8956A', '#8A6A3F'), letterSpacing: 1.2, textTransform: 'uppercase' },
+  cardStatusRight: { fontFamily: FONT_BODY, fontSize: 11, fontWeight: '700', color: g.pick('#4ade80', '#15803D'), letterSpacing: 1.2, textTransform: 'uppercase' },
 });

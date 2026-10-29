@@ -7,6 +7,7 @@ import { useGlobalSearchParams, Redirect, usePathname } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
 import { LinearGradient } from 'expo-linear-gradient';
 import WeatherBackground from '@/components/dashboard/WeatherBackground';
+import { useTheme } from '@/context/ThemeContext';
 
 // ─── Role-based Dashboard imports ─────────────────────────────────────────────
 import LovableMstDashboard from '@/components/dashboard/LovableMstDashboard';
@@ -35,6 +36,7 @@ export default function DashboardScreen() {
   const pathname = usePathname();
   
   const { membership, isMembershipLoading, user } = useAuth();
+  const { isDark } = useTheme();
 
   // Determine the user's effective role for this property
   const effectiveRole = useMemo(() => {
@@ -79,7 +81,7 @@ export default function DashboardScreen() {
     return (
       <View style={{ flex: 1 }}>
         <LinearGradient
-          colors={['#1c2135', '#0f121e', '#07090e']}
+          colors={isDark ? ['#1c2135', '#0f121e', '#07090e'] : ['#F8FAFC', '#EEF2F6', '#E2E8F0']}
           style={StyleSheet.absoluteFillObject}
         />
         <WeatherBackground condition={undefined} />

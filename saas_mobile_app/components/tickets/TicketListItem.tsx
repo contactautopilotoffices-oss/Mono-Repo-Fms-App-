@@ -15,6 +15,7 @@ import SafeBlurView from '@/components/ui/SafeBlurView';
 import { isTicketSlaBreached } from '@/services/ticketService';
 import TicketEscalationBadge from '@/components/escalation/TicketEscalationBadge';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 interface TicketListItemProps {
   id: string;
   title: string;
@@ -85,6 +86,8 @@ function TicketListItem({
   escalationChain, hasMaterial, materialCount, raisedBy, raisedByPhotoUrl,
   slaDeadline, slaBreached, raisedByTenant, propertyName, onPress, onMorePress,
 }: TicketListItemProps) {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   const isClosed = ['resolved', 'closed', 'completed'].includes(status?.toLowerCase() || '');
   const { isDark } = useTheme();
   // Card palette follows the in-app theme (was always dark).
@@ -181,7 +184,7 @@ function TicketListItem({
                   accessibilityRole="button"
                   accessibilityLabel="Request actions"
                 >
-                  <Ionicons name="ellipsis-horizontal" size={16} color="#94A3B8" />
+                  <Ionicons name="ellipsis-horizontal" size={16} color={tp.accent('#94A3B8')} />
                 </TouchableOpacity>
               )}
             </View>
@@ -214,7 +217,7 @@ function TicketListItem({
             <TicketEscalationBadge ticketId={id} variant="list" />
             {!!propertyName && (
               <View style={styles.propertyBadge}>
-                <Ionicons name="business-outline" size={10} color="#A5B4FC" />
+                <Ionicons name="business-outline" size={10} color={tp.accent('#A5B4FC')} />
                 <Text style={styles.propertyText} numberOfLines={1}>{propertyName}</Text>
               </View>
             )}
@@ -248,7 +251,7 @@ function TicketListItem({
                 <Image source={{ uri: raisedByPhotoUrl }} style={styles.assigneeAvatar} cachePolicy="memory-disk" transition={150} />
               ) : (
                 <View style={[styles.assigneeInitials, styles.raisedByInitials]}>
-                  <Text style={[styles.assigneeInitialsText, { color: '#A5B4FC' }]}>{initialsOf(raisedBy)}</Text>
+                  <Text style={[styles.assigneeInitialsText, { color: tp.accent('#A5B4FC') }]}>{initialsOf(raisedBy)}</Text>
                 </View>
               )}
               <Text style={[styles.assigneeName, { flexShrink: 1, color: t.name }]} numberOfLines={1}>{raisedBy}</Text>
@@ -295,7 +298,7 @@ function TicketListItem({
                           </View>
                         )}
                       </View>
-                      {!isLast && <Ionicons name="arrow-forward" size={10} color="#FCA5A5" style={{ marginHorizontal: 2 }} />}
+                      {!isLast && <Ionicons name="arrow-forward" size={10} color={tp.accent('#FCA5A5')} style={{ marginHorizontal: 2 }} />}
                     </React.Fragment>
                   );
                 })}
@@ -325,7 +328,7 @@ function TicketListItem({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   cardWrapper: {
     marginHorizontal: 16,
     marginBottom: 12,
@@ -336,13 +339,13 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   card: {
-    backgroundColor: 'rgba(15,23,42,0.65)',
+    backgroundColor: tp.surface('rgba(15,23,42,0.65)'),
     borderRadius: 18,
     flexDirection: 'row',
     alignItems: 'stretch',
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: tp.line(0.1),
   },
   criticalCard: {
     borderColor: '#F43F5E',
@@ -368,14 +371,14 @@ const styles = StyleSheet.create({
   ticketNumber: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#94A3B8',
+    color: tp.accent('#94A3B8'),
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   timeAgo: {
     fontSize: 10,
     fontWeight: '600',
-    color: '#94A3B8',
+    color: tp.accent('#94A3B8'),
   },
   topRowRight: {
     flexDirection: 'row',
@@ -439,13 +442,13 @@ const styles = StyleSheet.create({
   propertyText: {
     fontSize: 9,
     fontWeight: '700',
-    color: '#A5B4FC',
+    color: tp.accent('#A5B4FC'),
     flexShrink: 1,
   },
   rowLabel: {
     fontSize: 11,
     fontWeight: '500',
-    color: 'rgba(255,255,255,0.45)',
+    color: tp.ink(0.45),
   },
   raisedByInitials: {
     backgroundColor: 'rgba(99,102,241,0.15)',
@@ -533,12 +536,12 @@ const styles = StyleSheet.create({
   assigneeInitialsText: {
     fontSize: 7,
     fontWeight: '700',
-    color: '#60A5FA',
+    color: tp.accent('#60A5FA'),
   },
   assigneeName: {
     fontSize: 11,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.65)',
+    color: tp.ink(0.65),
   },
   escalationWrap: {
     flexDirection: 'row',
@@ -546,12 +549,12 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingTop: 6,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.06)',
+    borderTopColor: tp.line(0.06),
   },
   escalatedLabel: {
     fontSize: 10,
     fontWeight: '600',
-    color: '#F87171',
+    color: tp.accent('#F87171'),
     flexShrink: 0,
   },
   escalationScroll: {
@@ -599,7 +602,7 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: tp.line(0.1),
   },
   timerPill: {
     flexDirection: 'row',
@@ -621,6 +624,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
 });
+const useStyles = createThemedStyles(makeStyles);
 
 /**
  * memo'd because the list screen holds a lot of local state (filters, modals,

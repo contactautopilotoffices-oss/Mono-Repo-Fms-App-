@@ -6,7 +6,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Sheet, Chip, Field, Btn, Banner, usePalette, ui, ACCENT, DANGER } from './CatalogUi';
+import { Sheet, Chip, Field, Btn, Banner, usePalette, ui, ACCENT, DANGER, toneText } from './CatalogUi';
 import { CATALOG_CATEGORIES, bulkAddCatalogItems } from '@/services/procurementCatalogService';
 
 const newRow = () => ({ key: Math.random().toString(36).slice(2), name: '', category: 'HK', unit: 'pcs', brand: '', price: '' });
@@ -112,7 +112,7 @@ export default function CatalogBulkAddSheet({ visible, onClose, organizationId, 
         style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 12 }}
       >
         <Ionicons name="add-circle-outline" size={18} color={ACCENT} />
-        <Text style={{ color: ACCENT, fontWeight: '800', marginLeft: 6 }}>Add row</Text>
+        <Text style={{ color: toneText(ACCENT, p.isDark), fontWeight: '800', marginLeft: 6 }}>Add row</Text>
       </TouchableOpacity>
     </Sheet>
   );

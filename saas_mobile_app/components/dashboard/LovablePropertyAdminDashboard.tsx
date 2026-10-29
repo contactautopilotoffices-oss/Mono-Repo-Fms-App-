@@ -55,11 +55,14 @@ import { useDashboardQuery, invalidateDashboard } from '@/hooks/useDashboardQuer
 import { AnimatedNumber } from '@/components/ui/AnimatedNumber';
 import PPMDashboardTile from './PPMDashboardTile';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 interface Props {
   propertyId: string;
 }
 
 export default function LovablePropertyAdminDashboard({ propertyId }: Props) {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   const router = useRouter();
   const { user, signOut, membership } = useAuth();
   const insets = useSafeAreaInsets();
@@ -423,12 +426,12 @@ export default function LovablePropertyAdminDashboard({ propertyId }: Props) {
   // ─── Render ───
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="light-content" />
+      <StatusBar barStyle={tp.barStyle} />
       <WeatherBackground condition={weather?.condition} />
 
       <Animated.View  style={[styles.header, { paddingTop: insets.top + 16 }]}>
         <TouchableOpacity style={styles.hamburgerBtn} onPress={() => setShowDrawer(true)} activeOpacity={0.7}>
-          <Ionicons name="menu" size={28} color="#FFFFFF" />
+          <Ionicons name="menu" size={28} color={tp.text} />
         </TouchableOpacity>
 
         <View style={styles.headerCenter}>
@@ -457,10 +460,10 @@ export default function LovablePropertyAdminDashboard({ propertyId }: Props) {
             orgId={orgId}
           />
           <TouchableOpacity style={styles.headerIconBtn} onPress={() => setShowCreateModal(true)} activeOpacity={0.7}>
-            <Ionicons name="add" size={20} color="#FFFFFF" />
+            <Ionicons name="add" size={20} color={tp.text} />
           </TouchableOpacity>
           <TouchableOpacity style={styles.headerIconBtn} onPress={() => setShowNotifications(true)}>
-            <Ionicons name="notifications-outline" size={18} color="#FFFFFF" />
+            <Ionicons name="notifications-outline" size={18} color={tp.text} />
             {unreadCount > 0 && <View style={styles.notificationBadge} />}
           </TouchableOpacity>
         </View>
@@ -469,22 +472,22 @@ export default function LovablePropertyAdminDashboard({ propertyId }: Props) {
       <ScrollView
         style={styles.scroll}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor="rgba(255,255,255,0.6)" />}
+        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor={tp.icon(0.6)} />}
         contentContainerStyle={{ paddingBottom: insets.bottom + 140 }}
       >
         {/* Full error screen only when there is nothing cached to show */}
         {error && !isDataReady ? (
           <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', paddingTop: 100, paddingHorizontal: 20 }}>
             <Ionicons name="warning-outline" size={48} color="#EF4444" />
-            <Text style={{ color: '#fff', fontSize: 18, fontWeight: '600', marginTop: 16 }}>Dashboard Error</Text>
-            <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 14, textAlign: 'center', marginTop: 8, marginBottom: 24 }}>
+            <Text style={{ color: tp.text, fontSize: 18, fontWeight: '600', marginTop: 16 }}>Dashboard Error</Text>
+            <Text style={{ color: tp.ink(0.6), fontSize: 14, textAlign: 'center', marginTop: 8, marginBottom: 24 }}>
               {friendlyError(error, "Couldn't load the dashboard.")}
             </Text>
             <TouchableOpacity 
               onPress={forceRefresh}
               style={{ backgroundColor: '#3B82F6', paddingHorizontal: 24, paddingVertical: 12, borderRadius: 8 }}
             >
-              <Text style={{ color: '#fff', fontWeight: 'bold' }}>Retry Connection</Text>
+              <Text style={{ color: tp.text, fontWeight: 'bold' }}>Retry Connection</Text>
             </TouchableOpacity>
           </View>
         ) : !isDataReady ? (
@@ -494,7 +497,7 @@ export default function LovablePropertyAdminDashboard({ propertyId }: Props) {
         {/* Background refresh failed: keep the cached dashboard, show a small retry banner */}
         {error ? (
           <TouchableOpacity style={styles.staleBanner} onPress={onRefresh} activeOpacity={0.8} accessibilityRole="button">
-            <Ionicons name="cloud-offline-outline" size={14} color="#FCD34D" />
+            <Ionicons name="cloud-offline-outline" size={14} color={tp.accent('#FCD34D')} />
             <Text style={styles.staleBannerText} numberOfLines={2}>
               {"Couldn't refresh. Showing saved data. Tap to retry."}
             </Text>
@@ -530,7 +533,7 @@ export default function LovablePropertyAdminDashboard({ propertyId }: Props) {
                 <Text style={[styles.tileSubtext, { marginTop: 0, fontSize: 10, letterSpacing: 1 }]}>TOTAL</Text>
               </View>
               <View style={{ flex: 1, alignItems: 'center' }}>
-                <AnimatedNumber style={[styles.tileMetricMid, { color: '#FCA5A5' }]} value={openTickets} />
+                <AnimatedNumber style={[styles.tileMetricMid, { color: tp.accent('#FCA5A5') }]} value={openTickets} />
                 <Text style={[styles.tileSubtext, { marginTop: 0, fontSize: 10, letterSpacing: 1 }]}>OPEN</Text>
               </View>
               <View style={{ flex: 1, alignItems: 'center' }}>
@@ -578,26 +581,26 @@ export default function LovablePropertyAdminDashboard({ propertyId }: Props) {
               <View style={{ flexDirection: 'row', gap: 12 }}>
                 <View style={{ alignItems: 'center' }}>
                   <Text style={{ color: '#10B981', fontWeight: '700' }}>{vmsStats?.[timeFilter]?.in || 0}</Text>
-                  <Text style={{ color: 'rgba(255,255,255,0.4)', fontSize: 9 }}>IN</Text>
+                  <Text style={{ color: tp.ink(0.4), fontSize: 9 }}>IN</Text>
                 </View>
                 <View style={{ alignItems: 'center' }}>
-                  <Text style={{ color: 'rgba(255,255,255,0.6)', fontWeight: '700' }}>{vmsStats?.[timeFilter]?.out || 0}</Text>
-                  <Text style={{ color: 'rgba(255,255,255,0.4)', fontSize: 9 }}>OUT</Text>
+                  <Text style={{ color: tp.ink(0.6), fontWeight: '700' }}>{vmsStats?.[timeFilter]?.out || 0}</Text>
+                  <Text style={{ color: tp.ink(0.4), fontSize: 9 }}>OUT</Text>
                 </View>
               </View>
             </View>
 
             {/* Expanded Visitor Items */}
             {visitorsExpanded && visitorItems && visitorItems.length > 0 && (
-              <View style={{ marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)', gap: 12 }}>
+              <View style={{ marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: tp.line(0.1), gap: 12 }}>
                 {visitorItems.slice(0, 5).map((visitor: any, idx: number) => (
                   <View key={idx} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                    <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: visitor.status === 'checked_in' ? '#10B981' : 'rgba(255,255,255,0.3)' }} />
+                    <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: visitor.status === 'checked_in' ? '#10B981' : tp.icon(0.3) }} />
                     <View style={{ flex: 1 }}>
-                      <Text style={{ color: '#FFF', fontSize: 13, fontWeight: '600' }} numberOfLines={1}>{visitor.name || 'Unknown'}</Text>
-                      <Text style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11 }} numberOfLines={1}>{visitor.purpose || 'Visit'}</Text>
+                      <Text style={{ color: tp.text, fontSize: 13, fontWeight: '600' }} numberOfLines={1}>{visitor.name || 'Unknown'}</Text>
+                      <Text style={{ color: tp.ink(0.5), fontSize: 11 }} numberOfLines={1}>{visitor.purpose || 'Visit'}</Text>
                     </View>
-                    <Text style={{ color: 'rgba(255,255,255,0.4)', fontSize: 10 }}>
+                    <Text style={{ color: tp.ink(0.4), fontSize: 10 }}>
                       {new Date(visitor.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </Text>
                   </View>
@@ -615,7 +618,7 @@ export default function LovablePropertyAdminDashboard({ propertyId }: Props) {
               </View>
               <View style={{ alignItems: 'flex-end' }}>
                 <Text style={{ color: '#F59E0B', fontSize: 16, fontWeight: '800' }}>₹{Math.round(vendorStats[timeFilter]?.commission || 0).toLocaleString()}</Text>
-                <Text style={{ color: 'rgba(255,255,255,0.4)', fontSize: 9 }}>COMMISSION</Text>
+                <Text style={{ color: tp.ink(0.4), fontSize: 9 }}>COMMISSION</Text>
               </View>
             </View>
           </GlassTile>
@@ -625,11 +628,11 @@ export default function LovablePropertyAdminDashboard({ propertyId }: Props) {
             <View style={{ flexDirection: 'row', gap: 15, alignItems: 'center' }}>
               <LiveDieselSphere level={dieselStats.level} />
               <View style={{ flex: 1 }}>
-                <Text style={{ color: '#FFF', fontSize: 14, fontWeight: '700' }}>{dieselStats.consumption?.[timeFilter] || 0} L</Text>
+                <Text style={{ color: tp.text, fontSize: 14, fontWeight: '700' }}>{dieselStats.consumption?.[timeFilter] || 0} L</Text>
                 <Text style={styles.tileSubtext}>{timeFilter === 'today' ? 'Daily' : timeFilter === 'month' ? 'Monthly' : 'Total'} Consumption</Text>
               </View>
               <View style={{ alignItems: 'flex-end' }}>
-                <Text style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11 }}>DG Gen (kWh)</Text>
+                <Text style={{ color: tp.ink(0.5), fontSize: 11 }}>DG Gen (kWh)</Text>
                 <Text style={{ color: '#F59E0B', fontSize: 16, fontWeight: '800' }}>{dieselStats.dg_kwh?.[timeFilter] || 0}</Text>
               </View>
             </View>
@@ -638,17 +641,17 @@ export default function LovablePropertyAdminDashboard({ propertyId }: Props) {
             {dieselStats.generators && dieselStats.generators.length > 0 && (
               <View style={{ marginTop: 16, gap: 8 }}>
                 {dieselStats.generators.map((gen: any) => (
-                  <View key={gen.id} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.2)', padding: 10, borderRadius: 8 }}>
+                  <View key={gen.id} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: tp.dk('rgba(0,0,0,0.2)', 'rgba(15,23,42,0.04)'), padding: 10, borderRadius: 8 }}>
                     <View style={{ flex: 1 }}>
-                      <Text style={{ color: '#FFF', fontSize: 12, fontWeight: '600' }}>{gen.name}</Text>
+                      <Text style={{ color: tp.text, fontSize: 12, fontWeight: '600' }}>{gen.name}</Text>
                     </View>
                     <View style={{ flexDirection: 'row', gap: 16 }}>
                       <View style={{ alignItems: 'center' }}>
-                        <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 10 }}>Level</Text>
+                        <Text style={{ color: tp.ink(0.7), fontSize: 10 }}>Level</Text>
                         <Text style={{ color: '#F59E0B', fontSize: 12, fontWeight: '700' }}>{gen.levelPct}%</Text>
                       </View>
                       <View style={{ alignItems: 'center' }}>
-                        <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 10 }}>Used (Today)</Text>
+                        <Text style={{ color: tp.ink(0.7), fontSize: 10 }}>Used (Today)</Text>
                         <Text style={{ color: '#10B981', fontSize: 12, fontWeight: '700' }}>{gen.consumption} L</Text>
                       </View>
                     </View>
@@ -663,22 +666,22 @@ export default function LovablePropertyAdminDashboard({ propertyId }: Props) {
             <View style={{ flexDirection: 'row', gap: 15, alignItems: 'center' }}>
               <LiveWaterSphere level={50} />
               <View style={{ flex: 1 }}>
-                <Text style={{ color: '#FFF', fontSize: 14, fontWeight: '700' }}>{(waterStats.quantity?.[timeFilter] || 0).toLocaleString()} Units</Text>
+                <Text style={{ color: tp.text, fontSize: 14, fontWeight: '700' }}>{(waterStats.quantity?.[timeFilter] || 0).toLocaleString()} Units</Text>
                 <Text style={styles.tileSubtext}>{timeFilter === 'today' ? 'Daily' : timeFilter === 'month' ? 'Monthly' : 'Total'} Consumption</Text>
               </View>
               <View style={{ alignItems: 'flex-end' }}>
-                <Text style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11 }}>Cost</Text>
+                <Text style={{ color: tp.ink(0.5), fontSize: 11 }}>Cost</Text>
                 <Text style={{ color: '#0EA5E9', fontSize: 16, fontWeight: '800' }}>₹{Math.round(waterStats.cost?.[timeFilter] || 0).toLocaleString()}</Text>
               </View>
             </View>
             
             {/* Water Sources Breakdown */}
             {waterStats.sources?.[timeFilter] && Object.keys(waterStats.sources[timeFilter]).length > 0 && (
-              <View style={{ marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)' }}>
+              <View style={{ marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: tp.line(0.1) }}>
                 {Object.entries(waterStats.sources[timeFilter]).map(([source, stats]) => (
                   <View key={source} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                    <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 12, textTransform: 'capitalize' }}>
-                      {source} <Text style={{ color: 'rgba(255,255,255,0.4)', fontSize: 11 }}>({stats.count} trips)</Text>
+                    <Text style={{ color: tp.ink(0.8), fontSize: 12, textTransform: 'capitalize' }}>
+                      {source} <Text style={{ color: tp.ink(0.4), fontSize: 11 }}>({stats.count} trips)</Text>
                     </Text>
                     <Text style={{ color: '#0EA5E9', fontSize: 12, fontWeight: '600' }}>
                       ₹{Math.round(stats.cost).toLocaleString()}
@@ -732,45 +735,46 @@ export default function LovablePropertyAdminDashboard({ propertyId }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#000' },
+const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: tp.screen('#000') },
   scroll: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACING.xl, paddingBottom: 12 },
   hamburgerBtn: { padding: 4 },
   headerCenter: { flex: 1, paddingHorizontal: 12, minWidth: 0 },
   profileRow: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 },
-  avatar: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.1)', justifyContent: 'center', alignItems: 'center', overflow: 'hidden', flexShrink: 0 },
+  avatar: { width: 32, height: 32, borderRadius: 16, backgroundColor: tp.fill(0.1), justifyContent: 'center', alignItems: 'center', overflow: 'hidden', flexShrink: 0 },
   avatarImage: { width: 32, height: 32, borderRadius: 16 },
-  avatarText: { color: '#FFF', fontSize: 12, fontWeight: '700' },
+  avatarText: { color: tp.text, fontSize: 12, fontWeight: '700' },
   nameContainer: { justifyContent: 'center', flex: 1, minWidth: 0 },
-  greetingText: { color: '#FFF', fontSize: 14, fontWeight: '700' },
-  headerSubtitle: { color: 'rgba(255,255,255,0.7)', fontSize: 12, marginTop: 2 },
+  greetingText: { color: tp.text, fontSize: 14, fontWeight: '700' },
+  headerSubtitle: { color: tp.ink(0.7), fontSize: 12, marginTop: 2 },
   headerRight: { flexDirection: 'row', gap: 14, alignItems: 'center' },
   headerIconBtn: { 
     width: 36, 
     height: 36, 
     borderRadius: 18, 
-    backgroundColor: 'rgba(255,255,255,0.08)', 
+    backgroundColor: tp.fill(0.08), 
     borderWidth: 1, 
-    borderColor: 'rgba(255,255,255,0.1)', 
+    borderColor: tp.line(0.1), 
     justifyContent: 'center', 
     alignItems: 'center', 
     position: 'relative' 
   },
   staleBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'center', marginTop: 8, marginHorizontal: 16, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: 'rgba(245,158,11,0.15)', borderWidth: 1, borderColor: 'rgba(245,158,11,0.35)' },
-  staleBannerText: { color: '#FDE68A', fontSize: 12, fontWeight: '600', flexShrink: 1 },
-  notificationBadge: { position: 'absolute', top: -2, right: -2, width: 8, height: 8, borderRadius: 4, backgroundColor: '#EF4444', borderWidth: 1.5, borderColor: '#000' },
+  staleBannerText: { color: tp.accent('#FDE68A'), fontSize: 12, fontWeight: '600', flexShrink: 1 },
+  notificationBadge: { position: 'absolute', top: -2, right: -2, width: 8, height: 8, borderRadius: 4, backgroundColor: '#EF4444', borderWidth: 1.5, borderColor: tp.dk('#000', '#E5E7EB') },
   overviewHeader: { paddingHorizontal: SPACING.xl, marginTop: 20 },
-  overviewTitle: { fontSize: 24, fontWeight: '800', color: '#FFFFFF', lineHeight: 26, letterSpacing: -0.5 },
+  overviewTitle: { fontSize: 24, fontWeight: '800', color: tp.text, lineHeight: 26, letterSpacing: -0.5 },
   tileTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  tileMetricMid: { fontSize: 28, fontWeight: '800', color: '#FFFFFF' },
-  tileSuffix: { fontSize: 16, color: 'rgba(255,255,255,0.3)', fontWeight: '600' },
-  tileSubtext: { fontSize: 12, color: 'rgba(255,255,255,0.4)', marginTop: 4 },
-  timeToggleRow: { flexDirection: 'row', gap: 4, marginBottom: 16, backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 10, padding: 4, width: '100%' },
+  tileMetricMid: { fontSize: 28, fontWeight: '800', color: tp.text },
+  tileSuffix: { fontSize: 16, color: tp.ink(0.3), fontWeight: '600' },
+  tileSubtext: { fontSize: 12, color: tp.ink(0.4), marginTop: 4 },
+  timeToggleRow: { flexDirection: 'row', gap: 4, marginBottom: 16, backgroundColor: tp.fill(0.05), borderRadius: 10, padding: 4, width: '100%' },
   timeToggleBtn: { flex: 1, paddingVertical: 8, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  timeToggleBtnActive: { backgroundColor: 'rgba(255,255,255,0.12)' },
-  timeToggleText: { fontSize: 11, color: 'rgba(255,255,255,0.4)' },
-  timeToggleTextActive: { color: '#FFF', fontWeight: '700' },
+  timeToggleBtnActive: { backgroundColor: tp.fill(0.12) },
+  timeToggleText: { fontSize: 11, color: tp.ink(0.4) },
+  timeToggleTextActive: { color: tp.text, fontWeight: '700' },
   trendChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(31,194,110,0.1)', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
   trendChipText: { color: '#1FC26E', fontSize: 12, fontWeight: '700' },
 });
+const useStyles = createThemedStyles(makeStyles);

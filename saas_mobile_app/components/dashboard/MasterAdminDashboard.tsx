@@ -31,6 +31,7 @@ import SignOutModal from '../ui/SignOutModal';
 import Skeleton from '../ui/Skeleton';
 import { apiFetch } from '@/utils/api/mobileApi';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 // Types
 type Tab = 'overview' | 'organizations' | 'users' | 'tickets' | 'settings' | 'profile';
 
@@ -61,6 +62,8 @@ interface DashboardStats {
 }
 
 export default function MasterAdminDashboard() {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   const { user, signOut } = useAuth();
   const router = useRouter();
   const { weather } = useWeather();
@@ -222,22 +225,22 @@ export default function MasterAdminDashboard() {
       <View style={styles.statsGrid}>
         <View style={[styles.statCard, styles.statCardBlue]}>
           <Ionicons name="business" size={24} color="#708F96" />
-          <Text style={[styles.statNumber, { color: '#FFFFFF' }]}>{stats.entities}</Text>
+          <Text style={[styles.statNumber, { color: tp.text }]}>{stats.entities}</Text>
           <Text style={styles.statLabel}>Organizations</Text>
         </View>
         <View style={[styles.statCard, styles.statCardGreen]}>
           <Ionicons name="pulse" size={24} color="#708F96" />
-          <Text style={[styles.statNumber, { color: '#FFFFFF' }]}>{stats.activeSessions}</Text>
+          <Text style={[styles.statNumber, { color: tp.text }]}>{stats.activeSessions}</Text>
           <Text style={styles.statLabel}>Active Sessions</Text>
         </View>
         <View style={[styles.statCard, styles.statCardPurple]}>
           <Ionicons name="shield-checkmark" size={24} color="#708F96" />
-          <Text style={[styles.statNumber, { color: '#FFFFFF' }]}>{stats.securityAlerts}</Text>
+          <Text style={[styles.statNumber, { color: tp.text }]}>{stats.securityAlerts}</Text>
           <Text style={styles.statLabel}>Security Alerts</Text>
         </View>
         <View style={[styles.statCard, styles.statCardRed]}>
           <Ionicons name="trash" size={24} color="#708F96" />
-          <Text style={[styles.statNumber, { color: '#FFFFFF' }]}>{stats.pendingDeletions}</Text>
+          <Text style={[styles.statNumber, { color: tp.text }]}>{stats.pendingDeletions}</Text>
           <Text style={styles.statLabel}>Pending Deletions</Text>
         </View>
       </View>
@@ -314,7 +317,7 @@ export default function MasterAdminDashboard() {
 
         {organizations.length === 0 && (
           <View style={styles.emptyState}>
-            <Ionicons name="business-outline" size={48} color="rgba(255,255,255,0.40)" />
+            <Ionicons name="business-outline" size={48} color={tp.icon(0.4)} />
             <Text style={styles.emptyStateText}>No organizations yet</Text>
           </View>
         )}
@@ -330,17 +333,17 @@ export default function MasterAdminDashboard() {
     >
       {/* Search */}
       <View style={styles.searchContainer}>
-        <Ionicons name="search" size={20} color="rgba(255,255,255,0.40)" />
+        <Ionicons name="search" size={20} color={tp.icon(0.4)} />
         <TextInput
           style={styles.searchInput}
           placeholder="Search organizations..."
-          placeholderTextColor="rgba(255,255,255,0.40)"
+          placeholderTextColor={tp.dk('rgba(255,255,255,0.40)', '#9CA3AF')}
           value={searchQuery}
           onChangeText={setSearchQuery}
         />
         {searchQuery.length > 0 && (
           <TouchableOpacity onPress={() => setSearchQuery('')}>
-            <Ionicons name="close-circle" size={20} color="rgba(255,255,255,0.40)" />
+            <Ionicons name="close-circle" size={20} color={tp.icon(0.4)} />
           </TouchableOpacity>
         )}
       </View>
@@ -350,7 +353,7 @@ export default function MasterAdminDashboard() {
         style={styles.createButton}
         onPress={() => setShowCreateOrgModal(true)}
       >
-        <Ionicons name="add" size={20} color="#FFFFFF" />
+        <Ionicons name="add" size={20} color={tp.text} />
         <Text style={styles.createButtonText}>Create Organization</Text>
       </TouchableOpacity>
 
@@ -392,7 +395,7 @@ export default function MasterAdminDashboard() {
 
         {filteredOrganizations.length === 0 && (
           <View style={styles.emptyState}>
-            <Ionicons name="search-outline" size={48} color="rgba(255,255,255,0.40)" />
+            <Ionicons name="search-outline" size={48} color={tp.icon(0.4)} />
             <Text style={styles.emptyStateText}>No organizations found</Text>
           </View>
         )}
@@ -408,17 +411,17 @@ export default function MasterAdminDashboard() {
     >
       {/* Search */}
       <View style={styles.searchContainer}>
-        <Ionicons name="search" size={20} color="rgba(255,255,255,0.40)" />
+        <Ionicons name="search" size={20} color={tp.icon(0.4)} />
         <TextInput
           style={styles.searchInput}
           placeholder="Search users..."
-          placeholderTextColor="rgba(255,255,255,0.40)"
+          placeholderTextColor={tp.dk('rgba(255,255,255,0.40)', '#9CA3AF')}
           value={searchQuery}
           onChangeText={setSearchQuery}
         />
         {searchQuery.length > 0 && (
           <TouchableOpacity onPress={() => setSearchQuery('')}>
-            <Ionicons name="close-circle" size={20} color="rgba(255,255,255,0.40)" />
+            <Ionicons name="close-circle" size={20} color={tp.icon(0.4)} />
           </TouchableOpacity>
         )}
       </View>
@@ -446,7 +449,7 @@ export default function MasterAdminDashboard() {
 
         {filteredUsers.length === 0 && (
           <View style={styles.emptyState}>
-            <Ionicons name="people-outline" size={48} color="rgba(255,255,255,0.40)" />
+            <Ionicons name="people-outline" size={48} color={tp.icon(0.4)} />
             <Text style={styles.emptyStateText}>No users found</Text>
           </View>
         )}
@@ -457,7 +460,7 @@ export default function MasterAdminDashboard() {
   const renderTicketsTab = () => (
     <ScrollView style={styles.tabContent} showsVerticalScrollIndicator={false}>
       <View style={styles.comingSoon}>
-        <Ionicons name="ticket-outline" size={64} color="rgba(255,255,255,0.40)" />
+        <Ionicons name="ticket-outline" size={64} color={tp.icon(0.4)} />
         <Text style={styles.comingSoonTitle}>Support Tickets</Text>
         <Text style={styles.comingSoonText}>
           View and manage all support tickets across the platform.
@@ -542,7 +545,7 @@ export default function MasterAdminDashboard() {
             style={styles.topNavButton}
             onPress={() => setShowSignOutModal(true)}
           >
-            <Ionicons name="log-out-outline" size={20} color="rgba(255,255,255,0.60)" />
+            <Ionicons name="log-out-outline" size={20} color={tp.icon(0.6)} />
           </TouchableOpacity>
         </View>
       </View>
@@ -563,7 +566,7 @@ export default function MasterAdminDashboard() {
           <Ionicons
             name={activeTab === 'overview' ? 'grid' : 'grid-outline'}
             size={24}
-            color={activeTab === 'overview' ? '#708F96' : 'rgba(255,255,255,0.40)'}
+            color={activeTab === 'overview' ? '#708F96' : tp.icon(0.4)}
           />
           <Text style={[styles.navText, activeTab === 'overview' && styles.navTextActive]}>Overview</Text>
         </TouchableOpacity>
@@ -575,7 +578,7 @@ export default function MasterAdminDashboard() {
           <Ionicons
             name={activeTab === 'organizations' ? 'business' : 'business-outline'}
             size={24}
-            color={activeTab === 'organizations' ? '#708F96' : 'rgba(255,255,255,0.40)'}
+            color={activeTab === 'organizations' ? '#708F96' : tp.icon(0.4)}
           />
           <Text style={[styles.navText, activeTab === 'organizations' && styles.navTextActive]}>Orgs</Text>
         </TouchableOpacity>
@@ -587,7 +590,7 @@ export default function MasterAdminDashboard() {
           <Ionicons
             name={activeTab === 'users' ? 'people' : 'people-outline'}
             size={24}
-            color={activeTab === 'users' ? '#708F96' : 'rgba(255,255,255,0.40)'}
+            color={activeTab === 'users' ? '#708F96' : tp.icon(0.4)}
           />
           <Text style={[styles.navText, activeTab === 'users' && styles.navTextActive]}>Users</Text>
         </TouchableOpacity>
@@ -599,7 +602,7 @@ export default function MasterAdminDashboard() {
           <Ionicons
             name={activeTab === 'profile' ? 'person' : 'person-outline'}
             size={24}
-            color={activeTab === 'profile' ? '#708F96' : 'rgba(255,255,255,0.40)'}
+            color={activeTab === 'profile' ? '#708F96' : tp.icon(0.4)}
           />
           <Text style={[styles.navText, activeTab === 'profile' && styles.navTextActive]}>Profile</Text>
         </TouchableOpacity>
@@ -624,7 +627,7 @@ export default function MasterAdminDashboard() {
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Create Organization</Text>
               <TouchableOpacity onPress={() => setShowCreateOrgModal(false)}>
-                <Ionicons name="close" size={24} color="rgba(255,255,255,0.40)" />
+                <Ionicons name="close" size={24} color={tp.icon(0.4)} />
               </TouchableOpacity>
             </View>
 
@@ -634,7 +637,7 @@ export default function MasterAdminDashboard() {
               value={newOrgName}
               onChangeText={setNewOrgName}
               placeholder="e.g., Acme Corporation"
-              placeholderTextColor="rgba(255,255,255,0.40)"
+              placeholderTextColor={tp.dk('rgba(255,255,255,0.40)', '#9CA3AF')}
             />
 
             <Text style={styles.inputLabel}>Organization Code</Text>
@@ -643,7 +646,7 @@ export default function MasterAdminDashboard() {
               value={newOrgCode}
               onChangeText={setNewOrgCode}
               placeholder="e.g., acme-corp"
-              placeholderTextColor="rgba(255,255,255,0.40)"
+              placeholderTextColor={tp.dk('rgba(255,255,255,0.40)', '#9CA3AF')}
               autoCapitalize="none"
             />
 
@@ -660,7 +663,7 @@ export default function MasterAdminDashboard() {
                 disabled={!newOrgName.trim() || !newOrgCode.trim() || isCreatingOrg}
               >
                 {isCreatingOrg ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
+                  <ActivityIndicator size="small" color={tp.text} />
                 ) : (
                   <Text style={styles.saveButtonText}>Create</Text>
                 )}
@@ -673,10 +676,10 @@ export default function MasterAdminDashboard() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#060912',
+    backgroundColor: tp.screen('#060912'),
   },
   loadingContainer: {
     flex: 1,
@@ -686,7 +689,7 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 16,
     fontSize: 16,
-    color: 'rgba(255,255,255,0.55)',
+    color: tp.ink(0.55),
       },
   topNav: {
     flexDirection: 'row',
@@ -699,19 +702,19 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: tp.fill(0.08),
     justifyContent: 'center',
     alignItems: 'center',
   },
   topNavTitle: {
     fontSize: 22,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: tp.text,
         letterSpacing: -0.5,
   },
   topNavSubtitle: {
     fontSize: 13,
-    color: 'rgba(255,255,255,0.55)',
+    color: tp.ink(0.55),
     marginTop: 2,
       },
   tabContent: {
@@ -725,11 +728,11 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 24,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: tp.text,
       },
   headerSubtitle: {
     fontSize: 14,
-    color: 'rgba(255,255,255,0.55)',
+    color: tp.ink(0.55),
     marginTop: 4,
       },
   statsGrid: {
@@ -741,11 +744,11 @@ const styles = StyleSheet.create({
   },
   statCard: {
     width: '47%',
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: tp.fill(0.08),
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: tp.line(0.12),
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.2,
@@ -776,7 +779,7 @@ const styles = StyleSheet.create({
   statLabel: {
     fontSize: 12,
     fontWeight: '500',
-    color: 'rgba(255,255,255,0.55)',
+    color: tp.ink(0.55),
     marginTop: 4,
       },
   section: {
@@ -791,7 +794,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: tp.text,
       },
   seeAllText: {
     fontSize: 13,
@@ -804,12 +807,12 @@ const styles = StyleSheet.create({
   },
   quickActionBtn: {
     flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: tp.fill(0.08),
     borderRadius: 16,
     padding: 16,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: tp.line(0.12),
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.15,
@@ -828,17 +831,17 @@ const styles = StyleSheet.create({
   quickActionText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#FFFFFF',
+    color: tp.text,
       },
   orgCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: tp.fill(0.08),
     borderRadius: 16,
     padding: 16,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: tp.line(0.12),
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.15,
@@ -847,7 +850,7 @@ const styles = StyleSheet.create({
   },
   orgCardDeleted: {
     opacity: 0.6,
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: tp.fill(0.04),
   },
   orgIcon: {
     width: 48,
@@ -857,12 +860,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginRight: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: tp.line(0.12),
   },
   orgIconText: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: tp.text,
       },
   orgInfo: {
     flex: 1,
@@ -870,20 +873,20 @@ const styles = StyleSheet.create({
   orgName: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#FFFFFF',
+    color: tp.text,
       },
   orgNameDeleted: {
     textDecorationLine: 'line-through',
-    color: 'rgba(255,255,255,0.40)',
+    color: tp.ink(0.4),
   },
   orgCode: {
     fontSize: 12,
-    color: 'rgba(255,255,255,0.55)',
+    color: tp.ink(0.55),
     marginTop: 2,
       },
   orgProperties: {
     fontSize: 12,
-    color: 'rgba(255,255,255,0.40)',
+    color: tp.ink(0.4),
     marginTop: 4,
       },
   orgMeta: {
@@ -941,13 +944,13 @@ const styles = StyleSheet.create({
   emptyStateText: {
     marginTop: 12,
     fontSize: 15,
-    color: 'rgba(255,255,255,0.40)',
+    color: tp.ink(0.4),
     fontWeight: '500',
       },
   searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: tp.fill(0.08),
     marginHorizontal: 20,
     marginTop: 16,
     marginBottom: 12,
@@ -955,13 +958,13 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: tp.line(0.12),
   },
   searchInput: {
     flex: 1,
     marginLeft: 12,
     fontSize: 15,
-    color: '#FFFFFF',
+    color: tp.text,
       },
   createButton: {
     flexDirection: 'row',
@@ -974,7 +977,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(112,143,150,0.85)',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: tp.line(0.12),
   },
   createButtonText: {
     fontSize: 15,
@@ -988,12 +991,12 @@ const styles = StyleSheet.create({
   userCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: tp.fill(0.08),
     borderRadius: 16,
     padding: 16,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: tp.line(0.12),
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.15,
@@ -1004,17 +1007,17 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: tp.fill(0.08),
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: tp.line(0.12),
   },
   userAvatarText: {
     fontSize: 16,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.70)',
+    color: tp.ink(0.7),
       },
   userInfo: {
     flex: 1,
@@ -1022,11 +1025,11 @@ const styles = StyleSheet.create({
   userName: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#FFFFFF',
+    color: tp.text,
       },
   userEmail: {
     fontSize: 13,
-    color: 'rgba(255,255,255,0.55)',
+    color: tp.ink(0.55),
     marginTop: 2,
       },
   masterBadge: {
@@ -1055,22 +1058,22 @@ const styles = StyleSheet.create({
   comingSoonTitle: {
     fontSize: 20,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: tp.text,
     marginTop: 16,
       },
   comingSoonText: {
     fontSize: 14,
-    color: 'rgba(255,255,255,0.55)',
+    color: tp.ink(0.55),
     marginTop: 8,
     textAlign: 'center',
       },
   profileCard: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: tp.fill(0.08),
     margin: 20,
     borderRadius: 20,
     padding: 24,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: tp.line(0.12),
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.2,
@@ -1089,12 +1092,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: tp.line(0.12),
   },
   profileAvatarText: {
     fontSize: 32,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: tp.text,
       },
   profileBadge: {
     backgroundColor: 'rgba(112,143,150,0.15)',
@@ -1117,18 +1120,18 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingBottom: 16,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.08)',
+    borderBottomColor: tp.line(0.08),
   },
   profileLabel: {
     fontSize: 12,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.55)',
+    color: tp.ink(0.55),
     textTransform: 'uppercase',
       },
   profileValue: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#FFFFFF',
+    color: tp.text,
       },
   signOutButton: {
     flexDirection: 'row',
@@ -1152,11 +1155,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-around',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: tp.fill(0.08),
     paddingVertical: 8,
     paddingBottom: 24,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.12)',
+    borderTopColor: tp.line(0.12),
   },
   navItem: {
     alignItems: 'center',
@@ -1165,7 +1168,7 @@ const styles = StyleSheet.create({
   navText: {
     fontSize: 11,
     fontWeight: '500',
-    color: 'rgba(255,255,255,0.40)',
+    color: tp.ink(0.4),
     marginTop: 4,
       },
   navTextActive: {
@@ -1177,13 +1180,13 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalContent: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: tp.fill(0.08),
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     padding: 24,
     paddingBottom: 40,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: tp.line(0.12),
     borderTopWidth: 1,
   },
   modalHeader: {
@@ -1195,23 +1198,23 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 20,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: tp.text,
       },
   inputLabel: {
     fontSize: 12,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.55)',
+    color: tp.ink(0.55),
     marginBottom: 8,
     textTransform: 'uppercase',
       },
   input: {
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: tp.fill(0.06),
     borderRadius: 12,
     padding: 16,
     fontSize: 15,
-    color: '#FFFFFF',
+    color: tp.text,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: tp.line(0.12),
     marginBottom: 16,
       },
   modalButtons: {
@@ -1223,15 +1226,15 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 16,
     borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: tp.fill(0.06),
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: tp.line(0.12),
   },
   cancelButtonText: {
     fontSize: 15,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.55)',
+    color: tp.ink(0.55),
       },
   saveButton: {
     flex: 1,
@@ -1240,7 +1243,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(112,143,150,0.85)',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: tp.line(0.12),
   },
   saveButtonDisabled: {
     opacity: 0.5,
@@ -1251,3 +1254,4 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
       },
 });
+const useStyles = createThemedStyles(makeStyles);

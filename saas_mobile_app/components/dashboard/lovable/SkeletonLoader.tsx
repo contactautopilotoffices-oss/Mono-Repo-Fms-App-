@@ -15,10 +15,13 @@ const { width } = Dimensions.get('window');
 
 import { LinearGradient } from 'expo-linear-gradient';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 /**
  * Enhanced SkeletonItem with Instagram-like shimmer wave effect
  */
 const SkeletonItem = ({ style, delay = 0 }: { style: any; delay?: number }) => {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   const shimmerX = useSharedValue(0);
 
   useEffect(() => {
@@ -45,11 +48,17 @@ const SkeletonItem = ({ style, delay = 0 }: { style: any; delay?: number }) => {
     <View style={[styles.skeletonBase, style]}>
       <Animated.View style={[StyleSheet.absoluteFill, shimmerStyle, { width: width * 1.5 }]}>
         <LinearGradient
-          colors={[
+          colors={tp.isDark ? [
             'rgba(255,255,255,0)',
             'rgba(255,255,255,0.04)',
             'rgba(255,255,255,0.12)',
             'rgba(255,255,255,0.04)',
+            'rgba(255,255,255,0)',
+          ] : [
+            'rgba(255,255,255,0)',
+            'rgba(255,255,255,0.3)',
+            'rgba(255,255,255,0.65)',
+            'rgba(255,255,255,0.3)',
             'rgba(255,255,255,0)',
           ]}
           start={{ x: 0, y: 0 }}
@@ -62,6 +71,7 @@ const SkeletonItem = ({ style, delay = 0 }: { style: any; delay?: number }) => {
 };
 
 export default function SkeletonLoader() {
+  const styles = useStyles();
   return (
     <View style={styles.container}>
       {/* Header Skeleton */}
@@ -92,13 +102,13 @@ export default function SkeletonLoader() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   container: {
     paddingHorizontal: 20,
     paddingTop: 24,
   },
   skeletonBase: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: tp.dk('rgba(255,255,255,0.08)', 'rgba(15,23,42,0.07)'),
     borderRadius: 12,
     overflow: 'hidden',
   },
@@ -107,7 +117,7 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     width: 100,
-    backgroundColor: 'rgba(255,255,255,0.15)',
+    backgroundColor: tp.dk('rgba(255,255,255,0.15)', 'rgba(15,23,42,0.10)'),
     transform: [{ skewX: '-20deg' }],
   },
   header: {
@@ -156,3 +166,4 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
 });
+const useStyles = createThemedStyles(makeStyles);

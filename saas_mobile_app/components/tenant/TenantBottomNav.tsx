@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams, usePathname } from 'expo-router';
 import SafeBlurView from '@/components/ui/SafeBlurView';
+import { useTenantGlass, type TenantGlass } from './tenantGlass';
 
 type NavId = 'home' | 'tickets' | 'rooms' | 'communities';
 
@@ -26,6 +27,8 @@ const navItems: NavItemDef[] = [
 export default function TenantBottomNav() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const g = useTenantGlass();
+  const styles = React.useMemo(() => makeStyles(g), [g]);
   const pathname = usePathname();
   const { propertyId } = useLocalSearchParams<{ propertyId: string }>();
 
@@ -61,7 +64,7 @@ export default function TenantBottomNav() {
   };
 
   return (
-    <SafeBlurView intensity={80} tint="dark" style={[styles.container, { paddingBottom: insets.bottom > 0 ? insets.bottom + 6 : 14 }]}>
+    <SafeBlurView intensity={80} tint={g.blurTint} style={[styles.container, { paddingBottom: insets.bottom > 0 ? insets.bottom + 6 : 14 }]}>
       <View style={styles.navBar}>
         {navItems.map((item) => {
           const isActive = activeId === item.id;
@@ -75,7 +78,7 @@ export default function TenantBottomNav() {
               <Ionicons
                 name={isActive ? item.activeIcon : item.icon}
                 size={22}
-                color={isActive ? '#FFFFFF' : 'rgba(255,255,255,0.45)'}
+                color={isActive ? g.pick('#FFFFFF', '#5A737A') : g.ink(0.45)}
               />
               <Text style={[styles.navLabel, isActive && styles.navLabelActive]}>
                 {item.label}
@@ -88,7 +91,7 @@ export default function TenantBottomNav() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (g: TenantGlass) => StyleSheet.create({
   container: {
     position: 'absolute',
     left: 0,
@@ -99,8 +102,9 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 28,
     overflow: 'hidden',
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.08)',
-    backgroundColor: 'rgba(14, 14, 22, 0.94)',
+    borderTopColor: g.line(0.08),
+    backgroundColor: g.pick('rgba(14, 14, 22, 0.94)', 'rgba(255,255,255,0.96)'),
+    ...(g.isDark ? {} : { shadowColor: '#0F172A', shadowOpacity: 0.08, shadowRadius: 12, shadowOffset: { width: 0, height: -2 }, elevation: 8 }),
   },
   navBar: {
     flexDirection: 'row',
@@ -122,14 +126,14 @@ const styles = StyleSheet.create({
     opacity: 1,
   },
   navLabel: {
-    color: 'rgba(255,255,255,0.45)',
+    color: g.ink(0.45),
     fontSize: 10,
     fontWeight: '600',
     marginTop: 2,
     letterSpacing: -0.1,
   },
   navLabelActive: {
-    color: '#FFFFFF',
+    color: g.pick('#FFFFFF', '#5A737A'),
     fontWeight: '700',
   },
 });

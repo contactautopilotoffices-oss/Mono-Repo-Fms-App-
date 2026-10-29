@@ -17,6 +17,33 @@ export const WARN = '#F59E0B';
 export const SUCCESS = '#10B981';
 export const INFO = '#3B82F6';
 
+/**
+ * Status / accent colours are tuned for dark backgrounds. When one of them is used as TEXT
+ * (or an outline label) on a light surface it needs a darker shade to stay readable
+ * (>= 4.5:1 on white). Dark mode keeps the original colour.
+ */
+const LIGHT_TEXT_TONES: Record<string, string> = {
+  '#7CB9A8': '#3A7768',
+  '#10B981': '#047857',
+  '#22C55E': '#15803D',
+  '#F59E0B': '#B45309',
+  '#F43F5E': '#BE123C',
+  '#EF4444': '#DC2626',
+  '#3B82F6': '#1D4ED8',
+  '#0EA5E9': '#0369A1',
+  '#06B6D4': '#0E7490',
+  '#007AFF': '#0062CC',
+  '#8B5CF6': '#6D28D9',
+  '#64748B': '#475569',
+  '#94A3B8': '#64748B',
+  '#6B7280': '#4B5563',
+};
+
+export function toneText(color: string, isDark: boolean): string {
+  if (isDark || !color) return color;
+  return LIGHT_TEXT_TONES[String(color).toUpperCase()] || color;
+}
+
 export function usePalette() {
   const { theme } = useTheme();
   const isDark = theme === 'dark';
@@ -24,7 +51,7 @@ export function usePalette() {
     isDark,
     text: isDark ? '#FFFFFF' : '#0F172A',
     subtext: isDark ? '#94A3B8' : '#64748B',
-    muted: isDark ? '#64748B' : '#94A3B8',
+    muted: isDark ? '#64748B' : '#6B7280',
     card: isDark ? 'rgba(30,41,59,0.5)' : '#FFFFFF',
     border: isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0',
     input: isDark ? 'rgba(255,255,255,0.06)' : '#F1F5F9',
@@ -93,11 +120,11 @@ export function Btn({ label, onPress, color = ACCENT, outline, disabled, loading
       ]}
     >
       {loading ? (
-        <ActivityIndicator size="small" color={outline ? color : '#FFF'} />
+        <ActivityIndicator size="small" color={outline ? toneText(color, p.isDark) : '#FFF'} />
       ) : (
         <>
-          {icon ? <Ionicons name={icon} size={15} color={outline ? color : '#FFF'} style={{ marginRight: 6 }} /> : null}
-          <Text style={[ui.btnText, { color: outline ? color : '#FFF' }]}>{label}</Text>
+          {icon ? <Ionicons name={icon} size={15} color={outline ? toneText(color, p.isDark) : '#FFF'} style={{ marginRight: 6 }} /> : null}
+          <Text style={[ui.btnText, { color: outline ? toneText(color, p.isDark) : '#FFF' }]}>{label}</Text>
         </>
       )}
     </TouchableOpacity>
@@ -128,21 +155,23 @@ export function Sheet({ visible, title, subtitle, onClose, children, footer, scr
 }
 
 export function Banner({ text, kind = 'error', onClose }: any) {
+  const { isDark } = usePalette();
   if (!text) return null;
   // Server error strings can be technical; show a friendly sentence instead.
   const shown = kind === 'error' ? friendlyError(text, 'Something went wrong. Please try again.') : text;
   const color = kind === 'success' ? SUCCESS : kind === 'warn' ? WARN : DANGER;
+  const fg = toneText(color, isDark);
   return (
     <View style={[ui.banner, { borderColor: color, backgroundColor: color + '1A' }]}>
       <Ionicons
         name={kind === 'success' ? 'checkmark-circle' : 'alert-circle'}
         size={16}
-        color={color}
+        color={fg}
         style={{ marginRight: 8 }}
       />
-      <Text style={{ color, flex: 1, fontSize: 12, fontWeight: '600' }}>{shown}</Text>
+      <Text style={{ color: fg, flex: 1, fontSize: 12, fontWeight: '600' }}>{shown}</Text>
       {onClose ? (
-        <IconButton icon="close" size={16} color={color} accessibilityLabel="Dismiss" onPress={onClose} style={{ minWidth: 32, minHeight: 32 }} />
+        <IconButton icon="close" size={16} color={fg} accessibilityLabel="Dismiss" onPress={onClose} style={{ minWidth: 32, minHeight: 32 }} />
       ) : null}
     </View>
   );

@@ -8,6 +8,7 @@ import {
   X, ChevronLeft, ChevronRight, Pencil, Save, Trash2, CheckSquare, Square, Download, Upload, Clock, Zap, Fuel, IndianRupee,
 } from 'lucide-react-native';
 import { Colors } from '@/constants/Colors';
+import { useTheme } from '@/context';
 import { dieselService, istToday, type Generator } from '@/services/dieselService';
 import { downloadServerFile, XLSX_MIME } from '@/components/water/serverFile';
 import DieselImportModal from './DieselImportModal';
@@ -44,6 +45,7 @@ export default function DieselHistoryModal({
   visible, onClose, propertyId, generators, colors, canManage, averages, onDataChange,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const { isDark } = useTheme();
   const [month, setMonth] = useState(monthKey());
   const [genFilter, setGenFilter] = useState<string>('all');
   const [readings, setReadings] = useState<ReadingWithGenerator[]>([]);
@@ -311,7 +313,7 @@ export default function DieselHistoryModal({
                           {deleteMode && (isSel ? <CheckSquare size={16} color="#EF4444" /> : <Square size={16} color={colors.textSecondary} />)}
                           <Text style={[styles.genName, { color: colors.text }]}>{generatorName(generators, r)}</Text>
                           {editing && <Text style={[styles.editingTag, { color: colors.primary }]}>EDITING</Text>}
-                          {r.alert_status === 'warning' && <Text style={styles.warnTag}>HIGH</Text>}
+                          {r.alert_status === 'warning' && <Text style={[styles.warnTag, !isDark && { color: '#B45309' }]}>HIGH</Text>}
                         </View>
                         {!deleteMode && !editing && canManage && isEditableDate(r.reading_date) && (
                           <TouchableOpacity onPress={() => { setEditingId(r.id); setEditValues(startEditValues(r)); }} style={styles.iconBtn}>

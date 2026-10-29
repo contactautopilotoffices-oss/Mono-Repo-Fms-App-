@@ -305,7 +305,7 @@ export default function BulkImportModal({ visible, onClose, onSuccess, propertyI
                         placeholder="Item Name *"
                         placeholderTextColor={colors.textSecondary}
                       />
-                      {row.error && <Text style={styles.errorText}>{row.error}</Text>}
+                      {row.error && <Text style={[styles.errorText, theme !== 'dark' && { color: '#DC2626' }]}>{row.error}</Text>}
                       <View style={styles.rowFields}>
                         <TextInput
                           style={[styles.rowInputSmall, { backgroundColor: colors.background, color: colors.text, borderColor: colors.border }]}
@@ -337,8 +337,8 @@ export default function BulkImportModal({ visible, onClose, onSuccess, propertyI
                 </View>
                 {rows.length > validCount && (
                   <View style={styles.summaryRow}>
-                    <Text style={{ color: '#EF4444' }}>Invalid rows:</Text>
-                    <Text style={{ color: '#EF4444' }}>{rows.length - validCount}</Text>
+                    <Text style={{ color: theme === 'dark' ? '#EF4444' : '#DC2626' }}>Invalid rows:</Text>
+                    <Text style={{ color: theme === 'dark' ? '#EF4444' : '#DC2626' }}>{rows.length - validCount}</Text>
                   </View>
                 )}
               </View>

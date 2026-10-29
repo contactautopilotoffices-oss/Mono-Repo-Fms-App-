@@ -11,6 +11,7 @@ import { useRouter } from 'expo-router';
 import { GlassTile } from './DashboardComponents';
 import { PPMSchedule } from '@/hooks/useDashboardQuery';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 const DAY_NAMES = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -60,6 +61,8 @@ interface Props {
 }
 
 export default function PPMDashboardTile({ propertyId, delay = 220, schedules, loading = false, updatedAt }: Props) {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   const router = useRouter();
 
   const now = new Date();
@@ -166,11 +169,11 @@ export default function PPMDashboardTile({ propertyId, delay = 220, schedules, l
         {/* Month Navigator */}
         <View style={styles.monthNav}>
           <TouchableOpacity style={styles.navBtn} onPress={prevMonth}>
-            <Ionicons name="chevron-back" size={14} color="rgba(255,255,255,0.6)" />
+            <Ionicons name="chevron-back" size={14} color={tp.icon(0.6)} />
           </TouchableOpacity>
           <Text style={styles.monthLabel}>{MONTH_NAMES[calMonth]} {calYear}</Text>
           <TouchableOpacity style={styles.navBtn} onPress={nextMonth}>
-            <Ionicons name="chevron-forward" size={14} color="rgba(255,255,255,0.6)" />
+            <Ionicons name="chevron-forward" size={14} color={tp.icon(0.6)} />
           </TouchableOpacity>
         </View>
 
@@ -319,7 +322,7 @@ export default function PPMDashboardTile({ propertyId, delay = 220, schedules, l
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   statsRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -327,17 +330,17 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.06)',
+    borderBottomColor: tp.line(0.06),
   },
   statValue: {
     fontSize: 20,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: tp.text,
   },
   statLabel: {
     fontSize: 9,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.4)',
+    color: tp.ink(0.4),
     letterSpacing: 1,
     marginTop: 2,
   },
@@ -354,14 +357,14 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: tp.fill(0.06),
     alignItems: 'center',
     justifyContent: 'center',
   },
   monthLabel: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: tp.text,
   },
   dayHeaderRow: {
     flexDirection: 'row',
@@ -375,7 +378,7 @@ const styles = StyleSheet.create({
   dayHeaderText: {
     fontSize: 10,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.4)',
+    color: tp.ink(0.4),
   },
   calendarGrid: {
     flexDirection: 'row',
@@ -391,14 +394,14 @@ const styles = StyleSheet.create({
   dayText: {
     fontSize: 11,
     fontWeight: '500',
-    color: 'rgba(255,255,255,0.7)',
+    color: tp.ink(0.7),
   },
   todayText: {
     color: '#3B82F6',
     fontWeight: '700',
   },
   selectedText: {
-    color: '#FFFFFF',
+    color: tp.text,
     fontWeight: '700',
   },
   dotsRow: {
@@ -418,7 +421,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.06)',
+    borderTopColor: tp.line(0.06),
   },
   legendItem: {
     flexDirection: 'row',
@@ -432,19 +435,19 @@ const styles = StyleSheet.create({
   },
   legendText: {
     fontSize: 10,
-    color: 'rgba(255,255,255,0.5)',
+    color: tp.ink(0.5),
     fontWeight: '600',
   },
   selectedDaySection: {
     marginTop: 12,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.06)',
+    borderTopColor: tp.line(0.06),
   },
   selectedDayTitle: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: tp.text,
     marginBottom: 8,
   },
   taskRow: {
@@ -464,7 +467,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 12,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.8)',
+    color: tp.ink(0.8),
   },
   moreTasks: {
     fontSize: 11,
@@ -476,12 +479,12 @@ const styles = StyleSheet.create({
     marginTop: 12,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.06)',
+    borderTopColor: tp.line(0.06),
   },
   upcomingTitle: {
     fontSize: 11,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.5)',
+    color: tp.ink(0.5),
     letterSpacing: 1,
     marginBottom: 8,
     textTransform: 'uppercase',
@@ -498,7 +501,7 @@ const styles = StyleSheet.create({
   upcomingDate: {
     fontSize: 11,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.6)',
+    color: tp.ink(0.6),
   },
   upcomingStatus: {
     paddingHorizontal: 6,
@@ -513,7 +516,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 12,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.8)',
+    color: tp.ink(0.8),
   },
   loadingOverlay: {
     position: 'absolute',
@@ -527,8 +530,9 @@ const styles = StyleSheet.create({
     borderRadius: 16,
   },
   loadingText: {
-    color: '#FFFFFF',
+    color: tp.text,
     fontSize: 14,
     fontWeight: '600',
   },
 });
+const useStyles = createThemedStyles(makeStyles);

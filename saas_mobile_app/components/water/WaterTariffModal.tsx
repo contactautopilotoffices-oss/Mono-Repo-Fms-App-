@@ -162,7 +162,7 @@ export function WaterTariffModal({ visible, onClose, propertyId, sources, onSave
                 <View style={{ marginTop: 16 }}>
                   <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Price History</Text>
                   {sortedTariffs.length === 0 ? (
-                    <Text style={[styles.emptyHistory, { color: colors.textTertiary }]}>No pricing configured.</Text>
+                    <Text style={[styles.emptyHistory, { color: isDark ? colors.textTertiary : colors.textSecondary }]}>No pricing configured.</Text>
                   ) : (
                     <View style={[styles.historyBox, { borderColor: colors.border }]}>
                       {sortedTariffs.map((t, i) => {

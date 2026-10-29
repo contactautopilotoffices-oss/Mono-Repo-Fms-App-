@@ -154,6 +154,7 @@ const ScheduleCard = React.memo(function ScheduleCard({
   colors,
   onPress,
 }: ScheduleCardProps) {
+  const isDark = colors === Colors.dark;
   const days = daysUntil(schedule.planned_date);
   const overdue = isOverdue(schedule);
   const dueSoon = days >= 0 && days <= 3;
@@ -162,8 +163,8 @@ const ScheduleCard = React.memo(function ScheduleCard({
       style={[
         styles.scheduleCard,
         {
-          backgroundColor: "rgba(255,255,255,0.08)",
-          borderColor: "rgba(255,255,255,0.15)",
+          backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "#FFFFFF",
+          borderColor: isDark ? "rgba(255,255,255,0.15)" : "rgba(15,23,42,0.08)",
           borderWidth: 1,
         },
       ]}
@@ -941,8 +942,8 @@ export default function PPMScreen() {
             <ChevronLeft size={24} color={isDark ? "#FFFFFF" : "#000000"} />
           </TouchableOpacity>
           <View style={styles.headerTitleWrap}>
-            <Text style={styles.headerTitleMain}>PPM</Text>
-            <Text style={[styles.headerSubtitleMain, { color: "#94A3B8" }]}>
+            <Text style={[styles.headerTitleMain, { color: colors.text }]}>PPM</Text>
+            <Text style={[styles.headerSubtitleMain, { color: isDark ? "#94A3B8" : colors.textSecondary }]}>
               Preventive Maintenance
             </Text>
           </View>
@@ -1111,13 +1112,13 @@ export default function PPMScreen() {
         >
           {/* Month navigator */}
           <View style={styles.monthNav}>
-            <TouchableOpacity onPress={prevMonth} style={styles.monthNavBtn}>
+            <TouchableOpacity onPress={prevMonth} style={[styles.monthNavBtn, !isDark && { backgroundColor: "rgba(15,23,42,0.05)" }]}>
               <ChevronLeft size={20} color={colors.text} />
             </TouchableOpacity>
             <Text style={[styles.monthNavTitle, { color: colors.text }]}>
               {MONTH_NAMES[calMonth]} {calYear}
             </Text>
-            <TouchableOpacity onPress={nextMonth} style={styles.monthNavBtn}>
+            <TouchableOpacity onPress={nextMonth} style={[styles.monthNavBtn, !isDark && { backgroundColor: "rgba(15,23,42,0.05)" }]}>
               <ChevronRight size={20} color={colors.text} />
             </TouchableOpacity>
           </View>
@@ -2341,7 +2342,7 @@ export default function PPMScreen() {
 
           <SafeBlurView
             intensity={80}
-            tint="dark"
+            tint={isDark ? "dark" : "light"}
             style={[styles.header, { paddingTop: 16 }]}
           >
             <View style={styles.headerTop}>
@@ -2350,10 +2351,10 @@ export default function PPMScreen() {
                 onPress={() => setShowReport(false)}
                 style={styles.backBtn}
                 size={24}
-                color="#FFFFFF"
+                color={colors.text}
               />
               <View style={styles.headerTitleWrap}>
-                <Text style={styles.headerTitleMain}>Completion Report</Text>
+                <Text style={[styles.headerTitleMain, { color: colors.text }]}>Completion Report</Text>
               </View>
             </View>
           </SafeBlurView>
@@ -2367,8 +2368,8 @@ export default function PPMScreen() {
                 style={[
                   styles.sectionCard,
                   {
-                    backgroundColor: "rgba(255,255,255,0.06)",
-                    borderColor: "rgba(255,255,255,0.1)",
+                    backgroundColor: isDark ? "rgba(255,255,255,0.06)" : "#FFFFFF",
+                    borderColor: isDark ? "rgba(255,255,255,0.1)" : "rgba(15,23,42,0.08)",
                   },
                 ]}
               >
@@ -2430,8 +2431,8 @@ export default function PPMScreen() {
                 style={[
                   styles.sectionCard,
                   {
-                    backgroundColor: "rgba(255,255,255,0.06)",
-                    borderColor: "rgba(255,255,255,0.1)",
+                    backgroundColor: isDark ? "rgba(255,255,255,0.06)" : "#FFFFFF",
+                    borderColor: isDark ? "rgba(255,255,255,0.1)" : "rgba(15,23,42,0.08)",
                   },
                 ]}
               >
@@ -2508,8 +2509,8 @@ export default function PPMScreen() {
                   style={[
                     styles.sectionCard,
                     {
-                      backgroundColor: "rgba(255,255,255,0.06)",
-                      borderColor: "rgba(255,255,255,0.1)",
+                      backgroundColor: isDark ? "rgba(255,255,255,0.06)" : "#FFFFFF",
+                      borderColor: isDark ? "rgba(255,255,255,0.1)" : "rgba(15,23,42,0.08)",
                     },
                   ]}
                 >
@@ -2534,7 +2535,7 @@ export default function PPMScreen() {
                           borderRadius: 12,
                           overflow: "hidden",
                           borderWidth: 1,
-                          borderColor: "rgba(255,255,255,0.1)",
+                          borderColor: isDark ? "rgba(255,255,255,0.1)" : "rgba(15,23,42,0.08)",
                         }}
                       >
                         <Image
@@ -2558,8 +2559,8 @@ export default function PPMScreen() {
                   style={[
                     styles.sectionCard,
                     {
-                      backgroundColor: "rgba(255,255,255,0.06)",
-                      borderColor: "rgba(255,255,255,0.1)",
+                      backgroundColor: isDark ? "rgba(255,255,255,0.06)" : "#FFFFFF",
+                      borderColor: isDark ? "rgba(255,255,255,0.1)" : "rgba(15,23,42,0.08)",
                     },
                   ]}
                 >
@@ -2592,7 +2593,7 @@ export default function PPMScreen() {
                           style={{
                             flexDirection: "row",
                             alignItems: "center",
-                            backgroundColor: "rgba(255,255,255,0.05)",
+                            backgroundColor: isDark ? "rgba(255,255,255,0.05)" : "rgba(15,23,42,0.04)",
                             padding: 12,
                             borderRadius: 10,
                           }}

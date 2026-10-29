@@ -43,6 +43,7 @@ import { createClient } from '@/utils/supabase/client';
 import { fetchApprovalStatus } from '@/services/userService';
 import { isAwaitingApproval, type ApprovalStatus } from '@/types/membership';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 const POLL_INTERVAL_MS = 15_000;
 const ROUTE_IN_DELAY_MS = 2_000;
 
@@ -58,6 +59,8 @@ function formatRoleLabel(role: string | null | undefined): string {
 }
 
 export default function WaitingApprovalScreen() {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user, isLoading: authLoading, membership, signOut, refreshMembership } = useAuth();
@@ -219,20 +222,20 @@ export default function WaitingApprovalScreen() {
     return (
       <View style={styles.container}>
         <Stack.Screen options={{ headerShown: false, gestureEnabled: false }} />
-        <LinearGradient colors={['#0f172a', '#020617']} style={StyleSheet.absoluteFillObject} />
+        <LinearGradient colors={tp.isDark ? ['#0f172a', '#020617'] : ['#F8FAFC', '#EEF2F6']} style={StyleSheet.absoluteFillObject} />
         <View
           style={[styles.scroll, { flex: 1, paddingTop: insets.top + 32, paddingBottom: Math.max(insets.bottom + 24, 40) }]}
           accessibilityLabel="Verifying credentials"
           accessibilityRole="progressbar"
         >
           <View style={[styles.card, { alignItems: 'center' }]}>
-            <Skeleton isDark width={72} height={72} borderRadius={20} />
-            <Skeleton isDark width={160} height={22} borderRadius={11} style={{ marginTop: 18 }} />
-            <Skeleton isDark width="75%" height={26} style={{ marginTop: 16 }} />
-            <Skeleton isDark width="90%" height={14} style={{ marginTop: 14 }} />
-            <Skeleton isDark width="80%" height={14} style={{ marginTop: 8 }} />
-            <Skeleton isDark height={120} borderRadius={18} style={{ marginTop: 24 }} />
-            <Skeleton isDark height={48} borderRadius={14} style={{ marginTop: 20 }} />
+            <Skeleton isDark={tp.isDark} width={72} height={72} borderRadius={20} />
+            <Skeleton isDark={tp.isDark} width={160} height={22} borderRadius={11} style={{ marginTop: 18 }} />
+            <Skeleton isDark={tp.isDark} width="75%" height={26} style={{ marginTop: 16 }} />
+            <Skeleton isDark={tp.isDark} width="90%" height={14} style={{ marginTop: 14 }} />
+            <Skeleton isDark={tp.isDark} width="80%" height={14} style={{ marginTop: 8 }} />
+            <Skeleton isDark={tp.isDark} height={120} borderRadius={18} style={{ marginTop: 24 }} />
+            <Skeleton isDark={tp.isDark} height={48} borderRadius={14} style={{ marginTop: 20 }} />
           </View>
           <Text style={[styles.loadingText, { textAlign: 'center' }]}>Verifying credentials...</Text>
         </View>
@@ -247,7 +250,7 @@ export default function WaitingApprovalScreen() {
   return (
     <View style={styles.container}>
       <Stack.Screen options={{ headerShown: false, gestureEnabled: false }} />
-      <LinearGradient colors={['#0f172a', '#020617']} style={StyleSheet.absoluteFillObject} />
+      <LinearGradient colors={tp.isDark ? ['#0f172a', '#020617'] : ['#F8FAFC', '#EEF2F6']} style={StyleSheet.absoluteFillObject} />
 
       <ScrollView
         contentContainerStyle={[
@@ -261,7 +264,7 @@ export default function WaitingApprovalScreen() {
           <View style={styles.headerBlock}>
             <View style={styles.iconBox}>
               <Animated.View style={{ opacity: pulse }}>
-                {isRejected ? <ShieldAlert size={40} color="#FB7185" /> : <Clock size={40} color="#FBBF24" />}
+                {isRejected ? <ShieldAlert size={40} color="#FB7185" /> : <Clock size={40} color={tp.accent('#FBBF24')} />}
               </Animated.View>
             </View>
 
@@ -289,7 +292,7 @@ export default function WaitingApprovalScreen() {
             <View style={styles.stepper}>
               <View style={styles.stepRow}>
                 <View style={[styles.stepDot, { backgroundColor: 'rgba(16,185,129,0.2)' }]}>
-                  <CheckCircle2 size={16} color="#34D399" />
+                  <CheckCircle2 size={16} color={tp.accent('#34D399')} />
                 </View>
                 <View style={styles.stepTextWrap}>
                   <Text style={styles.stepTitle}>Registration Completed</Text>
@@ -301,16 +304,16 @@ export default function WaitingApprovalScreen() {
                   <View style={styles.stepPing} />
                 </View>
                 <View style={styles.stepTextWrap}>
-                  <Text style={[styles.stepTitle, { color: '#FBBF24' }]}>Administrator Review</Text>
+                  <Text style={[styles.stepTitle, { color: tp.accent('#FBBF24') }]}>Administrator Review</Text>
                   <Text style={styles.stepSub}>Property and Org Super Admins have been notified</Text>
                 </View>
               </View>
               <View style={[styles.stepRow, { opacity: 0.4 }]}>
-                <View style={[styles.stepDot, { backgroundColor: '#1e293b' }]}>
-                  <ShieldCheck size={16} color="#94A3B8" />
+                <View style={[styles.stepDot, { backgroundColor: tp.raised('#1e293b') }]}>
+                  <ShieldCheck size={16} color={tp.accent('#94A3B8')} />
                 </View>
                 <View style={styles.stepTextWrap}>
-                  <Text style={[styles.stepTitle, { color: '#94A3B8' }]}>Dashboard Access</Text>
+                  <Text style={[styles.stepTitle, { color: tp.accent('#94A3B8') }]}>Dashboard Access</Text>
                   <Text style={styles.stepSub}>Unlocks automatically once approved</Text>
                 </View>
               </View>
@@ -327,7 +330,7 @@ export default function WaitingApprovalScreen() {
                 icon={<Building2 size={16} color="#64748B" />}
                 label="Workspace / Property"
                 value={application.workspace_name}
-                valueColor="#FCD34D"
+                valueColor={tp.accent('#FCD34D')}
               />
             )}
             {!!application?.role && (
@@ -354,7 +357,7 @@ export default function WaitingApprovalScreen() {
           </TouchableOpacity>
 
           <TouchableOpacity onPress={handleSignOut} disabled={isSigningOut} activeOpacity={0.8} style={styles.secondaryBtn}>
-            {isSigningOut ? <ActivityIndicator size="small" color="#CBD5E1" /> : <LogOut size={16} color="#94A3B8" />}
+            {isSigningOut ? <ActivityIndicator size="small" color={tp.accent('#CBD5E1')} /> : <LogOut size={16} color={tp.accent('#94A3B8')} />}
             <Text style={styles.secondaryBtnText}>Sign Out / Switch Account</Text>
           </TouchableOpacity>
 
@@ -367,14 +370,14 @@ export default function WaitingApprovalScreen() {
         <View style={styles.overlay}>
           <View style={styles.overlayCard}>
             <View style={styles.overlayIcon}>
-              <PartyPopper size={40} color="#34D399" />
+              <PartyPopper size={40} color={tp.accent('#34D399')} />
             </View>
             <Text style={styles.overlayTitle}>Access Approved! 🎉</Text>
             <Text style={styles.overlaySub}>
               Your account has been verified by your administrator. Redirecting you to your dashboard...
             </Text>
             <View style={styles.overlayLoading}>
-              <ActivityIndicator size="small" color="#34D399" />
+              <ActivityIndicator size="small" color={tp.accent('#34D399')} />
               <Text style={styles.overlayLoadingText}>Launching workspace...</Text>
             </View>
           </View>
@@ -388,7 +391,7 @@ function DetailLine({
   icon,
   label,
   value,
-  valueColor = '#FFFFFF',
+  valueColor: valueColorProp,
   last = false,
 }: {
   icon: React.ReactNode;
@@ -397,6 +400,9 @@ function DetailLine({
   valueColor?: string;
   last?: boolean;
 }) {
+  const tp = useThemedPalette();
+  const styles = useStyles();
+  const valueColor = valueColorProp ?? tp.text;
   return (
     <View style={[styles.detailRow, !last && styles.detailRowBorder]}>
       <View style={styles.detailLabelWrap}>
@@ -410,14 +416,14 @@ function DetailLine({
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#020617' },
+const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: tp.surface('#020617') },
   center: { justifyContent: 'center', alignItems: 'center' },
-  loadingText: { color: '#94A3B8', marginTop: 12, fontSize: 14 },
+  loadingText: { color: tp.accent('#94A3B8'), marginTop: 12, fontSize: 14 },
   scroll: { paddingHorizontal: 16, flexGrow: 1, justifyContent: 'center' },
   card: {
-    backgroundColor: 'rgba(15,23,42,0.85)',
-    borderColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: tp.surface('rgba(15,23,42,0.85)'),
+    borderColor: tp.line(0.1),
     borderWidth: 1,
     borderRadius: 28,
     padding: 24,
@@ -443,9 +449,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     marginBottom: 12,
   },
-  badgeText: { color: '#FBBF24', fontSize: 11, fontWeight: '900', letterSpacing: 1.5 },
-  title: { color: '#FFFFFF', fontSize: 24, fontWeight: '900', textAlign: 'center', marginBottom: 8 },
-  subtitle: { color: '#94A3B8', fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  badgeText: { color: tp.accent('#FBBF24'), fontSize: 11, fontWeight: '900', letterSpacing: 1.5 },
+  title: { color: tp.text, fontSize: 24, fontWeight: '900', textAlign: 'center', marginBottom: 8 },
+  subtitle: { color: tp.accent('#94A3B8'), fontSize: 14, lineHeight: 20, textAlign: 'center' },
   reasonBox: {
     marginTop: 16,
     alignSelf: 'stretch',
@@ -461,8 +467,8 @@ const styles = StyleSheet.create({
     marginBottom: 24,
     padding: 16,
     borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.03)',
-    borderColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: tp.fill(0.03),
+    borderColor: tp.line(0.05),
     borderWidth: 1,
     gap: 12,
   },
@@ -470,21 +476,21 @@ const styles = StyleSheet.create({
   stepDot: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   stepPing: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#FBBF24' },
   stepTextWrap: { flex: 1 },
-  stepTitle: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
-  stepSub: { color: '#94A3B8', fontSize: 11, marginTop: 1 },
+  stepTitle: { color: tp.text, fontSize: 12, fontWeight: '700' },
+  stepSub: { color: tp.accent('#94A3B8'), fontSize: 11, marginTop: 1 },
   details: {
     padding: 18,
     borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: tp.fill(0.04),
+    borderColor: tp.line(0.1),
     borderWidth: 1,
     marginBottom: 24,
   },
-  detailsHeading: { color: '#94A3B8', fontSize: 11, fontWeight: '700', letterSpacing: 1, marginBottom: 8 },
+  detailsHeading: { color: tp.accent('#94A3B8'), fontSize: 11, fontWeight: '700', letterSpacing: 1, marginBottom: 8 },
   detailRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8, gap: 12 },
-  detailRowBorder: { borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)' },
+  detailRowBorder: { borderBottomWidth: 1, borderBottomColor: tp.line(0.05) },
   detailLabelWrap: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  detailLabel: { color: '#94A3B8', fontSize: 13 },
+  detailLabel: { color: tp.accent('#94A3B8'), fontSize: 13 },
   detailValue: { flexShrink: 1, fontSize: 13, fontWeight: '600', textAlign: 'right' },
   primaryBtnWrap: { borderRadius: 16, overflow: 'hidden', marginBottom: 12 },
   primaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingVertical: 16 },
@@ -496,15 +502,15 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingVertical: 14,
     borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: tp.fill(0.05),
+    borderColor: tp.line(0.05),
     borderWidth: 1,
   },
-  secondaryBtnText: { color: '#CBD5E1', fontSize: 14, fontWeight: '600' },
+  secondaryBtnText: { color: tp.accent('#CBD5E1'), fontSize: 14, fontWeight: '600' },
   footer: { color: '#64748B', fontSize: 12, textAlign: 'center', marginTop: 20 },
   overlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(2,6,23,0.92)',
+    backgroundColor: tp.dk('rgba(2,6,23,0.92)', 'rgba(248,250,252,0.96)'),
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
@@ -514,7 +520,7 @@ const styles = StyleSheet.create({
     maxWidth: 420,
     padding: 28,
     borderRadius: 28,
-    backgroundColor: '#0f172a',
+    backgroundColor: tp.surface('#0f172a'),
     borderColor: 'rgba(16,185,129,0.3)',
     borderWidth: 1,
     alignItems: 'center',
@@ -530,8 +536,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 20,
   },
-  overlayTitle: { color: '#FFFFFF', fontSize: 26, fontWeight: '900', marginBottom: 8, textAlign: 'center' },
-  overlaySub: { color: '#94A3B8', fontSize: 14, textAlign: 'center', marginBottom: 20, lineHeight: 20 },
+  overlayTitle: { color: tp.text, fontSize: 26, fontWeight: '900', marginBottom: 8, textAlign: 'center' },
+  overlaySub: { color: tp.accent('#94A3B8'), fontSize: 14, textAlign: 'center', marginBottom: 20, lineHeight: 20 },
   overlayLoading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  overlayLoadingText: { color: '#34D399', fontSize: 14, fontWeight: '700' },
+  overlayLoadingText: { color: tp.accent('#34D399'), fontSize: 14, fontWeight: '700' },
 });
+const useStyles = createThemedStyles(makeStyles);

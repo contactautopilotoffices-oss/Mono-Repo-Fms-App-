@@ -267,6 +267,10 @@ export default function ElectricityAnalyticsScreen() {
   const insets = useSafeAreaInsets();
   const P = useAnalyticsPalette();
   const styles = STYLES[P.mode];
+  // Accent text/icon colours: bright on dark (unchanged), deeper shades on white for contrast.
+  const A = P.mode === 'dark'
+    ? { amber: '#F59E0B', mint: '#34D399', teal: '#2DD4BF', blue: '#60A5FA', red: '#F87171', sky: '#38BDF8', green: '#10B981', ok: '#34C759', warn: '#FF9F0A', brand: '#708F96', gold: '#FBBF24' }
+    : { amber: '#B45309', mint: '#047857', teal: '#0F766E', blue: '#1D4ED8', red: '#DC2626', sky: '#0369A1', green: '#047857', ok: '#047857', warn: '#B45309', brand: '#5A737A', gold: '#D97706' };
 
   // UI State
   const [viewMode, setViewMode] = useState<'combined' | 'meter'>('combined');
@@ -561,11 +565,11 @@ export default function ElectricityAnalyticsScreen() {
             <ArrowLeft size={20} color={P.text} />
           </IconButton>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Zap size={18} color="#F59E0B" />
+            <Zap size={18} color={A.amber} />
             <Text style={styles.headerTitle}>Grid Power Analytics</Text>
           </View>
           <IconButton accessibilityLabel="OCR control center" style={styles.backBtn} onPress={() => setShowOCRCenter(true)}>
-            <ShieldCheck size={18} color="#34D399" />
+            <ShieldCheck size={18} color={A.mint} />
           </IconButton>
         </View>
 
@@ -582,8 +586,8 @@ export default function ElectricityAnalyticsScreen() {
                   borderColor: scope === key ? 'rgba(245,158,11,0.45)' : P.chipBorder,
                 }}
               >
-                <Icon size={14} color={scope === key ? '#F59E0B' : P.soft} />
-                <Text style={{ fontSize: 12, fontFamily: 'Urbanist-Bold', color: scope === key ? '#F59E0B' : P.soft }}>{label}</Text>
+                <Icon size={14} color={scope === key ? A.amber : P.soft} />
+                <Text style={{ fontSize: 12, fontFamily: 'Urbanist-Bold', color: scope === key ? A.amber : P.soft }}>{label}</Text>
               </TouchableOpacity>
             ))}
           </View>
@@ -592,12 +596,12 @@ export default function ElectricityAnalyticsScreen() {
         {/* Tariff Badge */}
         {activeTariff > 0 ? (
           <View style={[styles.tariffBadge, { backgroundColor: 'rgba(52,199,89,0.15)', borderColor: 'rgba(52,199,89,0.25)' }]}>
-            <Text style={[styles.tariffText, { color: '#34C759' }]}>Active Tariff: ₹{activeTariff}/kVAh</Text>
+            <Text style={[styles.tariffText, { color: A.ok }]}>Active Tariff: ₹{activeTariff}/kVAh</Text>
           </View>
         ) : (
           <View style={[styles.tariffBadge, { backgroundColor: 'rgba(255,159,10,0.15)', borderColor: 'rgba(255,159,10,0.25)' }]}>
-            <AlertTriangle size={12} color="#FF9F0A" />
-            <Text style={[styles.tariffText, { color: '#FF9F0A' }]}>No Active Tariff</Text>
+            <AlertTriangle size={12} color={A.warn} />
+            <Text style={[styles.tariffText, { color: A.warn }]}>No Active Tariff</Text>
           </View>
         )}
 
@@ -649,8 +653,8 @@ export default function ElectricityAnalyticsScreen() {
             <MetricTile
               label="ELECTRICITY COST"
               value={fmtCost(displayCost)}
-              accentColor="#2DD4BF"
-              icon={<IndianRupee size={18} color="#2DD4BF" />}
+              accentColor={A.teal}
+              icon={<IndianRupee size={18} color={A.teal} />}
               subtitle={isCustomRange ? `${dateFrom} to ${dateTo}` : costTimeframe === 'today' ? 'Total today' : 'Total this month'}
               timeframe={isCustomRange ? undefined : costTimeframe}
               onTimeframeChange={isCustomRange ? undefined : setCostTimeframe}
@@ -659,8 +663,8 @@ export default function ElectricityAnalyticsScreen() {
             <MetricTile
               label="UNITS CONSUMED"
               value={fmtUnits(displayUnits)}
-              accentColor="#60A5FA"
-              icon={<Zap size={18} color="#60A5FA" />}
+              accentColor={A.blue}
+              icon={<Zap size={18} color={A.blue} />}
               subtitle={isCustomRange ? `${dateFrom} to ${dateTo}` : unitsTimeframe === 'today' ? 'Total today' : 'Total this month'}
               timeframe={isCustomRange ? undefined : unitsTimeframe}
               onTimeframeChange={isCustomRange ? undefined : setUnitsTimeframe}
@@ -673,7 +677,7 @@ export default function ElectricityAnalyticsScreen() {
             <LinearGradient colors={['rgba(245,158,11,0.05)', 'transparent']} style={StyleSheet.absoluteFillObject} />
             <View style={styles.averageHeader}>
               <View style={[styles.metricIconWrap, { backgroundColor: '#F59E0B' + '25', shadowColor: '#F59E0B', shadowOpacity: 0.4, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 5 }]}>
-                <BarChart3 size={18} color="#FBBF24" />
+                <BarChart3 size={18} color={A.gold} />
               </View>
               <Text style={[styles.metricLabel, { color: P.soft, marginTop: 0 }]}>DAILY AVERAGE</Text>
             </View>
@@ -695,19 +699,19 @@ export default function ElectricityAnalyticsScreen() {
             <View style={styles.statsRow}>
               <View style={styles.statItem}>
                 <Text style={[styles.statLabel, { color: P.soft }]}>Peak Day</Text>
-                <Text style={[styles.statValue, { color: '#F87171' }]}>{dailyStats.peak.toFixed(1)}</Text>
+                <Text style={[styles.statValue, { color: A.red }]}>{dailyStats.peak.toFixed(1)}</Text>
                 <Text style={[styles.statUnit, { color: P.mute }]}>kVAh</Text>
               </View>
               <View style={styles.statDivider} />
               <View style={styles.statItem}>
                 <Text style={[styles.statLabel, { color: P.soft }]}>Average</Text>
-                <Text style={[styles.statValue, { color: '#38BDF8' }]}>{dailyStats.avg.toFixed(1)}</Text>
+                <Text style={[styles.statValue, { color: A.sky }]}>{dailyStats.avg.toFixed(1)}</Text>
                 <Text style={[styles.statUnit, { color: P.mute }]}>kVAh</Text>
               </View>
               <View style={styles.statDivider} />
               <View style={styles.statItem}>
                 <Text style={[styles.statLabel, { color: P.soft }]}>Lowest</Text>
-                <Text style={[styles.statValue, { color: '#34D399' }]}>{dailyStats.low.toFixed(1)}</Text>
+                <Text style={[styles.statValue, { color: A.mint }]}>{dailyStats.low.toFixed(1)}</Text>
                 <Text style={[styles.statUnit, { color: P.mute }]}>kVAh</Text>
               </View>
             </View>
@@ -731,15 +735,15 @@ export default function ElectricityAnalyticsScreen() {
                   onPress={() => setTrendMetric('cost')}
                   style={[styles.chartToggleBtn, trendMetric === 'cost' && { backgroundColor: 'rgba(45,212,191,0.2)' }]}
                 >
-                  <IndianRupee size={12} color={trendMetric === 'cost' ? '#2DD4BF' : P.mute} />
-                  <Text style={[styles.chartToggleText, { color: trendMetric === 'cost' ? '#2DD4BF' : P.mute }]}>Cost</Text>
+                  <IndianRupee size={12} color={trendMetric === 'cost' ? A.teal : P.mute} />
+                  <Text style={[styles.chartToggleText, { color: trendMetric === 'cost' ? A.teal : P.mute }]}>Cost</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={() => setTrendMetric('units')}
                   style={[styles.chartToggleBtn, trendMetric === 'units' && { backgroundColor: 'rgba(96,165,250,0.2)' }]}
                 >
-                  <Zap size={12} color={trendMetric === 'units' ? '#60A5FA' : P.mute} />
-                  <Text style={[styles.chartToggleText, { color: trendMetric === 'units' ? '#60A5FA' : P.mute }]}>Units</Text>
+                  <Zap size={12} color={trendMetric === 'units' ? A.blue : P.mute} />
+                  <Text style={[styles.chartToggleText, { color: trendMetric === 'units' ? A.blue : P.mute }]}>Units</Text>
                 </TouchableOpacity>
               </View>
               <View style={styles.periodToggleRow}>
@@ -793,7 +797,7 @@ export default function ElectricityAnalyticsScreen() {
                       </View>
                     </View>
                     <View style={styles.costRight}>
-                      <Text style={[styles.costAmount, { color: '#10B981' }]}>{cost > 0 ? `₹${cost.toFixed(0)}` : '-'}</Text>
+                      <Text style={[styles.costAmount, { color: A.green }]}>{cost > 0 ? `₹${cost.toFixed(0)}` : '-'}</Text>
                       <Text style={[styles.costPct, { color: P.mute }]}>{pct.toFixed(0)}%</Text>
                     </View>
                   </View>
@@ -801,7 +805,7 @@ export default function ElectricityAnalyticsScreen() {
               })}
               <View style={[styles.costTotalRow, { borderColor: P.line }]}>
                 <Text style={[styles.costTotalLabel, { color: P.text }]}>Total Estimated Cost</Text>
-                <Text style={[styles.costTotalAmount, { color: '#708F96' }]}>
+                <Text style={[styles.costTotalAmount, { color: A.brand }]}>
                   ₹{((isCustomRange ? metrics.custom.cost : metrics.month.cost) || 0).toFixed(0)}
                 </Text>
               </View>

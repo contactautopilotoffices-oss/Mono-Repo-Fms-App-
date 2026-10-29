@@ -23,7 +23,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
-import { Chip, Btn, Banner, usePalette, ui, ACCENT, WARN, INFO } from './CatalogUi';
+import { Chip, Btn, Banner, usePalette, ui, ACCENT, WARN, INFO, toneText } from './CatalogUi';
 import CatalogItemFormSheet from './CatalogItemFormSheet';
 import CatalogBulkAddSheet from './CatalogBulkAddSheet';
 import CatalogTemplateImportSheet from './CatalogTemplateImportSheet';
@@ -560,7 +560,7 @@ export default function CatalogManagerTab({ organizationId, propertyId, canManag
         <View style={[styles.selectionBar, { backgroundColor: p.sheet, borderColor: p.border, paddingBottom: 14 + insets.bottom }]}>
           <Text style={{ color: p.text, fontWeight: '800', marginBottom: 8 }}>
             {selected.size} selected
-            <Text style={{ color: ACCENT }} onPress={() => setSelected(new Set(visible.map((i) => i.id)))}>
+            <Text style={{ color: toneText(ACCENT, p.isDark) }} onPress={() => setSelected(new Set(visible.map((i) => i.id)))}>
               {'  '}Select all visible
             </Text>
           </Text>

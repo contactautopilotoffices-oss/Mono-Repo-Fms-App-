@@ -39,6 +39,7 @@ export default function CafeteriaAnalyticsScreen() {
   const router = useRouter();
   const { theme } = useTheme();
   const colors = Colors[theme];
+  const isDark = theme === 'dark';
   const insets = useSafeAreaInsets();
 
   const [dateFrom, setDateFrom] = useState('');
@@ -239,7 +240,7 @@ export default function CafeteriaAnalyticsScreen() {
                   return (
                     <View key={index} style={styles.chartColumn}>
                       <View style={[styles.bar, { height: `${heightPercent}%`, backgroundColor: '#F59E0B' }]} />
-                      <Text style={[styles.chartLabel, { color: colors.textTertiary }]} numberOfLines={1}>{item.date}</Text>
+                      <Text style={[styles.chartLabel, { color: isDark ? colors.textTertiary : colors.textSecondary }]} numberOfLines={1}>{item.date}</Text>
                     </View>
                   );
                 })}
@@ -265,7 +266,7 @@ export default function CafeteriaAnalyticsScreen() {
                     </View>
                     <View style={{ alignItems: 'flex-end' }}>
                       <Text style={[styles.breakdownValue, { color: colors.text }]}>{fmtCost(vendor.total_revenue)}</Text>
-                      <Text style={[styles.breakdownCommission, { color: '#F59E0B' }]}>{fmtCost(vendor.total_commission)} fee</Text>
+                      <Text style={[styles.breakdownCommission, { color: (isDark ? '#F59E0B' : '#B45309') }]}>{fmtCost(vendor.total_commission)} fee</Text>
                     </View>
                   </View>
                 ))

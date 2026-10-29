@@ -353,10 +353,10 @@ export function MobileElectricityLoggerCard({
             <View style={styles.retakeBanner}>
               <AlertCircle size={16} color="#f43f5e" />
               <View style={{ flex: 1 }}>
-                <Text style={styles.retakeTitle}>RETAKE REQUIRED</Text>
-                <Text style={styles.retakeSub}>PHOTO MISMATCH OR BLUR</Text>
+                <Text style={[styles.retakeTitle, !isDark && { color: '#BE123C' }]}>RETAKE REQUIRED</Text>
+                <Text style={[styles.retakeSub, !isDark && { color: '#BE123C' }]}>PHOTO MISMATCH OR BLUR</Text>
               </View>
-              <Text style={styles.retakeDate}>
+              <Text style={[styles.retakeDate, !isDark && { color: '#BE123C' }]}>
                 {localDateFromYmd(retakeTask.reading_date.slice(0, 10)).toLocaleDateString('en-US', { day: '2-digit', month: 'short' })}
               </Text>
             </View>
@@ -432,14 +432,14 @@ export function MobileElectricityLoggerCard({
                 </View>
               ) : ocrResult ? (
                 <View style={styles.ocrChip}>
-                  {ocrResult.confidence >= 92 ? <CheckCircle2 size={12} color="#10b981" /> : <AlertCircle size={12} color="#f59e0b" />}
-                  <Text style={[styles.ocrChipText, { color: ocrResult.confidence >= 92 ? '#10b981' : '#f59e0b' }]}>
+                  {ocrResult.confidence >= 92 ? <CheckCircle2 size={12} color={isDark ? '#10b981' : '#047857'} /> : <AlertCircle size={12} color={isDark ? '#f59e0b' : '#B45309'} />}
+                  <Text style={[styles.ocrChipText, { color: ocrResult.confidence >= 92 ? (isDark ? '#10b981' : '#047857') : (isDark ? '#f59e0b' : '#B45309') }]}>
                     AI READ: {ocrResult.reading ?? '—'} ({ocrResult.confidence}%)
                   </Text>
                   {ocrResult.conversion_applied && (
                     <View style={styles.pfChip}>
                       <Zap size={10} color="#3b82f6" />
-                      <Text style={styles.pfChipText}>PF {ocrResult.pf_used}</Text>
+                      <Text style={[styles.pfChipText, !isDark && { color: '#1D4ED8' }]}>PF {ocrResult.pf_used}</Text>
                     </View>
                   )}
                 </View>
@@ -468,7 +468,7 @@ export function MobileElectricityLoggerCard({
               </View>
             </View>
             {statusMessage && (
-              <Text style={[styles.statusText, { color: statusMessage.type === 'error' ? '#ef4444' : statusMessage.type === 'success' ? '#10b981' : colors.textSecondary }]}>
+              <Text style={[styles.statusText, { color: statusMessage.type === 'error' ? (isDark ? '#ef4444' : '#DC2626') : statusMessage.type === 'success' ? (isDark ? '#10b981' : '#047857') : colors.textSecondary }]}>
                 {statusMessage.text}
               </Text>
             )}
@@ -487,12 +487,12 @@ export function MobileElectricityLoggerCard({
 
           {/* Multiplied Preview */}
           {hasValidReading && (
-            <View style={[styles.previewBox, { backgroundColor: colors.primaryLight, borderColor: colors.primary }]}>
+            <View style={[styles.previewBox, { backgroundColor: isDark ? colors.primaryLight : 'rgba(112,143,150,0.10)', borderColor: colors.primary }]}>
               <View style={styles.previewHeaderRow}>
-                <Text style={styles.previewTitle}>Multiplied Consumption</Text>
+                <Text style={[styles.previewTitle, !isDark && { color: "#1D4ED8" }]}>Multiplied Consumption</Text>
                 <Text style={[styles.previewMult, { color: colors.textSecondary }]}>×{currentMultVal.toFixed(2)}</Text>
               </View>
-              <Text style={[styles.previewVal, { color: colors.primary }]}>
+              <Text style={[styles.previewVal, { color: isDark ? colors.primary : colors.primaryDark }]}>
                 {((numericClosing - opening) * currentMultVal).toFixed(1)} <Text style={styles.previewValUnit}>kWh</Text>
               </Text>
               <Text style={[styles.previewRaw, { color: colors.textTertiary }]}>Raw: {(numericClosing - opening).toFixed(1)} kWh</Text>
@@ -502,7 +502,7 @@ export function MobileElectricityLoggerCard({
           {saveError && (
             <View style={styles.saveErrorRow}>
               <AlertCircle size={14} color="#ef4444" />
-              <Text style={styles.saveErrorText}>{saveError}</Text>
+              <Text style={[styles.saveErrorText, !isDark && { color: '#DC2626' }]}>{saveError}</Text>
             </View>
           )}
 

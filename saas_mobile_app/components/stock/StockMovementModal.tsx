@@ -3,7 +3,7 @@
  * Modal for recording stock movements (add/remove)
  */
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -18,6 +18,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import SafeBlurView from '@/components/ui/SafeBlurView';
+import { useTheme } from '@/context';
 import {
   X,
   ArrowUpCircle,
@@ -50,8 +51,9 @@ interface StockMovementModalProps {
 
 // ─── Design Tokens ──────────────────────────────────────────────────────────────
 
-const TOKENS = {
+const DARK_TOKENS = {
   bg: { gradient: ['#0B1B2A', '#0F2D3D', '#113B4D'] as const },
+  sheetGradient: ['#1a2e3b', '#0f1f2a'] as const,
   glass: {
     border: 'rgba(255,255,255,0.18)',
     bg: 'rgba(255,255,255,0.06)',
@@ -60,6 +62,22 @@ const TOKENS = {
     primary: '#FFFFFF',
     secondary: 'rgba(255,255,255,0.60)',
     tertiary: 'rgba(255,255,255,0.38)',
+  },
+  radius: { card: 20, btn: 14, sheet: 24 },
+};
+
+// Light twin of DARK_TOKENS (dark mode keeps the original values above).
+const LIGHT_TOKENS = {
+  bg: { gradient: ['#F8FAFC', '#F8FAFC', '#F8FAFC'] as const },
+  sheetGradient: ['#FFFFFF', '#F8FAFC'] as const,
+  glass: {
+    border: 'rgba(15,23,42,0.12)',
+    bg: 'rgba(15,23,42,0.04)',
+  },
+  text: {
+    primary: '#1D1D1F',
+    secondary: '#4B5563',
+    tertiary: '#9CA3AF',
   },
   radius: { card: 20, btn: 14, sheet: 24 },
 };
@@ -74,6 +92,9 @@ export default function StockMovementModal({
   const [action, setAction] = useState<'add' | 'remove'>('add');
   const [quantity, setQuantity] = useState('1');
   const [notes, setNotes] = useState('');
+  const { isDark } = useTheme();
+  const TOKENS = isDark ? DARK_TOKENS : LIGHT_TOKENS;
+  const styles = useMemo(() => makeStyles(isDark), [isDark]);
 
   // Reset state when item changes
   React.useEffect(() => {
@@ -116,7 +137,7 @@ export default function StockMovementModal({
         <View style={styles.overlay}>
           <View style={styles.sheet}>
             <LinearGradient
-              colors={['#1a2e3b', '#0f1f2a']}
+              colors={TOKENS.sheetGradient}
               style={StyleSheet.absoluteFillObject}
             />
 
@@ -129,7 +150,7 @@ export default function StockMovementModal({
                 {action === 'add' ? 'Add' : 'Remove'} Stock
               </Text>
               <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-                <X size={20} color="rgba(255,255,255,0.50)" />
+                <X size={20} color={isDark ? 'rgba(255,255,255,0.50)' : '#6B7280'} />
               </TouchableOpacity>
             </View>
 
@@ -141,7 +162,7 @@ export default function StockMovementModal({
               {/* Item Banner */}
               <View style={styles.itemBanner}>
                 <View style={styles.itemIcon}>
-                  <Package size={18} color="#708F96" />
+                  <Package size={18} color={isDark ? '#708F96' : '#5A737A'} />
                 </View>
                 <View style={styles.itemInfo}>
                   <Text style={styles.itemName}>{item.name}</Text>
@@ -149,7 +170,7 @@ export default function StockMovementModal({
                 </View>
                 <View style={styles.currentStock}>
                   <Text style={styles.currentStockLabel}>Current</Text>
-                  <Text style={[styles.currentStockValue, isLowStock && { color: '#FF3B30' }]}>
+                  <Text style={[styles.currentStockValue, isLowStock && { color: isDark ? '#FF3B30' : '#DC2626' }]}>
                     {item.quantity}
                   </Text>
                   <Text style={styles.currentStockUnit}>{item.unit || 'units'}</Text>
@@ -273,7 +294,7 @@ export default function StockMovementModal({
 
 // ─── Styles ─────────────────────────────────────────────────────────────────────
 
-const styles = StyleSheet.create({
+const makeStyles = (isDark: boolean) => StyleSheet.create({
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.60)',
@@ -290,7 +311,7 @@ const styles = StyleSheet.create({
   handle: {
     width: 36,
     height: 4,
-    backgroundColor: 'rgba(255,255,255,0.15)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.15)' : 'rgba(15,23,42,0.15)',
     borderRadius: 2,
     alignSelf: 'center',
     marginTop: 10,
@@ -305,13 +326,13 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#FFFFFF',
+    color: isDark ? '#FFFFFF' : '#1D1D1F',
   },
   closeBtn: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.05)',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -319,12 +340,12 @@ const styles = StyleSheet.create({
   itemBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.04)',
     borderRadius: 16,
     padding: 14,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)',
   },
   itemIcon: {
     width: 40,
@@ -338,27 +359,27 @@ const styles = StyleSheet.create({
   itemName: {
     fontSize: 14,
     fontWeight: 'bold',
-    color: '#FFFFFF',
+    color: isDark ? '#FFFFFF' : '#1D1D1F',
   },
   itemCode: {
     fontSize: 11,
-    color: 'rgba(255,255,255,0.50)',
+    color: isDark ? 'rgba(255,255,255,0.50)' : '#6B7280',
     marginTop: 2,
     textTransform: 'uppercase',
   },
   currentStock: { alignItems: 'flex-end' },
   currentStockLabel: {
     fontSize: 10,
-    color: 'rgba(255,255,255,0.40)',
+    color: isDark ? 'rgba(255,255,255,0.40)' : '#6B7280',
   },
   currentStockValue: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#FFFFFF',
+    color: isDark ? '#FFFFFF' : '#1D1D1F',
   },
   currentStockUnit: {
     fontSize: 10,
-    color: 'rgba(255,255,255,0.40)',
+    color: isDark ? 'rgba(255,255,255,0.40)' : '#6B7280',
   },
   toggleRow: { flexDirection: 'row', gap: 12, marginBottom: 20 },
   toggleBtn: {
@@ -369,9 +390,9 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingVertical: 14,
     borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.04)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)',
   },
   toggleBtnAddActive: {
     backgroundColor: '#10B981',
@@ -384,13 +405,13 @@ const styles = StyleSheet.create({
   toggleBtnText: {
     fontSize: 14,
     fontWeight: 'bold',
-    color: 'rgba(255,255,255,0.50)',
+    color: isDark ? 'rgba(255,255,255,0.50)' : '#6B7280',
   },
   qtySection: { marginBottom: 16 },
   label: {
     fontSize: 12,
     fontWeight: 'bold',
-    color: 'rgba(255,255,255,0.60)',
+    color: isDark ? 'rgba(255,255,255,0.60)' : '#4B5563',
     marginBottom: 10,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
@@ -404,56 +425,56 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.05)',
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.10)',
+    borderColor: isDark ? 'rgba(255,255,255,0.10)' : 'rgba(15,23,42,0.10)',
   },
   qtyBtnText: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#FFFFFF',
+    color: isDark ? '#FFFFFF' : '#1D1D1F',
   },
   qtyInput: {
     flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : '#FFFFFF',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.12)',
     borderRadius: 14,
     paddingVertical: 14,
     textAlign: 'center',
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#FFFFFF',
+    color: isDark ? '#FFFFFF' : '#1D1D1F',
   },
   resultPreview: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.04)',
     borderRadius: 12,
     padding: 14,
     marginBottom: 16,
   },
   resultLabel: {
     fontSize: 13,
-    color: 'rgba(255,255,255,0.50)',
+    color: isDark ? 'rgba(255,255,255,0.50)' : '#6B7280',
   },
   resultValue: {
     fontSize: 14,
     fontWeight: 'bold',
-    color: '#FFFFFF',
+    color: isDark ? '#FFFFFF' : '#1D1D1F',
   },
   notesSection: { marginBottom: 16 },
   notesInput: {
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : '#FFFFFF',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.12)',
     borderRadius: 14,
     padding: 14,
     fontSize: 14,
-    color: '#FFFFFF',
+    color: isDark ? '#FFFFFF' : '#1D1D1F',
     minHeight: 70,
     textAlignVertical: 'top',
   },

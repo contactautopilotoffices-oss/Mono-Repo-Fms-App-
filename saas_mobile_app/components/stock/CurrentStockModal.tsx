@@ -15,6 +15,7 @@ import { Search, ClipboardList, Save } from 'lucide-react-native';
 import { stockService } from '@/services/stockService';
 import IconButton from '@/components/ui/IconButton';
 import { friendlyError } from '@/lib/errors';
+import { useTheme } from '@/context';
 
 export interface CurrentStockItem {
   id: string;
@@ -45,6 +46,8 @@ export default function CurrentStockModal({ visible, propertyId, items, onClose,
   const [search, setSearch] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { isDark } = useTheme();
+  const styles = useMemo(() => makeStyles(isDark), [isDark]);
 
   // Filled once per opening, so a background refresh never wipes what is being typed.
   useEffect(() => {
@@ -97,21 +100,21 @@ export default function CurrentStockModal({ visible, propertyId, items, onClose,
           <View style={styles.sheet}>
             <View style={styles.header}>
               <View style={styles.iconWrap}>
-                <ClipboardList size={20} color="#60A5FA" />
+                <ClipboardList size={20} color={isDark ? '#60A5FA' : '#2563EB'} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.title}>Update Current Stock</Text>
                 <Text style={styles.subtitle}>Type what is in the store right now</Text>
               </View>
-              <IconButton accessibilityLabel="Close" onPress={onClose} size={20} color="rgba(255,255,255,0.5)" />
+              <IconButton accessibilityLabel="Close" onPress={onClose} size={20} color={isDark ? 'rgba(255,255,255,0.5)' : '#6B7280'} />
             </View>
 
             <View style={styles.searchWrap}>
-              <Search size={15} color="rgba(255,255,255,0.4)" />
+              <Search size={15} color={isDark ? 'rgba(255,255,255,0.4)' : '#6B7280'} />
               <TextInput
                 style={styles.searchInput}
                 placeholder="Search item..."
-                placeholderTextColor="rgba(255,255,255,0.35)"
+                placeholderTextColor={isDark ? 'rgba(255,255,255,0.35)' : '#9CA3AF'}
                 value={search}
                 onChangeText={setSearch}
               />
@@ -170,36 +173,36 @@ export default function CurrentStockModal({ visible, propertyId, items, onClose,
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (isDark: boolean) => StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'flex-end' },
   sheet: {
     height: '92%',
-    backgroundColor: '#13232f',
+    backgroundColor: isDark ? '#13232f' : '#FFFFFF',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingHorizontal: 18,
     paddingTop: 18,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)',
   },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 },
   iconWrap: { width: 40, height: 40, borderRadius: 14, backgroundColor: 'rgba(59,130,246,0.15)', alignItems: 'center', justifyContent: 'center' },
-  title: { color: '#FFF', fontSize: 17, fontFamily: 'Poppins-Bold' },
-  subtitle: { color: 'rgba(255,255,255,0.55)', fontSize: 12, fontFamily: 'Urbanist-Medium' },
+  title: { color: isDark ? '#FFF' : '#1D1D1F', fontSize: 17, fontFamily: 'Poppins-Bold' },
+  subtitle: { color: isDark ? 'rgba(255,255,255,0.55)' : '#4B5563', fontSize: 12, fontFamily: 'Urbanist-Medium' },
   searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.04)',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.10)',
+    borderColor: isDark ? 'rgba(255,255,255,0.10)' : 'rgba(15,23,42,0.12)',
     paddingHorizontal: 12,
     marginBottom: 8,
   },
-  searchInput: { flex: 1, color: '#FFF', paddingVertical: 10, fontSize: 14, fontFamily: 'Urbanist-Medium' },
+  searchInput: { flex: 1, color: isDark ? '#FFF' : '#1D1D1F', paddingVertical: 10, fontSize: 14, fontFamily: 'Urbanist-Medium' },
   sectionTitle: {
-    color: 'rgba(255,255,255,0.45)',
+    color: isDark ? 'rgba(255,255,255,0.45)' : '#6B7280',
     fontSize: 11,
     fontFamily: 'Urbanist-Bold',
     textTransform: 'uppercase',
@@ -214,29 +217,29 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 9,
     borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(15,23,42,0.04)',
     marginBottom: 6,
   },
   rowChanged: { backgroundColor: 'rgba(59,130,246,0.12)' },
-  itemName: { color: '#FFF', fontSize: 14, fontFamily: 'Urbanist-SemiBold' },
-  itemWas: { color: 'rgba(255,255,255,0.45)', fontSize: 11, fontFamily: 'Urbanist-Medium', marginTop: 2 },
+  itemName: { color: isDark ? '#FFF' : '#1D1D1F', fontSize: 14, fontFamily: 'Urbanist-SemiBold' },
+  itemWas: { color: isDark ? 'rgba(255,255,255,0.45)' : '#6B7280', fontSize: 11, fontFamily: 'Urbanist-Medium', marginTop: 2 },
   qtyInput: {
     width: 86,
     textAlign: 'right',
-    color: '#FFF',
+    color: isDark ? '#FFF' : '#1D1D1F',
     fontSize: 15,
     fontFamily: 'Urbanist-Bold',
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.15)',
-    backgroundColor: 'rgba(0,0,0,0.2)',
+    borderColor: isDark ? 'rgba(255,255,255,0.15)' : 'rgba(15,23,42,0.12)',
+    backgroundColor: isDark ? 'rgba(0,0,0,0.2)' : '#FFFFFF',
   },
-  unit: { width: 44, color: 'rgba(255,255,255,0.45)', fontSize: 11, fontFamily: 'Urbanist-Medium' },
-  empty: { color: 'rgba(255,255,255,0.45)', textAlign: 'center', paddingVertical: 40, fontFamily: 'Urbanist-Medium' },
-  footer: { paddingVertical: 14, gap: 8, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.06)' },
-  error: { color: '#FCA5A5', fontSize: 13, fontFamily: 'Urbanist-Medium' },
+  unit: { width: 44, color: isDark ? 'rgba(255,255,255,0.45)' : '#6B7280', fontSize: 11, fontFamily: 'Urbanist-Medium' },
+  empty: { color: isDark ? 'rgba(255,255,255,0.45)' : '#6B7280', textAlign: 'center', paddingVertical: 40, fontFamily: 'Urbanist-Medium' },
+  footer: { paddingVertical: 14, gap: 8, borderTopWidth: 1, borderTopColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)' },
+  error: { color: isDark ? '#FCA5A5' : '#DC2626', fontSize: 13, fontFamily: 'Urbanist-Medium' },
   btn: { flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: '#3B82F6', borderRadius: 16, paddingVertical: 14, marginBottom: 12 },
   btnText: { color: '#FFF', fontSize: 14, fontFamily: 'Urbanist-Bold', letterSpacing: 0.5 },
 });

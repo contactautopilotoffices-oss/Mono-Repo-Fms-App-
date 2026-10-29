@@ -108,7 +108,7 @@ export default function ComparativeApproverPicker({ organizationId, propertyId, 
         <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={subtextColor} />
       </TouchableOpacity>
       {loadError ? (
-        <Text style={styles.error}>
+        <Text style={[styles.error, !isDark && { color: '#BE123C' }]}>
           {loadError}{' '}
           <Text style={{ textDecorationLine: 'underline' }} onPress={() => query.refetch()}>Retry</Text>
         </Text>

@@ -9,13 +9,13 @@ import {
   ScrollView,
   StyleSheet,
   ActivityIndicator,
-  useColorScheme,
   Animated,
   Platform,
   TextInput,
   KeyboardAvoidingView,
   BackHandler,
 } from 'react-native';
+import { useTheme } from '@/context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { createClient } from '@/utils/supabase/client';
@@ -141,7 +141,8 @@ function useIsOnScreen(): boolean {
 
 // ─── Main Component ──────────────────────────────────────────────────────────
 export default function OnboardingScreen() {
-  const colorScheme = useColorScheme() ?? 'light';
+  // Follows the in-app theme choice (Settings → Appearance), not the phone setting.
+  const { theme: colorScheme } = useTheme();
   const theme = Colors[colorScheme];
   const router = useRouter();
   const insets = useSafeAreaInsets();

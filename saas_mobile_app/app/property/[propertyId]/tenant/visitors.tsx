@@ -34,6 +34,7 @@ import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { SPACING } from '@/constants/designSystem';
 import { Colors } from '@/constants/Colors';
 import { useTheme } from '@/context/ThemeContext';
+import { useTenantGlass, type TenantGlass } from '@/components/tenant/tenantGlass';
 import { useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
 
@@ -90,6 +91,14 @@ const CATEGORY_COLORS: Record<string, { bg: string; text: string }> = {
   interview: { bg: 'rgba(16,185,129,0.15)', text: '#10B981' },
   other: { bg: 'rgba(148,163,184,0.15)', text: '#94A3B8' },
 };
+// Light mode: same tints, darker text so badges stay readable on white (>= 4.5:1).
+const CATEGORY_COLORS_LIGHT: Record<string, { bg: string; text: string }> = {
+  visitor: { bg: 'rgba(59,130,246,0.12)', text: '#1D4ED8' },
+  vendor: { bg: 'rgba(245,158,11,0.15)', text: '#B45309' },
+  delivery: { bg: 'rgba(139,92,246,0.12)', text: '#6D28D9' },
+  interview: { bg: 'rgba(16,185,129,0.12)', text: '#047857' },
+  other: { bg: 'rgba(148,163,184,0.18)', text: '#475569' },
+};
 
 // ---------------------------------------------------------------------------
 // Helper — compute visit duration
@@ -121,6 +130,8 @@ function CustomDatePickerModal({
   const [year, setYear] = useState(selectedDate.getFullYear());
   const [month, setMonth] = useState(selectedDate.getMonth());
   const [day, setDay] = useState(selectedDate.getDate());
+  const g = useTenantGlass();
+  const dpStyles = useMemo(() => makeDpStyles(g), [g]);
 
   const MONTHS = [
     'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
@@ -167,7 +178,7 @@ function CustomDatePickerModal({
               }}
               style={dpStyles.navBtn}
             >
-              <Ionicons name="chevron-back" size={20} color="#FFFFFF" />
+              <Ionicons name="chevron-back" size={20} color={g.ink()} />
             </TouchableOpacity>
             <Text style={dpStyles.navTitle}>{MONTHS[month]} {year}</Text>
             <TouchableOpacity
@@ -177,7 +188,7 @@ function CustomDatePickerModal({
               }}
               style={dpStyles.navBtn}
             >
-              <Ionicons name="chevron-forward" size={20} color="#FFFFFF" />
+              <Ionicons name="chevron-forward" size={20} color={g.ink()} />
             </TouchableOpacity>
           </View>
 
@@ -236,28 +247,28 @@ function CustomDatePickerModal({
   );
 }
 
-const dpStyles = StyleSheet.create({
+const makeDpStyles = (g: TenantGlass) => StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.65)',
+    backgroundColor: g.overlay(0.65),
     justifyContent: 'flex-end',
   },
   sheet: {
-    backgroundColor: '#1A1A1A',
+    backgroundColor: g.pick('#1A1A1A', '#FFFFFF'),
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingTop: 12,
     paddingBottom: 32,
     paddingHorizontal: 20,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: g.line(0.1),
     borderBottomWidth: 0,
   },
   handle: {
     width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.2)',
+    backgroundColor: g.glass(0.2),
     alignSelf: 'center',
     marginBottom: 16,
   },
@@ -265,7 +276,7 @@ const dpStyles = StyleSheet.create({
     fontFamily: FONT_DISPLAY,
     fontSize: 17,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: g.ink(),
     marginBottom: 16,
   },
   navRow: {
@@ -278,7 +289,7 @@ const dpStyles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: g.glass(0.08),
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -286,7 +297,7 @@ const dpStyles = StyleSheet.create({
     fontFamily: FONT_DISPLAY,
     fontSize: 16,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: g.ink(),
   },
   dayLabelsRow: {
     flexDirection: 'row',
@@ -298,7 +309,7 @@ const dpStyles = StyleSheet.create({
     fontFamily: FONT_BODY,
     fontSize: 11,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.35)',
+    color: g.ink(0.35),
     textTransform: 'uppercase',
   },
   calendarGrid: {
@@ -324,14 +335,14 @@ const dpStyles = StyleSheet.create({
     fontFamily: FONT_BODY,
     fontSize: 14,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.7)',
+    color: g.ink(0.7),
   },
   dayTextSelected: {
     color: '#FFFFFF',
     fontWeight: '800',
   },
   dayTextToday: {
-    color: '#708F96',
+    color: g.accent,
   },
   footer: {
     flexDirection: 'row',
@@ -340,13 +351,13 @@ const dpStyles = StyleSheet.create({
     marginTop: 16,
     paddingTop: 14,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.08)',
+    borderTopColor: g.line(0.08),
   },
   preview: {
     fontFamily: FONT_BODY,
     fontSize: 14,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.5)',
+    color: g.ink(0.5),
     flex: 1,
   },
   confirmBtn: {
@@ -382,6 +393,8 @@ function FilterDropdown<T extends string>({
   renderOption?: (opt: { key: T; label: string; icon?: string; dotColor?: string }, isActive: boolean) => React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const g = useTenantGlass();
+  const styles = useMemo(() => makeStyles(g), [g]);
   const selectedLabel = options.find((o) => o.key === value)?.label || label;
 
   return (
@@ -391,11 +404,11 @@ function FilterDropdown<T extends string>({
         onPress={() => setOpen(true)}
         activeOpacity={0.7}
       >
-        <Ionicons name={icon as any} size={14} color="#708F96" />
+        <Ionicons name={icon as any} size={14} color={g.accent} />
         <Text style={styles.dropdownTriggerText} numberOfLines={1}>
           {selectedLabel}
         </Text>
-        <Ionicons name="chevron-down" size={14} color="rgba(255,255,255,0.4)" />
+        <Ionicons name="chevron-down" size={14} color={g.ink(0.4)} />
       </TouchableOpacity>
 
       <Modal
@@ -434,7 +447,7 @@ function FilterDropdown<T extends string>({
                         <Ionicons
                           name={opt.icon as any}
                           size={16}
-                          color={isActive ? '#FFFFFF' : 'rgba(255,255,255,0.5)'}
+                          color={isActive ? g.ink() : g.ink(0.5)}
                         />
                       )}
                       <Text
@@ -447,7 +460,7 @@ function FilterDropdown<T extends string>({
                       </Text>
                     </View>
                     {isActive && (
-                      <Ionicons name="checkmark-circle" size={18} color="#708F96" />
+                      <Ionicons name="checkmark-circle" size={18} color={g.accent} />
                     )}
                   </TouchableOpacity>
                 );
@@ -470,6 +483,8 @@ export default function TenantVisitorsPage() {
   const { user } = useAuth();
   const weatherHook = useWeather();
   const { colors: themeColors, isDark } = useTheme();
+  const g = useTenantGlass();
+  const styles = useMemo(() => makeStyles(g), [g]);
 
   // Theme-derived colors for the page
   const c = {
@@ -627,7 +642,7 @@ export default function TenantVisitorsPage() {
     <View style={[styles.container, { backgroundColor: c.bg }]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <LinearGradient colors={gradientColors as any} style={StyleSheet.absoluteFillObject} />
-      {weatherHook.weather && <WeatherBackground condition={weatherHook.weather.condition} />}
+      {isDark && weatherHook.weather && <WeatherBackground condition={weatherHook.weather.condition} />}
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -816,7 +831,8 @@ export default function TenantVisitorsPage() {
             </View>
           ) : (
             filteredVisitors.map((visitor, index) => {
-              const catColors = CATEGORY_COLORS[visitor.category] || CATEGORY_COLORS.other;
+              const catPalette = isDark ? CATEGORY_COLORS : CATEGORY_COLORS_LIGHT;
+              const catColors = catPalette[visitor.category] || catPalette.other;
               const isCheckedIn = visitor.status === 'checked_in';
               const duration = getDuration(visitor.checkin_time, visitor.checkout_time);
               const approvalDisplay = getTenantStatusDisplay(visitor);
@@ -1064,7 +1080,7 @@ export default function TenantVisitorsPage() {
 // ---------------------------------------------------------------------------
 // Styles
 // ---------------------------------------------------------------------------
-const styles = StyleSheet.create({
+const makeStyles = (g: TenantGlass) => StyleSheet.create({
   // Background comes from the theme at render time (c.bg).
   container: { flex: 1 },
 
@@ -1087,7 +1103,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: g.glass(0.08),
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1095,7 +1111,7 @@ const styles = StyleSheet.create({
     fontFamily: FONT_DISPLAY,
     fontSize: 18,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: g.ink(),
   },
 
   // Date display
@@ -1110,7 +1126,7 @@ const styles = StyleSheet.create({
     fontFamily: FONT_BODY,
     fontSize: 14,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.65)',
+    color: g.ink(0.65),
   },
 
   // Filter dropdowns
@@ -1125,9 +1141,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: g.glass(0.06),
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: g.line(0.1),
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -1136,30 +1152,30 @@ const styles = StyleSheet.create({
     fontFamily: FONT_BODY,
     fontSize: 12,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.7)',
+    color: g.ink(0.7),
     flex: 1,
   },
   dropdownOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
+    backgroundColor: g.overlay(0.6),
     justifyContent: 'flex-end',
   },
   dropdownSheet: {
-    backgroundColor: '#1E1E1E',
+    backgroundColor: g.pick('#1E1E1E', '#FFFFFF'),
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingTop: 12,
     paddingBottom: 32,
     paddingHorizontal: 20,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: g.line(0.1),
     borderBottomWidth: 0,
   },
   dropdownHandle: {
     width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.2)',
+    backgroundColor: g.glass(0.2),
     alignSelf: 'center',
     marginBottom: 16,
   },
@@ -1167,7 +1183,7 @@ const styles = StyleSheet.create({
     fontFamily: FONT_DISPLAY,
     fontSize: 16,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: g.ink(),
     marginBottom: 14,
   },
   dropdownOption: {
@@ -1191,10 +1207,10 @@ const styles = StyleSheet.create({
     fontFamily: FONT_BODY,
     fontSize: 15,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.6)',
+    color: g.ink(0.6),
   },
   dropdownOptionTextActive: {
-    color: '#FFFFFF',
+    color: g.ink(),
   },
   dropdownDot: {
     width: 8,
@@ -1207,9 +1223,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     marginHorizontal: SPACING.xl,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: g.glass(0.06),
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: g.line(0.1),
     borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 10,
@@ -1220,7 +1236,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontFamily: FONT_BODY,
     fontSize: 14,
-    color: '#FFFFFF',
+    color: g.ink(),
     padding: 0,
   },
 
@@ -1233,10 +1249,10 @@ const styles = StyleSheet.create({
   },
   statBox: {
     flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: g.glass(0.05),
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: g.line(0.08),
     paddingVertical: 12,
     alignItems: 'center',
   },
@@ -1249,7 +1265,7 @@ const styles = StyleSheet.create({
     fontFamily: FONT_BODY,
     fontSize: 10,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.4)',
+    color: g.ink(0.4),
     textTransform: 'uppercase',
     letterSpacing: 0.8,
     marginTop: 2,
@@ -1264,7 +1280,7 @@ const styles = StyleSheet.create({
     fontFamily: FONT_BODY,
     fontSize: 11,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.45)',
+    color: g.ink(0.45),
     letterSpacing: 2,
     textTransform: 'uppercase',
     marginBottom: SPACING.md,
@@ -1273,10 +1289,10 @@ const styles = StyleSheet.create({
   // Visitor card
   visitorCard: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: g.glass(0.05),
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.07)',
+    borderColor: g.line(0.07),
     padding: 16,
     marginBottom: 12,
   },
@@ -1302,7 +1318,7 @@ const styles = StyleSheet.create({
     fontFamily: FONT_DISPLAY,
     fontSize: 16,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: g.ink(),
     flex: 1,
     marginRight: 8,
   },
@@ -1338,12 +1354,12 @@ const styles = StyleSheet.create({
   visitorMeta: {
     fontFamily: FONT_BODY,
     fontSize: 13,
-    color: 'rgba(255,255,255,0.5)',
+    color: g.ink(0.5),
   },
   visitorMetaSecondary: {
     fontFamily: FONT_BODY,
     fontSize: 12,
-    color: 'rgba(255,255,255,0.38)',
+    color: g.ink(0.38),
     flex: 1,
   },
 
@@ -1368,7 +1384,7 @@ const styles = StyleSheet.create({
   durationText: {
     fontFamily: FONT_BODY,
     fontSize: 11,
-    color: 'rgba(255,255,255,0.35)',
+    color: g.ink(0.35),
     fontWeight: '600',
   },
 
@@ -1380,7 +1396,7 @@ const styles = StyleSheet.create({
   emptyText: {
     fontFamily: FONT_BODY,
     fontSize: 15,
-    color: 'rgba(255,255,255,0.4)',
+    color: g.ink(0.4),
     marginTop: 12,
     textAlign: 'center',
   },
@@ -1400,7 +1416,7 @@ const styles = StyleSheet.create({
     fontFamily: FONT_BODY,
     fontSize: 13,
     fontWeight: '600',
-    color: '#708F96',
+    color: g.accent,
   },
 
   // Pre-registration form (Coming Soon)
@@ -1412,7 +1428,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: g.line(0.12),
   },
   comingSoonOverlay: {
     ...StyleSheet.absoluteFillObject,
@@ -1430,7 +1446,7 @@ const styles = StyleSheet.create({
   },
   comingSoonText: {
     fontFamily: FONT_DISPLAY,
-    color: '#FFF',
+    color: '#FFFFFF',
     fontSize: 18,
     fontWeight: '800',
     letterSpacing: 2,
@@ -1451,13 +1467,13 @@ const styles = StyleSheet.create({
     fontFamily: FONT_DISPLAY,
     fontSize: 20,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: g.ink(),
     marginBottom: 6,
   },
   introDesc: {
     fontFamily: FONT_BODY,
     fontSize: 14,
-    color: 'rgba(255,255,255,0.55)',
+    color: g.ink(0.55),
     textAlign: 'center',
     lineHeight: 20,
   },
@@ -1469,20 +1485,20 @@ const styles = StyleSheet.create({
     fontFamily: FONT_BODY,
     fontSize: 12,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.5)',
+    color: g.ink(0.5),
     marginBottom: 8,
     marginTop: 12,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   input: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: g.glass(0.08),
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: g.line(0.12),
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 14,
-    color: '#FFFFFF',
+    color: g.ink(),
     fontSize: 15,
     fontWeight: '500',
   },

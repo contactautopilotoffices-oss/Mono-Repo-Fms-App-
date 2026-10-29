@@ -150,7 +150,7 @@ export function CafeteriaRevenueCard({
                 <Store size={18} color="#F59E0B" />
                 <Text style={[styles.vendorName, { color: colors.text }]} numberOfLines={1}>{vendor.shop_name}</Text>
               </View>
-              <Text style={[styles.vendorMeta, { color: colors.textTertiary }]} numberOfLines={1}>
+              <Text style={[styles.vendorMeta, { color: isDark ? colors.textTertiary : colors.textSecondary }]} numberOfLines={1}>
                 {(vendor as { vendor_name?: string }).vendor_name || 'Food Vendor'} · Commission {commissionRate}%
               </Text>
             </View>
@@ -159,7 +159,7 @@ export function CafeteriaRevenueCard({
           {/* Commission Info */}
           <View style={[styles.infoBox, { backgroundColor: isDark ? 'rgba(245,158,11,0.08)' : '#fffbeb' }]}>
             <Text style={[styles.infoLabel, { color: colors.textSecondary }]}>COMMISSION RATE</Text>
-            <Text style={[styles.infoValue, { color: '#F59E0B' }]}>{commissionRate}%</Text>
+            <Text style={[styles.infoValue, { color: (isDark ? '#F59E0B' : '#B45309') }]}>{commissionRate}%</Text>
           </View>
 
           {/* Revenue Date */}
@@ -257,7 +257,7 @@ export function CafeteriaRevenueCard({
           {hasValidAmount && (
             <View style={[styles.previewBox, { backgroundColor: isDark ? 'rgba(245,158,11,0.08)' : '#fffbeb' }]}>
               <Text style={[styles.previewLabel, { color: colors.textSecondary }]}>COMMISSION PREVIEW ({commissionRate}%)</Text>
-              <Text style={[styles.previewValue, { color: '#F59E0B' }]}>₹{commissionPreview.toLocaleString()}</Text>
+              <Text style={[styles.previewValue, { color: (isDark ? '#F59E0B' : '#B45309') }]}>₹{commissionPreview.toLocaleString()}</Text>
             </View>
           )}
 

@@ -31,7 +31,7 @@ interface ReportCardProps {
 function ReportCard({ title, description, icon, onPress, color = '#708F96' }: ReportCardProps) {
   const { theme } = useTheme();
   const isDark = theme === 'dark';
-  // Light mode sits on a beige gradient: use a near-opaque white card with a dark hairline.
+  // Light mode: near-opaque white card with a dark hairline on the light page gradient.
   const bg = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.78)';
   const border = isDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(26, 35, 50, 0.08)';
 
@@ -99,7 +99,7 @@ export default function ReportsScreen() {
   return (
     <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <LinearGradient 
-        colors={isDark ? ['#0F1521', '#121824', '#090d16'] : ['#F5F0E8', '#EAE0D5', '#DFD3C3']} 
+        colors={isDark ? ['#0F1521', '#121824', '#090d16'] : ['#F8FAFC', '#F1F5F9', '#EEF2F6']} 
         style={StyleSheet.absoluteFillObject} 
       />
       <ScrollView
@@ -109,19 +109,19 @@ export default function ReportsScreen() {
         {/* Header */}
         <View style={styles.header}>
           <View style={styles.headerRow}>
-            <TouchableOpacity onPress={() => router.back()} activeOpacity={0.7} style={styles.backBtn}>
+            <TouchableOpacity onPress={() => router.back()} activeOpacity={0.7} style={[styles.backBtn, !isDark && { backgroundColor: 'rgba(0,0,0,0.05)' }]}>
               <ArrowLeft size={22} color={isDark ? '#F8FAFC' : '#1A2332'} />
             </TouchableOpacity>
             <Text style={[styles.title, { color: isDark ? '#F8FAFC' : '#1A2332' }]}>Reports</Text>
           </View>
-          <Text style={[styles.subtitle, { color: isDark ? '#708F96' : '#708F96' }]}>
+          <Text style={[styles.subtitle, { color: isDark ? '#708F96' : '#56707A' }]}>
             Property analytics and performance insights
           </Text>
         </View>
 
         {/* Report Cards */}
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: isDark ? '#708F96' : '#708F96' }]}>
+          <Text style={[styles.sectionTitle, { color: isDark ? '#708F96' : '#56707A' }]}>
             AVAILABLE REPORTS
           </Text>
 
@@ -167,10 +167,10 @@ export default function ReportsScreen() {
             </View>
             <View style={styles.cardContent}>
               <Text style={[styles.cardTitle, { color: isDark ? '#F8FAFC' : '#1A2332' }]}>Send Ticket Report on WhatsApp</Text>
-              <Text style={[styles.cardDesc, { color: '#708F96' }]}>
+              <Text style={[styles.cardDesc, { color: isDark ? '#708F96' : '#56707A' }]}>
                 Sends a live open-tickets summary to all Org Super Admins via WhatsApp instantly.
               </Text>
-              {waStatus === 'success' && <Text style={[styles.waMsg, { color: '#10B981' }]}>{waInfo}</Text>}
+              {waStatus === 'success' && <Text style={[styles.waMsg, { color: isDark ? '#10B981' : '#047857' }]}>{waInfo}</Text>}
               {waStatus === 'error' && <Text style={[styles.waMsg, { color: '#EF4444' }]}>{waInfo}</Text>}
             </View>
             <TouchableOpacity onPress={sendSummary} disabled={waStatus === 'loading'} style={styles.waBtn} activeOpacity={0.75}>
@@ -182,7 +182,7 @@ export default function ReportsScreen() {
         {/* Info banner */}
         <View style={[styles.infoBanner, { backgroundColor: isDark ? '#1E2535' : '#F8FAFC', borderColor: isDark ? '#2D3748' : '#E2E8F0' }]}>
           <List size={16} color="#708F96" strokeWidth={1.5} />
-          <Text style={[styles.infoText, { color: isDark ? '#708F96' : '#708F96' }]}>
+          <Text style={[styles.infoText, { color: isDark ? '#708F96' : '#56707A' }]}>
             Reports pull live data from your property's tickets. Data refreshes each time you open a report.
           </Text>
         </View>

@@ -232,10 +232,9 @@ function Sidebar({
   const isDark = theme === 'dark';
   const borderColor = isDark ? 'rgba(255,255,255,0.08)' : '#E2E8F0';
   const textPrimary = isDark ? '#F8FAFC' : '#1A2332';
-  const textSecondary = isDark ? 'rgba(230,235,238,0.5)' : 'rgba(26,35,50,0.5)';
-  const primary = '#708F96';
+  const textSecondary = isDark ? 'rgba(230,235,238,0.5)' : 'rgba(26,35,50,0.62)';
   const sidebarBg = isDark ? '#0B0B0F' : '#FFFFFF';
-  const activeText = isDark ? '#FFFFFF' : primary;
+  const activeText = isDark ? '#FFFFFF' : '#5A737A';
 
   // Mobile: fixed width, slides with translateX. Tablet/desktop: width rail as before.
   const currentW = isMobile ? SIDEBAR_WIDTH : (collapsed ? 72 : SIDEBAR_WIDTH);
@@ -623,7 +622,7 @@ export default function PropertyLayout() {
       return (
         <View style={{ flex: 1, backgroundColor: colors.background }}>
           <LinearGradient
-            colors={['#1c2135', '#0f121e', '#07090e']}
+            colors={theme === 'dark' ? ['#1c2135', '#0f121e', '#07090e'] : ['#F8FAFC', '#EEF2F6', '#E2E8F0']}
             style={StyleSheet.absoluteFillObject}
           />
           <WeatherBackground condition={undefined} />

@@ -1439,7 +1439,7 @@ export default function DieselScreen() {
           styles.topNav,
           {
             backgroundColor: "transparent",
-            borderBottomColor: "rgba(255, 255, 255, 0.08)",
+            borderBottomColor: isDark ? "rgba(255, 255, 255, 0.08)" : colors.border,
             paddingTop: Math.max(insets.top, 16),
           },
         ]}
@@ -1447,58 +1447,58 @@ export default function DieselScreen() {
         <TouchableOpacity
           onPress={() => router.back()}
           activeOpacity={0.7}
-          style={styles.backCircleBtn}
+          style={[styles.backCircleBtn, !isDark && lightStyles.circleBtn]}
         >
-          <Ionicons name="chevron-back" size={22} color="#FFFFFF" />
+          <Ionicons name="chevron-back" size={22} color={isDark ? "#FFFFFF" : colors.textPrimary} />
         </TouchableOpacity>
         <View style={styles.headerTitleContainer}>
           <Text
-            style={styles.headerTitleLine1}
+            style={[styles.headerTitleLine1, !isDark && { color: "#6B7280" }]}
             numberOfLines={1}
             adjustsFontSizeToFit={true}
           >
             Diesel
           </Text>
-          <Text style={styles.headerTitleLine2}>Logger</Text>
+          <Text style={[styles.headerTitleLine2, !isDark && { color: colors.textPrimary }]}>Logger</Text>
         </View>
         <View style={{ flexDirection: "row", alignItems: "center" }}>
           {canManage && (
             <TouchableOpacity
-              style={styles.headerCircularBtn}
+              style={[styles.headerCircularBtn, !isDark && lightStyles.circleBtn]}
               onPress={() => {
                 setEditingGenerator(undefined);
                 setShowGenConfigModal(true);
               }}
               activeOpacity={0.7}
             >
-              <Ionicons name="add-outline" size={20} color="#FFFFFF" />
+              <Ionicons name="add-outline" size={20} color={isDark ? "#FFFFFF" : colors.textPrimary} />
             </TouchableOpacity>
           )}
           <TouchableOpacity
-            style={styles.headerCircularBtn}
+            style={[styles.headerCircularBtn, !isDark && lightStyles.circleBtn]}
             onPress={() => setShowHistoryModal(true)}
             activeOpacity={0.7}
           >
-            <Ionicons name="time-outline" size={18} color="#FFFFFF" />
+            <Ionicons name="time-outline" size={18} color={isDark ? "#FFFFFF" : colors.textPrimary} />
           </TouchableOpacity>
           {canViewAnalytics && (
             <TouchableOpacity
-              style={styles.headerCircularBtn}
+              style={[styles.headerCircularBtn, !isDark && lightStyles.circleBtn]}
               onPress={() =>
                 router.push(`/property/${propertyId}/diesel/analytics` as any)
               }
               activeOpacity={0.7}
             >
-              <Ionicons name="analytics-outline" size={18} color="#FFFFFF" />
+              <Ionicons name="analytics-outline" size={18} color={isDark ? "#FFFFFF" : colors.textPrimary} />
             </TouchableOpacity>
           )}
           {canManage && (
             <TouchableOpacity
-              style={styles.headerCircularBtn}
+              style={[styles.headerCircularBtn, !isDark && lightStyles.circleBtn]}
               onPress={() => setShowTariffModal(true)}
               activeOpacity={0.7}
             >
-              <Ionicons name="bar-chart-outline" size={18} color="#FFFFFF" />
+              <Ionicons name="bar-chart-outline" size={18} color={isDark ? "#FFFFFF" : colors.textPrimary} />
             </TouchableOpacity>
           )}
         </View>
@@ -1670,6 +1670,14 @@ export default function DieselScreen() {
 }
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
+
+// Light-mode overrides for the dark-tuned header buttons (dark keeps `styles` as-is).
+const lightStyles = StyleSheet.create({
+  circleBtn: {
+    backgroundColor: "rgba(15, 23, 42, 0.04)",
+    borderColor: "rgba(15, 23, 42, 0.10)",
+  },
+});
 
 const styles = StyleSheet.create({
   container: { flex: 1 },

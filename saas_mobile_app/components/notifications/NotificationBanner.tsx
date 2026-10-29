@@ -173,7 +173,7 @@ export default function NotificationBanner() {
             {notification.title}
           </Text>
           <Text
-            style={[styles.body, { color: isDark ? 'rgba(230,235,238,0.6)' : 'rgba(26,35,50,0.6)' }]}
+            style={[styles.body, { color: isDark ? 'rgba(230,235,238,0.6)' : 'rgba(26,35,50,0.75)' }]}
             numberOfLines={2}
           >
             {notification.body}
@@ -190,7 +190,7 @@ export default function NotificationBanner() {
           <Ionicons
             name="close"
             size={16}
-            color={isDark ? 'rgba(230,235,238,0.4)' : 'rgba(26,35,50,0.4)'}
+            color={isDark ? 'rgba(230,235,238,0.4)' : 'rgba(26,35,50,0.55)'}
           />
         </TouchableOpacity>
       </TouchableOpacity>

@@ -8,7 +8,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { pickDocument } from '@/components/ppm/mobile/pickDocument';
-import { Sheet, Chip, Btn, Banner, usePalette, ui, ACCENT, DANGER, WARN, SUCCESS } from './CatalogUi';
+import { Sheet, Chip, Btn, Banner, usePalette, ui, ACCENT, DANGER, WARN, SUCCESS, toneText } from './CatalogUi';
 import {
   downloadCatalogTemplate,
   previewCatalogImport,
@@ -235,7 +235,7 @@ export default function CatalogTemplateImportSheet({ visible, onClose, organizat
           {!rollback && result.failures?.length > 0 && (
             <View style={{ marginBottom: 10 }}>
               {result.failures.map((f, i) => (
-                <Text key={i} style={{ color: DANGER, fontSize: 12 }}>
+                <Text key={i} style={{ color: toneText(DANGER, p.isDark), fontSize: 12 }}>
                   {f.row ? `Row ${f.row}: ` : ''}
                   {f.message}
                 </Text>
@@ -245,7 +245,7 @@ export default function CatalogTemplateImportSheet({ visible, onClose, organizat
           {rollback && rollback.failures?.length > 0 && (
             <View style={{ marginBottom: 10 }}>
               {rollback.failures.map((f, i) => (
-                <Text key={i} style={{ color: DANGER, fontSize: 12 }}>{f}</Text>
+                <Text key={i} style={{ color: toneText(DANGER, p.isDark), fontSize: 12 }}>{f}</Text>
               ))}
             </View>
           )}
@@ -287,7 +287,7 @@ export default function CatalogTemplateImportSheet({ visible, onClose, organizat
               Rows{preview.rows_returned < preview.counts.row_count ? ` (first ${preview.rows_returned} of ${preview.counts.row_count})` : ''}
             </Text>
             <TouchableOpacity onPress={() => setOnlyChanges((v) => !v)}>
-              <Text style={{ color: ACCENT, fontWeight: '700', fontSize: 12 }}>{onlyChanges ? 'Show all rows' : 'Show only changes'}</Text>
+              <Text style={{ color: toneText(ACCENT, p.isDark), fontWeight: '700', fontSize: 12 }}>{onlyChanges ? 'Show all rows' : 'Show only changes'}</Text>
             </TouchableOpacity>
           </View>
           {visibleRows.length === 0 && (
@@ -299,15 +299,15 @@ export default function CatalogTemplateImportSheet({ visible, onClose, organizat
               <View key={row.rowNumber} style={{ paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: p.border }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: st.color + '22', marginRight: 8 }}>
-                    <Ionicons name={st.icon} size={10} color={st.color} />
-                    <Text style={{ color: st.color, fontSize: 10, fontWeight: '800', marginLeft: 3 }}>{st.label}</Text>
+                    <Ionicons name={st.icon} size={10} color={toneText(st.color, p.isDark)} />
+                    <Text style={{ color: toneText(st.color, p.isDark), fontSize: 10, fontWeight: '800', marginLeft: 3 }}>{st.label}</Text>
                   </View>
                   <Text style={{ color: p.muted, fontSize: 10, marginRight: 6 }}>#{row.rowNumber}</Text>
                   <Text style={{ color: p.text, fontWeight: '700', flex: 1 }} numberOfLines={2}>{row.name || '(no name)'}</Text>
                   {row.photo_url ? <Ionicons name="image-outline" size={14} color={p.subtext} /> : null}
                 </View>
                 {row.item_code ? <Text style={{ color: p.subtext, fontSize: 10, marginTop: 2 }}>{row.item_code}</Text> : null}
-                {row.errors?.length > 0 && <Text style={{ color: DANGER, fontSize: 11, marginTop: 3 }}>{row.errors.join(' · ')}</Text>}
+                {row.errors?.length > 0 && <Text style={{ color: toneText(DANGER, p.isDark), fontSize: 11, marginTop: 3 }}>{row.errors.join(' · ')}</Text>}
                 {Object.keys(row.changes || {}).length > 0 && (
                   <View style={{ marginTop: 3 }}>
                     {Object.entries(row.changes).map(([field, ch]: any) => (

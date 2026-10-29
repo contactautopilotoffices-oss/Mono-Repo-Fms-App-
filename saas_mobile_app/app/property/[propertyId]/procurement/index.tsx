@@ -25,6 +25,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { procurementService, MaterialRequest, ProcurementActivityLog } from '@/services/procurementService';
 import SafeBlurView from '@/components/ui/SafeBlurView';
 import { useTheme } from '@/context';
+import { toneText } from '@/components/procurement/CatalogUi';
 import { useAuth } from '@/hooks/useAuth';
 import ProcurementOrdersTab from '@/components/procurement/ProcurementOrdersTab';
 import VendorRequestsTab from '@/components/procurement/VendorRequestsTab';
@@ -267,7 +268,7 @@ export default function ProcurementDashboard() {
 
   const statCard = (icon: string, color: string, value: number, label: string) => (
     <SafeBlurView key={label} intensity={isDark ? 30 : 60} tint={isDark ? 'dark' : 'light'} style={[styles.card, { borderColor }]}>
-      <View style={styles.cardIconBg}>
+      <View style={[styles.cardIconBg, !isDark && { backgroundColor: 'rgba(15,23,42,0.04)' }]}>
         <Ionicons name={icon} size={20} color={color} />
       </View>
       <Text style={[styles.cardValue, { color: textColor }]}>{value}</Text>
@@ -312,7 +313,7 @@ export default function ProcurementDashboard() {
               accessibilityRole="tab"
               accessibilityState={{ selected: activeTab === tab.id }}
             >
-              <Text style={[styles.tabText, { color: activeTab === tab.id ? '#7CB9A8' : subtextColor }]}>
+              <Text style={[styles.tabText, { color: activeTab === tab.id ? toneText('#7CB9A8', isDark) : subtextColor }]}>
                 {tab.label.toUpperCase()}
                 {tab.count ? ` (${tab.count})` : ''}
               </Text>
@@ -356,7 +357,7 @@ export default function ProcurementDashboard() {
             </View>
             {stats.pendingQuotation > 0 && (
               <TouchableOpacity onPress={() => selectTab('orders')}>
-                <Text style={{ color: '#F59E0B', fontWeight: '700', marginTop: 4 }}>
+                <Text style={{ color: toneText('#F59E0B', isDark), fontWeight: '700', marginTop: 4 }}>
                   {stats.pendingQuotation} request{stats.pendingQuotation > 1 ? 's' : ''} awaiting quotation →
                 </Text>
               </TouchableOpacity>

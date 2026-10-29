@@ -34,6 +34,7 @@ import {
 import { Property } from './types';
 import { fontDisplay, fontSans } from './constants';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 interface PropertyDetailScreenProps {
   property: Property;
   onBack: () => void;
@@ -45,6 +46,8 @@ export default function PropertyDetailScreen({
   property,
   onBack,
 }: PropertyDetailScreenProps) {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   const { user, signOut, membership } = useAuth();
   const insets = useSafeAreaInsets();
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -62,19 +65,19 @@ export default function PropertyDetailScreen({
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="light-content" />
+      <StatusBar barStyle={tp.barStyle} />
       <WeatherBackground condition="clear-night" />
 
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={{ paddingBottom: insets.bottom + 140 }}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor="#FFFFFF" />}
+        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor={tp.text} />}
       >
         {/* ─── Header (matches Property Admin) ────────────────────────────────── */}
         <View style={[styles.header, { paddingTop: Math.max(insets.top, 16) }]}>
           <TouchableOpacity style={styles.backBtn} onPress={onBack}>
-            <Ionicons name="arrow-back" size={20} color="#FFFFFF" />
+            <Ionicons name="arrow-back" size={20} color={tp.text} />
           </TouchableOpacity>
 
           <View style={styles.headerCenter}>
@@ -97,10 +100,10 @@ export default function PropertyDetailScreen({
 
           <View style={styles.headerRight}>
             <TouchableOpacity style={styles.headerIconBtn}>
-              <Ionicons name="add-circle-outline" size={28} color="#FFFFFF" />
+              <Ionicons name="add-circle-outline" size={28} color={tp.text} />
             </TouchableOpacity>
             <TouchableOpacity style={styles.headerIconBtn}>
-              <Ionicons name="notifications-outline" size={24} color="#FFFFFF" />
+              <Ionicons name="notifications-outline" size={24} color={tp.text} />
               <View style={styles.notificationBadge} />
             </TouchableOpacity>
           </View>
@@ -123,7 +126,7 @@ export default function PropertyDetailScreen({
             </View>
             <View style={styles.weatherStatusRow}>
               <Text style={styles.weatherStatusText}>CLEAR NIGHT</Text>
-              <Ionicons name="chevron-down" size={12} color="rgba(255,255,255,0.4)" />
+              <Ionicons name="chevron-down" size={12} color={tp.icon(0.4)} />
             </View>
           </View>
         </View>
@@ -159,8 +162,8 @@ export default function PropertyDetailScreen({
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#000' },
+const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: tp.screen('#000') },
   scroll: { flex: 1 },
 
   // Header (matches Property Admin)
@@ -174,9 +177,9 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: tp.fill(0.08),
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.10)',
+    borderColor: tp.line(0.1),
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -186,17 +189,17 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.10)',
+    backgroundColor: tp.fill(0.1),
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.15)',
+    borderColor: tp.line(0.15),
     overflow: 'hidden',
   },
   avatarImage: { width: 36, height: 36, borderRadius: 18 },
-  avatarText: { color: '#FFF', fontSize: 13, fontWeight: '700', },
-  greetingText: { color: '#FFF', fontSize: 14, fontWeight: '700', },
-  headerSubtitle: { color: 'rgba(255,255,255,0.40)', fontSize: 11,  marginTop: 1 },
+  avatarText: { color: tp.text, fontSize: 13, fontWeight: '700', },
+  greetingText: { color: tp.text, fontSize: 14, fontWeight: '700', },
+  headerSubtitle: { color: tp.ink(0.4), fontSize: 11,  marginTop: 1 },
   headerRight: { flexDirection: 'row', gap: 14, alignItems: 'center' },
   headerIconBtn: { position: 'relative' },
   notificationBadge: { position: 'absolute', top: 2, right: 2, width: 6, height: 6, borderRadius: 3, backgroundColor: '#EF4444' },
@@ -204,14 +207,15 @@ const styles = StyleSheet.create({
   // Hero
   headerHero: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingHorizontal: SPACING.xl, marginTop: 8 },
   heroLeft: { flex: 1, paddingTop: 4 },
-  welcomeText: {  fontSize: 12, fontWeight: '700', color: 'rgba(255,255,255,0.4)', letterSpacing: 1.5 },
-  propertyName: {  fontSize: 42, fontWeight: '800', color: '#FFFFFF', marginTop: 0, letterSpacing: -1.2 },
-  propertyCode: {  fontSize: 14, color: 'rgba(255,255,255,0.4)', marginTop: 4, fontWeight: '500' },
+  welcomeText: {  fontSize: 12, fontWeight: '700', color: tp.ink(0.4), letterSpacing: 1.5 },
+  propertyName: {  fontSize: 42, fontWeight: '800', color: tp.text, marginTop: 0, letterSpacing: -1.2 },
+  propertyCode: {  fontSize: 14, color: tp.ink(0.4), marginTop: 4, fontWeight: '500' },
   heroRight: { alignItems: 'flex-end' },
   tempContainer: { flexDirection: 'row', alignItems: 'center', gap: 10, position: 'relative' },
-  tempText: {  fontSize: 64, fontWeight: '800', color: '#FFFFFF', textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 10, zIndex: 10 },
+  tempText: {  fontSize: 64, fontWeight: '800', color: tp.text, textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 10, zIndex: 10 },
   moonImage: { width: 120, height: 120, position: 'absolute', right: -20, top: -15, opacity: 0.8 },
   weatherStatusRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: -8, marginRight: 30 },
-  weatherStatusText: {  fontSize: 11, fontWeight: '800', color: 'rgba(255,255,255,0.6)', letterSpacing: 1 },
+  weatherStatusText: {  fontSize: 11, fontWeight: '800', color: tp.ink(0.6), letterSpacing: 1 },
   dashboardGrid: { paddingVertical: 10, gap: 4 },
 });
+const useStyles = createThemedStyles(makeStyles);

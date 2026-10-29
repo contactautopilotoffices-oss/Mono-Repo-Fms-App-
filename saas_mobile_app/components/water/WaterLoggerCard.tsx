@@ -157,7 +157,7 @@ export function WaterLoggerCard({
                 <Droplets size={18} color="#0EA5E9" />
                 <Text style={[styles.sourceName, { color: colors.text }]} numberOfLines={1}>{source.name}</Text>
               </View>
-              <Text style={[styles.sourceMeta, { color: colors.textTertiary }]} numberOfLines={1}>
+              <Text style={[styles.sourceMeta, { color: isDark ? colors.textTertiary : colors.textSecondary }]} numberOfLines={1}>
                 {typeLabel} · {source.capacity_litres ? `${source.capacity_litres} L` : 'No capacity'}
               </Text>
             </View>
@@ -184,7 +184,7 @@ export function WaterLoggerCard({
           ) : (
             <View style={[styles.tariffInfo, { backgroundColor: isDark ? 'rgba(14,165,233,0.08)' : '#f0f9ff' }]}>
               <Text style={[styles.tariffLabel, { color: colors.textSecondary }]}>RATE</Text>
-              <Text style={[styles.tariffValue, { color: '#0EA5E9' }]}>
+              <Text style={[styles.tariffValue, { color: (isDark ? '#0EA5E9' : '#0369A1') }]}>
                 ₹{activeTariff.rate_per_unit.toLocaleString()} / {unitLabel.slice(0, -1)}
               </Text>
             </View>
@@ -286,7 +286,7 @@ export function WaterLoggerCard({
           {hasValidReading && activeTariff && (
             <View style={[styles.previewBox, { backgroundColor: isDark ? 'rgba(16,185,129,0.08)' : '#ecfdf5' }]}>
               <Text style={[styles.previewLabel, { color: colors.textSecondary }]}>PREVIEW COST</Text>
-              <Text style={[styles.previewValue, { color: '#10B981' }]}>₹{computedPreview.toLocaleString()}</Text>
+              <Text style={[styles.previewValue, { color: (isDark ? '#10B981' : '#047857') }]}>₹{computedPreview.toLocaleString()}</Text>
             </View>
           )}
 

@@ -27,6 +27,7 @@ import { useGlobalSearchParams, useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BottomSheetModal, BottomSheetFlatList, BottomSheetBackdrop } from '@gorhom/bottom-sheet';
 import { useTheme } from '@/context';
+import { useTenantGlass, type TenantGlass } from '@/components/tenant/tenantGlass';
 import { Colors } from '@/constants/Colors';
 import SafeBlurView from '@/components/ui/SafeBlurView';
 import {
@@ -77,6 +78,8 @@ export default function AdminCreditsScreen() {
   const router = useRouter();
   const { theme } = useTheme();
   const colors = Colors[theme];
+  const g = useTenantGlass();
+  const styles = React.useMemo(() => makeStyles(g), [g]);
   const insets = useSafeAreaInsets();
 
 
@@ -243,9 +246,9 @@ export default function AdminCreditsScreen() {
 
     return (
       <View style={styles.companyCard}>
-        <SafeBlurView intensity={40} tint="dark" style={styles.cardInner}>
+        <SafeBlurView intensity={40} tint={g.blurTint} style={styles.cardInner}>
           <LinearGradient
-            colors={['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)']}
+            colors={g.isDark ? ['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)'] : ['rgba(255,255,255,0.9)', 'rgba(255,255,255,0.75)']}
             style={StyleSheet.absoluteFillObject}
           />
           
@@ -268,7 +271,7 @@ export default function AdminCreditsScreen() {
             </View>
 
             <View style={styles.expandIcon}>
-              {isExpanded ? <ChevronUp size={20} color="#94A3B8" /> : <ChevronDown size={20} color="#94A3B8" />}
+              {isExpanded ? <ChevronUp size={20} color={g.pick('#94A3B8', '#64748B')} /> : <ChevronDown size={20} color={g.pick('#94A3B8', '#64748B')} />}
             </View>
           </TouchableOpacity>
 
@@ -286,7 +289,7 @@ export default function AdminCreditsScreen() {
                     onChangeText={(v) => setEditHours(prev => ({ ...prev, [item.id]: v }))}
                     keyboardType="numeric"
                     placeholder="0"
-                    placeholderTextColor="rgba(255,255,255,0.2)"
+                    placeholderTextColor={g.ink(0.2)}
                   />
                 </View>
                 <View style={styles.inputGroup}>
@@ -297,10 +300,10 @@ export default function AdminCreditsScreen() {
                     onChangeText={(v) => setEditRemainingHours(prev => ({ ...prev, [item.id]: v }))}
                     keyboardType="numeric"
                     placeholder="0"
-                    placeholderTextColor="rgba(255,255,255,0.2)"
+                    placeholderTextColor={g.ink(0.2)}
                   />
                   {editRemainingHours[item.id] && !isNaN(parseFloat(editRemainingHours[item.id])) && (
-                    <Text style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', marginTop: 6, fontFamily: 'Urbanist-SemiBold' }}>
+                    <Text style={{ fontSize: 11, color: g.ink(0.5), marginTop: 6, fontFamily: 'Urbanist-SemiBold' }}>
                       {formatRemainingHours(parseFloat(editRemainingHours[item.id]))} remaining
                     </Text>
                   )}
@@ -327,7 +330,7 @@ export default function AdminCreditsScreen() {
                   style={styles.historyBtn}
                   onPress={() => setCompanyHistory({ id: item.id, name: item.name })}
                 >
-                  <History size={15} color="#CBD5E1" />
+                  <History size={15} color={g.pick('#CBD5E1', '#334155')} />
                   <Text style={styles.historyBtnText}>View Credit History</Text>
                 </TouchableOpacity>
               )}
@@ -342,7 +345,7 @@ export default function AdminCreditsScreen() {
                     addMemberSheetRef.current?.present(); 
                   }}
                 >
-                  <Text style={{ color: '#708F96', fontFamily: 'Urbanist-Bold', fontSize: 14 }}>+ Add Client</Text>
+                  <Text style={{ color: g.accent, fontFamily: 'Urbanist-Bold', fontSize: 14 }}>+ Add Client</Text>
                 </TouchableOpacity>
               </View>
               
@@ -380,9 +383,9 @@ export default function AdminCreditsScreen() {
 
   return (
     <KeyboardAvoidingView style={[styles.container, { backgroundColor: colors.background }]} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <SafeBlurView intensity={80} tint="dark" style={[styles.header, { paddingTop: insets.top + 10 }]}>
+      <SafeBlurView intensity={80} tint={g.blurTint} style={[styles.header, { paddingTop: insets.top + 10 }]}>
         <IconButton accessibilityLabel="Back" onPress={() => router.back()} style={[styles.backBtn, { width: 44, height: 44, borderRadius: 22 }]}>
-          <ChevronLeft size={24} color="#FFFFFF" />
+          <ChevronLeft size={24} color={g.ink()} />
         </IconButton>
         <View style={styles.headerTitleWrap}>
           <Text style={styles.headerTitle}>
@@ -398,7 +401,7 @@ export default function AdminCreditsScreen() {
             style={[styles.backBtn, { width: 44, height: 44, borderRadius: 22 }]}
             onPress={() => router.push(`/property/${propertyId}/rooms/add-company`)}
           >
-            <Plus size={24} color="#FFFFFF" />
+            <Plus size={24} color={g.ink()} />
           </IconButton>
         ) : (
           <View style={{ width: 44 }} />
@@ -447,7 +450,7 @@ export default function AdminCreditsScreen() {
           showsVerticalScrollIndicator={false}
           ListEmptyComponent={
             <View style={styles.emptyState}>
-              <Building2 size={48} color="rgba(255,255,255,0.2)" />
+              <Building2 size={48} color={g.ink(0.2)} />
               <Text style={styles.emptyTitle}>No Companies Found</Text>
               <Text style={styles.emptySubtitle}>There are no companies registered in this property.</Text>
             </View>
@@ -471,7 +474,7 @@ export default function AdminCreditsScreen() {
         backdropComponent={renderSheetBackdrop}
         onChange={(i: number) => setMemberSheetOpen(i >= 0)}
         onDismiss={() => setMemberSheetOpen(false)}
-        backgroundStyle={{ backgroundColor: '#1E293B' }}
+        backgroundStyle={{ backgroundColor: g.pick('#1E293B', '#FFFFFF') }}
         handleIndicatorStyle={{ backgroundColor: '#94A3B8' }}
       >
         <View style={styles.sheetContent}>
@@ -516,7 +519,7 @@ export default function AdminCreditsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (g: TenantGlass) => StyleSheet.create({
   container: { flex: 1 },
   header: {
     flexDirection: 'row',
@@ -524,72 +527,72 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 16,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.1)',
+    borderBottomColor: g.line(0.1),
   },
   backBtn: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: g.glass(0.08),
     alignItems: 'center',
     justifyContent: 'center',
   },
   headerTitleWrap: { flex: 1, alignItems: 'center' },
-  headerTitle: { fontSize: 18, fontFamily: 'Poppins-Bold', color: '#FFFFFF' },
-  headerSubtitle: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: '#94A3B8' },
+  headerTitle: { fontSize: 18, fontFamily: 'Poppins-Bold', color: g.ink() },
+  headerSubtitle: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: g.pick('#94A3B8', '#475569') },
   loadingState: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  loadingText: { color: '#94A3B8', marginTop: 12, fontFamily: 'Urbanist-Medium' },
+  loadingText: { color: g.pick('#94A3B8', '#475569'), marginTop: 12, fontFamily: 'Urbanist-Medium' },
   listContent: { padding: 16 },
   companyCard: {
     marginBottom: 12,
     borderRadius: 16,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: g.line(0.1),
   },
   cardInner: { padding: 16 },
   cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   companyLogo: { width: 48, height: 48, borderRadius: 12, backgroundColor: '#FFF' },
-  companyLogoPlaceholder: { width: 48, height: 48, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.05)', alignItems: 'center', justifyContent: 'center' },
+  companyLogoPlaceholder: { width: 48, height: 48, borderRadius: 12, backgroundColor: g.glass(0.05), alignItems: 'center', justifyContent: 'center' },
   companyInfo: { flex: 1 },
-  companyName: { fontSize: 16, fontFamily: 'Poppins-Bold', color: '#FFF' },
-  memberCount: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: '#94A3B8', marginTop: 2 },
+  companyName: { fontSize: 16, fontFamily: 'Poppins-Bold', color: g.ink() },
+  memberCount: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: g.pick('#94A3B8', '#475569'), marginTop: 2 },
   expandIcon: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   expandedContent: { marginTop: 16 },
-  divider: { height: 1, backgroundColor: 'rgba(255,255,255,0.1)', marginVertical: 16 },
-  sectionTitle: { fontSize: 14, fontFamily: 'Poppins-SemiBold', color: '#FFF', marginBottom: 12 },
+  divider: { height: 1, backgroundColor: g.line(0.1), marginVertical: 16 },
+  sectionTitle: { fontSize: 14, fontFamily: 'Poppins-SemiBold', color: g.ink(), marginBottom: 12 },
   creditForm: { flexDirection: 'row', gap: 12, marginBottom: 16 },
   inputGroup: { flex: 1 },
-  inputLabel: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: '#94A3B8', textTransform: 'uppercase', marginBottom: 6 },
-  input: { backgroundColor: 'rgba(0,0,0,0.2)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 16 },
+  inputLabel: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: g.pick('#94A3B8', '#475569'), textTransform: 'uppercase', marginBottom: 6 },
+  input: { backgroundColor: g.recess(0.2), borderWidth: 1, borderColor: g.line(0.1), borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, color: g.ink(), fontFamily: 'Urbanist-Bold', fontSize: 16 },
   saveBtn: { backgroundColor: '#708F96', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 12, borderRadius: 10 },
   saveBtnDisabled: { opacity: 0.7 },
   saveBtnText: { color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 14 },
-  historyBtn: { marginTop: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)' },
-  historyBtnText: { color: '#CBD5E1', fontFamily: 'Urbanist-Bold', fontSize: 13 },
-  tabBar: { flexDirection: 'row', marginHorizontal: 16, marginTop: 12, backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 12, padding: 4 },
+  historyBtn: { marginTop: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: g.line(0.15) },
+  historyBtnText: { color: g.pick('#CBD5E1', '#334155'), fontFamily: 'Urbanist-Bold', fontSize: 13 },
+  tabBar: { flexDirection: 'row', marginHorizontal: 16, marginTop: 12, backgroundColor: g.glass(0.06), borderRadius: 12, padding: 4 },
   tab: { flex: 1, flexDirection: 'row', gap: 6, paddingVertical: 9, alignItems: 'center', justifyContent: 'center', borderRadius: 10 },
-  tabActive: { backgroundColor: 'rgba(255,255,255,0.12)' },
-  tabText: { fontSize: 13, fontFamily: 'Urbanist-SemiBold', color: '#94A3B8' },
-  tabTextActive: { color: '#FFFFFF' },
+  tabActive: { backgroundColor: g.glass(0.12) },
+  tabText: { fontSize: 13, fontFamily: 'Urbanist-SemiBold', color: g.pick('#94A3B8', '#475569') },
+  tabTextActive: { color: g.ink() },
   tabBadge: { minWidth: 16, height: 16, borderRadius: 8, backgroundColor: '#F43F5E', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   tabBadgeText: { fontSize: 9, fontFamily: 'Urbanist-Bold', color: '#FFF' },
-  noMembersText: { fontSize: 13, color: '#94A3B8', fontFamily: 'Urbanist-Medium', fontStyle: 'italic' },
+  noMembersText: { fontSize: 13, color: g.pick('#94A3B8', '#475569'), fontFamily: 'Urbanist-Medium', fontStyle: 'italic' },
   membersList: { gap: 12 },
-  memberItem: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, backgroundColor: 'rgba(0,0,0,0.15)', borderRadius: 12 },
+  memberItem: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, backgroundColor: g.recess(0.15), borderRadius: 12 },
   memberAvatar: { width: 36, height: 36, borderRadius: 18 },
-  memberAvatarPlaceholder: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.1)', alignItems: 'center', justifyContent: 'center' },
+  memberAvatarPlaceholder: { width: 36, height: 36, borderRadius: 18, backgroundColor: g.glass(0.1), alignItems: 'center', justifyContent: 'center' },
   memberInfo: { flex: 1 },
-  memberName: { fontSize: 14, fontFamily: 'Urbanist-Bold', color: '#FFF' },
-  memberEmail: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: '#94A3B8' },
+  memberName: { fontSize: 14, fontFamily: 'Urbanist-Bold', color: g.ink() },
+  memberEmail: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: g.pick('#94A3B8', '#475569') },
   emptyState: { alignItems: 'center', paddingVertical: 40 },
-  emptyTitle: { fontSize: 18, fontFamily: 'Poppins-SemiBold', color: '#FFF', marginTop: 16 },
-  emptySubtitle: { fontSize: 13, fontFamily: 'Urbanist-Medium', color: '#94A3B8', textAlign: 'center', marginTop: 8 },
+  emptyTitle: { fontSize: 18, fontFamily: 'Poppins-SemiBold', color: g.ink(), marginTop: 16 },
+  emptySubtitle: { fontSize: 13, fontFamily: 'Urbanist-Medium', color: g.pick('#94A3B8', '#475569'), textAlign: 'center', marginTop: 8 },
   sheetContent: { flex: 1, padding: 16 },
-  sheetTitle: { fontSize: 18, fontFamily: 'Poppins-Bold', color: '#FFF', marginBottom: 16 },
-  sheetUserItem: { flexDirection: 'row', alignItems: 'center', padding: 12, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.1)', gap: 12 },
+  sheetTitle: { fontSize: 18, fontFamily: 'Poppins-Bold', color: g.ink(), marginBottom: 16 },
+  sheetUserItem: { flexDirection: 'row', alignItems: 'center', padding: 12, borderBottomWidth: 1, borderBottomColor: g.line(0.1), gap: 12 },
   sheetUserAvatar: { width: 40, height: 40, borderRadius: 20 },
-  sheetUserAvatarPlaceholder: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.1)', alignItems: 'center', justifyContent: 'center' },
-  sheetUserName: { fontSize: 16, fontFamily: 'Urbanist-Bold', color: '#FFF' },
-  sheetUserEmail: { fontSize: 13, fontFamily: 'Urbanist-Medium', color: '#94A3B8' },
+  sheetUserAvatarPlaceholder: { width: 40, height: 40, borderRadius: 20, backgroundColor: g.glass(0.1), alignItems: 'center', justifyContent: 'center' },
+  sheetUserName: { fontSize: 16, fontFamily: 'Urbanist-Bold', color: g.ink() },
+  sheetUserEmail: { fontSize: 13, fontFamily: 'Urbanist-Medium', color: g.pick('#94A3B8', '#475569') },
 });

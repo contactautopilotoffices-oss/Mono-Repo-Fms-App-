@@ -287,7 +287,7 @@ export default function RequestsReportScreen() {
             {/* Selection toolbar */}
             <View style={[styles.selBar, { backgroundColor: c.card, borderColor: c.border }]}>
               <TouchableOpacity onPress={() => setSelected(allSelected ? [] : filtered.map(t => t.id))} disabled={!filtered.length}>
-                <Text style={[styles.selBtn, { color: R.brand }]}>{allSelected ? 'Deselect All' : 'Select All'}</Text>
+                <Text style={[styles.selBtn, { color: c.sub }]}>{allSelected ? 'Deselect All' : 'Select All'}</Text>
               </TouchableOpacity>
               <Text style={[styles.selText, { color: c.muted }]} numberOfLines={1}>
                 {selected.length > 0 ? `${selected.length} of ${filtered.length} selected` : `${filtered.length} tickets — tap a header to select`}
@@ -304,7 +304,7 @@ export default function RequestsReportScreen() {
             ) : (
               flattened.slice(0, displayLimit).map(({ ticket, floor, first }) => (
                 <View key={ticket.id}>
-                  {first && <Text style={[styles.floorHead, { color: R.brand }]}>{floor}</Text>}
+                  {first && <Text style={[styles.floorHead, { color: c.sub }]}>{floor}</Text>}
                   <ReportTicketCard
                     ticket={ticket}
                     isDark={isDark}
@@ -317,7 +317,7 @@ export default function RequestsReportScreen() {
             )}
             {flattened.length > displayLimit && (
               <TouchableOpacity style={[styles.loadMore, { borderColor: R.brand }]} onPress={() => setDisplayLimit(n => n + PAGE_STEP)}>
-                <Text style={styles.loadMoreText}>Load More Tickets ({flattened.length - displayLimit} remaining)</Text>
+                <Text style={[styles.loadMoreText, { color: c.sub }]}>Load More Tickets ({flattened.length - displayLimit} remaining)</Text>
               </TouchableOpacity>
             )}
             <Text style={[styles.footer, { color: c.muted }]}>

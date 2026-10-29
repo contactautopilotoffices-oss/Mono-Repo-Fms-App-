@@ -15,6 +15,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 export type WeatherCondition = 'clear-night' | 'sunny' | 'cloudy' | 'rainy' | 'cosmic';
 
 interface WeatherMeta {
@@ -77,6 +78,7 @@ interface WeatherBadgeProps {
 }
 
 function OrbAnimation({ condition, children }: { condition: WeatherCondition; children: React.ReactNode }) {
+  const styles = useStyles();
   const rotation = useSharedValue(0);
   const scale = useSharedValue(1);
   const translateX = useSharedValue(0);
@@ -148,6 +150,7 @@ export default function WeatherBadge({
   temperature,
   locationName,
 }: WeatherBadgeProps) {
+  const styles = useStyles();
   const meta = WEATHER_META.find((m) => m.id === condition) || WEATHER_META[1];
   const displayTemp = temperature || meta.temp;
 
@@ -186,7 +189,7 @@ export default function WeatherBadge({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   container: {
     width: 100,
     height: 120,
@@ -230,7 +233,7 @@ const styles = StyleSheet.create({
   labelText: {
     fontSize: 9,
     fontWeight: '800',
-    color: 'rgba(255,255,255,0.9)',
+    color: tp.ink(0.9),
     letterSpacing: 1.5,
     textShadowColor: 'rgba(0,0,0,0.5)',
     textShadowOffset: { width: 0, height: 1 },
@@ -238,8 +241,9 @@ const styles = StyleSheet.create({
   },
   locationText: {
     fontSize: 9,
-    color: 'rgba(255,255,255,0.5)',
+    color: tp.ink(0.5),
     marginTop: 2,
     letterSpacing: 0.5,
   },
 });
+const useStyles = createThemedStyles(makeStyles);

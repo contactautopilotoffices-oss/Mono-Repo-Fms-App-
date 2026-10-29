@@ -10,6 +10,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SPACING, CARD_SURFACES } from '@/constants/designSystem';
 import SafeBlurView from '@/components/ui/SafeBlurView';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 interface ChecklistItem {
   id: string;
   title: string;
@@ -34,7 +35,10 @@ interface ChecklistProgressCardProps {
   updatedAt?: number;
 }
 
-const ProgressBar = ({ label, completed, total, color, emptyColor = 'rgba(255,255,255,0.08)' }: { label: string, completed: number, total: number, color: string, emptyColor?: string }) => {
+const ProgressBar = ({ label, completed, total, color, emptyColor: emptyColorProp }: { label: string, completed: number, total: number, color: string, emptyColor?: string }) => {
+  const tp = useThemedPalette();
+  const styles = useStyles();
+  const emptyColor = emptyColorProp ?? tp.fill(0.08);
   const percent = total > 0 ? Math.min(completed / total, 1) : 0;
   const pctDisplay = Math.round(percent * 100);
 
@@ -64,6 +68,8 @@ export const ChecklistProgressCard: React.FC<ChecklistProgressCardProps> = ({
   style,
   updatedAt,
 }) => {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   const [expanded, setExpanded] = useState(false);
 
   const toggleExpand = () => {
@@ -80,7 +86,7 @@ export const ChecklistProgressCard: React.FC<ChecklistProgressCardProps> = ({
   return (
     <Animated.View entering={FadeInUp.delay(delay).duration(420)} style={[styles.wrapper, style]}>
       <TouchableOpacity onPress={onPress} onLongPress={toggleExpand} activeOpacity={0.92} style={styles.card}>
-        <SafeBlurView intensity={20} tint="dark" style={StyleSheet.absoluteFillObject} />
+        <SafeBlurView intensity={20} tint={tp.blurTint} style={StyleSheet.absoluteFillObject} />
 
         <View style={styles.cardHeader}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -120,7 +126,7 @@ export const ChecklistProgressCard: React.FC<ChecklistProgressCardProps> = ({
 
             {nightItems.length > 0 && (
               <View style={styles.shiftGroup}>
-                <Text style={[styles.shiftGroupTitle, { color: '#818CF8', marginTop: 12 }]}>🌙 Night Shift</Text>
+                <Text style={[styles.shiftGroupTitle, { color: tp.accent('#818CF8'), marginTop: 12 }]}>🌙 Night Shift</Text>
                 {nightItems.map((item) => (
                   <View key={item.id} style={styles.itemRow}>
                     <Ionicons 
@@ -138,7 +144,7 @@ export const ChecklistProgressCard: React.FC<ChecklistProgressCardProps> = ({
           </View>
         )}
         {updatedAt ? (
-          <Text style={{ fontSize: 9, color: 'rgba(255,255,255,0.3)', marginTop: 8, textAlign: 'right', fontWeight: '500' }}>
+          <Text style={{ fontSize: 9, color: tp.ink(0.3), marginTop: 8, textAlign: 'right', fontWeight: '500' }}>
             Updated {new Date(updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
           </Text>
         ) : null}
@@ -147,7 +153,7 @@ export const ChecklistProgressCard: React.FC<ChecklistProgressCardProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   wrapper: {
     marginTop: SPACING.md,
     marginHorizontal: SPACING.xl,
@@ -168,13 +174,13 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   cardTitle: {
-    color: '#FFFFFF',
+    color: tp.text,
     fontSize: 14,
     fontWeight: '700',
     letterSpacing: 0.3,
   },
   cardTitleMuted: {
-    color: 'rgba(255,255,255,0.5)',
+    color: tp.ink(0.5),
     fontSize: 12,
     fontWeight: '600',
   },
@@ -197,12 +203,12 @@ const styles = StyleSheet.create({
   barValue: {
     flex: 1,
     textAlign: 'center',
-    color: '#FFF',
+    color: tp.text,
     fontSize: 12,
     fontWeight: '600',
   },
   barValueMuted: {
-    color: 'rgba(255,255,255,0.4)',
+    color: tp.ink(0.4),
   },
   barPct: {
     fontSize: 12,
@@ -224,7 +230,7 @@ const styles = StyleSheet.create({
     marginTop: 20,
     paddingTop: 16,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.1)',
+    borderTopColor: tp.line(0.1),
   },
   shiftGroup: {
     gap: 8,
@@ -232,7 +238,7 @@ const styles = StyleSheet.create({
   shiftGroupTitle: {
     fontSize: 11,
     fontWeight: '800',
-    color: '#FCD34D',
+    color: tp.accent('#FCD34D'),
     letterSpacing: 1,
     marginBottom: 4,
     textTransform: 'uppercase',
@@ -244,15 +250,16 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   itemTitle: {
-    color: '#FFF',
+    color: tp.text,
     fontSize: 13,
     fontWeight: '500',
     flex: 1,
   },
   itemTitleCompleted: {
-    color: 'rgba(255,255,255,0.4)',
+    color: tp.ink(0.4),
     textDecorationLine: 'line-through',
   },
 });
+const useStyles = createThemedStyles(makeStyles);
 
 export default ChecklistProgressCard;

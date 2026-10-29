@@ -2,12 +2,21 @@
  * RoomDetailSkeleton — section-by-section placeholders for room detail
  */
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useMemo } from 'react';
 import { View, StyleSheet, Animated } from 'react-native';
-import { Colors, Typography, Spacing, Radius } from '@/constants/cassandra-theme';
+import { Typography, Spacing, Radius } from '@/constants/cassandra-theme';
+import { useCassandraTheme, type CassandraColors } from '@/components/cassandra/cassandraPalette';
+
+function useSkeletonStyles() {
+  const { Colors, isDark } = useCassandraTheme();
+  const styles = useMemo(() => makeStyles(Colors), [Colors]);
+  return { styles, isDark };
+}
+
 
 function ShimmerBar({ width, height = 14, style }: { width: number | string; height?: number; style?: any }) {
   const shimmer = useRef(new Animated.Value(0)).current;
+  const { isDark } = useSkeletonStyles();
   useEffect(() => {
     const anim = Animated.loop(
       Animated.sequence([
@@ -27,7 +36,7 @@ function ShimmerBar({ width, height = 14, style }: { width: number | string; hei
         {
           width: width as number,
           height,
-          backgroundColor: 'rgba(255,255,255,0.12)',
+          backgroundColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)',
           borderRadius: 4,
           opacity,
         },
@@ -38,6 +47,7 @@ function ShimmerBar({ width, height = 14, style }: { width: number | string; hei
 }
 
 function SectionSkeleton({ title }: { title?: string }) {
+  const { styles } = useSkeletonStyles();
   return (
     <View style={styles.section}>
       {title && (
@@ -57,6 +67,7 @@ function SectionSkeleton({ title }: { title?: string }) {
 }
 
 export default function RoomDetailSkeleton() {
+  const { styles } = useSkeletonStyles();
   return (
     <View style={styles.container}>
       {/* Room meta */}
@@ -77,7 +88,7 @@ export default function RoomDetailSkeleton() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (Colors: CassandraColors) => StyleSheet.create({
   container: {
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.md,

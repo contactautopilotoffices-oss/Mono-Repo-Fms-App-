@@ -32,6 +32,7 @@ import { VendorFormModal } from '@/components/cafeteria/VendorFormModal';
 import { VendorExportModal } from '@/components/cafeteria/VendorExportModal';
 import { VendorPaymentModal } from '@/components/cafeteria/VendorPaymentModal';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 interface VendorProfile {
   id: string;
   shop_name: string;
@@ -61,6 +62,8 @@ const NO_VENDORS: VendorProfile[] = [];
 const NO_ENTRIES: any[] = [];
 
 export default function FoodVendorDashboard({ propertyId }: { propertyId?: string }) {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   const { user } = useAuth();
   const supabase = createClient();
   const insets = useSafeAreaInsets();
@@ -210,7 +213,7 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
   if (loading) {
     return (
       <View style={styles.centerContainer}>
-        <ActivityIndicator size="large" color="#ffffff" />
+        <ActivityIndicator size="large" color={tp.text} />
       </View>
     );
   }
@@ -223,7 +226,7 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
     <GlassTile key={entry.id || idx} style={styles.historyRow}>
       <View style={styles.historyLeft}>
         <View style={styles.historyIcon}>
-          <Ionicons name="receipt-outline" size={20} color="#fff" />
+          <Ionicons name="receipt-outline" size={20} color={tp.text} />
         </View>
         <View>
           <Text style={styles.historyDate}>{fmtShort(entryDay(entry))}</Text>
@@ -250,7 +253,7 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 20) }]}>
         <View style={styles.headerTop}>
           <TouchableOpacity onPress={() => setShowDrawer(true)} style={styles.menuBtn}>
-            <Ionicons name="menu" size={28} color="#fff" />
+            <Ionicons name="menu" size={28} color={tp.text} />
           </TouchableOpacity>
           <View>
             <Text style={styles.greeting}>Food Vendor</Text>
@@ -259,7 +262,7 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
             </Text>
           </View>
           <TouchableOpacity onPress={() => setShowExport(true)} style={styles.menuBtn} disabled={!vendor} accessibilityLabel="Export revenue">
-            <Ionicons name="download-outline" size={22} color={vendor ? '#fff' : 'rgba(255,255,255,0.3)'} />
+            <Ionicons name="download-outline" size={22} color={vendor ? tp.text : tp.icon(0.3)} />
           </TouchableOpacity>
         </View>
 
@@ -277,7 +280,7 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#fff" />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={tp.text} />
         }
         keyboardShouldPersistTaps="handled"
       >
@@ -287,9 +290,9 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
               <GlassTile style={styles.entryCard}>
                 <Text style={styles.cardTitle}>{entryDate === today ? "Record Today's Revenue" : 'Record Revenue'}</Text>
                 <TouchableOpacity onPress={() => setShowEntryPicker(!showEntryPicker)} style={styles.dateChip}>
-                  <Ionicons name="calendar-outline" size={14} color="rgba(255,255,255,0.8)" />
+                  <Ionicons name="calendar-outline" size={14} color={tp.icon(0.8)} />
                   <Text style={styles.dateChipText}>{fmtLong(entryDate)}</Text>
-                  <Ionicons name="chevron-down" size={14} color="rgba(255,255,255,0.8)" />
+                  <Ionicons name="chevron-down" size={14} color={tp.icon(0.8)} />
                 </TouchableOpacity>
                 <View style={{ width: '100%' }}>
                   <CustomDatePicker
@@ -309,7 +312,7 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
                     onChangeText={setRevenue}
                     keyboardType="numeric"
                     placeholder="0.00"
-                    placeholderTextColor="#ffffff50"
+                    placeholderTextColor={tp.dk('#ffffff50', '#9CA3AF')}
                   />
                 </View>
 
@@ -319,7 +322,7 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
                   disabled={submitting || !vendor}
                 >
                   {submitting ? (
-                    <ActivityIndicator color="#fff" />
+                    <ActivityIndicator color={tp.text} />
                   ) : (
                     <Text style={styles.submitBtnText}>Submit Revenue</Text>
                   )}
@@ -330,7 +333,7 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
             <Animated.View entering={FadeInUp.delay(200).springify()}>
               <GlassTile style={styles.cycleCard}>
                 <View style={styles.cycleHeader}>
-                  <Ionicons name="calendar-outline" size={20} color="#60A5FA" />
+                  <Ionicons name="calendar-outline" size={20} color={tp.accent('#60A5FA')} />
                   <Text style={styles.cycleTitle}>
                     Current Commission Cycle{currentCycle ? ` (C${currentCycle.cycle_number})` : ''}
                   </Text>
@@ -349,7 +352,7 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
                       <View style={styles.divider} />
                       <View style={styles.statBox}>
                         <Text style={styles.statLabel}>Commission ({vendor?.commission_rate}%)</Text>
-                        <Text style={[styles.statValue, { color: '#F87171' }]}>
+                        <Text style={[styles.statValue, { color: tp.accent('#F87171') }]}>
                           ₹{commissionDue.toLocaleString('en-IN')}
                         </Text>
                       </View>
@@ -359,7 +362,7 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
                       disabled={!(commissionDue > 0)}
                       onPress={() => setShowPayment(true)}
                     >
-                      <Ionicons name="wallet-outline" size={18} color="#fff" />
+                      <Ionicons name="wallet-outline" size={18} color={tp.text} />
                       <Text style={styles.submitBtnText}>Pay Commission</Text>
                     </TouchableOpacity>
                   </>
@@ -402,7 +405,7 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
                     onPress={() => { setRangeStart(monthStartStr()); setRangeEnd(istTodayStr()); }}
                     accessibilityLabel="Reset filter"
                   >
-                    <Ionicons name="close-circle" size={20} color="rgba(255,255,255,0.7)" />
+                    <Ionicons name="close-circle" size={20} color={tp.icon(0.7)} />
                   </TouchableOpacity>
                 )}
               </View>
@@ -430,7 +433,7 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
                 <View style={styles.divider} />
                 <View style={styles.statBox}>
                   <Text style={styles.statLabel}>Commission ({vendor?.commission_rate ?? 0}%)</Text>
-                  <Text style={[styles.statValue, { color: '#F87171' }]}>
+                  <Text style={[styles.statValue, { color: tp.accent('#F87171') }]}>
                     ₹{Number(rangeTotals.commission.toFixed(2)).toLocaleString('en-IN')}
                   </Text>
                 </View>
@@ -443,17 +446,17 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
                 onPress={() => { setTab('portal'); setShowEntryPicker(true); }}
                 disabled={!vendor}
               >
-                <Ionicons name="add" size={18} color="#fff" />
+                <Ionicons name="add" size={18} color={tp.text} />
                 <Text style={styles.secondaryText}>Record Missing Date</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.secondaryBtn} onPress={() => setShowExport(true)} disabled={!vendor}>
-                <Ionicons name="download-outline" size={18} color="#fff" />
+                <Ionicons name="download-outline" size={18} color={tp.text} />
                 <Text style={styles.secondaryText}>Export</Text>
               </TouchableOpacity>
             </View>
 
             {historyLoading ? (
-              <ActivityIndicator color="#fff" style={{ marginTop: 20 }} />
+              <ActivityIndicator color={tp.text} style={{ marginTop: 20 }} />
             ) : history.length > 0 ? (
               history.map(renderEntry)
             ) : (
@@ -482,7 +485,7 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
                     <GlassTile style={StyleSheet.flatten([styles.historyRow, active && { borderColor: '#818CF8', borderWidth: 1 }])}>
                       <View style={styles.historyLeft}>
                         <View style={styles.historyIcon}>
-                          <Ionicons name="storefront-outline" size={20} color="#fff" />
+                          <Ionicons name="storefront-outline" size={20} color={tp.text} />
                         </View>
                         <View>
                           <Text style={styles.historyDate}>{v.shop_name}</Text>
@@ -490,9 +493,9 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
                         </View>
                       </View>
                       {active ? (
-                        <Ionicons name="checkmark-circle" size={22} color="#818CF8" />
+                        <Ionicons name="checkmark-circle" size={22} color={tp.accent('#818CF8')} />
                       ) : (
-                        <Ionicons name="chevron-forward" size={20} color="rgba(255,255,255,0.5)" />
+                        <Ionicons name="chevron-forward" size={20} color={tp.icon(0.5)} />
                       )}
                     </GlassTile>
                   </TouchableOpacity>
@@ -544,14 +547,14 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#07090e',
+    backgroundColor: tp.screen('#07090e'),
   },
   centerContainer: {
     flex: 1,
-    backgroundColor: '#07090e',
+    backgroundColor: tp.screen('#07090e'),
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -569,24 +572,24 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: tp.fill(0.1),
     justifyContent: 'center',
     alignItems: 'center',
   },
   greeting: {
-    color: 'rgba(255,255,255,0.7)',
+    color: tp.ink(0.7),
     fontSize: 14,
     textAlign: 'center',
   },
   shopName: {
-    color: '#fff',
+    color: tp.text,
     fontSize: 20,
     fontWeight: '700',
     textAlign: 'center',
   },
   tabRow: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: tp.fill(0.08),
     borderRadius: 14,
     padding: 4,
     marginTop: 16,
@@ -601,12 +604,12 @@ const styles = StyleSheet.create({
     backgroundColor: '#4F46E5',
   },
   tabText: {
-    color: 'rgba(255,255,255,0.6)',
+    color: tp.ink(0.6),
     fontSize: 13,
     fontWeight: '700',
   },
   tabTextActive: {
-    color: '#fff',
+    color: '#FFFFFF',
   },
   scrollContent: {
     padding: 20,
@@ -617,7 +620,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   cardTitle: {
-    color: '#fff',
+    color: tp.text,
     fontSize: 22,
     fontWeight: '700',
     marginBottom: 8,
@@ -629,35 +632,35 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: tp.fill(0.08),
     marginBottom: 20,
   },
   dateChipText: {
-    color: 'rgba(255,255,255,0.85)',
+    color: tp.ink(0.85),
     fontSize: 14,
     fontWeight: '600',
   },
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: tp.fill(0.05),
     borderRadius: 16,
     paddingHorizontal: 20,
     paddingVertical: 10,
     marginBottom: 24,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: tp.line(0.1),
     width: '100%',
   },
   currencySymbol: {
-    color: '#fff',
+    color: tp.text,
     fontSize: 32,
     fontWeight: '600',
     marginRight: 10,
   },
   revenueInput: {
     flex: 1,
-    color: '#fff',
+    color: tp.text,
     fontSize: 40,
     fontWeight: '700',
   },
@@ -669,7 +672,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   submitBtnText: {
-    color: '#fff',
+    color: '#FFFFFF',
     fontSize: 17,
     fontWeight: '700',
   },
@@ -693,7 +696,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   cycleTitle: {
-    color: '#fff',
+    color: tp.text,
     fontSize: 16,
     fontWeight: '600',
     marginLeft: 8,
@@ -706,23 +709,23 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   statLabel: {
-    color: 'rgba(255,255,255,0.6)',
+    color: tp.ink(0.6),
     fontSize: 13,
     marginBottom: 4,
   },
   statValue: {
-    color: '#fff',
+    color: tp.text,
     fontSize: 20,
     fontWeight: '700',
   },
   divider: {
     width: 1,
     height: 40,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: tp.fill(0.1),
     marginHorizontal: 16,
   },
   noCycleText: {
-    color: 'rgba(255,255,255,0.5)',
+    color: tp.ink(0.5),
     fontSize: 14,
     fontStyle: 'italic',
   },
@@ -733,12 +736,12 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   linkText: {
-    color: '#A5B4FC',
+    color: tp.accent('#A5B4FC'),
     fontSize: 14,
     fontWeight: '700',
   },
   historySectionTitle: {
-    color: '#fff',
+    color: tp.text,
     fontSize: 18,
     fontWeight: '700',
     marginLeft: 4,
@@ -756,11 +759,11 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 10,
     borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: tp.fill(0.08),
     alignItems: 'center',
   },
   rangeText: {
-    color: '#fff',
+    color: tp.text,
     fontSize: 14,
     fontWeight: '700',
   },
@@ -780,7 +783,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(79,70,229,0.6)',
   },
   secondaryText: {
-    color: '#fff',
+    color: tp.text,
     fontSize: 13,
     fontWeight: '700',
   },
@@ -799,30 +802,31 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: tp.fill(0.1),
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
   },
   historyDate: {
-    color: '#fff',
+    color: tp.text,
     fontSize: 16,
     fontWeight: '600',
     marginBottom: 2,
   },
   historyStatus: {
-    color: 'rgba(255,255,255,0.5)',
+    color: tp.ink(0.5),
     fontSize: 12,
   },
   historyAmount: {
-    color: '#fff',
+    color: tp.text,
     fontSize: 18,
     fontWeight: '700',
   },
   noHistoryText: {
-    color: 'rgba(255,255,255,0.5)',
+    color: tp.ink(0.5),
     fontSize: 14,
     textAlign: 'center',
     marginTop: 20,
   }
 });
+const useStyles = createThemedStyles(makeStyles);

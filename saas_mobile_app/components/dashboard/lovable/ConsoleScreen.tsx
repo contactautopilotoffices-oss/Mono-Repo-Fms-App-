@@ -19,6 +19,7 @@ import {
 } from './constants';
 import { Org, SystemUser, Tab } from './types';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 // ─── Overview Tab ────────────────────────────────────────────────────────────
 export function OverviewTab({
   stats,
@@ -29,6 +30,7 @@ export function OverviewTab({
   organizations: Org[];
   onSeeAllOrgs: () => void;
 }) {
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   return (
     <ScrollView
@@ -112,6 +114,8 @@ export function OrganizationsTab({
   searchQuery: string;
   setSearchQuery: (q: string) => void;
 }) {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const filtered = useMemo(() => {
     if (!searchQuery) return organizations;
@@ -129,17 +133,17 @@ export function OrganizationsTab({
       contentContainerStyle={{ paddingBottom: insets.bottom + 100 }}
     >
       <View style={styles.searchBar}>
-        <Ionicons name="search" size={18} color="rgba(255,255,255,0.45)" />
+        <Ionicons name="search" size={18} color={tp.icon(0.45)} />
         <TextInput
           style={styles.searchInput}
           placeholder="Search organizations..."
-          placeholderTextColor="rgba(255,255,255,0.35)"
+          placeholderTextColor={tp.dk('rgba(255,255,255,0.35)', '#9CA3AF')}
           value={searchQuery}
           onChangeText={setSearchQuery}
         />
         {searchQuery.length > 0 && (
           <TouchableOpacity onPress={() => setSearchQuery('')}>
-            <Ionicons name="close-circle" size={18} color="rgba(255,255,255,0.45)" />
+            <Ionicons name="close-circle" size={18} color={tp.icon(0.45)} />
           </TouchableOpacity>
         )}
       </View>
@@ -163,7 +167,7 @@ export function OrganizationsTab({
       ))}
       {filtered.length === 0 && (
         <View style={styles.emptyState}>
-          <Ionicons name="business-outline" size={40} color="rgba(255,255,255,0.30)" />
+          <Ionicons name="business-outline" size={40} color={tp.icon(0.3)} />
           <Text style={styles.emptyText}>No organizations found</Text>
         </View>
       )}
@@ -181,6 +185,8 @@ export function UsersTab({
   searchQuery: string;
   setSearchQuery: (q: string) => void;
 }) {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const filtered = useMemo(() => {
     if (!searchQuery) return users;
@@ -199,17 +205,17 @@ export function UsersTab({
       contentContainerStyle={{ paddingBottom: insets.bottom + 100 }}
     >
       <View style={styles.searchBar}>
-        <Ionicons name="search" size={18} color="rgba(255,255,255,0.45)" />
+        <Ionicons name="search" size={18} color={tp.icon(0.45)} />
         <TextInput
           style={styles.searchInput}
           placeholder="Search users..."
-          placeholderTextColor="rgba(255,255,255,0.35)"
+          placeholderTextColor={tp.dk('rgba(255,255,255,0.35)', '#9CA3AF')}
           value={searchQuery}
           onChangeText={setSearchQuery}
         />
         {searchQuery.length > 0 && (
           <TouchableOpacity onPress={() => setSearchQuery('')}>
-            <Ionicons name="close-circle" size={18} color="rgba(255,255,255,0.45)" />
+            <Ionicons name="close-circle" size={18} color={tp.icon(0.45)} />
           </TouchableOpacity>
         )}
       </View>
@@ -226,12 +232,12 @@ export function UsersTab({
             <Text style={styles.userName}>{u.full_name || 'Unknown'}</Text>
             <Text style={styles.userEmail}>{u.email}</Text>
           </View>
-          <Ionicons name="chevron-forward" size={18} color="rgba(255,255,255,0.30)" />
+          <Ionicons name="chevron-forward" size={18} color={tp.icon(0.3)} />
         </View>
       ))}
       {filtered.length === 0 && (
         <View style={styles.emptyState}>
-          <Ionicons name="people-outline" size={40} color="rgba(255,255,255,0.30)" />
+          <Ionicons name="people-outline" size={40} color={tp.icon(0.3)} />
           <Text style={styles.emptyText}>No users found</Text>
         </View>
       )}
@@ -247,6 +253,7 @@ export function ProfileTab({
   onSignOut: () => void,
   user?: { email?: string; full_name?: string; phone?: string | null } | null,
 }) {
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const displayName = user?.full_name || 'Super Admin';
   const displayEmail = user?.email || 'sanyog@gmail.com';
@@ -295,18 +302,18 @@ export function ProfileTab({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   tabContent: { flex: 1, zIndex: 10 },
   consoleHeader: { padding: 20, paddingBottom: 8 },
   consoleTitle: {
         fontSize: 28,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: tp.text,
     letterSpacing: -0.8,
   },
   consoleSubtitle: {
         fontSize: 13,
-    color: 'rgba(255,255,255,0.50)',
+    color: tp.ink(0.5),
     marginTop: 2,
   },
   statsGrid: { 
@@ -330,7 +337,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: tp.fill(0.05),
     borderWidth: 1,
     justifyContent: 'center',
     alignItems: 'center',
@@ -339,13 +346,13 @@ const styles = StyleSheet.create({
   statNumber: {
         fontSize: 26,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: tp.text,
     marginTop: 8,
   },
   statLabel: {
         fontSize: 11,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.55)',
+    color: tp.ink(0.55),
     marginTop: 4,
   },
   section: { padding: 20, paddingTop: 8 },
@@ -358,7 +365,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
         fontSize: 18,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: tp.text,
   },
   seeAll: { 
      
@@ -385,30 +392,30 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginRight: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: tp.line(0.12),
   },
   orgIconText: {
         fontSize: 14,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: tp.text,
   },
   orgInfo: { flex: 1 },
   orgName: { 
      
     fontSize: 15, 
     fontWeight: '600', 
-    color: '#FFFFFF' 
+    color: tp.text 
   },
   orgCode: { 
      
     fontSize: 12, 
-    color: 'rgba(255,255,255,0.55)', 
+    color: tp.ink(0.55), 
     marginTop: 2 
   },
   orgMeta: { 
      
     fontSize: 12, 
-    color: 'rgba(255,255,255,0.40)', 
+    color: tp.ink(0.4), 
     marginTop: 4 
   },
   activeBadge: {
@@ -453,29 +460,29 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: tp.fill(0.08),
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: tp.line(0.12),
   },
   userAvatarText: {
         fontSize: 14,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.70)',
+    color: tp.ink(0.7),
   },
   userInfo: { flex: 1 },
   userName: { 
      
     fontSize: 15, 
     fontWeight: '600', 
-    color: '#FFFFFF' 
+    color: tp.text 
   },
   userEmail: { 
      
     fontSize: 13, 
-    color: 'rgba(255,255,255,0.55)', 
+    color: tp.ink(0.55), 
     marginTop: 2 
   },
   profileCard: {
@@ -497,12 +504,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: tp.line(0.12),
   },
   profileAvatarText: {
         fontSize: 32,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: tp.text,
   },
   profileBadge: {
     backgroundColor: 'rgba(112,143,150,0.20)',
@@ -524,19 +531,19 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.08)',
+    borderBottomColor: tp.line(0.08),
   },
   profileLabel: {
         fontSize: 12,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.55)',
+    color: tp.ink(0.55),
     textTransform: 'uppercase',
   },
   profileValue: { 
      
     fontSize: 14, 
     fontWeight: '600', 
-    color: '#FFFFFF' 
+    color: tp.text 
   },
   signOutButton: {
     flexDirection: 'row',
@@ -559,20 +566,20 @@ const styles = StyleSheet.create({
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: tp.fill(0.06),
     marginHorizontal: 20,
     marginBottom: 20,
     paddingHorizontal: 14,
     paddingVertical: 11,
     borderRadius: 14,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: tp.line(0.08),
     borderWidth: 1,
     gap: 10,
   },
   searchInput: {
     flex: 1,
     fontSize: 16,
-    color: '#FFFFFF',
+    color: tp.text,
         paddingVertical: 0,
   },
   emptyState: {
@@ -581,7 +588,8 @@ const styles = StyleSheet.create({
   },
   emptyText: {
         fontSize: 15,
-    color: 'rgba(255,255,255,0.45)', // Fixed Issue #14: was rgba(0,0,0,0.35)
+    color: tp.ink(0.45), // Fixed Issue #14: was rgba(0,0,0,0.35)
     marginTop: 12,
   },
 });
+const useStyles = createThemedStyles(makeStyles);

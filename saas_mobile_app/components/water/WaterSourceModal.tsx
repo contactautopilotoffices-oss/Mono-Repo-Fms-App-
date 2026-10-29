@@ -137,7 +137,7 @@ export function WaterSourceModal({ visible, onClose, source, onSave, colors, isD
             placeholderTextColor={colors.textTertiary}
             keyboardType="decimal-pad"
           />
-          <Text style={{ color: colors.textTertiary, fontSize: 12, marginTop: 6 }}>
+          <Text style={{ color: isDark ? colors.textTertiary : colors.textSecondary, fontSize: 12, marginTop: 6 }}>
             Effective from today. You can change it later in Water Costs.
           </Text>
         </>

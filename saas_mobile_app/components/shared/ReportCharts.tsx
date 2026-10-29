@@ -13,6 +13,8 @@ function useChartWidth() {
   return width - 64;
 }
 const CHART_HEIGHT = 180;
+// Axis / legend text: brand teal in dark (unchanged), darker teal in light so it reads on white (>= 4.5:1).
+const labelColor = (isDark: boolean) => (isDark ? '#708F96' : '#56707A');
 const BAR_GAP = 4;
 
 // ---- Bar Chart ----
@@ -23,7 +25,8 @@ export interface BarChartData {
 
 function BarChartBase({ data, title }: { data: BarChartData; title?: string }) {
   const CHART_WIDTH = useChartWidth();
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
+  const axis = labelColor(isDark);
   const { labels, series } = data;
   if (!labels.length) return null;
 
@@ -44,7 +47,7 @@ function BarChartBase({ data, title }: { data: BarChartData; title?: string }) {
           return (
             <G key={i}>
               <Line x1={28} y1={y} x2={CHART_WIDTH - 4} y2={y} stroke="rgba(112,143,150,0.15)" strokeWidth={1} />
-              <SvgText x={24} y={y + 4} fontSize={9} fill="#708F96" textAnchor="end">{val}</SvgText>
+              <SvgText x={24} y={y + 4} fontSize={9} fill={axis} textAnchor="end">{val}</SvgText>
             </G>
           );
         })}
@@ -73,7 +76,7 @@ function BarChartBase({ data, title }: { data: BarChartData; title?: string }) {
                 x={groupX + groupWidth / 2 - BAR_GAP}
                 y={CHART_HEIGHT - 4}
                 fontSize={9}
-                fill="#708F96"
+                fill={axis}
                 textAnchor="middle"
                 fontWeight="600"
               >
@@ -88,7 +91,7 @@ function BarChartBase({ data, title }: { data: BarChartData; title?: string }) {
         {series.map((s, i) => (
           <View key={i} style={$styles.legendItem}>
             <View style={[$styles.legendDot, { backgroundColor: s.color }]} />
-            <Text style={$styles.legendLabel}>{s.label}</Text>
+            <Text style={[$styles.legendLabel, { color: axis }]}>{s.label}</Text>
           </View>
         ))}
       </View>
@@ -107,7 +110,8 @@ export interface LineChartData {
 
 function LineChartBase({ data, title }: { data: LineChartData; title?: string }) {
   const CHART_WIDTH = useChartWidth();
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
+  const axis = labelColor(isDark);
   const { labels, series } = data;
   if (!labels.length) return null;
 
@@ -128,7 +132,7 @@ function LineChartBase({ data, title }: { data: LineChartData; title?: string })
           return (
             <G key={i}>
               <Line x1={20} y1={y} x2={CHART_WIDTH - 4} y2={y} stroke="rgba(112,143,150,0.15)" strokeWidth={1} />
-              <SvgText x={16} y={y + 4} fontSize={9} fill="#708F96" textAnchor="end">{val}</SvgText>
+              <SvgText x={16} y={y + 4} fontSize={9} fill={axis} textAnchor="end">{val}</SvgText>
             </G>
           );
         })}
@@ -141,7 +145,7 @@ function LineChartBase({ data, title }: { data: LineChartData; title?: string })
               return (
                 <G key={i}>
                   <Rect x={cx - 2} y={cy - 2} width={4} height={4} rx={2} fill={s.color} />
-                  <SvgText x={cx} y={cy - 6} fontSize={8} fill="#708F96" textAnchor="middle">{v}</SvgText>
+                  <SvgText x={cx} y={cy - 6} fontSize={8} fill={axis} textAnchor="middle">{v}</SvgText>
                 </G>
               );
             })}
@@ -154,7 +158,7 @@ function LineChartBase({ data, title }: { data: LineChartData; title?: string })
           .map(({ label, i }) => {
           const x = 20 + i * stepX;
           return (
-            <SvgText key={`x-${i}`} x={x} y={CHART_HEIGHT - 4} fontSize={8} fill="#708F96" textAnchor="middle">
+            <SvgText key={`x-${i}`} x={x} y={CHART_HEIGHT - 4} fontSize={8} fill={axis} textAnchor="middle">
               {label}
             </SvgText>
           );
@@ -165,7 +169,7 @@ function LineChartBase({ data, title }: { data: LineChartData; title?: string })
         {series.map((s, i) => (
           <View key={i} style={$styles.legendItem}>
             <View style={[$styles.legendDot, { backgroundColor: s.color }]} />
-            <Text style={$styles.legendLabel}>{s.label}</Text>
+            <Text style={[$styles.legendLabel, { color: axis }]}>{s.label}</Text>
           </View>
         ))}
       </View>
@@ -183,17 +187,20 @@ function KPICardBase({ label, value, sub, color, trend }: {
   color?: string;
   trend?: { value: number; label: string };
 }) {
+  // The KPI card stays white in both themes (as before); only its small text darkens in light.
+  const { isDark } = useTheme();
+  const muted = { color: labelColor(isDark) };
   return (
     <View style={$styles.kpiCard}>
-      <Text style={$styles.kpiLabel}>{label}</Text>
+      <Text style={[$styles.kpiLabel, muted]}>{label}</Text>
       <Text style={[$styles.kpiValue, { color: color || '#1A2332' }]}>{value}</Text>
-      {sub && <Text style={$styles.kpiSub}>{sub}</Text>}
+      {sub && <Text style={[$styles.kpiSub, muted]}>{sub}</Text>}
       {trend && (
         <View style={$styles.kpiTrendRow}>
           <Text style={[$styles.kpiTrend, { color: trend.value >= 0 ? '#22C55E' : '#EF4444' }]}>
             {trend.value >= 0 ? '+' : ''}{trend.value}%
           </Text>
-          <Text style={$styles.kpiTrendLabel}> {trend.label}</Text>
+          <Text style={[$styles.kpiTrendLabel, muted]}> {trend.label}</Text>
         </View>
       )}
     </View>

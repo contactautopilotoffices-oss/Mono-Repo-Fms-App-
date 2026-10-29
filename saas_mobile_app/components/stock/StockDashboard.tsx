@@ -17,6 +17,7 @@ import { FlashList } from '@shopify/flash-list';
 import Animated, { FadeInUp } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import SafeBlurView from '@/components/ui/SafeBlurView';
+import { useTheme } from '@/context';
 import {
   Package,
   AlertTriangle,
@@ -29,7 +30,7 @@ import { STATUS_COLORS, type StatusType } from '@/constants/designSystem';
 
 // ─── Design Tokens (matching main Stock screen) ───────────────────────────────────
 
-const TOKENS = {
+const DARK_TOKENS = {
   bg: { gradient: ['#0B1B2A', '#0F2D3D', '#113B4D'] as const },
   glass: {
     border: 'rgba(255,255,255,0.18)',
@@ -47,7 +48,39 @@ const TOKENS = {
     tertiary: 'rgba(255,255,255,0.38)',
   },
   radius: { card: 20, btn: 14, chip: 20, sheet: 24 },
+  blurTint: 'dark',
+  sheen: ['rgba(255,255,255,0.10)', 'rgba(255,255,255,0.03)', 'rgba(0,0,0,0.20)'],
+  shade: 'rgba(0,0,0,0.15)',
+  iconWrap: 'rgba(255,255,255,0.10)',
+  chevron: 'rgba(255,255,255,0.25)',
+  emptyIcon: 'rgba(255,255,255,0.15)',
+  accent: { blue: '#60A5FA', amber: '#FBBF24', rose: '#FCA5A5', green: '#6EE7B7' },
 };
+
+// Light twin (dark keeps the original values above).
+const LIGHT_TOKENS = {
+  ...DARK_TOKENS,
+  bg: { gradient: ['#F8FAFC', '#F8FAFC', '#F8FAFC'] as const },
+  glass: { border: 'rgba(15,23,42,0.10)', bg: 'rgba(255,255,255,0.90)' },
+  text: { primary: '#1D1D1F', secondary: '#4B5563', tertiary: '#6B7280' },
+  blurTint: 'light',
+  sheen: ['#FFFFFF', '#FFFFFF', '#F8FAFC'],
+  shade: 'rgba(255,255,255,0)',
+  iconWrap: 'rgba(15,23,42,0.05)',
+  chevron: '#9CA3AF',
+  emptyIcon: '#9CA3AF',
+  accent: { blue: '#2563EB', amber: '#B45309', rose: '#DC2626', green: '#047857' },
+};
+
+const STYLES_DARK = () => makeStyles(DARK_TOKENS);
+const STYLES_LIGHT = () => makeStyles(LIGHT_TOKENS);
+let styleCache: { dark?: any; light?: any } = {};
+function useDashTheme() {
+  const { isDark } = useTheme();
+  const key = isDark ? 'dark' : 'light';
+  if (!styleCache[key]) styleCache[key] = isDark ? STYLES_DARK() : STYLES_LIGHT();
+  return { isDark, TOKENS: isDark ? DARK_TOKENS : LIGHT_TOKENS, styles: styleCache[key] };
+}
 
 // ─── Types ───────────────────────────────────────────────────────────────────────
 
@@ -107,20 +140,21 @@ function TintedGlassCard({
   isCurrency?: boolean;
   delay?: number;
 }) {
+  const { TOKENS, styles } = useDashTheme();
   const tintDef = TOKENS.tint[tint];
 
   return (
     <Animated.View entering={FadeInUp.delay(delay).duration(500)} style={{ flex: 1 }}>
       <View style={[styles.tintedCard]}>
-        <SafeBlurView intensity={40} style={StyleSheet.absoluteFillObject} tint="dark" />
+        <SafeBlurView intensity={40} style={StyleSheet.absoluteFillObject} tint={TOKENS.blurTint} />
         <LinearGradient
-          colors={[tintDef.start, TOKENS.glass.bg, tintDef.end, 'rgba(0,0,0,0.15)']}
+          colors={[tintDef.start, TOKENS.glass.bg, tintDef.end, TOKENS.shade]}
           locations={[0, 0.3, 0.7, 1]}
           style={StyleSheet.absoluteFillObject}
         />
         <View style={styles.tintedCardInner}>
           <View style={styles.tintedCardHeader}>
-            <View style={[styles.tintedIconWrap, { backgroundColor: 'rgba(255,255,255,0.10)' }]}>
+            <View style={[styles.tintedIconWrap, { backgroundColor: TOKENS.iconWrap }]}>
               {icon}
             </View>
             <Text style={styles.tintedLabel}>{label}</Text>
@@ -148,6 +182,7 @@ function StockItemCard({
   item: StockItem;
   onPress: (item: StockItem) => void;
 }) {
+  const { TOKENS, styles } = useDashTheme();
   const status = getStockStatus(item);
   const palette = STATUS_COLORS[status];
 
@@ -157,9 +192,9 @@ function StockItemCard({
       onPress={() => onPress(item)}
       activeOpacity={0.85}
     >
-      <SafeBlurView intensity={35} style={StyleSheet.absoluteFillObject} tint="dark" />
+      <SafeBlurView intensity={35} style={StyleSheet.absoluteFillObject} tint={TOKENS.blurTint} />
       <LinearGradient
-        colors={['rgba(255,255,255,0.10)', 'rgba(255,255,255,0.03)', 'rgba(0,0,0,0.20)']}
+        colors={TOKENS.sheen}
         style={StyleSheet.absoluteFillObject}
       />
       <View style={styles.itemRow}>
@@ -178,7 +213,7 @@ function StockItemCard({
           <Text style={[styles.qtyValue, { color: palette.text }]}>{item.quantity}</Text>
           <Text style={styles.itemUnit}>{item.unit || 'units'}</Text>
         </View>
-        <ChevronRight size={16} color="rgba(255,255,255,0.25)" />
+        <ChevronRight size={16} color={TOKENS.chevron} />
       </View>
     </TouchableOpacity>
   );
@@ -197,6 +232,7 @@ export default function StockDashboard({
   onSearchChange,
   showSearch = true,
 }: StockDashboardProps) {
+  const { TOKENS, styles } = useDashTheme();
   // ── Computed Stats ──────────────────────────────────────────────────────────
   const stats = useMemo(() => {
     const total = items.length;
@@ -240,14 +276,14 @@ export default function StockDashboard({
           <TintedGlassCard
             label="Total items"
             value={stats.total}
-            icon={<Package size={16} color="#60A5FA" />}
+            icon={<Package size={16} color={TOKENS.accent.blue} />}
             tint="blue"
             delay={0}
           />
           <TintedGlassCard
             label="Low stock"
             value={stats.lowStock}
-            icon={<AlertTriangle size={16} color="#FBBF24" />}
+            icon={<AlertTriangle size={16} color={TOKENS.accent.amber} />}
             tint="amber"
             delay={80}
           />
@@ -256,14 +292,14 @@ export default function StockDashboard({
           <TintedGlassCard
             label="Out of stock"
             value={stats.outOfStock}
-            icon={<TrendingDown size={16} color="#FCA5A5" />}
+            icon={<TrendingDown size={16} color={TOKENS.accent.rose} />}
             tint="rose"
             delay={160}
           />
           <TintedGlassCard
             label="Total value"
             value={formatCurrency(stats.totalValue).replace('₹', '₹')}
-            icon={<Package size={16} color="#6EE7B7" />}
+            icon={<Package size={16} color={TOKENS.accent.green} />}
             tint="green"
             isCurrency
             delay={240}
@@ -308,7 +344,7 @@ export default function StockDashboard({
         estimatedItemSize={100}
         ListEmptyComponent={
           <View style={styles.emptyState}>
-            <Package size={48} color="rgba(255,255,255,0.15)" />
+            <Package size={48} color={TOKENS.emptyIcon} />
             <Text style={styles.emptyTitle}>No items found</Text>
             <Text style={styles.emptySubtitle}>
               {searchQuery ? 'Try adjusting your search' : 'Add your first item'}
@@ -325,7 +361,7 @@ export default function StockDashboard({
 
 // ─── Styles ─────────────────────────────────────────────────────────────────────
 
-const styles = StyleSheet.create({
+const makeStyles = (TOKENS: typeof DARK_TOKENS) => StyleSheet.create({
   container: { flex: 1 },
 
   loadingContainer: {

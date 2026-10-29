@@ -76,8 +76,9 @@ export const ANALYTICS_PALETTES: { dark: AnalyticsPalette; light: AnalyticsPalet
     tint: 'light',
     text: L.textPrimary,
     strong: L.textPrimary,
-    soft: L.textSecondary,
-    mute: L.textTertiary,
+    // Slightly deeper than textSecondary/textTertiary so captions stay >= 4.5:1 on the #F8FAFC page.
+    soft: '#4B5563',
+    mute: '#6B7280',
     faint: '#CBD5E1',
     track: 'rgba(15,23,42,0.06)',
     line: 'rgba(15,23,42,0.08)',

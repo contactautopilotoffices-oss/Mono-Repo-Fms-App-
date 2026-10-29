@@ -9,7 +9,7 @@
  * text-chat app (WhatsApp / iMessage style).
  */
 
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import {
   Modal,
   View,
@@ -38,16 +38,27 @@ import { useTextToSpeech } from '@/hooks/voice/useTextToSpeech';
 import { useCassandraVoice } from '@/hooks/voice/useCassandraVoice';
 import { toast } from '@/lib/toast';
 import {
-  Colors,
   Typography,
   Spacing as CassSpacing,
   Radius,
 } from '@/constants/cassandra-theme';
 import {
-  MODAL_TOKENS,
+  MODAL_TOKENS as DS_MODAL_TOKENS,
   SPACING,
-  CARD_SURFACES,
+  CARD_SURFACES as DS_CARD_SURFACES,
 } from '@/constants/designSystem';
+import { useCassandraTheme, type CassandraColors } from '@/components/cassandra/cassandraPalette';
+
+// Light mode swaps the dark sheet / white-glass surfaces for light ones; dark keeps the originals.
+const sheetBgFor = (isDark: boolean) => (isDark ? DS_MODAL_TOKENS.sheetBg : '#F8FAFC');
+const cardSurfacesFor = (isDark: boolean) =>
+  isDark ? DS_CARD_SURFACES : { ...DS_CARD_SURFACES, cardBg: '#FFFFFF', cardBorder: 'rgba(0,0,0,0.08)' };
+
+function useModalStyles() {
+  const { Colors, isDark } = useCassandraTheme();
+  const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
+  return { styles, Colors, isDark };
+}
 import SidekickFace, { type FaceState } from '@/components/dashboard/SidekickFace';
 import ReasoningBubble from '@/components/cassandra/ReasoningBubble';
 import Svg, { Path } from 'react-native-svg';
@@ -91,11 +102,14 @@ const AttachmentIcon = ({ size = 20, color = '#9CA3AF' }: { size?: number; color
 );
 
 // ─── Skill Chip ────────────────────────────────────────────────────────────
-const SkillChip = ({ label, onPress, variant = 'default' }: { label: string; onPress: () => void; variant?: 'default' | 'muted' }) => (
-  <TouchableOpacity onPress={onPress} activeOpacity={0.7} style={[styles.chip, variant === 'muted' && styles.chipMuted]}>
-    <Text style={[styles.chipText, variant === 'muted' && styles.chipTextMuted]}>{label}</Text>
-  </TouchableOpacity>
-);
+const SkillChip = ({ label, onPress, variant = 'default' }: { label: string; onPress: () => void; variant?: 'default' | 'muted' }) => {
+  const { styles } = useModalStyles();
+  return (
+    <TouchableOpacity onPress={onPress} activeOpacity={0.7} style={[styles.chip, variant === 'muted' && styles.chipMuted]}>
+      <Text style={[styles.chipText, variant === 'muted' && styles.chipTextMuted]}>{label}</Text>
+    </TouchableOpacity>
+  );
+};
 
 // ─── Chat Bubble ───────────────────────────────────────────────────────────
 interface ChatMessage {
@@ -122,6 +136,7 @@ const ChatBubble = ({
   onRaiseRequest?: () => void;
 }) => {
   const isUser = message.role === 'user';
+  const { styles } = useModalStyles();
 
   if (message.variant === 'tool_call' && message.toolData) {
     return (
@@ -184,6 +199,7 @@ const ChatBubble = ({
 // ─── Status Ring (orb state visualization) ─────────────────────────────────
 const StatusRing = ({ voiceState }: { voiceState: string }) => {
   const pulse = useRef(new Animated.Value(1)).current;
+  const { styles, Colors } = useModalStyles();
 
   useEffect(() => {
     if (voiceState === 'recording') {
@@ -270,6 +286,7 @@ export const CassandraSessionModal: React.FC<CassandraSessionModalProps> = ({
   const resolvedOrgId = orgId || membership?.org_id || '';
   const userProperties = membership?.properties ?? [];
   const insets = useSafeAreaInsets();
+  const { styles, Colors, isDark } = useModalStyles();
   const {
     voiceState,
     isConnected,
@@ -829,7 +846,7 @@ export const CassandraSessionModal: React.FC<CassandraSessionModalProps> = ({
       statusBarTranslucent
     >
       {/* Solid background — must fully occlude everything behind */}
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: MODAL_TOKENS.sheetBg }]} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: sheetBgFor(isDark) }]} />
 
       <View style={[styles.container, { paddingTop: insets.top }]}>
         {/* Header */}
@@ -858,7 +875,7 @@ export const CassandraSessionModal: React.FC<CassandraSessionModalProps> = ({
                 </TouchableOpacity>
                 <Text style={styles.headerTitle}>Chat History</Text>
                 <TouchableOpacity onPress={onClose} activeOpacity={0.7} style={styles.closeBtn}>
-                  <CloseIcon />
+                  <CloseIcon color={Colors.textPrimary} />
                 </TouchableOpacity>
               </>
             ) : (
@@ -873,7 +890,7 @@ export const CassandraSessionModal: React.FC<CassandraSessionModalProps> = ({
                   <Text style={styles.headerTitle}>Cassandra</Text>
                 </View>
                 <TouchableOpacity onPress={onClose} activeOpacity={0.7} style={styles.closeBtn}>
-                  <CloseIcon />
+                  <CloseIcon color={Colors.textPrimary} />
                 </TouchableOpacity>
               </>
             )}
@@ -1135,7 +1152,7 @@ export const CassandraSessionModal: React.FC<CassandraSessionModalProps> = ({
             ]}
           >
             <TouchableOpacity onPress={pickImage} activeOpacity={0.7} style={styles.iconBtn}>
-              <AttachmentIcon size={20} color={attachedImage ? Colors.violet : '#9CA3AF'} />
+              <AttachmentIcon size={20} color={attachedImage ? Colors.violet : isDark ? '#9CA3AF' : '#6B7280'} />
             </TouchableOpacity>
             <View style={styles.inputWrapper}>
               <TextInput
@@ -1148,7 +1165,7 @@ export const CassandraSessionModal: React.FC<CassandraSessionModalProps> = ({
                 returnKeyType="send"
               />
               <TouchableOpacity onPress={handleOrbPress} activeOpacity={0.8} style={styles.micBtnInline}>
-                <MicIcon size={16} color="#9CA3AF" />
+                <MicIcon size={16} color={isDark ? '#9CA3AF' : '#6B7280'} />
               </TouchableOpacity>
             </View>
             <TouchableOpacity
@@ -1166,7 +1183,10 @@ export const CassandraSessionModal: React.FC<CassandraSessionModalProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const makeStyles = (Colors: CassandraColors, isDark: boolean) => {
+  const MODAL_TOKENS = { ...DS_MODAL_TOKENS, sheetBg: sheetBgFor(isDark) };
+  const CARD_SURFACES = cardSurfacesFor(isDark);
+  return StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: MODAL_TOKENS.sheetBg,
@@ -1248,8 +1268,8 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: Radius.lg,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.15)',
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderColor: isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.12)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.03)',
   },
   confirmChipText: {
     ...Typography.bodySmall,
@@ -1351,8 +1371,8 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(139,92,246,0.30)',
   },
   chipMuted: {
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : '#FFFFFF',
+    borderColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.10)',
     borderRadius: Radius.lg,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -1597,7 +1617,7 @@ const styles = StyleSheet.create({
   },
   toolCallTitle: {
     ...Typography.body,
-    color: '#10B981',
+    color: isDark ? '#10B981' : '#047857',
     fontWeight: '700',
   },
   toolCallId: {
@@ -1623,11 +1643,11 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: Radius.lg,
-    backgroundColor: '#1E293B',
+    backgroundColor: isDark ? '#1E293B' : '#E2E8F0',
   },
   toolCallStatusText: {
     ...Typography.caption,
-    color: '#10B981',
+    color: isDark ? '#10B981' : '#047857',
     fontWeight: '700',
     fontSize: 11,
   },
@@ -1649,7 +1669,7 @@ const styles = StyleSheet.create({
   },
   blockedTitle: {
     ...Typography.body,
-    color: '#F59E0B',
+    color: isDark ? '#F59E0B' : '#B45309',
     fontWeight: '700',
   },
   blockedText: {
@@ -1668,9 +1688,10 @@ const styles = StyleSheet.create({
   },
   blockedActionText: {
     ...Typography.caption,
-    color: '#F59E0B',
+    color: isDark ? '#F59E0B' : '#B45309',
     fontWeight: '700',
   },
-});
+  });
+};
 
 export default CassandraSessionModal;

@@ -2,9 +2,17 @@
  * RoomListSkeleton — exact layout match to room cards for seamless loading state
  */
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useMemo } from 'react';
 import { View, StyleSheet, Dimensions, Animated } from 'react-native';
-import { Colors, Spacing, Radius } from '@/constants/cassandra-theme';
+import { Spacing, Radius } from '@/constants/cassandra-theme';
+import { useCassandraTheme, type CassandraColors } from '@/components/cassandra/cassandraPalette';
+
+function useSkeletonStyles() {
+  const { Colors, isDark } = useCassandraTheme();
+  const styles = useMemo(() => makeStyles(Colors), [Colors]);
+  return { styles, isDark };
+}
+
 
 const { width: SCREEN_W } = Dimensions.get('window');
 
@@ -12,6 +20,7 @@ const CARD_WIDTH = SCREEN_W - Spacing.lg * 2;
 
 function SkeletonBar({ width, height = 14, style }: { width: number | string; height?: number; style?: any }) {
   const shimmer = useRef(new Animated.Value(0)).current;
+  const { isDark } = useSkeletonStyles();
   useEffect(() => {
     const anim = Animated.loop(
       Animated.sequence([
@@ -31,7 +40,7 @@ function SkeletonBar({ width, height = 14, style }: { width: number | string; he
         {
           width: width as number,
           height,
-          backgroundColor: 'rgba(255,255,255,0.12)',
+          backgroundColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)',
           borderRadius: 4,
           opacity,
         },
@@ -42,6 +51,7 @@ function SkeletonBar({ width, height = 14, style }: { width: number | string; he
 }
 
 function RoomCardSkeleton() {
+  const { styles } = useSkeletonStyles();
   return (
     <View style={styles.card}>
       <View style={styles.cardTop}>
@@ -65,6 +75,7 @@ function RoomCardSkeleton() {
 }
 
 export default function RoomListSkeleton({ count = 4 }: { count?: number }) {
+  const { styles } = useSkeletonStyles();
   return (
     <View style={styles.container}>
       {Array.from({ length: count }).map((_, i) => (
@@ -77,7 +88,7 @@ export default function RoomListSkeleton({ count = 4 }: { count?: number }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (Colors: CassandraColors) => StyleSheet.create({
   container: {
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.md,

@@ -2,25 +2,26 @@ import React from 'react';
 import { TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/context/ThemeContext';
+import * as haptics from '@/lib/haptics';
 
+/** Quick dark/light switch. Picks an explicit preference (Settings → Appearance also offers System). */
 export default function ThemeToggle() {
-  const { theme, toggleTheme } = useTheme();
+  const { isDark, colors, setPreference } = useTheme();
+
+  const onPress = () => {
+    haptics.select();
+    setPreference(isDark ? 'light' : 'dark');
+  };
 
   return (
     <TouchableOpacity
-      onPress={toggleTheme}
+      onPress={onPress}
       activeOpacity={0.7}
-      style={[
-        styles.button,
-        theme === 'dark' && styles.buttonDark,
-      ]}
-      accessibilityLabel="Toggle theme"
+      style={[styles.button, { backgroundColor: colors.surface, borderColor: colors.border }]}
+      accessibilityRole="button"
+      accessibilityLabel={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
     >
-      <Ionicons
-        name={theme === 'dark' ? 'sunny' : 'moon'}
-        size={20}
-        color={theme === 'dark' ? '#475569' : '#708F96'}
-      />
+      <Ionicons name={isDark ? 'sunny' : 'moon'} size={20} color={colors.primary} />
     </TouchableOpacity>
   );
 }
@@ -31,13 +32,7 @@ const styles = StyleSheet.create({
     height: 40,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    backgroundColor: '#FFFFFF',
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  buttonDark: {
-    backgroundColor: '#1E293B',
-    borderColor: '#334155',
   },
 });

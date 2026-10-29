@@ -131,7 +131,7 @@ export default function PendingApprovals() {
                 <Text
                   style={[
                     styles.requesterName,
-                    { color: isDark ? 'rgba(230,235,238,0.5)' : 'rgba(26,35,50,0.5)' },
+                    { color: isDark ? 'rgba(230,235,238,0.5)' : 'rgba(26,35,50,0.68)' },
                   ]}
                 >
                   {req.requester?.full_name || 'Unknown'} ·{' '}
@@ -145,7 +145,7 @@ export default function PendingApprovals() {
               <Text
                 style={[
                   styles.itemsLabel,
-                  { color: isDark ? 'rgba(230,235,238,0.4)' : 'rgba(26,35,50,0.4)' },
+                  { color: isDark ? 'rgba(230,235,238,0.4)' : 'rgba(26,35,50,0.62)' },
                 ]}
               >
                 ITEMS
@@ -164,7 +164,7 @@ export default function PendingApprovals() {
                   <Text
                     style={[
                       styles.itemQty,
-                      { color: isDark ? 'rgba(230,235,238,0.5)' : 'rgba(26,35,50,0.5)' },
+                      { color: isDark ? 'rgba(230,235,238,0.5)' : 'rgba(26,35,50,0.68)' },
                     ]}
                   >
                     ×{item.quantity}
@@ -175,7 +175,7 @@ export default function PendingApprovals() {
                 <Text
                   style={[
                     styles.moreText,
-                    { color: isDark ? 'rgba(230,235,238,0.4)' : 'rgba(26,35,50,0.4)' },
+                    { color: isDark ? 'rgba(230,235,238,0.4)' : 'rgba(26,35,50,0.62)' },
                   ]}
                 >
                   +{(req.items || []).length - 3} more
@@ -189,7 +189,7 @@ export default function PendingApprovals() {
                 <Text
                   style={[
                     styles.totalLabel,
-                    { color: isDark ? 'rgba(230,235,238,0.5)' : 'rgba(26,35,50,0.5)' },
+                    { color: isDark ? 'rgba(230,235,238,0.5)' : 'rgba(26,35,50,0.68)' },
                   ]}
                 >
                   Total
@@ -218,7 +218,7 @@ export default function PendingApprovals() {
                 ) : (
                   <>
                     <XCircle size={16} color="#EF4444" strokeWidth={2} />
-                    <Text style={styles.rejectText}>Reject</Text>
+                    <Text style={[styles.rejectText, !isDark && { color: '#DC2626' }]}>Reject</Text>
                   </>
                 )}
               </TouchableOpacity>
@@ -234,7 +234,7 @@ export default function PendingApprovals() {
                 ) : (
                   <>
                     <CheckCircle size={16} color="#10B981" strokeWidth={2} />
-                    <Text style={styles.approveText}>Approve</Text>
+                    <Text style={[styles.approveText, !isDark && { color: '#047857' }]}>Approve</Text>
                   </>
                 )}
               </TouchableOpacity>

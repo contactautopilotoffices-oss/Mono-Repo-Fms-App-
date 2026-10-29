@@ -16,6 +16,7 @@ import { confirmRequisitionDelivery, fetchRequisitionDeliveries } from '@/servic
 import { ACCENT, Btn, SheetModal, ui } from './RequisitionUi';
 import { toast } from '@/lib/toast';
 import { friendlyError } from '@/lib/errors';
+import { toneText } from './CatalogUi';
 
 const today = () => {
   const d = new Date();
@@ -195,7 +196,7 @@ export default function DeliveryChallanModal({ visible, requisitionId, title, pa
     >
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
         {loading ? <ActivityIndicator color={ACCENT} style={{ marginTop: 30 }} /> : null}
-        {loadError ? <View style={ui.errorBox}><Text style={ui.errorText}>{loadError}</Text></View> : null}
+        {loadError ? <View style={ui.errorBox}><Text style={[ui.errorText, palette?.isDark === false && ui.errorTextLight]}>{loadError}</Text></View> : null}
 
         {!loading && !loadError ? (
           <>
@@ -219,13 +220,13 @@ export default function DeliveryChallanModal({ visible, requisitionId, title, pa
 
             {fullyReceived ? (
               <View style={[ui.card, { borderColor: '#10B98155', backgroundColor: 'rgba(16,185,129,0.08)' }]}>
-                <Text style={{ color: '#10B981', fontWeight: '800' }}>Everything on this requisition has been received.</Text>
+                <Text style={{ color: toneText('#10B981', palette.isDark), fontWeight: '800' }}>Everything on this requisition has been received.</Text>
               </View>
             ) : null}
 
             {!fullyReceived && blockedReason ? (
               <View style={[ui.card, { borderColor: '#F59E0B55', backgroundColor: 'rgba(245,158,11,0.08)' }]}>
-                <Text style={{ color: '#F59E0B', fontWeight: '700', fontSize: 13 }}>{blockedReason}</Text>
+                <Text style={{ color: toneText('#F59E0B', palette.isDark), fontWeight: '700', fontSize: 13 }}>{blockedReason}</Text>
               </View>
             ) : null}
 
@@ -241,7 +242,7 @@ export default function DeliveryChallanModal({ visible, requisitionId, title, pa
 
             {showForm ? (
               <>
-                {submitError ? <View style={ui.errorBox}><Text style={ui.errorText}>{submitError}</Text></View> : null}
+                {submitError ? <View style={ui.errorBox}><Text style={[ui.errorText, palette?.isDark === false && ui.errorTextLight]}>{submitError}</Text></View> : null}
 
                 <Text style={[ui.label, { color: palette.text }]}>Challan photo / PDF *</Text>
                 <TouchableOpacity onPress={chooseFile} style={[ui.row, ui.input, { backgroundColor: palette.input }]}>

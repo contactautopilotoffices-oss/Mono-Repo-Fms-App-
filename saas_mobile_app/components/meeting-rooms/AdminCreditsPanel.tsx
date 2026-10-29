@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useTenantGlass, readableTone, type TenantGlass } from '@/components/tenant/tenantGlass';
 import { useQueryClient } from '@tanstack/react-query';
 import { View, Text, StyleSheet, TouchableOpacity, TextInput, ActivityIndicator, ScrollView, RefreshControl } from 'react-native';
 import { toast } from '@/lib/toast';
@@ -37,10 +38,12 @@ const formatDate = (iso?: string | null) =>
   iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
 
 function StatusPill({ status }: { status: string }) {
+  const g = useTenantGlass();
+  const styles = useMemo(() => makeStyles(g), [g]);
   const c = STATUS_COLORS[status] ?? STATUS_COLORS.pending;
   return (
     <View style={[styles.pill, { backgroundColor: c.bg, borderColor: c.border }]}>
-      <Text style={[styles.pillText, { color: c.text }]}>{status}</Text>
+      <Text style={[styles.pillText, { color: readableTone(c.text, g.isDark) }]}>{status}</Text>
     </View>
   );
 }
@@ -50,6 +53,8 @@ function StatusPill({ status }: { status: string }) {
  * "Refill Requests" (pending approve/reject with hours + note, and approved/rejected history).
  */
 export default function AdminCreditsPanel({ propertyId, onPendingCountChange }: AdminCreditsPanelProps) {
+  const g = useTenantGlass();
+  const styles = useMemo(() => makeStyles(g), [g]);
   const [section, setSection] = useState<'credits' | 'requests'>('credits');
   const [requestTab, setRequestTab] = useState<'pending' | 'history'>('pending');
 
@@ -238,7 +243,7 @@ export default function AdminCreditsPanel({ propertyId, onPendingCountChange }: 
                 style={styles.iconBtn}
                 onPress={() => setHistoryTarget({ userId: tenant.id, title: tenant.full_name || tenant.email })}
               >
-                <History size={16} color="#94A3B8" />
+                <History size={16} color={g.pick('#94A3B8', '#64748B')} />
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.iconBtn}
@@ -247,7 +252,7 @@ export default function AdminCreditsPanel({ propertyId, onPendingCountChange }: 
                   setEditRemaining((p) => ({ ...p, [tenant.id]: String(remaining) }));
                 }}
               >
-                <Pencil size={16} color="#94A3B8" />
+                <Pencil size={16} color={g.pick('#94A3B8', '#64748B')} />
               </TouchableOpacity>
             </View>
           ) : !isEditing ? (
@@ -274,7 +279,7 @@ export default function AdminCreditsPanel({ propertyId, onPendingCountChange }: 
                   value={editHours[tenant.id]}
                   onChangeText={(v) => setEditHours((p) => ({ ...p, [tenant.id]: v }))}
                   keyboardType="decimal-pad"
-                  placeholderTextColor="rgba(255,255,255,0.25)"
+                  placeholderTextColor={g.ink(0.25)}
                 />
               </View>
               <View style={{ flex: 1 }}>
@@ -284,7 +289,7 @@ export default function AdminCreditsPanel({ propertyId, onPendingCountChange }: 
                   value={editRemaining[tenant.id]}
                   onChangeText={(v) => setEditRemaining((p) => ({ ...p, [tenant.id]: v }))}
                   keyboardType="decimal-pad"
-                  placeholderTextColor="rgba(255,255,255,0.25)"
+                  placeholderTextColor={g.ink(0.25)}
                 />
               </View>
             </View>
@@ -298,7 +303,7 @@ export default function AdminCreditsPanel({ propertyId, onPendingCountChange }: 
                 <Text style={styles.primaryBtnText}>Save Changes</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.secondaryBtn} onPress={() => stopEditing(tenant.id)} accessibilityLabel="Cancel editing" hitSlop={8}>
-                <X size={14} color="#CBD5E1" />
+                <X size={14} color={g.pick('#CBD5E1', '#475569')} />
               </TouchableOpacity>
             </View>
           </View>
@@ -323,7 +328,7 @@ export default function AdminCreditsPanel({ propertyId, onPendingCountChange }: 
     <View key={req.id} style={styles.card}>
       <View style={[styles.cardRow, { alignItems: 'flex-start' }]}>
         <View style={[styles.avatar, { backgroundColor: 'rgba(245,158,11,0.15)' }]}>
-          <Text style={[styles.avatarText, { color: '#F59E0B' }]}>{req.tenant?.full_name?.[0]?.toUpperCase() || '?'}</Text>
+          <Text style={[styles.avatarText, { color: readableTone('#F59E0B', g.isDark) }]}>{req.tenant?.full_name?.[0]?.toUpperCase() || '?'}</Text>
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.name} numberOfLines={1}>{req.tenant?.full_name || 'Tenant'}</Text>
@@ -342,7 +347,7 @@ export default function AdminCreditsPanel({ propertyId, onPendingCountChange }: 
             onChangeText={(v) => setRefillHours((p) => ({ ...p, [req.id]: v }))}
             keyboardType="decimal-pad"
             placeholder="Monthly default"
-            placeholderTextColor="rgba(255,255,255,0.25)"
+            placeholderTextColor={g.ink(0.25)}
           />
         </View>
         <View style={{ flex: 1 }}>
@@ -352,7 +357,7 @@ export default function AdminCreditsPanel({ propertyId, onPendingCountChange }: 
             value={adminNote[req.id] || ''}
             onChangeText={(v) => setAdminNote((p) => ({ ...p, [req.id]: v }))}
             placeholder="Admin note..."
-            placeholderTextColor="rgba(255,255,255,0.25)"
+            placeholderTextColor={g.ink(0.25)}
           />
         </View>
       </View>
@@ -371,7 +376,7 @@ export default function AdminCreditsPanel({ propertyId, onPendingCountChange }: 
           onPress={() => handleReview(req.id, 'reject')}
         >
           <X size={14} color="#F43F5E" />
-          <Text style={[styles.primaryBtnText, { color: '#F43F5E' }]}>Reject</Text>
+          <Text style={[styles.primaryBtnText, { color: readableTone('#F43F5E', g.isDark) }]}>Reject</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -397,7 +402,7 @@ export default function AdminCreditsPanel({ propertyId, onPendingCountChange }: 
         <Text style={styles.tiny}>Requested {formatDate(req.created_at)}</Text>
         {req.reviewed_at ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
-            <ChevronRight size={10} color="#94A3B8" />
+            <ChevronRight size={10} color={g.pick('#94A3B8', '#64748B')} />
             <Text style={styles.tiny}>
               Reviewed {formatDate(req.reviewed_at)}
               {req.reviewer?.full_name ? ` by ${req.reviewer.full_name}` : ''}
@@ -410,7 +415,7 @@ export default function AdminCreditsPanel({ propertyId, onPendingCountChange }: 
 
   const empty = (Icon: any, title: string, sub?: string) => (
     <View style={styles.empty}>
-      <Icon size={32} color="rgba(255,255,255,0.25)" />
+      <Icon size={32} color={g.ink(0.25)} />
       <Text style={styles.emptyTitle}>{title}</Text>
       {sub ? <Text style={styles.email}>{sub}</Text> : null}
     </View>
@@ -420,7 +425,7 @@ export default function AdminCreditsPanel({ propertyId, onPendingCountChange }: 
     <View style={{ flex: 1 }}>
       <View style={styles.toggle}>
         <TouchableOpacity style={[styles.toggleBtn, section === 'credits' && styles.toggleBtnActive]} onPress={() => setSection('credits')}>
-          <Zap size={14} color={section === 'credits' ? '#FFF' : '#94A3B8'} />
+          <Zap size={14} color={section === 'credits' ? g.ink() : g.pick('#94A3B8', '#64748B')} />
           <Text style={[styles.toggleText, section === 'credits' && styles.toggleTextActive]}>Tenant Credits</Text>
         </TouchableOpacity>
         <TouchableOpacity style={[styles.toggleBtn, section === 'requests' && styles.toggleBtnActive]} onPress={() => setSection('requests')}>
@@ -461,7 +466,7 @@ export default function AdminCreditsPanel({ propertyId, onPendingCountChange }: 
                 )}
               </TouchableOpacity>
               <TouchableOpacity style={[styles.toggleBtn, requestTab === 'history' && styles.toggleBtnActive]} onPress={() => setRequestTab('history')}>
-                <Clock size={12} color={requestTab === 'history' ? '#FFF' : '#94A3B8'} />
+                <Clock size={12} color={requestTab === 'history' ? g.ink() : g.pick('#94A3B8', '#64748B')} />
                 <Text style={[styles.toggleText, requestTab === 'history' && styles.toggleTextActive]}>History</Text>
               </TouchableOpacity>
             </View>
@@ -491,38 +496,38 @@ export default function AdminCreditsPanel({ propertyId, onPendingCountChange }: 
   );
 }
 
-const styles = StyleSheet.create({
-  toggle: { flexDirection: 'row', marginHorizontal: 16, marginTop: 12, backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 12, padding: 4, gap: 4 },
+const makeStyles = (g: TenantGlass) => StyleSheet.create({
+  toggle: { flexDirection: 'row', marginHorizontal: 16, marginTop: 12, backgroundColor: g.pick('rgba(255,255,255,0.06)', 'rgba(15,23,42,0.06)'), borderRadius: 12, padding: 4, gap: 4 },
   toggleBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, flexGrow: 1 },
-  toggleBtnActive: { backgroundColor: 'rgba(255,255,255,0.12)' },
-  toggleText: { fontSize: 12, fontFamily: 'Urbanist-Bold', color: '#94A3B8', textTransform: 'uppercase', letterSpacing: 0.5 },
-  toggleTextActive: { color: '#FFFFFF' },
+  toggleBtnActive: { backgroundColor: g.pick('rgba(255,255,255,0.12)', '#FFFFFF'), ...g.shadow },
+  toggleText: { fontSize: 12, fontFamily: 'Urbanist-Bold', color: g.pick('#94A3B8', '#475569'), textTransform: 'uppercase', letterSpacing: 0.5 },
+  toggleTextActive: { color: g.ink() },
   badge: { minWidth: 16, height: 16, borderRadius: 8, backgroundColor: '#F43F5E', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   badgeText: { fontSize: 9, fontFamily: 'Urbanist-Bold', color: '#FFF' },
-  card: { backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', padding: 14 },
+  card: { backgroundColor: g.glass(0.05), borderRadius: 16, borderWidth: 1, borderColor: g.line(0.1), padding: 14 },
   cardRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   avatar: { width: 40, height: 40, borderRadius: 12, backgroundColor: 'rgba(112,143,150,0.2)', alignItems: 'center', justifyContent: 'center' },
-  avatarText: { fontSize: 15, fontFamily: 'Poppins-Bold', color: '#708F96' },
-  name: { fontSize: 14, fontFamily: 'Urbanist-Bold', color: '#FFFFFF' },
-  email: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: '#94A3B8' },
-  quota: { fontSize: 14, fontFamily: 'Poppins-Bold', color: '#708F96' },
-  iconBtn: { padding: 8, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  avatarText: { fontSize: 15, fontFamily: 'Poppins-Bold', color: g.pick('#708F96', '#5A737A') },
+  name: { fontSize: 14, fontFamily: 'Urbanist-Bold', color: g.ink() },
+  email: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: g.pick('#94A3B8', '#475569') },
+  quota: { fontSize: 14, fontFamily: 'Poppins-Bold', color: g.pick('#708F96', '#5A737A') },
+  iconBtn: { padding: 8, borderRadius: 10, backgroundColor: g.glass(0.06), borderWidth: 1, borderColor: g.line(0.08) },
   assignBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(112,143,150,0.5)' },
-  assignText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: '#708F96', textTransform: 'uppercase' },
-  editBox: { marginTop: 12, padding: 12, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.2)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
-  inputLabel: { fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#94A3B8', textTransform: 'uppercase', marginBottom: 6 },
-  input: { backgroundColor: 'rgba(0,0,0,0.25)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 14 },
+  assignText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: g.pick('#708F96', '#5A737A'), textTransform: 'uppercase' },
+  editBox: { marginTop: 12, padding: 12, borderRadius: 12, backgroundColor: g.recess(0.2), borderWidth: 1, borderColor: g.line(0.08) },
+  inputLabel: { fontSize: 10, fontFamily: 'Urbanist-Bold', color: g.pick('#94A3B8', '#475569'), textTransform: 'uppercase', marginBottom: 6 },
+  input: { backgroundColor: g.recess(0.25), borderWidth: 1, borderColor: g.line(0.1), borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, color: g.ink(), fontFamily: 'Urbanist-Bold', fontSize: 14 },
   primaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#708F96', paddingVertical: 11, borderRadius: 10 },
   primaryBtnText: { fontSize: 12, fontFamily: 'Urbanist-Bold', color: '#FFF', textTransform: 'uppercase', letterSpacing: 0.5 },
-  secondaryBtn: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 11, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.08)' },
-  barTrack: { height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.08)', overflow: 'hidden' },
+  secondaryBtn: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 11, borderRadius: 10, backgroundColor: g.pick('rgba(255,255,255,0.08)', 'rgba(15,23,42,0.06)') },
+  barTrack: { height: 6, borderRadius: 3, backgroundColor: g.pick('rgba(255,255,255,0.08)', 'rgba(15,23,42,0.08)'), overflow: 'hidden' },
   barFill: { height: '100%', borderRadius: 3 },
-  tiny: { fontSize: 10, fontFamily: 'Urbanist-Medium', color: '#94A3B8' },
-  small: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: '#CBD5E1', marginTop: 8, fontStyle: 'italic' },
-  quote: { marginTop: 12, fontSize: 13, fontFamily: 'Urbanist-Medium', fontStyle: 'italic', color: '#E2E8F0', backgroundColor: 'rgba(255,255,255,0.04)', padding: 10, borderRadius: 10 },
+  tiny: { fontSize: 10, fontFamily: 'Urbanist-Medium', color: g.pick('#94A3B8', '#475569') },
+  small: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: g.pick('#CBD5E1', '#334155'), marginTop: 8, fontStyle: 'italic' },
+  quote: { marginTop: 12, fontSize: 13, fontFamily: 'Urbanist-Medium', fontStyle: 'italic', color: g.pick('#E2E8F0', '#1E293B'), backgroundColor: g.pick('rgba(255,255,255,0.04)', 'rgba(15,23,42,0.04)'), padding: 10, borderRadius: 10 },
   pill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, borderWidth: 1 },
   pillText: { fontSize: 9, fontFamily: 'Urbanist-Bold', textTransform: 'uppercase', letterSpacing: 0.5 },
-  empty: { alignItems: 'center', paddingVertical: 40, gap: 8, borderRadius: 16, borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,0.12)' },
-  emptyTitle: { fontSize: 14, fontFamily: 'Poppins-SemiBold', color: '#FFFFFF' },
-  errorText: { fontSize: 13, fontFamily: 'Urbanist-SemiBold', color: '#F87171' },
+  empty: { alignItems: 'center', paddingVertical: 40, gap: 8, borderRadius: 16, borderWidth: 1.5, borderStyle: 'dashed', borderColor: g.line(0.12) },
+  emptyTitle: { fontSize: 14, fontFamily: 'Poppins-SemiBold', color: g.ink() },
+  errorText: { fontSize: 13, fontFamily: 'Urbanist-SemiBold', color: g.pick('#F87171', '#B91C1C') },
 });

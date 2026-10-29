@@ -5,6 +5,7 @@
  */
 
 import React from 'react';
+import { useTheme } from '@/context/ThemeContext';
 import { View, StyleSheet, ViewStyle } from 'react-native';
 
 interface GlassCardProps {
@@ -12,9 +13,10 @@ interface GlassCardProps {
   style?: ViewStyle;
 }
 
-export const GlassCard: React.FC<GlassCardProps> = ({ children, style }) => (
-  <View style={[styles.card, style]}>{children}</View>
-);
+export const GlassCard: React.FC<GlassCardProps> = ({ children, style }) => {
+  const { isDark } = useTheme();
+  return <View style={[styles.card, !isDark && styles.cardLight, style]}>{children}</View>;
+};
 
 const styles = StyleSheet.create({
   card: {
@@ -23,6 +25,11 @@ const styles = StyleSheet.create({
     padding: 20,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.10)',
+  },
+  // Light mode: light glass instead of white-on-dark
+  cardLight: {
+    backgroundColor: 'rgba(255,255,255,0.8)',
+    borderColor: 'rgba(0,0,0,0.06)',
   },
 });
 

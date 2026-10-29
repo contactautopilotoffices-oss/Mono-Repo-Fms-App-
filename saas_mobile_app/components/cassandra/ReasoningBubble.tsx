@@ -6,7 +6,7 @@
  * while keeping the primary chat response clean.
  */
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   View,
   Text,
@@ -20,7 +20,14 @@ import {
   Spacing as CassSpacing,
   Radius,
 } from '@/constants/cassandra-theme';
-import { CARD_SURFACES } from '@/constants/designSystem';
+import { CARD_SURFACES as DS_CARD_SURFACES } from '@/constants/designSystem';
+import { useCassandraTheme, type CassandraColors } from '@/components/cassandra/cassandraPalette';
+
+function useBubbleStyles() {
+  const { Colors, isDark } = useCassandraTheme();
+  const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
+  return { styles, Colors };
+}
 import Svg, { Path } from 'react-native-svg';
 
 // ─── Icons ─────────────────────────────────────────────────────────────────
@@ -50,6 +57,7 @@ const ThinkingDots = () => {
   const dot1 = useRef(new Animated.Value(0)).current;
   const dot2 = useRef(new Animated.Value(0)).current;
   const dot3 = useRef(new Animated.Value(0)).current;
+  const { styles } = useBubbleStyles();
 
   useEffect(() => {
     const createPulse = (anim: Animated.Value, delay: number) =>
@@ -109,6 +117,7 @@ export const ReasoningBubble: React.FC<ReasoningBubbleProps> = ({
 }) => {
   const [expanded, setExpanded] = useState(false);
   const rotateAnim = useRef(new Animated.Value(0)).current;
+  const { styles, Colors } = useBubbleStyles();
 
   useEffect(() => {
     Animated.timing(rotateAnim, {
@@ -189,7 +198,12 @@ export const ReasoningBubble: React.FC<ReasoningBubbleProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const makeStyles = (Colors: CassandraColors, isDark: boolean) => {
+  // Light: white card instead of the white-glass-on-dark surface
+  const CARD_SURFACES = isDark
+    ? DS_CARD_SURFACES
+    : { ...DS_CARD_SURFACES, cardBg: '#FFFFFF', cardBorder: 'rgba(0,0,0,0.08)' };
+  return StyleSheet.create({
   container: {
     maxWidth: '85%',
     marginBottom: CassSpacing.sm,
@@ -235,7 +249,7 @@ const styles = StyleSheet.create({
   },
   abortText: {
     ...Typography.bodySmall,
-    color: '#F43F5E',
+    color: isDark ? '#F43F5E' : '#E11D48',
     fontWeight: '600',
     fontSize: 12,
   },
@@ -289,6 +303,7 @@ const styles = StyleSheet.create({
     flex: 1,
     lineHeight: 18,
   },
-});
+  });
+};
 
 export default ReasoningBubble;

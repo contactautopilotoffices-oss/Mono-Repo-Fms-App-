@@ -24,7 +24,10 @@ interface Props {
 type Filter = 'all' | 'valid' | 'invalid';
 
 export default function SnagPreviewTable({ preview, fileName, importing, bottomInset, onConfirm, onCancel }: Props) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
+  // Light mode: tertiary / brand teal are below 4.5:1 on white, so text uses darker tokens.
+  const mutedText = isDark ? colors.textTertiary : colors.textSecondary;
+  const linkText = isDark ? colors.primary : '#56707A';
   const [filter, setFilter] = useState<Filter>('all');
 
   const rows = useMemo(() => {
@@ -41,10 +44,10 @@ export default function SnagPreviewTable({ preview, fileName, importing, bottomI
       <View style={[styles.summary, { backgroundColor: colors.surface, borderColor: colors.border }]}>
         <Text style={[styles.fileName, { color: colors.textSecondary }]} numberOfLines={1}>{fileName}</Text>
         <View style={styles.stats}>
-          <Stat label="Total" value={preview.totalRows} color={colors.textPrimary} sub={colors.textTertiary} />
-          <Stat label="Valid" value={preview.validRows} color={colors.success} sub={colors.textTertiary} />
+          <Stat label="Total" value={preview.totalRows} color={colors.textPrimary} sub={mutedText} />
+          <Stat label="Valid" value={preview.validRows} color={colors.success} sub={mutedText} />
           {preview.invalidRows > 0 && (
-            <Stat label="Invalid" value={preview.invalidRows} color={colors.error} sub={colors.textTertiary} />
+            <Stat label="Invalid" value={preview.invalidRows} color={colors.error} sub={mutedText} />
           )}
         </View>
         {preview.invalidRows > 0 && (
@@ -137,7 +140,10 @@ function Stat({ label, value, color, sub }: { label: string; value: number; colo
 }
 
 const PreviewRow = React.memo(function PreviewRow({ row, index }: { row: SnagRow; index: number }) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
+  // Light mode: tertiary / brand teal are below 4.5:1 on white, so text uses darker tokens.
+  const mutedText = isDark ? colors.textTertiary : colors.textSecondary;
+  const linkText = isDark ? colors.primary : '#56707A';
   const sg = row.skill_group;
   const sgColor = skillColor(sg);
   const high = row.confidence === 'high';
@@ -152,21 +158,21 @@ const PreviewRow = React.memo(function PreviewRow({ row, index }: { row: SnagRow
       ]}
     >
       <View style={styles.cardTop}>
-        <Text style={[styles.rowNum, { color: colors.textTertiary }]}>#{index + 1}</Text>
+        <Text style={[styles.rowNum, { color: mutedText }]}>#{index + 1}</Text>
         {row.isValid ? (
           <Ionicons name="checkmark-circle" size={18} color={colors.success} accessibilityLabel="Valid" />
         ) : (
           <Ionicons name="alert-circle" size={18} color={colors.error} accessibilityLabel="Invalid" />
         )}
         <View style={{ flex: 1 }} />
-        <Text style={[styles.date, { color: row.issue_date ? colors.textSecondary : colors.textTertiary }]}>
+        <Text style={[styles.date, { color: row.issue_date ? colors.textSecondary : mutedText }]}>
           {row.issue_date || '—'}
         </Text>
       </View>
       {!row.isValid && !!row.validationErrors?.length && (
         <Text style={[styles.errText, { color: colors.error }]}>{row.validationErrors.join(', ')}</Text>
       )}
-      <Text style={[styles.desc, { color: row.issue_description ? colors.textPrimary : colors.textTertiary }]}>
+      <Text style={[styles.desc, { color: row.issue_description ? colors.textPrimary : mutedText }]}>
         {row.issue_description || '—'}
       </Text>
       <View style={styles.pills}>

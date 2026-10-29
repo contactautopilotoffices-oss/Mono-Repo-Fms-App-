@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import SafeBlurView from '@/components/ui/SafeBlurView';
 import { useAuth } from '@/hooks/useAuth';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 interface MoreMenuItem {
   label: string;
   icon: string;
@@ -22,6 +23,8 @@ interface MobileFooterProps {
 }
 
 export default function MobileFooter({ activeTab: propActiveTab, onMorePress, moreMenuItems }: MobileFooterProps) {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   const router = useRouter();
   const { propertyId } = useLocalSearchParams<{ propertyId: string }>();
   const insets = useSafeAreaInsets();
@@ -58,7 +61,7 @@ export default function MobileFooter({ activeTab: propActiveTab, onMorePress, mo
 
   return (
     <View style={styles.container}>
-      <SafeBlurView intensity={80} style={[styles.blur, { paddingBottom: insets.bottom > 0 ? insets.bottom + 6 : 14 }]} tint="dark">
+      <SafeBlurView intensity={80} style={[styles.blur, { paddingBottom: insets.bottom > 0 ? insets.bottom + 6 : 14 }]} tint={tp.blurTint}>
         {/* 1. Dashboard */}
         <TouchableOpacity
           style={[styles.navItem, activeTab === 'dashboard' && styles.navItemActive]}
@@ -68,7 +71,7 @@ export default function MobileFooter({ activeTab: propActiveTab, onMorePress, mo
           <Ionicons
             name={activeTab === 'dashboard' ? 'grid' : 'grid-outline'}
             size={22}
-            color={activeTab === 'dashboard' ? '#FFF' : 'rgba(255,255,255,0.45)'}
+            color={activeTab === 'dashboard' ? tp.text : tp.icon(0.45)}
           />
           <Text style={[styles.navLabel, activeTab === 'dashboard' && styles.navLabelActive]}>Dashboard</Text>
         </TouchableOpacity>
@@ -82,7 +85,7 @@ export default function MobileFooter({ activeTab: propActiveTab, onMorePress, mo
           <Ionicons
             name={activeTab === 'tickets' ? 'ticket' : 'ticket-outline'}
             size={22}
-            color={activeTab === 'tickets' ? '#FFF' : 'rgba(255,255,255,0.45)'}
+            color={activeTab === 'tickets' ? tp.text : tp.icon(0.45)}
           />
           <Text style={[styles.navLabel, activeTab === 'tickets' && styles.navLabelActive]}>
             {isTenant ? 'Requests' : 'Tickets'}
@@ -98,7 +101,7 @@ export default function MobileFooter({ activeTab: propActiveTab, onMorePress, mo
           <Ionicons
             name={activeTab === 'stock' ? 'cube' : 'cube-outline'}
             size={22}
-            color={activeTab === 'stock' ? '#FFF' : 'rgba(255,255,255,0.45)'}
+            color={activeTab === 'stock' ? tp.text : tp.icon(0.45)}
           />
           <Text style={[styles.navLabel, activeTab === 'stock' && styles.navLabelActive]}>Stock</Text>
         </TouchableOpacity>
@@ -109,7 +112,7 @@ export default function MobileFooter({ activeTab: propActiveTab, onMorePress, mo
           onPress={() => setShowMoreMenu(true)}
           activeOpacity={0.7}
         >
-          <Ionicons name="ellipsis-horizontal" size={22} color={activeTab === 'more' ? '#FFF' : 'rgba(255,255,255,0.45)'} />
+          <Ionicons name="ellipsis-horizontal" size={22} color={activeTab === 'more' ? tp.text : tp.icon(0.45)} />
           <Text style={[styles.navLabel, activeTab === 'more' && styles.navLabelActive]}>More</Text>
         </TouchableOpacity>
       </SafeBlurView>
@@ -122,7 +125,7 @@ export default function MobileFooter({ activeTab: propActiveTab, onMorePress, mo
             <View style={styles.morePanelHeader}>
               <Text style={styles.morePanelTitle}>Quick Access</Text>
               <TouchableOpacity onPress={() => setShowMoreMenu(false)} style={styles.moreCloseBtn}>
-                <Ionicons name="close" size={20} color="rgba(255,255,255,0.6)" />
+                <Ionicons name="close" size={20} color={tp.icon(0.6)} />
               </TouchableOpacity>
             </View>
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.moreMenuList}>
@@ -141,7 +144,7 @@ export default function MobileFooter({ activeTab: propActiveTab, onMorePress, mo
                   activeOpacity={0.7}
                 >
                   <View style={[styles.moreMenuIcon, item.color ? { backgroundColor: `${item.color}25`, borderColor: `${item.color}50` } : {}]}>
-                    <Ionicons name={item.icon as any} size={18} color={item.color ?? 'rgba(255,255,255,0.6)'} />
+                    <Ionicons name={item.icon as any} size={18} color={item.color ?? tp.icon(0.6)} />
                   </View>
                   <Text style={styles.moreMenuLabel}>{item.label}</Text>
                   {item.badge && (
@@ -149,7 +152,7 @@ export default function MobileFooter({ activeTab: propActiveTab, onMorePress, mo
                       <Text style={styles.moreMenuBadgeText}>{item.badge}</Text>
                     </View>
                   )}
-                  <Ionicons name="chevron-forward" size={16} color="rgba(255,255,255,0.25)" />
+                  <Ionicons name="chevron-forward" size={16} color={tp.icon(0.25)} />
                 </TouchableOpacity>
               ))}
             </ScrollView>
@@ -160,7 +163,7 @@ export default function MobileFooter({ activeTab: propActiveTab, onMorePress, mo
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   container: {
     position: 'absolute',
     bottom: 0,
@@ -176,8 +179,8 @@ const styles = StyleSheet.create({
     paddingBottom: 6,
     paddingHorizontal: 16,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.08)',
-    backgroundColor: 'rgba(14, 14, 22, 0.94)',
+    borderTopColor: tp.line(0.08),
+    backgroundColor: tp.surface('rgba(14, 14, 22, 0.94)'),
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
   },
@@ -193,14 +196,14 @@ const styles = StyleSheet.create({
     opacity: 1,
   },
   navLabel: {
-    color: 'rgba(255,255,255,0.45)',
+    color: tp.ink(0.45),
     fontSize: 10,
     fontWeight: '600',
     marginTop: 2,
     letterSpacing: -0.1,
   },
   navLabelActive: {
-    color: '#FFF',
+    color: tp.text,
     fontWeight: '700',
   },
   moreOverlay: {
@@ -212,7 +215,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   morePanel: {
-    backgroundColor: '#1E293B',
+    backgroundColor: tp.surface('#1E293B'),
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     maxHeight: '65%',
@@ -224,12 +227,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 16,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.1)',
+    borderBottomColor: tp.line(0.1),
   },
   morePanelTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: tp.text,
   },
   moreCloseBtn: {
     padding: 4,
@@ -244,23 +247,23 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 16,
     borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: tp.fill(0.05),
   },
   moreMenuIcon: {
     width: 36,
     height: 36,
     borderRadius: 10,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: tp.fill(0.1),
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: tp.line(0.1),
   },
   moreMenuLabel: {
     flex: 1,
     fontSize: 14,
-    color: '#FFFFFF',
+    color: tp.text,
     fontWeight: '500',
   },
   moreMenuBadge: {
@@ -276,3 +279,4 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
 });
+const useStyles = createThemedStyles(makeStyles);

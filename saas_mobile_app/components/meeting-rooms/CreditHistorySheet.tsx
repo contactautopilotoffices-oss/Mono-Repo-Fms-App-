@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useTenantGlass, readableTone, type TenantGlass } from '@/components/tenant/tenantGlass';
 import { View, Text, StyleSheet, Modal, Pressable, TouchableOpacity, FlatList, ActivityIndicator } from 'react-native';
 import { ArrowDownRight, ArrowUpRight, CalendarDays, Clock, RefreshCcw, User } from 'lucide-react-native';
 import { getCreditHistoryApi, CreditLogEntry } from '@/services/meetingRoomService';
@@ -46,6 +47,8 @@ function formatWhen(iso: string): string {
 
 /** Credit history for a company or a tenant (web CompanyCreditHistory). */
 export default function CreditHistorySheet({ visible, propertyId, companyId, userId, title, onClose }: Props) {
+  const g = useTenantGlass();
+  const styles = useMemo(() => makeStyles(g), [g]);
   const [logs, setLogs] = useState<CreditLogEntry[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
@@ -87,7 +90,7 @@ export default function CreditHistorySheet({ visible, propertyId, companyId, use
             </View>
           </View>
           <View style={{ alignItems: 'flex-end' }}>
-            <Text style={[styles.changeText, { color: changed > 0 ? '#10B981' : '#F43F5E' }]}>
+            <Text style={[styles.changeText, { color: readableTone(changed > 0 ? '#10B981' : '#F43F5E', g.isDark) }]}>
               {changed > 0 ? '+' : ''}
               {changed}h
             </Text>
@@ -96,7 +99,7 @@ export default function CreditHistorySheet({ visible, propertyId, companyId, use
         </View>
         {item.notes ? <Text style={styles.notes}>"{item.notes}"</Text> : null}
         <View style={styles.byRow}>
-          <User size={11} color="#94A3B8" />
+          <User size={11} color={g.pick('#94A3B8', '#64748B')} />
           <Text style={styles.byText}>Performed by: {item.performed_by_user?.full_name || 'System Auto'}</Text>
         </View>
       </View>
@@ -109,7 +112,7 @@ export default function CreditHistorySheet({ visible, propertyId, companyId, use
         <Pressable style={styles.sheet} onPress={() => {}}>
           <View style={styles.header}>
             <View style={styles.headerIcon}>
-              <Clock size={20} color="#94A3B8" />
+              <Clock size={20} color={g.pick('#94A3B8', '#64748B')} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.title}>Credit History</Text>
@@ -117,7 +120,7 @@ export default function CreditHistorySheet({ visible, propertyId, companyId, use
                 {title}
               </Text>
             </View>
-            <IconButton accessibilityLabel="Close" onPress={onClose} size={18} color="#94A3B8" style={styles.closeBtn} />
+            <IconButton accessibilityLabel="Close" onPress={onClose} size={18} color={g.pick('#94A3B8', '#64748B')} style={styles.closeBtn} />
           </View>
 
           {isLoading ? (
@@ -137,7 +140,7 @@ export default function CreditHistorySheet({ visible, propertyId, companyId, use
               contentContainerStyle={{ padding: 16, gap: 10 }}
               ListEmptyComponent={
                 <View style={styles.center}>
-                  <CalendarDays size={40} color="rgba(255,255,255,0.2)" />
+                  <CalendarDays size={40} color={g.ink(0.2)} />
                   <Text style={styles.emptyTitle}>No history found</Text>
                   <Text style={styles.metaText}>Actions will appear here</Text>
                 </View>
@@ -150,25 +153,25 @@ export default function CreditHistorySheet({ visible, propertyId, companyId, use
   );
 }
 
-const styles = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', padding: 16 },
-  sheet: { backgroundColor: '#1E293B', borderRadius: 24, maxHeight: '80%', overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.1)' },
-  headerIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center' },
-  title: { fontSize: 18, fontFamily: 'Poppins-Bold', color: '#FFFFFF' },
-  subtitle: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: '#94A3B8', textTransform: 'uppercase', letterSpacing: 1 },
-  closeBtn: { padding: 8, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.06)' },
+const makeStyles = (g: TenantGlass) => StyleSheet.create({
+  overlay: { flex: 1, backgroundColor: g.overlay(0.65), justifyContent: 'center', padding: 16 },
+  sheet: { backgroundColor: g.pick('#1E293B', '#FFFFFF'), borderRadius: 24, maxHeight: '80%', overflow: 'hidden', borderWidth: 1, borderColor: g.line(0.1) },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderBottomWidth: 1, borderBottomColor: g.line(0.1) },
+  headerIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: g.pick('rgba(255,255,255,0.06)', 'rgba(15,23,42,0.05)'), alignItems: 'center', justifyContent: 'center' },
+  title: { fontSize: 18, fontFamily: 'Poppins-Bold', color: g.ink() },
+  subtitle: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: g.pick('#94A3B8', '#475569'), textTransform: 'uppercase', letterSpacing: 1 },
+  closeBtn: { padding: 8, borderRadius: 12, backgroundColor: g.pick('rgba(255,255,255,0.06)', 'rgba(15,23,42,0.05)') },
   center: { alignItems: 'center', justifyContent: 'center', paddingVertical: 48, gap: 8 },
-  row: { backgroundColor: 'rgba(0,0,0,0.2)', borderRadius: 16, padding: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)' },
+  row: { backgroundColor: g.recess(0.2), borderRadius: 16, padding: 14, borderWidth: 1, borderColor: g.line(0.06) },
   rowTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 },
   rowLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 },
   iconBox: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  actionLabel: { fontSize: 13, fontFamily: 'Urbanist-Bold', color: '#FFFFFF', textTransform: 'uppercase' },
-  metaText: { fontSize: 11, fontFamily: 'Urbanist-Medium', color: '#94A3B8' },
+  actionLabel: { fontSize: 13, fontFamily: 'Urbanist-Bold', color: g.ink(), textTransform: 'uppercase' },
+  metaText: { fontSize: 11, fontFamily: 'Urbanist-Medium', color: g.pick('#94A3B8', '#475569') },
   changeText: { fontSize: 14, fontFamily: 'Poppins-Bold' },
-  notes: { marginTop: 10, fontSize: 12, fontFamily: 'Urbanist-Medium', fontStyle: 'italic', color: 'rgba(255,255,255,0.75)', backgroundColor: 'rgba(255,255,255,0.04)', padding: 10, borderRadius: 12 },
+  notes: { marginTop: 10, fontSize: 12, fontFamily: 'Urbanist-Medium', fontStyle: 'italic', color: g.ink(0.75), backgroundColor: g.pick('rgba(255,255,255,0.04)', 'rgba(15,23,42,0.04)'), padding: 10, borderRadius: 12 },
   byRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
-  byText: { fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#94A3B8', textTransform: 'uppercase', letterSpacing: 0.5 },
-  emptyTitle: { fontSize: 15, fontFamily: 'Poppins-SemiBold', color: '#FFFFFF' },
-  errorText: { fontSize: 13, fontFamily: 'Urbanist-SemiBold', color: '#F87171', textAlign: 'center', paddingHorizontal: 16 },
+  byText: { fontSize: 10, fontFamily: 'Urbanist-Bold', color: g.pick('#94A3B8', '#475569'), textTransform: 'uppercase', letterSpacing: 0.5 },
+  emptyTitle: { fontSize: 15, fontFamily: 'Poppins-SemiBold', color: g.ink() },
+  errorText: { fontSize: 13, fontFamily: 'Urbanist-SemiBold', color: g.pick('#F87171', '#B91C1C'), textAlign: 'center', paddingHorizontal: 16 },
 });

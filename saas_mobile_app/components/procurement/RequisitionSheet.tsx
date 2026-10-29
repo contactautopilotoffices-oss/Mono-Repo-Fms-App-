@@ -26,6 +26,7 @@ import {
 } from '@/services/procurementRequisitionsService';
 import { ACCENT, Btn, Chip, SheetModal, XLSX_MIME, formatINR, shareFile, ui } from './RequisitionUi';
 import { toast } from '@/lib/toast';
+import { toneText } from './CatalogUi';
 
 const FLOOR_TAGS = ['All Floors', 'Ground Floor', '1st Floor', '2nd Floor', '3rd Floor', '4th Floor', '5th Floor', '6th Floor', '7th Floor', '8th Floor', 'Basement', 'Cafeteria'];
 const TABS = ['all', 'HK', 'Beverages', 'Technical', 'General'];
@@ -302,7 +303,7 @@ export default function RequisitionSheet({ visible, organizationId, propertyId, 
         <Chip label={`Requested (${requestedCount})`} active={onlyRequested} onPress={() => setOnlyRequested((v) => !v)} palette={palette} />
       </ScrollView>
       {loadingItems ? <ActivityIndicator color={ACCENT} style={{ marginVertical: 20 }} /> : null}
-      {catalogError ? <View style={ui.errorBox}><Text style={ui.errorText}>{catalogError}</Text></View> : null}
+      {catalogError ? <View style={ui.errorBox}><Text style={[ui.errorText, palette?.isDark === false && ui.errorTextLight]}>{catalogError}</Text></View> : null}
       {!loadingItems && !catalogError && items.length === 0 ? (
         <Text style={{ color: palette.subtext, fontSize: 13, marginVertical: 10 }}>No standard items are set up for this property yet. Add rows manually below, or upload an Excel sheet instead.</Text>
       ) : null}
@@ -336,7 +337,7 @@ export default function RequisitionSheet({ visible, organizationId, propertyId, 
       />
       <TouchableOpacity onPress={uploadExcel} disabled={busy} style={[ui.row, { marginTop: 14 }]}>
         <Ionicons name="cloud-upload-outline" size={16} color={ACCENT} />
-        <Text style={{ color: ACCENT, fontWeight: '700', marginLeft: 6 }}>{uploading ? 'Uploading…' : 'Upload an existing Excel sheet instead'}</Text>
+        <Text style={{ color: toneText(ACCENT, palette.isDark), fontWeight: '700', marginLeft: 6 }}>{uploading ? 'Uploading…' : 'Upload an existing Excel sheet instead'}</Text>
       </TouchableOpacity>
     </View>
   );
@@ -365,7 +366,7 @@ export default function RequisitionSheet({ visible, organizationId, propertyId, 
         renderItem={({ item }) => item.custom ? (
           <View style={{ paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: palette.border }}>
             <View style={ui.row}>
-              <Text style={{ color: ACCENT, fontSize: 11, fontWeight: '800', flex: 1 }}>CUSTOM ITEM · {item.category}</Text>
+              <Text style={{ color: toneText(ACCENT, palette.isDark), fontSize: 11, fontWeight: '800', flex: 1 }}>CUSTOM ITEM · {item.category}</Text>
               <IconButton icon="trash-outline" size={18} color="#F43F5E" haptic="warning" accessibilityLabel="Delete row" onPress={() => deleteRow(item.id)} style={{ minWidth: 32, minHeight: 32 }} />
             </View>
             <TextInput

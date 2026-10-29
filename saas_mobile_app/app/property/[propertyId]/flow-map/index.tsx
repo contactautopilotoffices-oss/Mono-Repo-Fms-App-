@@ -241,6 +241,7 @@ const hapticTap = () => haptics.tap();
 const FlowShuffleStack = React.memo(function FlowShuffleStack({ tickets, stageKey }: { tickets: Ticket[]; stageKey: StageKey }) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const translateX = useSharedValue(0);
+  const { isDark } = useTheme();
 
   const displayTickets = useMemo(() => {
     const total = tickets.length;
@@ -260,7 +261,7 @@ const FlowShuffleStack = React.memo(function FlowShuffleStack({ tickets, stageKe
   if (tickets.length === 0) {
     return (
       <View style={styles.emptyStage}>
-        <Text style={styles.emptyText}>No requests here</Text>
+        <Text style={[styles.emptyText, !isDark && { color: '#64748B' }]}>No requests here</Text>
       </View>
     );
   }

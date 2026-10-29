@@ -8,6 +8,7 @@ import { Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { LinkedAssetEvent } from '@/services/ticketDetailService';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 interface Props {
   events: LinkedAssetEvent[];
   isDark: boolean;
@@ -18,6 +19,7 @@ interface Props {
 }
 
 export default function AssetsWorkedOnCard({ events, isDark, cardBg, borderColor, textPrimary, textSecondary }: Props) {
+  const tp = useThemedPalette();
   if (!events || events.length === 0) return null;
 
   return (
@@ -53,7 +55,7 @@ export default function AssetsWorkedOnCard({ events, isDark, cardBg, borderColor
                   backgroundColor: asset.category?.color || '#708F96',
                 }}
               >
-                <Text style={{ color: '#FFF', fontSize: 11, fontWeight: '900' }}>{code.slice(0, 2)}</Text>
+                <Text style={{ color: tp.text, fontSize: 11, fontWeight: '900' }}>{code.slice(0, 2)}</Text>
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8 }}>

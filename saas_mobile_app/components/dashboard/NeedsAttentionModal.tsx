@@ -19,6 +19,7 @@ import {
 } from '@/constants/designSystem';
 import SafeBlurView from '@/components/ui/SafeBlurView';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 const fontSans = Platform.OS === 'ios' ? 'System' : 'sans-serif';
 const fontDisplay = Platform.OS === 'web' ? 'Poppins' : 'System';
 
@@ -93,6 +94,8 @@ export default function NeedsAttentionModal({
   propertyName,
   onItemPress,
 }: NeedsAttentionModalProps) {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   const [activeFilter, setActiveFilter] = useState<FilterKey>('all');
 
   const criticalCount = useMemo(() => items.filter((i) => i.severity === 'critical').length, [items]);
@@ -115,7 +118,7 @@ export default function NeedsAttentionModal({
   };
 
   const chips: { key: FilterKey; label: string; count: number; color: string }[] = [
-    { key: 'all', label: 'TOTAL', count: items.length, color: '#FFFFFF' },
+    { key: 'all', label: 'TOTAL', count: items.length, color: tp.text },
     { key: 'critical', label: 'CRITICAL', count: criticalCount, color: '#EF4444' },
     { key: 'tenant', label: 'TENANT', count: tenantCount, color: '#3B82F6' },
     { key: 'sla_breach', label: 'SLA BREACH', count: slaCount, color: '#F59E0B' },
@@ -142,13 +145,13 @@ export default function NeedsAttentionModal({
             <View style={styles.modalHeader}>
               <View style={styles.headerLeft}>
                 <View style={styles.labelRow}>
-                  <Ionicons name="warning" size={14} color="rgba(255,255,255,0.60)" />
+                  <Ionicons name="warning" size={14} color={tp.icon(0.6)} />
                   <Text style={styles.labelText}>NEEDS ATTENTION</Text>
                 </View>
                 <Text style={styles.titleText}>{propertyName} · Alerts</Text>
               </View>
               <TouchableOpacity onPress={handleClose} style={styles.closeBtn}>
-                <Ionicons name="close" size={18} color="rgba(255,255,255,0.80)" />
+                <Ionicons name="close" size={18} color={tp.icon(0.8)} />
               </TouchableOpacity>
             </View>
 
@@ -232,7 +235,7 @@ export default function NeedsAttentionModal({
                     onPress={() => onItemPress(item)}
                     style={[styles.attentionCard, { borderLeftColor: severityColor, borderLeftWidth: 3 }]}
                   >
-                    <SafeBlurView intensity={30} style={StyleSheet.absoluteFillObject} tint="dark" />
+                    <SafeBlurView intensity={30} style={StyleSheet.absoluteFillObject} tint={tp.blurTint} />
                     <View style={styles.attentionCardInner}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                         <View style={[styles.attentionIconBadge, { backgroundColor: severityColor + '15' }]}>
@@ -253,7 +256,7 @@ export default function NeedsAttentionModal({
                             {item.description}
                           </Text>
                         </View>
-                        <Ionicons name="chevron-forward" size={14} color="rgba(255,255,255,0.25)" />
+                        <Ionicons name="chevron-forward" size={14} color={tp.icon(0.25)} />
                       </View>
                     </View>
                   </TouchableOpacity>
@@ -267,7 +270,7 @@ export default function NeedsAttentionModal({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   backdrop: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: 'rgba(0,0,0,0.65)',
@@ -279,7 +282,7 @@ const styles = StyleSheet.create({
   },
   sheetContent: {
     flex: 1,
-    backgroundColor: '#0f0f1a',
+    backgroundColor: tp.surface('#0f0f1a'),
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     overflow: 'hidden',
@@ -307,14 +310,14 @@ const styles = StyleSheet.create({
   labelText: {
         fontSize: 11,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.60)',
+    color: tp.ink(0.6),
     letterSpacing: 1.5,
     textTransform: 'uppercase',
   },
   titleText: {
         fontSize: 22,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: tp.text,
     letterSpacing: -0.5,
   },
   closeBtn: {
@@ -349,13 +352,13 @@ const styles = StyleSheet.create({
   metricValue: {
         fontSize: 22,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: tp.text,
     letterSpacing: -0.5,
   },
   metricLabel: {
         fontSize: 9,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.50)',
+    color: tp.ink(0.5),
     letterSpacing: 0.5,
     textTransform: 'uppercase',
     marginTop: SPACING.xs,
@@ -374,7 +377,7 @@ const styles = StyleSheet.create({
   listTitle: {
         fontSize: 12,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.45)',
+    color: tp.ink(0.45),
     letterSpacing: 1.2,
     textTransform: 'uppercase',
     marginBottom: SPACING.md,
@@ -388,7 +391,7 @@ const styles = StyleSheet.create({
   },
   emptyText: {
         fontSize: 14,
-    color: 'rgba(255,255,255,0.35)',
+    color: tp.ink(0.35),
     fontWeight: '600',
   },
 
@@ -417,12 +420,12 @@ const styles = StyleSheet.create({
   attentionTitle: {
         fontSize: 13,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: tp.text,
     flex: 1,
   },
   attentionDesc: {
         fontSize: 11,
-    color: 'rgba(255,255,255,0.55)',
+    color: tp.ink(0.55),
     marginTop: 1,
     lineHeight: 16,
   },
@@ -438,3 +441,4 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
 });
+const useStyles = createThemedStyles(makeStyles);

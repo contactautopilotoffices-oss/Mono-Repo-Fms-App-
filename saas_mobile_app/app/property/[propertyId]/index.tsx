@@ -6,6 +6,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { LinearGradient } from 'expo-linear-gradient';
 import DashboardSkeleton from '@/components/dashboard/lovable/SkeletonLoader';
 import WeatherBackground from '@/components/dashboard/WeatherBackground';
+import { useTheme } from '@/context/ThemeContext';
 
 import DashboardScreen from './dashboard/index';
 
@@ -13,6 +14,7 @@ import DashboardScreen from './dashboard/index';
 export default function PropertyIndex() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const { user, membership, isLoading, isMembershipLoading } = useAuth();
+  const { isDark } = useTheme();
 
   // CRITICAL: Wait for BOTH auth and membership loading to finish before
   // deciding where to redirect. Otherwise we flash login on every reopen
@@ -21,7 +23,7 @@ export default function PropertyIndex() {
     return (
       <View style={{ flex: 1 }}>
         <LinearGradient
-          colors={['#1c2135', '#0f121e', '#07090e']}
+          colors={isDark ? ['#1c2135', '#0f121e', '#07090e'] : ['#F8FAFC', '#EEF2F6', '#E2E8F0']}
           style={StyleSheet.absoluteFillObject}
         />
         <WeatherBackground condition={undefined} />

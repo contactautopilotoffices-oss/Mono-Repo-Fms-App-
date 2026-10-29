@@ -6,6 +6,7 @@ import { toast } from '@/lib/toast';
 import { QrCode, Download } from 'lucide-react-native';
 import { buildQrSheetHtml, qrSheetFileName, qrValue, QR_SHEET_COLS, type QRSheetItem } from './stockQrSheet';
 import { shareStockHtmlAsPdf } from './stockFiles';
+import { useTheme } from '@/context';
 
 interface Props {
   visible: boolean;
@@ -21,6 +22,8 @@ interface Props {
 export default function StockQRSheetModal({ visible, items, propertyName, onClose }: Props) {
   const [category, setCategory] = useState('');
   const [generating, setGenerating] = useState(false);
+  const { isDark } = useTheme();
+  const styles = useMemo(() => makeStyles(isDark), [isDark]);
 
   const categories = useMemo(
     () => Array.from(new Set(items.map((i) => i.category).filter(Boolean) as string[])).sort(),
@@ -55,7 +58,7 @@ export default function StockQRSheetModal({ visible, items, propertyName, onClos
         <View style={styles.card}>
           <View style={styles.header}>
             <View style={styles.iconWrap}>
-              <QrCode size={20} color="#60A5FA" />
+              <QrCode size={20} color={isDark ? '#60A5FA' : '#2563EB'} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.title}>Download QR Codes</Text>
@@ -63,7 +66,7 @@ export default function StockQRSheetModal({ visible, items, propertyName, onClos
                 {selected.length} item{selected.length === 1 ? '' : 's'}
               </Text>
             </View>
-            <IconButton accessibilityLabel="Close" onPress={onClose} size={20} color="rgba(255,255,255,0.5)" />
+            <IconButton accessibilityLabel="Close" onPress={onClose} size={20} color={isDark ? 'rgba(255,255,255,0.5)' : '#6B7280'} />
           </View>
 
           {categories.length > 1 && (
@@ -103,20 +106,20 @@ export default function StockQRSheetModal({ visible, items, propertyName, onClos
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (isDark: boolean) => StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', padding: 20 },
-  card: { backgroundColor: '#13232f', borderRadius: 24, padding: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  card: { backgroundColor: isDark ? '#13232f' : '#FFFFFF', borderRadius: 24, padding: 20, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16 },
   iconWrap: { width: 40, height: 40, borderRadius: 14, backgroundColor: 'rgba(59,130,246,0.15)', alignItems: 'center', justifyContent: 'center' },
-  title: { color: '#FFF', fontSize: 17, fontFamily: 'Poppins-Bold' },
-  subtitle: { color: 'rgba(255,255,255,0.55)', fontSize: 12, fontFamily: 'Urbanist-Medium' },
-  label: { color: 'rgba(255,255,255,0.55)', fontSize: 12, fontFamily: 'Urbanist-SemiBold', marginBottom: 6 },
+  title: { color: isDark ? '#FFF' : '#1D1D1F', fontSize: 17, fontFamily: 'Poppins-Bold' },
+  subtitle: { color: isDark ? 'rgba(255,255,255,0.55)' : '#4B5563', fontSize: 12, fontFamily: 'Urbanist-Medium' },
+  label: { color: isDark ? 'rgba(255,255,255,0.55)' : '#4B5563', fontSize: 12, fontFamily: 'Urbanist-SemiBold', marginBottom: 6 },
   chips: { gap: 8, paddingBottom: 12 },
-  chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)' },
+  chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.04)', borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.10)' : 'rgba(15,23,42,0.12)' },
   chipActive: { backgroundColor: 'rgba(59,130,246,0.20)', borderColor: 'rgba(59,130,246,0.45)' },
-  chipText: { color: 'rgba(255,255,255,0.65)', fontSize: 12, fontFamily: 'Urbanist-SemiBold' },
-  chipTextActive: { color: '#93C5FD' },
-  body: { color: 'rgba(255,255,255,0.7)', fontSize: 13, fontFamily: 'Urbanist-Medium', lineHeight: 19, marginBottom: 18 },
+  chipText: { color: isDark ? 'rgba(255,255,255,0.65)' : '#4B5563', fontSize: 12, fontFamily: 'Urbanist-SemiBold' },
+  chipTextActive: { color: isDark ? '#93C5FD' : '#1D4ED8' },
+  body: { color: isDark ? 'rgba(255,255,255,0.7)' : '#4B5563', fontSize: 13, fontFamily: 'Urbanist-Medium', lineHeight: 19, marginBottom: 18 },
   btn: { flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: '#3B82F6', borderRadius: 16, paddingVertical: 14 },
   btnText: { color: '#FFF', fontSize: 14, fontFamily: 'Urbanist-Bold', letterSpacing: 0.5 },
 });

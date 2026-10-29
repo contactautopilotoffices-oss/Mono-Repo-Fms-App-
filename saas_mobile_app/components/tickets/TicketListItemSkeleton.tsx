@@ -3,7 +3,9 @@ import { View, StyleSheet } from 'react-native';
 import { Skeleton } from '@/components/shared/Skeleton';
 import { useTheme } from '@/context';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 export default function TicketListItemSkeleton() {
+  const styles = useStyles();
   const { theme } = useTheme();
   const isDark = theme === 'dark';
 
@@ -39,7 +41,7 @@ export default function TicketListItemSkeleton() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   cardWrapper: {
     marginHorizontal: 16,
     marginBottom: 12,
@@ -50,11 +52,11 @@ const styles = StyleSheet.create({
     alignItems: 'stretch',
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: tp.line(0.1),
   },
   priorityBar: {
     width: 4,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: tp.fill(0.1),
   },
   content: {
     flex: 1,
@@ -85,3 +87,4 @@ const styles = StyleSheet.create({
     paddingRight: 12,
   },
 });
+const useStyles = createThemedStyles(makeStyles);

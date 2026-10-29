@@ -43,7 +43,7 @@ export default function ReportTicketCard({ ticket, isDark, selectable, selected,
 
   const field = (k: string, v: string) => (
     <View style={styles.field}>
-      <Text style={styles.fieldKey}>{k}</Text>
+      <Text style={[styles.fieldKey, !isDark && { color: '#8A6D45' }]}>{k}</Text>
       <Text style={[styles.fieldVal, { color: c.text }]} numberOfLines={2}>{v}</Text>
     </View>
   );

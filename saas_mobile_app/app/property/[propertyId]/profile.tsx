@@ -370,13 +370,13 @@ export default function ProfileScreen() {
           <Text style={[s.nameText, { color: colors.text }]}>{profile?.full_name || 'User'}</Text>
           <Text style={[s.emailText, { color: colors.textSecondary }]}>{profile?.email || user?.email}</Text>
           <View style={s.roleBadge}>
-            <Text style={s.roleBadgeText}>{getRoleDisplay()}</Text>
+            <Text style={[s.roleBadgeText, !isDark && { color: '#4F6A70' }]}>{getRoleDisplay()}</Text>
           </View>
         </View>
 
         {/* ── Editable Info ── */}
         <WidgetCard isDark={isDark}>
-          <Text style={[s.sectionLabel, { color: isDark ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.4)' }]}>EDITABLE INFORMATION</Text>
+          <Text style={[s.sectionLabel, { color: isDark ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.55)' }]}>EDITABLE INFORMATION</Text>
 
           {/* Full Name */}
           <View style={s.fieldGroup}>
@@ -462,7 +462,7 @@ export default function ProfileScreen() {
 
         {/* ── Read-Only Info ── */}
         <WidgetCard isDark={isDark}>
-          <Text style={[s.sectionLabel, { color: isDark ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.4)' }]}>ACCOUNT DETAILS</Text>
+          <Text style={[s.sectionLabel, { color: isDark ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.55)' }]}>ACCOUNT DETAILS</Text>
 
           <InfoRow colors={colors} icon={<Mail size={20} color="#708F96" />} label="Email Address" value={profile?.email || user?.email || 'Not set'} />
           <InfoRow colors={colors} icon={<Shield size={20} color="#708F96" />} label="Role" value={getRoleDisplay()} />

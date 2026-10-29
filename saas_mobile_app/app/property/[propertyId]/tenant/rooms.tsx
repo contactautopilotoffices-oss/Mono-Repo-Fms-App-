@@ -46,6 +46,7 @@ import { SPACING } from '@/constants/designSystem';
 import type { MeetingRoom, MeetingRoomBooking } from '@/services/meetingRoomService';
 import { MapPin, Users, Armchair } from 'lucide-react-native';
 import { ScrollableTimePicker } from '@/components/shared/ScrollableTimePicker';
+import { useTenantGlass, type TenantGlass } from '@/components/tenant/tenantGlass';
 
 function getAmenityIcon(amenity: string): string {
   const map: Record<string, string> = {
@@ -103,6 +104,8 @@ export default function TenantRoomsPage() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const weatherHook = useWeather();
+  const g = useTenantGlass();
+  const styles = React.useMemo(() => makeStyles(g), [g]);
 
   const [activeTab, setActiveTab] = useState<TabType>('rooms');
   const [showBookingModal, setShowBookingModal] = useState(false);
@@ -252,9 +255,9 @@ export default function TenantRoomsPage() {
         onPress={() => isAvailable ? openBookingModal(item) : toast.info('Unavailable', 'This room is not currently available.')}
         activeOpacity={0.75}
       >
-        <SafeBlurView intensity={60} style={styles.roomCard} tint="dark">
+        <SafeBlurView intensity={60} style={styles.roomCard} tint={g.blurTint}>
           <LinearGradient
-            colors={['rgba(255,255,255,0.1)', 'rgba(255,255,255,0.04)', 'rgba(0,0,0,0.05)']}
+            colors={g.isDark ? ['rgba(255,255,255,0.1)', 'rgba(255,255,255,0.04)', 'rgba(0,0,0,0.05)'] : ['rgba(255,255,255,0.6)', 'rgba(255,255,255,0.3)', 'rgba(15,23,42,0.02)']}
             style={StyleSheet.absoluteFillObject}
           />
           {/* Photo */}
@@ -262,7 +265,7 @@ export default function TenantRoomsPage() {
             <Image source={{ uri: item.photo_url }} style={styles.cardImage} contentFit="cover" cachePolicy="memory-disk" transition={150} />
           ) : (
             <View style={[styles.cardImage, styles.cardImagePlaceholder]}>
-              <Armchair size={32} color="rgba(255,255,255,0.3)" />
+              <Armchair size={32} color={g.ink(0.3)} />
             </View>
           )}
 
@@ -281,13 +284,13 @@ export default function TenantRoomsPage() {
 
             <View style={styles.cardMetaRow}>
               <View style={styles.cardMetaItem}>
-                <MapPin size={12} color="#708F96" />
+                <MapPin size={12} color={g.accent} />
                 <Text style={styles.cardMetaText} numberOfLines={1}>
                   {item.location || 'Main Building'}
                 </Text>
               </View>
               <View style={styles.cardMetaItem}>
-                <Users size={12} color="#708F96" />
+                <Users size={12} color={g.accent} />
                 <Text style={styles.cardMetaText}>{item.capacity} people</Text>
               </View>
             </View>
@@ -326,15 +329,15 @@ export default function TenantRoomsPage() {
   };
 
   const renderBookingCard = ({ item }: { item: MeetingRoomBooking }) => (
-    <SafeBlurView intensity={40} style={styles.roomCard} tint="dark">
+    <SafeBlurView intensity={40} style={styles.roomCard} tint={g.blurTint}>
       <LinearGradient
-        colors={['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.15)']}
+        colors={g.isDark ? ['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.15)'] : ['rgba(255,255,255,0.5)', 'rgba(255,255,255,0.2)', 'rgba(15,23,42,0.02)']}
         style={StyleSheet.absoluteFillObject}
       />
       <View style={styles.roomContent}>
         <View style={styles.roomHeader}>
           <View style={[styles.roomIconWrap, { backgroundColor: 'rgba(59,130,246,0.15)' }]}>
-            <Ionicons name="calendar" size={22} color="#3B82F6" />
+            <Ionicons name="calendar" size={22} color={g.pick('#3B82F6', '#2563EB')} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.roomName}>{item.meeting_room?.name || 'Untitled Booking'}</Text>
@@ -347,29 +350,30 @@ export default function TenantRoomsPage() {
             ) : null}
           </View>
           <View style={[styles.statusBadge, { backgroundColor: 'rgba(16,185,129,0.15)' }]}>
-            <Text style={[styles.statusText, { color: '#10B981' }]}>{item.status || 'Booked'}</Text>
+            <Text style={[styles.statusText, { color: g.pick('#10B981', '#047857') }]}>{item.status || 'Booked'}</Text>
           </View>
         </View>
         <TouchableOpacity
-          style={[styles.bookBtn, { backgroundColor: 'rgba(239,68,68,0.2)', borderColor: 'rgba(239,68,68,0.4)' }]}
+          style={[styles.bookBtn, { backgroundColor: g.pick('rgba(239,68,68,0.2)', 'rgba(239,68,68,0.1)'), borderColor: 'rgba(239,68,68,0.4)' }]}
           onPress={() => handleCancelBooking(item.id)}
           activeOpacity={0.8}
         >
-          <Text style={[styles.bookBtnText, { color: '#FCA5A5' }]}>Cancel Booking</Text>
+          <Text style={[styles.bookBtnText, { color: g.pick('#FCA5A5', '#B91C1C') }]}>Cancel Booking</Text>
         </TouchableOpacity>
       </View>
     </SafeBlurView>
   );
 
   return (
-    <View style={[styles.container, { backgroundColor: Colors.dark.background }]}>
-      <StatusBar barStyle="light-content" />
-      <LinearGradient colors={['#1a1a1a', Colors.dark.background, '#0a0a0a']} style={StyleSheet.absoluteFillObject} />
-      {weatherHook.weather && <WeatherBackground condition={weatherHook.weather.condition} />}
+    <View style={[styles.container, { backgroundColor: g.pick(Colors.dark.background, Colors.light.background) }]}>
+      <StatusBar barStyle={g.statusBar} />
+      <LinearGradient colors={g.isDark ? ['#1a1a1a', Colors.dark.background, '#0a0a0a'] : ['#EAF0F2', Colors.light.background, '#F1F5F9']} style={StyleSheet.absoluteFillObject} />
+      {/* The weather backdrop is a dark gradient; light mode uses the soft light gradient above instead. */}
+      {g.isDark && weatherHook.weather && <WeatherBackground condition={weatherHook.weather.condition} />}
 
       <View style={[styles.header, { paddingTop: insets.top + 16 }]}>
         <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} activeOpacity={0.7}>
-          <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
+          <Ionicons name="arrow-back" size={24} color={g.ink()} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Meeting Rooms</Text>
         <View style={{ width: 44 }} />
@@ -399,13 +403,13 @@ export default function TenantRoomsPage() {
         <FlatList
           data={myBookings}
           keyExtractor={(item) => item.id}
-          refreshControl={<RefreshControl refreshing={bookingsRefreshing} onRefresh={onRefreshBookings} tintColor="rgba(255,255,255,0.6)" />}
+          refreshControl={<RefreshControl refreshing={bookingsRefreshing} onRefresh={onRefreshBookings} tintColor={g.ink(0.6)} />}
           contentContainerStyle={{ paddingHorizontal: SPACING.xl, paddingBottom: insets.bottom + 100 }}
           showsVerticalScrollIndicator={false}
           renderItem={renderBookingCard}
           ListEmptyComponent={
             <View style={styles.emptyState}>
-              <Ionicons name="calendar" size={48} color="rgba(255,255,255,0.2)" />
+              <Ionicons name="calendar" size={48} color={g.ink(0.2)} />
               <Text style={styles.emptyTitle}>No bookings yet</Text>
               <Text style={styles.emptySubtitle}>Book a room from the All Rooms tab</Text>
             </View>
@@ -418,21 +422,21 @@ export default function TenantRoomsPage() {
       {/* Booking Modal */}
       <Modal visible={showBookingModal} transparent animationType="slide" onRequestClose={() => { if (!isBooking) setShowBookingModal(false); }}>
         <KeyboardAvoidingView style={styles.modalOverlay} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <SafeBlurView intensity={60} style={[styles.modalSheet, { paddingBottom: Math.max(insets.bottom, 16) + 24 }]} tint="dark">
+          <SafeBlurView intensity={60} style={[styles.modalSheet, { paddingBottom: Math.max(insets.bottom, 16) + 24 }]} tint={g.blurTint}>
             <LinearGradient
-              colors={['rgba(255,255,255,0.1)', 'rgba(255,255,255,0.02)']}
+              colors={g.isDark ? ['rgba(255,255,255,0.1)', 'rgba(255,255,255,0.02)'] : ['rgba(255,255,255,0.4)', 'rgba(255,255,255,0)']}
               style={StyleSheet.absoluteFillObject}
             />
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { flex: 1 }]} numberOfLines={1}>Book {selectedRoom?.name || lastRoomName.current}</Text>
-              <IconButton accessibilityLabel="Close" onPress={() => setShowBookingModal(false)} size={24} color="#FFFFFF" disabled={isBooking} style={{ marginRight: -10 }} />
+              <IconButton accessibilityLabel="Close" onPress={() => setShowBookingModal(false)} size={24} color={g.ink()} disabled={isBooking} style={{ marginRight: -10 }} />
             </View>
 
             <Text style={styles.inputLabel}>Meeting Title *</Text>
             <TextInput
               style={styles.input}
               placeholder="e.g. Weekly Standup"
-              placeholderTextColor="rgba(255,255,255,0.3)"
+              placeholderTextColor={g.ink(0.3)}
               value={bookingTitle}
               onChangeText={setBookingTitle}
             />
@@ -441,7 +445,7 @@ export default function TenantRoomsPage() {
             <TextInput
               style={styles.input}
               placeholder="YYYY-MM-DD"
-              placeholderTextColor="rgba(255,255,255,0.3)"
+              placeholderTextColor={g.ink(0.3)}
               value={bookingDate}
               onChangeText={setBookingDate}
             />
@@ -479,7 +483,7 @@ export default function TenantRoomsPage() {
             <TextInput
               style={styles.input}
               placeholder="e.g. user@gmail.com or invitee email..."
-              placeholderTextColor="rgba(255,255,255,0.3)"
+              placeholderTextColor={g.ink(0.3)}
               value={bookingAttendees}
               onChangeText={setBookingAttendees}
               keyboardType="email-address"
@@ -503,7 +507,7 @@ export default function TenantRoomsPage() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (g: TenantGlass) => StyleSheet.create({
   container: { flex: 1 },
   header: {
     flexDirection: 'row',
@@ -516,7 +520,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: g.glass(0.08),
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -524,13 +528,13 @@ const styles = StyleSheet.create({
     fontFamily: FONT_DISPLAY,
     fontSize: 18,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: g.ink(),
   },
   tabBar: {
     flexDirection: 'row',
     marginHorizontal: SPACING.xl,
     marginBottom: 16,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: g.pick('rgba(255,255,255,0.06)', 'rgba(15,23,42,0.06)'),
     borderRadius: 12,
     padding: 4,
   },
@@ -541,36 +545,38 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   tabActive: {
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    ...g.shadow,
+    backgroundColor: g.pick('rgba(255,255,255,0.12)', '#FFFFFF'),
   },
   tabText: {
     fontFamily: FONT_BODY,
     fontSize: 13,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.5)',
+    color: g.ink(0.5),
   },
   tabTextActive: {
     fontFamily: FONT_BODY,
-    color: '#FFFFFF',
+    color: g.ink(),
   },
   cardWrapper: {
     marginBottom: 16,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
+    shadowOpacity: g.pick(0.2, 0.07),
     shadowRadius: 10,
     elevation: 3,
   },
   roomCard: {
+    backgroundColor: g.pick(undefined, 'rgba(255,255,255,0.82)'),
     borderRadius: 20,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: g.line(0.1),
   },
   cardImage: {
     width: '100%',
     height: 160,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: g.glass(0.05),
   },
   cardImagePlaceholder: {
     alignItems: 'center',
@@ -610,18 +616,18 @@ const styles = StyleSheet.create({
     fontFamily: FONT_DISPLAY,
     fontSize: 18,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: g.ink(),
     marginBottom: 6,
   },
   roomLocation: {
     fontSize: 13,
     fontFamily: 'Urbanist-Medium',
-    color: '#94A3B8',
+    color: g.pick('#94A3B8', '#475569'),
   },
   bookingComment: {
     fontSize: 12,
     fontFamily: 'Urbanist-Medium',
-    color: 'rgba(255,255,255,0.7)',
+    color: g.ink(0.7),
     marginTop: 4,
   },
   statusBadge: {
@@ -648,7 +654,7 @@ const styles = StyleSheet.create({
   cardMetaText: {
     fontSize: 13,
     fontFamily: 'Urbanist-Medium',
-    color: '#94A3B8',
+    color: g.pick('#94A3B8', '#475569'),
   },
   amenityRow: {
     flexDirection: 'row',
@@ -660,12 +666,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: g.glass(0.06),
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: g.line(0.08),
   },
   amenityEmoji: {
     fontSize: 11,
@@ -673,25 +679,25 @@ const styles = StyleSheet.create({
   amenityText: {
     fontSize: 11,
     fontFamily: 'Urbanist-SemiBold',
-    color: '#94A3B8',
+    color: g.pick('#94A3B8', '#475569'),
   },
   bookBtn: {
     backgroundColor: 'rgba(245,158,11,0.15)',
     borderWidth: 1,
-    borderColor: 'rgba(245,158,11,0.3)',
+    borderColor: g.pick('rgba(245,158,11,0.3)', 'rgba(180,83,9,0.35)'),
     paddingVertical: 12,
     borderRadius: 12,
     alignItems: 'center',
   },
   bookBtnDisabled: {
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: g.glass(0.05),
+    borderColor: g.line(0.1),
   },
   bookBtnText: {
     fontFamily: FONT_BODY,
     fontSize: 14,
     fontWeight: '700',
-    color: '#FCD34D',
+    color: g.pick('#FCD34D', '#B45309'),
   },
   emptyState: {
     alignItems: 'center',
@@ -702,27 +708,28 @@ const styles = StyleSheet.create({
     fontFamily: FONT_DISPLAY,
     fontSize: 18,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.6)',
+    color: g.ink(0.6),
     marginTop: 16,
   },
   emptySubtitle: {
     fontFamily: FONT_BODY,
     fontSize: 14,
-    color: 'rgba(255,255,255,0.35)',
+    color: g.ink(0.35),
     marginTop: 6,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.7)',
+    backgroundColor: g.overlay(0.7),
     justifyContent: 'flex-end',
   },
   modalSheet: {
+    backgroundColor: g.pick(undefined, 'rgba(255,255,255,0.97)'),
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     padding: 24,
     paddingBottom: 40,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: g.line(0.1),
   },
   modalHeader: {
     flexDirection: 'row',
@@ -734,26 +741,26 @@ const styles = StyleSheet.create({
     fontFamily: FONT_DISPLAY,
     fontSize: 20,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: g.ink(),
   },
   inputLabel: {
     fontFamily: FONT_BODY,
     fontSize: 12,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.5)',
+    color: g.ink(0.5),
     marginBottom: 8,
     marginTop: 12,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   input: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: g.glass(0.08),
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: g.line(0.12),
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 14,
-    color: '#FFFFFF',
+    color: g.ink(),
     fontSize: 15,
     fontWeight: '500',
   },

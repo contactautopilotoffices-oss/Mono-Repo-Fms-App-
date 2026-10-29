@@ -45,6 +45,7 @@ import RequisitionSheet from './RequisitionSheet';
 import RequisitionDetailModal from './RequisitionDetailModal';
 import RequisitionQuoteModal from './RequisitionQuoteModal';
 import DeliveryChallanModal from './DeliveryChallanModal';
+import { toneText } from './CatalogUi';
 
 export interface RequisitionsTabProps {
   propertyId: string;
@@ -263,7 +264,7 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
         <View style={[ui.row, { justifyContent: 'space-between' }]}>
           <View style={{ flex: 1, paddingRight: 8 }}>
             {isAllProperties ? (
-              <Text style={{ color: ACCENT, fontWeight: '800', fontSize: 12, marginBottom: 2 }} numberOfLines={1}>{r.property?.name || 'Property'}</Text>
+              <Text style={{ color: toneText(ACCENT, palette.isDark), fontWeight: '800', fontSize: 12, marginBottom: 2 }} numberOfLines={1}>{r.property?.name || 'Property'}</Text>
             ) : null}
             <Text style={{ color: palette.text, fontWeight: '800', fontSize: 15 }}>{monthName} {r.requisition_year}</Text>
             <Text style={{ color: palette.subtext, fontSize: 12, marginTop: 2 }} numberOfLines={1}>
@@ -279,13 +280,13 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
         </View>
 
         {r.is_over_budget ? (
-          <Text style={{ color: '#F43F5E', fontSize: 11, fontWeight: '700', marginTop: 4 }}>Over budget +{formatINR(r.over_budget_amount)}</Text>
+          <Text style={{ color: toneText('#F43F5E', palette.isDark), fontSize: 11, fontWeight: '700', marginTop: 4 }}>Over budget +{formatINR(r.over_budget_amount)}</Text>
         ) : null}
         {r.status === 'pending_approval' && r.approver_info?.name ? (
           <Text style={{ color: palette.subtext, fontSize: 11, marginTop: 4 }}>Approver: <Text style={{ fontWeight: '700', color: palette.text }}>{r.approver_info.name}</Text></Text>
         ) : null}
         {r.status === 'rejected' && r.approver_info?.remarks ? (
-          <Text style={{ color: '#F43F5E', fontSize: 11, marginTop: 4 }} numberOfLines={2}>Rejected: {r.approver_info.remarks}</Text>
+          <Text style={{ color: toneText('#F43F5E', palette.isDark), fontSize: 11, marginTop: 4 }} numberOfLines={2}>Rejected: {r.approver_info.remarks}</Text>
         ) : null}
         {r.status === 'ordered' && r.po_info?.po_number ? (
           <Text style={{ color: palette.subtext, fontSize: 11, marginTop: 4 }}>PO #{r.po_info.po_number}</Text>
@@ -390,7 +391,7 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
         </View>
       ) : null}
 
-      {loadError && requisitions.length > 0 ? <View style={ui.errorBox}><Text style={ui.errorText}>{loadError}</Text></View> : null}
+      {loadError && requisitions.length > 0 ? <View style={ui.errorBox}><Text style={[ui.errorText, palette?.isDark === false && ui.errorTextLight]}>{loadError}</Text></View> : null}
     </View>
   );
 

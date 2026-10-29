@@ -8,7 +8,7 @@
  *   - ended without analysis: placeholder while analysis generates
  */
 
-import React, { useCallback, useEffect, useState, Component, ReactNode } from 'react';
+import React, { useCallback, useEffect, useState, useMemo, Component, ReactNode } from 'react';
 import {
   View,
   Text,
@@ -33,7 +33,14 @@ import {
   EnrichedTranscriptSegment,
   SpeakerMapEntry,
 } from '@/types/cassandra-room';
-import { Colors, Gradients, Typography, Spacing, Radius } from '@/constants/cassandra-theme';
+import { Typography, Spacing, Radius } from '@/constants/cassandra-theme';
+import { useCassandraTheme } from '@/components/cassandra/cassandraPalette';
+
+function useRoomStyles() {
+  const { Colors, Gradients, isDark } = useCassandraTheme();
+  const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
+  return { styles, Colors, Gradients, isDark };
+}
 import { toast } from '@/lib/toast';
 import RoomDetailSkeleton from '@/components/cassandra/RoomDetailSkeleton';
 
@@ -62,7 +69,9 @@ const LiveSessionCard = ({
   participants: Participant[];
   sessionId?: string;
   onEnd: () => void;
-}) => (
+}) => {
+  const { styles, Colors, Gradients, isDark } = useRoomStyles();
+  return (
   <View style={styles.liveCard}>
     <View style={styles.liveHeader}>
       <View style={styles.liveDot} />
@@ -87,11 +96,14 @@ const LiveSessionCard = ({
       <Text style={styles.endBtnText}>End Session</Text>
     </TouchableOpacity>
   </View>
-);
+  );
+};
 
 // ─── Speaker Map ────────────────────────────────────────────────────────────
 
-const SpeakerMapCard = ({ map }: { map: SpeakerMapEntry[] }) => (
+const SpeakerMapCard = ({ map }: { map: SpeakerMapEntry[] }) => {
+  const { styles, Colors, Gradients, isDark } = useRoomStyles();
+  return (
   <View style={styles.section}>
     <Text style={styles.sectionTitle}>Speakers</Text>
     <View style={styles.speakerList}>
@@ -108,7 +120,8 @@ const SpeakerMapCard = ({ map }: { map: SpeakerMapEntry[] }) => (
       ))}
     </View>
   </View>
-);
+  );
+};
 
 // ─── Transcript Segment ─────────────────────────────────────────────────────
 
@@ -118,6 +131,7 @@ const TranscriptSegment = ({ segment, index }: { segment: EnrichedTranscriptSegm
   const secs = startSec % 60;
   const timeStr = `${mins}:${secs.toString().padStart(2, '0')}`;
   const color = speakerColor(segment.speaker_id);
+  const { styles, Colors, Gradients, isDark } = useRoomStyles();
 
   return (
     <View style={[styles.segment, index % 2 === 0 && styles.segmentAlt]}>
@@ -141,14 +155,16 @@ const TranscriptSegment = ({ segment, index }: { segment: EnrichedTranscriptSegm
 
 // ─── Action Item ────────────────────────────────────────────────────────────
 
-const statusConfig: Record<string, { color: string; bg: string }> = {
-  open: { color: Colors.warning, bg: 'rgba(245,158,11,0.12)' },
+const statusConfigFor = (Colors: any, isDark: boolean): Record<string, { color: string; bg: string }> => ({
+  open: { color: isDark ? Colors.warning : '#B45309', bg: 'rgba(245,158,11,0.12)' },
   in_progress: { color: Colors.cyan, bg: 'rgba(34,211,238,0.12)' },
-  resolved: { color: Colors.success, bg: 'rgba(16,185,129,0.12)' },
-  dismissed: { color: Colors.textMuted, bg: 'rgba(255,255,255,0.06)' },
-};
+  resolved: { color: isDark ? Colors.success : '#047857', bg: 'rgba(16,185,129,0.12)' },
+  dismissed: { color: Colors.textMuted, bg: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)' },
+});
 
 const ActionItemRow = ({ item, onToggle }: { item: ActionItem; onToggle: () => void }) => {
+  const { styles, Colors, Gradients, isDark } = useRoomStyles();
+  const statusConfig = statusConfigFor(Colors, isDark);
   const cfg = statusConfig[item.status] ?? statusConfig.open;
   return (
     <View style={styles.actionItem}>
@@ -179,18 +195,23 @@ const ActionItemRow = ({ item, onToggle }: { item: ActionItem; onToggle: () => v
 
 // ─── No Analysis Placeholder ────────────────────────────────────────────────
 
-const NoAnalysisCard = () => (
+const NoAnalysisCard = () => {
+  const { styles, Colors, Gradients, isDark } = useRoomStyles();
+  return (
   <View style={styles.noAnalysis}>
     <ActivityIndicator size="small" color={Colors.violet} />
     <Text style={styles.noAnalysisText}>
       Analysis is being generated. This usually takes a few minutes after the session ends.
     </Text>
   </View>
-);
+  );
+};
 
 // ─── Summary Card ───────────────────────────────────────────────────────────
 
-const SummaryCard = ({ text, score }: { text: string; score?: number }) => (
+const SummaryCard = ({ text, score }: { text: string; score?: number }) => {
+  const { styles, Colors, Gradients, isDark } = useRoomStyles();
+  return (
   <View style={styles.section}>
     <View style={styles.sectionHeader}>
       <Text style={styles.sectionTitle}>Summary</Text>
@@ -202,11 +223,26 @@ const SummaryCard = ({ text, score }: { text: string; score?: number }) => (
     </View>
     <Text style={styles.summaryText}>{text}</Text>
   </View>
-);
+  );
+};
 
 // ─── Main Screen ────────────────────────────────────────────────────────────
 
 // ─── Error Boundary ─────────────────────────────────────────────────────────
+
+// Error fallback as a function component so it can read the theme.
+const RoomDetailErrorFallback = ({ message, onRetry }: { message?: string; onRetry: () => void }) => {
+  const { styles, Colors, Gradients, isDark } = useRoomStyles();
+  return (
+    <View style={[styles.container, styles.center]}>
+      <Text style={styles.errorTitle}>Something went wrong</Text>
+      <Text style={styles.errorMsg}>{message}</Text>
+      <TouchableOpacity style={styles.retryBtn} onPress={onRetry} activeOpacity={0.8}>
+        <Text style={styles.retryBtnText}>Try again</Text>
+      </TouchableOpacity>
+    </View>
+  );
+};
 
 class RoomDetailErrorBoundary extends Component<
   { children: ReactNode },
@@ -222,17 +258,10 @@ class RoomDetailErrorBoundary extends Component<
   render() {
     if (this.state.hasError) {
       return (
-        <View style={[styles.container, styles.center]}>
-          <Text style={styles.errorTitle}>Something went wrong</Text>
-          <Text style={styles.errorMsg}>{this.state.error?.message}</Text>
-          <TouchableOpacity
-            style={styles.retryBtn}
-            onPress={() => this.setState({ hasError: false })}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.retryBtnText}>Try again</Text>
-          </TouchableOpacity>
-        </View>
+        <RoomDetailErrorFallback
+          message={this.state.error?.message}
+          onRetry={() => this.setState({ hasError: false })}
+        />
       );
     }
     return this.props.children;
@@ -249,6 +278,7 @@ function RoomDetailContent() {
   }>();
 
   const [isEnding, setIsEnding] = useState(false);
+  const { styles, Colors, Gradients, isDark } = useRoomStyles();
 
   const fetchRoom = useCallback(async () => {
     if (!roomId) return null;
@@ -407,7 +437,7 @@ function RoomDetailContent() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (Colors: any, isDark: boolean) => StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.bgDeep },
   flex: { flex: 1 },
   loadingCenter: { alignItems: 'center', justifyContent: 'center' },
@@ -415,7 +445,7 @@ const styles = StyleSheet.create({
 
   errorText: { ...Typography.body, color: Colors.textMuted, textAlign: 'center', marginBottom: Spacing.md },
   backBtn: { paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm, backgroundColor: Colors.violet, borderRadius: Radius.lg },
-  backBtnText: { ...Typography.body, color: Colors.textPrimary, fontWeight: '600' },
+  backBtnText: { ...Typography.body, color: isDark ? Colors.textPrimary : '#FFFFFF', fontWeight: '600' },
 
   roomMeta: { marginBottom: Spacing.lg },
   roomProperty: { ...Typography.caption, color: Colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.5 },
@@ -423,7 +453,7 @@ const styles = StyleSheet.create({
 
   // Live
   liveCard: {
-    backgroundColor: Colors.bgCard,
+    backgroundColor: isDark ? Colors.bgCard : '#FFFFFF',
     borderRadius: Radius.xl,
     padding: Spacing.lg,
     borderWidth: 1,
@@ -443,7 +473,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  participantInitial: { ...Typography.h3, color: Colors.textPrimary },
+  participantInitial: { ...Typography.h3, color: isDark ? Colors.textPrimary : '#FFFFFF' },
   waitingText: { ...Typography.body, color: Colors.textMuted },
   endBtn: {
     backgroundColor: Colors.error,
@@ -451,7 +481,7 @@ const styles = StyleSheet.create({
     borderRadius: Radius.lg,
     alignItems: 'center',
   },
-  endBtnText: { ...Typography.body, color: Colors.textPrimary, fontWeight: '600' },
+  endBtnText: { ...Typography.body, color: isDark ? Colors.textPrimary : '#FFFFFF', fontWeight: '600' },
 
   // Sections
   section: { marginBottom: Spacing.xl },
@@ -495,7 +525,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  checkmark: { color: Colors.textPrimary, fontSize: 11, fontWeight: '700' },
+  checkmark: { color: isDark ? Colors.textPrimary : '#FFFFFF', fontSize: 11, fontWeight: '700' },
   actionContent: { flex: 1, gap: 4 },
   actionDesc: { ...Typography.body, color: Colors.textPrimary, lineHeight: 22 },
   actionResolved: { textDecorationLine: 'line-through', color: Colors.textMuted },
@@ -512,7 +542,7 @@ const styles = StyleSheet.create({
 
   // Transcript
   segment: { paddingVertical: Spacing.md, borderBottomWidth: 1, borderBottomColor: Colors.borderGlass },
-  segmentAlt: { backgroundColor: 'rgba(255,255,255,0.02)' },
+  segmentAlt: { backgroundColor: isDark ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.02)' },
   segmentMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
   speakerPill: {
     paddingHorizontal: 8,
@@ -528,7 +558,7 @@ const styles = StyleSheet.create({
 
   // No analysis
   noAnalysis: {
-    backgroundColor: Colors.bgCard,
+    backgroundColor: isDark ? Colors.bgCard : '#FFFFFF',
     borderRadius: Radius.xl,
     padding: Spacing.xl,
     alignItems: 'center',
@@ -541,7 +571,7 @@ const styles = StyleSheet.create({
   errorTitle: { ...Typography.h3, color: Colors.error, marginBottom: Spacing.sm },
   errorMsg: { ...Typography.body, color: Colors.textMuted, textAlign: 'center', marginBottom: Spacing.lg },
   retryBtn: { backgroundColor: Colors.violet, paddingHorizontal: Spacing.xl, paddingVertical: Spacing.md, borderRadius: Radius.lg },
-  retryBtnText: { ...Typography.body, color: Colors.textPrimary, fontWeight: '600' },
+  retryBtnText: { ...Typography.body, color: isDark ? Colors.textPrimary : '#FFFFFF', fontWeight: '600' },
 });
 
 export default function RoomDetailScreen() {

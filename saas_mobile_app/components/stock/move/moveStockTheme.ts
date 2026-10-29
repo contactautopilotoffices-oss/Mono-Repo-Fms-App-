@@ -98,7 +98,7 @@ export function useMoveStockTokens(): MoveStockTokens {
       divider: '#EEF0F5',
       text: colors.textPrimary,
       subtext: colors.textSecondary,
-      muted: '#9CA3AF',
+      muted: '#6B7280', // was #9CA3AF: meta text needs >= 4.5:1 on white
       accent: '#4F46E5',
       accentSoft: 'rgba(79,70,229,0.10)',
       accentBorder: 'rgba(79,70,229,0.28)',

@@ -2,6 +2,8 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
 import { CheckCircle2, X } from 'lucide-react-native';
 import type { VisitorLog, ApprovalStatus } from '@/services/vmsService';
+import { useTheme } from '@/context/ThemeContext';
+import { readableTone } from '@/components/tenant/tenantGlass';
 
 /**
  * Approval badge + actions shared by the admin, tenant and org visitor screens.
@@ -33,10 +35,12 @@ export function getTenantStatusDisplay(v: Pick<VisitorLog, 'status' | 'approval_
 }
 
 export function StatusPill({ label, text, bg, border }: { label: string; text: string; bg: string; border: string }) {
+  // Amber / emerald / rose labels are too light on white; light mode uses a darker tone of the same hue.
+  const { isDark } = useTheme();
   return (
     <View style={[styles.pill, { backgroundColor: bg, borderColor: border }]}>
       <View style={[styles.dot, { backgroundColor: text }]} />
-      <Text style={[styles.pillText, { color: text }]} numberOfLines={1}>
+      <Text style={[styles.pillText, { color: readableTone(text, isDark) }]} numberOfLines={1}>
         {label}
       </Text>
     </View>
@@ -52,6 +56,7 @@ export function ApproveRejectButtons({
   loading?: boolean;
   large?: boolean;
 }) {
+  const { isDark } = useTheme();
   return (
     <View style={styles.btnRow}>
       <TouchableOpacity
@@ -75,8 +80,8 @@ export function ApproveRejectButtons({
         disabled={loading}
         activeOpacity={0.8}
       >
-        <X size={large ? 16 : 13} color={APPROVAL_COLORS.rejected.text} />
-        <Text style={[styles.btnText, large && styles.btnTextLarge, { color: APPROVAL_COLORS.rejected.text }]}>
+        <X size={large ? 16 : 13} color={readableTone(APPROVAL_COLORS.rejected.text, isDark)} />
+        <Text style={[styles.btnText, large && styles.btnTextLarge, { color: readableTone(APPROVAL_COLORS.rejected.text, isDark) }]}>
           {large ? 'Reject Entry' : 'Reject'}
         </Text>
       </TouchableOpacity>

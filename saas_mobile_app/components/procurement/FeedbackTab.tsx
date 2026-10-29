@@ -21,7 +21,7 @@ import * as Sharing from 'expo-sharing';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
-import { Chip, Btn, Banner, Sheet, usePalette, ui, ACCENT, SUCCESS, WARN, DANGER, INFO } from './CatalogUi';
+import { Chip, Btn, Banner, Sheet, usePalette, ui, ACCENT, SUCCESS, WARN, DANGER, INFO, toneText } from './CatalogUi';
 import FeedbackFormSheet from './FeedbackFormSheet';
 import { fetchFeedback, fetchOrgProperties, type FeedbackItem, type FeedbackStats } from '@/services/procurementCatalogService';
 
@@ -290,13 +290,13 @@ export default function FeedbackTab({ organizationId, propertyId, isPropertyAdmi
       >
         {shown && (
           <View>
-            <Text style={[ui.sectionTitle, { color: ACCENT, marginBottom: 8 }]}>Housekeeping, Beverages & Tissue</Text>
+            <Text style={[ui.sectionTitle, { color: toneText(ACCENT, p.isDark), marginBottom: 8 }]}>Housekeeping, Beverages & Tissue</Text>
             <DetailRow label="Material Received as Approved" value={shown.hk_received_as_approved} remark={shown.hk_received_remark} />
             <DetailRow label="Material Quality Rating" value={shown.hk_material_quality} remark={shown.hk_quality_remark} />
-            <Text style={[ui.sectionTitle, { color: ACCENT, marginBottom: 8, marginTop: 6 }]}>Manpower</Text>
+            <Text style={[ui.sectionTitle, { color: toneText(ACCENT, p.isDark), marginBottom: 8, marginTop: 6 }]}>Manpower</Text>
             <DetailRow label="Quality Satisfaction" value={shown.manpower_quality_satisfaction} remark={shown.manpower_quality_remark} />
             <DetailRow label="Reliever On-Time" value={shown.manpower_reliever_on_time} remark={shown.manpower_reliever_remark} />
-            <Text style={[ui.sectionTitle, { color: ACCENT, marginBottom: 8, marginTop: 6 }]}>AMC (Annual Maintenance Contract)</Text>
+            <Text style={[ui.sectionTitle, { color: toneText(ACCENT, p.isDark), marginBottom: 8, marginTop: 6 }]}>AMC (Annual Maintenance Contract)</Text>
             <DetailRow label="Service Report On-Time" value={shown.amc_service_report_on_time} remark={shown.amc_report_remark} />
             <DetailRow label="Services Within Scheduled Time" value={shown.amc_services_on_schedule} remark={shown.amc_schedule_remark} />
             {cleanRemarks ? (

@@ -16,6 +16,7 @@ import Animated, {
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Ionicons } from '@expo/vector-icons';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 const { width: SCREEN_W } = Dimensions.get('window');
 
 export interface Ticket {
@@ -57,6 +58,8 @@ export const TicketStack: React.FC<TicketStackProps> = ({
   height = STACK_HEIGHT,
   emptyMessage = 'No tickets',
 }) => {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   const [order, setOrder] = useState(tickets);
   const translateX = useSharedValue(0);
 
@@ -93,7 +96,7 @@ export const TicketStack: React.FC<TicketStackProps> = ({
   if (order.length === 0) {
     return (
       <View style={[styles.emptyContainer, { height }]}>
-        <Ionicons name="ticket-outline" size={40} color="rgba(255,255,255,0.2)" />
+        <Ionicons name="ticket-outline" size={40} color={tp.icon(0.2)} />
         <Text style={styles.emptyText}>{emptyMessage}</Text>
       </View>
     );
@@ -141,6 +144,8 @@ export const TicketStack: React.FC<TicketStackProps> = ({
 // ────────────────────────────────────────────────────────────────
 
 const TicketCard = memo(function TicketCard({ ticket, onPress }: { ticket: Ticket; onPress?: () => void }) {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   const getPriorityColor = () => {
     switch (ticket.priority?.toLowerCase()) {
       case 'urgent':
@@ -235,7 +240,7 @@ const TicketCard = memo(function TicketCard({ ticket, onPress }: { ticket: Ticke
 
       {/* Swipe Hint */}
       <View style={styles.swipeHint}>
-        <Ionicons name="chevron-forward" size={16} color="rgba(255,255,255,0.3)" />
+        <Ionicons name="chevron-forward" size={16} color={tp.icon(0.3)} />
         <Text style={styles.swipeHintText}>Swipe to next</Text>
       </View>
     </TouchableOpacity>
@@ -246,18 +251,18 @@ const TicketCard = memo(function TicketCard({ ticket, onPress }: { ticket: Ticke
 // Styles
 // ────────────────────────────────────────────────────────────────
 
-const styles = StyleSheet.create({
+const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   emptyContainer: {
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    backgroundColor: tp.fill(0.03),
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)',
+    borderColor: tp.line(0.05),
     borderStyle: 'dashed',
   },
   emptyText: {
-    color: 'rgba(255,255,255,0.3)',
+    color: tp.ink(0.3),
     fontSize: 14,
     marginTop: 12,
   },
@@ -270,10 +275,10 @@ const styles = StyleSheet.create({
   },
   ticketCard: {
     flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: tp.fill(0.08),
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: tp.line(0.1),
     padding: 16,
     margin: 4,
     overflow: 'hidden',
@@ -284,7 +289,7 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#FFFFFF',
+    color: tp.text,
     lineHeight: 20,
   },
   badgesRow: {
@@ -324,7 +329,7 @@ const styles = StyleSheet.create({
   },
   assigneeName: {
     fontSize: 12,
-    color: 'rgba(255,255,255,0.7)',
+    color: tp.ink(0.7),
     flex: 1,
   },
   slaRow: {
@@ -370,7 +375,7 @@ const styles = StyleSheet.create({
   },
   ticketNumber: {
     fontSize: 11,
-    color: 'rgba(255,255,255,0.4)',
+    color: tp.ink(0.4),
     fontWeight: '500',
   },
   swipeHint: {
@@ -384,8 +389,9 @@ const styles = StyleSheet.create({
   },
   swipeHintText: {
     fontSize: 9,
-    color: 'rgba(255,255,255,0.5)',
+    color: tp.ink(0.5),
   },
 });
+const useStyles = createThemedStyles(makeStyles);
 
 export default TicketStack;

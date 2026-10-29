@@ -8,9 +8,11 @@ import WeatherBackground from '@/components/dashboard/WeatherBackground';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StyleSheet } from 'react-native';
 import { isAwaitingApproval } from '@/types/membership';
+import { useTheme } from '@/context/ThemeContext';
 
 export default function Index() {
   const { user, isLoading, membership, isMembershipLoading, signOut } = useAuth();
+  const { colors, isDark } = useTheme();
 
   useEffect(() => {
     if (__DEV__) {
@@ -23,7 +25,7 @@ export default function Index() {
     return (
       <View style={{ flex: 1 }}>
         <LinearGradient
-          colors={['#1c2135', '#0f121e', '#07090e']}
+          colors={isDark ? ['#1c2135', '#0f121e', '#07090e'] : ['#F8FAFC', '#EEF2F6', '#E2E8F0']}
           style={StyleSheet.absoluteFillObject}
         />
         <WeatherBackground condition={undefined} />
@@ -48,7 +50,7 @@ export default function Index() {
     return (
       <View style={{ flex: 1 }}>
         <LinearGradient
-          colors={['#1c2135', '#0f121e', '#07090e']}
+          colors={isDark ? ['#1c2135', '#0f121e', '#07090e'] : ['#F8FAFC', '#EEF2F6', '#E2E8F0']}
           style={StyleSheet.absoluteFillObject}
         />
         <WeatherBackground condition={undefined} />
@@ -110,18 +112,18 @@ export default function Index() {
   // User is authenticated but has no property access and has completed onboarding
   // (they may need to be invited, but we shouldn't log them out)
   return (
-    <View style={{ flex: 1, backgroundColor: '#121212', justifyContent: 'center', alignItems: 'center', padding: 24 }}>
-      <Text style={{ color: '#fff', fontSize: 18, fontWeight: '600', marginBottom: 8 }}>
+    <View style={{ flex: 1, backgroundColor: isDark ? '#121212' : colors.background, justifyContent: 'center', alignItems: 'center', padding: 24 }}>
+      <Text style={{ color: isDark ? '#fff' : colors.textPrimary, fontSize: 18, fontWeight: '600', marginBottom: 8 }}>
         No Properties Assigned
       </Text>
-      <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 14, textAlign: 'center', marginBottom: 24 }}>
+      <Text style={{ color: isDark ? 'rgba(255,255,255,0.6)' : colors.textSecondary, fontSize: 14, textAlign: 'center', marginBottom: 24 }}>
         You don't have access to any properties yet. Contact your administrator.
       </Text>
       <TouchableOpacity 
         onPress={() => signOut()}
-        style={{ paddingVertical: 12, paddingHorizontal: 24, backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 8 }}
+        style={{ paddingVertical: 12, paddingHorizontal: 24, backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)', borderRadius: 8 }}
       >
-        <Text style={{ color: '#fff', fontSize: 14, fontWeight: '500' }}>Log Out</Text>
+        <Text style={{ color: isDark ? '#fff' : colors.textPrimary, fontSize: 14, fontWeight: '500' }}>Log Out</Text>
       </TouchableOpacity>
     </View>
   );

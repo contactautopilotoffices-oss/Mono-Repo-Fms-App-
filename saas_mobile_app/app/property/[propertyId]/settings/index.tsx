@@ -58,6 +58,7 @@ import EditPropertyModal from '@/components/dashboard/EditPropertyModal';
 import PropertyFeaturesCard from '@/components/settings/PropertyFeaturesCard';
 import TicketConfigCard from '@/components/settings/TicketConfigCard';
 import OrgServiceSettingsModal from '@/components/settings/OrgServiceSettingsModal';
+import AppearanceSetting from '@/components/settings/AppearanceSetting';
 import { apiFetch } from '@/utils/api/mobileApi';
 import {
   getPropertyDetails,
@@ -207,7 +208,7 @@ export default function SettingsScreen() {
     styles.widget,
     { backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : '#fff', borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)' },
   ];
-  const sectionLabelColor = { color: isDark ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.4)' };
+  const sectionLabelColor = { color: isDark ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.55)' };
 
   useEffect(() => {
     refreshPermissions();
@@ -507,7 +508,7 @@ export default function SettingsScreen() {
         {/* ── Property ── */}
         {property && (
           <WidgetCard>
-            <Text style={[styles.sectionLabel, { color: isDark ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.4)' }]}>PROPERTY</Text>
+            <Text style={[styles.sectionLabel, sectionLabelColor]}>PROPERTY</Text>
             <View style={styles.propertyRow}>
               {property.image_url ? (
                 <ExpoImage source={{ uri: property.image_url }} style={[styles.propertyThumb, { backgroundColor: 'rgba(148,163,184,0.15)' }]} contentFit="cover" cachePolicy="memory-disk" transition={150} />
@@ -563,7 +564,7 @@ export default function SettingsScreen() {
 
         {/* ── Preferences ── */}
         <WidgetCard>
-          <Text style={[styles.sectionLabel, { color: isDark ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.4)' }]}>PREFERENCES</Text>
+          <Text style={[styles.sectionLabel, sectionLabelColor]}>PREFERENCES</Text>
 
           <MenuRow
             icon={<MapPin size={18} color="#708F96" />}
@@ -592,9 +593,15 @@ export default function SettingsScreen() {
           />
         </WidgetCard>
 
+        {/* ── Appearance ── */}
+        <WidgetCard>
+          <Text style={[styles.sectionLabel, sectionLabelColor]}>APPEARANCE</Text>
+          <AppearanceSetting />
+        </WidgetCard>
+
         {/* ── Permissions ── */}
         <WidgetCard>
-          <Text style={[styles.sectionLabel, { color: isDark ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.4)' }]}>PERMISSIONS</Text>
+          <Text style={[styles.sectionLabel, sectionLabelColor]}>PERMISSIONS</Text>
 
           <MenuRow
             icon={<Camera size={18} color="#708F96" />}
@@ -626,7 +633,7 @@ export default function SettingsScreen() {
 
         {/* ── Support ── */}
         <WidgetCard>
-          <Text style={[styles.sectionLabel, { color: isDark ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.4)' }]}>SUPPORT</Text>
+          <Text style={[styles.sectionLabel, sectionLabelColor]}>SUPPORT</Text>
 
           <MenuRow icon={<Shield size={18} color="#708F96" />} title="Security" subtitle="Password and authentication" onPress={() => setShowSecurityModal(true)} />
           <MenuRow icon={<FileText size={18} color="#708F96" />} title="Terms & Privacy" subtitle="Legal information" onPress={() => router.push('/privacy-policy')} />
@@ -640,7 +647,7 @@ export default function SettingsScreen() {
         </TouchableOpacity>
 
         <View style={{ alignItems: 'center', marginTop: 24, marginBottom: 40 }}>
-          <Text style={[styles.versionText, { color: colors.textTertiary }]}>Autopilot v1.0.0</Text>
+          <Text style={[styles.versionText, { color: colors.textSecondary }]}>Autopilot v1.0.0</Text>
         </View>
       </ScrollView>
 

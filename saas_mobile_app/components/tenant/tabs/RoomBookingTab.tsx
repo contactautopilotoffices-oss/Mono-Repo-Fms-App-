@@ -8,6 +8,7 @@ import { rowEntering } from '@/components/ui/FadeInView';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { useMeetingRoomStore } from '@/stores/meetingRoomStore';
 import { MeetingRoomCard, Room } from './MeetingRoomCard';
+import { useTenantGlass, type TenantGlass } from '../tenantGlass';
 import {
   createMeetingRoomBooking,
   getMeetingRoomSlotsApi,
@@ -52,6 +53,8 @@ const formatLocalDate = (d: Date) => {
 };
 
 export function RoomBookingTab({ propertyId, userId, refreshing, onRefresh }: RoomBookingTabProps) {
+  const g = useTenantGlass();
+  const styles = React.useMemo(() => makeStyles(g), [g]);
   const queryClient = useQueryClient();
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [selectedCapacity, setSelectedCapacity] = useState<number | null>(null);
@@ -243,7 +246,7 @@ export function RoomBookingTab({ propertyId, userId, refreshing, onRefresh }: Ro
         ListEmptyComponent={
           <Animated.View entering={FadeInDown.delay(100)} style={styles.empty}>
             <View style={styles.emptyIconWrap}>
-              <Svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#708F96" strokeWidth="1.5" strokeLinecap="round">
+              <Svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke={g.accent} strokeWidth="1.5" strokeLinecap="round">
                 <Rect x="3" y="3" width="18" height="18" rx="2" />
                 <Path d="M3 9h18M9 21V9" />
               </Svg>
@@ -266,7 +269,7 @@ export function RoomBookingTab({ propertyId, userId, refreshing, onRefresh }: Ro
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (g: TenantGlass) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: 'transparent',
@@ -283,26 +286,26 @@ const styles = StyleSheet.create({
     fontFamily: 'Urbanist',
     fontSize: 18,
     fontWeight: '700',
-    color: '#8B949E',
+    color: g.pick('#8B949E', '#57606A'),
   },
   dateNumActive: {
-    color: '#FFFFFF',
+    color: g.ink(),
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.65)',
+    backgroundColor: g.overlay(0.65),
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
   },
   modalContainer: {
-    backgroundColor: '#1E1E1E',
+    backgroundColor: g.pick('#1E1E1E', '#FFFFFF'),
     borderRadius: 24,
     padding: 24,
     width: '100%',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: g.line(0.1),
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.3,
@@ -321,14 +324,14 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins',
     fontSize: 20,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: g.ink(),
     marginBottom: 10,
     textAlign: 'center',
   },
   modalMessage: {
     fontFamily: 'Urbanist',
     fontSize: 15,
-    color: 'rgba(255,255,255,0.7)',
+    color: g.ink(0.7),
     textAlign: 'center',
     lineHeight: 22,
     marginBottom: 28,
@@ -348,12 +351,12 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 22,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: g.ink(),
     letterSpacing: -0.5,
   },
   subtitle: {
     fontSize: 12,
-    color: 'rgba(255,255,255,0.55)',
+    color: g.ink(0.55),
     marginTop: 2,
     fontWeight: '500',
   },
@@ -365,9 +368,10 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   dateItem: {
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    ...g.shadow,
+    backgroundColor: g.glass(0.05),
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: g.line(0.1),
     borderRadius: 12,
     width: 64,
     height: 72,
@@ -382,23 +386,23 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: 'bold',
     textTransform: 'uppercase',
-    color: 'rgba(255,255,255,0.4)',
+    color: g.ink(0.4),
     marginBottom: 2,
   },
   dateDayNum: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#fff',
+    color: g.ink(),
     marginBottom: 2,
   },
   dateMonthName: {
     fontSize: 10,
     fontWeight: 'bold',
     textTransform: 'uppercase',
-    color: 'rgba(255,255,255,0.4)',
+    color: g.ink(0.4),
   },
   dateTextActive: {
-    color: '#708F96',
+    color: g.accent,
   },
   capacityRow: {
     paddingHorizontal: 16,
@@ -408,9 +412,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: g.glass(0.08),
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: g.line(0.12),
   },
   capChipActive: {
     backgroundColor: '#708F96',
@@ -423,7 +427,7 @@ const styles = StyleSheet.create({
   },
   capChipText: {
     fontSize: 12,
-    color: 'rgba(255,255,255,0.55)',
+    color: g.ink(0.55),
     fontWeight: '500',
   },
   capChipTextActive: {
@@ -435,13 +439,14 @@ const styles = StyleSheet.create({
     paddingBottom: 200,
   },
   empty: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    ...g.shadow,
+    backgroundColor: g.glass(0.08),
     borderRadius: 18,
     padding: 32,
     alignItems: 'center',
     marginTop: 20,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: g.line(0.12),
   },
   emptyIconWrap: {
     width: 60,
@@ -455,12 +460,12 @@ const styles = StyleSheet.create({
   emptyText: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: g.ink(),
     marginBottom: 4,
   },
   emptySubtext: {
     fontSize: 13,
-    color: 'rgba(255,255,255,0.45)',
+    color: g.ink(0.45),
     textAlign: 'center',
   },
 });

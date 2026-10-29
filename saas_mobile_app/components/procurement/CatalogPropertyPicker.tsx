@@ -7,7 +7,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Sheet, Chip, Field, Btn, usePalette, ui, ACCENT } from './CatalogUi';
+import { Sheet, Chip, Field, Btn, usePalette, ui, ACCENT, toneText } from './CatalogUi';
 
 export default function CatalogPropertyPicker({
   visible,
@@ -88,7 +88,7 @@ export default function CatalogPropertyPicker({
           <Field placeholder="Search properties..." value={q} onChangeText={setQ} />
           <View style={{ flexDirection: 'row', marginBottom: 8 }}>
             <TouchableOpacity onPress={() => setSelected(new Set(properties.map((x) => x.id)))}>
-              <Text style={{ color: ACCENT, fontWeight: '700', fontSize: 12, marginRight: 16 }}>Select all</Text>
+              <Text style={{ color: toneText(ACCENT, p.isDark), fontWeight: '700', fontSize: 12, marginRight: 16 }}>Select all</Text>
             </TouchableOpacity>
             <TouchableOpacity onPress={() => setSelected(new Set())}>
               <Text style={{ color: p.subtext, fontWeight: '700', fontSize: 12 }}>Clear</Text>

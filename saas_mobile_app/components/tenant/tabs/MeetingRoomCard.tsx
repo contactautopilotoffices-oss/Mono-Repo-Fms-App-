@@ -4,6 +4,7 @@ import { Image } from 'expo-image';
 import IconButton from '@/components/ui/IconButton';
 import Svg, { Path, Circle, Rect, G, Defs, Pattern, Line } from 'react-native-svg';
 import { Camera, ChevronDown } from 'lucide-react-native';
+import { useTenantGlass, type TenantGlass } from '../tenantGlass';
 
 
 export interface Room {
@@ -60,13 +61,13 @@ function ClockIcon({ color, size = 12 }: { color: string, size?: number }) {
   );
 }
 
-function StripedBackground() {
+function StripedBackground({ stroke }: { stroke: string }) {
   return (
     <View style={StyleSheet.absoluteFill}>
       <Svg width="100%" height="100%">
         <Defs>
           <Pattern id="stripes" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <Line x1="0" y1="0" x2="0" y2="8" stroke="rgba(255,255,255,0.15)" strokeWidth="4" />
+            <Line x1="0" y1="0" x2="0" y2="8" stroke={stroke} strokeWidth="4" />
           </Pattern>
         </Defs>
         <Rect width="100%" height="100%" fill="url(#stripes)" />
@@ -103,6 +104,8 @@ function addMinutes(time: string, mins: number): string {
 }
 
 export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }: MeetingRoomCardProps) {
+  const g = useTenantGlass();
+  const styles = React.useMemo(() => makeStyles(g), [g]);
   const dynamicTimelineSlots = React.useMemo(() => {
     if (!apiSlots || apiSlots.length === 0) {
       const defaultSlots = [];
@@ -290,7 +293,7 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
         ) : (
           <View style={styles.photoWrap}>
             <View style={[styles.photoThumb, styles.photoPlaceholder]}>
-              <RoomIcon color="rgba(255,255,255,0.3)" />
+              <RoomIcon color={g.ink(0.3)} />
             </View>
           </View>
         )}
@@ -336,7 +339,7 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
         <View style={styles.bookingHeader}>
             <Text style={styles.sectionTitle}>Select Time</Text>
             <TouchableOpacity onPress={() => setIsCustomTime(!isCustomTime)} style={styles.toggleBtn}>
-                <ClockIcon color="#708F96" />
+                <ClockIcon color={g.accent} />
                 <Text style={styles.toggleText}>{isCustomTime ? 'Quick Picks' : 'Custom Time'}</Text>
             </TouchableOpacity>
         </View>
@@ -353,7 +356,7 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
                             onPress={() => { setShowStartDropdown(true); setShowEndDropdown(false); }}
                         >
                             <Text style={styles.dropdownBtnText}>{formatTimeForDisplay(customStart)}</Text>
-                            <ChevronDown color="rgba(255,255,255,0.5)" size={16} />
+                            <ChevronDown color={g.ink(0.5)} size={16} />
                         </TouchableOpacity>
                     </View>
 
@@ -365,7 +368,7 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
                             onPress={() => { setShowEndDropdown(true); setShowStartDropdown(false); }}
                         >
                             <Text style={styles.dropdownBtnText}>{formatTimeForDisplay(customEnd)}</Text>
-                            <ChevronDown color="rgba(255,255,255,0.5)" size={16} />
+                            <ChevronDown color={g.ink(0.5)} size={16} />
                         </TouchableOpacity>
                     </View>
                 </View>
@@ -412,7 +415,7 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
                 <TextInput
                   style={styles.commentInput}
                   placeholder="e.g. Project review with design team"
-                  placeholderTextColor="rgba(255,255,255,0.3)"
+                  placeholderTextColor={g.ink(0.3)}
                   value={customComment}
                   onChangeText={setCustomComment}
                   multiline
@@ -454,26 +457,26 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
                                 { overflow: 'hidden' }, // Ensure absolute children are clipped
                                 isBooked && styles.slotBtnBooked,
                                 (!isBooked && !isPartial) && styles.slotBtnAvailable,
-                                isPartial && { borderColor: 'rgba(212,160,23,0.3)' }
+                                isPartial && { borderColor: g.pick('rgba(212,160,23,0.3)', 'rgba(161,122,12,0.45)') }
                             ]}
                         >
                             {isPartial && (
                                 <View style={[StyleSheet.absoluteFill, { flexDirection: 'row' }]}>
                                     <View style={{
                                         flex: 1,
-                                        backgroundColor: avail.position === 'left' ? 'transparent' : 'rgba(212,160,23,0.1)',
+                                        backgroundColor: avail.position === 'left' ? 'transparent' : g.pick('rgba(212,160,23,0.1)', 'rgba(212,160,23,0.16)'),
                                         borderRightWidth: avail.position === 'left' ? 0 : 1,
-                                        borderColor: 'rgba(212,160,23,0.3)',
+                                        borderColor: g.pick('rgba(212,160,23,0.3)', 'rgba(161,122,12,0.45)'),
                                         overflow: 'hidden'
                                     }}>
-                                        {avail.position === 'left' && <StripedBackground />}
+                                        {avail.position === 'left' && <StripedBackground stroke={g.line(0.15)} />}
                                     </View>
                                     <View style={{
                                         flex: 1,
-                                        backgroundColor: avail.position === 'right' ? 'transparent' : 'rgba(212,160,23,0.1)',
+                                        backgroundColor: avail.position === 'right' ? 'transparent' : g.pick('rgba(212,160,23,0.1)', 'rgba(212,160,23,0.16)'),
                                         overflow: 'hidden'
                                     }}>
-                                        {avail.position === 'right' && <StripedBackground />}
+                                        {avail.position === 'right' && <StripedBackground stroke={g.line(0.15)} />}
                                     </View>
                                 </View>
                             )}
@@ -506,7 +509,7 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
                         <TextInput
                           style={[styles.commentInput, { marginBottom: 20 }]}
                           placeholder="Add comment (optional)"
-                          placeholderTextColor="rgba(255,255,255,0.3)"
+                          placeholderTextColor={g.ink(0.3)}
                           value={shownPartial.comment}
                           onChangeText={(text) => partialConfirm && setPartialConfirm({ ...partialConfirm, comment: text })}
                           multiline
@@ -517,7 +520,7 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
                         <TextInput
                           style={[styles.commentInput, { marginBottom: 20 }]}
                           placeholder="e.g. user@gmail.com or invitee email..."
-                          placeholderTextColor="rgba(255,255,255,0.3)"
+                          placeholderTextColor={g.ink(0.3)}
                           value={shownPartial.attendeeEmail}
                           onChangeText={(text) => partialConfirm && setPartialConfirm({ ...partialConfirm, attendeeEmail: text })}
                           keyboardType="email-address"
@@ -532,7 +535,7 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
                         <TextInput
                           style={[styles.commentInput, { marginBottom: 20 }]}
                           placeholder="Add comment (optional)"
-                          placeholderTextColor="rgba(255,255,255,0.3)"
+                          placeholderTextColor={g.ink(0.3)}
                           value={shownPending.comment}
                           onChangeText={(text) => pendingBooking && setPendingBooking({ ...pendingBooking, comment: text })}
                           multiline
@@ -543,7 +546,7 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
                         <TextInput
                           style={[styles.commentInput, { marginBottom: 20 }]}
                           placeholder="e.g. user@gmail.com or invitee email..."
-                          placeholderTextColor="rgba(255,255,255,0.3)"
+                          placeholderTextColor={g.ink(0.3)}
                           value={shownPending.attendeeEmail}
                           onChangeText={(text) => pendingBooking && setPendingBooking({ ...pendingBooking, attendeeEmail: text })}
                           keyboardType="email-address"
@@ -580,14 +583,15 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (g: TenantGlass) => StyleSheet.create({
   card: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    ...g.shadow,
+    backgroundColor: g.glass(0.08),
     borderRadius: 16,
     padding: 16,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: g.line(0.12),
   },
   headerRow: {
     flexDirection: 'row',
@@ -630,7 +634,7 @@ const styles = StyleSheet.create({
   roomName: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: '#fff',
+    color: g.ink(),
     marginBottom: 4,
   },
   metaRow: {
@@ -639,18 +643,18 @@ const styles = StyleSheet.create({
   },
   metaText: {
     fontSize: 12,
-    color: 'rgba(255,255,255,0.6)',
+    color: g.ink(0.6),
     fontWeight: '500',
   },
   metaDot: {
-    color: 'rgba(255,255,255,0.3)',
+    color: g.ink(0.3),
     marginHorizontal: 6,
     fontSize: 12,
     marginTop: -2,
   },
   bookingSection: {
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.08)',
+    borderTopColor: g.line(0.08),
     paddingTop: 12,
   },
   bookingHeader: {
@@ -662,7 +666,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 11,
     fontWeight: 'bold',
-    color: 'rgba(255,255,255,0.5)',
+    color: g.ink(0.5),
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
@@ -674,12 +678,12 @@ const styles = StyleSheet.create({
   toggleText: {
     fontSize: 10,
     fontWeight: 'bold',
-    color: '#708F96',
+    color: g.accent,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   customTimeBox: {
-    backgroundColor: 'rgba(0,0,0,0.2)',
+    backgroundColor: g.recess(0.2),
     borderRadius: 12,
     padding: 12,
   },
@@ -693,39 +697,39 @@ const styles = StyleSheet.create({
   },
   timeLabel: {
     fontSize: 10,
-    color: 'rgba(255,255,255,0.5)',
+    color: g.ink(0.5),
     fontWeight: 'bold',
     marginBottom: 6,
   },
   timeInput: {
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: g.glass(0.05),
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: g.line(0.1),
     borderRadius: 8,
-    color: '#fff',
+    color: g.ink(),
     paddingHorizontal: 12,
     paddingVertical: 8,
     fontSize: 14,
   },
   errorText: {
-    color: '#FF6B6B',
+    color: g.pick('#FF6B6B', '#DC2626'),
     fontSize: 10,
     fontWeight: 'bold',
     marginBottom: 8,
   },
   inputLabel: {
     fontSize: 11,
-    color: 'rgba(255,255,255,0.5)',
+    color: g.ink(0.5),
     fontWeight: 'bold',
     marginBottom: 6,
     marginTop: 12,
   },
   commentInput: {
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: g.glass(0.05),
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: g.line(0.1),
     borderRadius: 8,
-    color: '#fff',
+    color: g.ink(),
     paddingHorizontal: 12,
     paddingVertical: 8,
     fontSize: 13,
@@ -753,25 +757,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: g.glass(0.05),
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: g.line(0.1),
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 12,
   },
   dropdownBtnText: {
-    color: '#FFF',
+    color: g.ink(),
     fontSize: 14,
     fontWeight: '600',
   },
   modalDropdownContainer: {
-    backgroundColor: '#1E2330',
+    backgroundColor: g.pick('#1E2330', '#FFFFFF'),
     borderRadius: 16,
     width: '80%',
     maxWidth: 320,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: g.line(0.1),
     overflow: 'hidden',
     maxHeight: '80%',
   },
@@ -779,11 +783,11 @@ const styles = StyleSheet.create({
     padding: 16,
     alignItems: 'center',
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.05)',
-    backgroundColor: 'rgba(255,255,255,0.02)',
+    borderTopColor: g.line(0.05),
+    backgroundColor: g.glass(0.02),
   },
   modalCloseBtnText: {
-    color: '#708F96',
+    color: g.accent,
     fontWeight: 'bold',
     fontSize: 14,
   },
@@ -791,17 +795,17 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 12,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.05)',
+    borderBottomColor: g.line(0.05),
   },
   dropdownItemSelected: {
     backgroundColor: 'rgba(112,143,150,0.15)',
   },
   dropdownItemText: {
-    color: 'rgba(255,255,255,0.7)',
+    color: g.ink(0.7),
     fontSize: 14,
   },
   dropdownItemTextSelected: {
-    color: '#FFF',
+    color: g.ink(),
     fontWeight: 'bold',
   },
 
@@ -810,7 +814,7 @@ const styles = StyleSheet.create({
     paddingBottom: 4,
   },
   noSlotsText: {
-    color: 'rgba(255,255,255,0.5)',
+    color: g.ink(0.5),
     fontSize: 12,
     fontStyle: 'italic',
   },
@@ -829,10 +833,10 @@ const styles = StyleSheet.create({
   },
   slotBtnBooked: {
     borderColor: 'transparent',
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: g.pick('rgba(255,255,255,0.05)', 'rgba(15,23,42,0.05)'),
   },
   slotBtnPartial: {
-    borderColor: 'rgba(212,160,23,0.3)',
+    borderColor: g.pick('rgba(212,160,23,0.3)', 'rgba(161,122,12,0.45)'),
     backgroundColor: 'rgba(212,160,23,0.1)',
   },
   slotTime: {
@@ -846,56 +850,56 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   slotTimeAvailable: {
-    color: '#fff',
+    color: g.ink(),
   },
   slotTimeBooked: {
-    color: 'rgba(255,255,255,0.3)',
+    color: g.ink(0.3),
   },
   slotAmPmAvailable: {
-    color: '#708F96',
+    color: g.accent,
   },
   slotAmPmPartial: {
-    color: '#D4A017',
+    color: g.pick('#D4A017', '#8A6A0B'),
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.7)',
+    backgroundColor: g.overlay(0.7),
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
   },
   modalContent: {
-    backgroundColor: '#1E2330',
+    backgroundColor: g.pick('#1E2330', '#FFFFFF'),
     borderRadius: 20,
     padding: 24,
     width: '100%',
     maxWidth: 340,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: g.line(0.1),
   },
   modalTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#fff',
+    color: g.ink(),
     marginBottom: 8,
     textAlign: 'center',
   },
   modalDesc: {
     fontSize: 14,
-    color: 'rgba(255,255,255,0.6)',
+    color: g.ink(0.6),
     textAlign: 'center',
     marginBottom: 16,
   },
   modalTime: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#708F96',
+    color: g.accent,
     textAlign: 'center',
     marginBottom: 24,
   },
   modalComment: {
     fontSize: 12,
-    color: 'rgba(255,255,255,0.7)',
+    color: g.ink(0.7),
     textAlign: 'center',
     marginBottom: 16,
   },
@@ -908,11 +912,11 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.2)',
+    borderColor: g.line(0.2),
     alignItems: 'center',
   },
   modalCancelText: {
-    color: 'rgba(255,255,255,0.7)',
+    color: g.ink(0.7),
     fontWeight: 'bold',
   },
   modalConfirm: {

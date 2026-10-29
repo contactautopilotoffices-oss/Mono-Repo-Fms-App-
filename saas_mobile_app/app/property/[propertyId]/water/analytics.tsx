@@ -368,7 +368,7 @@ export default function WaterAnalyticsScreen() {
               </View>
 
               {chartData.length === 0 || chartEmpty ? (
-                <Text style={[styles.emptyChart, { color: colors.textTertiary }]}>No data logged for selected period</Text>
+                <Text style={[styles.emptyChart, { color: isDark ? colors.textTertiary : colors.textSecondary }]}>No data logged for selected period</Text>
               ) : (
                 <View style={styles.chart}>
                   {chartData.map((point, idx) => {
@@ -378,7 +378,7 @@ export default function WaterAnalyticsScreen() {
                         <View style={styles.barWrap}>
                           <View style={[styles.bar, { height: `${Math.max(heightPct, 4)}%`, backgroundColor: barColor }]} />
                         </View>
-                        <Text style={[styles.barLabel, { color: colors.textTertiary }]} numberOfLines={1}>{point.date}</Text>
+                        <Text style={[styles.barLabel, { color: isDark ? colors.textTertiary : colors.textSecondary }]} numberOfLines={1}>{point.date}</Text>
                       </View>
                     );
                   })}
@@ -398,7 +398,7 @@ export default function WaterAnalyticsScreen() {
         contentContainerStyle={{ paddingHorizontal: 16 }}
       >
         {sources.length === 0 ? (
-          <Text style={[styles.emptyChart, { color: colors.textTertiary }]}>No water sources configured.</Text>
+          <Text style={[styles.emptyChart, { color: isDark ? colors.textTertiary : colors.textSecondary }]}>No water sources configured.</Text>
         ) : (
           sources.map((source) => (
             <WaterLoggerCard

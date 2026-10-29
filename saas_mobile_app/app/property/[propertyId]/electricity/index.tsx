@@ -128,6 +128,8 @@ function CustomDatePicker({
   onClose: () => void;
   colors: typeof Colors.light;
 }) {
+  const { isDark } = useTheme();
+  const styles = STYLES[isDark ? "dark" : "light"];
   const [viewYear, setViewYear] = useState(() =>
     new Date(selectedDate + "T00:00:00").getFullYear(),
   );
@@ -292,8 +294,12 @@ const MeterCard = React.memo(function MeterCard({
   colors: typeof Colors.light;
   onPress?: () => void;
 }) {
+  const { isDark } = useTheme();
+  const styles = STYLES[isDark ? "dark" : "light"];
   const isLive = meter.status === "active";
   const statusColor = isLive ? "#10B981" : "#EF4444";
+  // Status text on white needs deeper shades; dark keeps the original colours.
+  const statusTextColor = isDark ? statusColor : isLive ? "#047857" : "#DC2626";
   const statusLabel = isLive ? "Live" : "Idle";
 
   // Compute energy percentage against a reasonable max scale (e.g. 5000 units, or dynamic relative scale)
@@ -316,8 +322,8 @@ const MeterCard = React.memo(function MeterCard({
         style={[
           styles.meterCard,
           {
-            backgroundColor: "rgba(255, 255, 255, 0.05)",
-            borderColor: "rgba(255, 255, 255, 0.1)",
+            backgroundColor: isDark ? "rgba(255, 255, 255, 0.05)" : "rgba(15,23,42,0.04)",
+            borderColor: isDark ? "rgba(255, 255, 255, 0.1)" : "rgba(15,23,42,0.10)",
             borderWidth: 1,
           },
         ]}
@@ -330,7 +336,7 @@ const MeterCard = React.memo(function MeterCard({
             <Text
               style={[
                 styles.meterCardMeta,
-                { color: "rgba(255, 255, 255, 0.4)" },
+                { color: isDark ? "rgba(255, 255, 255, 0.4)" : "#6B7280" },
               ]}
             >
               {meter.meter_type === "main"
@@ -356,14 +362,14 @@ const MeterCard = React.memo(function MeterCard({
                   { backgroundColor: statusColor },
                 ]}
               />
-              <Text style={[styles.meterStatusText, { color: statusColor }]}>
+              <Text style={[styles.meterStatusText, { color: statusTextColor }]}>
                 {statusLabel}
               </Text>
             </View>
             <Ionicons
               name="open-outline"
               size={18}
-              color="rgba(255, 255, 255, 0.5)"
+              color={isDark ? "rgba(255, 255, 255, 0.5)" : "#6B7280"}
             />
           </View>
         </View>
@@ -373,12 +379,12 @@ const MeterCard = React.memo(function MeterCard({
             <Ionicons
               name="flash-outline"
               size={14}
-              color="rgba(255, 255, 255, 0.6)"
+              color={isDark ? "rgba(255, 255, 255, 0.6)" : "#4B5563"}
             />
             <Text
               style={[
                 styles.genCardFuelLabel,
-                { color: "rgba(255, 255, 255, 0.5)" },
+                { color: isDark ? "rgba(255, 255, 255, 0.5)" : "#6B7280" },
               ]}
             >
               Energy Consumed
@@ -391,7 +397,7 @@ const MeterCard = React.memo(function MeterCard({
               styles.gaugeTrack,
               {
                 height: 8,
-                backgroundColor: "rgba(255, 255, 255, 0.08)",
+                backgroundColor: isDark ? "rgba(255, 255, 255, 0.08)" : "rgba(15,23,42,0.06)",
                 borderRadius: 4,
                 overflow: "hidden",
                 marginVertical: 8,
@@ -412,7 +418,7 @@ const MeterCard = React.memo(function MeterCard({
             style={[
               styles.gaugeLabel,
               {
-                color: "rgba(255, 255, 255, 0.5)",
+                color: isDark ? "rgba(255, 255, 255, 0.5)" : "#6B7280",
                 fontSize: 13,
                 fontFamily: "Urbanist-Medium",
               },
@@ -427,32 +433,32 @@ const MeterCard = React.memo(function MeterCard({
           style={[
             styles.costRow,
             {
-              backgroundColor: "rgba(255, 255, 255, 0.03)",
+              backgroundColor: isDark ? "rgba(255, 255, 255, 0.03)" : "rgba(15,23,42,0.03)",
               borderRadius: 10,
               padding: 10,
               marginBottom: 12,
               borderWidth: 1,
-              borderColor: "rgba(255, 255, 255, 0.05)",
+              borderColor: isDark ? "rgba(255, 255, 255, 0.05)" : "rgba(15,23,42,0.08)",
             },
           ]}
         >
           <View style={styles.costItem}>
             <Text
-              style={[styles.costLabel, { color: "rgba(255, 255, 255, 0.4)" }]}
+              style={[styles.costLabel, { color: isDark ? "rgba(255, 255, 255, 0.4)" : "#6B7280" }]}
             >
               Tariff Rate
             </Text>
-            <Text style={[styles.costValue, { color: "#FFFFFF" }]}>
+            <Text style={[styles.costValue, { color: isDark ? "#FFFFFF" : colors.text }]}>
               {tariffRate > 0 ? `₹${tariffRate.toFixed(2)}` : "N/A"}
             </Text>
           </View>
           <View style={styles.costItem}>
             <Text
-              style={[styles.costLabel, { color: "rgba(255, 255, 255, 0.4)" }]}
+              style={[styles.costLabel, { color: isDark ? "rgba(255, 255, 255, 0.4)" : "#6B7280" }]}
             >
               Est. Cost
             </Text>
-            <Text style={[styles.costValue, { color: "#10B981" }]}>
+            <Text style={[styles.costValue, { color: isDark ? "#10B981" : "#047857" }]}>
               {cost > 0 ? `₹${cost.toFixed(2)}` : "-"}
             </Text>
           </View>
@@ -463,13 +469,13 @@ const MeterCard = React.memo(function MeterCard({
             <Ionicons
               name="time-outline"
               size={14}
-              color="rgba(255, 255, 255, 0.4)"
+              color={isDark ? "rgba(255, 255, 255, 0.4)" : "#6B7280"}
             />
             <Text
               style={[
                 styles.genCardFooterText,
                 {
-                  color: "rgba(255, 255, 255, 0.4)",
+                  color: isDark ? "rgba(255, 255, 255, 0.4)" : "#6B7280",
                   fontFamily: "Urbanist-Medium",
                 },
               ]}
@@ -485,22 +491,22 @@ const MeterCard = React.memo(function MeterCard({
             <Ionicons
               name="arrow-forward-outline"
               size={12}
-              color="rgba(255, 255, 255, 0.2)"
+              color={isDark ? "rgba(255, 255, 255, 0.2)" : "#9CA3AF"}
             />
             <Ionicons
               name="pulse-outline"
               size={12}
-              color="rgba(255, 255, 255, 0.2)"
+              color={isDark ? "rgba(255, 255, 255, 0.2)" : "#9CA3AF"}
             />
             <Ionicons
               name="stats-chart-outline"
               size={12}
-              color="rgba(255, 255, 255, 0.2)"
+              color={isDark ? "rgba(255, 255, 255, 0.2)" : "#9CA3AF"}
             />
             <Ionicons
               name="arrow-forward-outline"
               size={12}
-              color="rgba(255, 255, 255, 0.2)"
+              color={isDark ? "rgba(255, 255, 255, 0.2)" : "#9CA3AF"}
             />
           </View>
         </View>
@@ -530,6 +536,8 @@ function LogReadingModal({
   initialMeterId?: string | null;
   readings: ElectricityReading[];
 }) {
+  const { isDark } = useTheme();
+  const styles = STYLES[isDark ? "dark" : "light"];
   const [selectedMeterId, setSelectedMeterId] = useState<string>("");
   const [closingReading, setClosingReading] = useState("");
   const [notes, setNotes] = useState("");
@@ -990,6 +998,8 @@ function RecentReadingsList({
   onDelete?: (id: string) => void;
   deletingId?: string | null;
 }) {
+  const { isDark } = useTheme();
+  const styles = STYLES[isDark ? "dark" : "light"];
   const meterMap = useMemo(() => {
     const m: Record<string, string> = {};
     meters.forEach((mt) => {
@@ -1084,6 +1094,8 @@ function TariffModal({
   colors,
   onTariffChange,
 }: TariffModalProps) {
+  const { isDark } = useTheme();
+  const styles = STYLES[isDark ? "dark" : "light"];
   const { user: authUser } = useAuth();
   const insets = useSafeAreaInsets();
   const [rate, setRate] = useState("");
@@ -1549,6 +1561,8 @@ function MeterConfigModal({
   colors,
   onSuccess,
 }: MeterConfigModalProps) {
+  const { isDark } = useTheme();
+  const styles = STYLES[isDark ? "dark" : "light"];
   const { user: authUser } = useAuth();
   const insets = useSafeAreaInsets();
   const [name, setName] = useState("");
@@ -1912,6 +1926,7 @@ export default function ElectricityScreen() {
   const router = useRouter();
   const { theme } = useTheme();
   const isDark = theme === "dark";
+  const styles = STYLES[isDark ? "dark" : "light"];
   const { user: authUser, membership } = useAuth();
   const colors = Colors[theme];
   const insets = useSafeAreaInsets();
@@ -2367,7 +2382,7 @@ const totalUnits = filteredReadings.reduce(
           styles.topNav,
           {
             backgroundColor: "transparent",
-            borderBottomColor: "rgba(255, 255, 255, 0.08)",
+            borderBottomColor: isDark ? "rgba(255, 255, 255, 0.08)" : "rgba(15,23,42,0.08)",
             paddingTop: Math.max(insets.top, 16),
           },
         ]}
@@ -2377,7 +2392,7 @@ const totalUnits = filteredReadings.reduce(
           activeOpacity={0.7}
           style={styles.backCircleBtn}
         >
-          <Ionicons name="chevron-back" size={22} color="#FFFFFF" />
+          <Ionicons name="chevron-back" size={22} color={isDark ? "#FFFFFF" : colors.text} />
         </TouchableOpacity>
         <View style={[styles.headerTitleContainer, { flexShrink: 1 }]}>
           <Text
@@ -2402,7 +2417,7 @@ const totalUnits = filteredReadings.reduce(
               onPress={() => setShowMeterModal(true)}
               activeOpacity={0.7}
             >
-              <Ionicons name="add-outline" size={20} color="#FFFFFF" />
+              <Ionicons name="add-outline" size={20} color={isDark ? "#FFFFFF" : colors.text} />
             </TouchableOpacity>
           )}
           <TouchableOpacity
@@ -2413,7 +2428,7 @@ const totalUnits = filteredReadings.reduce(
             }}
             activeOpacity={0.7}
           >
-            <Ionicons name="time-outline" size={18} color="#FFFFFF" />
+            <Ionicons name="time-outline" size={18} color={isDark ? "#FFFFFF" : colors.text} />
           </TouchableOpacity>
           {canViewAnalytics && (
             <TouchableOpacity
@@ -2425,7 +2440,7 @@ const totalUnits = filteredReadings.reduce(
               }
               activeOpacity={0.7}
             >
-              <Ionicons name="analytics-outline" size={18} color="#FFFFFF" />
+              <Ionicons name="analytics-outline" size={18} color={isDark ? "#FFFFFF" : colors.text} />
             </TouchableOpacity>
           )}
           {canManage && (
@@ -2434,7 +2449,7 @@ const totalUnits = filteredReadings.reduce(
               onPress={() => setShowTariffModal(true)}
               activeOpacity={0.7}
             >
-              <Ionicons name="bar-chart-outline" size={18} color="#FFFFFF" />
+              <Ionicons name="bar-chart-outline" size={18} color={isDark ? "#FFFFFF" : colors.text} />
             </TouchableOpacity>
           )}
         </View>
@@ -2460,7 +2475,7 @@ const totalUnits = filteredReadings.reduce(
                 <Ionicons
                   name="flash"
                   size={13}
-                  color={!selectedSpreadsheetId ? '#FFFFFF' : 'rgba(255,255,255,0.45)'}
+                  color={!selectedSpreadsheetId ? '#FFFFFF' : isDark ? 'rgba(255,255,255,0.45)' : '#6B7280'}
                 />
                 <Text
                   style={[
@@ -2500,7 +2515,7 @@ const totalUnits = filteredReadings.reduce(
                     <Ionicons
                       name="layers"
                       size={13}
-                      color={isActive ? '#FFFFFF' : 'rgba(255,255,255,0.45)'}
+                      color={isActive ? '#FFFFFF' : isDark ? 'rgba(255,255,255,0.45)' : '#6B7280'}
                     />
                     <Text
                       style={[
@@ -2708,7 +2723,7 @@ const totalUnits = filteredReadings.reduce(
           </SafeBlurView>
 
           {/* History Filters */}
-          <View style={{ paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.08)' }}>
+          <View style={{ paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)' }}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
               {['all', 'today', 'week', 'month', 'custom'].map((p) => (
                 <TouchableOpacity
@@ -2721,9 +2736,9 @@ const totalUnits = filteredReadings.reduce(
                     paddingHorizontal: 14,
                     paddingVertical: 8,
                     borderRadius: 20,
-                    backgroundColor: historyPeriod === p ? colors.primary : 'rgba(255,255,255,0.05)',
+                    backgroundColor: historyPeriod === p ? colors.primary : isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.04)',
                     borderWidth: 1,
-                    borderColor: historyPeriod === p ? colors.primary : 'rgba(255,255,255,0.1)'
+                    borderColor: historyPeriod === p ? colors.primary : isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.10)'
                   }}
                 >
                   <Text style={{ fontSize: 13, fontWeight: '700', color: historyPeriod === p ? '#FFF' : colors.textSecondary, textTransform: 'capitalize' }}>
@@ -2737,14 +2752,14 @@ const totalUnits = filteredReadings.reduce(
               <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
                 <TouchableOpacity
                   onPress={() => setShowHistoryStartDatePicker(true)}
-                  style={{ flex: 1, padding: 8, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' }}
+                  style={{ flex: 1, padding: 8, borderRadius: 8, backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.04)', borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.10)' }}
                 >
                   <Text style={{ fontSize: 11, color: colors.textSecondary }}>From</Text>
                   <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text, marginTop: 2 }}>{historyStartDateStr}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={() => setShowHistoryEndDatePicker(true)}
-                  style={{ flex: 1, padding: 8, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' }}
+                  style={{ flex: 1, padding: 8, borderRadius: 8, backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.04)', borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.10)' }}
                 >
                   <Text style={{ fontSize: 11, color: colors.textSecondary }}>To</Text>
                   <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text, marginTop: 2 }}>{historyEndDateStr}</Text>
@@ -2761,9 +2776,9 @@ const totalUnits = filteredReadings.reduce(
                   paddingHorizontal: 14,
                   paddingVertical: 8,
                   borderRadius: 20,
-                  backgroundColor: historyMeterFilter === 'all' ? '#10B981' : 'rgba(255,255,255,0.05)',
+                  backgroundColor: historyMeterFilter === 'all' ? '#10B981' : isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.04)',
                   borderWidth: 1,
-                  borderColor: historyMeterFilter === 'all' ? '#10B981' : 'rgba(255,255,255,0.1)'
+                  borderColor: historyMeterFilter === 'all' ? '#10B981' : isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.10)'
                 }}
               >
                 <Text style={{ fontSize: 13, fontWeight: '700', color: historyMeterFilter === 'all' ? '#FFF' : colors.textSecondary }}>All Meters</Text>
@@ -2776,9 +2791,9 @@ const totalUnits = filteredReadings.reduce(
                     paddingHorizontal: 14,
                     paddingVertical: 8,
                     borderRadius: 20,
-                    backgroundColor: historyMeterFilter === m.id ? '#10B981' : 'rgba(255,255,255,0.05)',
+                    backgroundColor: historyMeterFilter === m.id ? '#10B981' : isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.04)',
                     borderWidth: 1,
-                    borderColor: historyMeterFilter === m.id ? '#10B981' : 'rgba(255,255,255,0.1)'
+                    borderColor: historyMeterFilter === m.id ? '#10B981' : isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.10)'
                   }}
                 >
                   <Text style={{ fontSize: 13, fontWeight: '700', color: historyMeterFilter === m.id ? '#FFF' : colors.textSecondary }}>{m.name}</Text>
@@ -2788,7 +2803,7 @@ const totalUnits = filteredReadings.reduce(
           </View>
 
           {/* Export + bulk delete (web ElectricityReadingHistory) */}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.08)' }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)' }}>
             <TouchableOpacity style={[styles.toolChip, { backgroundColor: colors.card, borderColor: colors.border }]} onPress={() => handleExport('history')} disabled={isExporting}>
               {isExporting ? <ActivityIndicator size="small" color={colors.primary} /> : <Ionicons name="download-outline" size={15} color={colors.text} />}
               <Text style={[styles.toolChipText, { color: colors.text }]}>Export CSV</Text>
@@ -2799,7 +2814,7 @@ const totalUnits = filteredReadings.reduce(
                 onPress={() => { setHistorySelectMode((v) => !v); setSelectedReadingIds(new Set()); }}
               >
                 <Ionicons name={historySelectMode ? 'close-outline' : 'checkbox-outline'} size={15} color={historySelectMode ? '#EF4444' : colors.text} />
-                <Text style={[styles.toolChipText, { color: historySelectMode ? '#EF4444' : colors.text }]}>{historySelectMode ? 'Cancel' : 'Select'}</Text>
+                <Text style={[styles.toolChipText, { color: historySelectMode ? (isDark ? '#EF4444' : '#DC2626') : colors.text }]}>{historySelectMode ? 'Cancel' : 'Select'}</Text>
               </TouchableOpacity>
             )}
             {historySelectMode && (
@@ -2842,7 +2857,7 @@ const totalUnits = filteredReadings.reduce(
                 if (historyReadings.length === 0) {
                   return (
                     <View style={{ alignItems: 'center', paddingTop: 80, gap: 14 }}>
-                      <View style={{ width: 80, height: 80, borderRadius: 40, backgroundColor: 'rgba(255,255,255,0.04)', justifyContent: 'center', alignItems: 'center' }}>
+                      <View style={{ width: 80, height: 80, borderRadius: 40, backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.04)', justifyContent: 'center', alignItems: 'center' }}>
                         <Zap size={36} color={colors.textTertiary} />
                       </View>
                       <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No readings yet</Text>
@@ -2884,10 +2899,10 @@ const totalUnits = filteredReadings.reduce(
                         <View key={r.id} style={{ flexDirection: 'row' }}>
                           <View style={{ width: 28, alignItems: 'center' }}>
                             <View style={[styles.timelineDot, { backgroundColor: colors.primary }]} />
-                            {!isLast && <View style={[styles.timelineLine, { backgroundColor: 'rgba(255,255,255,0.08)' }]} />}
+                            {!isLast && <View style={[styles.timelineLine, { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)' }]} />}
                           </View>
-                          <SafeBlurView intensity={30} tint="dark" style={[styles.historyCard, { borderColor: 'rgba(255,255,255,0.08)' }]}>
-                            <LinearGradient colors={['rgba(255,255,255,0.04)', 'rgba(0,0,0,0.1)']} style={StyleSheet.absoluteFillObject} />
+                          <SafeBlurView intensity={30} tint={isDark ? "dark" : "light"} style={[styles.historyCard, { borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)' }]}>
+                            <LinearGradient colors={isDark ? ['rgba(255,255,255,0.04)', 'rgba(0,0,0,0.1)'] : ['rgba(255,255,255,0.92)', 'rgba(248,250,252,0.92)']} style={StyleSheet.absoluteFillObject} />
                             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                               <View style={{ flex: 1 }}>
                                 <Text style={{ fontSize: 13, fontFamily: 'Poppins-Bold', color: colors.text }}>
@@ -2925,7 +2940,7 @@ const totalUnits = filteredReadings.reduce(
                             </View>
                             <View style={{ flexDirection: 'row', marginTop: 12, gap: 16 }}>
                               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                                <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.06)', justifyContent: 'center', alignItems: 'center' }}>
+                                <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.05)', justifyContent: 'center', alignItems: 'center' }}>
                                   <TrendingUp size={14} color={colors.textSecondary} />
                                 </View>
                                 <View>
@@ -2934,7 +2949,7 @@ const totalUnits = filteredReadings.reduce(
                                 </View>
                               </View>
                               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                                <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.06)', justifyContent: 'center', alignItems: 'center' }}>
+                                <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.05)', justifyContent: 'center', alignItems: 'center' }}>
                                   <Ionicons name="arrow-forward" size={14} color={colors.textSecondary} />
                                 </View>
                                 <View>
@@ -2943,7 +2958,7 @@ const totalUnits = filteredReadings.reduce(
                                 </View>
                               </View>
                               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                                <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.06)', justifyContent: 'center', alignItems: 'center' }}>
+                                <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.05)', justifyContent: 'center', alignItems: 'center' }}>
                                   <Ionicons name="cash-outline" size={14} color={colors.textSecondary} />
                                 </View>
                                 <View>
@@ -3147,7 +3162,8 @@ const totalUnits = filteredReadings.reduce(
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
-const styles = StyleSheet.create({
+// Built per theme: dark values are the original look, light values keep text readable on white.
+const makeStyles = (isDark: boolean) => StyleSheet.create({
   toolChip: {
     flexDirection: "row",
     alignItems: "center",
@@ -3392,7 +3408,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   tariffErrorText: {
-    color: "#EF4444",
+    color: isDark ? "#EF4444" : "#DC2626",
     fontSize: 12,
     fontFamily: "Urbanist-Bold",
   },
@@ -3587,9 +3603,9 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: "rgba(255, 255, 255, 0.08)",
+    backgroundColor: isDark ? "rgba(255, 255, 255, 0.08)" : "rgba(15,23,42,0.05)",
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.1)",
+    borderColor: isDark ? "rgba(255, 255, 255, 0.1)" : "rgba(15,23,42,0.10)",
     justifyContent: "center",
     alignItems: "center",
   },
@@ -3604,14 +3620,14 @@ const styles = StyleSheet.create({
   headerTitleLine1: {
     fontSize: 14,
     fontFamily: "Urbanist-Bold",
-    color: "rgba(255, 255, 255, 0.5)",
+    color: isDark ? "rgba(255, 255, 255, 0.5)" : "#6B7280",
     textTransform: "uppercase",
     letterSpacing: 0.8,
   },
   headerTitleLine2: {
     fontSize: 22,
     fontFamily: "Poppins-Bold",
-    color: "#FFFFFF",
+    color: isDark ? "#FFFFFF" : "#1D1D1F",
     letterSpacing: -0.5,
     marginTop: -2,
   },
@@ -3619,9 +3635,9 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: "rgba(255, 255, 255, 0.08)",
+    backgroundColor: isDark ? "rgba(255, 255, 255, 0.08)" : "rgba(15,23,42,0.05)",
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.1)",
+    borderColor: isDark ? "rgba(255, 255, 255, 0.1)" : "rgba(15,23,42,0.10)",
     justifyContent: "center",
     alignItems: "center",
     marginLeft: 6,
@@ -3642,7 +3658,7 @@ const styles = StyleSheet.create({
   paramTitle: {
     fontSize: 12,
     fontFamily: "Urbanist-Bold",
-    color: "rgba(255, 255, 255, 0.5)",
+    color: isDark ? "rgba(255, 255, 255, 0.5)" : "#6B7280",
     textTransform: "uppercase",
     letterSpacing: 0.5,
   },
@@ -3661,9 +3677,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.04)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)',
     position: 'relative',
     overflow: 'hidden',
   },
@@ -3679,14 +3695,14 @@ const styles = StyleSheet.create({
   tabStripBtnText: {
     fontSize: 13,
     fontFamily: 'Urbanist-Bold',
-    color: 'rgba(255,255,255,0.45)',
+    color: isDark ? 'rgba(255,255,255,0.45)' : '#6B7280',
     letterSpacing: 0.1,
   },
   tabStripBtnTextActive: {
-    color: '#FFFFFF',
+    color: isDark ? '#FFFFFF' : '#3730A3',
   },
   tabStripBadge: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)',
     borderRadius: 20,
     paddingHorizontal: 7,
     paddingVertical: 2,
@@ -3699,10 +3715,10 @@ const styles = StyleSheet.create({
   tabStripBadgeText: {
     fontSize: 11,
     fontFamily: 'Urbanist-Bold',
-    color: 'rgba(255,255,255,0.4)',
+    color: isDark ? 'rgba(255,255,255,0.4)' : '#6B7280',
   },
   tabStripBadgeTextActive: {
-    color: '#FFFFFF',
+    color: isDark ? '#FFFFFF' : '#3730A3',
   },
   tabStripActiveBar: {
     position: 'absolute',
@@ -3722,12 +3738,12 @@ const styles = StyleSheet.create({
   oilUsedLabel: {
     fontSize: 14,
     fontFamily: "Urbanist-Medium",
-    color: "rgba(255, 255, 255, 0.5)",
+    color: isDark ? "rgba(255, 255, 255, 0.5)" : "#6B7280",
   },
   oilUsedValue: {
     fontSize: 14,
     fontFamily: "Urbanist-Bold",
-    color: "#FFFFFF",
+    color: isDark ? "#FFFFFF" : "#1D1D1F",
     marginLeft: 8,
   },
   liveRankRow: {
@@ -3739,7 +3755,7 @@ const styles = StyleSheet.create({
   liveRankText: {
     fontSize: 13,
     fontFamily: "Urbanist-Medium",
-    color: "#FBBF24",
+    color: isDark ? "#FBBF24" : "#B45309",
   },
   genCardFuel: {
     marginTop: 14,
@@ -3762,7 +3778,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     borderTopWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.05)",
+    borderColor: isDark ? "rgba(255, 255, 255, 0.05)" : "rgba(15,23,42,0.08)",
     paddingTop: 12,
     marginTop: 4,
   },
@@ -3950,7 +3966,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: "rgba(255,255,255,0.06)",
+    backgroundColor: isDark ? "rgba(255,255,255,0.06)" : "rgba(15,23,42,0.05)",
     justifyContent: "center",
     alignItems: "center",
   },
@@ -3976,3 +3992,4 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
 });
+const STYLES = { dark: makeStyles(true), light: makeStyles(false) };

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
 import { Search, Users, User, X, LogIn, LogOut, FileDown, Building2, ChevronLeft } from 'lucide-react-native';
 import { useTheme } from '@/context';
+import { makeTenantGlass } from '@/components/tenant/tenantGlass';
 import { Colors } from '@/constants/Colors';
 import { toast } from '@/lib/toast';
 import IconButton from '@/components/ui/IconButton';
@@ -61,6 +62,8 @@ function getDuration(checkin: string, checkout: string | null): string {
 export default function OrgVisitorDashboard({ orgId, orgName, onClose }: { orgId: string; orgName?: string | null; onClose: () => void }) {
   const { theme } = useTheme();
   const colors = Colors[theme];
+  // Surfaces/borders: white-alpha on dark (unchanged), white cards + slate hairlines on light.
+  const g = useMemo(() => makeTenantGlass(theme === 'dark'), [theme]);
   const insets = useSafeAreaInsets();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -148,15 +151,15 @@ export default function OrgVisitorDashboard({ orgId, orgName, onClose }: { orgId
   );
 
   const chip = (active: boolean) => ({
-    backgroundColor: active ? colors.primary : 'rgba(255,255,255,0.06)',
-    borderColor: active ? colors.primary : 'rgba(255,255,255,0.15)',
+    backgroundColor: active ? colors.primary : g.glass(0.06),
+    borderColor: active ? colors.primary : g.line(0.15),
   });
 
   const renderItem = ({ item }: { item: VisitorLog }) => {
     const st = getAdminStatusDisplay(item);
     return (
       <TouchableOpacity
-        style={[styles.row, { backgroundColor: 'rgba(255,255,255,0.05)', borderColor: 'rgba(255,255,255,0.12)' }]}
+        style={[styles.row, { backgroundColor: g.glass(0.05), borderColor: g.line(0.12) }]}
         onPress={() => setSelected(item)}
         activeOpacity={0.75}
       >
@@ -191,8 +194,8 @@ export default function OrgVisitorDashboard({ orgId, orgName, onClose }: { orgId
     <View style={[styles.container, { backgroundColor: colors.background, paddingTop: insets.top + 8 }]}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={onClose} style={styles.iconBtn}>
-          <ChevronLeft size={22} color="#fff" />
+        <TouchableOpacity onPress={onClose} style={[styles.iconBtn, { backgroundColor: g.pick('rgba(255,255,255,0.08)', 'rgba(15,23,42,0.06)') }]}>
+          <ChevronLeft size={22} color={colors.text} />
         </TouchableOpacity>
         <View style={{ flex: 1, marginLeft: 10 }}>
           <Text style={[styles.title, { color: colors.text }]}>All Visitors</Text>
@@ -201,11 +204,11 @@ export default function OrgVisitorDashboard({ orgId, orgName, onClose }: { orgId
           </Text>
         </View>
         <TouchableOpacity
-          style={[styles.exportBtn, { borderColor: 'rgba(255,255,255,0.2)' }]}
+          style={[styles.exportBtn, { borderColor: g.line(0.2) }]}
           onPress={() => shareVisitorsCsv(visitors, { includeProperty: true, filePrefix: 'all_visitors' })}
         >
-          <FileDown size={16} color="#fff" />
-          <Text style={styles.exportText}>Export</Text>
+          <FileDown size={16} color={colors.text} />
+          <Text style={[styles.exportText, { color: colors.text }]}>Export</Text>
         </TouchableOpacity>
       </View>
 
@@ -216,7 +219,7 @@ export default function OrgVisitorDashboard({ orgId, orgName, onClose }: { orgId
           { label: 'Checked In', value: stats.checked_in, color: colors.success, icon: <LogIn size={16} color={colors.success} /> },
           { label: 'Checked Out', value: stats.checked_out, color: colors.textSecondary, icon: <LogOut size={16} color={colors.textSecondary} /> },
         ].map((s) => (
-          <View key={s.label} style={[styles.stat, { backgroundColor: 'rgba(255,255,255,0.05)', borderColor: 'rgba(255,255,255,0.12)' }]}>
+          <View key={s.label} style={[styles.stat, { backgroundColor: g.glass(0.05), borderColor: g.line(0.12) }]}>
             {s.icon}
             <Text style={[styles.statValue, { color: s.color }]}>{s.value}</Text>
             <Text style={[styles.statLabel, { color: colors.textSecondary }]}>{s.label}</Text>
@@ -225,7 +228,7 @@ export default function OrgVisitorDashboard({ orgId, orgName, onClose }: { orgId
       </View>
 
       {/* Search */}
-      <View style={[styles.search, { backgroundColor: 'rgba(255,255,255,0.06)', borderColor: 'rgba(255,255,255,0.15)' }]}>
+      <View style={[styles.search, { backgroundColor: g.glass(0.06), borderColor: g.line(0.15) }]}>
         <Search size={16} color={colors.textSecondary} />
         <TextInput
           style={[styles.searchInput, { color: colors.text }]}
@@ -250,7 +253,7 @@ export default function OrgVisitorDashboard({ orgId, orgName, onClose }: { orgId
             <Text style={[styles.chipText, { color: dateFilter === o.key ? '#fff' : colors.textSecondary }]}>{o.label}</Text>
           </TouchableOpacity>
         ))}
-        <View style={styles.chipDivider} />
+        <View style={[styles.chipDivider, { backgroundColor: g.line(0.15) }]} />
         {STATUS_OPTIONS.map((o) => (
           <TouchableOpacity key={o.key} style={[styles.chip, chip(statusFilter === o.key)]} onPress={() => setStatusFilter(o.key)}>
             <Text style={[styles.chipText, { color: statusFilter === o.key ? '#fff' : colors.textSecondary }]}>{o.label}</Text>
@@ -320,7 +323,7 @@ export default function OrgVisitorDashboard({ orgId, orgName, onClose }: { orgId
                   ['Check-out', selected.checkout_time ? formatDateTime(selected.checkout_time) : '-'],
                   ['Duration', getDuration(selected.checkin_time, selected.checkout_time)],
                 ].map(([label, value]) => (
-                  <View key={label} style={[styles.detailRow, { borderColor: 'rgba(255,255,255,0.08)' }]}>
+                  <View key={label} style={[styles.detailRow, { borderColor: g.line(0.08) }]}>
                     <Text style={[styles.detailLabel, { color: colors.textTertiary }]}>{label}</Text>
                     <Text style={[styles.detailValue, { color: colors.text }]} numberOfLines={2}>
                       {value}

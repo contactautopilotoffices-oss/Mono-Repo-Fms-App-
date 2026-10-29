@@ -78,6 +78,7 @@ import {
   type MentionUser,
 } from '@/services/ticketDetailService';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 interface Ticket {
   id: string;
   title: string;
@@ -244,6 +245,8 @@ function timeAgo(dateStr: string): string {
 }
 
 export default function TicketDetailScreen() {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   const { propertyId, id } = useGlobalSearchParams<{ propertyId: string; id: string }>();
   const router = useRouter();
   const { theme } = useTheme();
@@ -1256,7 +1259,7 @@ export default function TicketDetailScreen() {
   };
 
   const slaSteps = [
-    { label: 'Created', time: ticket.created_at, done: true, color: '#94A3B8' },
+    { label: 'Created', time: ticket.created_at, done: true, color: tp.accent('#94A3B8') },
     { label: 'Assigned', time: ticket.assigned_at, done: !!ticket.assigned_at, color: '#3B82F6' },
     { label: 'Started', time: ticket.work_started_at, done: !!ticket.work_started_at, color: '#F59E0B' },
     {
@@ -1719,14 +1722,14 @@ export default function TicketDetailScreen() {
                   <View style={styles.seqRight}>
                     <View style={[styles.seqCard, { borderColor: 'rgba(148,163,184,0.2)', backgroundColor: isDark ? 'rgba(148,163,184,0.05)' : 'rgba(148,163,184,0.05)' }]}>
                       <View style={styles.seqCardHeader}>
-                        <Text style={[styles.seqAction, { color: '#94A3B8' }]}>Ticket Created</Text>
+                        <Text style={[styles.seqAction, { color: tp.accent('#94A3B8') }]}>Ticket Created</Text>
                         <Text style={[styles.seqTime, { color: textSecondary }]}>
                           {ticket.created_at ? formatDate(ticket.created_at) : '—'}
                         </Text>
                       </View>
                       <View style={styles.seqUserRow}>
                         <View style={[styles.seqAvatar, { backgroundColor: 'rgba(148,163,184,0.12)' }]}>
-                          <Text style={[styles.seqAvatarText, { color: '#94A3B8' }]}>
+                          <Text style={[styles.seqAvatarText, { color: tp.accent('#94A3B8') }]}>
                             {ticket.creator?.full_name?.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() ?? '?'}
                           </Text>
                         </View>
@@ -1962,7 +1965,7 @@ export default function TicketDetailScreen() {
                           {/* Level change */}
                           <View style={styles.seqLevelRow}>
                             <View style={[styles.seqLevelBadge, { backgroundColor: 'rgba(148,163,184,0.12)' }]}>
-                              <Text style={[styles.seqLevelText, { color: '#94A3B8' }]}>L{log.from_level}</Text>
+                              <Text style={[styles.seqLevelText, { color: tp.accent('#94A3B8') }]}>L{log.from_level}</Text>
                             </View>
                             <Ionicons name="arrow-forward" size={12} color="#F43F5E" />
                             <View style={[styles.seqLevelBadge, styles.seqLevelBadgeActive]}>
@@ -2089,7 +2092,7 @@ export default function TicketDetailScreen() {
                         <Ionicons 
                           name={step.time ? step.icon as any : 'ellipse-outline'} 
                           size={step.time ? 24 : 16} 
-                          color={step.time ? step.color : '#CBD5E1'} 
+                          color={step.time ? step.color : tp.accent('#CBD5E1')} 
                         />
                         {idx < arr.length - 1 && (
                           <View style={{ width: 2, flex: 1, backgroundColor: step.time ? step.color : isDark ? '#334155' : '#E2E8F0', marginTop: 4, minHeight: 24 }} />
@@ -2912,7 +2915,7 @@ export default function TicketDetailScreen() {
         }
       >
               <View style={{ marginBottom: 16 }}>
-                <Text style={{ fontSize: 11, fontWeight: '700', color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 }}>Title</Text>
+                <Text style={{ fontSize: 11, fontWeight: '700', color: tp.accent('#94A3B8'), marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 }}>Title</Text>
                 <TextInput
                   style={{
                     borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12,
@@ -2922,12 +2925,12 @@ export default function TicketDetailScreen() {
                   value={editTitle}
                   onChangeText={setEditTitle}
                   placeholder="Request title"
-                  placeholderTextColor="#CBD5E1"
+                  placeholderTextColor={tp.dk('#CBD5E1', '#9CA3AF')}
                 />
               </View>
 
               <View style={{ marginBottom: 20 }}>
-                <Text style={{ fontSize: 11, fontWeight: '700', color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 }}>Description</Text>
+                <Text style={{ fontSize: 11, fontWeight: '700', color: tp.accent('#94A3B8'), marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 }}>Description</Text>
                 <TextInput
                   style={{
                     borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12,
@@ -2938,7 +2941,7 @@ export default function TicketDetailScreen() {
                   value={editDescription}
                   onChangeText={setEditDescription}
                   placeholder="Describe the issue..."
-                  placeholderTextColor="#CBD5E1"
+                  placeholderTextColor={tp.dk('#CBD5E1', '#9CA3AF')}
                   multiline
                 />
               </View>
@@ -3016,7 +3019,7 @@ function textPrimaryFor(isDark: boolean) {
 const { width } = Dimensions.get('window');
 const MEDIA_SIZE = (width - 40 - 12) / 2;
 
-const styles = StyleSheet.create({
+const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   centered: {
     flex: 1,
     justifyContent: 'center',
@@ -3034,7 +3037,7 @@ const styles = StyleSheet.create({
     paddingBottom: 16,
   },
   card: {
-    backgroundColor: 'rgba(15,23,42,0.65)',
+    backgroundColor: tp.surface('rgba(15,23,42,0.65)'),
     borderRadius: 16,
     padding: 20,
     borderWidth: 1,
@@ -3264,7 +3267,7 @@ const styles = StyleSheet.create({
   levelText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#94A3B8',
+    color: tp.accent('#94A3B8'),
   },
   levelTextActive: {
     fontSize: 11,
@@ -3468,7 +3471,7 @@ const styles = StyleSheet.create({
   seqLevelText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#94A3B8',
+    color: tp.accent('#94A3B8'),
   },
   seqLevelTextActive: {
     fontSize: 11,
@@ -3616,7 +3619,7 @@ const styles = StyleSheet.create({
   },
   systemPillTime: {
     fontSize: 9,
-    color: '#94A3B8',
+    color: tp.accent('#94A3B8'),
     marginTop: 2,
   },
   chatRow: {
@@ -3948,7 +3951,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: tp.fill(0.06),
     justifyContent: 'center',
     alignItems: 'center',
     position: 'relative',
@@ -3965,7 +3968,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 4,
     borderWidth: 2,
-    borderColor: '#0F1521',
+    borderColor: tp.dk('#0F1521', '#FFFFFF'),
   },
   cartBadgeText: {
     color: '#FFF',
@@ -4058,3 +4061,4 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
 });
+const useStyles = createThemedStyles(makeStyles);

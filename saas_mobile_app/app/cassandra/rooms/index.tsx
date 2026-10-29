@@ -6,7 +6,7 @@
  * Tap a room card → navigates to room detail.
  */
 
-import React, { useCallback, useEffect, useState, Component, ReactNode } from 'react';
+import React, { useCallback, useEffect, useState, useMemo, Component, ReactNode } from 'react';
 import {
   View,
   Text,
@@ -26,15 +26,23 @@ import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { queryKeys } from '@/utils/queryKeys';
 import { listRooms } from '@/services/cassandra/cassandraRoomService';
 import { CassandraRoomListItem } from '@/types/cassandra-room';
-import { Colors, Gradients, Typography, Spacing, Radius } from '@/constants/cassandra-theme';
+import { Typography, Spacing, Radius } from '@/constants/cassandra-theme';
+import { useCassandraTheme } from '@/components/cassandra/cassandraPalette';
 import { toast } from '@/lib/toast';
 import RoomListSkeleton from '@/components/cassandra/RoomListSkeleton';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 
+function useRoomsStyles() {
+  const { Colors, Gradients, isDark } = useCassandraTheme();
+  const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
+  return { styles, Colors, Gradients, isDark };
+}
+
 // ─── Status Badge ──────────────────────────────────────────────────────────
 
 const StatusBadge = ({ status }: { status: CassandraRoomListItem['status'] }) => {
+  const { styles, Colors, Gradients, isDark } = useRoomsStyles();
   const config = {
     waiting: { color: Colors.warning, label: 'Waiting' },
     active: { color: Colors.cyan, label: 'Live' },
@@ -52,6 +60,7 @@ const StatusBadge = ({ status }: { status: CassandraRoomListItem['status'] }) =>
 // ─── Quality Score ──────────────────────────────────────────────────────────
 
 const QualityScore = ({ score }: { score?: number }) => {
+  const { styles, Colors, Gradients, isDark } = useRoomsStyles();
   if (!score) return null;
   const color = score >= 80 ? Colors.success : score >= 60 ? Colors.warning : Colors.error;
   return (
@@ -67,6 +76,7 @@ const QualityScore = ({ score }: { score?: number }) => {
 // ─── Room Card ───────────────────────────────────────────────────────────────
 
 const RoomCard = ({ room, onPress }: { room: CassandraRoomListItem; onPress: () => void }) => {
+  const { styles, Colors, Gradients, isDark } = useRoomsStyles();
   const date = new Date(room.created_at);
   const dateStr = date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
   const timeStr = date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
@@ -118,7 +128,9 @@ const RoomCard = ({ room, onPress }: { room: CassandraRoomListItem; onPress: () 
 
 // ─── Empty State ────────────────────────────────────────────────────────────
 
-const EmptyState = ({ onCreate }: { onCreate: () => void }) => (
+const EmptyState = ({ onCreate }: { onCreate: () => void }) => {
+  const { styles, Colors, Gradients, isDark } = useRoomsStyles();
+  return (
   <View style={styles.emptyState}>
     <View style={styles.emptyIcon}>
       <Text style={styles.emptyIconText}>🎙</Text>
@@ -131,7 +143,22 @@ const EmptyState = ({ onCreate }: { onCreate: () => void }) => (
       <Text style={styles.emptyBtnText}>Start a session</Text>
     </TouchableOpacity>
   </View>
-);
+  );
+};
+
+// Error fallback as a function component so it can read the theme.
+const RoomsErrorFallback = ({ message, onRetry }: { message?: string; onRetry: () => void }) => {
+  const { styles, Colors, Gradients, isDark } = useRoomsStyles();
+  return (
+    <View style={styles.errorState}>
+      <Text style={styles.errorTitle}>Something went wrong</Text>
+      <Text style={styles.errorMsg}>{message}</Text>
+      <TouchableOpacity style={styles.retryBtn} onPress={onRetry} activeOpacity={0.8}>
+        <Text style={styles.retryBtnText}>Try again</Text>
+      </TouchableOpacity>
+    </View>
+  );
+};
 
 // ─── Error Boundary ─────────────────────────────────────────────────────────
 
@@ -149,17 +176,10 @@ class RoomsErrorBoundary extends Component<
   render() {
     if (this.state.hasError) {
       return (
-        <View style={styles.errorState}>
-          <Text style={styles.errorTitle}>Something went wrong</Text>
-          <Text style={styles.errorMsg}>{this.state.error?.message}</Text>
-          <TouchableOpacity
-            style={styles.retryBtn}
-            onPress={() => this.setState({ hasError: false })}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.retryBtnText}>Try again</Text>
-          </TouchableOpacity>
-        </View>
+        <RoomsErrorFallback
+          message={this.state.error?.message}
+          onRetry={() => this.setState({ hasError: false })}
+        />
       );
     }
     return this.props.children;
@@ -173,6 +193,7 @@ function RoomsListContent() {
   const router = useRouter();
   const { propertyId } = useLocalSearchParams<{ propertyId: string }>();
   const { membership } = useAuth();
+  const { styles, Colors, Gradients, isDark } = useRoomsStyles();
 
   const orgId = membership?.org_id ?? '';
   const [rooms, setRooms] = useState<CassandraRoomListItem[]>([]);
@@ -292,7 +313,7 @@ function RoomsListContent() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (Colors: any, isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.bgDeep,
@@ -305,7 +326,7 @@ const styles = StyleSheet.create({
   errorTitle: { ...Typography.h3, color: Colors.error, marginBottom: Spacing.sm },
   errorMsg: { ...Typography.body, color: Colors.textMuted, textAlign: 'center', marginBottom: Spacing.lg },
   retryBtn: { backgroundColor: Colors.violet, paddingHorizontal: Spacing.xl, paddingVertical: Spacing.md, borderRadius: Radius.lg },
-  retryBtnText: { ...Typography.body, color: Colors.textPrimary, fontWeight: '600' },
+  retryBtnText: { ...Typography.body, color: isDark ? Colors.textPrimary : '#FFFFFF', fontWeight: '600' },
   loadingCenter: {
     flex: 1,
     alignItems: 'center',
@@ -321,7 +342,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   card: {
-    backgroundColor: Colors.bgCard,
+    backgroundColor: isDark ? Colors.bgCard : '#FFFFFF',
     borderRadius: Radius.xl,
     padding: Spacing.lg,
     borderWidth: 1,
@@ -405,7 +426,7 @@ const styles = StyleSheet.create({
   qualityBar: {
     flex: 1,
     height: 4,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)',
     borderRadius: 2,
     overflow: 'hidden',
   },
@@ -462,7 +483,7 @@ const styles = StyleSheet.create({
   },
   emptyBtnText: {
     ...Typography.body,
-    color: Colors.textPrimary,
+    color: isDark ? Colors.textPrimary : '#FFFFFF',
     fontWeight: '600',
   },
 });

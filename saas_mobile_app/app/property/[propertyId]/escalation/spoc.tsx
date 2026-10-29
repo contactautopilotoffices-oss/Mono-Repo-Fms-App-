@@ -4,7 +4,7 @@
  * something is raised as critical, per domain and escalation level.
  */
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import IconButton from '@/components/ui/IconButton';
 import { useGlobalSearchParams, useRouter } from 'expo-router';
@@ -23,15 +23,16 @@ export default function EscalationSpocScreen() {
   const { theme } = useTheme();
   const { membership } = useAuth();
   const isDark = theme === 'dark';
+  const styles = useMemo(() => makeStyles(isDark), [isDark]);
   const orgId = (organizationId as string) || membership?.org_id || '';
 
   return (
     <View style={{ flex: 1 }}>
-      <LinearGradient colors={isDark ? ['#0f172a', '#1e1b4b', '#0f172a'] : ['#1e293b', '#334155', '#1e293b']} style={StyleSheet.absoluteFillObject} />
+      <LinearGradient colors={isDark ? ['#0f172a', '#1e1b4b', '#0f172a'] : ['#eef2f6', '#f8fafc', '#ffffff']} style={StyleSheet.absoluteFillObject} />
       <SafeBlurView intensity={80} tint={isDark ? 'dark' : 'light'} style={[styles.header, { paddingTop: insets.top + 10 }]}>
         <View style={styles.headerTop}>
           <IconButton accessibilityLabel="Go back" style={styles.backBtn} onPress={() => router.back()}>
-            <ChevronLeft size={22} color="#FFFFFF" />
+            <ChevronLeft size={22} color={isDark ? '#FFFFFF' : '#1D1D1F'} />
           </IconButton>
           <View style={{ flex: 1, alignItems: 'center' }}>
             <Text style={styles.headerTitle}>Escalation SPOCs</Text>
@@ -49,12 +50,12 @@ export default function EscalationSpocScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  header: { paddingHorizontal: 16, paddingBottom: 16, borderBottomWidth: 1.5, borderBottomColor: 'rgba(255,255,255,0.12)', zIndex: 10 },
+const makeStyles = (isDark: boolean) => StyleSheet.create({
+  header: { paddingHorizontal: 16, paddingBottom: 16, borderBottomWidth: 1.5, borderBottomColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.12)', zIndex: 10 },
   headerTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { fontSize: 20, fontFamily: 'Poppins-Bold', color: '#FFFFFF' },
-  headerSub: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: '#94A3B8', marginTop: 2 },
+  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)', alignItems: 'center', justifyContent: 'center' },
+  headerTitle: { fontSize: 20, fontFamily: 'Poppins-Bold', color: isDark ? '#FFFFFF' : '#1D1D1F' },
+  headerSub: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: isDark ? '#94A3B8' : '#4B5563', marginTop: 2 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  emptyText: { color: '#94A3B8', fontFamily: 'Urbanist-Medium' },
+  emptyText: { color: isDark ? '#94A3B8' : '#4B5563', fontFamily: 'Urbanist-Medium' },
 });

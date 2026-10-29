@@ -7,6 +7,7 @@ import React, { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ACCENT, ui } from './RequisitionUi';
+import { toneText } from './CatalogUi';
 
 export default function RequisitionApproverPicker({ approvers, value, onChange, loading, error, onRetry, palette }) {
   const [search, setSearch] = useState('');
@@ -19,9 +20,9 @@ export default function RequisitionApproverPicker({ approvers, value, onChange, 
   if (error) {
     return (
       <View style={ui.errorBox}>
-        <Text style={ui.errorText}>{error}</Text>
+        <Text style={[ui.errorText, palette?.isDark === false && ui.errorTextLight]}>{error}</Text>
         {onRetry ? (
-          <TouchableOpacity onPress={onRetry}><Text style={{ color: ACCENT, fontWeight: '700', marginTop: 6 }}>Retry</Text></TouchableOpacity>
+          <TouchableOpacity onPress={onRetry}><Text style={{ color: toneText(ACCENT, palette.isDark), fontWeight: '700', marginTop: 6 }}>Retry</Text></TouchableOpacity>
         ) : null}
       </View>
     );

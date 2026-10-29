@@ -20,6 +20,7 @@ import {
   type PropertyAssignment,
 } from '@/services/userService';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 interface Props {
   userId: string;
   userName: string;
@@ -46,6 +47,8 @@ export default function PropertyAccessPanel({
   canManagePortfolio,
   canAssignProperties,
 }: Props) {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   const allowed = isSuperTenant ? canManagePortfolio : canAssignProperties;
   const [assigned, setAssigned] = useState<PropertyAssignment[] | null>(null);
   const [orgProperties, setOrgProperties] = useState<OrgProperty[]>([]);
@@ -170,7 +173,7 @@ export default function PropertyAccessPanel({
           )}
           {!adding && (
             <TouchableOpacity style={styles.addChip} onPress={() => { setAdding(true); setSelected([]); }} activeOpacity={0.75}>
-              <Plus size={12} color="#CBD5E1" />
+              <Plus size={12} color={tp.accent('#CBD5E1')} />
               <Text style={styles.addChipText}>Add</Text>
             </TouchableOpacity>
           )}
@@ -222,7 +225,7 @@ export default function PropertyAccessPanel({
               activeOpacity={0.8}
             >
               {busy ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
+                <ActivityIndicator size="small" color={tp.text} />
               ) : (
                 <Text style={styles.saveText}>
                   {isSuperTenant
@@ -238,18 +241,18 @@ export default function PropertyAccessPanel({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   wrap: {
     marginHorizontal: 16,
     marginTop: 12,
     padding: 14,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    borderColor: tp.line(0.08),
+    backgroundColor: tp.fill(0.03),
   },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10 },
-  title: { color: '#E2E8F0', fontSize: 12, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase' },
+  title: { color: tp.accent('#E2E8F0'), fontSize: 12, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: {
     flexDirection: 'row',
@@ -273,25 +276,25 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.15)',
+    borderColor: tp.line(0.15),
   },
-  addChipText: { color: '#CBD5E1', fontSize: 11, fontWeight: '800', textTransform: 'uppercase' },
+  addChipText: { color: tp.accent('#CBD5E1'), fontSize: 11, fontWeight: '800', textTransform: 'uppercase' },
   muted: { color: '#64748B', fontSize: 11, fontWeight: '600', paddingVertical: 6 },
   error: { color: '#FB7185', fontSize: 11, marginTop: 6 },
-  addBox: { marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.08)' },
-  label: { color: '#94A3B8', fontSize: 10, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase', marginBottom: 8 },
+  addBox: { marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: tp.line(0.08) },
+  label: { color: tp.accent('#94A3B8'), fontSize: 10, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase', marginBottom: 8 },
   option: {
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    borderColor: tp.line(0.12),
+    backgroundColor: tp.fill(0.03),
     maxWidth: '100%',
   },
   optionOn: { borderColor: '#708F96', backgroundColor: 'rgba(112,143,150,0.25)' },
-  optionText: { color: '#CBD5E1', fontSize: 12, fontWeight: '600' },
-  optionTextOn: { color: '#FFFFFF', fontWeight: '800' },
+  optionText: { color: tp.accent('#CBD5E1'), fontSize: 12, fontWeight: '600' },
+  optionTextOn: { color: tp.text, fontWeight: '800' },
   actions: { flexDirection: 'row', gap: 8, marginTop: 14 },
   cancelBtn: {
     flex: 1,
@@ -299,9 +302,10 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: tp.line(0.12),
   },
-  cancelText: { color: '#CBD5E1', fontSize: 13, fontWeight: '700' },
+  cancelText: { color: tp.accent('#CBD5E1'), fontSize: 13, fontWeight: '700' },
   saveBtn: { flex: 1, paddingVertical: 11, borderRadius: 10, alignItems: 'center', backgroundColor: '#708F96' },
   saveText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
 });
+const useStyles = createThemedStyles(makeStyles);

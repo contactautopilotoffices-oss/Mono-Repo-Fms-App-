@@ -40,6 +40,7 @@ import {
 } from '@/utils/api/mobileApi';
 import type { MaterialRequest } from '@/services/procurementService';
 import ComparativeApproverPicker from './ComparativeApproverPicker';
+import { toneText } from './CatalogUi';
 
 export interface OrderRoles {
   /** web ProcurementRequestList isProcurementUser */
@@ -148,7 +149,7 @@ function OrderTimeline({ req, status, subtextColor, isDark }) {
           const reached = step >= idx + 1;
           return (
             <View key={s.label} style={{ flex: 1, alignItems: 'center' }}>
-              <Text style={[styles.stepLabel, { color: reached ? '#7CB9A8' : subtextColor, opacity: reached ? 1 : 0.6 }]} numberOfLines={1}>
+              <Text style={[styles.stepLabel, { color: reached ? toneText('#7CB9A8', isDark) : subtextColor, opacity: reached ? 1 : 0.6 }]} numberOfLines={1}>
                 {s.label.toUpperCase()}
               </Text>
               {reached && !!s.time && (
@@ -519,7 +520,7 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
             <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={subtextColor} style={{ marginLeft: 6 }} />
           </View>
           <View style={[styles.badge, { backgroundColor: sc.bg }]}>
-            <Text style={[styles.badgeText, { color: sc.fg }]}>{statusLabel(status)}</Text>
+            <Text style={[styles.badgeText, { color: toneText(sc.fg, isDark) }]}>{statusLabel(status)}</Text>
           </View>
         </View>
         <Text style={[styles.title, { color: textColor }]} numberOfLines={expanded ? 3 : 1}>
@@ -572,7 +573,7 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
 
             {req.total_amount != null && Number(req.total_amount) > 0 && (
               <Section title="Total" color={textColor}>
-                <Text style={[styles.detail, { color: '#10B981', fontWeight: '800' }]}>{money(req.total_amount)}</Text>
+                <Text style={[styles.detail, { color: toneText('#10B981', isDark), fontWeight: '800' }]}>{money(req.total_amount)}</Text>
               </Section>
             )}
 
@@ -624,7 +625,7 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
                       <TouchableOpacity
                         onPress={() => setQuoteItems(prev => [...prev, { _key: quoteRowKey(), name: '', quantity: 1, unit_price: 0, photo_url: null }])}
                       >
-                        <Text style={{ color: '#7CB9A8', fontWeight: '700', fontSize: 12 }}>+ Add Item</Text>
+                        <Text style={{ color: toneText('#7CB9A8', isDark), fontWeight: '700', fontSize: 12 }}>+ Add Item</Text>
                       </TouchableOpacity>
                     </View>
                     {quoteItems.map((item, idx) => (
@@ -671,7 +672,7 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
                     ))}
                     <View style={[styles.rowBetween, { marginTop: 8 }]}>
                       <Text style={[styles.small, { color: subtextColor, fontWeight: '700' }]}>QUOTATION TOTAL</Text>
-                      <Text style={{ color: '#7CB9A8', fontWeight: '800', fontSize: 16 }}>{money(quoteTotal)}</Text>
+                      <Text style={{ color: toneText('#7CB9A8', isDark), fontWeight: '800', fontSize: 16 }}>{money(quoteTotal)}</Text>
                     </View>
                     <View style={styles.actions}>
                       {btn('cancelq', 'Cancel', isDark ? '#475569' : '#94A3B8', () => setEditingQuote(false))}
@@ -693,11 +694,11 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
                   <View key={c.id} style={[styles.compCard, { borderColor }]}>
                     <View style={styles.rowBetween}>
                       <View style={[styles.badge, { backgroundColor: cc.bg }]}>
-                        <Text style={[styles.badgeText, { color: cc.fg }]}>{statusLabel(c.status)}</Text>
+                        <Text style={[styles.badgeText, { color: toneText(cc.fg, isDark) }]}>{statusLabel(c.status)}</Text>
                       </View>
                       {!!c.file_url && (
                         <TouchableOpacity onPress={() => openDocumentUrl(c.file_url)}>
-                          <Text style={{ color: '#7CB9A8', fontWeight: '700', fontSize: 12 }}>View File</Text>
+                          <Text style={{ color: toneText('#7CB9A8', isDark), fontWeight: '700', fontSize: 12 }}>View File</Text>
                         </TouchableOpacity>
                       )}
                     </View>
@@ -754,7 +755,7 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
 
               {canUploadComparative && (
                 <View style={[styles.uploadBox, { borderColor }]}>
-                  <Text style={[styles.small, { color: '#7CB9A8', fontWeight: '800', marginBottom: 6 }]}>UPLOAD NEW COMPARATIVE</Text>
+                  <Text style={[styles.small, { color: toneText('#7CB9A8', isDark), fontWeight: '800', marginBottom: 6 }]}>UPLOAD NEW COMPARATIVE</Text>
                   <ComparativeApproverPicker
                     organizationId={req.organization_id || ''}
                     propertyId={req.property_id || req.property?.id || ''}
@@ -797,7 +798,7 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
 
             {canDeliver && (
               <View style={[styles.uploadBox, { borderColor: 'rgba(16,185,129,0.35)' }]}>
-                <Text style={[styles.small, { color: '#10B981', fontWeight: '800', marginBottom: 6 }]}>CONFIRM DELIVERY RECEIPT</Text>
+                <Text style={[styles.small, { color: toneText('#10B981', isDark), fontWeight: '800', marginBottom: 6 }]}>CONFIRM DELIVERY RECEIPT</Text>
                 <TouchableOpacity style={[styles.fileBtn, { borderColor }]} onPress={pickDeliveryPhotos}>
                   <Ionicons name="images-outline" size={16} color={subtextColor} />
                   <Text style={[styles.small, { color: subtextColor, marginLeft: 6 }]}>

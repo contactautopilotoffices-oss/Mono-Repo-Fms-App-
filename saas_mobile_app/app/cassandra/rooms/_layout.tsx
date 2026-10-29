@@ -5,9 +5,10 @@
 
 import React from 'react';
 import { Stack } from 'expo-router';
-import { Colors } from '@/constants/cassandra-theme';
+import { useCassandraTheme } from '@/components/cassandra/cassandraPalette';
 
 export default function RoomsLayout() {
+  const { Colors } = useCassandraTheme();
   return (
     <Stack
       screenOptions={{

@@ -36,6 +36,7 @@ import {
   type OrgProperty,
 } from '@/services/userService';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 interface Props {
   visible: boolean;
   onClose: () => void;
@@ -50,6 +51,7 @@ const QUIET = 4;
 const roleLabel = (r: string) => (r === 'tenant' ? 'Client' : formatRoleLabel(r));
 
 function QRImage({ value, svgRef }: { value: string; svgRef: React.MutableRefObject<any> }) {
+  const styles = useStyles();
   const { path, dim } = useMemo(() => {
     try {
       const matrix = encodeQR(value);
@@ -75,6 +77,8 @@ function QRImage({ value, svgRef }: { value: string; svgRef: React.MutableRefObj
 }
 
 export default function InviteLinkGeneratorModal({ visible, onClose, organizationId, defaultPropertyId }: Props) {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   const [properties, setProperties] = useState<OrgProperty[]>([]);
   const [propertyId, setPropertyId] = useState(defaultPropertyId || '');
   const [role, setRole] = useState('tenant');
@@ -174,7 +178,7 @@ export default function InviteLinkGeneratorModal({ visible, onClose, organizatio
               <LinkIcon size={18} color="#708F96" />
               <Text style={styles.title}>Generate Invite Link</Text>
             </View>
-            <IconButton accessibilityLabel="Close" onPress={handleClose} size={20} color="#94A3B8" />
+            <IconButton accessibilityLabel="Close" onPress={handleClose} size={20} color={tp.accent('#94A3B8')} />
           </View>
 
           <ScrollView contentContainerStyle={{ paddingBottom: 24 + insets.bottom }} showsVerticalScrollIndicator={false}>
@@ -220,7 +224,7 @@ export default function InviteLinkGeneratorModal({ visible, onClose, organizatio
               disabled={!propertyId || generating}
               activeOpacity={0.8}
             >
-              {generating ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Text style={styles.primaryText}>Generate Link</Text>}
+              {generating ? <ActivityIndicator size="small" color={tp.text} /> : <Text style={styles.primaryText}>Generate Link</Text>}
             </TouchableOpacity>
 
             {generated && (
@@ -236,11 +240,11 @@ export default function InviteLinkGeneratorModal({ visible, onClose, organizatio
                 </View>
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
                   <TouchableOpacity style={styles.secondaryBtn} onPress={() => shareLink(generated)} activeOpacity={0.8}>
-                    <Share2 size={14} color="#FFFFFF" />
+                    <Share2 size={14} color={tp.text} />
                     <Text style={styles.secondaryText}>Share Link</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={styles.secondaryBtn} onPress={shareQr} disabled={sharingQr} activeOpacity={0.8}>
-                    {sharingQr ? <ActivityIndicator size="small" color="#FFFFFF" /> : <QrCode size={14} color="#FFFFFF" />}
+                    {sharingQr ? <ActivityIndicator size="small" color={tp.text} /> : <QrCode size={14} color={tp.text} />}
                     <Text style={styles.secondaryText}>Share QR</Text>
                   </TouchableOpacity>
                 </View>
@@ -265,7 +269,7 @@ export default function InviteLinkGeneratorModal({ visible, onClose, organizatio
                     </Text>
                   </View>
                   <TouchableOpacity onPress={() => shareLink(link)} hitSlop={8} style={styles.iconBtn}>
-                    <Share2 size={16} color="#CBD5E1" />
+                    <Share2 size={16} color={tp.accent('#CBD5E1')} />
                   </TouchableOpacity>
                 </View>
               );
@@ -278,39 +282,39 @@ export default function InviteLinkGeneratorModal({ visible, onClose, organizatio
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
   card: {
     maxHeight: '92%',
-    backgroundColor: '#0B0F1A',
+    backgroundColor: tp.surface('#0B0F1A'),
     borderTopLeftRadius: 22,
     borderTopRightRadius: 22,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: tp.line(0.08),
     paddingHorizontal: 18,
     paddingTop: 16,
   },
   header: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
-  title: { color: '#FFFFFF', fontSize: 17, fontWeight: '800' },
-  label: { color: '#94A3B8', fontSize: 10, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase', marginTop: 12, marginBottom: 8 },
+  title: { color: tp.text, fontSize: 17, fontWeight: '800' },
+  label: { color: tp.accent('#94A3B8'), fontSize: 10, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase', marginTop: 12, marginBottom: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   option: {
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    borderColor: tp.line(0.12),
+    backgroundColor: tp.fill(0.03),
     maxWidth: '100%',
   },
   optionOn: { borderColor: '#708F96', backgroundColor: 'rgba(112,143,150,0.25)' },
-  optionText: { color: '#CBD5E1', fontSize: 12, fontWeight: '600' },
-  optionTextOn: { color: '#FFFFFF', fontWeight: '800' },
+  optionText: { color: tp.accent('#CBD5E1'), fontSize: 12, fontWeight: '600' },
+  optionTextOn: { color: tp.text, fontWeight: '800' },
   input: {
-    color: '#FFFFFF',
+    color: tp.text,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    borderColor: tp.line(0.12),
+    backgroundColor: tp.fill(0.03),
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -327,10 +331,10 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(16,185,129,0.06)',
   },
   resultTitle: { color: '#10B981', fontSize: 12, fontWeight: '800', marginBottom: 6 },
-  url: { color: '#E2E8F0', fontSize: 12 },
+  url: { color: tp.accent('#E2E8F0'), fontSize: 12 },
   qrWrap: { alignItems: 'center', marginTop: 12, padding: 8, backgroundColor: '#FFFFFF', borderRadius: 12, alignSelf: 'center' },
   metaRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 },
-  meta: { color: '#94A3B8', fontSize: 11, marginTop: 2 },
+  meta: { color: tp.accent('#94A3B8'), fontSize: 11, marginTop: 2 },
   muted: { color: '#64748B', fontSize: 12 },
   secondaryBtn: {
     flex: 1,
@@ -342,14 +346,15 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: 'rgba(112,143,150,0.35)',
   },
-  secondaryText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
+  secondaryText: { color: tp.text, fontSize: 12, fontWeight: '800' },
   linkRow: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.06)',
+    borderBottomColor: tp.line(0.06),
   },
-  linkTitle: { color: '#E2E8F0', fontSize: 13, fontWeight: '700' },
+  linkTitle: { color: tp.accent('#E2E8F0'), fontSize: 13, fontWeight: '700' },
   iconBtn: { padding: 8 },
 });
+const useStyles = createThemedStyles(makeStyles);

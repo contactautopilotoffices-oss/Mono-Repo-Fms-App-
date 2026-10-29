@@ -23,11 +23,13 @@ import {
   CARD_SURFACES,
 } from '@/constants/designSystem';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 const fontSans = Platform.select({ web: 'system-ui, -apple-system, sans-serif', ios: 'System', android: 'sans-serif', default: 'System' });
 const fontDisplay = Platform.select({ web: '"SF Pro Display", system-ui, -apple-system, sans-serif', ios: 'System', android: 'sans-serif', default: 'System' });
 
 // ─── Pulse Dot ────────────────────────────────────────────────────────────────
 export function PulseDot({ color }: { color: string }) {
+  const styles = useStyles();
   return (
     <View
       style={[
@@ -60,32 +62,34 @@ export function GlassTile({
   style?: ViewStyle;
   updatedAt?: number;
 }) {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   const statusColor = status ? STATUS_COLORS[status].bg : null;
 
   return (
     <Animated.View style={[styles.tileWrapper, { flex: 1, minWidth: '45%' }, style]}>
       <TouchableOpacity activeOpacity={0.9} onPress={onPress} onLongPress={onLongPress} disabled={!onPress && !onLongPress}>
-        <SafeBlurView intensity={45} style={styles.tile} tint="dark">
+        <SafeBlurView intensity={45} style={styles.tile} tint={tp.blurTint}>
           <LinearGradient
-            colors={[
+            colors={tp.isDark ? [
               'rgba(255,255,255,0.08)',
               'rgba(255,255,255,0.03)',
               'rgba(0,0,0,0.2)'
-            ]}
+            ] : ['rgba(255,255,255,0.85)', 'rgba(255,255,255,0.7)', 'rgba(255,255,255,0.6)']}
             style={StyleSheet.absoluteFillObject}
           />
           <View style={styles.tileContent}>
             <View style={styles.tileHeader}>
               <View style={styles.iconBadge}>
-                <Ionicons name={icon} size={14} color="#FFFFFF" />
+                <Ionicons name={icon} size={14} color={tp.text} />
               </View>
               <Text style={styles.tileLabel}>{label.toUpperCase()}</Text>
               {status && <PulseDot color={statusColor!} />}
-              <Ionicons name="arrow-forward" size={16} color="rgba(255,255,255,0.3)" />
+              <Ionicons name="arrow-forward" size={16} color={tp.icon(0.3)} />
             </View>
             <View style={styles.tileBody}>{children}</View>
             {updatedAt ? (
-              <Text style={{ fontSize: 9, color: 'rgba(255,255,255,0.3)', marginTop: 8, textAlign: 'right', fontWeight: '500' }}>
+              <Text style={{ fontSize: 9, color: tp.ink(0.3), marginTop: 8, textAlign: 'right', fontWeight: '500' }}>
                 Updated {new Date(updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
               </Text>
             ) : null}
@@ -98,6 +102,8 @@ export function GlassTile({
 
 // ─── Mini Bar Chart ───────────────────────────────────────────────────────────
 export function MiniBarChart({ data, highlightColor }: { data: number[]; highlightColor?: string }) {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   const max = Math.max(...data, 1);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
 
@@ -108,7 +114,7 @@ export function MiniBarChart({ data, highlightColor }: { data: number[]; highlig
           <View style={styles.barTrack}>
             {activeIndex === i && (
               <View style={{ position: 'absolute', top: -20, left: -20, right: -20, alignItems: 'center', zIndex: 10 }}>
-                <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '700' }}>{Math.round(v)}</Text>
+                <Text style={{ color: tp.text, fontSize: 10, fontWeight: '700' }}>{Math.round(v)}</Text>
               </View>
             )}
             <Pressable
@@ -134,6 +140,7 @@ export function MiniBarChart({ data, highlightColor }: { data: number[]; highlig
 
 // ─── Progress Bar ─────────────────────────────────────────────────────────────
 export function ProgressBar({ percent, color }: { percent: number; color: string }) {
+  const styles = useStyles();
   return (
     <View style={styles.progressBar}>
       <View style={[styles.progressFill, { width: `${percent}%`, backgroundColor: color }]} />
@@ -143,6 +150,8 @@ export function ProgressBar({ percent, color }: { percent: number; color: string
 
 // ─── Attention Card ───────────────────────────────────────────────────────────
 export function AttentionCard({ item, index, onAction }: { item: any; index: number; onAction: () => void }) {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   const severityColor =
     item.severity === 'critical' ? '#EF4444' :
     item.severity === 'high' ? '#F59E0B' :
@@ -208,9 +217,9 @@ export function AttentionCard({ item, index, onAction }: { item: any; index: num
         onPress={onAction}
         style={[styles.attentionCard, { borderLeftColor: severityColor, borderLeftWidth: 3 }]}
       >
-        <SafeBlurView intensity={30} style={StyleSheet.absoluteFillObject} tint="dark" />
+        <SafeBlurView intensity={30} style={StyleSheet.absoluteFillObject} tint={tp.blurTint} />
         <LinearGradient
-          colors={['rgba(255,255,255,0.12)', 'rgba(255,255,255,0.05)']}
+          colors={tp.isDark ? ['rgba(255,255,255,0.12)', 'rgba(255,255,255,0.05)'] : ['rgba(255,255,255,0.9)', 'rgba(255,255,255,0.75)']}
           style={StyleSheet.absoluteFillObject}
         />
         {/* Pulsing glow bar for critical */}
@@ -232,7 +241,7 @@ export function AttentionCard({ item, index, onAction }: { item: any; index: num
               {/* Ticket age + SLA countdown row */}
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 3 }}>
                 {ticketAge && (
-                  <Text style={{ fontSize: 10, color: 'rgba(255,255,255,0.35)', fontWeight: '500' }}>
+                  <Text style={{ fontSize: 10, color: tp.ink(0.35), fontWeight: '500' }}>
                     🕐 {ticketAge}
                   </Text>
                 )}
@@ -258,6 +267,7 @@ export function AttentionCard({ item, index, onAction }: { item: any; index: num
 
 // ─── Stat Columns (3-Column Layout) ───────────────────────────────────────────
 export function StatColumns({ data }: { data: { label: string; value: number | string; color: string }[] }) {
+  const styles = useStyles();
   return (
     <View style={styles.statColumnsRow}>
       {data.map((item, i) => (
@@ -275,6 +285,7 @@ export function StatColumns({ data }: { data: { label: string; value: number | s
 
 // ─── Compliance Gauge (Semi-circle) ───────────────────────────────────────────
 export function ComplianceGauge({ value, total = 100 }: { value: number; total?: number }) {
+  const styles = useStyles();
   const percentage = Math.min((value / total) * 100, 100);
   return (
     <View style={styles.gaugeContainer}>
@@ -302,6 +313,7 @@ export function ComplianceGauge({ value, total = 100 }: { value: number; total?:
 
 // ─── Schedule Item ────────────────────────────────────────────────────────────
 export function ScheduleItem({ date, month, title, type, status }: { date: string; month: string; title: string; type: string; status: 'PENDING' | 'SCHEDULED' }) {
+  const styles = useStyles();
   const statusColor = status === 'PENDING' ? '#F5A000' : '#3182CE';
   return (
     <View style={styles.scheduleItem}>
@@ -319,6 +331,7 @@ export function ScheduleItem({ date, month, title, type, status }: { date: strin
 }
 
 export function LiveDieselSphere({ level }: { level: number }) {
+  const tp = useThemedPalette();
   const tiltX = useSharedValue(0);
   const rotation = useSharedValue(0);
 
@@ -378,7 +391,7 @@ export function LiveDieselSphere({ level }: { level: number }) {
   return (
     <View style={{ 
       width: 60, height: 60, borderRadius: 30, 
-      backgroundColor: 'rgba(255,255,255,0.05)', 
+      backgroundColor: tp.fill(0.05), 
       borderWidth: 2, borderColor: 'rgba(245,158,11,0.4)', 
       overflow: 'hidden', alignItems: 'center', justifyContent: 'center' 
     }}>
@@ -413,12 +426,13 @@ export function LiveDieselSphere({ level }: { level: number }) {
         }, animatedWaveStyle2]} />
 
       </Animated.View>
-      <Text style={{ color: '#FFF', fontSize: 16, fontWeight: '800', zIndex: 10 }}>{validLevel}%</Text>
+      <Text style={{ color: tp.text, fontSize: 16, fontWeight: '800', zIndex: 10 }}>{validLevel}%</Text>
     </View>
   );
 }
 
 export function LiveWaterSphere({ level }: { level: number }) {
+  const tp = useThemedPalette();
   const tiltX = useSharedValue(0);
   const rotation = useSharedValue(0);
 
@@ -513,7 +527,7 @@ export function LiveWaterSphere({ level }: { level: number }) {
         }, animatedWaveStyle2]} />
 
       </Animated.View>
-      <Ionicons name="water" size={24} color="#FFF" style={{ zIndex: 10, opacity: 0.9 }} />
+      <Ionicons name="water" size={24} color={tp.text} style={{ zIndex: 10, opacity: 0.9 }} />
     </View>
   );
 }
@@ -597,7 +611,7 @@ export function LiveEnergyRing({ percentage }: { percentage: number }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   container: {
     padding: SPACING.md,
     borderRadius: 24,
@@ -610,7 +624,7 @@ const styles = StyleSheet.create({
   tile: {
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: CARD_SURFACES.cardBorder,
+    borderColor: tp.dk(CARD_SURFACES.cardBorder, 'rgba(15,23,42,0.08)'),
     overflow: 'hidden',
   },
   tileContent: { padding: 16 },
@@ -624,7 +638,7 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 8,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: tp.fill(0.08),
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -632,7 +646,7 @@ const styles = StyleSheet.create({
     flex: 1,
         fontSize: 10,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.40)',
+    color: tp.ink(0.4),
     letterSpacing: 1.5,
   },
   tileBody: { minHeight: 40 },
@@ -646,7 +660,7 @@ const styles = StyleSheet.create({
   barContainer: { flex: 1, height: '100%' },
   barTrack: {
     flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    backgroundColor: tp.fill(0.03),
     borderRadius: 4,
     justifyContent: 'flex-end',
     overflow: 'hidden',
@@ -654,7 +668,7 @@ const styles = StyleSheet.create({
   barFill: { borderRadius: 4 },
   progressBar: {
     height: 4,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: tp.fill(0.05),
     borderRadius: 2,
     width: 64,
     overflow: 'hidden',
@@ -663,7 +677,7 @@ const styles = StyleSheet.create({
   attentionCard: {
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: CARD_SURFACES.cardBorder,
+    borderColor: tp.dk(CARD_SURFACES.cardBorder, 'rgba(15,23,42,0.08)'),
     marginHorizontal: SPACING.xl,
     marginBottom: 8,
     overflow: 'hidden',
@@ -684,11 +698,11 @@ const styles = StyleSheet.create({
   attentionTitle: {
         fontSize: 13,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: tp.text,
   },
   attentionDesc: {
         fontSize: 11,
-    color: 'rgba(255,255,255,0.55)',
+    color: tp.ink(0.55),
     marginTop: 1,
     lineHeight: 16,
   },
@@ -713,12 +727,12 @@ const styles = StyleSheet.create({
   },
   statColDivider: {
     borderRightWidth: 1,
-    borderRightColor: 'rgba(255,255,255,0.08)',
+    borderRightColor: tp.line(0.08),
   },
   statValue: {
         fontSize: 48,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: tp.text,
     marginBottom: 2,
     letterSpacing: -1,
   },
@@ -735,7 +749,7 @@ const styles = StyleSheet.create({
   statLabelText: {
         fontSize: 10,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.40)',
+    color: tp.ink(0.4),
     letterSpacing: 1,
   },
   // Gauge (Semi-circle simulation)
@@ -757,7 +771,7 @@ const styles = StyleSheet.create({
     height: 200,
     borderRadius: 100,
     borderWidth: 14,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: tp.line(0.08),
     position: 'absolute',
     bottom: -100,
   },
@@ -791,45 +805,45 @@ const styles = StyleSheet.create({
   gaugeValueBig: {
         fontSize: 42,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: tp.text,
   },
   gaugeValueSlash: {
         fontSize: 18,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.3)',
+    color: tp.ink(0.3),
     marginLeft: 4,
   },
   gaugePercentLabel: {
         fontSize: 11,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.4)',
+    color: tp.ink(0.4),
     marginTop: -2,
   },
   askCassandraPill: {
     marginTop: 24,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: tp.fill(0.1),
     paddingHorizontal: 16,
     paddingVertical: 6,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.15)',
+    borderColor: tp.line(0.15),
   },
   askCassandraPillText: {
         fontSize: 10,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: tp.text,
     letterSpacing: 0.5,
   },
   // Schedule
   scheduleItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    backgroundColor: tp.fill(0.03),
     borderRadius: 32,
     padding: 10,
     marginBottom: 8,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)',
+    borderColor: tp.line(0.05),
   },
   scheduleDateBadge: {
     width: 48,
@@ -842,12 +856,12 @@ const styles = StyleSheet.create({
   scheduleMonth: {
         fontSize: 8,
     fontWeight: '800',
-    color: 'rgba(255,255,255,0.6)',
+    color: tp.ink(0.6),
   },
   scheduleDate: {
         fontSize: 18,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: tp.text,
   },
   scheduleContent: {
     flex: 1,
@@ -856,12 +870,12 @@ const styles = StyleSheet.create({
   scheduleTitle: {
         fontSize: 16,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: tp.text,
   },
   scheduleType: {
         fontSize: 9,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.4)',
+    color: tp.ink(0.4),
     marginTop: 2,
   },
   scheduleStatus: {
@@ -870,3 +884,4 @@ const styles = StyleSheet.create({
     marginRight: 16,
   },
 });
+const useStyles = createThemedStyles(makeStyles);

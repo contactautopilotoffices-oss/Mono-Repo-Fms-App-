@@ -26,6 +26,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 const DRAWER_WIDTH = 288;
 
 interface GlobalNavigationDrawerProps {
@@ -49,6 +50,8 @@ interface MenuSection {
 }
 
 export default function GlobalNavigationDrawer({ visible, onClose, propertyId }: GlobalNavigationDrawerProps) {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { signOut, membership } = useAuth();
@@ -330,7 +333,7 @@ export default function GlobalNavigationDrawer({ visible, onClose, propertyId }:
                     <AnimatedLogo size="lg" />
                   </View>
                   <TouchableOpacity onPress={closeDrawer} style={styles.drawerCloseBtn}>
-                    <Ionicons name="close" size={24} color="#FFFFFF" />
+                    <Ionicons name="close" size={24} color={tp.text} />
                   </TouchableOpacity>
                 </View>
 
@@ -362,13 +365,13 @@ export default function GlobalNavigationDrawer({ visible, onClose, propertyId }:
                             <Ionicons
                               name={item.icon as any}
                               size={20}
-                              color={item.color || 'rgba(255,255,255,0.6)'}
+                              color={item.color || tp.icon(0.6)}
                             />
                             <Text style={[styles.menuItemLabel, item.color && { color: item.color }]}>
                               {item.label}
                             </Text>
                           </View>
-                          <Ionicons name="chevron-forward" size={16} color="rgba(255,255,255,0.3)" />
+                          <Ionicons name="chevron-forward" size={16} color={tp.icon(0.3)} />
                         </TouchableOpacity>
                       ))}
                     </View>
@@ -402,14 +405,14 @@ export default function GlobalNavigationDrawer({ visible, onClose, propertyId }:
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   container: { flex: 1, flexDirection: 'row' },
   drawerPanel: {
     width: DRAWER_WIDTH,
     height: '100%',
-    backgroundColor: '#0B0B0F',
+    backgroundColor: tp.surface('#0B0B0F'),
     borderRightWidth: 1,
-    borderRightColor: 'rgba(255,255,255,0.08)',
+    borderRightColor: tp.line(0.08),
     paddingHorizontal: 14,
   },
   drawerHeader: {
@@ -441,7 +444,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: tp.fill(0.05),
     justifyContent: 'center',
     alignItems: 'center'
   },
@@ -462,7 +465,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 10,
     fontWeight: '800',
-    color: 'rgba(255,255,255,0.35)',
+    color: tp.ink(0.35),
     letterSpacing: 1.5
   },
   menuItem: {
@@ -475,7 +478,7 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   menuItemContent: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  menuItemLabel: { fontSize: 15, fontWeight: '500', color: '#FFF' },
+  menuItemLabel: { fontSize: 15, fontWeight: '500', color: tp.text },
   signOutBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -485,7 +488,8 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 8,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.1)',
+    borderTopColor: tp.line(0.1),
   },
   signOutText: { color: '#EF4444', fontWeight: '600', fontSize: 15 },
 });
+const useStyles = createThemedStyles(makeStyles);

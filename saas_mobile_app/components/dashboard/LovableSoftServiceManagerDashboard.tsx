@@ -79,6 +79,7 @@ import GlobalNavigationDrawer from '@/components/shared/GlobalNavigationDrawer';
 import { Audio } from 'expo-av';
 import { useWindowDimensions } from 'react-native';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 // ─── Types ───────────────────────────────────────────────────────────────────
 
 interface Ticket {
@@ -122,6 +123,7 @@ const TICKET_TIME_FILTER_OPTIONS: Array<{ key: TimeFilter; label: string }> = [
 // ─── Sub-components ──────────────────────────────────────────────────────────
 
 function TimeBlock({ val }: { val: number }) {
+  const styles = useStyles();
   return (
     <View style={styles.timeBlock}>
       <Text style={styles.timeBlockText}>{String(val).padStart(2, '0')}</Text>
@@ -140,6 +142,7 @@ function ProfileStat({
   label: string;
   tint: string;
 }) {
+  const styles = useStyles();
   return (
     <View style={styles.profileStat}>
       <View style={[styles.profileStatIcon, { backgroundColor: tint + '30' }]}>
@@ -220,6 +223,7 @@ const StackCard = memo(function StackCard({
   screenWidth: number;
   onHeightMeasured: (h: number) => void;
 }) {
+  const styles = useStyles();
   const isTop = index === 0;
 
   const translateX = useSharedValue(0);
@@ -312,6 +316,7 @@ const GEMINI_COLORS: readonly [string, string, ...string[]] = [
 ];
 
 function GeminiCardBorder({ children }: { children: React.ReactNode }) {
+  const geminiStyles = useGeminiStyles();
   const angle = useSharedValue(0);
 
   useEffect(() => {
@@ -345,7 +350,7 @@ function GeminiCardBorder({ children }: { children: React.ReactNode }) {
   );
 }
 
-const geminiStyles = StyleSheet.create({
+const makeGeminiStyles = (tp: ThemedPalette) => StyleSheet.create({
   outer: {
     borderRadius: 22,
     overflow: 'hidden',
@@ -364,9 +369,10 @@ const geminiStyles = StyleSheet.create({
     flex: 1,
     borderRadius: 20,
     overflow: 'hidden',
-    backgroundColor: 'rgba(47, 47, 48, 0.90)', // Glassy #2f2f30
+    backgroundColor: tp.surface('rgba(47, 47, 48, 0.90)'), // Glassy #2f2f30
   },
 });
+const useGeminiStyles = createThemedStyles(makeGeminiStyles);
 
 interface TicketCardProps {
   ticket: Ticket;
@@ -375,20 +381,22 @@ interface TicketCardProps {
 }
 
 const TicketCard = React.memo(function TicketCard({ ticket, propertyName, onView }: TicketCardProps) {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   // ── Priority badge ──
   const getPriorityStyle = () => {
     switch (ticket.priority?.toLowerCase()) {
       case 'urgent':
       case 'critical':
-        return { bg: 'rgba(239,68,68,0.25)', text: '#FCA5A5', label: 'URGENT' };
+        return { bg: 'rgba(239,68,68,0.25)', text: tp.accent('#FCA5A5'), label: 'URGENT' };
       case 'high':
-        return { bg: 'rgba(20,184,166,0.25)', text: '#2DD4BF', label: 'HIGH' };
+        return { bg: 'rgba(20,184,166,0.25)', text: tp.accent('#2DD4BF'), label: 'HIGH' };
       case 'medium':
-        return { bg: 'rgba(251,191,36,0.20)', text: '#FCD34D', label: 'MEDIUM' };
+        return { bg: 'rgba(251,191,36,0.20)', text: tp.accent('#FCD34D'), label: 'MEDIUM' };
       case 'low':
-        return { bg: 'rgba(99,102,241,0.20)', text: '#A5B4FC', label: 'LOW' };
+        return { bg: 'rgba(99,102,241,0.20)', text: tp.accent('#A5B4FC'), label: 'LOW' };
       default:
-        return { bg: 'rgba(148,163,184,0.15)', text: '#94A3B8', label: (ticket.priority || 'NORMAL').toUpperCase() };
+        return { bg: 'rgba(148,163,184,0.15)', text: tp.accent('#94A3B8'), label: (ticket.priority || 'NORMAL').toUpperCase() };
     }
   };
 
@@ -423,10 +431,10 @@ const TicketCard = React.memo(function TicketCard({ ticket, propertyName, onView
 
   return (
     <View style={[styles.tcCard, { 
-      backgroundColor: '#121212', 
+      backgroundColor: tp.surface('#121212'), 
       borderRadius: 20,
       borderWidth: 1.5,
-      borderColor: 'rgba(255,255,255,0.25)'
+      borderColor: tp.line(0.25)
     }]}>
         {/* ── Row 1: Thumb | Title + Badges | Action icons ── */}
         <View style={styles.tcRow1}>
@@ -436,7 +444,7 @@ const TicketCard = React.memo(function TicketCard({ ticket, propertyName, onView
               <Image source={{ uri: ticket.photo_before_url }} style={styles.tcThumb} resizeMode="cover" />
             ) : (
               <View style={styles.tcThumbFallback}>
-                <Ionicons name="image" size={24} color="rgba(255,255,255,0.25)" />
+                <Ionicons name="image" size={24} color={tp.icon(0.25)} />
               </View>
             )}
           </View>
@@ -457,7 +465,7 @@ const TicketCard = React.memo(function TicketCard({ ticket, propertyName, onView
           {/* Action icons — Share */}
           <View style={styles.tcIconCol}>
             <TouchableOpacity style={styles.tcIconBtn} onPress={handleShare} activeOpacity={0.7}>
-              <Ionicons name="share-outline" size={15} color="rgba(255,255,255,0.70)" />
+              <Ionicons name="share-outline" size={15} color={tp.icon(0.7)} />
             </TouchableOpacity>
           </View>
         </View>
@@ -488,8 +496,8 @@ const TicketCard = React.memo(function TicketCard({ ticket, propertyName, onView
         <View style={styles.tcFooter}>
           <Text style={styles.tcFooterTkt}>{ticket.ticket_number} • {formattedDate}</Text>
           <View style={styles.tcSlaRow}>
-            <Ionicons name="time-outline" size={12} color="#F87171" />
-            <Text style={[styles.tcSlaText, { color: '#FCA5A5' }]}>
+            <Ionicons name="time-outline" size={12} color={tp.accent('#F87171')} />
+            <Text style={[styles.tcSlaText, { color: tp.accent('#FCA5A5') }]}>
               {runningStr ? runningStr : '0m'}
             </Text>
           </View>
@@ -506,6 +514,7 @@ const TicketCard = React.memo(function TicketCard({ ticket, propertyName, onView
 // Owns its own state so parent doesn't re-render on every tick.
 
 const CountdownTimer = memo(function CountdownTimer() {
+  const styles = useStyles();
   const [h, setH] = useState(0);
   const [m, setM] = useState(0);
   const [s, setS] = useState(0);
@@ -542,6 +551,8 @@ type TimeFilter = 'today' | 'month' | 'all_time';
 type ScopeFilter = 'property' | 'my_tasks';
 
 export default function LovableSoftServiceManagerDashboard({ propertyId }: Props) {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const { user, signOut, membership } = useAuth();
@@ -821,7 +832,7 @@ export default function LovableSoftServiceManagerDashboard({ propertyId }: Props
     <>
       {/* Gamification strip */}
       <Animated.View  style={styles.gamifyCard}>
-        <SafeBlurView intensity={30} tint="dark" style={StyleSheet.absoluteFillObject} />
+        <SafeBlurView intensity={30} tint={tp.blurTint} style={StyleSheet.absoluteFillObject} />
         <View style={styles.gamifyInner}>
           <LevelBadge level={mstUser.level} size="md" />
           <View style={styles.gamifyMeta}>
@@ -885,11 +896,11 @@ export default function LovableSoftServiceManagerDashboard({ propertyId }: Props
             <Text style={[styles.tileSubtext, { marginTop: 0, fontSize: 10, letterSpacing: 1 }]}>TOTAL</Text>
           </View>
           <View style={{ alignItems: 'center' }}>
-            <AnimatedNumber style={[styles.tileMetricMid, { color: '#FCA5A5' }]} value={stats.open} />
+            <AnimatedNumber style={[styles.tileMetricMid, { color: tp.accent('#FCA5A5') }]} value={stats.open} />
             <Text style={[styles.tileSubtext, { marginTop: 0, fontSize: 10, letterSpacing: 1 }]}>OPEN</Text>
           </View>
           <View style={{ alignItems: 'flex-end' }}>
-            <AnimatedNumber style={[styles.tileMetricMid, { color: '#10B981' }]} value={stats.closed} />
+            <AnimatedNumber style={[styles.tileMetricMid, { color: tp.accent('#10B981') }]} value={stats.closed} />
             <Text style={[styles.tileSubtext, { marginTop: 0, fontSize: 10, letterSpacing: 1 }]}>CLOSED</Text>
           </View>
         </View>
@@ -897,9 +908,9 @@ export default function LovableSoftServiceManagerDashboard({ propertyId }: Props
 
       <View style={{ marginTop: 24 }}>
         <View style={[styles.sectionHeader, { marginTop: 0 }]}>
-          <Text style={{ fontSize: 14, fontWeight: '600', color: '#FFF', letterSpacing: 1 }}>RECENT TICKETS</Text>
+          <Text style={{ fontSize: 14, fontWeight: '600', color: tp.text, letterSpacing: 1 }}>RECENT TICKETS</Text>
           <TouchableOpacity onPress={() => router.push(`/property/${propertyId}/tickets` as any)}>
-            <Text style={{ fontSize: 12, color: '#FFFFFF' }}>View All</Text>
+            <Text style={{ fontSize: 12, color: tp.text }}>View All</Text>
           </TouchableOpacity>
         </View>
         {!hasValidDashboardData && (isLoading || isFetching) ? (
@@ -932,10 +943,10 @@ export default function LovableSoftServiceManagerDashboard({ propertyId }: Props
       </Animated.View>
 
       <Animated.View  style={styles.countdownCard}>
-        <SafeBlurView intensity={30} tint="dark" style={StyleSheet.absoluteFillObject} />
+        <SafeBlurView intensity={30} tint={tp.blurTint} style={StyleSheet.absoluteFillObject} />
         <View style={styles.countdownInner}>
           <View style={styles.countdownLabelRow}>
-            <Ionicons name="time" size={12} color="rgba(255,255,255,0.60)" />
+            <Ionicons name="time" size={12} color={tp.icon(0.6)} />
             <Text style={styles.countdownLabel}>Time left today</Text>
           </View>
           <CountdownTimer />
@@ -960,7 +971,7 @@ export default function LovableSoftServiceManagerDashboard({ propertyId }: Props
       <>
         {/* Identity card */}
         <Animated.View  style={styles.identityCard}>
-          <SafeBlurView intensity={30} tint="dark" style={StyleSheet.absoluteFillObject} />
+          <SafeBlurView intensity={30} tint={tp.blurTint} style={StyleSheet.absoluteFillObject} />
           <View style={styles.identityInner}>
             <View style={styles.identityTop}>
               <LinearGradient
@@ -1024,16 +1035,16 @@ export default function LovableSoftServiceManagerDashboard({ propertyId }: Props
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="light-content" />
+      <StatusBar barStyle={tp.barStyle} />
       <WeatherBackground condition={undefined} />
 
       <Animated.View  style={[styles.shellHeader, { paddingTop: insets.top + 16 }]}>
           <TouchableOpacity 
-            style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.08)', justifyContent: 'center', alignItems: 'center' }}
+            style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: tp.fill(0.08), justifyContent: 'center', alignItems: 'center' }}
             onPress={() => setShowDrawer(true)}
             activeOpacity={0.7}
           >
-            <Ionicons name="menu" size={24} color="#FFFFFF" />
+            <Ionicons name="menu" size={24} color={tp.text} />
           </TouchableOpacity>
           <View style={styles.headerCenter}>
             <TouchableOpacity style={styles.profileRow} activeOpacity={0.7} onPress={() => setActiveTab('profile')}>
@@ -1064,7 +1075,7 @@ export default function LovableSoftServiceManagerDashboard({ propertyId }: Props
               style={[
                 styles.headerIconBtn, 
                 { 
-                  backgroundColor: isCheckedIn ? 'rgba(16,185,129,0.15)' : 'rgba(255,255,255,0.10)',
+                  backgroundColor: isCheckedIn ? 'rgba(16,185,129,0.15)' : tp.fill(0.10),
                   borderColor: isCheckedIn ? 'rgba(16,185,129,0.3)' : 'transparent',
                   borderWidth: 1,
                 }
@@ -1074,20 +1085,20 @@ export default function LovableSoftServiceManagerDashboard({ propertyId }: Props
               disabled={isCheckingInOut}
             >
               {isCheckingInOut ? (
-                <ActivityIndicator size="small" color={isCheckedIn ? '#34D399' : '#FFFFFF'} />
+                <ActivityIndicator size="small" color={isCheckedIn ? tp.accent('#34D399') : tp.text} />
               ) : (
                 <Ionicons 
                   name={isCheckedIn ? 'briefcase' : 'briefcase-outline'} 
                   size={20} 
-                  color={isCheckedIn ? '#34D399' : '#FFFFFF'} 
+                  color={isCheckedIn ? tp.accent('#34D399') : tp.text} 
                 />
               )}
             </TouchableOpacity>
             <TouchableOpacity style={styles.headerIconBtn} onPress={() => setShowCreate(true)} activeOpacity={0.7}>
-              <Ionicons name="add-circle-outline" size={28} color="#FFFFFF" />
+              <Ionicons name="add-circle-outline" size={28} color={tp.text} />
             </TouchableOpacity>
             <TouchableOpacity style={styles.headerIconBtn} onPress={() => setShowNotifications(true)} activeOpacity={0.7}>
-              <Ionicons name="notifications-outline" size={24} color="#FFFFFF" />
+              <Ionicons name="notifications-outline" size={24} color={tp.text} />
               {unreadCount > 0 && <View style={styles.notificationBadge} />}
             </TouchableOpacity>
           </View>
@@ -1097,7 +1108,7 @@ export default function LovableSoftServiceManagerDashboard({ propertyId }: Props
         style={styles.scroll}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl refreshing={pullRefreshing} onRefresh={onRefresh} tintColor="rgba(255,255,255,0.6)" />
+          <RefreshControl refreshing={pullRefreshing} onRefresh={onRefresh} tintColor={tp.icon(0.6)} />
         }
         contentContainerStyle={{ paddingBottom: insets.bottom + 140 }}
       >
@@ -1143,12 +1154,12 @@ export default function LovableSoftServiceManagerDashboard({ propertyId }: Props
 
 // ─── Styles ──────────────────────────────────────────────────────────────────
 
-const styles = StyleSheet.create({
-  tileMetricMid: { fontSize: 28, fontWeight: '800', color: '#FFFFFF' },
-  tileSubtext: { fontSize: 12, color: 'rgba(255,255,255,0.4)', marginTop: 4 },
+const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
+  tileMetricMid: { fontSize: 28, fontWeight: '800', color: tp.text },
+  tileSubtext: { fontSize: 12, color: tp.ink(0.4), marginTop: 4 },
   container: {
     flex: 1,
-    backgroundColor: '#4A1A1A',
+    backgroundColor: tp.screen('#4A1A1A'),
   },
   scroll: {
     flex: 1,
@@ -1162,7 +1173,7 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 16,
     fontSize: 16,
-    color: 'rgba(255,255,255,0.55)',
+    color: tp.ink(0.55),
   },
 
   // Shell header
@@ -1176,7 +1187,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: 'rgba(255,255,255,0.10)',
+    backgroundColor: tp.fill(0.1),
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -1198,7 +1209,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.15)',
+    borderColor: tp.line(0.15),
   },
   nameContainer: {
     marginLeft: 12,
@@ -1206,7 +1217,7 @@ const styles = StyleSheet.create({
   },
   headerSubtitle: {
     fontSize: 12,
-    color: 'rgba(255,255,255,0.60)',
+    color: tp.ink(0.6),
     marginTop: 1,
   },
   headerRight: {
@@ -1240,7 +1251,7 @@ const styles = StyleSheet.create({
   // Shell drawer
   drawerPanel: {
     width: 288,
-    backgroundColor: 'rgba(11, 17, 25, 0.98)',
+    backgroundColor: tp.surface('rgba(11, 17, 25, 0.98)'),
     borderTopRightRadius: 24,
     borderBottomRightRadius: 24,
     paddingHorizontal: 20,
@@ -1265,7 +1276,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: tp.fill(0.08),
   },
   drawerSectionHeader: {
     flexDirection: 'row',
@@ -1276,7 +1287,7 @@ const styles = StyleSheet.create({
   drawerSectionLabel: {
     fontSize: 10,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.35)',
+    color: tp.ink(0.35),
     letterSpacing: 1.5,
   },
   drawerItem: {
@@ -1290,7 +1301,7 @@ const styles = StyleSheet.create({
   drawerItemLabel: {
     fontSize: 14,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.82)',
+    color: tp.ink(0.82),
   },
   drawerSignOut: {
     flexDirection: 'row',
@@ -1299,7 +1310,7 @@ const styles = StyleSheet.create({
     marginTop: 16,
     paddingTop: 16,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.08)',
+    borderTopColor: tp.line(0.08),
   },
   drawerSignOutText: {
     fontSize: 14,
@@ -1323,7 +1334,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: 'rgba(255,255,255,0.10)',
+    backgroundColor: tp.fill(0.1),
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -1338,7 +1349,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.15)',
+    borderColor: tp.line(0.15),
     borderRadius: 22,
   },
   avatarText: {
@@ -1353,18 +1364,18 @@ const styles = StyleSheet.create({
   greetingName: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: tp.text,
   },
   greetingTime: {
     fontSize: 12,
-    color: 'rgba(255,255,255,0.60)',
+    color: tp.ink(0.6),
     marginTop: 1,
   },
   notifBtn: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: 'rgba(255,255,255,0.10)',
+    backgroundColor: tp.fill(0.1),
     justifyContent: 'center',
     alignItems: 'center',
     position: 'relative',
@@ -1394,7 +1405,7 @@ const styles = StyleSheet.create({
   heroTitle: {
     fontSize: 30,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: tp.text,
     textTransform: 'uppercase',
     lineHeight: 34,
     letterSpacing: -0.5,
@@ -1406,7 +1417,7 @@ const styles = StyleSheet.create({
     marginBottom: 20,
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.10)',
+    borderColor: tp.line(0.1),
     overflow: 'hidden',
   },
   gamifyInner: {
@@ -1427,7 +1438,7 @@ const styles = StyleSheet.create({
   gamifyLevelName: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: tp.text,
   },
   gamifyChips: {
     flexDirection: 'row',
@@ -1443,7 +1454,7 @@ const styles = StyleSheet.create({
   rankBadgeText: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#FDE68A',
+    color: tp.accent('#FDE68A'),
   },
   gamifyXp: {
     marginTop: 8,
@@ -1462,8 +1473,8 @@ const styles = StyleSheet.create({
     gap: 6,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.15)',
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderColor: tp.line(0.15),
+    backgroundColor: tp.fill(0.06),
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
@@ -1474,17 +1485,17 @@ const styles = StyleSheet.create({
   filterChipText: {
     fontSize: 12,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.70)',
+    color: tp.ink(0.7),
   },
   filterChipTextActive: {
-    color: '#FFFFFF',
+    color: tp.text,
     fontWeight: '700',
   },
   timeToggleRow: {
     flexDirection: 'row',
     gap: 6,
     marginTop: 12,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: tp.fill(0.05),
     borderRadius: 10,
     padding: 4,
     width: '100%',
@@ -1496,14 +1507,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   timeToggleBtnActive: {
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: tp.fill(0.12),
   },
   timeToggleText: {
     fontSize: 11,
-    color: 'rgba(255,255,255,0.4)',
+    color: tp.ink(0.4),
   },
   timeToggleTextActive: {
-    color: '#FFF',
+    color: tp.text,
     fontWeight: '700',
   },
 
@@ -1512,7 +1523,7 @@ const styles = StyleSheet.create({
     marginTop: 20,
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.10)',
+    borderColor: tp.line(0.1),
     overflow: 'hidden',
   },
   statsCardInner: {
@@ -1522,12 +1533,12 @@ const styles = StyleSheet.create({
     marginTop: 18,
     paddingTop: 18,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.08)',
+    borderTopColor: tp.line(0.08),
   },
   ticketStackTitle: {
     fontSize: 12,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.72)',
+    color: tp.ink(0.72),
     letterSpacing: 1.1,
     textTransform: 'uppercase',
     marginBottom: 14,
@@ -1536,15 +1547,15 @@ const styles = StyleSheet.create({
     minHeight: 120,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    borderColor: tp.line(0.08),
+    backgroundColor: tp.fill(0.03),
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 16,
   },
   ticketStackEmptyText: {
     fontSize: 13,
-    color: 'rgba(255,255,255,0.58)',
+    color: tp.ink(0.58),
     textAlign: 'center',
   },
   statsCardHeader: {
@@ -1558,15 +1569,15 @@ const styles = StyleSheet.create({
     gap: 6,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.15)',
-    backgroundColor: 'rgba(255,255,255,0.10)',
+    borderColor: tp.line(0.15),
+    backgroundColor: tp.fill(0.1),
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
   customizeBtnText: {
     fontSize: 11,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.80)',
+    color: tp.ink(0.8),
   },
   statsGrid: {
     flexDirection: 'row',
@@ -1583,7 +1594,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.10)',
+    borderColor: tp.line(0.1),
     overflow: 'hidden',
     position: 'relative',
   },
@@ -1597,20 +1608,20 @@ const styles = StyleSheet.create({
     width: 96,
     height: 96,
     borderRadius: 48,
-    backgroundColor: 'rgba(255,255,255,0.15)',
+    backgroundColor: tp.fill(0.15),
     opacity: 0.4,
   },
   statTileValue: {
     fontSize: 36,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: tp.text,
     letterSpacing: -1,
   },
   statTileLabel: {
     marginTop: 6,
     fontSize: 10,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.70)',
+    color: tp.ink(0.7),
     letterSpacing: 2,
     textTransform: 'uppercase',
   },
@@ -1626,14 +1637,14 @@ const styles = StyleSheet.create({
   sectionHeaderTitle: {
     fontSize: 12,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.60)',
+    color: tp.ink(0.6),
     letterSpacing: 3,
     textTransform: 'uppercase',
   },
   sectionHeaderHint: {
     fontSize: 10,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.40)',
+    color: tp.ink(0.4),
     letterSpacing: 0.5,
   },
 
@@ -1661,7 +1672,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     overflow: 'hidden',
     flexShrink: 0,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: tp.fill(0.06),
   },
   tcThumb: {
     width: 64,
@@ -1672,7 +1683,7 @@ const styles = StyleSheet.create({
     height: 64,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: tp.fill(0.06),
   },
   tcMiddle: {
     flex: 1,
@@ -1682,7 +1693,7 @@ const styles = StyleSheet.create({
   tcTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: tp.text,
     lineHeight: 18,
   },
   tcBadgeRow: {
@@ -1701,14 +1712,14 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
   },
   tcBadgeDark: {
-    backgroundColor: 'rgba(30,41,59,0.80)',
+    backgroundColor: tp.raised('rgba(30,41,59,0.80)'),
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: tp.line(0.08),
   },
   tcBadgeDarkText: {
     fontSize: 10,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.55)',
+    color: tp.ink(0.55),
     letterSpacing: 0.3,
   },
   // Two vertically-stacked icon buttons — top right
@@ -1720,9 +1731,9 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 8,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: tp.fill(0.08),
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.10)',
+    borderColor: tp.line(0.1),
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -1734,19 +1745,19 @@ const styles = StyleSheet.create({
   },
   tcMetaLabel: {
     fontSize: 11,
-    color: 'rgba(255,255,255,0.45)',
+    color: tp.ink(0.45),
     fontWeight: '500',
     width: 62,
   },
   tcMetaValue: {
     fontSize: 11,
-    color: '#FFFFFF',
+    color: tp.text,
     fontWeight: '600',
     flex: 1,
   },
   // "MH" pill
   tcMhPill: {
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: tp.fill(0.12),
     borderRadius: 4,
     paddingHorizontal: 5,
     paddingVertical: 1,
@@ -1754,13 +1765,13 @@ const styles = StyleSheet.create({
   tcMhPillText: {
     fontSize: 9,
     fontWeight: '800',
-    color: 'rgba(255,255,255,0.75)',
+    color: tp.ink(0.75),
     letterSpacing: 0.5,
   },
   // Thin divider
   tcDivider: {
     height: 1,
-    backgroundColor: 'rgba(255,255,255,0.07)',
+    backgroundColor: tp.fill(0.07),
   },
   // Footer
   tcFooter: {
@@ -1770,7 +1781,7 @@ const styles = StyleSheet.create({
   },
   tcFooterTkt: {
     fontSize: 10,
-    color: 'rgba(255,255,255,0.40)',
+    color: tp.ink(0.4),
     fontWeight: '500',
   },
   tcSlaRow: {
@@ -1783,7 +1794,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   tcViewBtn: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: tp.dk('#FFFFFF', '#1D1D1F'),
     paddingHorizontal: 18,
     paddingVertical: 6,
     borderRadius: 20,
@@ -1792,7 +1803,7 @@ const styles = StyleSheet.create({
   tcViewBtnText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#0F172A',
+    color: tp.dk('#0F172A', '#FFFFFF'),
   },
 
   // Legacy (unused but kept to avoid TS errors)
@@ -1801,16 +1812,16 @@ const styles = StyleSheet.create({
   tcContent: { flex: 1 },
   tcActionCol: { gap: 6 },
   tcMetaSection: { gap: 4 },
-  tcServingPill: { backgroundColor: '#1E293B', borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1 },
-  tcServingPillText: { fontSize: 9, fontWeight: '800', color: '#FFFFFF' },
-  tcFooterId: { fontSize: 10, color: 'rgba(255,255,255,0.4)', flex: 1 },
+  tcServingPill: { backgroundColor: tp.raised('#1E293B'), borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1 },
+  tcServingPillText: { fontSize: 9, fontWeight: '800', color: tp.text },
+  tcFooterId: { fontSize: 10, color: tp.ink(0.4), flex: 1 },
 
   // Legacy (kept for safety)
   ticketCard: {
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.15)',
-    backgroundColor: 'rgba(30,30,50,0.85)',
+    borderColor: tp.line(0.15),
+    backgroundColor: tp.surface('rgba(30,30,50,0.85)'),
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 20 },
     shadowOpacity: 0.45,
@@ -1831,8 +1842,8 @@ const styles = StyleSheet.create({
     height: 48,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.10)',
-    backgroundColor: 'rgba(60,60,90,0.50)',
+    borderColor: tp.line(0.1),
+    backgroundColor: tp.dk('rgba(60,60,90,0.50)', '#EEF2FF'),
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -1843,11 +1854,11 @@ const styles = StyleSheet.create({
   ticketId: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: tp.text,
   },
   ticketDate: {
     fontSize: 11,
-    color: 'rgba(255,255,255,0.60)',
+    color: tp.ink(0.6),
     marginTop: 2,
   },
   ticketHeaderActions: {
@@ -1858,7 +1869,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.10)',
+    backgroundColor: tp.fill(0.1),
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -1883,7 +1894,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
     fontSize: 15,
     fontWeight: '600',
-    color: '#FFFFFF',
+    color: tp.text,
     lineHeight: 22,
   },
   ticketAssignee: {
@@ -1907,7 +1918,7 @@ const styles = StyleSheet.create({
   },
   ticketAssigneeName: {
     fontSize: 12,
-    color: 'rgba(255,255,255,0.80)',
+    color: tp.ink(0.8),
   },
   ticketFooter: {
     flexDirection: 'row',
@@ -1916,12 +1927,12 @@ const styles = StyleSheet.create({
     marginTop: 16,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.10)',
+    borderTopColor: tp.line(0.1),
   },
   ticketFooterLabel: {
     fontSize: 10,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.50)',
+    color: tp.ink(0.5),
     letterSpacing: 1.8,
     textTransform: 'uppercase',
   },
@@ -1939,13 +1950,13 @@ const styles = StyleSheet.create({
   ticketSlaText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#FCA5A5',
+    color: tp.accent('#FCA5A5'),
   },
   ticketScore: {
     marginTop: 6,
     fontSize: 14,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: tp.text,
   },
   ticketActionsRow: {
     flexDirection: 'row',
@@ -1973,15 +1984,15 @@ const styles = StyleSheet.create({
     flex: 1,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.20)',
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderColor: tp.line(0.2),
+    backgroundColor: tp.fill(0.05),
     paddingVertical: 12,
     alignItems: 'center',
   },
   ticketAcceptBtnText: {
     fontSize: 14,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.90)',
+    color: tp.ink(0.9),
   },
 
   // Daily board
@@ -1989,7 +2000,7 @@ const styles = StyleSheet.create({
     marginTop: 20,
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.10)',
+    borderColor: tp.line(0.1),
     overflow: 'hidden',
   },
   countdownInner: {
@@ -2004,7 +2015,7 @@ const styles = StyleSheet.create({
   countdownLabel: {
     fontSize: 10,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.60)',
+    color: tp.ink(0.6),
     letterSpacing: 2,
     textTransform: 'uppercase',
   },
@@ -2016,25 +2027,25 @@ const styles = StyleSheet.create({
   },
   timeBlock: {
     borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.10)',
+    backgroundColor: tp.fill(0.1),
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
   timeBlockText: {
     fontSize: 32,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: tp.text,
     fontVariant: ['tabular-nums'],
   },
   countdownColon: {
     fontSize: 24,
     fontWeight: '300',
-    color: 'rgba(255,255,255,0.30)',
+    color: tp.ink(0.3),
   },
   countdownHint: {
     marginTop: 12,
     fontSize: 12,
-    color: 'rgba(255,255,255,0.55)',
+    color: tp.ink(0.55),
   },
 
   // Live flow
@@ -2042,7 +2053,7 @@ const styles = StyleSheet.create({
     marginTop: 20,
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.10)',
+    borderColor: tp.line(0.1),
     overflow: 'hidden',
   },
   championInner: {
@@ -2071,7 +2082,7 @@ const styles = StyleSheet.create({
   championAvatarText: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: tp.text,
   },
   crownBadge: {
     position: 'absolute',
@@ -2092,7 +2103,7 @@ const styles = StyleSheet.create({
   championLabel: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#FDE68A',
+    color: tp.accent('#FDE68A'),
     letterSpacing: 1.8,
     textTransform: 'uppercase',
   },
@@ -2100,19 +2111,19 @@ const styles = StyleSheet.create({
     marginTop: 2,
     fontSize: 18,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: tp.text,
   },
   championMeta: {
     marginTop: 4,
     fontSize: 12,
-    color: 'rgba(255,255,255,0.60)',
+    color: tp.ink(0.6),
   },
   // Profile
   identityCard: {
     marginTop: 8,
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.10)',
+    borderColor: tp.line(0.1),
     overflow: 'hidden',
   },
   identityInner: {
@@ -2130,7 +2141,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.20)',
+    borderColor: tp.line(0.2),
     shadowColor: '#7C5CFA',
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.4,
@@ -2155,12 +2166,12 @@ const styles = StyleSheet.create({
   identityName: {
     fontSize: 20,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: tp.text,
   },
   identityLevelName: {
     marginTop: 2,
     fontSize: 12,
-    color: 'rgba(255,255,255,0.60)',
+    color: tp.ink(0.6),
   },
   identityChips: {
     flexDirection: 'row',
@@ -2172,12 +2183,12 @@ const styles = StyleSheet.create({
     marginTop: 16,
     paddingTop: 16,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.10)',
+    borderTopColor: tp.line(0.1),
   },
   identityXpHint: {
     marginTop: 8,
     fontSize: 11,
-    color: 'rgba(255,255,255,0.55)',
+    color: tp.ink(0.55),
   },
   profileStatsGrid: {
     flexDirection: 'row',
@@ -2188,8 +2199,8 @@ const styles = StyleSheet.create({
     flex: 1,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.10)',
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderColor: tp.line(0.1),
+    backgroundColor: tp.fill(0.04),
     padding: 12,
     alignItems: 'center',
     backdropFilter: 'blur(20px)',
@@ -2205,13 +2216,13 @@ const styles = StyleSheet.create({
     marginTop: 8,
     fontSize: 18,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: tp.text,
   },
   profileStatLabel: {
     marginTop: 4,
     fontSize: 9,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.55)',
+    color: tp.ink(0.55),
     letterSpacing: 1.8,
     textTransform: 'uppercase',
   },
@@ -2235,9 +2246,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: tp.fill(0.12),
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.20)',
+    borderColor: tp.line(0.2),
     paddingLeft: 16,
     paddingRight: 6,
     paddingVertical: 6,
@@ -2250,16 +2261,16 @@ const styles = StyleSheet.create({
   askCassandraLabel: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: tp.text,
     letterSpacing: 1,
   },
   askCassandraOrb: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: 'rgba(255,255,255,0.15)',
+    backgroundColor: tp.fill(0.15),
     justifyContent: 'center',
     alignItems: 'center',
   },
 });
-
+const useStyles = createThemedStyles(makeStyles);

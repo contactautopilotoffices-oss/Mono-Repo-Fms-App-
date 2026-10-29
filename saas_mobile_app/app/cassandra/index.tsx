@@ -10,7 +10,7 @@
  *   • Full-screen modals for each feature
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import {
   View,
   Text,
@@ -29,16 +29,24 @@ import { useAppStore } from '@/stores/appStore';
 import { useCassandraStore } from '@/stores/cassandraStore';
 import { useAuth } from '@/hooks/useAuth';
 import { healthCheck, API_URL } from '@/lib/cassandra';
-import { Colors, Gradients, Typography, Spacing, OrbState } from '@/constants/cassandra-theme';
+import { Typography, Spacing, OrbState } from '@/constants/cassandra-theme';
+import { useCassandraTheme } from '@/components/cassandra/cassandraPalette';
 import SidekickFace, { type FaceState } from '@/components/dashboard/SidekickFace';
 import CassandraSessionModal from '@/components/cassandra/CassandraSessionModal';
 import { toast } from '@/lib/toast';
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 
+function useHomeStyles() {
+  const { Colors, Gradients, isDark } = useCassandraTheme();
+  const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
+  return { styles, Colors, Gradients, isDark };
+}
+
 // ─── Connection Pill ───────────────────────────────────────────────────────
 const ConnectionPill = () => {
   const { isConnected } = useAppStore();
+  const { styles, Colors, Gradients, isDark } = useHomeStyles();
   return (
     <View style={[styles.pill, isConnected && styles.pillConnected]}>
       <View style={[styles.dot, { backgroundColor: isConnected ? Colors.success : Colors.error }]} />
@@ -50,6 +58,7 @@ const ConnectionPill = () => {
 // ─── Hint Text ─────────────────────────────────────────────────────────────
 const OrbHint = () => {
   const { voiceState, transcript } = useCassandraStore();
+  const { styles, Colors, Gradients, isDark } = useHomeStyles();
   const joinedTranscript = transcript.join(' ');
   if (joinedTranscript) {
     return (
@@ -79,6 +88,7 @@ const OrbHint = () => {
 // ─── Main Screen ───────────────────────────────────────────────────────────
 export default function CassandraHomeScreen() {
   const insets = useSafeAreaInsets();
+  const { styles, Colors, Gradients, isDark } = useHomeStyles();
   const { propertyId: routePropertyId } = useLocalSearchParams<{ propertyId: string }>();
   const { membership } = useAuth();
   const { orbState, setOrbState, setIsConnected, setActiveModal, setLastTickets } = useAppStore();
@@ -253,7 +263,7 @@ export default function CassandraHomeScreen() {
                 onPress={() => setSessionOpen(true)}
                 activeOpacity={0.7}
               >
-                <Ionicons name="sparkles" size={11} color="rgba(167,139,250,0.9)" />
+                <Ionicons name="sparkles" size={11} color={isDark ? 'rgba(167,139,250,0.9)' : Colors.violet} />
                 <Text style={styles.promptChipText}>{prompt}</Text>
               </TouchableOpacity>
             ))}
@@ -306,10 +316,10 @@ export default function CassandraHomeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (Colors: any, isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F0F2F6',
+    backgroundColor: isDark ? '#F0F2F6' : Colors.bgDeep,
   },
   orbSection: {
     flex: 1,
@@ -334,7 +344,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#FFFFFF',
+    // Was always white, which left the light pill text unreadable in dark mode.
+    backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : '#FFFFFF',
     borderRadius: 20,
     paddingHorizontal: 12,
     paddingVertical: 6,
@@ -357,7 +368,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
@@ -411,7 +422,7 @@ const styles = StyleSheet.create({
   },
   promptChipText: {
     ...Typography.caption,
-    color: 'rgba(255,255,255,0.85)',
+    color: isDark ? 'rgba(255,255,255,0.85)' : Colors.violetLight,
     fontWeight: '500',
   },
   chatCard: {
@@ -430,9 +441,10 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     paddingTop: Spacing.md,
     paddingHorizontal: Spacing.md,
-    backgroundColor: '#FFFFFF',
+    // Was always white, which left the light dock labels unreadable in dark mode.
+    backgroundColor: isDark ? 'rgba(13,17,23,0.92)' : '#FFFFFF',
     borderTopWidth: 1,
-    borderTopColor: 'rgba(0,0,0,0.08)',
+    borderTopColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)',
     backdropFilter: 'blur(12px)',
   },
   dockItem: {
@@ -444,7 +456,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
@@ -464,6 +476,6 @@ const styles = StyleSheet.create({
     right: 0,
     textAlign: 'center',
     ...Typography.caption,
-    color: 'rgba(255,255,255,0.15)',
+    color: isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.25)',
   },
 });

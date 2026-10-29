@@ -160,7 +160,7 @@ export default function NotificationModal({ visible, onClose, propertyId, role }
           {!item.is_read && <View style={styles.unreadDot} />}
         </View>
         <Text style={[styles.notificationBody, { color: colors.textSecondary }]} numberOfLines={2}>{item.body || item.message}</Text>
-        <Text style={[styles.notificationTime, { color: colors.textTertiary }]}>{formatNotificationTime(item.created_at)}</Text>
+        <Text style={[styles.notificationTime, { color: isDark ? colors.textTertiary : colors.textSecondary }]}>{formatNotificationTime(item.created_at)}</Text>
       </View>
     </TouchableOpacity>
   );

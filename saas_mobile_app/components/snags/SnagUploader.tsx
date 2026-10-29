@@ -16,7 +16,10 @@ interface Props {
 }
 
 export default function SnagUploader({ busy, fileName, onPick }: Props) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
+  // Light mode: tertiary / brand teal are below 4.5:1 on white, so text uses darker tokens.
+  const mutedText = isDark ? colors.textTertiary : colors.textSecondary;
+  const linkText = isDark ? colors.primary : '#56707A';
 
   return (
     <View>
@@ -47,11 +50,11 @@ export default function SnagUploader({ busy, fileName, onPick }: Props) {
           <View style={styles.formats}>
             <View style={styles.format}>
               <Ionicons name="document-text-outline" size={14} color={colors.textTertiary} />
-              <Text style={[styles.formatText, { color: colors.textTertiary }]}>CSV</Text>
+              <Text style={[styles.formatText, { color: mutedText }]}>CSV</Text>
             </View>
             <View style={styles.format}>
               <Ionicons name="grid-outline" size={14} color={colors.textTertiary} />
-              <Text style={[styles.formatText, { color: colors.textTertiary }]}>Excel (.xlsx)</Text>
+              <Text style={[styles.formatText, { color: mutedText }]}>Excel (.xlsx)</Text>
             </View>
           </View>
         </PressableScale>

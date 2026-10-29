@@ -24,6 +24,7 @@ import { haptics } from '@/lib/haptics';
 import { friendlyError } from '@/lib/errors';
 import { logAssetWork, previewScannedAsset, type AssetPreview } from '@/services/ticketDetailService';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 type Step = 'scan' | 'note' | 'saving' | 'done';
 
 interface Props {
@@ -40,6 +41,7 @@ interface Props {
 export default function LogAssetWorkModal({
   visible, ticketId, onClose, onLogged, isDark, textPrimary, textSecondary, borderColor,
 }: Props) {
+  const tp = useThemedPalette();
   const [step, setStep] = useState<Step>('scan');
   const [scannedToken, setScannedToken] = useState<string | null>(null);
   const [assetPreview, setAssetPreview] = useState<AssetPreview | null>(null);
@@ -137,7 +139,7 @@ export default function LogAssetWorkModal({
                 {isDone ? 'Logged' : 'What was fixed?'}
               </Text>
             </View>
-            <IconButton accessibilityLabel="Close" onPress={onClose} color="#94A3B8" disabled={step === 'saving'} />
+            <IconButton accessibilityLabel="Close" onPress={onClose} color={tp.accent('#94A3B8')} disabled={step === 'saving'} />
           </View>
 
           {assetPreview && (
@@ -147,7 +149,7 @@ export default function LogAssetWorkModal({
                 borderColor, backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#F8FAFC', marginBottom: 14,
               }}
             >
-              <Ionicons name="qr-code-outline" size={18} color="#94A3B8" />
+              <Ionicons name="qr-code-outline" size={18} color={tp.accent('#94A3B8')} />
               <View style={{ flex: 1 }}>
                 <Text style={{ fontSize: 14, fontWeight: '700', color: textPrimary }} numberOfLines={1}>{assetPreview.name}</Text>
                 <Text style={{ fontSize: 12, color: textSecondary, fontFamily: 'monospace' }}>{assetPreview.asset_code}</Text>
@@ -161,7 +163,7 @@ export default function LogAssetWorkModal({
             </Text>
           ) : (
             <>
-              <Text style={{ fontSize: 11, fontWeight: '700', color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+              <Text style={{ fontSize: 11, fontWeight: '700', color: tp.accent('#94A3B8'), marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 }}>
                 1-2 lines on what was fixed
               </Text>
               <TextInput
@@ -171,7 +173,7 @@ export default function LogAssetWorkModal({
                 maxLength={400}
                 autoFocus
                 placeholder="e.g. Replaced capacitor, cleared drain line, tested — cooling normal"
-                placeholderTextColor="#94A3B8"
+                placeholderTextColor={tp.dk('#94A3B8', '#9CA3AF')}
                 style={{
                   borderWidth: 1, borderColor, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12,
                   color: textPrimary, backgroundColor: isDark ? '#2D3748' : '#F8FAFC', fontSize: 15,

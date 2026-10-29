@@ -8,7 +8,7 @@
  *   - Falls back to local AsyncStorage when backend memory write unavailable
  */
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -21,7 +21,8 @@ import {
 import { mmkvAsyncStorage as AsyncStorage } from '@/utils/storage';
 import { EnrichedTranscriptSegment } from '@/types/cassandra-room';
 import { correctTranscript, stageLocalCorrection } from '@/services/cassandra/cassandraRoomService';
-import { Colors, Typography, Spacing, Radius } from '@/constants/cassandra-theme';
+import { Typography, Spacing, Radius } from '@/constants/cassandra-theme';
+import { useCassandraTheme, type CassandraColors } from '@/components/cassandra/cassandraPalette';
 import { toast } from '@/lib/toast';
 
 // ─── Speaker color helper ───────────────────────────────────────────────────
@@ -65,6 +66,8 @@ export default function TranscriptViewer({
   onSegmentCorrected,
 }: TranscriptViewerProps) {
   const [editing, setEditing] = useState<EditState | null>(null);
+  const { Colors, isDark } = useCassandraTheme();
+  const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
 
   const handleSegmentPress = useCallback((segment: EnrichedTranscriptSegment) => {
     if (editing?.segmentId === segment.id) return;
@@ -219,13 +222,13 @@ export default function TranscriptViewer({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (Colors: CassandraColors, isDark: boolean) => StyleSheet.create({
   flex: { flex: 1 },
   empty: { padding: Spacing.xl, alignItems: 'center' },
   emptyText: { ...Typography.body, color: Colors.textMuted },
 
   segment: { paddingVertical: Spacing.md, paddingHorizontal: Spacing.md, borderBottomWidth: 1, borderBottomColor: Colors.borderGlass },
-  segmentAlt: { backgroundColor: 'rgba(255,255,255,0.02)' },
+  segmentAlt: { backgroundColor: isDark ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.02)' },
 
   segmentMeta: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginBottom: 6 },
   speakerPill: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: Radius.full, borderWidth: 1 },
@@ -262,7 +265,7 @@ const styles = StyleSheet.create({
   editInput: {
     ...Typography.body,
     color: Colors.textPrimary,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#FFFFFF',
     borderRadius: Radius.lg,
     borderWidth: 1,
     borderColor: Colors.borderGlass,
@@ -277,5 +280,5 @@ const styles = StyleSheet.create({
   cancelBtnText: { ...Typography.bodySmall, color: Colors.textSecondary },
   saveBtn: { paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm, borderRadius: Radius.lg, backgroundColor: Colors.violet },
   saveBtnDisabled: { opacity: 0.6 },
-  saveBtnText: { ...Typography.bodySmall, color: Colors.textPrimary, fontWeight: '600' },
+  saveBtnText: { ...Typography.bodySmall, color: isDark ? Colors.textPrimary : '#FFFFFF', fontWeight: '600' },
 });

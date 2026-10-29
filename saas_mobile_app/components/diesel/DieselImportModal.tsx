@@ -5,6 +5,7 @@ import { AppToast } from '@/components/ui/AppToast';
 import { toast } from '@/lib/toast';
 import { X, Upload, Download, AlertTriangle, CheckCircle, FileText } from 'lucide-react-native';
 import { Colors } from '@/constants/Colors';
+import { useTheme } from '@/context';
 import { dieselService, type Generator } from '@/services/dieselService';
 import { pickSpreadsheet, uploadServerFile, shareTextFile, type PickedSpreadsheet } from '@/components/water/serverFile';
 
@@ -45,6 +46,10 @@ const TEMPLATE = [
  * (POST /api/diesel/import/preview, no writes) with the same columns and checks.
  */
 export default function DieselImportModal({ visible, onClose, propertyId, generators, colors, onSuccess }: Props) {
+  const { isDark } = useTheme();
+  // Status text: darker shades in light mode for contrast on white.
+  const okText = isDark ? '#10B981' : '#047857';
+  const errText = isDark ? '#EF4444' : '#DC2626';
   const [genId, setGenId] = useState('');
   const [file, setFile] = useState<PickedSpreadsheet | null>(null);
   const [rows, setRows] = useState<ParsedRow[]>([]);
@@ -164,12 +169,12 @@ export default function DieselImportModal({ visible, onClose, propertyId, genera
               <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
                 <View style={[styles.pill, { backgroundColor: '#10B98120' }]}>
                   <CheckCircle size={12} color="#10B981" />
-                  <Text style={[styles.pillText, { color: '#10B981' }]}>{validRows.length} valid</Text>
+                  <Text style={[styles.pillText, { color: okText }]}>{validRows.length} valid</Text>
                 </View>
                 {errorRows.length > 0 && (
                   <View style={[styles.pill, { backgroundColor: '#EF444420' }]}>
                     <AlertTriangle size={12} color="#EF4444" />
-                    <Text style={[styles.pillText, { color: '#EF4444' }]}>{errorRows.length} with errors (skipped)</Text>
+                    <Text style={[styles.pillText, { color: errText }]}>{errorRows.length} with errors (skipped)</Text>
                   </View>
                 )}
               </View>
@@ -180,7 +185,7 @@ export default function DieselImportModal({ visible, onClose, propertyId, genera
                     <Text style={[styles.rowTitle, { color: colors.text }]}>Row {r.rowNum} · {r.date}</Text>
                   </View>
                   {r.error ? (
-                    <Text style={styles.rowError}>{r.error}</Text>
+                    <Text style={[styles.rowError, { color: errText }]}>{r.error}</Text>
                   ) : (
                     <Text style={[styles.rowBody, { color: colors.textSecondary }]}>
                       {r.openingHours}→{r.closingHours} h · {r.openingKwh}→{r.closingKwh} kWh · {r.openingLevel}→{r.closingLevel} L
@@ -192,9 +197,9 @@ export default function DieselImportModal({ visible, onClose, propertyId, genera
             </>
           )}
 
-          {submitError ? <Text style={[styles.rowError, { marginTop: 12 }]}>{submitError}</Text> : null}
+          {submitError ? <Text style={[styles.rowError, { marginTop: 12, color: errText }]}>{submitError}</Text> : null}
           {done && (
-            <Text style={[styles.doneText]}>
+            <Text style={[styles.doneText, { color: okText }]}>
               Imported {done.saved} reading(s){done.skipped ? `, ${done.skipped} rejected by the server` : ''}.
             </Text>
           )}

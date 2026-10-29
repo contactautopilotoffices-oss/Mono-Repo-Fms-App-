@@ -108,21 +108,21 @@ export default function OrgVendorSummaryCard({ orgId }: { orgId: string }) {
 
           <Text style={[styles.sectionTitle, { color: colors.text }]}>Property Breakdown</Text>
           {(data?.properties?.length ?? 0) === 0 ? (
-            <Text style={[styles.emptyText, { color: colors.textTertiary }]}>No vendor data found for this period.</Text>
+            <Text style={[styles.emptyText, { color: isDark ? colors.textTertiary : colors.textSecondary }]}>No vendor data found for this period.</Text>
           ) : (
             data!.properties.map((prop) => (
               <View key={prop.property_id} style={[styles.propRow, { borderTopColor: colors.border }]}>
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.propName, { color: colors.text }]} numberOfLines={1}>{prop.property_name}</Text>
-                  <Text style={[styles.propMeta, { color: colors.textTertiary }]}>
+                  <Text style={[styles.propMeta, { color: isDark ? colors.textTertiary : colors.textSecondary }]}>
                     {prop.vendor_count} vendor{prop.vendor_count === 1 ? '' : 's'}
                   </Text>
                 </View>
                 <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={[styles.propRevenue, { color: prop.total_revenue > 0 ? '#10B981' : colors.textTertiary }]}>
+                  <Text style={[styles.propRevenue, { color: prop.total_revenue > 0 ? (isDark ? '#10B981' : '#047857') : (isDark ? colors.textTertiary : colors.textSecondary) }]}>
                     {inr(prop.total_revenue)}
                   </Text>
-                  <Text style={[styles.propCommission, { color: '#3B82F6' }]}>{inr(prop.total_commission)} commission</Text>
+                  <Text style={[styles.propCommission, { color: (isDark ? '#3B82F6' : '#1D4ED8') }]}>{inr(prop.total_commission)} commission</Text>
                 </View>
               </View>
             ))

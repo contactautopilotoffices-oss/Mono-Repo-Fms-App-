@@ -32,6 +32,7 @@ import {
   type StatusType,
 } from '@/constants/designSystem';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 export type TileVariant = 'tickets' | 'checklist' | 'health' | 'energy';
 
 export interface ChartPoint {
@@ -74,6 +75,7 @@ interface AreaSvgChartProps {
 }
 
 function AreaSvgChart({ data, color }: AreaSvgChartProps) {
+  const tp = useThemedPalette();
   const chartW = 300;
   const chartH = 140;
   const padL = 8;
@@ -178,7 +180,7 @@ function AreaSvgChart({ data, color }: AreaSvgChartProps) {
                 flex: 1,
                 textAlign: 'center',
                 fontSize: 9,
-                color: 'rgba(255,255,255,0.50)',
+                color: tp.ink(0.5),
                               }}
             >
               {d.label}
@@ -191,6 +193,7 @@ function AreaSvgChart({ data, color }: AreaSvgChartProps) {
 }
 
 function StatusDot({ color }: { color: string }) {
+  const styles = useStyles();
   return (
     <View
       style={[
@@ -207,6 +210,8 @@ interface DetailModalProps {
 }
 
 export default function DetailModal({ detail, onClose }: DetailModalProps) {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   if (!detail) return null;
 
   return (
@@ -239,14 +244,14 @@ export default function DetailModal({ detail, onClose }: DetailModalProps) {
                   <Ionicons
                     name={detail.iconName}
                     size={14}
-                    color="rgba(255,255,255,0.60)"
+                    color={tp.icon(0.6)}
                   />
                   <Text style={styles.labelText}>{detail.label.toUpperCase()}</Text>
                 </View>
                 <Text style={styles.titleText}>{detail.title}</Text>
               </View>
               <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-                <Ionicons name="close" size={18} color="rgba(255,255,255,0.80)" />
+                <Ionicons name="close" size={18} color={tp.icon(0.8)} />
               </TouchableOpacity>
             </View>
 
@@ -334,7 +339,7 @@ export default function DetailModal({ detail, onClose }: DetailModalProps) {
             {/* AI Analysis */}
             <View style={styles.aiCard}>
               <View style={styles.aiHeader}>
-                <Ionicons name="sparkles" size={16} color="#A78BFA" />
+                <Ionicons name="sparkles" size={16} color={tp.accent('#A78BFA')} />
                 <Text style={styles.aiTitle}>AI Analysis</Text>
               </View>
               <Text style={styles.aiText}>{detail.aiAnalysis}</Text>
@@ -346,7 +351,7 @@ export default function DetailModal({ detail, onClose }: DetailModalProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   backdrop: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: MODAL_TOKENS.backdropColor,
@@ -386,14 +391,14 @@ const styles = StyleSheet.create({
   labelText: {
         fontSize: TYPOGRAPHY.caption.fontSize,
     fontWeight: TYPOGRAPHY.caption.fontWeight,
-    color: 'rgba(255,255,255,0.60)',
+    color: tp.ink(0.6),
     letterSpacing: TYPOGRAPHY.caption.letterSpacing,
     textTransform: 'uppercase',
   },
   titleText: {
         fontSize: TYPOGRAPHY.title.fontSize,
     fontWeight: TYPOGRAPHY.title.fontWeight,
-    color: '#FFFFFF',
+    color: tp.text,
     letterSpacing: -0.5,
   },
   closeBtn: {
@@ -425,13 +430,13 @@ const styles = StyleSheet.create({
   metricValue: {
         fontSize: 24,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: tp.text,
     letterSpacing: -0.5,
   },
   metricLabel: {
         fontSize: 10,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.50)',
+    color: tp.ink(0.5),
     letterSpacing: 0.5,
     textTransform: 'uppercase',
     marginTop: SPACING.xs,
@@ -457,7 +462,7 @@ const styles = StyleSheet.create({
   cardTitle: {
         fontSize: 14,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.90)',
+    color: tp.ink(0.9),
   },
   trendBadge: {
     flexDirection: 'row',
@@ -490,7 +495,7 @@ const styles = StyleSheet.create({
   breakdownLabel: {
     flex: 1,
         fontSize: 14,
-    color: 'rgba(255,255,255,0.80)',
+    color: tp.ink(0.8),
   },
   breakdownValue: {
         fontSize: 14,
@@ -516,11 +521,12 @@ const styles = StyleSheet.create({
   aiTitle: {
         fontSize: 14,
     fontWeight: '600',
-    color: '#FFFFFF',
+    color: tp.text,
   },
   aiText: {
         fontSize: 13,
-    color: 'rgba(255,255,255,0.80)',
+    color: tp.ink(0.8),
     lineHeight: 20,
   },
 });
+const useStyles = createThemedStyles(makeStyles);

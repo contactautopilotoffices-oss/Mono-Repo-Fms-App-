@@ -32,7 +32,9 @@ export function StockHistoryModal({ visible, onClose, movements }: StockHistoryM
     const isAdd = movement.action === 'add' || movement.action === 'initial';
     const isAdjust = movement.action === 'adjust';
     const Icon = isAdjust ? RefreshCw : (isAdd ? TrendingUp : TrendingDown);
-    const iconColor = isAdjust ? '#60A5FA' : (isAdd ? '#10B981' : '#EF4444');
+    const iconColor = isDark
+      ? (isAdjust ? '#60A5FA' : (isAdd ? '#10B981' : '#EF4444'))
+      : (isAdjust ? '#2563EB' : (isAdd ? '#047857' : '#DC2626'));
     const sign = isAdd ? '+' : (isAdjust ? '↔' : '-'); // web: ↔ for a recount
 
     return (
@@ -138,7 +140,7 @@ const createStyles = (c: ReturnType<typeof useTheme>['colors'], isDark: boolean)
   iconWrap: { width: 40, height: 40, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
   itemName: { fontSize: 15, fontFamily: 'Urbanist-Bold', color: c.textPrimary },
   itemDate: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: c.textSecondary, marginTop: 2 },
-  itemUser: { fontSize: 12, fontFamily: 'Urbanist-SemiBold', color: '#60A5FA', marginTop: 2 },
+  itemUser: { fontSize: 12, fontFamily: 'Urbanist-SemiBold', color: isDark ? '#60A5FA' : '#2563EB', marginTop: 2 },
   rightInfo: { alignItems: 'flex-end' },
   quantityChange: { fontSize: 16, fontFamily: 'Urbanist-Bold' },
   quantityAfter: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: c.textSecondary, marginTop: 2 },

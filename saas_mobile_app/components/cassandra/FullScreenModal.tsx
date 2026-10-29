@@ -4,7 +4,7 @@
  * All Cassandra modals (Dashboard, Chat, Users, Files) use this shell.
  */
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   Modal,
   View,
@@ -15,7 +15,8 @@ import {
   Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Colors, Typography } from '@/constants/cassandra-theme';
+import { Typography } from '@/constants/cassandra-theme';
+import { useCassandraTheme, type CassandraColors } from '@/components/cassandra/cassandraPalette';
 import Svg, { Path } from 'react-native-svg';
 
 interface FullScreenModalProps {
@@ -38,6 +39,8 @@ export const FullScreenModal: React.FC<FullScreenModalProps> = ({
   children,
 }) => {
   const insets = useSafeAreaInsets();
+  const { Colors, isDark } = useCassandraTheme();
+  const styles = useMemo(() => makeStyles(Colors, isDark), [Colors, isDark]);
 
   return (
     <Modal
@@ -51,7 +54,7 @@ export const FullScreenModal: React.FC<FullScreenModalProps> = ({
         <View style={styles.header}>
           <Text style={styles.title}>{title}</Text>
           <TouchableOpacity onPress={onClose} activeOpacity={0.7} style={styles.closeBtn}>
-            <CloseIcon />
+            <CloseIcon color={Colors.textPrimary} />
           </TouchableOpacity>
         </View>
 
@@ -71,7 +74,7 @@ export const FullScreenModal: React.FC<FullScreenModalProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const makeStyles = (Colors: CassandraColors, isDark: boolean) => StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: Colors.bgDeep,
@@ -93,7 +96,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.04)',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
@@ -104,7 +107,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 4,
     borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.20)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.20)' : 'rgba(0,0,0,0.15)',
     marginTop: 8,
     marginBottom: 4,
   },

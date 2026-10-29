@@ -122,6 +122,13 @@ const CATEGORY_COLORS: Record<string, { bg: string; text: string }> = {
   other: { bg: 'rgba(255,255,255,0.08)', text: '#6B7280' },
   delivery: { bg: 'rgba(255,255,255,0.08)', text: '#6B7280' }, // legacy rows
 };
+// Light mode: same hues, text dark enough for >= 4.5:1 on white, visible chip fill.
+const CATEGORY_COLORS_LIGHT: Record<string, { bg: string; text: string }> = {
+  visitor: { bg: 'rgba(112,143,150,0.15)', text: '#4A6168' },
+  vendor: { bg: 'rgba(255,159,10,0.15)', text: '#B45309' },
+  other: { bg: 'rgba(15,23,42,0.06)', text: '#4B5563' },
+  delivery: { bg: 'rgba(15,23,42,0.06)', text: '#4B5563' }, // legacy rows
+};
 
 function getDuration(checkin: string, checkout: string | null): string {
   const start = new Date(checkin);
@@ -212,7 +219,7 @@ function DateFilterDropdown({
           {currentLabel}
         </Text>
         {value === 'custom' && (
-          <Text style={styles.dateRangeText}>
+          <Text style={[styles.dateRangeText, { color: colors.textTertiary }]}>
             {formatDisplayDate(fromDate)} - {formatDisplayDate(toDate)}
           </Text>
         )}
@@ -270,7 +277,7 @@ function DateFilterDropdown({
             style={[styles.dateModalContainer, { backgroundColor: colors.background }]}
             onStartShouldSetResponder={() => true}
           >
-            <View style={styles.dateModalHeader}>
+            <View style={[styles.dateModalHeader, { borderBottomColor: colors.border }]}>
               <Text style={[styles.dateModalTitle, { color: colors.text }]}>Select Date Range</Text>
               <IconButton accessibilityLabel="Close" onPress={() => setShowDatePicker(false)} color={colors.text} style={{ marginRight: -10 }} />
             </View>
@@ -541,7 +548,8 @@ function VisitorCard({
   const glass = useGlass();
   const { theme } = useTheme();
   const colors = Colors[theme];
-  const catColor = CATEGORY_COLORS[visitor.category] ?? CATEGORY_COLORS.other;
+  const catPalette = theme === 'dark' ? CATEGORY_COLORS : CATEGORY_COLORS_LIGHT;
+  const catColor = catPalette[visitor.category] ?? catPalette.other;
   const statusDisplay = getAdminStatusDisplay(visitor);
   // Web VMSAdminDashboard.tsx:598 — inline actions only on pending, on-premise rows the caller may approve
   const showApproval = !!onApproval && visitor.approval_status === 'pending' && visitor.status === 'checked_in' && !!visitor.can_approve;

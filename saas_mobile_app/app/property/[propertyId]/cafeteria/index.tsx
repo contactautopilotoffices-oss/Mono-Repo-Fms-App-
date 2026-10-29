@@ -228,7 +228,7 @@ export default function CafeteriaRevenueScreen() {
           <View style={styles.widgetContent}>
             <Text style={[styles.widgetLabel, { color: colors.textSecondary }]}>Month to Date Revenue</Text>
             <Text style={[styles.widgetValue, { color: colors.text }]}>₹{Math.round(mtdRevenue).toLocaleString()}</Text>
-            <Text style={[styles.widgetSub, { color: colors.textTertiary }]}>
+            <Text style={[styles.widgetSub, { color: isDark ? colors.textTertiary : colors.textSecondary }]}>
               Commission: ₹{Math.round(mtdCommission).toLocaleString()}
             </Text>
           </View>

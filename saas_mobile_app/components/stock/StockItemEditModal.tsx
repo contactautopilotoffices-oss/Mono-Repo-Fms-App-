@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -15,6 +15,7 @@ import { stockService, cleanStockError, type StockItem } from '@/services/stockS
 import IconButton from '@/components/ui/IconButton';
 import { AppToast } from '@/components/ui/AppToast';
 import { toast } from '@/lib/toast';
+import { useTheme } from '@/context';
 
 interface Props {
   visible: boolean;
@@ -38,6 +39,8 @@ export default function StockItemEditModal({ visible, propertyId, item, onClose,
   const [location, setLocation] = useState('');
   const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
+  const { isDark } = useTheme();
+  const styles = useMemo(() => makeStyles(isDark), [isDark]);
 
   useEffect(() => {
     if (!visible || !item) return;
@@ -87,32 +90,32 @@ export default function StockItemEditModal({ visible, propertyId, item, onClose,
                 <Text style={styles.title}>Edit Stock Item</Text>
                 {!!item?.item_code && <Text style={styles.subtitle}>{item.item_code}</Text>}
               </View>
-              <IconButton accessibilityLabel="Close" onPress={onClose} size={20} color="rgba(255,255,255,0.5)" />
+              <IconButton accessibilityLabel="Close" onPress={onClose} size={20} color={isDark ? 'rgba(255,255,255,0.5)' : '#6B7280'} />
             </View>
             <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
               <Text style={styles.label}>Item name *</Text>
-              <TextInput style={styles.input} value={name} onChangeText={setName} placeholderTextColor="rgba(255,255,255,0.35)" />
+              <TextInput style={styles.input} value={name} onChangeText={setName} placeholderTextColor={isDark ? 'rgba(255,255,255,0.35)' : '#9CA3AF'} />
               <Text style={styles.label}>Category</Text>
-              <TextInput style={styles.input} value={category} onChangeText={setCategory} placeholder="e.g. HK Chemical" placeholderTextColor="rgba(255,255,255,0.35)" />
+              <TextInput style={styles.input} value={category} onChangeText={setCategory} placeholder="e.g. HK Chemical" placeholderTextColor={isDark ? 'rgba(255,255,255,0.35)' : '#9CA3AF'} />
               <View style={styles.row}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.label}>Unit</Text>
-                  <TextInput style={styles.input} value={unit} onChangeText={setUnit} placeholder="litre, kg, pcs" placeholderTextColor="rgba(255,255,255,0.35)" />
+                  <TextInput style={styles.input} value={unit} onChangeText={setUnit} placeholder="litre, kg, pcs" placeholderTextColor={isDark ? 'rgba(255,255,255,0.35)' : '#9CA3AF'} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.label}>Min threshold</Text>
-                  <TextInput style={styles.input} value={minThreshold} onChangeText={setMinThreshold} keyboardType="decimal-pad" placeholder="10" placeholderTextColor="rgba(255,255,255,0.35)" />
+                  <TextInput style={styles.input} value={minThreshold} onChangeText={setMinThreshold} keyboardType="decimal-pad" placeholder="10" placeholderTextColor={isDark ? 'rgba(255,255,255,0.35)' : '#9CA3AF'} />
                 </View>
               </View>
               <Text style={styles.label}>Location</Text>
-              <TextInput style={styles.input} value={location} onChangeText={setLocation} placeholder="e.g. Store room" placeholderTextColor="rgba(255,255,255,0.35)" />
+              <TextInput style={styles.input} value={location} onChangeText={setLocation} placeholder="e.g. Store room" placeholderTextColor={isDark ? 'rgba(255,255,255,0.35)' : '#9CA3AF'} />
               <Text style={styles.label}>Description</Text>
               <TextInput
                 style={[styles.input, { minHeight: 70, textAlignVertical: 'top' }]}
                 value={description}
                 onChangeText={setDescription}
                 multiline
-                placeholderTextColor="rgba(255,255,255,0.35)"
+                placeholderTextColor={isDark ? 'rgba(255,255,255,0.35)' : '#9CA3AF'}
               />
               <Text style={styles.hint}>
                 Current stock: {item?.quantity ?? 0} {item?.unit || ''}. Use Update Stock or Add / Remove stock to change it.
@@ -129,34 +132,34 @@ export default function StockItemEditModal({ visible, propertyId, item, onClose,
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (isDark: boolean) => StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'flex-end' },
   sheet: {
     maxHeight: '90%',
-    backgroundColor: '#13232f',
+    backgroundColor: isDark ? '#13232f' : '#FFFFFF',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     padding: 20,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)',
   },
   header: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
-  title: { color: '#FFF', fontSize: 17, fontFamily: 'Poppins-Bold' },
-  subtitle: { color: 'rgba(255,255,255,0.5)', fontSize: 12, fontFamily: 'Urbanist-Medium' },
-  label: { color: 'rgba(255,255,255,0.6)', fontSize: 12, fontFamily: 'Urbanist-SemiBold', marginTop: 12, marginBottom: 6 },
+  title: { color: isDark ? '#FFF' : '#1D1D1F', fontSize: 17, fontFamily: 'Poppins-Bold' },
+  subtitle: { color: isDark ? 'rgba(255,255,255,0.5)' : '#6B7280', fontSize: 12, fontFamily: 'Urbanist-Medium' },
+  label: { color: isDark ? 'rgba(255,255,255,0.6)' : '#4B5563', fontSize: 12, fontFamily: 'Urbanist-SemiBold', marginTop: 12, marginBottom: 6 },
   input: {
-    color: '#FFF',
+    color: isDark ? '#FFF' : '#1D1D1F',
     fontSize: 14,
     fontFamily: 'Urbanist-Medium',
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.12)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.04)',
   },
   row: { flexDirection: 'row', gap: 10 },
-  hint: { color: 'rgba(255,255,255,0.45)', fontSize: 12, fontFamily: 'Urbanist-Medium', marginTop: 12 },
+  hint: { color: isDark ? 'rgba(255,255,255,0.45)' : '#6B7280', fontSize: 12, fontFamily: 'Urbanist-Medium', marginTop: 12 },
   btn: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#3B82F6', borderRadius: 16, paddingVertical: 14, marginTop: 16, marginBottom: 8 },
   btnText: { color: '#FFF', fontSize: 14, fontFamily: 'Urbanist-Bold' },
 });

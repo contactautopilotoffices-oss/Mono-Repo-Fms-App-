@@ -5,6 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { mmkvAsyncStorage as AsyncStorage } from '@/utils/storage';
 import { mmkvStorage, isMMKVAvailable } from '@/utils/storage';
+import { useTheme } from '@/context/ThemeContext';
 
 export type WeatherCondition = 'clear-night' | 'sunny' | 'cloudy' | 'rainy' | 'clear-day' | 'cloudy-day' | 'cloudy-night' | 'cosmic' | 'custom' | string;
 
@@ -38,7 +39,11 @@ const THEME_GRADIENTS: Record<string, readonly [string, string, ...string[]]> = 
   'default': ['#0a0a1a', '#1a1040', '#0d1b3e'],       // Matching launch-bg gradient
 };
 
+// Light mode: the preset artwork is night/dark, so presets use a soft light wash instead.
+const LIGHT_GRADIENT: readonly [string, string, ...string[]] = ['#F8FAFC', '#EEF2F6', '#E2E8F0'];
+
 export default function WeatherBackground({ condition }: WeatherBackgroundProps) {
+  const { isDark } = useTheme();
   const [overrideCondition, setOverrideCondition] = useState<string | null | undefined>(() => {
     // Synchronously read from MMKV if available to prevent flash
     if (isMMKVAvailable) {
@@ -68,7 +73,7 @@ export default function WeatherBackground({ condition }: WeatherBackgroundProps)
 
   if (overrideCondition === undefined) {
     // Prevent flash of default night image while async storage resolves
-    return <View style={[StyleSheet.absoluteFillObject, { backgroundColor: '#0f172a' }]} />;
+    return <View style={[StyleSheet.absoluteFillObject, { backgroundColor: isDark ? '#0f172a' : LIGHT_GRADIENT[0] }]} />;
   }
 
   // Handle custom image URIs
@@ -88,6 +93,26 @@ export default function WeatherBackground({ condition }: WeatherBackgroundProps)
     ? { uri: overrideCondition }
     : (BACKGROUND_IMAGES[mappedCondition] || BACKGROUND_IMAGES['clear-night']);
   const gradientColors = THEME_GRADIENTS[mappedCondition] || THEME_GRADIENTS['clear-night'];
+
+  if (!isDark) {
+    return (
+      <View style={StyleSheet.absoluteFillObject} pointerEvents="none">
+        <LinearGradient
+          colors={LIGHT_GRADIENT}
+          style={StyleSheet.absoluteFillObject}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+        />
+        {isCustomUri ? (
+          <>
+            <Image source={backgroundImage} style={StyleSheet.absoluteFillObject} resizeMode="cover" />
+            {/* keep dark text readable over the user's own photo */}
+            <View style={[StyleSheet.absoluteFillObject, { backgroundColor: 'rgba(248,250,252,0.72)' }]} />
+          </>
+        ) : null}
+      </View>
+    );
+  }
 
   return (
     <View style={StyleSheet.absoluteFillObject} pointerEvents="none">

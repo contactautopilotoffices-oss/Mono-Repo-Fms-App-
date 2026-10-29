@@ -5,7 +5,9 @@ import { useTheme } from '@/context';
 import SafeBlurView from '@/components/ui/SafeBlurView';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 export default function TicketDetailSkeleton() {
+  const styles = useStyles();
   const { theme } = useTheme();
   const isDark = theme === 'dark';
   const insets = useSafeAreaInsets();
@@ -54,7 +56,7 @@ export default function TicketDetailSkeleton() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   container: {
     flex: 1,
   },
@@ -62,7 +64,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 16,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.1)',
+    borderBottomColor: tp.line(0.1),
   },
   headerTop: {
     flexDirection: 'row',
@@ -77,6 +79,7 @@ const styles = StyleSheet.create({
     padding: 16,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)',
+    borderColor: tp.line(0.05),
   },
 });
+const useStyles = createThemedStyles(makeStyles);

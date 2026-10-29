@@ -130,7 +130,7 @@ export default function CafeteriaHistoryScreen() {
         <View style={styles.rowRight}>
           <View style={styles.rowMeta}>
             <Text style={[styles.rowAmount, { color: colors.text }]}>₹{Math.round(item.revenue_amount || 0).toLocaleString()}</Text>
-            <Text style={[styles.rowCommission, { color: '#F59E0B' }]}>Fee: ₹{commission.toLocaleString()}</Text>
+            <Text style={[styles.rowCommission, { color: (isDark ? '#F59E0B' : '#B45309') }]}>Fee: ₹{commission.toLocaleString()}</Text>
           </View>
           <TouchableOpacity onPress={() => handleDelete(item)} style={styles.deleteBtn}>
             <Trash2 size={16} color="#ef4444" />

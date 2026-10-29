@@ -9,6 +9,7 @@
  * and save payload (every touched cell; a cleared cell is sent empty = delete) as web.
  */
 
+import { useTheme } from '@/context';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, Modal, Alert,
@@ -57,6 +58,11 @@ interface Props {
 }
 
 export default function SpocMatrix({ organizationId, propertyId }: Props) {
+  const { isDark } = useTheme();
+  const styles = useMemo(() => makeStyles(isDark), [isDark]);
+  const ACC = isDark
+    ? { muted: '#94A3B8', ink: '#E2E8F0', indigo: '#A5B4FC', teal: '#A5C3C9', amber: '#F59E0B', placeholder: '#64748B', red: '#F87171' }
+    : { muted: '#4B5563', ink: '#1D1D1F', indigo: '#4338CA', teal: '#5A737A', amber: '#B45309', placeholder: '#9CA3AF', red: '#DC2626' };
   const [domain, setDomain] = useState<SpocDomain>('ticket');
   const [rules, setRules] = useState<SpocRule[]>([]);
   const [employees, setEmployees] = useState<EscalationEmployee[]>([]);
@@ -250,7 +256,7 @@ export default function SpocMatrix({ organizationId, propertyId }: Props) {
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.introRow}>
-          <Network size={16} color="#A5C3C9" />
+          <Network size={16} color={ACC.teal} />
           <Text style={styles.introText}>
             One owner per stage, per level, for {propertyId ? 'this property' : 'the organization'}. Levels run in order, like the ticket escalation chain.
           </Text>
@@ -291,7 +297,7 @@ export default function SpocMatrix({ organizationId, propertyId }: Props) {
                   <View style={{ flex: 1 }}>
                     {d ? (
                       <View style={styles.cellLine}>
-                        {d.icon === 'user' ? <UserIcon size={13} color="#E2E8F0" /> : <Shield size={13} color="#A5B4FC" />}
+                        {d.icon === 'user' ? <UserIcon size={13} color={ACC.ink} /> : <Shield size={13} color={ACC.indigo} />}
                         <Text style={styles.cellName} numberOfLines={1}>{d.text}</Text>
                       </View>
                     ) : inhD ? (
@@ -302,7 +308,7 @@ export default function SpocMatrix({ organizationId, propertyId }: Props) {
                   </View>
                   {cell?.sla_hours ? (
                     <View style={styles.slaChip}>
-                      <Clock size={10} color="#F59E0B" />
+                      <Clock size={10} color={ACC.amber} />
                       <Text style={styles.slaText}>{cell.sla_hours}h</Text>
                     </View>
                   ) : null}
@@ -318,7 +324,7 @@ export default function SpocMatrix({ organizationId, propertyId }: Props) {
               <TextInput
                 style={[styles.input, { flex: 1 }]}
                 placeholder="Add a stage (e.g. vendor_followup)"
-                placeholderTextColor="#64748B"
+                placeholderTextColor={ACC.placeholder}
                 value={newStage}
                 onChangeText={setNewStage}
                 onSubmitEditing={addStage}
@@ -397,6 +403,11 @@ function CellEditor({
   onClose: () => void;
   onApply: (cell: Cell | null) => void;
 }) {
+  const { isDark } = useTheme();
+  const styles = useMemo(() => makeStyles(isDark), [isDark]);
+  const ACC = isDark
+    ? { muted: '#94A3B8', ink: '#E2E8F0', indigo: '#A5B4FC', teal: '#A5C3C9', amber: '#F59E0B', placeholder: '#64748B', red: '#F87171' }
+    : { muted: '#4B5563', ink: '#1D1D1F', indigo: '#4338CA', teal: '#5A737A', amber: '#B45309', placeholder: '#9CA3AF', red: '#DC2626' };
   const [mode, setMode] = useState<'person' | 'role'>(initial?.spoc_role && !initial?.spoc_user_id ? 'role' : 'person');
   const [userId, setUserId] = useState<string | null>(initial?.spoc_user_id ?? null);
   const [role, setRole] = useState<string | null>(initial?.spoc_role ?? null);
@@ -431,13 +442,13 @@ function CellEditor({
                 <Text style={styles.sheetTitle}>{titleCase(stage)} · Level {level}</Text>
                 <Text style={styles.sheetSub}>Pick a person, or a role so the cell keeps working when people change.</Text>
               </View>
-              <IconButton accessibilityLabel="Close" onPress={onClose} size={20} color="#94A3B8" />
+              <IconButton accessibilityLabel="Close" onPress={onClose} size={20} color={ACC.muted} />
             </View>
 
             <View style={styles.modeRow}>
               {(['person', 'role'] as const).map((m) => (
                 <TouchableOpacity key={m} style={[styles.modeChip, mode === m && styles.modeChipActive]} onPress={() => setMode(m)}>
-                  {m === 'person' ? <UserIcon size={13} color={mode === m ? '#FFF' : '#94A3B8'} /> : <Shield size={13} color={mode === m ? '#FFF' : '#94A3B8'} />}
+                  {m === 'person' ? <UserIcon size={13} color={mode === m ? '#FFF' : ACC.muted} /> : <Shield size={13} color={mode === m ? '#FFF' : ACC.muted} />}
                   <Text style={[styles.modeText, mode === m && { color: '#FFFFFF' }]}>{m === 'person' ? 'Person' : 'Role'}</Text>
                 </TouchableOpacity>
               ))}
@@ -447,8 +458,8 @@ function CellEditor({
               {mode === 'person' ? (
                 <>
                   <View style={styles.searchBox}>
-                    <Search size={14} color="#64748B" />
-                    <TextInput style={styles.searchInput} placeholder="Search people" placeholderTextColor="#64748B" value={search} onChangeText={setSearch} />
+                    <Search size={14} color={isDark ? '#64748B' : '#6B7280'} />
+                    <TextInput style={styles.searchInput} placeholder="Search people" placeholderTextColor={ACC.placeholder} value={search} onChangeText={setSearch} />
                   </View>
                   {filtered.map((e) => {
                     const on = userId === e.id;
@@ -473,7 +484,7 @@ function CellEditor({
                     return (
                       <TouchableOpacity key={r} style={[styles.roleChip, on && styles.modeChipActive]} onPress={() => setRole(on ? null : r)}>
                         <Text style={[styles.modeText, on && { color: '#FFFFFF' }]}>{titleCase(r)}</Text>
-                        <Text style={[styles.roleCount, count === 0 && { color: '#F87171' }]}>{count}</Text>
+                        <Text style={[styles.roleCount, count === 0 && { color: ACC.red }]}>{count}</Text>
                       </TouchableOpacity>
                     );
                   })}
@@ -482,7 +493,7 @@ function CellEditor({
             </ScrollView>
 
             <View style={styles.slaRow}>
-              <Clock size={14} color="#F59E0B" />
+              <Clock size={14} color={ACC.amber} />
               <Text style={styles.slaLabel}>SLA (hours)</Text>
               <TextInput
                 style={styles.slaInput}
@@ -490,7 +501,7 @@ function CellEditor({
                 value={sla}
                 onChangeText={(t) => setSla(t.replace(/[^0-9]/g, ''))}
                 placeholder="—"
-                placeholderTextColor="#64748B"
+                placeholderTextColor={ACC.placeholder}
                 maxLength={4}
               />
             </View>
@@ -514,64 +525,64 @@ function CellEditor({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (isDark: boolean) => StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 60 },
   tabs: { flexGrow: 0, paddingVertical: 12 },
-  tab: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.08)' },
+  tab: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)' },
   tabActive: { backgroundColor: '#708F96' },
-  tabText: { fontSize: 13, fontFamily: 'Urbanist-Bold', color: '#94A3B8' },
+  tabText: { fontSize: 13, fontFamily: 'Urbanist-Bold', color: isDark ? '#94A3B8' : '#4B5563' },
   introRow: { flexDirection: 'row', gap: 8, marginBottom: 12, alignItems: 'flex-start' },
-  introText: { flex: 1, fontSize: 12, fontFamily: 'Urbanist-Medium', color: '#94A3B8' },
+  introText: { flex: 1, fontSize: 12, fontFamily: 'Urbanist-Medium', color: isDark ? '#94A3B8' : '#4B5563' },
   errorBox: { padding: 12, borderRadius: 12, backgroundColor: 'rgba(239,68,68,0.1)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.3)', marginBottom: 12 },
-  errorText: { color: '#F87171', fontSize: 13, fontFamily: 'Urbanist-SemiBold' },
+  errorText: { color: isDark ? '#F87171' : '#DC2626', fontSize: 13, fontFamily: 'Urbanist-SemiBold' },
   infoBox: { padding: 12, borderRadius: 12, backgroundColor: 'rgba(148,163,184,0.1)', marginBottom: 12 },
-  infoText: { color: '#CBD5E1', fontSize: 12, fontFamily: 'Urbanist-SemiBold' },
+  infoText: { color: isDark ? '#CBD5E1' : '#374151', fontSize: 12, fontFamily: 'Urbanist-SemiBold' },
   warnBox: { padding: 12, borderRadius: 12, backgroundColor: 'rgba(245,158,11,0.1)', borderWidth: 1, borderColor: 'rgba(245,158,11,0.3)', marginBottom: 12 },
-  warnText: { color: '#FBBF24', fontSize: 12, fontFamily: 'Urbanist-SemiBold' },
-  stageCard: { borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', backgroundColor: 'rgba(255,255,255,0.04)', padding: 12, marginBottom: 12 },
-  stageTitle: { fontSize: 15, fontFamily: 'Poppins-Bold', color: '#FFFFFF', marginBottom: 8 },
-  cellRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 10, borderRadius: 10, borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,0.12)', marginBottom: 6 },
+  warnText: { color: isDark ? '#FBBF24' : '#B45309', fontSize: 12, fontFamily: 'Urbanist-SemiBold' },
+  stageCard: { borderRadius: 16, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.12)', backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.04)', padding: 12, marginBottom: 12 },
+  stageTitle: { fontSize: 15, fontFamily: 'Poppins-Bold', color: isDark ? '#FFFFFF' : '#1D1D1F', marginBottom: 8 },
+  cellRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 10, borderRadius: 10, borderWidth: 1, borderStyle: 'dashed', borderColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.12)', marginBottom: 6 },
   cellRowSet: { borderStyle: 'solid', borderColor: 'rgba(112,143,150,0.5)', backgroundColor: 'rgba(112,143,150,0.12)' },
   levelBadge: { width: 30, height: 22, borderRadius: 6, backgroundColor: 'rgba(59,130,246,0.25)', alignItems: 'center', justifyContent: 'center' },
-  levelBadgeText: { fontSize: 11, fontFamily: 'Poppins-Bold', color: '#93C5FD' },
+  levelBadgeText: { fontSize: 11, fontFamily: 'Poppins-Bold', color: isDark ? '#93C5FD' : '#1D4ED8' },
   cellLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  cellName: { flex: 1, fontSize: 13, fontFamily: 'Urbanist-Bold', color: '#E2E8F0' },
+  cellName: { flex: 1, fontSize: 13, fontFamily: 'Urbanist-Bold', color: isDark ? '#E2E8F0' : '#1D1D1F' },
   cellEmpty: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: '#64748B' },
-  cellInherited: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: '#94A3B8', fontStyle: 'italic' },
+  cellInherited: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: isDark ? '#94A3B8' : '#4B5563', fontStyle: 'italic' },
   slaChip: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: 'rgba(245,158,11,0.15)' },
-  slaText: { fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#F59E0B' },
+  slaText: { fontSize: 10, fontFamily: 'Urbanist-Bold', color: isDark ? '#F59E0B' : '#B45309' },
   addRow: { flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: 4 },
-  input: { backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', paddingHorizontal: 14, paddingVertical: 10, color: '#FFFFFF', fontFamily: 'Urbanist-Medium' },
+  input: { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.04)', borderRadius: 12, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.12)', paddingHorizontal: 14, paddingVertical: 10, color: isDark ? '#FFFFFF' : '#1D1D1F', fontFamily: 'Urbanist-Medium' },
   smallBtn: { width: 42, height: 42, borderRadius: 12, backgroundColor: '#708F96', alignItems: 'center', justifyContent: 'center' },
   levelCtrlRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
-  levelCtrlText: { flex: 1, fontSize: 13, fontFamily: 'Urbanist-SemiBold', color: '#94A3B8' },
-  levelCtrlBtn: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.08)' },
-  levelCtrlBtnText: { fontSize: 12, fontFamily: 'Urbanist-Bold', color: '#E2E8F0' },
+  levelCtrlText: { flex: 1, fontSize: 13, fontFamily: 'Urbanist-SemiBold', color: isDark ? '#94A3B8' : '#4B5563' },
+  levelCtrlBtn: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)' },
+  levelCtrlBtnText: { fontSize: 12, fontFamily: 'Urbanist-Bold', color: isDark ? '#E2E8F0' : '#1D1D1F' },
   saveBar: { position: 'absolute', left: 16, right: 16, bottom: 24 },
   saveBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#708F96', borderRadius: 12, paddingVertical: 14, marginTop: 8 },
   saveText: { fontSize: 15, fontFamily: 'Poppins-Bold', color: '#FFFFFF' },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' },
-  sheet: { backgroundColor: '#1E293B', borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: 24, maxHeight: '90%' },
-  sheetHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, padding: 16, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.1)' },
-  sheetTitle: { fontSize: 17, fontFamily: 'Poppins-Bold', color: '#FFFFFF' },
-  sheetSub: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: '#94A3B8', marginTop: 2, maxWidth: 280 },
+  sheet: { backgroundColor: isDark ? '#1E293B' : '#FFFFFF', borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: 24, maxHeight: '90%' },
+  sheetHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, padding: 16, borderBottomWidth: 1, borderBottomColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.12)' },
+  sheetTitle: { fontSize: 17, fontFamily: 'Poppins-Bold', color: isDark ? '#FFFFFF' : '#1D1D1F' },
+  sheetSub: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: isDark ? '#94A3B8' : '#4B5563', marginTop: 2, maxWidth: 280 },
   modeRow: { flexDirection: 'row', gap: 8, padding: 16 },
-  modeChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.08)' },
+  modeChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)' },
   modeChipActive: { backgroundColor: '#708F96' },
-  modeText: { fontSize: 12, fontFamily: 'Urbanist-Bold', color: '#94A3B8' },
-  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.06)', marginBottom: 8 },
-  searchInput: { flex: 1, paddingVertical: 8, color: '#FFFFFF', fontFamily: 'Urbanist-Medium' },
+  modeText: { fontSize: 12, fontFamily: 'Urbanist-Bold', color: isDark ? '#94A3B8' : '#4B5563' },
+  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderRadius: 10, backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.04)', marginBottom: 8 },
+  searchInput: { flex: 1, paddingVertical: 8, color: isDark ? '#FFFFFF' : '#1D1D1F', fontFamily: 'Urbanist-Medium' },
   optionRow: { paddingVertical: 10, paddingHorizontal: 12, borderRadius: 10, marginBottom: 4 },
   optionRowActive: { backgroundColor: 'rgba(112,143,150,0.3)' },
-  optionName: { fontSize: 14, fontFamily: 'Urbanist-Bold', color: '#E2E8F0' },
-  optionSub: { fontSize: 11, fontFamily: 'Urbanist-Medium', color: '#94A3B8', marginTop: 1 },
+  optionName: { fontSize: 14, fontFamily: 'Urbanist-Bold', color: isDark ? '#E2E8F0' : '#1D1D1F' },
+  optionSub: { fontSize: 11, fontFamily: 'Urbanist-Medium', color: isDark ? '#94A3B8' : '#4B5563', marginTop: 1 },
   roleWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  roleChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.08)' },
-  roleCount: { fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#94A3B8' },
+  roleChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20, backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)' },
+  roleCount: { fontSize: 10, fontFamily: 'Urbanist-Bold', color: isDark ? '#94A3B8' : '#4B5563' },
   slaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 16 },
-  slaLabel: { flex: 1, fontSize: 13, fontFamily: 'Urbanist-SemiBold', color: '#94A3B8' },
-  slaInput: { width: 72, textAlign: 'center', backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 8, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', paddingVertical: 6, color: '#FFFFFF', fontFamily: 'Poppins-Bold' },
+  slaLabel: { flex: 1, fontSize: 13, fontFamily: 'Urbanist-SemiBold', color: isDark ? '#94A3B8' : '#4B5563' },
+  slaInput: { width: 72, textAlign: 'center', backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.04)', borderRadius: 8, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.12)', paddingVertical: 6, color: isDark ? '#FFFFFF' : '#1D1D1F', fontFamily: 'Poppins-Bold' },
   sheetActions: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 16, alignItems: 'center' },
   clearBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 14, borderRadius: 12, backgroundColor: 'rgba(239,68,68,0.1)' },
-  clearText: { fontSize: 14, fontFamily: 'Urbanist-Bold', color: '#EF4444' },
+  clearText: { fontSize: 14, fontFamily: 'Urbanist-Bold', color: isDark ? '#EF4444' : '#DC2626' },
 });

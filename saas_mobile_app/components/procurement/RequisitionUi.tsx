@@ -9,6 +9,8 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Sharing from 'expo-sharing';
 import AppSheet from '@/components/ui/AppSheet';
 import { toast } from '@/lib/toast';
+import { useTheme } from '@/context';
+import { toneText } from './CatalogUi';
 
 export const ACCENT = '#7CB9A8';
 
@@ -46,11 +48,12 @@ export function statusColor(status: string): string {
 }
 
 export function StatusBadge({ status }: { status: string }) {
+  const { isDark } = useTheme();
   const c = statusColor(status);
   return (
     <View style={[ui.badge, { backgroundColor: c + '22', borderColor: c + '55' }]}>
       <View style={[ui.dot, { backgroundColor: c }]} />
-      <Text style={[ui.badgeText, { color: c }]}>{statusLabel(status)}</Text>
+      <Text style={[ui.badgeText, { color: toneText(c, isDark) }]}>{statusLabel(status)}</Text>
     </View>
   );
 }
@@ -68,6 +71,8 @@ export function siteEstimate(req: any): number {
 }
 
 export function Btn({ label, icon, onPress, color = ACCENT, outline, disabled, loading, small, style }: any) {
+  const { isDark } = useTheme();
+  const outlineFg = toneText(color, isDark);
   return (
     <TouchableOpacity
       onPress={onPress}
@@ -82,11 +87,11 @@ export function Btn({ label, icon, onPress, color = ACCENT, outline, disabled, l
       ]}
     >
       {loading ? (
-        <ActivityIndicator size="small" color={outline ? color : '#FFF'} />
+        <ActivityIndicator size="small" color={outline ? outlineFg : '#FFF'} />
       ) : (
         <>
-          {icon ? <Ionicons name={icon} size={small ? 14 : 16} color={outline ? color : '#FFF'} style={{ marginRight: label ? 6 : 0 }} /> : null}
-          {label ? <Text style={[ui.btnText, small && { fontSize: 12 }, { color: outline ? color : '#FFF' }]}>{label}</Text> : null}
+          {icon ? <Ionicons name={icon} size={small ? 14 : 16} color={outline ? outlineFg : '#FFF'} style={{ marginRight: label ? 6 : 0 }} /> : null}
+          {label ? <Text style={[ui.btnText, small && { fontSize: 12 }, { color: outline ? outlineFg : '#FFF' }]}>{label}</Text> : null}
         </>
       )}
     </TouchableOpacity>
@@ -99,7 +104,7 @@ export function Chip({ label, active, onPress, palette }: any) {
       onPress={onPress}
       style={[ui.chip, { borderColor: active ? ACCENT : palette.border, backgroundColor: active ? ACCENT + '22' : 'transparent' }]}
     >
-      <Text style={[ui.chipText, { color: active ? ACCENT : palette.subtext }]}>{label}</Text>
+      <Text style={[ui.chipText, { color: active ? toneText(ACCENT, palette.isDark) : palette.subtext }]}>{label}</Text>
     </TouchableOpacity>
   );
 }
@@ -157,4 +162,5 @@ export const ui = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   errorBox: { padding: 12, borderRadius: 10, backgroundColor: 'rgba(244,63,94,0.12)', marginBottom: 10 },
   errorText: { color: '#F43F5E', fontSize: 13, fontWeight: '600' },
+  errorTextLight: { color: '#BE123C' },
 });

@@ -11,7 +11,7 @@
     },
     "icon": "./assets/images/autopilot-icon-white.png",
     "scheme": "autopilot",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "splash": {
       "image": "./assets/images/splash.png",

@@ -239,10 +239,11 @@ export default function VendorRevenueScreen() {
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case 'paid': return '#10B981';
-      case 'payable': return '#6366F1';
-      case 'in_progress': return '#F59E0B';
-      case 'overdue': return '#F43F5E';
+      // Light: darker shades so the small status text stays readable on white
+      case 'paid': return isDark ? '#10B981' : '#047857';
+      case 'payable': return isDark ? '#6366F1' : '#4F46E5';
+      case 'in_progress': return isDark ? '#F59E0B' : '#B45309';
+      case 'overdue': return isDark ? '#F43F5E' : '#E11D48';
       default: return colors.textSecondary;
     }
   };
@@ -330,6 +331,10 @@ export default function VendorRevenueScreen() {
 
   const cardBg = isDark ? 'rgba(255,255,255,0.05)' : '#FFFFFF';
   const cardBorder = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)';
+  // Readable text tokens for light mode (dark keeps the original values)
+  const mutedText = isDark ? colors.textTertiary : colors.textSecondary;
+  const accentText = isDark ? colors.primary : '#56707A';
+  const successText = isDark ? '#10B981' : '#047857';
   const selectedEntries = selectedVendor ? vendorRange(selectedVendor).entries.slice().sort((a, b) => b.revenue_date.localeCompare(a.revenue_date)) : [];
 
   const renderCycleActions = (cycle: CommissionCycle) =>
@@ -340,7 +345,7 @@ export default function VendorRevenueScreen() {
         disabled={updatingCycleId === cycle.id}
       >
         {updatingCycleId === cycle.id ? <ActivityIndicator size="small" color="#10B981" /> : <CheckCircle2 size={14} color="#10B981" />}
-        <Text style={styles.markPaidText}>Mark Paid</Text>
+        <Text style={[styles.markPaidText, { color: successText }]}>Mark Paid</Text>
       </TouchableOpacity>
     ) : null;
 
@@ -366,7 +371,7 @@ export default function VendorRevenueScreen() {
         <TouchableOpacity style={styles.rangeBtn} onPress={() => { setPicker('start'); }}>
           <Text style={[styles.rangeText, { color: colors.text }]}>{shortDate(startDate)}</Text>
         </TouchableOpacity>
-        <Text style={{ color: colors.textTertiary, fontWeight: '700' }}>to</Text>
+        <Text style={{ color: mutedText, fontWeight: '700' }}>to</Text>
         <TouchableOpacity style={styles.rangeBtn} onPress={() => { setPicker('end'); }}>
           <Text style={[styles.rangeText, { color: colors.text }]}>{shortDate(endDate)}</Text>
         </TouchableOpacity>
@@ -403,7 +408,7 @@ export default function VendorRevenueScreen() {
         </View>
         <View style={[styles.tile, { backgroundColor: cardBg, borderColor: cardBorder }]}>
           <Text style={[styles.statLabel, { color: colors.textSecondary }]}>TOTAL COMMISSION</Text>
-          <Text style={[styles.tileValue, { color: '#10B981' }]}>{formatCurrency(Math.round(totals.commission))}</Text>
+          <Text style={[styles.tileValue, { color: successText }]}>{formatCurrency(Math.round(totals.commission))}</Text>
         </View>
       </View>
       <View style={styles.tilesRow}>
@@ -422,7 +427,7 @@ export default function VendorRevenueScreen() {
   return (
     <View style={[styles.container, { paddingBottom: Math.max(insets.bottom, 12) }]}>
       <Stack.Screen options={{ headerShown: false }} />
-      <StatusBar barStyle="light-content" />
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <LinearGradient colors={isDark ? ['#0f172a', '#1e1b4b', '#0f172a'] : ['#eef2f6', '#f8fafc', '#ffffff']} style={StyleSheet.absoluteFillObject} />
 
       <SafeBlurView intensity={80} tint={isDark ? 'dark' : 'light'} style={[styles.header, { paddingTop: insets.top + 16, borderBottomColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)' }]}>
@@ -520,7 +525,7 @@ export default function VendorRevenueScreen() {
                   <Text style={[styles.statValue, { color: colors.text }]}>₹{Number(r.commission.toFixed(2)).toLocaleString('en-IN')}</Text>
                 </View>
                 <View style={[styles.logBadge, { backgroundColor: logged > 0 ? 'rgba(16,185,129,0.12)' : 'rgba(245,158,11,0.12)' }]}>
-                  <Text style={[styles.logBadgeText, { color: logged > 0 ? '#059669' : '#D97706' }]}>{logLabel}</Text>
+                  <Text style={[styles.logBadgeText, { color: logged > 0 ? '#059669' : (isDark ? '#D97706' : '#B45309') }]}>{logLabel}</Text>
                 </View>
               </View>
             </TouchableOpacity>
@@ -546,7 +551,7 @@ export default function VendorRevenueScreen() {
                 <View style={styles.cycleHeaderRow}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                     <TrendingUp size={16} color={colors.primary} />
-                    <Text style={[styles.cycleCardTitle, { color: colors.primary }]}>Current Cycle (C{currentCycle.cycle_number})</Text>
+                    <Text style={[styles.cycleCardTitle, { color: accentText }]}>Current Cycle (C{currentCycle.cycle_number})</Text>
                   </View>
                   <View style={[styles.statusBadge, { backgroundColor: getStatusColor(currentCycle.status) + '20' }]}>
                     <Text style={[styles.statusText, { color: getStatusColor(currentCycle.status) }]}>{getStatusLabel(currentCycle.status)}</Text>
@@ -559,7 +564,7 @@ export default function VendorRevenueScreen() {
                   </Text>
                 </View>
 
-                <View style={styles.cycleMoneyRow}>
+                <View style={[styles.cycleMoneyRow, !isDark && { backgroundColor: 'rgba(0,0,0,0.03)' }]}>
                   <View style={styles.moneyBox}>
                     <Text style={[styles.moneyLabel, { color: colors.textSecondary }]}>TOTAL REVENUE</Text>
                     <Text style={[styles.moneyValue, { color: colors.text }]}>{formatCurrency(currentCycle.total_revenue || 0)}</Text>
@@ -567,7 +572,7 @@ export default function VendorRevenueScreen() {
                   <View style={[styles.moneyDivider, { backgroundColor: colors.border }]} />
                   <View style={styles.moneyBox}>
                     <Text style={[styles.moneyLabel, { color: colors.textSecondary }]}>OUR COMMISSION ({currentCycle.commission_rate}%)</Text>
-                    <Text style={[styles.moneyValue, { color: colors.primary }]}>{formatCurrency(cycleCommission(currentCycle))}</Text>
+                    <Text style={[styles.moneyValue, { color: accentText }]}>{formatCurrency(cycleCommission(currentCycle))}</Text>
                   </View>
                 </View>
                 {renderCycleActions(currentCycle)}
@@ -582,7 +587,7 @@ export default function VendorRevenueScreen() {
               Daily Logs ({shortDate(startDate)} – {shortDate(endDate)})
             </Text>
             {selectedEntries.length === 0 ? (
-              <Text style={[styles.emptyText, { color: colors.textTertiary, marginBottom: 20 }]}>
+              <Text style={[styles.emptyText, { color: mutedText, marginBottom: 20 }]}>
                 No daily revenue entries recorded for this selected date range.
               </Text>
             ) : (
@@ -623,7 +628,7 @@ export default function VendorRevenueScreen() {
                 </View>
               ))
             ) : (
-              <Text style={[styles.emptyText, { color: colors.textTertiary }]}>No previous cycles found.</Text>
+              <Text style={[styles.emptyText, { color: mutedText }]}>No previous cycles found.</Text>
             )}
           </>
         )}

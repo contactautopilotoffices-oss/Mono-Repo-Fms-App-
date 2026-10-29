@@ -53,6 +53,15 @@ export default function GeneratorConfigModal({
   const { theme } = useTheme();
   const { user: authUser } = useAuth();
   const colors = Colors[theme];
+  const isDark = theme === 'dark';
+  // Card glass: dark keeps the original white sheen; light uses a plain white card.
+  const cardTint = isDark ? 'dark' : 'light';
+  const cardGrad = isDark
+    ? (['rgba(255,255,255,0.05)', 'rgba(255,255,255,0.01)', 'rgba(0,0,0,0.1)'] as const)
+    : (['#FFFFFF', '#FFFFFF', '#FFFFFF'] as const);
+  const cardBorder = isDark ? undefined : { borderColor: colors.border };
+  const activeColor = isDark ? '#22C55E' : '#047857';
+  const inactiveColor = isDark ? '#EF4444' : '#DC2626';
   const insets = useSafeAreaInsets();
   const isNew = !existingGenerator;
 
@@ -195,7 +204,7 @@ export default function GeneratorConfigModal({
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <View style={[styles.container, { backgroundColor: colors.background }]}>
           {/* Header */}
-          <SafeBlurView intensity={80} tint={theme === 'dark' ? 'dark' : 'light'} style={[styles.header, { paddingTop: insets.top + 12 }]}>
+          <SafeBlurView intensity={80} tint={theme === 'dark' ? 'dark' : 'light'} style={[styles.header, { paddingTop: insets.top + 12 }, !isDark && { borderBottomColor: colors.border }]}>
             <View style={styles.headerLeft}>
               <View style={[styles.headerIconWrap, { backgroundColor: colors.primary + '20' }]}>
                 <Ionicons name={isNew ? 'add-circle' : 'create'} size={22} color={colors.primary} />
@@ -225,9 +234,9 @@ export default function GeneratorConfigModal({
             )}
 
             {/* Identity Card */}
-            <SafeBlurView intensity={40} tint="dark" style={styles.card}>
+            <SafeBlurView intensity={40} tint={cardTint} style={[styles.card, cardBorder]}>
               <LinearGradient
-                colors={['rgba(255,255,255,0.05)', 'rgba(255,255,255,0.01)', 'rgba(0,0,0,0.1)']}
+                colors={cardGrad}
                 style={StyleSheet.absoluteFillObject}
               />
               <SectionTitle icon="hardware-chip-outline" title="Identity" />
@@ -238,9 +247,9 @@ export default function GeneratorConfigModal({
             </SafeBlurView>
 
             {/* Capacity Card */}
-            <SafeBlurView intensity={40} tint="dark" style={styles.card}>
+            <SafeBlurView intensity={40} tint={cardTint} style={[styles.card, cardBorder]}>
               <LinearGradient
-                colors={['rgba(255,255,255,0.05)', 'rgba(255,255,255,0.01)', 'rgba(0,0,0,0.1)']}
+                colors={cardGrad}
                 style={StyleSheet.absoluteFillObject}
               />
               <SectionTitle icon="speedometer-outline" title="Capacity & Tank" />
@@ -258,9 +267,9 @@ export default function GeneratorConfigModal({
             </SafeBlurView>
 
             {/* Status Card */}
-            <SafeBlurView intensity={40} tint="dark" style={styles.card}>
+            <SafeBlurView intensity={40} tint={cardTint} style={[styles.card, cardBorder]}>
               <LinearGradient
-                colors={['rgba(255,255,255,0.05)', 'rgba(255,255,255,0.01)', 'rgba(0,0,0,0.1)']}
+                colors={cardGrad}
                 style={StyleSheet.absoluteFillObject}
               />
               <SectionTitle icon="power-outline" title="Status" />
@@ -275,8 +284,8 @@ export default function GeneratorConfigModal({
                   onPress={() => setStatus('active')}
                   activeOpacity={0.8}
                 >
-                  <Ionicons name="checkmark-circle" size={18} color={status === 'active' ? '#22C55E' : colors.textTertiary} />
-                  <Text style={[styles.statusText, { color: status === 'active' ? '#22C55E' : colors.textSecondary }]}>
+                  <Ionicons name="checkmark-circle" size={18} color={status === 'active' ? activeColor : colors.textTertiary} />
+                  <Text style={[styles.statusText, { color: status === 'active' ? activeColor : colors.textSecondary }]}>
                     Active
                   </Text>
                 </TouchableOpacity>
@@ -291,8 +300,8 @@ export default function GeneratorConfigModal({
                   onPress={() => setStatus('inactive')}
                   activeOpacity={0.8}
                 >
-                  <Ionicons name="pause-circle" size={18} color={status === 'inactive' ? '#EF4444' : colors.textTertiary} />
-                  <Text style={[styles.statusText, { color: status === 'inactive' ? '#EF4444' : colors.textSecondary }]}>
+                  <Ionicons name="pause-circle" size={18} color={status === 'inactive' ? inactiveColor : colors.textTertiary} />
+                  <Text style={[styles.statusText, { color: status === 'inactive' ? inactiveColor : colors.textSecondary }]}>
                     Inactive
                   </Text>
                 </TouchableOpacity>
@@ -301,9 +310,9 @@ export default function GeneratorConfigModal({
 
             {/* Initial Setup Card (new only) */}
             {isNew && (
-              <SafeBlurView intensity={40} tint="dark" style={[styles.card, { borderColor: colors.primary + '40' }]}>
+              <SafeBlurView intensity={40} tint={cardTint} style={[styles.card, { borderColor: colors.primary + '40' }]}>
                 <LinearGradient
-                  colors={['rgba(255,255,255,0.05)', 'rgba(255,255,255,0.01)', 'rgba(0,0,0,0.1)']}
+                  colors={cardGrad}
                   style={StyleSheet.absoluteFillObject}
                 />
                 <SectionTitle icon="flag-outline" title="Initial Setup" />
@@ -355,7 +364,7 @@ export default function GeneratorConfigModal({
               )}
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.cancelBtn} onPress={onClose} activeOpacity={0.7}>
+            <TouchableOpacity style={[styles.cancelBtn, !isDark && { backgroundColor: 'rgba(15,23,42,0.04)', borderColor: colors.border }]} onPress={onClose} activeOpacity={0.7}>
               <Text style={[styles.cancelBtnText, { color: colors.textSecondary }]}>Cancel</Text>
             </TouchableOpacity>
           </ScrollView>

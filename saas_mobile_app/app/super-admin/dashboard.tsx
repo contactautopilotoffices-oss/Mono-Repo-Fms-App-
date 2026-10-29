@@ -5,13 +5,15 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/hooks/useAuth';
 import LovableSuperAdminDashboard from '@/components/dashboard/LovableSuperAdminDashboard';
 import SkeletonLoader from '@/components/ui/SkeletonLoader';
+import { useTheme } from '@/context/ThemeContext';
 
 export default function SuperAdminDashboardScreen() {
   const { user, isLoading } = useAuth();
+  const { colors, isDark } = useTheme();
 
   if (isLoading) {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: '#1E1E1E' }}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: isDark ? '#1E1E1E' : colors.background }}>
         <SkeletonLoader type="dashboard" count={3} />
       </SafeAreaView>
     );

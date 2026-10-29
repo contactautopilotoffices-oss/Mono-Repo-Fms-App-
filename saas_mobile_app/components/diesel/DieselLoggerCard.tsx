@@ -219,7 +219,7 @@ export function DieselLoggerCard({
           {!activeTariff && (
             <View style={[styles.warningBox, { backgroundColor: isDark ? 'rgba(245,158,11,0.1)' : '#fffbeb', borderColor: isDark ? 'rgba(245,158,11,0.2)' : '#fde68a' }]}>
               <AlertTriangle size={16} color="#d97706" />
-              <Text style={[styles.warningText, { color: '#d97706' }]}>NO ACTIVE TARIFF FOUND FOR THIS DG</Text>
+              <Text style={[styles.warningText, { color: isDark ? '#d97706' : '#B45309' }]}>NO ACTIVE TARIFF FOUND FOR THIS DG</Text>
             </View>
           )}
 
@@ -354,7 +354,7 @@ export function DieselLoggerCard({
               {exceedsCapacity && (
                 <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 4, marginTop: 6 }}>
                   <AlertTriangle size={12} color="#d97706" />
-                  <Text style={{ fontSize: 10, fontWeight: '700', color: '#d97706', flex: 1 }}>
+                  <Text style={{ fontSize: 10, fontWeight: '700', color: isDark ? '#d97706' : '#B45309', flex: 1 }}>
                     Exceeds tank capacity ({generator.tank_capacity_litres} L)
                   </Text>
                 </View>
@@ -362,7 +362,7 @@ export function DieselLoggerCard({
               {exceedsAvailable && (
                 <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 4, marginTop: 6 }}>
                   <AlertTriangle size={12} color="#ef4444" />
-                  <Text style={{ fontSize: 10, fontWeight: '700', color: '#ef4444', flex: 1 }}>
+                  <Text style={{ fontSize: 10, fontWeight: '700', color: isDark ? '#ef4444' : '#DC2626', flex: 1 }}>
                     Closing level cannot be above opening + added ({(openingDiesel + (isNaN(nAdded) ? 0 : nAdded)).toFixed(1)} L)
                   </Text>
                 </View>
@@ -397,7 +397,7 @@ export function DieselLoggerCard({
           {saveError && (
             <View style={[styles.saveErrorBox, { backgroundColor: isDark ? 'rgba(239,68,68,0.1)' : '#fef2f2', borderColor: isDark ? 'rgba(239,68,68,0.25)' : '#fecaca' }]}>
               <AlertTriangle size={14} color="#ef4444" />
-              <Text style={styles.saveErrorText}>{saveError}</Text>
+              <Text style={[styles.saveErrorText, !isDark && { color: '#DC2626' }]}>{saveError}</Text>
             </View>
           )}
 

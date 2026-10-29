@@ -52,7 +52,10 @@ function laneOf(t: IntakeTicket): SkillGroupCode {
 }
 
 export default function SnagIntakeDashboard({ propertyId, tickets, onTicketsChange, bottomInset, header, onImportMore }: Props) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
+  // Light mode: tertiary / brand teal are below 4.5:1 on white, so text uses darker tokens.
+  const mutedText = isDark ? colors.textTertiary : colors.textSecondary;
+  const linkText = isDark ? colors.primary : '#56707A';
   const [lane, setLane] = useState<SkillGroupCode>(() => {
     const first = SKILL_COLUMNS.find((c) => tickets.some((t) => laneOf(t) === c.key));
     return first?.key ?? 'technical';
@@ -249,7 +252,7 @@ export default function SnagIntakeDashboard({ propertyId, tickets, onTicketsChan
             <View style={{ flex: 1 }} />
             {laneTickets.length > 0 && (
               <PressableScale onPress={selectLane} style={styles.linkBtn} accessibilityRole="button">
-                <Text style={[styles.link, { color: colors.primary }]}>
+                <Text style={[styles.link, { color: linkText }]}>
                   {laneTickets.every((t) => selected.has(t.id)) ? 'Clear lane' : 'Select lane'}
                 </Text>
               </PressableScale>
@@ -260,11 +263,11 @@ export default function SnagIntakeDashboard({ propertyId, tickets, onTicketsChan
           </>
         ) : (
           <>
-            <Text style={[styles.hint, { color: colors.textTertiary }]}>Tap a ticket to move it · long-press to select</Text>
+            <Text style={[styles.hint, { color: mutedText }]}>Tap a ticket to move it · long-press to select</Text>
             <View style={{ flex: 1 }} />
             {tickets.length > 0 && (
               <PressableScale onPress={() => setSelecting(true)} style={styles.linkBtn} accessibilityRole="button">
-                <Text style={[styles.link, { color: colors.primary }]}>Select</Text>
+                <Text style={[styles.link, { color: linkText }]}>Select</Text>
               </PressableScale>
             )}
           </>
@@ -349,7 +352,7 @@ export default function SnagIntakeDashboard({ propertyId, tickets, onTicketsChan
           })}
         </View>
         {!!moveTicket?.assigned_to && (
-          <Text style={[styles.sheetNote, { color: colors.textTertiary }]}>
+          <Text style={[styles.sheetNote, { color: mutedText }]}>
             Moving clears the current assignee ({moveTicket.assignee_name || 'assigned'}) and puts the ticket back to open.
           </Text>
         )}
@@ -380,7 +383,7 @@ export default function SnagIntakeDashboard({ propertyId, tickets, onTicketsChan
           {assigning ? <ActivityIndicator color={colors.primary} /> : null}
         </PressableScale>
 
-        <Text style={[styles.section, { color: colors.textTertiary }]}>OR ASSIGN TO ONE PERSON</Text>
+        <Text style={[styles.section, { color: mutedText }]}>OR ASSIGN TO ONE PERSON</Text>
         {flow.isLoading ? (
           <View style={styles.center}><ActivityIndicator color={colors.primary} /></View>
         ) : flow.error && !flow.data ? (
@@ -415,7 +418,7 @@ export default function SnagIntakeDashboard({ propertyId, tickets, onTicketsChan
                     <Text style={[styles.badgeText, { color: colors.success }]}>On shift</Text>
                   </View>
                 ) : (
-                  <Text style={[styles.optionMeta, { color: colors.textTertiary }]}>Off shift</Text>
+                  <Text style={[styles.optionMeta, { color: mutedText }]}>Off shift</Text>
                 )}
               </PressableScale>
             ))}
@@ -435,7 +438,10 @@ const TicketCard = React.memo(function TicketCard({
   onPress: () => void;
   onLongPress: () => void;
 }) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
+  // Light mode: tertiary / brand teal are below 4.5:1 on white, so text uses darker tokens.
+  const mutedText = isDark ? colors.textTertiary : colors.textSecondary;
+  const linkText = isDark ? colors.primary : '#56707A';
   const pColor = PRIORITY_COLOR[(ticket.priority || '').toLowerCase()] ?? colors.textTertiary;
   const lc = skillColor(laneOf(ticket));
   return (
@@ -464,7 +470,7 @@ const TicketCard = React.memo(function TicketCard({
         )}
         <View style={{ flex: 1 }}>
           <View style={styles.cardTop}>
-            <Text style={[styles.ticketNo, { color: colors.textTertiary }]} numberOfLines={1}>
+            <Text style={[styles.ticketNo, { color: mutedText }]} numberOfLines={1}>
               {ticket.ticket_number || 'Ticket'}
             </Text>
             <View style={[styles.pill, { backgroundColor: pColor + '1F', borderColor: pColor + '4D' }]}>
@@ -478,7 +484,7 @@ const TicketCard = React.memo(function TicketCard({
             {!!ticket.issue_date && (
               <View style={styles.meta}>
                 <Ionicons name="calendar-outline" size={12} color={colors.textTertiary} />
-                <Text style={[styles.metaText, { color: colors.textTertiary }]}>{ticket.issue_date}</Text>
+                <Text style={[styles.metaText, { color: mutedText }]}>{ticket.issue_date}</Text>
               </View>
             )}
             <View style={styles.meta}>

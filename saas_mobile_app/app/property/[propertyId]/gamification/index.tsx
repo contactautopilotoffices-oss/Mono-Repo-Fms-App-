@@ -1,5 +1,5 @@
 // @ts-nocheck
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   View,
   Text,
@@ -12,6 +12,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useTheme } from '@/context/ThemeContext';
 
 const BADGE_INFO = [
   {
@@ -55,21 +56,23 @@ const BADGE_INFO = [
 export default function GamificationInfoScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => makeStyles(colors, isDark), [colors, isDark]);
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="light-content" />
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       
       {/* Header */}
       <LinearGradient
-        colors={['#1E293B', '#0B0B0F']}
+        colors={isDark ? ['#1E293B', '#0B0B0F'] : ['#FFFFFF', '#F8FAFC']}
         style={[styles.header, { paddingTop: insets.top + 10 }]}
       >
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
+          <Ionicons name="arrow-back" size={24} color={isDark ? '#FFFFFF' : colors.textPrimary} />
         </TouchableOpacity>
         <View style={styles.headerTitleContainer}>
-          <Ionicons name="star" size={24} color="#FBBF24" />
+          <Ionicons name="star" size={24} color={isDark ? '#FBBF24' : '#D97706'} />
           <Text style={styles.headerTitle}>Gamification Guide</Text>
         </View>
         <View style={{ width: 40 }} />
@@ -143,10 +146,10 @@ export default function GamificationInfoScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: any, isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0B0B0F',
+    backgroundColor: isDark ? '#0B0B0F' : colors.background,
   },
   header: {
     flexDirection: 'row',
@@ -155,13 +158,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 16,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.05)',
+    borderBottomColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.06)',
   },
   backButton: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.04)',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -173,19 +176,19 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: isDark ? '#FFFFFF' : colors.textPrimary,
   },
   content: {
     flex: 1,
     padding: 16,
   },
   card: {
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : colors.surface,
     borderRadius: 16,
     padding: 20,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)',
   },
   cardHeaderRow: {
     flexDirection: 'row',
@@ -196,12 +199,12 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: isDark ? '#FFFFFF' : colors.textPrimary,
     marginBottom: 8,
   },
   cardText: {
     fontSize: 14,
-    color: 'rgba(255,255,255,0.7)',
+    color: isDark ? 'rgba(255,255,255,0.7)' : colors.textSecondary,
     lineHeight: 22,
   },
   bulletList: {
@@ -211,22 +214,22 @@ const styles = StyleSheet.create({
   },
   bulletText: {
     fontSize: 14,
-    color: 'rgba(255,255,255,0.8)',
+    color: isDark ? 'rgba(255,255,255,0.8)' : colors.textPrimary,
   },
   highlight: {
-    color: '#34D399',
+    color: isDark ? '#34D399' : '#047857',
     fontWeight: '700',
   },
   sectionTitle: {
     fontSize: 20,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: isDark ? '#FFFFFF' : colors.textPrimary,
     marginTop: 16,
     marginBottom: 4,
   },
   sectionSubtitle: {
     fontSize: 14,
-    color: 'rgba(255,255,255,0.5)',
+    color: isDark ? 'rgba(255,255,255,0.5)' : colors.textSecondary,
     marginBottom: 20,
     lineHeight: 20,
   },
@@ -236,9 +239,9 @@ const styles = StyleSheet.create({
   badgeCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.02)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.02)' : colors.surface,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)',
+    borderColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.08)',
     borderRadius: 16,
     padding: 16,
     gap: 16,
@@ -257,12 +260,12 @@ const styles = StyleSheet.create({
   badgeName: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: isDark ? '#FFFFFF' : colors.textPrimary,
     marginBottom: 4,
   },
   badgeDesc: {
     fontSize: 13,
-    color: 'rgba(255,255,255,0.6)',
+    color: isDark ? 'rgba(255,255,255,0.6)' : colors.textSecondary,
     lineHeight: 18,
   },
 });

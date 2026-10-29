@@ -124,8 +124,8 @@ export default function SnagReportDetailScreen() {
         ) : report ? (
           <>
             <View style={styles.importBanner}>
-              <Text style={styles.importFilename}>{report.import.filename}</Text>
-              <Text style={styles.importMeta}>
+              <Text style={[styles.importFilename, !isDark && { color: '#C2410C' }]}>{report.import.filename}</Text>
+              <Text style={[styles.importMeta, { color: c.sub }]}>
                 {report.property?.name} · {report.import.totalRows} rows imported · {report.import.validRows} valid ·{' '}
                 {report.import.completedAt ? `Completed ${formatReportDate(report.import.completedAt)}` : 'Processing'}
               </Text>
@@ -190,13 +190,13 @@ export default function SnagReportDetailScreen() {
               return (
                 <View key={f} style={{ marginBottom: 8 }}>
                   <View style={styles.floorHead}>
-                    <Text style={[styles.floorTitle, { color: R.brand }]}>{f}</Text>
+                    <Text style={[styles.floorTitle, { color: c.sub }]}>{f}</Text>
                     <Text style={[styles.floorCount, { color: c.muted }]}>{list.length} snag{list.length === 1 ? '' : 's'}</Text>
                   </View>
                   {list.slice(0, limit).map(t => <ReportTicketCard key={t.id} ticket={t} isDark={isDark} />)}
                   {list.length > limit && (
                     <TouchableOpacity style={[styles.loadMore, { borderColor: R.brand }]} onPress={() => setShown(s => ({ ...s, [f]: limit + PER_FLOOR * 3 }))}>
-                      <Text style={styles.loadMoreText}>Show more ({list.length - limit} remaining)</Text>
+                      <Text style={[styles.loadMoreText, { color: c.sub }]}>Show more ({list.length - limit} remaining)</Text>
                     </TouchableOpacity>
                   )}
                 </View>

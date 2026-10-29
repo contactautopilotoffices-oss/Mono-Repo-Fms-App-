@@ -7,9 +7,9 @@ import {
   TouchableOpacity,
   ScrollView,
   StyleSheet,
-  useColorScheme,
   ActivityIndicator,
 } from 'react-native';
+import { useTheme } from '@/context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
@@ -44,7 +44,8 @@ const ROLE_ICONS: Record<string, string> = {
 };
 
 export default function PropertySelectionScreen() {
-  const colorScheme = useColorScheme() ?? 'light';
+  // Follows the in-app theme choice (Settings → Appearance), not the phone setting.
+  const { theme: colorScheme } = useTheme();
   const theme = Colors[colorScheme];
   const router = useRouter();
   const params = useLocalSearchParams<{ properties?: string }>();

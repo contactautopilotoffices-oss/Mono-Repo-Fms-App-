@@ -22,6 +22,7 @@ import {
 } from '@/services/procurementRequisitionsService';
 import RequisitionApproverPicker from './RequisitionApproverPicker';
 import { ACCENT, Btn, SheetModal, formatINR, siteEstimate, ui } from './RequisitionUi';
+import { toneText } from './CatalogUi';
 
 const QUOTE_EXTENSIONS = ['xlsx', 'xls', 'pdf', 'csv'];
 
@@ -135,7 +136,7 @@ export default function RequisitionQuoteModal({
       }
     >
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
-        {error ? <View style={ui.errorBox}><Text style={ui.errorText}>{error}</Text></View> : null}
+        {error ? <View style={ui.errorBox}><Text style={[ui.errorText, palette?.isDark === false && ui.errorTextLight]}>{error}</Text></View> : null}
 
         {mode === 'single' ? (
           <View style={[ui.card, { borderColor: palette.border, backgroundColor: palette.card }]}>
@@ -147,7 +148,7 @@ export default function RequisitionQuoteModal({
             <View style={[ui.row, { justifyContent: 'space-between' }]}>
               <Text style={[ui.label, { color: palette.text }]}>1. Requisitions to include ({selected.size} of {eligible.length})</Text>
               <TouchableOpacity onPress={() => setSelected(selected.size === eligible.length ? new Set() : new Set(eligible.map((r) => r.id)))}>
-                <Text style={{ color: ACCENT, fontWeight: '700', fontSize: 12, marginTop: 12 }}>{selected.size === eligible.length ? 'Clear' : 'Select all'}</Text>
+                <Text style={{ color: toneText(ACCENT, palette.isDark), fontWeight: '700', fontSize: 12, marginTop: 12 }}>{selected.size === eligible.length ? 'Clear' : 'Select all'}</Text>
               </TouchableOpacity>
             </View>
             {eligible.length === 0 ? (

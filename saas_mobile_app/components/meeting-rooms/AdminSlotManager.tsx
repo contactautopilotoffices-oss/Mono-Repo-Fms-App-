@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { useTenantGlass, type TenantGlass } from '@/components/tenant/tenantGlass';
 import { useQueryClient } from '@tanstack/react-query';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Modal, Pressable, ActivityIndicator, Alert, Platform, RefreshControl } from 'react-native';
 import { toast } from '@/lib/toast';
@@ -47,6 +48,8 @@ const hhmmToDate = (hhmm: string) => {
 const dateToHhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
 function TimeField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  const g = useTenantGlass();
+  const styles = useMemo(() => makeStyles(g), [g]);
   const [open, setOpen] = useState(false);
   const handle = (event: DateTimePickerEvent, date?: Date) => {
     if (Platform.OS === 'android') setOpen(false);
@@ -56,7 +59,7 @@ function TimeField({ label, value, onChange }: { label: string; value: string; o
     <View style={{ marginBottom: 14 }}>
       <Text style={styles.label}>{label}</Text>
       <TouchableOpacity style={styles.timeBtn} onPress={() => setOpen((o) => !o)}>
-        <Clock size={14} color="#94A3B8" />
+        <Clock size={14} color={g.pick('#94A3B8', '#64748B')} />
         <Text style={styles.timeBtnText}>{formatTimeForDisplay(value)}</Text>
       </TouchableOpacity>
       {open && (
@@ -75,6 +78,8 @@ function TimeField({ label, value, onChange }: { label: string; value: string; o
 
 /** Web AdminSlotManager: predefined quick-pick time slots shown to everyone booking a room. */
 export default function AdminSlotManager() {
+  const g = useTenantGlass();
+  const styles = useMemo(() => makeStyles(g), [g]);
   const queryClient = useQueryClient();
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<MeetingRoomSlot | null>(null);
@@ -176,7 +181,7 @@ export default function AdminSlotManager() {
           </View>
         ) : slots.length === 0 ? (
           <View style={styles.empty}>
-            <Clock size={36} color="rgba(255,255,255,0.25)" />
+            <Clock size={36} color={g.ink(0.25)} />
             <Text style={styles.emptyTitle}>No slots defined</Text>
             <Text style={styles.headerSub}>Add slots to make it easier for tenants to book standard times.</Text>
           </View>
@@ -193,7 +198,7 @@ export default function AdminSlotManager() {
                 <Text style={styles.slotDuration}>Duration: {durationLabel(slot.start_time, slot.end_time)}</Text>
               </View>
               <TouchableOpacity style={styles.iconBtn} onPress={() => openEdit(slot)}>
-                <Pencil size={16} color="#94A3B8" />
+                <Pencil size={16} color={g.pick('#94A3B8', '#64748B')} />
               </TouchableOpacity>
               <TouchableOpacity style={styles.iconBtn} onPress={() => handleDelete(slot)}>
                 <Trash2 size={16} color="#F43F5E" />
@@ -208,7 +213,7 @@ export default function AdminSlotManager() {
           <Pressable style={styles.modal} onPress={() => {}}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>{editing ? 'Edit Slot' : 'Add Time Slot'}</Text>
-              <IconButton accessibilityLabel="Close" onPress={() => setModalOpen(false)} disabled={isSaving} size={18} color="#94A3B8" style={{ marginRight: -10 }} />
+              <IconButton accessibilityLabel="Close" onPress={() => setModalOpen(false)} disabled={isSaving} size={18} color={g.pick('#94A3B8', '#64748B')} style={{ marginRight: -10 }} />
             </View>
             <View style={{ padding: 16 }}>
               <TimeField label="Start Time" value={start} onChange={setStart} />
@@ -231,30 +236,30 @@ export default function AdminSlotManager() {
   );
 }
 
-const styles = StyleSheet.create({
-  headerCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
-  headerTitle: { fontSize: 15, fontFamily: 'Poppins-Bold', color: '#FFFFFF' },
-  headerSub: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: '#94A3B8', marginTop: 2, textAlign: 'left' },
+const makeStyles = (g: TenantGlass) => StyleSheet.create({
+  headerCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 16, backgroundColor: g.glass(0.05), borderWidth: 1, borderColor: g.line(0.1) },
+  headerTitle: { fontSize: 15, fontFamily: 'Poppins-Bold', color: g.ink() },
+  headerSub: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: g.pick('#94A3B8', '#475569'), marginTop: 2, textAlign: 'left' },
   addBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#708F96', paddingHorizontal: 12, paddingVertical: 9, borderRadius: 10 },
   addBtnText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: '#FFF', textTransform: 'uppercase' },
-  empty: { alignItems: 'center', gap: 8, paddingVertical: 40, paddingHorizontal: 24, borderRadius: 16, borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,0.12)' },
-  emptyTitle: { fontSize: 15, fontFamily: 'Poppins-SemiBold', color: '#FFFFFF' },
-  slotCard: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
+  empty: { alignItems: 'center', gap: 8, paddingVertical: 40, paddingHorizontal: 24, borderRadius: 16, borderWidth: 1.5, borderStyle: 'dashed', borderColor: g.line(0.12) },
+  emptyTitle: { fontSize: 15, fontFamily: 'Poppins-SemiBold', color: g.ink() },
+  slotCard: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 16, backgroundColor: g.glass(0.05), borderWidth: 1, borderColor: g.line(0.1) },
   slotIcon: { width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(112,143,150,0.18)', alignItems: 'center', justifyContent: 'center' },
-  slotTime: { fontSize: 14, fontFamily: 'Urbanist-Bold', color: '#FFFFFF' },
-  slotDuration: { fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#94A3B8', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 2 },
-  iconBtn: { padding: 8, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.06)' },
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', padding: 24 },
-  modal: { backgroundColor: '#1E293B', borderRadius: 20, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.1)' },
-  modalTitle: { fontSize: 16, fontFamily: 'Poppins-Bold', color: '#FFFFFF' },
-  label: { fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#94A3B8', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 6 },
-  timeBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 11, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.25)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
-  timeBtnText: { fontSize: 15, fontFamily: 'Urbanist-Bold', color: '#FFFFFF' },
-  modalFooter: { flexDirection: 'row', gap: 12, padding: 16, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)' },
+  slotTime: { fontSize: 14, fontFamily: 'Urbanist-Bold', color: g.ink() },
+  slotDuration: { fontSize: 10, fontFamily: 'Urbanist-Bold', color: g.pick('#94A3B8', '#475569'), textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 2 },
+  iconBtn: { padding: 8, borderRadius: 10, backgroundColor: g.pick('rgba(255,255,255,0.06)', 'rgba(15,23,42,0.05)') },
+  overlay: { flex: 1, backgroundColor: g.overlay(0.65), justifyContent: 'center', padding: 24 },
+  modal: { backgroundColor: g.pick('#1E293B', '#FFFFFF'), borderRadius: 20, overflow: 'hidden', borderWidth: 1, borderColor: g.line(0.1) },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: g.line(0.1) },
+  modalTitle: { fontSize: 16, fontFamily: 'Poppins-Bold', color: g.ink() },
+  label: { fontSize: 10, fontFamily: 'Urbanist-Bold', color: g.pick('#94A3B8', '#475569'), textTransform: 'uppercase', letterSpacing: 1, marginBottom: 6 },
+  timeBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 11, borderRadius: 12, backgroundColor: g.recess(0.25), borderWidth: 1, borderColor: g.line(0.1) },
+  timeBtnText: { fontSize: 15, fontFamily: 'Urbanist-Bold', color: g.ink() },
+  modalFooter: { flexDirection: 'row', gap: 12, padding: 16, borderTopWidth: 1, borderTopColor: g.line(0.1) },
   footerBtn: { flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingVertical: 12, borderRadius: 12 },
-  cancelBtn: { borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)' },
-  cancelText: { fontSize: 14, fontFamily: 'Urbanist-Bold', color: '#CBD5E1' },
+  cancelBtn: { borderWidth: 1, borderColor: g.line(0.15) },
+  cancelText: { fontSize: 14, fontFamily: 'Urbanist-Bold', color: g.pick('#CBD5E1', '#334155') },
   saveBtn: { backgroundColor: '#708F96' },
   saveText: { fontSize: 14, fontFamily: 'Urbanist-Bold', color: '#FFFFFF' },
 });

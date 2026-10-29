@@ -15,6 +15,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Animated } from 'react-native';
 import { AlertTriangle, PauseCircle } from 'lucide-react-native';
+import { useTheme } from '@/context';
 import { fetchTicketEscalationStatuses, TicketEscalationStatus } from '@/services/escalationService';
 
 // ─── Batched loader ──────────────────────────────────────────────────────────
@@ -115,6 +116,11 @@ function PulseDot() {
 export default function TicketEscalationBadge({ ticketId, level, paused, variant = 'detail', style }: Props) {
   const provided = level !== undefined || paused !== undefined;
   const fetched = useTicketEscalationStatus(ticketId, provided);
+  const { isDark } = useTheme();
+  // Dark keeps the pastel text; light uses deeper red / amber so chips read on white.
+  const red = isDark ? '#F87171' : '#DC2626';
+  const redSoft = isDark ? '#FCA5A5' : '#B91C1C';
+  const amber = isDark ? '#FDE047' : '#A16207';
 
   const lvl = provided ? level ?? 0 : fetched?.level ?? 0;
   const isPaused = provided ? !!paused : !!fetched?.paused;
@@ -124,8 +130,8 @@ export default function TicketEscalationBadge({ ticketId, level, paused, variant
     if (!lvl) return null;
     return (
       <View style={[styles.listChip, style]}>
-        <AlertTriangle size={10} color="#F87171" />
-        <Text style={styles.listChipText}>Level {lvl} Urgency</Text>
+        <AlertTriangle size={10} color={red} />
+        <Text style={[styles.listChipText, { color: red }]}>Level {lvl} Urgency</Text>
       </View>
     );
   }
@@ -136,13 +142,13 @@ export default function TicketEscalationBadge({ ticketId, level, paused, variant
       {lvl > 0 && (
         <View style={[styles.pill, styles.levelPill]}>
           <PulseDot />
-          <Text style={[styles.pillText, { color: '#FCA5A5' }]}>Level {lvl} Active</Text>
+          <Text style={[styles.pillText, { color: redSoft }]}>Level {lvl} Active</Text>
         </View>
       )}
       {isPaused && (
         <View style={[styles.pill, styles.pausedPill]}>
-          <PauseCircle size={12} color="#FDE047" />
-          <Text style={[styles.pillText, { color: '#FDE047' }]}>Escalation paused</Text>
+          <PauseCircle size={12} color={amber} />
+          <Text style={[styles.pillText, { color: amber }]}>Escalation paused</Text>
         </View>
       )}
     </View>

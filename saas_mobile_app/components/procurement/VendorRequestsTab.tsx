@@ -25,6 +25,7 @@ import { LoadingState } from '@/components/ui/StateViews';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { listVendorTickets, markTicketVendorArranged, type VendorTicket } from '@/utils/api/mobileApi';
+import { toneText } from './CatalogUi';
 
 interface Props {
   propertyId?: string;
@@ -115,7 +116,7 @@ export default function VendorRequestsTab({ propertyId, organizationId, canArran
         <View style={styles.rowBetween}>
           <Text style={[styles.ticketNo, { color: textColor }]}>{t.ticket_number}</Text>
           <View style={[styles.badge, { backgroundColor: arranged ? 'rgba(16,185,129,0.12)' : 'rgba(245,158,11,0.12)' }]}>
-            <Text style={[styles.badgeText, { color: arranged ? '#10B981' : '#F59E0B' }]}>
+            <Text style={[styles.badgeText, { color: toneText(arranged ? '#10B981' : '#F59E0B', isDark) }]}>
               {arranged ? 'Vendor Arranged' : 'Pending'}
             </Text>
           </View>
@@ -138,7 +139,7 @@ export default function VendorRequestsTab({ propertyId, organizationId, canArran
         )}
         {arranged && !!t.vendor_arranged_details && (
           <View style={[styles.noteBox, { borderColor: 'rgba(16,185,129,0.3)' }]}>
-            <Text style={[styles.noteLabel, { color: '#10B981' }]}>ARRANGED DETAILS</Text>
+            <Text style={[styles.noteLabel, { color: toneText('#10B981', isDark) }]}>ARRANGED DETAILS</Text>
             <Text style={[styles.noteText, { color: textColor }]}>{t.vendor_arranged_details}</Text>
             {!!t.vendor_arranged_at && (
               <Text style={[styles.meta, { color: subtextColor, marginTop: 4 }]}>{new Date(t.vendor_arranged_at).toLocaleString()}</Text>
@@ -214,7 +215,7 @@ export default function VendorRequestsTab({ propertyId, organizationId, canArran
           </View>
           {!!loadError && (
             <TouchableOpacity onPress={() => refetch()} style={[styles.noteBox, { borderColor: 'rgba(239,68,68,0.4)', marginTop: 0, marginBottom: 12 }]}>
-              <Text style={[styles.noteText, { color: '#EF4444' }]}>
+              <Text style={[styles.noteText, { color: toneText('#EF4444', isDark) }]}>
                 {friendlyError(loadError, 'Failed to load vendor requests.')} Tap to retry.
               </Text>
             </TouchableOpacity>

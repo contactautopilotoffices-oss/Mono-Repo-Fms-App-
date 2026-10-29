@@ -288,7 +288,7 @@ export default function SnagsReportScreen() {
               >
                 {query.isFetchingNextPage
                   ? <ActivityIndicator size="small" color={R.brand} />
-                  : <Text style={styles.loadMoreText}>Load More ({(pages[pages.length - 1]?.total || 0) - imports.length} remaining)</Text>}
+                  : <Text style={[styles.loadMoreText, { color: c.sub }]}>Load More ({(pages[pages.length - 1]?.total || 0) - imports.length} remaining)</Text>}
               </TouchableOpacity>
             )}
           </View>

@@ -13,7 +13,8 @@ export default function PrivacyPolicyScreen() {
   const textPrimary = isDark ? '#FFFFFF' : '#0F172A';
   const textSecondary = isDark ? 'rgba(255,255,255,0.7)' : '#475569';
   const borderColor = isDark ? 'rgba(255,255,255,0.08)' : '#E2E8F0';
-  const accentColor = '#0EA5E9';
+  const accentColor = isDark ? '#0EA5E9' : '#0369A1';
+  const subBoxBg = isDark ? 'rgba(0,0,0,0.15)' : 'rgba(15,23,42,0.04)';
 
   const openEmail = () => {
     Linking.openURL('mailto:contact.autopilotoffices@gmail.com');
@@ -82,27 +83,27 @@ export default function PrivacyPolicyScreen() {
             Below is the complete list of data types collected by Autopilot FMS matching Google Play Data Safety declarations:
           </Text>
           
-          <View style={styles.subBox}>
+          <View style={[styles.subBox, { backgroundColor: subBoxBg }]}>
             <Text style={[styles.subBoxTitle, { color: accentColor }]}>Personal Info</Text>
             <Text style={[styles.paragraph, { color: textSecondary }]}>Name, Email Address, Phone Number, Profile Photo for user account authentication, notification dispatch, and facility directories.</Text>
           </View>
 
-          <View style={styles.subBox}>
+          <View style={[styles.subBox, { backgroundColor: subBoxBg }]}>
             <Text style={[styles.subBoxTitle, { color: accentColor }]}>Photos & Videos</Text>
             <Text style={[styles.paragraph, { color: textSecondary }]}>Maintenance photos, inspection videos, visitor gate photos used exclusively for ticket proof and equipment audits.</Text>
           </View>
 
-          <View style={styles.subBox}>
+          <View style={[styles.subBox, { backgroundColor: subBoxBg }]}>
             <Text style={[styles.subBoxTitle, { color: accentColor }]}>Location Data</Text>
             <Text style={[styles.paragraph, { color: textSecondary }]}>Precise or coarse location captured optionally during attendance check-ins or technician site inspections.</Text>
           </View>
 
-          <View style={styles.subBox}>
+          <View style={[styles.subBox, { backgroundColor: subBoxBg }]}>
             <Text style={[styles.subBoxTitle, { color: accentColor }]}>Device & Identifiers</Text>
             <Text style={[styles.paragraph, { color: textSecondary }]}>Device model, OS version, Push Notification Token (FCM) used for real-time ticket alerts and session security.</Text>
           </View>
 
-          <View style={styles.subBox}>
+          <View style={[styles.subBox, { backgroundColor: subBoxBg }]}>
             <Text style={[styles.subBoxTitle, { color: accentColor }]}>Crash Logs & Performance</Text>
             <Text style={[styles.paragraph, { color: textSecondary }]}>App crash stack traces and performance metrics gathered automatically for stability and bug fixes.</Text>
           </View>

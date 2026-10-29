@@ -1,9 +1,11 @@
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect, useMemo } from 'react';
 import { useColorScheme } from 'react-native';
-import { mmkvAsyncStorage as AsyncStorage } from '@/utils/storage';
+import { mmkvAsyncStorage as AsyncStorage, mmkvStorage, isMMKVAvailable } from '@/utils/storage';
 import { Colors } from '@/constants/Colors';
 
 type Theme = 'light' | 'dark';
+/** What the user picked in Settings → Appearance. 'system' follows the phone. */
+export type ThemePreference = 'dark' | 'light' | 'system';
 
 // ThemeContext colors extend the Colors.ts design system
 // FIX: was using #708F96 (violet) instead of brand color #708F96 (teal)
@@ -30,6 +32,8 @@ interface ThemeContextType {
   toggleTheme: () => void;
   isDark: boolean;
   colors: ThemeColors;
+  preference: ThemePreference;
+  setPreference: (pref: ThemePreference) => void;
 }
 
 const lightColors: ThemeColors = {
@@ -37,12 +41,14 @@ const lightColors: ThemeColors = {
   surface: Colors.light.surface,
   surfaceElevated: Colors.light.surfaceElevated ?? '#F8FAFC',
   border: Colors.light.border,
-  primary: Colors.light.primary,      // was #708F96 — fixed to brand #708F96
+  // Brand teal darkened for light mode: #708F96 is ~3.5:1 on white, too faint for text. #5A7A81 is ~4.6:1.
+  primary: '#5A7A81',
   primaryDark: Colors.light.primaryDark,
   secondary: Colors.light.secondary,
   textPrimary: Colors.light.textPrimary,
   textSecondary: Colors.light.textSecondary,
-  textTertiary: Colors.light.textTertiary ?? Colors.light.textSecondary,
+  // Colors.light.textTertiary (#86868B) is ~3.5:1 on white; #6B7280 meets 4.5:1 for small labels.
+  textTertiary: '#6B7280',
   textInverse: '#FFFFFF',
   success: Colors.light.success,
   warning: Colors.light.warning,
@@ -72,21 +78,57 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 const THEME_KEY = '@autopilot_theme';
 
-export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  // Always force dark theme per requirements
-  const theme: Theme = 'dark';
-  const isDark = true;
-  const colors = darkColors;
+// Dark stays the default so nothing changes until the user picks another option.
+const DEFAULT_PREFERENCE: ThemePreference = 'dark';
 
-  const toggleTheme = useCallback(() => {
-    // No-op since theme is forced to dark globally
+function isPreference(v: unknown): v is ThemePreference {
+  return v === 'dark' || v === 'light' || v === 'system';
+}
+
+/** Read synchronously from MMKV when available so the first frame already has the right theme. */
+function readStoredPreference(): ThemePreference | null {
+  try {
+    if (isMMKVAvailable) {
+      const v = mmkvStorage.getString(THEME_KEY);
+      return isPreference(v) ? v : null;
+    }
+  } catch {}
+  return null;
+}
+
+export function ThemeProvider({ children }: { children: React.ReactNode }) {
+  const systemScheme = useColorScheme();
+  const [preference, setPreferenceState] = useState<ThemePreference>(
+    () => readStoredPreference() ?? DEFAULT_PREFERENCE,
+  );
+
+  // AsyncStorage fallback (no MMKV, e.g. Expo Go): load once after mount.
+  useEffect(() => {
+    if (isMMKVAvailable) return;
+    AsyncStorage.getItem(THEME_KEY)
+      .then((v) => { if (isPreference(v)) setPreferenceState(v); })
+      .catch(() => {});
   }, []);
 
-  return (
-    <ThemeContext.Provider value={{ theme, toggleTheme, isDark, colors }}>
-      {children}
-    </ThemeContext.Provider>
+  const setPreference = useCallback((pref: ThemePreference) => {
+    setPreferenceState(pref);
+    AsyncStorage.setItem(THEME_KEY, pref).catch(() => {});
+  }, []);
+
+  const theme: Theme =
+    preference === 'system' ? (systemScheme === 'light' ? 'light' : 'dark') : preference;
+  const isDark = theme === 'dark';
+
+  const toggleTheme = useCallback(() => {
+    setPreference(isDark ? 'light' : 'dark');
+  }, [isDark, setPreference]);
+
+  const value = useMemo(
+    () => ({ theme, toggleTheme, isDark, colors: isDark ? darkColors : lightColors, preference, setPreference }),
+    [theme, toggleTheme, isDark, preference, setPreference],
   );
+
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
 export function useTheme() {

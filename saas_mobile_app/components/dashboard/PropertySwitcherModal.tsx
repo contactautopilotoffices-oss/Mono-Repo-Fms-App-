@@ -14,6 +14,7 @@ import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/hooks/useAuth';
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 interface Props {
   visible: boolean;
   onClose: () => void;
@@ -29,6 +30,8 @@ export default function PropertySwitcherModal({
   orgId,
   onSelect,
 }: Props) {
+  const tp = useThemedPalette();
+  const styles = useStyles();
   const router = useRouter();
   const { membership } = useAuth();
 
@@ -82,7 +85,7 @@ export default function PropertySwitcherModal({
           <View style={styles.header}>
             <Text style={styles.title}>Switch Property</Text>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Ionicons name="close" size={24} color="#FFF" />
+              <Ionicons name="close" size={24} color={tp.text} />
             </TouchableOpacity>
           </View>
 
@@ -109,7 +112,7 @@ export default function PropertySwitcherModal({
                       <Ionicons
                         name="business-outline"
                         size={20}
-                        color={isActive ? '#000' : 'rgba(255,255,255,0.6)'}
+                        color={isActive ? tp.dk('#000', '#FFFFFF') : tp.icon(0.6)}
                       />
                     )}
                   </View>
@@ -135,7 +138,7 @@ export default function PropertySwitcherModal({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   overlay: {
     flex: 1,
     justifyContent: 'flex-end',
@@ -145,13 +148,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    backgroundColor: '#121212',
+    backgroundColor: tp.surface('#121212'),
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     minHeight: '50%',
     maxHeight: '80%',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: tp.line(0.1),
     borderBottomWidth: 0,
   },
   header: {
@@ -160,10 +163,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     padding: 20,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.05)',
+    borderBottomColor: tp.line(0.05),
   },
   title: {
-    color: '#FFF',
+    color: tp.text,
     fontSize: 18,
     fontWeight: '700',
   },
@@ -171,7 +174,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: tp.fill(0.1),
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -184,50 +187,51 @@ const styles = StyleSheet.create({
     padding: 16,
     borderRadius: 16,
     marginBottom: 8,
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    backgroundColor: tp.fill(0.03),
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)',
+    borderColor: tp.line(0.05),
   },
   itemActive: {
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    borderColor: 'rgba(255,255,255,0.2)',
+    backgroundColor: tp.fill(0.1),
+    borderColor: tp.line(0.2),
   },
   iconContainer: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: tp.fill(0.05),
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 16,
   },
   iconContainerActive: {
-    backgroundColor: '#FFF',
+    backgroundColor: tp.dk('#FFF', '#1D1D1F'),
   },
   itemTextContainer: {
     flex: 1,
   },
   itemName: {
-    color: '#FFF',
+    color: tp.text,
     fontSize: 15,
     fontWeight: '600',
     marginBottom: 4,
   },
   itemNameActive: {
-    color: '#FFF',
+    color: tp.text,
     fontWeight: '800',
   },
   itemSubtext: {
-    color: 'rgba(255,255,255,0.4)',
+    color: tp.ink(0.4),
     fontSize: 12,
   },
   itemSubtextActive: {
-    color: 'rgba(255,255,255,0.7)',
+    color: tp.ink(0.7),
   },
   divider: {
     height: 1,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: tp.fill(0.05),
     marginVertical: 12,
     marginHorizontal: 16,
   },
 });
+const useStyles = createThemedStyles(makeStyles);

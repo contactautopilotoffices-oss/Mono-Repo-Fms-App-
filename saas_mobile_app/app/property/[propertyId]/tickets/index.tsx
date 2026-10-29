@@ -54,6 +54,7 @@ import DateRangeSheet from '@/components/tickets/list/DateRangeSheet';
 
 
 
+import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 type StatusFilter = 'all' | 'mine' | 'open' | 'waitlist' | 'pending' | 'sla' | 'closed';
 type DateRangeFilter = 'all' | 'today' | 'week' | 'month' | 'custom';
 type SortBy = 'newest' | 'oldest' | 'priority_high' | 'priority_low';
@@ -242,6 +243,7 @@ const PAGE_SIZE = 20;
 const MODAL_HANDOFF_MS = Platform.OS === 'ios' ? 350 : 0;
 
 export default function TicketsScreen() {
+  const styles = useStyles();
   const { propertyId, filter } = useGlobalSearchParams<{ propertyId: string; filter?: string }>();
   const router = useRouter();
   const isNeedsAttentionMode = filter === 'needs_attention';
@@ -1595,13 +1597,13 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   container: { flex: 1 },
   header: {
     paddingHorizontal: 20,
     paddingBottom: 16,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.1)',
+    borderBottomColor: tp.line(0.1),
   },
   headerTop: {
     flexDirection: 'row',
@@ -1613,7 +1615,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: tp.fill(0.1),
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -1631,7 +1633,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: tp.fill(0.1),
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -1681,7 +1683,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 10,
     borderWidth: 1,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: tp.fill(0.05),
   },
   dateFilterLabel: {
     fontSize: 13,
@@ -1948,3 +1950,4 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 });
+const useStyles = createThemedStyles(makeStyles);

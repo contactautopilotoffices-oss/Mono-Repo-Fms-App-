@@ -11,8 +11,8 @@ import {
   Platform,
   StyleSheet,
   ActivityIndicator,
-  useColorScheme,
 } from 'react-native';
+import { useTheme } from '@/context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useForm, Controller } from 'react-hook-form';
@@ -37,7 +37,8 @@ type SignUpForm = z.infer<typeof signUpSchema>;
 
 // ─── Component ────────────────────────────────────────────────────────────────
 export default function SignupScreen() {
-  const colorScheme = useColorScheme() ?? 'light';
+  // Follows the in-app theme choice (Settings → Appearance), not the phone setting.
+  const { theme: colorScheme } = useTheme();
   const theme = Colors[colorScheme];
 
   const router = useRouter();
