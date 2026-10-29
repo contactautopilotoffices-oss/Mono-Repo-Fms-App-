@@ -7,7 +7,7 @@
  * Buttons follow web's gates; the server re-checks every action
  * (requests/[id] PATCH / DELETE, requests/[id]/comparatives POST / PATCH).
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -16,14 +16,18 @@ import {
   TextInput,
   ActivityIndicator,
   Alert,
-  Image,
   RefreshControl,
   ScrollView,
 } from 'react-native';
+import { Image } from 'expo-image';
+import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import SafeBlurView from '@/components/ui/SafeBlurView';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
+import IconButton from '@/components/ui/IconButton';
+import { toast } from '@/lib/toast';
+import { LoadingState, EmptyState } from '@/components/ui/StateViews';
 import { pickDocument, openDocumentUrl } from '@/components/ppm/mobile/pickDocument';
 import {
   acknowledgeMaterialRequest,
@@ -93,6 +97,12 @@ function statusColors(status: string) {
   }
 }
 
+// Expand / collapse and the rows below it move smoothly (UI thread).
+const CARD_LAYOUT = LinearTransition.duration(220);
+// Stable keys for quote rows that can be added / removed.
+let quoteRowSeq = 0;
+const quoteRowKey = () => `q${++quoteRowSeq}`;
+
 const money = (n: any) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const fmtTime = (d?: string | null) => (d ? new Date(d).toLocaleString() : '');
 
@@ -141,6 +151,9 @@ export default function ProcurementOrdersTab({
     [requests, statusFilter, floorFilter]
   );
 
+  const { refreshing, onRefresh: onPullRefresh } = usePullToRefresh(onRefresh);
+  const onToggle = useCallback((id: string) => setExpandedId(prev => (prev === id ? null : id)), []);
+
   const chip = (label: string, active: boolean, onPress: () => void) => (
     <TouchableOpacity
       key={label}
@@ -151,13 +164,8 @@ export default function ProcurementOrdersTab({
     </TouchableOpacity>
   );
 
-  return (
-    <ScrollView
-      style={{ flex: 1 }}
-      contentContainerStyle={{ padding: 20, paddingBottom: 60 }}
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={onRefresh} tintColor="#7CB9A8" />}
-      keyboardShouldPersistTaps="handled"
-    >
+  const header = (
+    <View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
         {chip('All statuses', statusFilter === 'all', () => setStatusFilter('all'))}
         {statuses.map(s => chip(statusLabel(s), statusFilter === s, () => setStatusFilter(s)))}
@@ -169,33 +177,54 @@ export default function ProcurementOrdersTab({
           {hasUnspecified && chip('Unspecified', floorFilter === 'unspecified', () => setFloorFilter('unspecified'))}
         </ScrollView>
       )}
+    </View>
+  );
 
-      {visible.map(req => (
-        <OrderCard
-          key={req.id}
-          req={req}
-          expanded={expandedId === req.id}
-          onToggle={() => setExpandedId(expandedId === req.id ? null : req.id)}
-          onChanged={onRefresh}
-          propertyId={propertyId}
-          userId={userId}
-          roles={roles}
-          isDark={isDark}
-          showProperty={showProperty}
-        />
-      ))}
-      {!loading && visible.length === 0 && (
-        <Text style={{ color: subtextColor, textAlign: 'center', marginTop: 20 }}>No orders.</Text>
-      )}
-    </ScrollView>
+  const renderItem = ({ item: req }) => (
+    <OrderCard
+      req={req}
+      expanded={expandedId === req.id}
+      onToggle={onToggle}
+      onChanged={onRefresh}
+      propertyId={propertyId}
+      userId={userId}
+      roles={roles}
+      isDark={isDark}
+      showProperty={showProperty}
+    />
+  );
+
+  return (
+    <Animated.FlatList
+      style={{ flex: 1 }}
+      data={loading && requests.length === 0 ? [] : visible}
+      keyExtractor={req => req.id}
+      renderItem={renderItem}
+      extraData={expandedId}
+      itemLayoutAnimation={CARD_LAYOUT}
+      ListHeaderComponent={header}
+      contentContainerStyle={{ padding: 20, paddingBottom: 60 }}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onPullRefresh} tintColor="#7CB9A8" />}
+      keyboardShouldPersistTaps="handled"
+      initialNumToRender={8}
+      windowSize={7}
+      ListEmptyComponent={
+        loading ? (
+          <LoadingState variant="cards" count={4} style={{ paddingHorizontal: 0 }} />
+        ) : (
+          <EmptyState compact icon="cube-outline" title="No orders" />
+        )
+      }
+    />
   );
 }
 
-function OrderCard({ req, expanded, onToggle, onChanged, propertyId, userId, roles, isDark, showProperty }) {
+const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, propertyId, userId, roles, isDark, showProperty }) {
   const textColor = isDark ? '#F1F5F9' : '#0F172A';
   const subtextColor = isDark ? '#94A3B8' : '#64748B';
   const borderColor = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)';
   const inputBg = isDark ? 'rgba(255,255,255,0.05)' : '#F8FAFC';
+  const cardBg = isDark ? 'rgba(30,41,59,0.5)' : '#FFFFFF';
 
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -221,6 +250,7 @@ function OrderCard({ req, expanded, onToggle, onChanged, propertyId, userId, rol
     setVendorEmail(req.vendor_email || '');
     setQuoteItems(
       (req.items || []).map((i: any) => ({
+        _key: quoteRowKey(),
         name: i.name || '',
         quantity: Number(i.quantity) || 1,
         unit_price: i.unit_price == null ? 0 : Number(i.unit_price),
@@ -247,15 +277,19 @@ function OrderCard({ req, expanded, onToggle, onChanged, propertyId, userId, rol
 
   const quoteTotal = quoteItems.reduce((acc, i) => acc + (Number(i.quantity) || 0) * (Number(i.unit_price) || 0), 0);
 
+  const busyRef = useRef(false);
   const run = async (key: string, fn: () => Promise<any>, success?: string) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(key);
     try {
       await fn();
-      if (success) Alert.alert('Done', success);
+      if (success) toast.success(success);
       await onChanged();
     } catch (err: any) {
-      Alert.alert('Error', err?.message || 'Action failed');
+      toast.fromError(err, 'Action failed. Please try again.');
     } finally {
+      busyRef.current = false;
       setBusy(null);
     }
   };
@@ -263,9 +297,9 @@ function OrderCard({ req, expanded, onToggle, onChanged, propertyId, userId, rol
   const handleAcknowledge = () => run('ack', () => acknowledgeMaterialRequest(req.id), 'Request acknowledged.');
 
   const handleSubmitQuote = () => {
-    if (!vendorName.trim()) return Alert.alert('Missing Field', 'Vendor name is required');
-    if (quoteItems.length === 0) return Alert.alert('Missing Field', 'At least one item is required');
-    if (quoteItems.some(i => !String(i.name).trim())) return Alert.alert('Missing Field', 'All items must have a name');
+    if (!vendorName.trim()) return toast.warning('Vendor name is required');
+    if (quoteItems.length === 0) return toast.warning('At least one item is required');
+    if (quoteItems.some(i => !String(i.name).trim())) return toast.warning('All items must have a name');
     run(
       'quote',
       () =>
@@ -292,14 +326,14 @@ function OrderCard({ req, expanded, onToggle, onChanged, propertyId, userId, rol
       const doc = await pickDocument({ extensions: ['pdf', 'jpg', 'jpeg', 'png', 'xlsx', 'xls'], maxBytes: 20 * 1024 * 1024 });
       if (doc) setCompFile(doc);
     } catch (err: any) {
-      Alert.alert('File', err?.message || 'Could not pick the file');
+      toast.fromError(err, 'Could not pick the file.');
     }
   };
 
   const handleUploadComparative = () => {
     const cost = parseFloat(compPrice);
     if (!compFile || !compPrice || !Number.isFinite(cost)) {
-      return Alert.alert('Missing Field', 'File and total cost are required');
+      return toast.warning('File and total cost are required');
     }
     run(
       'comp',
@@ -338,7 +372,7 @@ function OrderCard({ req, expanded, onToggle, onChanged, propertyId, userId, rol
 
   const pickDeliveryPhotos = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (perm.status !== 'granted') return Alert.alert('Permission Required', 'Please allow access to photos.');
+    if (perm.status !== 'granted') return toast.warning('Permission required', 'Please allow access to photos.');
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsMultipleSelection: true,
@@ -387,8 +421,8 @@ function OrderCard({ req, expanded, onToggle, onChanged, propertyId, userId, rol
   );
 
   return (
-    <TouchableOpacity activeOpacity={0.85} onPress={onToggle}>
-      <SafeBlurView intensity={isDark ? 40 : 80} tint={isDark ? 'dark' : 'light'} style={[styles.card, { borderColor }]}>
+    <TouchableOpacity activeOpacity={0.85} onPress={() => onToggle(req.id)}>
+      <Animated.View layout={CARD_LAYOUT} style={[styles.card, { borderColor, backgroundColor: cardBg }]}>
         <View style={styles.rowBetween}>
           <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
             <Text style={[styles.ticketNo, { color: textColor }]} numberOfLines={1}>
@@ -416,7 +450,7 @@ function OrderCard({ req, expanded, onToggle, onChanged, propertyId, userId, rol
         </View>
 
         {expanded && (
-          <View style={{ marginTop: 12 }}>
+          <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(120)} style={{ marginTop: 12 }}>
             <View style={styles.divider} />
 
             <Section title="Request Details" color={textColor}>
@@ -443,7 +477,7 @@ function OrderCard({ req, expanded, onToggle, onChanged, propertyId, userId, rol
                       </Text>
                     </View>
                     {!!item.description && <Text style={[styles.small, { color: subtextColor }]}>{item.description}</Text>}
-                    {!!item.photo_url && <Image source={{ uri: item.photo_url }} style={styles.thumb} />}
+                    {!!item.photo_url && <Image source={{ uri: item.photo_url }} style={styles.thumb} cachePolicy="memory-disk" transition={150} />}
                   </View>
                 ))}
               </Section>
@@ -501,13 +535,13 @@ function OrderCard({ req, expanded, onToggle, onChanged, propertyId, userId, rol
                     <View style={[styles.rowBetween, { marginTop: 6 }]}>
                       <Text style={[styles.small, { color: subtextColor, fontWeight: '700' }]}>QUOTATION ITEMS</Text>
                       <TouchableOpacity
-                        onPress={() => setQuoteItems(prev => [...prev, { name: '', quantity: 1, unit_price: 0, photo_url: null }])}
+                        onPress={() => setQuoteItems(prev => [...prev, { _key: quoteRowKey(), name: '', quantity: 1, unit_price: 0, photo_url: null }])}
                       >
                         <Text style={{ color: '#7CB9A8', fontWeight: '700', fontSize: 12 }}>+ Add Item</Text>
                       </TouchableOpacity>
                     </View>
                     {quoteItems.map((item, idx) => (
-                      <View key={idx} style={[styles.quoteItem, { borderColor }]}>
+                      <View key={item._key || idx} style={[styles.quoteItem, { borderColor }]}>
                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                           <TextInput
                             style={[input, { flex: 1, marginBottom: 0 }]}
@@ -516,9 +550,14 @@ function OrderCard({ req, expanded, onToggle, onChanged, propertyId, userId, rol
                             value={item.name}
                             onChangeText={v => updateQuoteItem(idx, 'name', v)}
                           />
-                          <TouchableOpacity onPress={() => setQuoteItems(prev => prev.filter((_, i) => i !== idx))} style={{ padding: 8 }}>
-                            <Ionicons name="trash-outline" size={18} color="#F43F5E" />
-                          </TouchableOpacity>
+                          <IconButton
+                            icon="trash-outline"
+                            size={18}
+                            color="#F43F5E"
+                            haptic="warning"
+                            accessibilityLabel="Remove item"
+                            onPress={() => setQuoteItems(prev => prev.filter((_, i) => i !== idx))}
+                          />
                         </View>
                         <View style={{ flexDirection: 'row', gap: 8, marginTop: 6, alignItems: 'center' }}>
                           <TextInput
@@ -660,7 +699,7 @@ function OrderCard({ req, expanded, onToggle, onChanged, propertyId, userId, rol
                 <ScrollView horizontal>
                   {req.delivery_photos.map(url => (
                     <TouchableOpacity key={url} onPress={() => openDocumentUrl(url)}>
-                      <Image source={{ uri: url }} style={[styles.thumb, { marginRight: 8 }]} />
+                      <Image source={{ uri: url }} style={[styles.thumb, { marginRight: 8 }]} cachePolicy="memory-disk" transition={150} />
                     </TouchableOpacity>
                   ))}
                 </ScrollView>
@@ -674,12 +713,12 @@ function OrderCard({ req, expanded, onToggle, onChanged, propertyId, userId, rol
                   router.push(`/property/${req.property_id || req.property?.id || propertyId}/tickets/${req.ticket_id}`)
                 )}
             </View>
-          </View>
+          </Animated.View>
         )}
-      </SafeBlurView>
+      </Animated.View>
     </TouchableOpacity>
   );
-}
+});
 
 function Section({ title, color, children }) {
   return (

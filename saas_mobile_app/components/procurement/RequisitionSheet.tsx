@@ -19,6 +19,7 @@ import {
   uploadRequisitionFile,
 } from '@/services/procurementRequisitionsService';
 import { ACCENT, Btn, Chip, SheetModal, XLSX_MIME, formatINR, shareFile, ui } from './RequisitionUi';
+import { toast } from '@/lib/toast';
 
 const FLOOR_TAGS = ['All Floors', 'Ground Floor', '1st Floor', '2nd Floor', '3rd Floor', '4th Floor', '5th Floor', '6th Floor', '7th Floor', '8th Floor', 'Basement', 'Cafeteria'];
 const TABS = ['all', 'HK', 'Beverages', 'Technical', 'General'];
@@ -140,7 +141,7 @@ export default function RequisitionSheet({ visible, organizationId, propertyId, 
     setSubmitting(true);
     try {
       const res = await submitRequisitionSheet(payload());
-      Alert.alert(
+      toast.success(
         isOverBudget ? 'Submitted (over budget)' : 'Submitted',
         isOverBudget
           ? `Requisition for ${propertyName || 'the property'} (${floorTag}) submitted with an over-budget flag (+${formatINR(excess)}).`
@@ -148,7 +149,7 @@ export default function RequisitionSheet({ visible, organizationId, propertyId, 
       );
       onSubmitted?.(res?.requisition);
     } catch (e) {
-      Alert.alert('Error', e?.message || 'Failed to submit requisition');
+      toast.fromError(e, 'Failed to submit requisition.');
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
@@ -181,13 +182,14 @@ export default function RequisitionSheet({ visible, organizationId, propertyId, 
   };
 
   const preview = async () => {
+    if (previewing) return;
     setPreviewing(true);
     try {
       const name = `${(propertyName || 'Requisition').replace(/\s+/g, '_')}_${floorTag.replace(/\s+/g, '_')}_${MONTH_NAMES[month - 1]}_${year}_requisition.xlsx`;
       const uri = await previewRequisitionExcel(payload(), name);
       await shareFile(uri, XLSX_MIME, name);
     } catch (e) {
-      Alert.alert('Excel', e?.message || 'Failed to generate Excel download');
+      toast.fromError(e, 'Failed to generate the Excel download.');
     } finally {
       setPreviewing(false);
     }
@@ -202,28 +204,31 @@ export default function RequisitionSheet({ visible, organizationId, propertyId, 
         {
           text: 'Upload',
           onPress: async () => {
+            if (submittingRef.current) return;
+            submittingRef.current = true;
             setUploading(true);
             try {
               const res = await uploadRequisitionFile({
                 organizationId, propertyId, floorTag, month, year, notes: siteNotes,
                 file: { uri: doc.uri, name: doc.name, type: doc.mimeType },
               });
-              Alert.alert('Uploaded', 'Requisition sheet uploaded. Procurement has been notified.');
+              toast.success('Uploaded', 'Requisition sheet uploaded. Procurement has been notified.');
               onSubmitted?.(res?.requisition);
             } catch (e) {
-              Alert.alert('Error', e?.message || 'Failed to upload');
+              toast.fromError(e, 'Failed to upload the sheet.');
             } finally {
+              submittingRef.current = false;
               setUploading(false);
             }
           },
         },
       ]);
     } catch (e) {
-      Alert.alert('File', e?.message || 'Could not pick the file');
+      toast.fromError(e, 'Could not pick the file.');
     }
   };
 
-  if (!visible) return null;
+  // Always rendered so the sheet can slide out (SheetModal keeps its last content).
   const years = [now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1];
   const busy = submitting || previewing || uploading;
 

@@ -20,6 +20,8 @@ import { Colors } from '@/constants/Colors';
 import { apiFetch } from '@/utils/api/mobileApi';
 import { useAuth } from '@/hooks/useAuth';
 import SafeBlurView from '@/components/ui/SafeBlurView';
+import IconButton from '@/components/ui/IconButton';
+import { haptics } from '@/lib/haptics';
 
 interface Generator {
   id: string;
@@ -114,6 +116,7 @@ export default function GeneratorConfigModal({
       return;
     }
 
+    if (isSubmitting) return;
     setIsSubmitting(true);
     setError(null);
     try {
@@ -151,6 +154,7 @@ export default function GeneratorConfigModal({
 
         if (!res.success) throw new Error(res.error || 'Failed to update generator');
       }
+      haptics.success();
       await onSuccess();
       onClose();
     } catch (e: any) {
@@ -188,10 +192,10 @@ export default function GeneratorConfigModal({
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <View style={[styles.container, { backgroundColor: colors.background }]}>
           {/* Header */}
-          <SafeBlurView intensity={80} tint="dark" style={[styles.header, { paddingTop: insets.top + 12 }]}>
+          <SafeBlurView intensity={80} tint={theme === 'dark' ? 'dark' : 'light'} style={[styles.header, { paddingTop: insets.top + 12 }]}>
             <View style={styles.headerLeft}>
               <View style={[styles.headerIconWrap, { backgroundColor: colors.primary + '20' }]}>
                 <Ionicons name={isNew ? 'add-circle' : 'create'} size={22} color={colors.primary} />
@@ -205,9 +209,7 @@ export default function GeneratorConfigModal({
                 </Text>
               </View>
             </View>
-            <TouchableOpacity onPress={onClose} style={styles.headerClose}>
-              <Ionicons name="close" size={24} color={colors.textSecondary} />
-            </TouchableOpacity>
+            <IconButton accessibilityLabel="Close" variant="tinted" size={22} color={colors.textSecondary} onPress={onClose} />
           </SafeBlurView>
 
           <ScrollView

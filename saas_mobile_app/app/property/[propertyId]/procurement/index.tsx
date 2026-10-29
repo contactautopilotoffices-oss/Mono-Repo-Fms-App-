@@ -9,9 +9,17 @@
  * Mailbox; the Tasks tab (shared task-manager module, no mobile routes); the legacy
  * Property Budgets / Site Pricing tabs (hidden on web: SHOW_LEGACY_PER_PROPERTY_CONTROLS).
  */
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, RefreshControl } from 'react-native';
-import { useGlobalSearchParams } from 'expo-router';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, LayoutChangeEvent } from 'react-native';
+import { useGlobalSearchParams, router } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Animated, { useSharedValue, useAnimatedStyle, withTiming, Easing } from 'react-native-reanimated';
+import IconButton from '@/components/ui/IconButton';
+import PressableScale from '@/components/ui/PressableScale';
+import Skeleton from '@/components/ui/Skeleton';
+import { LoadingState, EmptyState } from '@/components/ui/StateViews';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
+import * as haptics from '@/lib/haptics';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { procurementService, MaterialRequest, ProcurementActivityLog } from '@/services/procurementService';
@@ -36,8 +44,9 @@ type Tab = 'overview' | 'orders' | 'vendor' | 'requisitions' | 'feedback' | 'ite
 
 export default function ProcurementDashboard() {
   const { propertyId, tab: tabParam } = useGlobalSearchParams<{ propertyId: string; tab?: string }>();
-  const { theme } = useTheme();
+  const { theme, colors } = useTheme();
   const isDark = theme === 'dark';
+  const insets = useSafeAreaInsets();
   const { membership, user } = useAuth();
 
   // ---- Roles: same hierarchy as web ProcurementModule.tsx (~93-104) --------------------
@@ -93,7 +102,12 @@ export default function ProcurementDashboard() {
 
   const [activeTab, setActiveTab] = useState<Tab>('overview');
   const [scope, setScope] = useState<'property' | 'all'>('property');
-  const [refreshing, setRefreshing] = useState(false);
+  // Tabs stay mounted once visited (hidden with display:none), so switching back does not
+  // remount + refetch; a tab is only mounted the first time it is opened.
+  const [visited, setVisited] = useState<Set<Tab>>(() => new Set<Tab>(['overview']));
+  useEffect(() => {
+    setVisited(prev => (prev.has(activeTab) ? prev : new Set(prev).add(activeTab)));
+  }, [activeTab]);
 
   // Cached per property / scope / org (under the 'procurement' root that
   // invalidations.procurement(propertyId) clears): a revisit paints the last list at once
@@ -122,10 +136,9 @@ export default function ProcurementDashboard() {
 
   const requests = requestsQuery.data ?? EMPTY_REQUESTS;
   const logs = logsQuery.data ?? EMPTY_LOGS;
-  // Spinner while there is nothing to show yet (first load, or a scope switch), and during an
-  // explicit refresh; background refreshes of cached data stay silent.
+  // Placeholder while there is nothing to show yet (first load, or a scope switch); background
+  // refreshes of cached data (incl. the refetch after a save) stay silent.
   const loading =
-    refreshing ||
     requestsQuery.isLoading ||
     logsQuery.isLoading ||
     (requestsQuery.isPlaceholderData && requestsQuery.isFetching);
@@ -141,16 +154,51 @@ export default function ProcurementDashboard() {
 
   const refetchRequests = requestsQuery.refetch;
   const refetchLogs = logsQuery.refetch;
-  // Refresh button, pull-to-refresh and the orders tab's onChanged.
+  // The orders tab's onChanged (silent) and, via usePullToRefresh, the refresh button and pulls.
   const fetchData = useCallback(async () => {
     if (!hasPropertyId) return;
-    setRefreshing(true);
-    try {
-      await Promise.all([refetchRequests(), refetchLogs()]);
-    } finally {
-      setRefreshing(false);
-    }
+    await Promise.all([refetchRequests(), refetchLogs()]);
   }, [hasPropertyId, refetchRequests, refetchLogs]);
+  const { refreshing, onRefresh } = usePullToRefresh(fetchData);
+
+  const goBack = useCallback(() => {
+    if (router.canGoBack()) router.back();
+    else router.replace(`/property/${propertyId}` as never);
+  }, [propertyId]);
+
+  // Animated underline under the active tab (UI thread).
+  const tabLayouts = useRef<Record<string, { x: number; width: number }>>({});
+  const underlineX = useSharedValue(0);
+  const underlineW = useSharedValue(0);
+  const tabScrollRef = useRef<ScrollView>(null);
+  const moveUnderline = useCallback(
+    (id: string, animate: boolean) => {
+      const l = tabLayouts.current[id];
+      if (!l) return;
+      const cfg = { duration: 240, easing: Easing.out(Easing.cubic) };
+      underlineX.value = animate ? withTiming(l.x, cfg) : l.x;
+      underlineW.value = animate ? withTiming(l.width, cfg) : l.width;
+      tabScrollRef.current?.scrollTo({ x: Math.max(0, l.x - 40), animated: animate });
+    },
+    [underlineX, underlineW]
+  );
+  useEffect(() => {
+    moveUnderline(activeTab, true);
+  }, [activeTab, moveUnderline]);
+  const underlineStyle = useAnimatedStyle(() => ({
+    width: underlineW.value,
+    transform: [{ translateX: underlineX.value }],
+  }));
+  const onTabLayout = (id: string) => (e: LayoutChangeEvent) => {
+    const { x, width } = e.nativeEvent.layout;
+    tabLayouts.current[id] = { x, width };
+    if (id === activeTab) moveUnderline(id, false);
+  };
+  const selectTab = (id: Tab) => {
+    if (id === activeTab) return;
+    haptics.select();
+    setActiveTab(id);
+  };
 
   // Deep links: /procurement?tab=orders (notifications), monthly-requisitions, etc.
   useEffect(() => {
@@ -198,10 +246,10 @@ export default function ProcurementDashboard() {
   // HO overview: per-property breakdown when listing all properties.
   const byProperty = useMemo(() => {
     if (scope !== 'all') return [];
-    const map = new Map<string, { name: string; total: number; pending: number; ordered: number; delivered: number }>();
+    const map = new Map<string, { id: string; name: string; total: number; pending: number; ordered: number; delivered: number }>();
     requests.forEach(r => {
       const key = r.property_id || r.property?.id || 'unknown';
-      const row = map.get(key) || { name: r.property?.name || 'Property', total: 0, pending: 0, ordered: 0, delivered: 0 };
+      const row = map.get(key) || { id: key, name: r.property?.name || 'Property', total: 0, pending: 0, ordered: 0, delivered: 0 };
       row.total += 1;
       if (PENDING_STATUSES.has(r.status)) row.pending += 1;
       if (r.status === 'ordered') row.ordered += 1;
@@ -211,8 +259,8 @@ export default function ProcurementDashboard() {
     return Array.from(map.values()).sort((a, b) => b.pending - a.pending);
   }, [requests, scope]);
 
-  const textColor = isDark ? '#F1F5F9' : '#0F172A';
-  const subtextColor = isDark ? '#94A3B8' : '#64748B';
+  const textColor = colors.textPrimary;
+  const subtextColor = colors.textSecondary;
   const borderColor = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)';
 
   const statCard = (icon: string, color: string, value: number, label: string) => (
@@ -226,23 +274,41 @@ export default function ProcurementDashboard() {
   );
 
   const pid = String(propertyId || '');
+  const pane = (id: Tab) => [styles.pane, activeTab !== id && styles.hidden];
+  const isVisited = (id: Tab) => visited.has(id) || activeTab === id;
+
+  const overviewSkeleton = (
+    <View style={styles.contentContainer}>
+      <View style={styles.grid}>
+        {[0, 1, 2, 3].map(i => (
+          <View key={i} style={[styles.card, { borderColor }]}>
+            <Skeleton width={40} height={40} borderRadius={20} />
+            <Skeleton width="50%" height={28} style={{ marginTop: 12 }} />
+            <Skeleton width="70%" height={10} style={{ marginTop: 8 }} />
+          </View>
+        ))}
+      </View>
+    </View>
+  );
 
   return (
-    <View style={[styles.container, { backgroundColor: isDark ? '#0A0D14' : '#F8FAFC' }]}>
-      <View style={[styles.header, { borderBottomColor: borderColor, backgroundColor: isDark ? '#0A0D14' : '#FFF' }]}>
-        <Text style={[styles.title, { color: textColor }]}>Procurement</Text>
-        <TouchableOpacity onPress={fetchData}>
-          <Ionicons name="refresh" size={20} color={subtextColor} />
-        </TouchableOpacity>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <View style={[styles.header, { paddingTop: insets.top + 8, borderBottomColor: borderColor, backgroundColor: colors.background }]}>
+        <IconButton icon="chevron-back" accessibilityLabel="Back" color={textColor} onPress={goBack} style={{ marginLeft: -10 }} />
+        <Text style={[styles.title, { color: textColor }]} numberOfLines={1}>Procurement</Text>
+        <IconButton icon="refresh" size={20} color={subtextColor} accessibilityLabel="Refresh" onPress={onRefresh} disabled={refreshing} />
       </View>
 
       <View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabContainer}>
+        <ScrollView ref={tabScrollRef} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabContainer}>
           {TABS.map(tab => (
             <TouchableOpacity
               key={tab.id}
-              style={[styles.tab, { borderBottomColor: activeTab === tab.id ? '#7CB9A8' : 'transparent' }]}
-              onPress={() => setActiveTab(tab.id as Tab)}
+              style={styles.tab}
+              onLayout={onTabLayout(tab.id)}
+              onPress={() => selectTab(tab.id as Tab)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: activeTab === tab.id }}
             >
               <Text style={[styles.tabText, { color: activeTab === tab.id ? '#7CB9A8' : subtextColor }]}>
                 {tab.label.toUpperCase()}
@@ -250,35 +316,35 @@ export default function ProcurementDashboard() {
               </Text>
             </TouchableOpacity>
           ))}
+          <Animated.View pointerEvents="none" style={[styles.underline, underlineStyle]} />
         </ScrollView>
       </View>
 
       {roles.canSeeAllProperties && (activeTab === 'overview' || activeTab === 'orders') && (
         <View style={styles.scopeRow}>
           {(['property', 'all'] as const).map(s => (
-            <TouchableOpacity
+            <PressableScale
               key={s}
+              haptic="select"
               onPress={() => setScope(s)}
               style={[styles.scopeBtn, { borderColor, backgroundColor: scope === s ? '#7CB9A8' : 'transparent' }]}
             >
               <Text style={{ color: scope === s ? '#FFF' : subtextColor, fontWeight: '700', fontSize: 12 }}>
                 {s === 'property' ? 'This property' : 'All properties'}
               </Text>
-            </TouchableOpacity>
+            </PressableScale>
           ))}
         </View>
       )}
 
-      {activeTab === 'overview' &&
-        (loading && requests.length === 0 ? (
-          <View style={styles.center}>
-            <ActivityIndicator size="large" color="#7CB9A8" />
-          </View>
+      <View style={pane('overview')}>
+        {loading && requests.length === 0 ? (
+          overviewSkeleton
         ) : (
           <ScrollView
             style={styles.content}
             contentContainerStyle={styles.contentContainer}
-            refreshControl={<RefreshControl refreshing={loading} onRefresh={fetchData} tintColor="#7CB9A8" />}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#7CB9A8" />}
           >
             <View style={styles.grid}>
               {statCard('document-text', '#7CB9A8', stats.total, 'TOTAL REQUESTS')}
@@ -287,7 +353,7 @@ export default function ProcurementDashboard() {
               {statCard('checkmark-circle', '#10B981', stats.delivered, 'DELIVERED')}
             </View>
             {stats.pendingQuotation > 0 && (
-              <TouchableOpacity onPress={() => setActiveTab('orders')}>
+              <TouchableOpacity onPress={() => selectTab('orders')}>
                 <Text style={{ color: '#F59E0B', fontWeight: '700', marginTop: 4 }}>
                   {stats.pendingQuotation} request{stats.pendingQuotation > 1 ? 's' : ''} awaiting quotation →
                 </Text>
@@ -297,7 +363,7 @@ export default function ProcurementDashboard() {
               <View style={{ marginTop: 16 }}>
                 <Text style={[styles.sectionTitle, { color: textColor }]}>By property</Text>
                 {byProperty.map(row => (
-                  <View key={row.name} style={[styles.propRow, { borderColor }]}>
+                  <View key={row.id} style={[styles.propRow, { borderColor }]}>
                     <Text style={[styles.propName, { color: textColor }]} numberOfLines={1}>
                       {row.name}
                     </Text>
@@ -309,72 +375,89 @@ export default function ProcurementDashboard() {
               </View>
             )}
           </ScrollView>
-        ))}
+        )}
+      </View>
 
-      {activeTab === 'orders' && (
-        <ProcurementOrdersTab
-          requests={requests}
-          loading={loading}
-          onRefresh={fetchData}
-          propertyId={pid}
-          userId={user?.id}
-          roles={roles.orders}
-          isDark={isDark}
-          showProperty={scope === 'all'}
-        />
+      {isVisited('orders') && (
+        <View style={pane('orders')}>
+          <ProcurementOrdersTab
+            requests={requests}
+            loading={loading}
+            onRefresh={fetchData}
+            propertyId={pid}
+            userId={user?.id}
+            roles={roles.orders}
+            isDark={isDark}
+            showProperty={scope === 'all'}
+          />
+        </View>
       )}
 
-      {activeTab === 'vendor' && roles.isProcurementUser && (
-        <VendorRequestsTab
-          propertyId={scope === 'all' ? undefined : pid}
-          organizationId={membership?.org_id || undefined}
-          canArrange={roles.isProcurementUser}
-          isDark={isDark}
-        />
+      {isVisited('vendor') && roles.isProcurementUser && (
+        <View style={pane('vendor')}>
+          <VendorRequestsTab
+            propertyId={scope === 'all' ? undefined : pid}
+            organizationId={membership?.org_id || undefined}
+            canArrange={roles.isProcurementUser}
+            isDark={isDark}
+          />
+        </View>
       )}
 
-      {activeTab === 'requisitions' && (
-        <RequisitionsTab
-          propertyId={pid}
-          organizationId={organizationId}
-          userId={user?.id || ''}
-          roles={roles.requisitionRoles}
-        />
+      {isVisited('requisitions') && (
+        <View style={pane('requisitions')}>
+          <RequisitionsTab
+            propertyId={pid}
+            organizationId={organizationId}
+            userId={user?.id || ''}
+            roles={roles.requisitionRoles}
+          />
+        </View>
       )}
 
-      {activeTab === 'feedback' && (
-        <FeedbackTab organizationId={organizationId} propertyId={pid} isPropertyAdmin={!roles.canManageCatalogAndPricing} />
+      {isVisited('feedback') && (
+        <View style={pane('feedback')}>
+          <FeedbackTab organizationId={organizationId} propertyId={pid} isPropertyAdmin={!roles.canManageCatalogAndPricing} />
+        </View>
       )}
 
-      {activeTab === 'items' && roles.canManageCatalogAndPricing && (
-        <CatalogManagerTab organizationId={organizationId} propertyId={pid} canManage={roles.canManageCatalogAndPricing} />
+      {isVisited('items') && roles.canManageCatalogAndPricing && (
+        <View style={pane('items')}>
+          <CatalogManagerTab organizationId={organizationId} propertyId={pid} canManage={roles.canManageCatalogAndPricing} />
+        </View>
       )}
 
-      {activeTab === 'settings' && roles.isSuperAdmin && (
-        <ProcurementSettingsTab organizationId={organizationId} propertyId={pid} />
+      {isVisited('settings') && roles.isSuperAdmin && (
+        <View style={pane('settings')}>
+          <ProcurementSettingsTab organizationId={organizationId} propertyId={pid} />
+        </View>
       )}
 
-      {activeTab === 'history' && (
-        <ScrollView
-          style={styles.content}
-          contentContainerStyle={styles.contentContainer}
-          refreshControl={<RefreshControl refreshing={loading} onRefresh={fetchData} tintColor="#7CB9A8" />}
-        >
-          {logs.map(log => (
-            <View key={log.id} style={styles.logRow}>
-              <Ionicons name="ellipse" size={8} color="#7CB9A8" style={{ marginTop: 6, marginRight: 12 }} />
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.logAction, { color: textColor }]}>{log.action.replace(/_/g, ' ')}</Text>
-                <Text style={[styles.logMeta, { color: subtextColor }]}>
-                  {log.user?.full_name || 'System'} • {new Date(log.created_at).toLocaleString()}
-                </Text>
-              </View>
-            </View>
-          ))}
-          {!loading && logs.length === 0 && (
-            <Text style={{ color: subtextColor, textAlign: 'center', marginTop: 20 }}>No history.</Text>
+      {isVisited('history') && (
+        <View style={pane('history')}>
+          {logsQuery.isLoading && logs.length === 0 ? (
+            <LoadingState variant="list" count={6} />
+          ) : (
+            <ScrollView
+              style={styles.content}
+              contentContainerStyle={styles.contentContainer}
+              refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#7CB9A8" />}
+            >
+              {logs.map(log => (
+                <View key={log.id} style={styles.logRow}>
+                  <Ionicons name="ellipse" size={8} color="#7CB9A8" style={{ marginTop: 6, marginRight: 12 }} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.logAction, { color: textColor }]}>{log.action.replace(/_/g, ' ')}</Text>
+                    <Text style={[styles.logMeta, { color: subtextColor }]}>
+                      {log.user?.full_name || 'System'} • {new Date(log.created_at).toLocaleString()}
+                    </Text>
+                  </View>
+                </View>
+              ))}
+              {logs.length === 0 && <EmptyState compact icon="time-outline" title="No history" />}
+            </ScrollView>
           )}
-        </ScrollView>
+        </View>
       )}
     </View>
   );
@@ -383,17 +466,18 @@ export default function ProcurementDashboard() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   header: {
-    paddingTop: 60,
     paddingHorizontal: 20,
-    paddingBottom: 20,
+    paddingBottom: 12,
     borderBottomWidth: 1,
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
   },
-  title: { fontSize: 24, fontWeight: '800' },
+  title: { flex: 1, fontSize: 24, fontWeight: '800' },
   tabContainer: { paddingHorizontal: 20 },
-  tab: { paddingVertical: 12, marginRight: 22, borderBottomWidth: 2 },
+  tab: { paddingVertical: 12, marginRight: 22 },
+  underline: { position: 'absolute', left: 0, bottom: 0, height: 2, borderRadius: 1, backgroundColor: '#7CB9A8' },
+  pane: { flex: 1 },
+  hidden: { display: 'none' },
   tabText: { fontSize: 12, fontWeight: '700', letterSpacing: 1 },
   scopeRow: { flexDirection: 'row', paddingHorizontal: 20, paddingTop: 10, gap: 8 },
   scopeBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, borderWidth: 1 },

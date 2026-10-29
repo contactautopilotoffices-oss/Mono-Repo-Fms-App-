@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { useServerQuery } from '@/hooks/useServerQuery';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, Alert, Modal, Platform } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, Modal, Platform } from 'react-native';
+import { toast } from '@/lib/toast';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import {
   Package,
@@ -200,9 +201,10 @@ export default function StockReportView({ propertyId, itemSource, refreshKey = 0
 
   const handleExport = async () => {
     if (dateRange === 'custom' && customStart > customEnd) {
-      Alert.alert('Error', 'Start date must be before end date');
+      toast.warning('Start date must be before end date');
       return;
     }
+    if (isExporting) return;
     setIsExporting(true);
     try {
       const qs = new URLSearchParams({ propertyId, range: dateRange });
@@ -213,7 +215,7 @@ export default function StockReportView({ propertyId, itemSource, refreshKey = 0
       if (itemSource) qs.set('source', itemSource);
       await downloadStockFile(`/api/stock/reports/export?${qs.toString()}`, 'Stock_Report.xlsx');
     } catch (err: any) {
-      Alert.alert('Export failed', err?.message || 'Could not export the report');
+      toast.fromError(err, "Couldn't export the report.");
     } finally {
       setIsExporting(false);
     }

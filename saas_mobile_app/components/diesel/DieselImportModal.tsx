@@ -1,5 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
+import IconButton from '@/components/ui/IconButton';
+import { AppToast } from '@/components/ui/AppToast';
+import { toast } from '@/lib/toast';
 import { X, Upload, Download, AlertTriangle, CheckCircle, FileText } from 'lucide-react-native';
 import { Colors } from '@/constants/Colors';
 import { dieselService, type Generator } from '@/services/dieselService';
@@ -63,7 +66,7 @@ export default function DieselImportModal({ visible, onClose, propertyId, genera
     try {
       await shareTextFile(TEMPLATE, 'diesel_readings_template.csv');
     } catch (e: any) {
-      Alert.alert('Error', e?.message || 'Could not share the template');
+      toast.fromError(e, "Couldn't share the template.");
     }
   };
 
@@ -120,7 +123,7 @@ export default function DieselImportModal({ visible, onClose, propertyId, genera
             <Text style={[styles.title, { color: colors.text }]}>Import Diesel Readings</Text>
             <Text style={[styles.subtitle, { color: colors.textSecondary }]}>CSV or Excel (.xlsx), one row per day</Text>
           </View>
-          <TouchableOpacity onPress={onClose} style={{ padding: 8 }}><X size={20} color={colors.text} /></TouchableOpacity>
+          <IconButton accessibilityLabel="Close" size={20} color={colors.text} onPress={onClose} />
         </View>
 
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
@@ -207,6 +210,7 @@ export default function DieselImportModal({ visible, onClose, propertyId, genera
           </TouchableOpacity>
         </ScrollView>
       </View>
+      <AppToast />
     </Modal>
   );
 }

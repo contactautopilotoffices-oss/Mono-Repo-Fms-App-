@@ -4,10 +4,11 @@
  * Colours follow app/property/[propertyId]/procurement/index.tsx (accent #7CB9A8).
  */
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Modal, ActivityIndicator, Platform, KeyboardAvoidingView } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Sharing from 'expo-sharing';
-import { Alert } from 'react-native';
+import AppSheet from '@/components/ui/AppSheet';
+import { toast } from '@/lib/toast';
 
 export const ACCENT = '#7CB9A8';
 
@@ -103,26 +104,26 @@ export function Chip({ label, active, onPress, palette }: any) {
   );
 }
 
-/** Full-height bottom sheet modal with a header and close button. */
-export function SheetModal({ visible, title, subtitle, onClose, palette, children, footer }: any) {
+/**
+ * Full-height bottom sheet with a header and close button. Built on the shared AppSheet:
+ * backdrop fades, Android back closes, the footer pads the bottom safe area and the last
+ * content stays on screen while the sheet slides out (render it always, `visible={!!x}`).
+ * Children bring their own ScrollView / FlatList.
+ */
+export function SheetModal({ visible, title, subtitle, onClose, palette, children, footer, onClosed }: any) {
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={ui.overlay}>
-        <View style={[ui.sheet, { backgroundColor: palette.sheet, borderColor: palette.border }]}>
-          <View style={[ui.sheetHeader, { borderBottomColor: palette.border }]}>
-            <View style={{ flex: 1, paddingRight: 8 }}>
-              <Text style={[ui.sheetTitle, { color: palette.text }]} numberOfLines={2}>{title}</Text>
-              {subtitle ? <Text style={[ui.sheetSub, { color: palette.subtext }]} numberOfLines={2}>{subtitle}</Text> : null}
-            </View>
-            <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-              <Ionicons name="close" size={24} color={palette.subtext} />
-            </TouchableOpacity>
-          </View>
-          <View style={{ flex: 1 }}>{children}</View>
-          {footer ? <View style={[ui.sheetFooter, { borderTopColor: palette.border }]}>{footer}</View> : null}
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+    <AppSheet
+      visible={!!visible}
+      onClose={onClose}
+      title={title}
+      subtitle={subtitle}
+      scrollable={false}
+      height="92%"
+      onClosed={onClosed}
+      footer={footer ? <View style={ui.sheetFooterRow}>{footer}</View> : undefined}
+    >
+      {children}
+    </AppSheet>
   );
 }
 
@@ -134,7 +135,7 @@ export async function shareFile(uri: string, mimeType: string, title: string) {
       UTI: mimeType.includes('spreadsheet') ? 'org.openxmlformats.spreadsheetml.sheet' : undefined,
     });
   } else {
-    Alert.alert('Saved', `Saved as ${title}`);
+    toast.success('Saved', `Saved as ${title}`);
   }
 }
 
@@ -149,12 +150,7 @@ export const ui = StyleSheet.create({
   btnText: { fontWeight: '700', fontSize: 13 },
   chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, borderWidth: 1, marginRight: 8 },
   chipText: { fontSize: 12, fontWeight: '700' },
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  sheet: { height: '92%', borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 1, overflow: 'hidden' },
-  sheetHeader: { flexDirection: 'row', alignItems: 'center', padding: 18, borderBottomWidth: 1 },
-  sheetTitle: { fontSize: 17, fontWeight: '800' },
-  sheetSub: { fontSize: 12, marginTop: 2 },
-  sheetFooter: { padding: 14, borderTopWidth: 1, flexDirection: 'row', justifyContent: 'flex-end', gap: 10 },
+  sheetFooterRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10 },
   label: { fontSize: 12, fontWeight: '700', marginBottom: 6, marginTop: 12 },
   input: { borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 },
   card: { padding: 14, borderRadius: 16, borderWidth: 1, marginBottom: 12 },

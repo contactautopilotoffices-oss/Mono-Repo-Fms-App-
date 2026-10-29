@@ -1,7 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, TextInput, ActivityIndicator, Image, Alert,
+  View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, TextInput, ActivityIndicator,
 } from 'react-native';
+import { Image } from 'expo-image';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import IconButton from '@/components/ui/IconButton';
+import { toast } from '@/lib/toast';
+import { AppToast } from '@/components/ui/AppToast';
 import { X, Search, ShieldCheck, Zap, Target, AlertCircle, BarChart3, ChevronLeft, CheckCircle2, RotateCcw } from 'lucide-react-native';
 import { Colors } from '@/constants/Colors';
 import { electricityService, istToday, localDateFromYmd } from '@/services/electricityService';
@@ -61,6 +66,7 @@ export default function ElectricityOCRModule({ visible, onClose, readings, prope
   const [selected, setSelected] = useState<OcrReading | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const insets = useSafeAreaInsets();
 
   useEffect(() => { setLocal(readings.filter((r) => r.photo_url)); }, [readings]);
   useEffect(() => { if (!visible) { setSelected(null); setFullscreen(false); } }, [visible]);
@@ -98,10 +104,10 @@ export default function ElectricityOCRModule({ visible, onClose, readings, prope
       const updated = res.data ? { ...r, ...res.data } : { ...r, ocr_status: status };
       setLocal((prev) => prev.map((x) => (x.id === r.id ? { ...x, ...updated } : x)));
       setSelected((prev) => (prev?.id === r.id ? { ...prev, ...updated } : prev));
-      Alert.alert('Done', status === 'verified' ? 'Reading verified successfully' : 'Flagged for re-capture');
+      toast.success(status === 'verified' ? 'Reading verified' : 'Flagged for re-capture');
       onChanged?.();
     } catch (e: any) {
-      Alert.alert('Error', e?.message || 'Operation failed');
+      toast.fromError(e, "Couldn't update the reading.");
     } finally {
       setBusy(false);
     }
@@ -120,7 +126,7 @@ export default function ElectricityOCRModule({ visible, onClose, readings, prope
   const renderDetail = (r: OcrReading) => {
     const diff = r.ocr_reading != null ? Number(r.closing_reading) - Number(r.ocr_reading) : null;
     return (
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40 }}>
         <TouchableOpacity style={s.backRow} onPress={() => setSelected(null)}>
           <ChevronLeft size={18} color={colors.textSecondary} /><Text style={s.backText}>All readings</Text>
         </TouchableOpacity>
@@ -137,7 +143,7 @@ export default function ElectricityOCRModule({ visible, onClose, readings, prope
         </View>
         {r.photo_url ? (
           <TouchableOpacity onPress={() => setFullscreen(true)} activeOpacity={0.9}>
-            <Image source={{ uri: r.photo_url }} style={s.photo} resizeMode="cover" />
+            <Image source={{ uri: r.photo_url }} style={s.photo} contentFit="cover" cachePolicy="memory-disk" transition={150} />
           </TouchableOpacity>
         ) : null}
         <View style={s.compareRow}>
@@ -163,7 +169,7 @@ export default function ElectricityOCRModule({ visible, onClose, readings, prope
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <View style={s.container}>
+      <View style={[s.container, { paddingTop: insets.top + 8 }]}>
         <View style={s.header}>
           <View style={{ flex: 1 }}>
             <Text style={s.headerTitle}>OCR Control Center</Text>
@@ -172,11 +178,11 @@ export default function ElectricityOCRModule({ visible, onClose, readings, prope
               <Text style={s.meta}>AI validation layer for meter readings</Text>
             </View>
           </View>
-          <TouchableOpacity onPress={onClose} style={s.closeBtn}><X size={18} color={colors.textSecondary} /></TouchableOpacity>
+          <IconButton accessibilityLabel="Close" variant="tinted" size={20} color={colors.textSecondary} onPress={onClose} />
         </View>
 
         {selected ? renderDetail(selected) : (
-          <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
+          <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40 }} keyboardShouldPersistTaps="handled">
             <View style={s.kpiGrid}>
               {[
                 { label: 'Readings Today', value: String(stats.todayCount), Icon: Zap, color: '#3b82f6' },
@@ -218,7 +224,7 @@ export default function ElectricityOCRModule({ visible, onClose, readings, prope
               <Text style={[s.meta, { textAlign: 'center', marginTop: 30 }]}>No photo readings match.</Text>
             ) : filtered.map((r) => (
               <TouchableOpacity key={r.id} style={s.item} onPress={() => setSelected(r)}>
-                {r.photo_url ? <Image source={{ uri: r.photo_url }} style={s.thumb} /> : <View style={s.thumb} />}
+                {r.photo_url ? <Image source={{ uri: r.photo_url }} style={s.thumb} contentFit="cover" cachePolicy="memory-disk" transition={150} /> : <View style={s.thumb} />}
                 <View style={{ flex: 1 }}>
                   <Text style={s.itemTitle} numberOfLines={1}>{meterName(r)}</Text>
                   <Text style={s.meta} numberOfLines={1}>
@@ -234,17 +240,18 @@ export default function ElectricityOCRModule({ visible, onClose, readings, prope
 
         <Modal visible={fullscreen && !!selected?.photo_url} transparent animationType="fade" onRequestClose={() => setFullscreen(false)}>
           <TouchableOpacity style={s.fullscreen} activeOpacity={1} onPress={() => setFullscreen(false)}>
-            {selected?.photo_url ? <Image source={{ uri: selected.photo_url }} style={{ width: '100%', height: '80%' }} resizeMode="contain" /> : null}
+            {selected?.photo_url ? <Image source={{ uri: selected.photo_url }} style={{ width: '100%', height: '80%' }} contentFit="contain" cachePolicy="memory-disk" transition={150} /> : null}
           </TouchableOpacity>
         </Modal>
       </View>
+      <AppToast />
     </Modal>
   );
 }
 
 function makeStyles(colors: typeof Colors.light) {
   return StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.background, paddingTop: 44 },
+    container: { flex: 1, backgroundColor: colors.background },
     header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: colors.border },
     headerTitle: { fontSize: 20, fontFamily: 'Poppins-Bold', color: colors.text },
     closeBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card },

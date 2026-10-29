@@ -11,8 +11,10 @@ import {
   Platform,
   SectionList,
 } from 'react-native';
-import { X, Search, ClipboardList, Save } from 'lucide-react-native';
+import { Search, ClipboardList, Save } from 'lucide-react-native';
 import { stockService } from '@/services/stockService';
+import IconButton from '@/components/ui/IconButton';
+import { friendlyError } from '@/lib/errors';
 
 export interface CurrentStockItem {
   id: string;
@@ -73,7 +75,7 @@ export default function CurrentStockModal({ visible, propertyId, items, onClose,
   );
 
   const handleSave = async () => {
-    if (changed.length === 0 || invalid) return;
+    if (changed.length === 0 || invalid || saving) return;
     setSaving(true);
     setError(null);
     const res = await stockService.updateCurrentStock(
@@ -82,7 +84,7 @@ export default function CurrentStockModal({ visible, propertyId, items, onClose,
     );
     setSaving(false);
     if (!res.success) {
-      setError(String(res.error || 'Could not save the stock count'));
+      setError(friendlyError(res.error, "Couldn't save the stock count."));
       return;
     }
     onSaved(res.data?.updated ?? 0);
@@ -90,7 +92,7 @@ export default function CurrentStockModal({ visible, propertyId, items, onClose,
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={styles.overlay}>
           <View style={styles.sheet}>
             <View style={styles.header}>
@@ -101,9 +103,7 @@ export default function CurrentStockModal({ visible, propertyId, items, onClose,
                 <Text style={styles.title}>Update Current Stock</Text>
                 <Text style={styles.subtitle}>Type what is in the store right now</Text>
               </View>
-              <TouchableOpacity onPress={onClose} hitSlop={10}>
-                <X size={20} color="rgba(255,255,255,0.5)" />
-              </TouchableOpacity>
+              <IconButton accessibilityLabel="Close" onPress={onClose} size={20} color="rgba(255,255,255,0.5)" />
             </View>
 
             <View style={styles.searchWrap}>

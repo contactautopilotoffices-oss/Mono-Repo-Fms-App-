@@ -2,7 +2,7 @@
 import React, { useState, useCallback, useMemo } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput,
-  Modal, Alert, ActivityIndicator, RefreshControl, ScrollView, KeyboardAvoidingView, Platform, Switch,
+  Alert, ActivityIndicator, RefreshControl, ScrollView, Switch,
 } from 'react-native';
 import { useGlobalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,6 +18,11 @@ import {
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { queryKeys } from '@/utils/queryKeys';
+import AppSheet from '@/components/ui/AppSheet';
+import IconButton from '@/components/ui/IconButton';
+import { LoadingState } from '@/components/ui/StateViews';
+import { toast } from '@/lib/toast';
+import * as haptics from '@/lib/haptics';
 import {
   fetchEscalationHierarchies, createEscalationHierarchy,
   updateEscalationHierarchy, deleteEscalationHierarchy,
@@ -30,9 +35,12 @@ import {
 
 interface UserOption { id: string; full_name: string; email: string; role?: string; membership_role?: string | null }
 
-interface FormLevel { employee_id: string; escalation_time_minutes: number; notification_channels: string[] }
+// _key is UI-only (stable React key so removing a level doesn't shift the other rows' state); never sent.
+interface FormLevel { _key: string; employee_id: string; escalation_time_minutes: number; notification_channels: string[] }
 
-const newLevel = (): FormLevel => ({ employee_id: '', escalation_time_minutes: 30, notification_channels: [...DEFAULT_NOTIFICATION_CHANNELS] });
+let levelKeySeq = 0;
+const nextLevelKey = () => `lvl-${Date.now().toString(36)}-${++levelKeySeq}`;
+const newLevel = (): FormLevel => ({ _key: nextLevelKey(), employee_id: '', escalation_time_minutes: 30, notification_channels: [...DEFAULT_NOTIFICATION_CHANNELS] });
 
 // Mirrors the server's canManageProperty role sets (used only until the server's answer arrives)
 const MANAGE_PROPERTY_ROLES = ['mst', 'master_admin', 'super_admin', 'property_admin', 'admin', 'manager', 'property_manager', 'facility_manager', 'spoc', 'administrator'];
@@ -139,6 +147,8 @@ export default function EscalationScreen() {
   // Web OrgAdminDashboard: "All properties" shows every org hierarchy incl. org-wide (property_id NULL)
   const [scope, setScope] = useState<'property' | 'org'>('property');
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  // Blocks a second submit landing before the disabled state renders.
+  const savingRef = React.useRef(false);
 
   const fetchAll = useCallback(async () => {
     if (!propertyId) return { hierarchies: [] as EscalationHierarchy[], users: [] as UserOption[], canManage: false, canManageOrg: false, organizationId: null as string | null };
@@ -262,6 +272,58 @@ export default function EscalationScreen() {
     </View>
   );
 
+  // Shared create/edit form (AppSheet's body scrolls with keyboardShouldPersistTaps="handled").
+  const renderFormBody = (namePlaceholder: string, descPlaceholder: string) => (
+    <>
+      <Text style={styles.inputLabel}>NAME *</Text>
+      <TextInput style={styles.input} placeholder={namePlaceholder} placeholderTextColor="#64748B" value={formName} onChangeText={setFormName} />
+      <Text style={styles.inputLabel}>DESCRIPTION</Text>
+      <TextInput style={[styles.input, { height: 60 }]} placeholder={descPlaceholder} placeholderTextColor="#64748B" value={formDescription} onChangeText={setFormDescription} multiline />
+      {renderSettings()}
+      <Text style={[styles.inputLabel, { marginTop: 12 }]}>LEVELS</Text>
+      {formLevels.map((lvl, i) => (
+        <View key={lvl._key} style={styles.formLevel}>
+          <View style={styles.formLevelHeader}>
+            <Text style={styles.formLevelNum}>Level {i + 1}</Text>
+            {formLevels.length > 1 && (
+              <IconButton
+                accessibilityLabel={`Remove level ${i + 1}`}
+                size={16}
+                color="#EF4444"
+                style={styles.levelRemoveBtn}
+                onPress={() => setFormLevels((p) => p.filter((l) => l._key !== lvl._key))}
+              />
+            )}
+          </View>
+          <View style={styles.userPickerRow}>
+            <Users size={14} color="#708F96" />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flex: 1 }}>
+              {users.map((u) => (
+                <TouchableOpacity key={u.id} style={[styles.userChip, lvl.employee_id === u.id && styles.userChipActive]} onPress={() => setFormLevels((p) => p.map((l, j) => j === i ? { ...l, employee_id: u.id } : l))}>
+                  <Text style={[styles.userChipText, lvl.employee_id === u.id && styles.userChipTextActive]}>{u.full_name}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+          <View style={styles.timeRow}>
+            <Clock size={14} color="#708F96" />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flex: 1, marginLeft: 8 }}>
+              {TIME_OPTIONS.map((t) => (
+                <TouchableOpacity key={t} style={[styles.timeChip, lvl.escalation_time_minutes === t && styles.timeChipActive]} onPress={() => setFormLevels((p) => p.map((l, j) => j === i ? { ...l, escalation_time_minutes: t } : l))}>
+                  <Text style={[styles.timeChipText, lvl.escalation_time_minutes === t && styles.timeChipTextActive]}>{formatResponseTime(t)}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+          {renderChannels(lvl, i)}
+        </View>
+      ))}
+      <TouchableOpacity style={styles.addLevelBtn} onPress={() => setFormLevels((p) => (p.length >= 10 ? p : [...p, newLevel()]))}>
+        <Plus size={16} color="#708F96" /><Text style={styles.addLevelText}>Add Level</Text>
+      </TouchableOpacity>
+    </>
+  );
+
   // ── Stats ────────────────────────────────────────────────────────────────
   const stats = useMemo(() => ({
     total: hierarchies.length,
@@ -271,8 +333,10 @@ export default function EscalationScreen() {
 
   // ── Create ──────────────────────────────────────────────────────────────
   const handleCreate = async () => {
-    if (!formName.trim() || !propertyId) { Alert.alert('Error', 'Hierarchy name is required'); return; }
-    if (!formLevels.some((l) => l.employee_id)) { Alert.alert('Error', 'Add at least one escalation level'); return; }
+    if (!formName.trim() || !propertyId) { toast.warning('Hierarchy name is required'); return; }
+    if (!formLevels.some((l) => l.employee_id)) { toast.warning('Add at least one escalation level'); return; }
+    if (savingRef.current) return;
+    savingRef.current = true;
     setIsSaving(true);
     try {
       const res = await createEscalationHierarchy({
@@ -293,15 +357,17 @@ export default function EscalationScreen() {
       setShowCreateModal(false);
       resetForm();
       await refetchAll();
-      Alert.alert('✅ Created', 'Escalation hierarchy created');
-    } catch (err: any) { Alert.alert('Error', err.message); }
-    finally { setIsSaving(false); }
+      toast.success('Escalation hierarchy created');
+    } catch (err: any) { toast.fromError(err, "Couldn't create the hierarchy."); }
+    finally { savingRef.current = false; setIsSaving(false); }
   };
 
   // ── Update ──────────────────────────────────────────────────────────────
   const handleUpdate = async () => {
-    if (!selectedHierarchy || !formName.trim()) { Alert.alert('Error', 'Name is required'); return; }
-    if (!formLevels.some((l) => l.employee_id)) { Alert.alert('Error', 'Assign at least one employee to an escalation level'); return; }
+    if (!selectedHierarchy || !formName.trim()) { toast.warning('Name is required'); return; }
+    if (!formLevels.some((l) => l.employee_id)) { toast.warning('Assign at least one employee to an escalation level'); return; }
+    if (savingRef.current) return;
+    savingRef.current = true;
     setIsSaving(true);
     try {
       const res = await updateEscalationHierarchy({
@@ -322,9 +388,9 @@ export default function EscalationScreen() {
       setShowEditModal(false); setSelectedHierarchy(null);
       resetForm();
       await refetchAll();
-      Alert.alert('✅ Updated', 'Escalation hierarchy updated');
-    } catch (err: any) { Alert.alert('Error', err.message); }
-    finally { setIsSaving(false); }
+      toast.success('Escalation hierarchy updated');
+    } catch (err: any) { toast.fromError(err, "Couldn't update the hierarchy."); }
+    finally { savingRef.current = false; setIsSaving(false); }
   };
 
   // ── Delete ──────────────────────────────────────────────────────────────
@@ -335,9 +401,9 @@ export default function EscalationScreen() {
         text: 'Delete', style: 'destructive',
         onPress: async () => {
           const res = await deleteEscalationHierarchy(h.id, propertyId);
-          if (res.error) { Alert.alert('Error', res.error); return; }
+          if (res.error) { toast.fromError(res.error, "Couldn't delete the hierarchy."); return; }
           await refetchAll();
-          Alert.alert('✅ Deleted', 'Hierarchy deleted');
+          toast.success('Hierarchy deleted');
         },
       },
     ]);
@@ -346,10 +412,11 @@ export default function EscalationScreen() {
   // ── Enable / disable (web toggleActive) ─────────────────────────────────
   const handleToggleActive = async (h: EscalationHierarchy) => {
     const next = h.is_active === false;
+    haptics.select();
     setTogglingId(h.id);
     try {
       const res = await setEscalationHierarchyActive(h.id, next);
-      if (res.error) { Alert.alert('Error', res.error); return; }
+      if (res.error) { toast.fromError(res.error, "Couldn't change the hierarchy."); return; }
       await refetchAll();
     } finally { setTogglingId(null); }
   };
@@ -362,6 +429,7 @@ export default function EscalationScreen() {
     setFormIsDefault(!!h.is_default);
     setFormLevels(h.levels && h.levels.length > 0
       ? h.levels.map((l) => ({
+          _key: l.id || nextLevelKey(),
           employee_id: l.employee?.id || l.employee_id || '',
           escalation_time_minutes: l.escalation_time_minutes,
           notification_channels: Array.isArray(l.notification_channels) ? [...l.notification_channels] : [...DEFAULT_NOTIFICATION_CHANNELS],
@@ -376,9 +444,8 @@ export default function EscalationScreen() {
     return (
       <View style={[styles.container, { paddingTop: insets.top }]}>
         <LinearGradient colors={isDark ? ['#0f172a', '#1e1b4b'] : ['#eef2f6', '#f8fafc']} style={StyleSheet.absoluteFillObject} />
-        <View style={styles.loadingState}>
-          <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={styles.loadingText}>Loading...</Text>
+        <View style={{ flex: 1, paddingHorizontal: 16, paddingTop: 16 }}>
+          <LoadingState variant="cards" count={4} />
         </View>
       </View>
     );
@@ -389,23 +456,23 @@ export default function EscalationScreen() {
       <LinearGradient colors={isDark ? ['#0f172a', '#1e1b4b', '#0f172a'] : ['#eef2f6', '#f8fafc', '#ffffff']} style={StyleSheet.absoluteFillObject} />
 
       {/* Header */}
-      <SafeBlurView intensity={80} tint="dark" style={[styles.header, { paddingTop: insets.top + 10 }]}>
+      <SafeBlurView intensity={80} tint={isDark ? 'dark' : 'light'} style={[styles.header, { paddingTop: insets.top + 10, borderBottomColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.08)' }]}>
         <View style={styles.headerTop}>
-          <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
-            <ChevronLeft size={22} color="#FFFFFF" />
-          </TouchableOpacity>
+          <IconButton accessibilityLabel="Go back" onPress={() => router.back()} style={styles.backBtn}>
+            <ChevronLeft size={22} color={colors.textPrimary} />
+          </IconButton>
           <View style={{ flex: 1, alignItems: 'center' }}>
-            <Text style={styles.headerTitle}>Escalation</Text>
-            <Text style={styles.headerSub}>{stats.total} hierarchy, {stats.active} active</Text>
+            <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>Escalation</Text>
+            <Text style={[styles.headerSub, { color: colors.textSecondary }]}>{stats.total} hierarchy, {stats.active} active</Text>
           </View>
           {canManageOrg ? (
-            <TouchableOpacity
+            <IconButton
               style={styles.backBtn}
               onPress={() => router.push({ pathname: '/property/[propertyId]/escalation/spoc', params: { propertyId, organizationId } } as any)}
               accessibilityLabel="SPOC matrix"
             >
-              <Network size={18} color="#FFFFFF" />
-            </TouchableOpacity>
+              <Network size={18} color={colors.textPrimary} />
+            </IconButton>
           ) : (
             <View style={{ width: 40 }} />
           )}
@@ -418,7 +485,7 @@ export default function EscalationScreen() {
             ].map((opt) => {
               const on = scope === opt.key;
               return (
-                <TouchableOpacity key={opt.key} style={[styles.scopeChip, on && styles.scopeChipActive]} onPress={() => setScope(opt.key as any)}>
+                <TouchableOpacity key={opt.key} style={[styles.scopeChip, on && styles.scopeChipActive]} onPress={() => { if (!on) haptics.select(); setScope(opt.key as any); }}>
                   <opt.icon size={13} color={on ? '#FFFFFF' : '#94A3B8'} />
                   <Text style={[styles.scopeChipText, on && { color: '#FFFFFF' }]}>{opt.label}</Text>
                 </TouchableOpacity>
@@ -453,14 +520,14 @@ export default function EscalationScreen() {
         contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 100 }]}
         ListEmptyComponent={
           <View style={styles.emptyState}>
-            <ArrowUpCircle size={48} color="rgba(255,255,255,0.15)" />
+            <ArrowUpCircle size={48} color={colors.textTertiary} />
             <Text style={styles.emptyTitle}>No Escalation Hierarchies</Text>
             <Text style={styles.emptySub}>Define who gets alerted at each level</Text>
           </View>
         }
         renderItem={({ item }) => (
           <TouchableOpacity activeOpacity={0.75} onPress={() => isAdmin && openEdit(item)}>
-            <SafeBlurView intensity={40} tint="dark" style={styles.hCard}>
+            <SafeBlurView intensity={40} tint={isDark ? 'dark' : 'light'} style={styles.hCard}>
               <LinearGradient colors={['rgba(255,255,255,0.06)', 'rgba(0,0,0,0.15)']} style={StyleSheet.absoluteFillObject} />
               <View style={styles.hCardTop}>
                 <View style={styles.hCardLeft}>
@@ -510,9 +577,9 @@ export default function EscalationScreen() {
                         accessibilityLabel={item.is_active !== false ? 'Disable hierarchy' : 'Enable hierarchy'}
                       />
                     )}
-                    <TouchableOpacity onPress={() => handleDelete(item)} style={{ padding: 8 }}>
+                    <IconButton accessibilityLabel={`Delete ${item.name}`} haptic="warning" onPress={() => handleDelete(item)}>
                       <Trash2 size={18} color="#EF4444" />
-                    </TouchableOpacity>
+                    </IconButton>
                   </View>
                 )}
               </View>
@@ -544,129 +611,33 @@ export default function EscalationScreen() {
         </TouchableOpacity>
       )}
 
-      {/* Create Modal */}
-      <Modal visible={showCreateModal} animationType="slide" transparent onRequestClose={() => setShowCreateModal(false)}>
-        <View style={styles.modalOverlay}>
-          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, justifyContent: 'flex-end' }}>
-            <View style={[styles.modalSheet, { backgroundColor: '#1E293B' }]}>
-              <View style={styles.modalHandle} />
-              <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>{isOrgScope ? 'New Org-wide Hierarchy' : 'New Escalation Hierarchy'}</Text>
-                <TouchableOpacity onPress={() => setShowCreateModal(false)}><X size={20} color="#94A3B8" /></TouchableOpacity>
-              </View>
-              <ScrollView style={{ maxHeight: '70%' }} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
-                <Text style={styles.inputLabel}>NAME *</Text>
-                <TextInput style={styles.input} placeholder="e.g. Critical Ticket Escalation" placeholderTextColor="#64748B" value={formName} onChangeText={setFormName} />
-                <Text style={styles.inputLabel}>DESCRIPTION</Text>
-                <TextInput style={[styles.input, { height: 60 }]} placeholder="Optional description" placeholderTextColor="#64748B" value={formDescription} onChangeText={setFormDescription} multiline />
-                {renderSettings()}
-                <Text style={[styles.inputLabel, { marginTop: 12 }]}>LEVELS</Text>
-                {formLevels.map((lvl, i) => (
-                  <View key={i} style={styles.formLevel}>
-                    <View style={styles.formLevelHeader}>
-                      <Text style={styles.formLevelNum}>Level {i + 1}</Text>
-                      {formLevels.length > 1 && (
-                        <TouchableOpacity onPress={() => setFormLevels((p) => p.filter((_, j) => j !== i))}>
-                          <X size={16} color="#EF4444" />
-                        </TouchableOpacity>
-                      )}
-                    </View>
-                    <View style={styles.userPickerRow}>
-                      <Users size={14} color="#708F96" />
-                      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }}>
-                        {users.map((u) => (
-                          <TouchableOpacity key={u.id} style={[styles.userChip, lvl.employee_id === u.id && styles.userChipActive]} onPress={() => setFormLevels((p) => p.map((l, j) => j === i ? { ...l, employee_id: u.id } : l))}>
-                            <Text style={[styles.userChipText, lvl.employee_id === u.id && styles.userChipTextActive]}>{u.full_name}</Text>
-                          </TouchableOpacity>
-                        ))}
-                      </ScrollView>
-                    </View>
-                    <View style={styles.timeRow}>
-                      <Clock size={14} color="#708F96" />
-                      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1, marginLeft: 8 }}>
-                        {TIME_OPTIONS.map((t) => (
-                          <TouchableOpacity key={t} style={[styles.timeChip, lvl.escalation_time_minutes === t && styles.timeChipActive]} onPress={() => setFormLevels((p) => p.map((l, j) => j === i ? { ...l, escalation_time_minutes: t } : l))}>
-                            <Text style={[styles.timeChipText, lvl.escalation_time_minutes === t && styles.timeChipTextActive]}>{formatResponseTime(t)}</Text>
-                          </TouchableOpacity>
-                        ))}
-                      </ScrollView>
-                    </View>
-                    {renderChannels(lvl, i)}
-                  </View>
-                ))}
-                <TouchableOpacity style={styles.addLevelBtn} onPress={() => setFormLevels((p) => (p.length >= 10 ? p : [...p, newLevel()]))}>
-                  <Plus size={16} color="#708F96" /><Text style={styles.addLevelText}>Add Level</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={[styles.submitBtn, { opacity: isSaving ? 0.6 : 1 }]} onPress={handleCreate} disabled={isSaving}>
-                  {isSaving ? <ActivityIndicator color="#FFF" size="small" /> : <><Save size={18} color="#FFF" /><Text style={styles.submitText}>Create Hierarchy</Text></>}
-                </TouchableOpacity>
-              </ScrollView>
-            </View>
-          </KeyboardAvoidingView>
-        </View>
-      </Modal>
+      {/* Create Sheet */}
+      <AppSheet
+        visible={showCreateModal}
+        onClose={() => setShowCreateModal(false)}
+        title={isOrgScope ? 'New Org-wide Hierarchy' : 'New Escalation Hierarchy'}
+        footer={
+          <TouchableOpacity style={[styles.submitBtn, { marginTop: 0, opacity: isSaving ? 0.6 : 1 }]} onPress={handleCreate} disabled={isSaving}>
+            {isSaving ? <ActivityIndicator color="#FFF" size="small" /> : <><Save size={18} color="#FFF" /><Text style={styles.submitText}>Create Hierarchy</Text></>}
+          </TouchableOpacity>
+        }
+      >
+        {renderFormBody('e.g. Critical Ticket Escalation', 'Optional description')}
+      </AppSheet>
 
-      {/* Edit Modal */}
-      <Modal visible={showEditModal} animationType="slide" transparent onRequestClose={() => setShowEditModal(false)}>
-        <View style={styles.modalOverlay}>
-          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, justifyContent: 'flex-end' }}>
-            <View style={[styles.modalSheet, { backgroundColor: '#1E293B' }]}>
-              <View style={styles.modalHandle} />
-              <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>Edit Hierarchy</Text>
-                <TouchableOpacity onPress={() => setShowEditModal(false)}><X size={20} color="#94A3B8" /></TouchableOpacity>
-              </View>
-              <ScrollView style={{ maxHeight: '70%' }} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
-                <Text style={styles.inputLabel}>NAME *</Text>
-                <TextInput style={styles.input} placeholder="Hierarchy name" placeholderTextColor="#64748B" value={formName} onChangeText={setFormName} />
-                <Text style={styles.inputLabel}>DESCRIPTION</Text>
-                <TextInput style={[styles.input, { height: 60 }]} placeholder="Optional" placeholderTextColor="#64748B" value={formDescription} onChangeText={setFormDescription} multiline />
-                {renderSettings()}
-                <Text style={[styles.inputLabel, { marginTop: 12 }]}>LEVELS</Text>
-                {formLevels.map((lvl, i) => (
-                  <View key={i} style={styles.formLevel}>
-                    <View style={styles.formLevelHeader}>
-                      <Text style={styles.formLevelNum}>Level {i + 1}</Text>
-                      {formLevels.length > 1 && (
-                        <TouchableOpacity onPress={() => setFormLevels((p) => p.filter((_, j) => j !== i))}>
-                          <X size={16} color="#EF4444" />
-                        </TouchableOpacity>
-                      )}
-                    </View>
-                    <View style={styles.userPickerRow}>
-                      <Users size={14} color="#708F96" />
-                      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }}>
-                        {users.map((u) => (
-                          <TouchableOpacity key={u.id} style={[styles.userChip, lvl.employee_id === u.id && styles.userChipActive]} onPress={() => setFormLevels((p) => p.map((l, j) => j === i ? { ...l, employee_id: u.id } : l))}>
-                            <Text style={[styles.userChipText, lvl.employee_id === u.id && styles.userChipTextActive]}>{u.full_name}</Text>
-                          </TouchableOpacity>
-                        ))}
-                      </ScrollView>
-                    </View>
-                    <View style={styles.timeRow}>
-                      <Clock size={14} color="#708F96" />
-                      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1, marginLeft: 8 }}>
-                        {TIME_OPTIONS.map((t) => (
-                          <TouchableOpacity key={t} style={[styles.timeChip, lvl.escalation_time_minutes === t && styles.timeChipActive]} onPress={() => setFormLevels((p) => p.map((l, j) => j === i ? { ...l, escalation_time_minutes: t } : l))}>
-                            <Text style={[styles.timeChipText, lvl.escalation_time_minutes === t && styles.timeChipTextActive]}>{formatResponseTime(t)}</Text>
-                          </TouchableOpacity>
-                        ))}
-                      </ScrollView>
-                    </View>
-                    {renderChannels(lvl, i)}
-                  </View>
-                ))}
-                <TouchableOpacity style={styles.addLevelBtn} onPress={() => setFormLevels((p) => (p.length >= 10 ? p : [...p, newLevel()]))}>
-                  <Plus size={16} color="#708F96" /><Text style={styles.addLevelText}>Add Level</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={[styles.submitBtn, { opacity: isSaving ? 0.6 : 1 }]} onPress={handleUpdate} disabled={isSaving}>
-                  {isSaving ? <ActivityIndicator color="#FFF" size="small" /> : <><Save size={18} color="#FFF" /><Text style={styles.submitText}>Update Hierarchy</Text></>}
-                </TouchableOpacity>
-              </ScrollView>
-            </View>
-          </KeyboardAvoidingView>
-        </View>
-      </Modal>
+      {/* Edit Sheet */}
+      <AppSheet
+        visible={showEditModal}
+        onClose={() => setShowEditModal(false)}
+        title="Edit Hierarchy"
+        footer={
+          <TouchableOpacity style={[styles.submitBtn, { marginTop: 0, opacity: isSaving ? 0.6 : 1 }]} onPress={handleUpdate} disabled={isSaving}>
+            {isSaving ? <ActivityIndicator color="#FFF" size="small" /> : <><Save size={18} color="#FFF" /><Text style={styles.submitText}>Update Hierarchy</Text></>}
+          </TouchableOpacity>
+        }
+      >
+        {renderFormBody('Hierarchy name', 'Optional')}
+      </AppSheet>
     </View>
   );
 }
@@ -740,6 +711,7 @@ const styles = StyleSheet.create({
   defaultToggleText: { fontSize: 12, fontFamily: 'Urbanist-Bold', color: '#94A3B8' },
   defaultHint: { fontSize: 11, fontFamily: 'Urbanist-Medium', color: '#A5C3C9' },
   channelChip: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  levelRemoveBtn: { minWidth: 32, minHeight: 32, width: 32, height: 32 },
   scopeRow: { flexDirection: 'row', gap: 8, marginTop: 12, justifyContent: 'center' },
   scopeChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.08)' },
   scopeChipActive: { backgroundColor: '#708F96' },

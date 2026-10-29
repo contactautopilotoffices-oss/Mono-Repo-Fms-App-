@@ -6,7 +6,6 @@ import {
   StyleSheet,
   TouchableOpacity,
   ActivityIndicator,
-  Alert,
   ScrollView,
 } from 'react-native';
 import { useGlobalSearchParams, useRouter } from 'expo-router';
@@ -16,6 +15,9 @@ import { useAuth } from '@/hooks/useAuth';
 import { LinearGradient } from 'expo-linear-gradient';
 import SafeBlurView from '@/components/ui/SafeBlurView';
 import ScannerView from '@/components/shared/ScannerView';
+import IconButton from '@/components/ui/IconButton';
+import { toast } from '@/lib/toast';
+import * as haptics from '@/lib/haptics';
 import { getUnitConversion, toBaseQuantity, entryUnitLabel, cleanUnitLabel, formatQty } from '@/components/stock/stockUnits';
 import {
   Package,
@@ -58,6 +60,7 @@ export default function StockScanScreen() {
   const [isLoading, setIsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [newQty, setNewQty] = useState<number | null>(null);
+  const submittingRef = React.useRef(false);
 
   const lookupItem = useCallback(async (code: string) => {
     if (!propertyId || !code) return;
@@ -72,11 +75,13 @@ export default function StockScanScreen() {
         setQuantity(1);
         setEntryUnit('base');
         setNotes('');
+        haptics.success();
       } else {
+        haptics.error();
         setState('notfound');
       }
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Failed to look up item');
+      toast.fromError(err, "Couldn't look up the item.");
       setState('scanning');
     } finally {
       setIsLoading(false);
@@ -88,14 +93,16 @@ export default function StockScanScreen() {
 
   const handleSubmit = async () => {
     if (!item || quantity <= 0 || baseQuantity <= 0) {
-      Alert.alert('Error', 'Please enter a valid quantity');
+      toast.warning('Please enter a valid quantity');
       return;
     }
     if (action === 'remove' && baseQuantity > item.quantity) {
-      Alert.alert('Error', `Cannot remove more than available (${item.quantity})`);
+      toast.warning(`Cannot remove more than available (${item.quantity})`);
       return;
     }
 
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setIsSubmitting(true);
     try {
       const qtyChange = action === 'add' ? baseQuantity : -baseQuantity;
@@ -121,10 +128,13 @@ export default function StockScanScreen() {
       }
 
       setNewQty(res.data?.quantityAfter ?? qtyAfter);
+      // The success screen is the confirmation; no toast, so give the haptic here.
+      haptics.success();
       setState('success');
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Failed to record movement');
+      toast.fromError(err, "Couldn't record the movement.");
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -199,9 +209,7 @@ export default function StockScanScreen() {
       {/* Header */}
       <SafeBlurView intensity={40} tint="dark" style={[styles.header, { borderColor: 'rgba(255,255,255,0.08)' }]}>
         <LinearGradient colors={['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.1)']} style={StyleSheet.absoluteFillObject} />
-        <TouchableOpacity style={styles.headerBtn} onPress={() => router.back()}>
-          <Text style={{ color: '#E6EBEE', fontSize: 22 }}>✕</Text>
-        </TouchableOpacity>
+        <IconButton accessibilityLabel="Close" onPress={() => router.back()} color="#E6EBEE" style={styles.headerBtn} />
         <Text style={styles.headerTitle}>Record Movement</Text>
         <View style={{ width: 40 }} />
       </SafeBlurView>

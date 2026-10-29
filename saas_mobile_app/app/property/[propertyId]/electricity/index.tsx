@@ -1,5 +1,5 @@
 // @ts-nocheck
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
   View,
   Text,
@@ -16,6 +16,13 @@ import {
   Dimensions,
 } from "react-native";
 import { FlashList } from "@shopify/flash-list";
+import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
+import IconButton from "@/components/ui/IconButton";
+import { LoadingState } from "@/components/ui/StateViews";
+import { toast } from "@/lib/toast";
+import { haptics } from "@/lib/haptics";
+import { AppToast } from "@/components/ui/AppToast";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 import { useGlobalSearchParams, useRouter, Stack } from "expo-router";
@@ -174,10 +181,13 @@ function CustomDatePicker({
     } else setViewMonth((m) => m + 1);
   };
 
+  // entering/exiting layout animations: the picker fades out instead of vanishing.
   if (!visible) return null;
 
   return (
-    <View
+    <Animated.View
+      entering={FadeIn.duration(180)}
+      exiting={FadeOut.duration(150)}
       style={[
         styles.customDatePickerContainer,
         { backgroundColor: colors.surface, borderColor: colors.border },
@@ -259,7 +269,7 @@ function CustomDatePicker({
           Cancel
         </Text>
       </TouchableOpacity>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -1075,6 +1085,7 @@ function TariffModal({
   onTariffChange,
 }: TariffModalProps) {
   const { user: authUser } = useAuth();
+  const insets = useSafeAreaInsets();
   const [rate, setRate] = useState("");
   const [provider, setProvider] = useState("");
   const [effectiveFrom, setEffectiveFrom] = useState(istToday());
@@ -1103,7 +1114,7 @@ function TariffModal({
       setTariffs(data || []);
     } catch (e: any) {
       console.error("Error fetching tariffs:", e);
-      Alert.alert("Error", "Failed to load tariffs");
+      toast.fromError(e, "Couldn't load tariffs.");
     } finally {
       setIsLoading(false);
     }
@@ -1118,6 +1129,7 @@ function TariffModal({
       setError("Rate is required");
       return;
     }
+    if (isSubmitting) return;
     setIsSubmitting(true);
     setError(null);
     try {
@@ -1136,6 +1148,7 @@ function TariffModal({
       setRate("");
       setProvider("");
       setEffectiveTo(null);
+      toast.success("Tariff updated");
       await fetchTariffs();
       await onTariffChange();
     } catch (e: any) {
@@ -1163,10 +1176,7 @@ function TariffModal({
               await fetchTariffs();
               await onTariffChange();
             } catch (e: any) {
-              Alert.alert(
-                "Delete Failed",
-                e.message || "Could not delete tariff",
-              );
+              toast.fromError(e, "Couldn't delete the tariff.");
             } finally {
               setDeletingId(null);
             }
@@ -1192,6 +1202,7 @@ function TariffModal({
             {
               backgroundColor: colors.surface,
               borderBottomColor: colors.border,
+              paddingTop: insets.top + 12,
             },
           ]}
         >
@@ -1201,15 +1212,10 @@ function TariffModal({
               Grid Tariff
             </Text>
           </View>
-          <TouchableOpacity
-            onPress={onClose}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          >
-            <X size={22} color={colors.textSecondary} />
-          </TouchableOpacity>
+          <IconButton accessibilityLabel="Close" onPress={onClose} color={colors.textSecondary} />
         </View>
 
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16 }}>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24 }} keyboardShouldPersistTaps="handled">
           {/* Add Tariff Form */}
           <View
             style={[
@@ -1322,9 +1328,7 @@ function TariffModal({
                 <CalendarDays size={18} color={colors.textSecondary} />
               </TouchableOpacity>
               {effectiveTo && (
-                <TouchableOpacity onPress={() => setEffectiveTo(null)} style={{ padding: 8 }}>
-                  <X size={18} color={colors.textSecondary} />
-                </TouchableOpacity>
+                <IconButton accessibilityLabel="Clear end date" onPress={() => setEffectiveTo(null)} size={18} color={colors.textSecondary} />
               )}
             </View>
             <TouchableOpacity
@@ -1347,12 +1351,8 @@ function TariffModal({
           <Text style={[styles.tariffHistoryTitle, { color: colors.text }]}>
             Tariff History
           </Text>
-          {isLoading ? (
-            <ActivityIndicator
-              size="large"
-              color={colors.primary}
-              style={{ marginTop: 40 }}
-            />
+          {isLoading && tariffs.length === 0 ? (
+            <LoadingState variant="list" count={3} />
           ) : tariffs.length === 0 ? (
             <View style={{ alignItems: "center", paddingTop: 40, gap: 8 }}>
               <Zap size={36} color={colors.textTertiary} />
@@ -1520,6 +1520,7 @@ function TariffModal({
           </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
+      <AppToast />
     </Modal>
   );
 }
@@ -1549,6 +1550,7 @@ function MeterConfigModal({
   onSuccess,
 }: MeterConfigModalProps) {
   const { user: authUser } = useAuth();
+  const insets = useSafeAreaInsets();
   const [name, setName] = useState("");
   const [meterNumber, setMeterNumber] = useState("");
   const [meterType, setMeterType] = useState("main");
@@ -1594,6 +1596,7 @@ function MeterConfigModal({
       setError("Meter name is required");
       return;
     }
+    if (isSubmitting) return;
     setIsSubmitting(true);
     setError(null);
     try {
@@ -1619,7 +1622,10 @@ function MeterConfigModal({
           String(res.error || 'Unknown error'),
         );
         setError(String(res.error || "Failed to add meter"));
-      } else await onSuccess();
+      } else {
+        haptics.success();
+        await onSuccess();
+      }
     } catch (e: any) {
       setError(e.message || "Failed to add meter");
     } finally {
@@ -1659,6 +1665,7 @@ function MeterConfigModal({
             {
               backgroundColor: colors.surface,
               borderBottomColor: colors.border,
+              paddingTop: insets.top + 12,
             },
           ]}
         >
@@ -1668,15 +1675,10 @@ function MeterConfigModal({
               Add Meter
             </Text>
           </View>
-          <TouchableOpacity
-            onPress={onClose}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          >
-            <X size={22} color={colors.textSecondary} />
-          </TouchableOpacity>
+          <IconButton accessibilityLabel="Close" onPress={onClose} color={colors.textSecondary} />
         </View>
 
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16 }}>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24 }} keyboardShouldPersistTaps="handled">
           {error && (
             <View style={[styles.tariffError, { marginBottom: 12 }]}>
               <Text style={styles.tariffErrorText}>{error}</Text>
@@ -1882,6 +1884,7 @@ function MeterConfigModal({
           </TouchableOpacity>
         </ScrollView>
       </View>
+      <AppToast />
     </Modal>
   );
 }
@@ -1922,7 +1925,6 @@ export default function ElectricityScreen() {
   const ADMIN_ROLES = ["property_admin", "org_super_admin", "org_admin", "master_admin", "owner"];
   const canViewAnalytics = ADMIN_ROLES.includes(role);
 
-  const [isRefreshing, setIsRefreshing] = useState(false);
   const [period, setPeriod] = useState<Period>("today");
   const [showSheet, setShowSheet] = useState(false);
   const [showLoggersMenu, setShowLoggersMenu] = useState(false);
@@ -1981,7 +1983,7 @@ export default function ElectricityScreen() {
         'text/csv',
       );
     } catch (e: any) {
-      Alert.alert('Export Failed', e?.message || 'Failed to export data');
+      toast.fromError(e, "Couldn't export the data.");
     } finally {
       setIsExporting(false);
     }
@@ -2021,7 +2023,8 @@ export default function ElectricityScreen() {
             setHistoryOffset(0);
             setHasMoreHistory(true);
             fetchHistoryReadings(true, 0);
-            if (failed > 0) Alert.alert('Delete', `${ids.length - failed} deleted, ${failed} failed.`);
+            if (failed > 0) toast.warning(`${ids.length - failed} deleted, ${failed} failed`);
+            else toast.success(`${ids.length} reading${ids.length === 1 ? '' : 's'} deleted`);
           },
         },
       ],
@@ -2049,10 +2052,7 @@ export default function ElectricityScreen() {
               await refetch();
               if (showHistoryModal) fetchHistoryReadings();
             } catch (e: any) {
-              Alert.alert(
-                "Delete Failed",
-                e.message || "Could not delete reading",
-              );
+              toast.fromError(e, "Couldn't delete the reading.");
             } finally {
               setDeletingId(null);
             }
@@ -2077,7 +2077,7 @@ export default function ElectricityScreen() {
               if (!delRes.success) throw new Error(String(delRes.error || 'Could not delete meter'));
               await refetch();
             } catch (e: any) {
-              Alert.alert("Delete Failed", e.message || "Could not delete meter");
+              toast.fromError(e, "Couldn't delete the meter.");
             }
           },
         },
@@ -2294,10 +2294,8 @@ export default function ElectricityScreen() {
     return rawMeters.filter(m => allowedIds.includes(m.id));
   }, [rawMeters, selectedSpreadsheetId, meterIdsBySpreadsheet]);
 
-  const handleRefresh = useCallback(() => {
-    setIsRefreshing(true);
-    refetch().finally(() => setIsRefreshing(false));
-  }, [refetch]);
+  // Spinner only for a user pull, never for background refetches.
+  const { refreshing: isRefreshing, onRefresh: handleRefresh } = usePullToRefresh(refetch);
 
   const handleOpenSheet = () => {
     setShowSheet(true);
@@ -2532,16 +2530,15 @@ const totalUnits = filteredReadings.reduce(
         </View>
       )}
 
-      {isLoading ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={colors.primary} />
-        </View>
+      {isLoading && !data ? (
+        <LoadingState variant="cards" count={3} style={{ padding: 16 }} />
       ) : (
         <FlashList
           data={meters}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
           refreshControl={
             <RefreshControl
               refreshing={isRefreshing}
@@ -2700,16 +2697,14 @@ const totalUnits = filteredReadings.reduce(
         onRequestClose={() => setShowHistoryModal(false)}
       >
         <View style={[styles.historyModalContainer, { backgroundColor: colors.background }]}>
-          <SafeBlurView intensity={80} tint="dark" style={styles.historyModalHeader}>
+          <SafeBlurView intensity={80} tint={isDark ? "dark" : "light"} style={[styles.historyModalHeader, { paddingTop: insets.top + 16 }]}>
             <View>
               <Text style={[styles.historyModalTitle, { color: colors.text }]}>Reading History</Text>
               <Text style={[styles.historyModalSub, { color: colors.textSecondary }]}>
                 {historyReadings.length} record{historyReadings.length !== 1 ? 's' : ''} grouped by meter
               </Text>
             </View>
-            <TouchableOpacity onPress={() => setShowHistoryModal(false)} style={styles.historyCloseBtn}>
-              <X size={20} color={colors.textSecondary} />
-            </TouchableOpacity>
+            <IconButton accessibilityLabel="Close" variant="tinted" size={20} color={colors.textSecondary} onPress={() => setShowHistoryModal(false)} />
           </SafeBlurView>
 
           {/* History Filters */}
@@ -2824,9 +2819,7 @@ const totalUnits = filteredReadings.reduce(
           </View>
 
           {isLoadingHistory ? (
-            <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-              <ActivityIndicator size="large" color={colors.primary} />
-            </View>
+            <LoadingState variant="list" count={6} style={{ padding: 16 }} />
           ) : (
             <ScrollView
               style={{ flex: 1 }}
@@ -2998,6 +2991,7 @@ const totalUnits = filteredReadings.reduce(
             }}
           />
         </View>
+        <AppToast />
       </Modal>
 
       <LoggersMenu
@@ -3028,7 +3022,7 @@ const totalUnits = filteredReadings.reduce(
         colors={colors}
         onSuccess={async (message) => {
           await refetch();
-          Alert.alert('Import', message);
+          toast.success(message);
         }}
       />
 
@@ -3044,7 +3038,7 @@ const totalUnits = filteredReadings.reduce(
         colors={colors}
         onSubmitted={async (count) => {
           await refetch();
-          Alert.alert('Submitted', `${count} reading${count === 1 ? '' : 's'} submitted successfully!`);
+          toast.success(`${count} reading${count === 1 ? '' : 's'} submitted`);
         }}
       />
 

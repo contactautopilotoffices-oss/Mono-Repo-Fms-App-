@@ -1,7 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import {
-  View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, TextInput, ActivityIndicator, Alert,
+  View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, TextInput, ActivityIndicator,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import IconButton from '@/components/ui/IconButton';
+import { toast } from '@/lib/toast';
+import { AppToast } from '@/components/ui/AppToast';
 import { X, Download, Upload, FileText, CheckCircle, AlertTriangle, Layers, Zap } from 'lucide-react-native';
 import { Colors } from '@/constants/Colors';
 import {
@@ -59,6 +63,7 @@ export default function ElectricityImportModal({
   const [facilityFileName, setFacilityFileName] = useState('');
 
   const [busy, setBusy] = useState<null | 'template' | 'parse' | 'submit'>(null);
+  const insets = useSafeAreaInsets();
   const [error, setError] = useState('');
 
   const validRows = useMemo(() => rows.filter((r) => !r.error), [rows]);
@@ -113,7 +118,7 @@ export default function ElectricityImportModal({
         await downloadServerFile('/api/electricity/facility-config/template', 'Facility_Meters_Template.xlsx', XLSX_MIME);
       }
     } catch (e: any) {
-      Alert.alert('Template', e?.message || 'Could not create the template');
+      toast.fromError(e, "Couldn't create the template.");
     } finally {
       setBusy(null);
     }
@@ -178,9 +183,7 @@ export default function ElectricityImportModal({
               <Text style={s.title}>Import Electricity Data</Text>
               <Text style={s.subtitle}>CSV or Excel (.xlsx)</Text>
             </View>
-            <TouchableOpacity onPress={handleClose} style={s.closeBtn}>
-              <X size={18} color={colors.textSecondary} />
-            </TouchableOpacity>
+            <IconButton accessibilityLabel="Close" variant="tinted" size={20} color={colors.textSecondary} onPress={handleClose} />
           </View>
 
           {canConfigure && (
@@ -194,7 +197,7 @@ export default function ElectricityImportModal({
             </View>
           )}
 
-          <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
+          <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 32 }} keyboardShouldPersistTaps="handled">
             {tab === 'readings' ? (
               <>
                 <View style={s.stepBox}>
@@ -334,6 +337,7 @@ export default function ElectricityImportModal({
           </ScrollView>
         </View>
       </View>
+      <AppToast />
     </Modal>
   );
 }

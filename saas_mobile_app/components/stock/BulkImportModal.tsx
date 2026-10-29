@@ -12,10 +12,12 @@ import {
   TextInput,
   Modal,
   ScrollView,
-  Alert,
+  Platform,
 } from 'react-native';
+import IconButton from '@/components/ui/IconButton';
+import { AppToast } from '@/components/ui/AppToast';
+import { toast } from '@/lib/toast';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/context';
 import { Colors } from '@/constants/Colors';
 import { stockService } from '@/services/stockService';
@@ -121,7 +123,7 @@ export default function BulkImportModal({ visible, onClose, onSuccess, propertyI
   const handleCSVPreview = () => {
     const parsed = parseCSV(csvText);
     if (parsed.length === 0) {
-      Alert.alert('Invalid CSV', 'Please enter valid CSV data with at least one item');
+      toast.warning('Invalid CSV', 'Enter CSV data with at least one item.');
       return;
     }
     setRows(parsed);
@@ -152,13 +154,16 @@ export default function BulkImportModal({ visible, onClose, onSuccess, propertyI
     setRows(prev => prev.filter(row => row.id !== id));
   };
 
+  const importingRef = React.useRef(false);
   const handleImport = async () => {
     const validRows = rows.filter(r => !r.error && r.name);
     if (validRows.length === 0) {
-      Alert.alert('No Items', 'Please add at least one valid item');
+      toast.warning('Add at least one valid item');
       return;
     }
 
+    if (importingRef.current) return;
+    importingRef.current = true;
     setIsImporting(true);
     try {
       // Raw field text goes to the server, which validates and converts it exactly like
@@ -178,24 +183,23 @@ export default function BulkImportModal({ visible, onClose, onSuccess, propertyI
 
       if (result.success && result.data) {
         const { imported, skipped, errors } = result.data;
-        if (skipped > 0) {
-          Alert.alert(
-            'Partial Import',
-            `Imported ${imported} items. ${skipped} rows skipped.` +
-              (errors.length ? `\n${errors.slice(0, 5).join('\n')}` : '')
-          );
-        } else {
-          Alert.alert('Success', `Imported ${imported} items successfully!`);
-        }
         resetForm();
-        onSuccess(imported);
+        onSuccess(imported); // the stock screen shows the success toast
         onClose();
+        if (skipped > 0) {
+          // Shown after (and so in place of) the screen's success toast.
+          toast.warning(
+            `Imported ${imported} items, ${skipped} rows skipped`,
+            errors.length ? errors.slice(0, 2).join('; ') : undefined
+          );
+        }
       } else {
-        Alert.alert('Error', String(result.error || 'Import failed'));
+        toast.fromError(result.error, 'Import failed.');
       }
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Something went wrong');
+      toast.fromError(e, 'Import failed.');
     } finally {
+      importingRef.current = false;
       setIsImporting(false);
     }
   };
@@ -214,9 +218,7 @@ export default function BulkImportModal({ visible, onClose, onSuccess, propertyI
               </View>
               <Text style={[styles.headerTitle, { color: colors.text }]}>Bulk Import</Text>
             </View>
-            <TouchableOpacity onPress={handleClose}>
-              <Ionicons name="close" size={22} color={colors.textSecondary} />
-            </TouchableOpacity>
+            <IconButton accessibilityLabel="Close" onPress={handleClose} color={colors.textSecondary} />
           </View>
 
           {/* Mode Tabs */}
@@ -360,6 +362,7 @@ export default function BulkImportModal({ visible, onClose, onSuccess, propertyI
           </View>
         </View>
       </View>
+      {Platform.OS === 'android' && <AppToast />}
     </Modal>
   );
 }

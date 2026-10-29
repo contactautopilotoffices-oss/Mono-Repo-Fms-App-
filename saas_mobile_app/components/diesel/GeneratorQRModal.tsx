@@ -1,5 +1,8 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { View, Text, Modal, TouchableOpacity, StyleSheet, Alert, ActivityIndicator, Share } from 'react-native';
+import { View, Text, Modal, TouchableOpacity, StyleSheet, ActivityIndicator, Share } from 'react-native';
+import IconButton from '@/components/ui/IconButton';
+import { AppToast } from '@/components/ui/AppToast';
+import { toast } from '@/lib/toast';
 import Svg, { Path, Rect } from 'react-native-svg';
 import * as Sharing from 'expo-sharing';
 import { File, Paths } from 'expo-file-system';
@@ -68,10 +71,10 @@ export default function GeneratorQRModal({
         if (await Sharing.isAvailableAsync()) {
           await Sharing.shareAsync(file.uri, { mimeType: 'image/png', dialogTitle: `${generator?.name} tag`, UTI: 'public.png' });
         } else {
-          Alert.alert('Sharing unavailable', 'Sharing is not available on this device.');
+          toast.info('Sharing is not available on this device.');
         }
       } catch (err: any) {
-        Alert.alert('Share Failed', err?.message || 'Could not share the tag.');
+        toast.fromError(err, "Couldn't share the tag.");
       } finally {
         setBusy(false);
       }
@@ -87,7 +90,7 @@ export default function GeneratorQRModal({
               <QrCode size={18} color={colors.text} />
               <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>{generator?.name || 'Generator'} tag</Text>
             </View>
-            <TouchableOpacity onPress={onClose} hitSlop={10}><X size={20} color={colors.textSecondary} /></TouchableOpacity>
+            <IconButton accessibilityLabel="Close" size={20} color={colors.textSecondary} onPress={onClose} />
           </View>
           <View style={styles.qrWrap}>
             {dim > 0 ? (
@@ -113,6 +116,7 @@ export default function GeneratorQRModal({
           </View>
         </View>
       </View>
+      <AppToast />
     </Modal>
   );
 }

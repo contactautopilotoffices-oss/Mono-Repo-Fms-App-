@@ -1,8 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, TextInput, ActivityIndicator,
-  KeyboardAvoidingView, Platform,
+  View, Text, StyleSheet, TouchableOpacity, TextInput, ActivityIndicator,
 } from 'react-native';
+import AppSheet from '@/components/ui/AppSheet';
 import { X, CalendarDays, Send } from 'lucide-react-native';
 import { Colors } from '@/constants/Colors';
 import {
@@ -74,8 +74,11 @@ export default function ElectricityBatchLogModal({
   const validRows = rows.filter((r) => r.valid);
   const invalidEntered = rows.filter((r) => r.raw !== '' && !r.valid);
 
+  const submittingRef = useRef(false);
   const submit = async () => {
     if (validRows.length === 0) { setError('Please enter at least one valid reading'); return; }
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setSubmitting(true);
     setError('');
     try {
@@ -89,11 +92,13 @@ export default function ElectricityBatchLogModal({
       }));
       const res = await electricityService.submitReadingsBatch(propertyId, payload);
       if (!res.success) throw new Error(cleanServerError(res.error?.message) || 'Failed to submit readings');
-      await onSubmitted(validRows.length);
+      // Close first so the parent's success toast lands on the screen, not the closing sheet.
       onClose();
+      await onSubmitted(validRows.length);
     } catch (e: any) {
       setError(e?.message || 'Failed to submit readings');
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -101,17 +106,33 @@ export default function ElectricityBatchLogModal({
   const s = makeStyles(colors);
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={s.overlay}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }}>
-          <View style={s.sheet}>
-            <View style={s.header}>
-              <View style={{ flex: 1 }}>
-                <Text style={s.title}>Log All Meters</Text>
-                <Text style={s.subtitle}>{validRows.length} of {meters.length} ready to submit</Text>
-              </View>
-              <TouchableOpacity onPress={onClose} style={s.closeBtn}><X size={18} color={colors.textSecondary} /></TouchableOpacity>
-            </View>
+    <AppSheet
+      visible={visible}
+      onClose={onClose}
+      title="Log All Meters"
+      subtitle={`${validRows.length} of ${meters.length} ready to submit`}
+      contentContainerStyle={{ paddingHorizontal: 0, paddingBottom: 16 }}
+      footer={
+        <View style={{ paddingTop: 8 }}>
+          {error ? <Text style={[s.error, { marginHorizontal: 0 }]}>{error}</Text> : null}
+          {invalidEntered.length > 0 && !error ? (
+            <Text style={[s.warn, { marginHorizontal: 0 }]}>{invalidEntered.length} entr{invalidEntered.length === 1 ? 'y is' : 'ies are'} not above the opening and will be skipped.</Text>
+          ) : null}
+          <TouchableOpacity
+            style={[s.submitBtn, { marginHorizontal: 0 }, (validRows.length === 0 || submitting) && { opacity: 0.5 }]}
+            disabled={validRows.length === 0 || submitting}
+            onPress={submit}
+          >
+            {submitting ? <ActivityIndicator color="#fff" /> : (
+              <>
+                <Send size={16} color="#fff" />
+                <Text style={s.submitText}>Submit {validRows.length} Reading{validRows.length === 1 ? '' : 's'}</Text>
+              </>
+            )}
+          </TouchableOpacity>
+        </View>
+      }
+    >
 
             <TouchableOpacity style={s.dateRow} onPress={() => setShowPicker(true)}>
               <CalendarDays size={16} color={colors.primary} />
@@ -128,7 +149,7 @@ export default function ElectricityBatchLogModal({
               colors={colors}
             />
 
-            <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
+            <View style={{ padding: 16, paddingBottom: 8 }}>
               {rows.map((r) => (
                 <View key={r.meter.id} style={[s.meterRow, r.valid && { borderColor: colors.primary }, r.raw !== '' && !r.valid && { borderColor: '#ef4444' }]}>
                   <View style={{ flex: 1 }}>
@@ -150,28 +171,8 @@ export default function ElectricityBatchLogModal({
                 </View>
               ))}
               {meters.length === 0 && <Text style={s.meta}>No meters configured.</Text>}
-            </ScrollView>
-
-            {error ? <Text style={s.error}>{error}</Text> : null}
-            {invalidEntered.length > 0 && !error ? (
-              <Text style={s.warn}>{invalidEntered.length} entr{invalidEntered.length === 1 ? 'y is' : 'ies are'} not above the opening and will be skipped.</Text>
-            ) : null}
-            <TouchableOpacity
-              style={[s.submitBtn, (validRows.length === 0 || submitting) && { opacity: 0.5 }]}
-              disabled={validRows.length === 0 || submitting}
-              onPress={submit}
-            >
-              {submitting ? <ActivityIndicator color="#fff" /> : (
-                <>
-                  <Send size={16} color="#fff" />
-                  <Text style={s.submitText}>Submit {validRows.length} Reading{validRows.length === 1 ? '' : 's'}</Text>
-                </>
-              )}
-            </TouchableOpacity>
-          </View>
-        </KeyboardAvoidingView>
-      </View>
-    </Modal>
+            </View>
+    </AppSheet>
   );
 }
 

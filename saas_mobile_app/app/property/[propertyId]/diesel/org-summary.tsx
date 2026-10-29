@@ -1,5 +1,7 @@
 import React, { useCallback, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, RefreshControl } from 'react-native';
+import { ErrorState, LoadingState } from '@/components/ui/StateViews';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { Stack } from 'expo-router';
 import { Fuel, Zap, IndianRupee, Droplets, Building2 } from 'lucide-react-native';
 import { useTheme, useAuth } from '@/context';
@@ -29,7 +31,6 @@ export default function DieselOrgSummaryScreen() {
   const { membership } = useAuth();
   const orgId = membership?.org_id as string | undefined;
   const [period, setPeriod] = useState<Period>('month');
-  const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async (): Promise<OrgDieselSummary | null> => {
     if (!orgId) return null;
@@ -38,7 +39,8 @@ export default function DieselOrgSummaryScreen() {
     return res.data;
   }, [orgId, period]);
 
-  const { data, isLoading, error, refetch } = useServerQuery(['diesel-org-summary', orgId || 'none', period], load, { staleTime: 1000 * 60 * 2 });
+  const { data, isLoading, isFetching, error, refetch } = useServerQuery(['diesel-org-summary', orgId || 'none', period], load, { staleTime: 1000 * 60 * 2 });
+  const { refreshing, onRefresh } = usePullToRefresh(refetch);
   const s = data?.org_summary;
   const maxUnits = Math.max(1, ...(data?.properties ?? []).map((p) => p.period_total_units));
 
@@ -67,13 +69,13 @@ export default function DieselOrgSummaryScreen() {
       {!orgId ? (
         <View style={styles.center}><Text style={{ color: colors.textSecondary }}>No organization selected</Text></View>
       ) : isLoading && !data ? (
-        <View style={styles.center}><ActivityIndicator size="large" color={colors.primary} /></View>
+        <LoadingState variant="cards" count={3} style={{ padding: 16 }} />
       ) : error && !data ? (
-        <View style={styles.center}><Text style={{ color: '#EF4444', textAlign: 'center' }}>{String((error as Error).message)}</Text></View>
+        <ErrorState error={error} fallback="Couldn't load the summary." onRetry={() => { refetch(); }} retrying={isFetching} />
       ) : (
         <ScrollView
           contentContainerStyle={{ padding: 16, paddingBottom: 60 }}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await refetch(); setRefreshing(false); }} tintColor={colors.primary} />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
         >
           <View style={styles.tiles}>
             {tile('Litres', `${fmt(s?.total_litres ?? 0)} L`, Fuel, '#F59E0B', `Today ${fmt(s?.today_total ?? 0)} L`)}

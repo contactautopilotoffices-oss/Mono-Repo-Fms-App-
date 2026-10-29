@@ -8,8 +8,11 @@
  *                 (POST /requisitions/bulk-approval); each site keeps its own estimate
  *                 and is approved individually.
  */
-import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, TextInput, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, TextInput, ScrollView, TouchableOpacity } from 'react-native';
+import { toast } from '@/lib/toast';
+import { friendlyError } from '@/lib/errors';
+import IconButton from '@/components/ui/IconButton';
 import { Ionicons } from '@expo/vector-icons';
 import { pickDocument } from '@/components/ppm/mobile/pickDocument';
 import {
@@ -61,11 +64,13 @@ export default function RequisitionQuoteModal({
       const doc = await pickDocument({ extensions: QUOTE_EXTENSIONS, maxBytes: 10 * 1024 * 1024 });
       if (doc) setFile({ uri: doc.uri, name: doc.name, type: doc.mimeType });
     } catch (e) {
-      Alert.alert('File', e?.message || 'Could not pick the file');
+      toast.fromError(e, 'Could not pick the file.');
     }
   };
 
+  const submittingRef = useRef(false);
   const submit = async () => {
+    if (submittingRef.current) return;
     setError(null);
     if (approversLoading || approversError || !approvers.some((a) => a.id === approverId)) {
       setError('Please choose an available Org Super Admin or Ops Super Admin approver.');
@@ -75,6 +80,7 @@ export default function RequisitionQuoteModal({
       setError('Please select at least one property / site requisition.');
       return;
     }
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       if (mode === 'single') {
@@ -84,7 +90,7 @@ export default function RequisitionQuoteModal({
           vendorNotes: notes,
           quoteFile: file,
         });
-        Alert.alert('Sent for approval', 'Vendor quotation submitted and sent to the approver for review.');
+        toast.success('Sent for approval', 'Vendor quotation submitted and sent to the approver for review.');
       } else {
         const res = await bulkSubmitForApproval({
           organizationId,
@@ -93,7 +99,7 @@ export default function RequisitionQuoteModal({
           vendorNotes: notes,
           quoteFile: file,
         });
-        Alert.alert(
+        toast.success(
           'Sent for approval',
           `${res.updated_count} requisitions sent for individual approval.${res.failed_ids?.length ? ` ${res.failed_ids.length} could not be submitted; refresh and retry them.` : ''}`
         );
@@ -101,13 +107,14 @@ export default function RequisitionQuoteModal({
       onDone?.();
       onClose();
     } catch (e) {
-      setError(e?.message || 'Failed to submit');
+      setError(friendlyError(e, 'Failed to submit.'));
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
 
-  if (!visible) return null;
+  // Always rendered so the sheet can slide out (SheetModal keeps its last content).
   const title = mode === 'bulk' ? 'Upload Quote & Assign Approver (Multi-Site)' : 'Finalize Vendor Quote & Assign Approver';
   const subtitle = mode === 'bulk'
     ? 'Attach one vendor quotation and request approval for several requisitions. Each is approved separately.'
@@ -182,7 +189,7 @@ export default function RequisitionQuoteModal({
         <TouchableOpacity onPress={pick} style={[ui.row, ui.input, { backgroundColor: palette.input }]}>
           <Ionicons name="attach" size={18} color={ACCENT} />
           <Text style={{ color: file ? palette.text : palette.subtext, marginLeft: 8, flex: 1 }} numberOfLines={1}>{file ? file.name : 'Attach file (optional)'}</Text>
-          {file ? <TouchableOpacity onPress={() => setFile(null)}><Ionicons name="close-circle" size={18} color={palette.subtext} /></TouchableOpacity> : null}
+          {file ? <IconButton icon="close-circle" size={18} color={palette.subtext} accessibilityLabel="Remove file" onPress={() => setFile(null)} style={{ minWidth: 28, minHeight: 28 }} /> : null}
         </TouchableOpacity>
 
         <Text style={[ui.label, { color: palette.text }]}>Notes for the approver</Text>

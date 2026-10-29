@@ -14,7 +14,11 @@ import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, Modal, Alert,
   ActivityIndicator, KeyboardAvoidingView, Platform, RefreshControl,
 } from 'react-native';
-import { Network, Plus, Save, X, Clock, User as UserIcon, Shield, Trash2, Search } from 'lucide-react-native';
+import { Network, Plus, Save, Clock, User as UserIcon, Shield, Trash2, Search } from 'lucide-react-native';
+import Skeleton from '@/components/ui/Skeleton';
+import IconButton from '@/components/ui/IconButton';
+import { AppToast } from '@/components/ui/AppToast';
+import { toast } from '@/lib/toast';
 import {
   fetchSpocMatrix, saveSpocMatrix, SpocDomain, SpocRule, EscalationEmployee,
 } from '@/services/escalationService';
@@ -173,6 +177,7 @@ export default function SpocMatrix({ organizationId, propertyId }: Props) {
   }
 
   async function save() {
+    if (saving) return;
     setSaving(true);
     setError('');
     try {
@@ -191,7 +196,7 @@ export default function SpocMatrix({ organizationId, propertyId }: Props) {
       if (payloadRules.length === 0) return;
       const res = await saveSpocMatrix({ organizationId, propertyId: propertyId || null, domain, rules: payloadRules });
       if (res.error) throw new Error(res.error);
-      Alert.alert('Saved', 'SPOC matrix saved');
+      toast.success('SPOC matrix saved');
       await fetchAll();
     } catch (err: any) {
       setError(err.message || 'Save failed');
@@ -211,8 +216,17 @@ export default function SpocMatrix({ organizationId, propertyId }: Props) {
 
   if (loading) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color="#708F96" />
+      <View style={{ flex: 1, padding: 16, gap: 12 }}>
+        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 4 }}>
+          {[0, 1, 2].map((i) => <Skeleton key={i} width={84} height={32} borderRadius={16} />)}
+        </View>
+        {[0, 1, 2].map((i) => (
+          <View key={i} style={{ gap: 8 }}>
+            <Skeleton height={18} width="45%" />
+            <Skeleton height={44} borderRadius={12} />
+            <Skeleton height={44} borderRadius={12} />
+          </View>
+        ))}
       </View>
     );
   }
@@ -322,7 +336,7 @@ export default function SpocMatrix({ organizationId, propertyId }: Props) {
                 onPress={() => {
                   // Never hide a level that still holds a cell.
                   const used = Object.keys(draft).some((k) => Number(k.split('::')[1]) === levelCount);
-                  if (used) { Alert.alert('Level in use', `Clear the level ${levelCount} cells first.`); return; }
+                  if (used) { toast.warning('Level in use', `Clear the level ${levelCount} cells first.`); return; }
                   setLevelCount((n) => Math.max(1, n - 1));
                 }}
               >
@@ -398,7 +412,7 @@ function CellEditor({
   const apply = () => {
     const slaNum = sla.trim() ? Number(sla) : null;
     if (slaNum !== null && (!Number.isInteger(slaNum) || slaNum <= 0)) {
-      Alert.alert('Invalid SLA', 'SLA must be a positive whole number of hours');
+      toast.warning('Invalid SLA', 'SLA must be a positive whole number of hours.');
       return;
     }
     const cell: Cell = mode === 'person'
@@ -417,7 +431,7 @@ function CellEditor({
                 <Text style={styles.sheetTitle}>{titleCase(stage)} · Level {level}</Text>
                 <Text style={styles.sheetSub}>Pick a person, or a role so the cell keeps working when people change.</Text>
               </View>
-              <TouchableOpacity onPress={onClose}><X size={20} color="#94A3B8" /></TouchableOpacity>
+              <IconButton accessibilityLabel="Close" onPress={onClose} size={20} color="#94A3B8" />
             </View>
 
             <View style={styles.modeRow}>
@@ -495,6 +509,7 @@ function CellEditor({
           </View>
         </KeyboardAvoidingView>
       </View>
+      {Platform.OS === 'android' && <AppToast />}
     </Modal>
   );
 }

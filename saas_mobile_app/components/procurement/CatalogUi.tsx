@@ -4,20 +4,12 @@
  * Colours follow app/property/[propertyId]/procurement/index.tsx (accent #7CB9A8).
  */
 import React from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
-  ActivityIndicator,
-} from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/context';
+import AppSheet from '@/components/ui/AppSheet';
+import IconButton from '@/components/ui/IconButton';
+import { friendlyError } from '@/lib/errors';
 
 export const ACCENT = '#7CB9A8';
 export const DANGER = '#F43F5E';
@@ -112,40 +104,33 @@ export function Btn({ label, onPress, color = ACCENT, outline, disabled, loading
   );
 }
 
-/** Bottom-sheet style modal with a title bar and scrollable body. */
-export function Sheet({ visible, title, subtitle, onClose, children, footer, scroll = true }: any) {
-  const p = usePalette();
+/**
+ * Bottom-sheet style modal with a title bar and scrollable body. Built on the shared
+ * AppSheet: backdrop fades, Android back closes, the footer pads the bottom safe area
+ * and the last content stays on screen while the sheet slides out.
+ */
+export function Sheet({ visible, title, subtitle, onClose, children, footer, scroll = true, onClosed }: any) {
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <View style={[ui.backdrop, { backgroundColor: p.backdrop }]}>
-          <View style={[ui.sheet, { backgroundColor: p.sheet, borderColor: p.border }]}>
-            <View style={[ui.sheetHeader, { borderBottomColor: p.border }]}>
-              <View style={{ flex: 1, paddingRight: 12 }}>
-                <Text style={[ui.sheetTitle, { color: p.text }]} numberOfLines={2}>{title}</Text>
-                {subtitle ? <Text style={[ui.hint, { color: p.subtext, marginTop: 2 }]}>{subtitle}</Text> : null}
-              </View>
-              <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                <Ionicons name="close" size={24} color={p.subtext} />
-              </TouchableOpacity>
-            </View>
-            {scroll ? (
-              <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
-                {children}
-              </ScrollView>
-            ) : (
-              <View style={{ flex: 1 }}>{children}</View>
-            )}
-            {footer ? <View style={[ui.sheetFooter, { borderTopColor: p.border }]}>{footer}</View> : null}
-          </View>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+    <AppSheet
+      visible={!!visible}
+      onClose={onClose}
+      title={title}
+      subtitle={subtitle}
+      scrollable={scroll}
+      height={scroll ? undefined : '92%'}
+      onClosed={onClosed}
+      contentContainerStyle={scroll ? { paddingHorizontal: 16, paddingBottom: 32 } : undefined}
+      footer={footer ? <View style={ui.sheetFooterRow}>{footer}</View> : undefined}
+    >
+      {children}
+    </AppSheet>
   );
 }
 
 export function Banner({ text, kind = 'error', onClose }: any) {
   if (!text) return null;
+  // Server error strings can be technical; show a friendly sentence instead.
+  const shown = kind === 'error' ? friendlyError(text, 'Something went wrong. Please try again.') : text;
   const color = kind === 'success' ? SUCCESS : kind === 'warn' ? WARN : DANGER;
   return (
     <View style={[ui.banner, { borderColor: color, backgroundColor: color + '1A' }]}>
@@ -155,11 +140,9 @@ export function Banner({ text, kind = 'error', onClose }: any) {
         color={color}
         style={{ marginRight: 8 }}
       />
-      <Text style={{ color, flex: 1, fontSize: 12, fontWeight: '600' }}>{text}</Text>
+      <Text style={{ color, flex: 1, fontSize: 12, fontWeight: '600' }}>{shown}</Text>
       {onClose ? (
-        <TouchableOpacity onPress={onClose}>
-          <Ionicons name="close" size={16} color={color} />
-        </TouchableOpacity>
+        <IconButton icon="close" size={16} color={color} accessibilityLabel="Dismiss" onPress={onClose} style={{ minWidth: 32, minHeight: 32 }} />
       ) : null}
     </View>
   );
@@ -189,11 +172,7 @@ export const ui = StyleSheet.create({
     borderRadius: 12,
   },
   btnText: { fontSize: 13, fontWeight: '800' },
-  backdrop: { flex: 1, justifyContent: 'flex-end' },
-  sheet: { maxHeight: '92%', minHeight: '40%', borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 1 },
-  sheetHeader: { flexDirection: 'row', alignItems: 'center', padding: 16, borderBottomWidth: 1 },
-  sheetTitle: { fontSize: 17, fontWeight: '800' },
-  sheetFooter: { padding: 16, borderTopWidth: 1, flexDirection: 'row', gap: 10 },
+  sheetFooterRow: { flexDirection: 'row', gap: 10 },
   banner: {
     flexDirection: 'row',
     alignItems: 'center',

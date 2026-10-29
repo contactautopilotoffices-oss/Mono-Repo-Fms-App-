@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Trash2, AlertTriangle, Save, Pencil, Clock, ChevronDown } from 'lucide-react-native';
 import { Colors } from '@/constants/Colors';
 import { Generator, DieselReading, DGTariff, istToday, addDaysYmd, computeConsumedLitres, pickActiveTariffs } from '@/services/dieselService';
 import { CustomDatePicker } from '@/components/shared/CustomDatePicker';
+import { haptics } from '@/lib/haptics';
 
 // Short, human text for a failed save. Adds the server's own `error` string only when it is readable
 // (never a raw status line, JSON body, or JS exception text).
@@ -135,8 +136,10 @@ export function DieselLoggerCard({
     !isNaN(nClosingDiesel) && nClosingDiesel >= 0 && !exceedsAvailable &&
     !isNaN(nAdded) && nAdded >= 0;
 
+  const savingRef = useRef(false);
   const handleSaveEntry = async () => {
-    if (!hasValidReading) return;
+    if (!hasValidReading || savingRef.current) return;
+    savingRef.current = true;
     setIsSubmitting(true);
     setSaveError(null);
     try {
@@ -152,6 +155,8 @@ export function DieselLoggerCard({
         closing_diesel_level: nClosingDiesel,
         diesel_added_litres: nAdded,
       });
+      // No toast fires on this path (the card clears + advances the date), so confirm by touch.
+      haptics.success();
       setClosingHours('');
       setClosingKwh('');
       setClosingDiesel('');
@@ -161,8 +166,10 @@ export function DieselLoggerCard({
     } catch (e) {
       // Keep every typed value and the date so the user can retry
       console.error(e);
+      haptics.error();
       setSaveError(saveErrorText(e));
     } finally {
+      savingRef.current = false;
       setIsSubmitting(false);
     }
   };

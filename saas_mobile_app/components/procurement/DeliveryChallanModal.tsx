@@ -6,7 +6,7 @@
  * confirmed quantities to stock through the DB RPC confirm_requisition_delivery();
  * anything short stays pending for the next challan.
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, TextInput, ScrollView, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -14,6 +14,8 @@ import * as Crypto from 'expo-crypto';
 import { openDocumentUrl, pickDocument } from '@/components/ppm/mobile/pickDocument';
 import { confirmRequisitionDelivery, fetchRequisitionDeliveries } from '@/services/procurementRequisitionsService';
 import { ACCENT, Btn, SheetModal, ui } from './RequisitionUi';
+import { toast } from '@/lib/toast';
+import { friendlyError } from '@/lib/errors';
 
 const today = () => {
   const d = new Date();
@@ -54,7 +56,7 @@ export default function DeliveryChallanModal({ visible, requisitionId, title, pa
       setReceived(Object.fromEntries(next.map((l) => [l.catalog_item_id, l.pending_qty > 0 ? fmt(l.pending_qty) : '0'])));
       setRemarks({});
     } catch (e) {
-      setLoadError(e?.message || 'Could not load the delivery details');
+      setLoadError(friendlyError(e, 'Could not load the delivery details.'));
     } finally {
       setLoading(false);
     }
@@ -105,7 +107,7 @@ export default function DeliveryChallanModal({ visible, requisitionId, title, pa
       const name = a.fileName || `challan_${Date.now()}.jpg`;
       setFile({ uri: a.uri, name, type: a.mimeType || 'image/jpeg', size: a.fileSize || 0 });
     } catch (e) {
-      Alert.alert('Photo', e?.message || 'Could not get the photo');
+      toast.fromError(e, 'Could not get the photo.');
     }
   };
 
@@ -114,7 +116,7 @@ export default function DeliveryChallanModal({ visible, requisitionId, title, pa
       const doc = await pickDocument({ extensions: ['pdf', 'jpg', 'jpeg', 'png'], maxBytes: 10 * 1024 * 1024 });
       if (doc) setFile({ uri: doc.uri, name: doc.name, type: doc.mimeType, size: doc.size });
     } catch (e) {
-      Alert.alert('File', e?.message || 'Could not pick the file');
+      toast.fromError(e, 'Could not pick the file.');
     }
   };
 
@@ -127,7 +129,9 @@ export default function DeliveryChallanModal({ visible, requisitionId, title, pa
     ]);
   };
 
+  const submittingRef = useRef(false);
   const confirm = () => {
+    if (submittingRef.current) return;
     if (formError) {
       setSubmitError(formError);
       return;
@@ -140,6 +144,8 @@ export default function DeliveryChallanModal({ visible, requisitionId, title, pa
   };
 
   const submit = async () => {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setSubmitting(true);
     setSubmitError(null);
     try {
@@ -156,20 +162,21 @@ export default function DeliveryChallanModal({ visible, requisitionId, title, pa
       });
       const msg = `Challan ${challanNumber.trim()} saved. ${entered.length} item(s) added to stock.`;
       onConfirmed?.(msg);
-      Alert.alert('Delivery confirmed', msg);
+      toast.success('Delivery confirmed', msg);
       setFile(null);
       setChallanNumber('');
       setChallanDate(today());
       setIdempotencyKey(Crypto.randomUUID());
       await load();
     } catch (e) {
-      setSubmitError(e?.message || 'Could not save the challan');
+      setSubmitError(friendlyError(e, 'Could not save the challan.'));
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
 
-  if (!visible) return null;
+  // Always rendered (SheetModal keeps its last content while it slides out).
   const showForm = !loading && !loadError && canUpload && !fullyReceived;
 
   return (

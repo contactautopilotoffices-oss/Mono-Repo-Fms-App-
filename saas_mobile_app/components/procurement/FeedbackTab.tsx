@@ -11,8 +11,10 @@
  *
  * Renders inside a tab body: owns its FlatList with pull-to-refresh.
  */
-import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, FlatList, RefreshControl, ActivityIndicator, StyleSheet } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, TextInput, TouchableOpacity, FlatList, RefreshControl, StyleSheet } from 'react-native';
+import { friendlyError } from '@/lib/errors';
+import { LoadingState } from '@/components/ui/StateViews';
 import { Ionicons } from '@expo/vector-icons';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -49,6 +51,10 @@ export default function FeedbackTab({ organizationId, propertyId, isPropertyAdmi
   const [issuesOnly, setIssuesOnly] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [detail, setDetail] = useState<FeedbackItem | null>(null);
+  // Keep showing the last item while the detail sheet slides out.
+  const lastDetail = useRef<FeedbackItem | null>(null);
+  if (detail) lastDetail.current = detail;
+  const shown = detail || lastDetail.current;
 
   useEffect(() => {
     if (isPropertyAdmin) setSelectedPropertyId(propertyId);
@@ -80,7 +86,7 @@ export default function FeedbackTab({ organizationId, propertyId, isPropertyAdmi
   const stats = feedbackQuery.data?.stats ?? EMPTY_STATS;
   const loading = feedbackQuery.isLoading;
   const { refreshing, onRefresh } = usePullToRefresh(feedbackQuery.refetch);
-  const queryError = feedbackQuery.error && feedbackQuery.error !== dismissedError ? feedbackQuery.error.message : '';
+  const queryError = feedbackQuery.error && feedbackQuery.error !== dismissedError ? friendlyError(feedbackQuery.error, 'Could not load feedback.') : '';
   const error = actionError || queryError;
   const clearError = () => {
     setActionError('');
@@ -129,7 +135,7 @@ export default function FeedbackTab({ organizationId, propertyId, isPropertyAdmi
         await Sharing.shareAsync(file.uri, { mimeType: 'text/csv', dialogTitle: 'Feedback responses', UTI: 'public.comma-separated-values-text' });
       }
     } catch (e: any) {
-      setActionError(e?.message || 'Could not export responses');
+      setActionError(friendlyError(e, 'Could not export responses.'));
     }
   };
 
@@ -244,7 +250,7 @@ export default function FeedbackTab({ organizationId, propertyId, isPropertyAdmi
     </View>
   );
 
-  const cleanRemarks = detail ? String(detail.remarks || '').split('\n\nQuestion Remarks:')[0].split('Question Remarks:')[0].trim() : '';
+  const cleanRemarks = shown ? String(shown.remarks || '').split('\n\nQuestion Remarks:')[0].split('Question Remarks:')[0].trim() : '';
 
   return (
     <View style={{ flex: 1 }}>
@@ -255,7 +261,7 @@ export default function FeedbackTab({ organizationId, propertyId, isPropertyAdmi
         ListHeaderComponent={header}
         ListEmptyComponent={
           loading ? (
-            <ActivityIndicator color={ACCENT} style={{ marginTop: 32 }} />
+            <LoadingState variant="cards" count={3} style={{ paddingHorizontal: 0 }} />
           ) : (
             <Text style={{ color: p.subtext, textAlign: 'center', marginTop: 32 }}>No monthly feedback records found.</Text>
           )
@@ -278,21 +284,21 @@ export default function FeedbackTab({ organizationId, propertyId, isPropertyAdmi
       <Sheet
         visible={!!detail}
         onClose={() => setDetail(null)}
-        title={detail ? `${detail.properties?.name || 'Property'} · ${MONTH_NAMES[detail.month - 1]} ${detail.year}` : ''}
-        subtitle={detail ? `Submitted by ${detail.submitter?.full_name || 'Property Admin'} on ${new Date(detail.created_at).toLocaleString('en-IN')}` : ''}
+        title={shown ? `${shown.properties?.name || 'Property'} · ${MONTH_NAMES[shown.month - 1]} ${shown.year}` : ''}
+        subtitle={shown ? `Submitted by ${shown.submitter?.full_name || 'Property Admin'} on ${new Date(shown.created_at).toLocaleString('en-IN')}` : ''}
         footer={<Btn label="Close" outline color={p.subtext} onPress={() => setDetail(null)} style={{ flex: 1 }} />}
       >
-        {detail && (
+        {shown && (
           <View>
             <Text style={[ui.sectionTitle, { color: ACCENT, marginBottom: 8 }]}>Housekeeping, Beverages & Tissue</Text>
-            <DetailRow label="Material Received as Approved" value={detail.hk_received_as_approved} remark={detail.hk_received_remark} />
-            <DetailRow label="Material Quality Rating" value={detail.hk_material_quality} remark={detail.hk_quality_remark} />
+            <DetailRow label="Material Received as Approved" value={shown.hk_received_as_approved} remark={shown.hk_received_remark} />
+            <DetailRow label="Material Quality Rating" value={shown.hk_material_quality} remark={shown.hk_quality_remark} />
             <Text style={[ui.sectionTitle, { color: ACCENT, marginBottom: 8, marginTop: 6 }]}>Manpower</Text>
-            <DetailRow label="Quality Satisfaction" value={detail.manpower_quality_satisfaction} remark={detail.manpower_quality_remark} />
-            <DetailRow label="Reliever On-Time" value={detail.manpower_reliever_on_time} remark={detail.manpower_reliever_remark} />
+            <DetailRow label="Quality Satisfaction" value={shown.manpower_quality_satisfaction} remark={shown.manpower_quality_remark} />
+            <DetailRow label="Reliever On-Time" value={shown.manpower_reliever_on_time} remark={shown.manpower_reliever_remark} />
             <Text style={[ui.sectionTitle, { color: ACCENT, marginBottom: 8, marginTop: 6 }]}>AMC (Annual Maintenance Contract)</Text>
-            <DetailRow label="Service Report On-Time" value={detail.amc_service_report_on_time} remark={detail.amc_report_remark} />
-            <DetailRow label="Services Within Scheduled Time" value={detail.amc_services_on_schedule} remark={detail.amc_schedule_remark} />
+            <DetailRow label="Service Report On-Time" value={shown.amc_service_report_on_time} remark={shown.amc_report_remark} />
+            <DetailRow label="Services Within Scheduled Time" value={shown.amc_services_on_schedule} remark={shown.amc_schedule_remark} />
             {cleanRemarks ? (
               <View style={[ui.card, { backgroundColor: p.card, borderColor: p.border, marginTop: 6 }]}>
                 <Text style={[ui.sectionTitle, { color: p.subtext, marginBottom: 6 }]}>Remarks / Comments</Text>

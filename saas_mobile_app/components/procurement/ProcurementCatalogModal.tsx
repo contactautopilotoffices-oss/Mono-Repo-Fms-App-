@@ -1,5 +1,5 @@
 // @ts-nocheck
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -12,8 +12,12 @@ import {
   KeyboardAvoidingView,
   Platform,
   Alert,
-  Image,
 } from 'react-native';
+import { Image } from 'expo-image';
+import IconButton from '@/components/ui/IconButton';
+import { AppToast } from '@/components/ui/AppToast';
+import { LoadingState } from '@/components/ui/StateViews';
+import { toast } from '@/lib/toast';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
@@ -194,7 +198,7 @@ export default function ProcurementCatalogModal({
     if (Platform.OS === 'ios') {
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== 'granted') {
-        Alert.alert('Permission Required', 'Please allow access to photos.');
+        toast.warning('Permission required', 'Please allow access to photos.');
         return;
       }
     }
@@ -244,17 +248,20 @@ export default function ProcurementCatalogModal({
     }
   };
 
+  const submittingRef = useRef(false);
   const handleSubmit = async () => {
+    if (submittingRef.current) return;
     const validItems = items.filter(item => item.name.trim());
     if (validItems.length === 0 && cart.length === 0) {
-      Alert.alert('Missing Field', 'Please pick a catalog item or enter at least one item name.');
+      toast.warning('Pick a catalog item or enter at least one item name.');
       return;
     }
     if (!selectedProcurementId) {
-      Alert.alert('Selection Required', 'Please select a staff member to assign this request to.');
+      toast.warning('Select a staff member to assign this request to.');
       return;
     }
 
+    submittingRef.current = true;
     setIsSubmitting(true);
     try {
       // Upload photos first so a failure can be surfaced before the request is created.
@@ -324,13 +331,14 @@ export default function ProcurementCatalogModal({
         throw new Error(res.error || 'Failed to create material request');
       }
 
-      Alert.alert('Success', 'Material request submitted successfully.');
+      toast.success('Material request submitted');
       onSuccess?.();
       onClose();
     } catch (err: any) {
       console.error('Submit error:', err);
-      Alert.alert('Error', err.message || 'Failed to submit material request.');
+      toast.fromError(err, 'Failed to submit material request.');
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -338,34 +346,32 @@ export default function ProcurementCatalogModal({
   const customCount = items.filter(i => i.name.trim()).length;
   const hasValidItems = customCount > 0 || cart.length > 0;
 
-  if (!isOpen) return null;
-
+  // Always rendered: the Modal plays its slide-out when isOpen turns false.
   return (
     <Modal visible={isOpen} animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={{ flex: 1, backgroundColor: '#0F1521' }}
       >
         <View style={[styles.header, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
-          <TouchableOpacity onPress={onClose} style={styles.backBtn}>
-            <Ionicons name="chevron-down" size={24} color="#FFF" />
-          </TouchableOpacity>
+          <IconButton icon="chevron-down" size={24} color="#FFF" accessibilityLabel="Close" onPress={onClose} />
           <View style={{ alignItems: 'center' }}>
             <Text style={styles.headerTitle}>Material Request</Text>
             <Text style={styles.headerSubtitle}>Add items for procurement</Text>
           </View>
-          <View style={{ width: 40 }} />
+          <View style={{ width: 44 }} />
         </View>
 
         {isLoading ? (
-          <View style={styles.centered}>
-            <ActivityIndicator size="large" color="#7CB9A8" />
+          <View style={{ flex: 1 }}>
+            <LoadingState variant="cards" count={4} />
           </View>
         ) : (
           <ScrollView
             style={{ flex: 1 }}
             contentContainerStyle={styles.content}
             showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
           >
             {/* Account Selection, with the remaining budget like web */}
             <View style={styles.section}>
@@ -522,7 +528,7 @@ export default function ProcurementCatalogModal({
                       onPress={() => addToCart(item)}
                     >
                       {item.photo_url ? (
-                        <Image source={{ uri: item.photo_url }} style={{ width: 44, height: 44, borderRadius: 8, marginRight: 10 }} />
+                        <Image source={{ uri: item.photo_url }} style={{ width: 44, height: 44, borderRadius: 8, marginRight: 10 }} cachePolicy="memory-disk" transition={150} />
                       ) : (
                         <View
                           style={{
@@ -648,7 +654,7 @@ export default function ProcurementCatalogModal({
                   </View>
 
                   {item.photo && (
-                    <Image source={{ uri: item.photo }} style={styles.previewImage} />
+                    <Image source={{ uri: item.photo }} style={styles.previewImage} contentFit="cover" transition={150} />
                   )}
                 </View>
               ))}
@@ -677,6 +683,7 @@ export default function ProcurementCatalogModal({
           </View>
         )}
       </KeyboardAvoidingView>
+      {Platform.OS === 'android' && <AppToast />}
     </Modal>
   );
 }

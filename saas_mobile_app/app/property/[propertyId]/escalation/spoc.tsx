@@ -5,7 +5,8 @@
  */
 
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
+import IconButton from '@/components/ui/IconButton';
 import { useGlobalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -27,11 +28,11 @@ export default function EscalationSpocScreen() {
   return (
     <View style={{ flex: 1 }}>
       <LinearGradient colors={isDark ? ['#0f172a', '#1e1b4b', '#0f172a'] : ['#1e293b', '#334155', '#1e293b']} style={StyleSheet.absoluteFillObject} />
-      <SafeBlurView intensity={80} tint="dark" style={[styles.header, { paddingTop: insets.top + 10 }]}>
+      <SafeBlurView intensity={80} tint={isDark ? 'dark' : 'light'} style={[styles.header, { paddingTop: insets.top + 10 }]}>
         <View style={styles.headerTop}>
-          <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
+          <IconButton accessibilityLabel="Go back" style={styles.backBtn} onPress={() => router.back()}>
             <ChevronLeft size={22} color="#FFFFFF" />
-          </TouchableOpacity>
+          </IconButton>
           <View style={{ flex: 1, alignItems: 'center' }}>
             <Text style={styles.headerTitle}>Escalation SPOCs</Text>
             <Text style={styles.headerSub}>Per domain and level, organization-wide</Text>

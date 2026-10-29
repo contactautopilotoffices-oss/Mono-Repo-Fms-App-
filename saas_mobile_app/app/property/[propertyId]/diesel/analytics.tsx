@@ -21,6 +21,11 @@ import { queryKeys } from '@/utils/queryKeys';
 import { LinearGradient } from 'expo-linear-gradient';
 import { dieselApi, istToday, addDaysYmd, monthStartYmd } from '@/services/dieselApi';
 import SafeBlurView from '@/components/ui/SafeBlurView';
+import AppSheet from '@/components/ui/AppSheet';
+import IconButton from '@/components/ui/IconButton';
+import { LoadingState } from '@/components/ui/StateViews';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
+import { useAnalyticsPalette, ANALYTICS_PALETTES, GrowBar } from '@/components/electricity/AnalyticsKit';
 import {
   Fuel,
   TrendingUp,
@@ -82,10 +87,12 @@ const fmtKwh = (val: number) => val > 0 ? `${Math.round(val).toLocaleString()} k
 function GlassCard({ children, style, intensity = 40 }: { children: React.ReactNode; style?: any; intensity?: number }) {
   const { theme } = useTheme();
   const colors = Colors[theme];
+  const P = useAnalyticsPalette();
+  const styles = STYLES[P.mode];
   return (
-    <SafeBlurView intensity={intensity} tint="dark" style={[styles.glassCard, { borderColor: colors.glassBorder }, style]}>
+    <SafeBlurView intensity={intensity} tint={P.tint} style={[styles.glassCard, { borderColor: colors.glassBorder }, style]}>
       <LinearGradient
-        colors={['rgba(255,255,255,0.08)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.08)']}
+        colors={P.mode === 'dark' ? ['rgba(255,255,255,0.08)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.08)'] : P.glassGrad}
         style={StyleSheet.absoluteFillObject}
       />
       <View style={styles.glassCardInner}>{children}</View>
@@ -106,6 +113,8 @@ function SegmentedControl<T extends string>({
   onChange: (v: T) => void;
   activeColor?: string;
 }) {
+  const P = useAnalyticsPalette();
+  const styles = STYLES[P.mode];
   return (
     <View style={styles.segmentedRow}>
       {options.map((opt) => {
@@ -141,6 +150,8 @@ function TrendChart({
   formatValue?: (v: number) => string;
   fillGradient?: readonly [string, string, ...string[]];
 }) {
+  const P = useAnalyticsPalette();
+  const styles = STYLES[P.mode];
   if (data.length === 0) return null;
   const maxVal = Math.max(...data.map((d) => d.value), 1);
   const chartW = SCREEN_W - 72;
@@ -160,11 +171,11 @@ function TrendChart({
             return (
               <View key={i} style={[styles.barWrapper, { width: barW }]}>
                 <View style={[styles.barChartTrack, { backgroundColor: color + '18' }]}>
-                  <View
-                    style={[
-                      styles.barChartBar,
-                      { backgroundColor: color, height: `${Math.max(pct, 1)}%` },
-                    ]}
+                  <GrowBar
+                    pct={pct}
+                    minPct={1}
+                    delay={Math.min(i * 15, 300)}
+                    style={[styles.barChartBar, { backgroundColor: color }]}
                   />
                   {fillGradient && (
                     <LinearGradient
@@ -210,6 +221,8 @@ function MetricTile({
   onTimeframeChange?: (t: 'today' | 'month') => void;
   isCustom?: boolean;
 }) {
+  const P = useAnalyticsPalette();
+  const styles = STYLES[P.mode];
   return (
     <GlassCard style={[styles.metricTile, { borderTopWidth: 2, borderTopColor: accentColor + '60' }]}>
       <View style={styles.metricHeader}>
@@ -226,24 +239,24 @@ function MetricTile({
               onPress={() => onTimeframeChange('today')}
               style={[styles.metricToggleBtn, timeframe === 'today' && { backgroundColor: accentColor + '25' }]}
             >
-              <Text style={[styles.metricToggleText, { color: timeframe === 'today' ? accentColor : '#94A3B8' }]}>Today</Text>
+              <Text style={[styles.metricToggleText, { color: timeframe === 'today' ? accentColor : P.soft }]}>Today</Text>
             </TouchableOpacity>
             <TouchableOpacity
               onPress={() => onTimeframeChange('month')}
               style={[styles.metricToggleBtn, timeframe === 'month' && { backgroundColor: accentColor + '25' }]}
             >
-              <Text style={[styles.metricToggleText, { color: timeframe === 'month' ? accentColor : '#94A3B8' }]}>Month</Text>
+              <Text style={[styles.metricToggleText, { color: timeframe === 'month' ? accentColor : P.soft }]}>Month</Text>
             </TouchableOpacity>
           </View>
         ) : null}
       </View>
       <View style={styles.metricValueWrap}>
-        <Text style={[styles.metricValue, { color: '#E6EBEE' }]}>{value}</Text>
-        {unit && <Text style={[styles.metricUnit, { color: '#94A3B8' }]}>{unit}</Text>}
+        <Text style={[styles.metricValue, { color: P.text }]}>{value}</Text>
+        {unit && <Text style={[styles.metricUnit, { color: P.soft }]}>{unit}</Text>}
       </View>
       <View style={[styles.metricAccentLine, { backgroundColor: accentColor }]} />
-      {subtitle && <Text style={[styles.metricSub, { color: '#64748B' }]}>{subtitle}</Text>}
-      <Text style={[styles.metricLabel, { color: '#94A3B8' }]}>{label}</Text>
+      {subtitle && <Text style={[styles.metricSub, { color: P.mute }]}>{subtitle}</Text>}
+      <Text style={[styles.metricLabel, { color: P.soft }]}>{label}</Text>
     </GlassCard>
   );
 }
@@ -256,6 +269,8 @@ export default function DieselAnalyticsScreen() {
   const { theme } = useTheme();
   const colors = Colors[theme];
   const insets = useSafeAreaInsets();
+  const P = useAnalyticsPalette();
+  const styles = STYLES[P.mode];
 
   // UI State
   const [viewMode, setViewMode] = useState<'combined' | 'generator'>('combined');
@@ -272,7 +287,6 @@ export default function DieselAnalyticsScreen() {
   const [showGenPicker, setShowGenPicker] = useState(false);
 
   // Data State
-  const [isRefreshing, setIsRefreshing] = useState(false);
 
   const todayStr = istToday();
 
@@ -325,24 +339,21 @@ export default function DieselAnalyticsScreen() {
     }
   }, [propertyId, isCustomRange, dateFrom, dateTo]);
 
+  // The key carries the custom range, so each range is cached on its own and a range
+  // change fetches instead of reusing the previous range's data.
+  const rangeKey = isCustomRange && dateFrom && dateTo ? `${dateFrom}_${dateTo}` : 'default';
   const { data, isLoading, refetch } = useServerQuery(
-    queryKeys.property.dieselAnalytics(propertyId),
+    [...queryKeys.property.dieselAnalytics(propertyId), rangeKey],
     fetchData,
-    { staleTime: 1000 * 60 * 5, refetchOnMount: true }
+    { staleTime: 1000 * 60 * 5, refetchOnMount: true, placeholderData: (prev: any) => prev }
   );
 
   const generators = data?.generators ?? [];
   const activeTariff = data?.activeTariff ?? 0;
   const rawReadings = data?.rawReadings ?? { today: [], month: [], prevMonth: [], trend: [], custom: [] };
 
-  useEffect(() => {
-    refetch();
-  }, [isCustomRange, dateFrom, dateTo, refetch]);
-
-  const handleRefresh = useCallback(() => {
-    setIsRefreshing(true);
-    refetch().finally(() => setIsRefreshing(false));
-  }, [refetch]);
+  // Spinner only for a user pull, never for background refetches.
+  const { refreshing: isRefreshing, onRefresh: handleRefresh } = usePullToRefresh(refetch);
 
   // Derived Metrics
   const metrics = useMemo(() => {
@@ -459,18 +470,18 @@ export default function DieselAnalyticsScreen() {
   return (
     <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       {/* Gradient Background */}
-      <LinearGradient colors={['#0f172a', '#1e1b4b', '#0f172a']} style={StyleSheet.absoluteFillObject} />
+      <LinearGradient colors={P.mode === 'dark' ? ['#0f172a', '#1e1b4b', '#0f172a'] : P.bg} style={StyleSheet.absoluteFillObject} />
 
       {/* Header */}
       <GlassCard intensity={60} style={styles.headerCard}>
         <LinearGradient
-          colors={['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.1)']}
+          colors={P.headerGrad}
           style={StyleSheet.absoluteFillObject}
         />
         <View style={styles.headerTop}>
-          <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
-            <ArrowLeft size={20} color="#E6EBEE" />
-          </TouchableOpacity>
+          <IconButton accessibilityLabel="Back" style={styles.backBtn} onPress={() => router.back()}>
+            <ArrowLeft size={20} color={P.text} />
+          </IconButton>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Fuel size={18} color="#3B82F6" />
             <Text style={styles.headerTitle}>DG Power Analytics</Text>
@@ -506,12 +517,12 @@ export default function DieselAnalyticsScreen() {
               <Text style={[styles.scopeText, viewMode === 'generator' && styles.scopeTextActive]}>
                 Generator
               </Text>
-              {viewMode === 'generator' && <ChevronDown size={12} color="#E6EBEE" />}
+              {viewMode === 'generator' && <ChevronDown size={12} color={P.text} />}
             </TouchableOpacity>
           </View>
 
           <TouchableOpacity style={styles.dateRangeBtn} onPress={() => setShowDatePicker(true)}>
-            <Calendar size={14} color="#94A3B8" />
+            <Calendar size={14} color={P.soft} />
             <Text style={styles.dateRangeText}>
               {isCustomRange ? `${dateFrom} → ${dateTo}` : 'Date Range'}
             </Text>
@@ -522,15 +533,13 @@ export default function DieselAnalyticsScreen() {
         {viewMode === 'generator' && (
           <TouchableOpacity style={styles.genSelector} onPress={() => setShowGenPicker(true)}>
             <Text style={styles.genSelectorText}>{selectedGenName}</Text>
-            <ChevronDown size={14} color="#94A3B8" />
+            <ChevronDown size={14} color={P.soft} />
           </TouchableOpacity>
         )}
       </GlassCard>
 
-      {isLoading ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#708F96" />
-        </View>
+      {isLoading && !data ? (
+        <LoadingState variant="cards" count={3} style={{ paddingHorizontal: 16 }} />
       ) : (
         <ScrollView
           contentContainerStyle={styles.scrollContent}
@@ -579,19 +588,19 @@ export default function DieselAnalyticsScreen() {
               <View style={[styles.metricIconWrap, { backgroundColor: 'rgba(249,115,22,0.15)' }]}>
                 <BarChart3 size={18} color="#F97316" />
               </View>
-              <Text style={[styles.metricLabel, { color: '#94A3B8', marginTop: 0 }]}>DAILY AVERAGE</Text>
+              <Text style={[styles.metricLabel, { color: P.soft, marginTop: 0 }]}>DAILY AVERAGE</Text>
             </View>
             <View style={styles.averageValues}>
               <View>
-                <Text style={[styles.metricValue, { color: '#E6EBEE' }]}>{fmtCost(Math.round(metrics.averages.cost))}</Text>
+                <Text style={[styles.metricValue, { color: P.text }]}>{fmtCost(Math.round(metrics.averages.cost))}</Text>
                 <View style={[styles.miniLine, { backgroundColor: '#F97316' }]} />
               </View>
               <View>
-                <Text style={[styles.averageValueSecondary, { color: '#94A3B8' }]}>{fmtLitres(Math.round(metrics.averages.litres))}</Text>
+                <Text style={[styles.averageValueSecondary, { color: P.soft }]}>{fmtLitres(Math.round(metrics.averages.litres))}</Text>
                 <View style={[styles.miniLine, { backgroundColor: '#FDBA74' }]} />
               </View>
               <View>
-                <Text style={[styles.averageValueSecondary, { color: '#94A3B8' }]}>{fmtKwh(Math.round(metrics.averages.kwh))}</Text>
+                <Text style={[styles.averageValueSecondary, { color: P.soft }]}>{fmtKwh(Math.round(metrics.averages.kwh))}</Text>
                 <View style={[styles.miniLine, { backgroundColor: '#F97316' }]} />
               </View>
             </View>
@@ -601,8 +610,8 @@ export default function DieselAnalyticsScreen() {
           <GlassCard style={styles.chartCard}>
             <View style={styles.chartHeader}>
               <View>
-                <Text style={[styles.chartTitle, { color: '#E6EBEE' }]}>Consumption Trends</Text>
-                <Text style={[styles.chartSub, { color: '#64748B' }]}>
+                <Text style={[styles.chartTitle, { color: P.text }]}>Consumption Trends</Text>
+                <Text style={[styles.chartSub, { color: P.mute }]}>
                   {isCustomRange ? `${dateFrom} to ${dateTo}` : 'Analyze usage patterns over time'}
                 </Text>
               </View>
@@ -615,22 +624,22 @@ export default function DieselAnalyticsScreen() {
                   onPress={() => setTrendMetric('cost')}
                   style={[styles.chartToggleBtn, trendMetric === 'cost' && { backgroundColor: 'rgba(16,185,129,0.15)' }]}
                 >
-                  <IndianRupee size={12} color={trendMetric === 'cost' ? '#10B981' : '#64748B'} />
-                  <Text style={[styles.chartToggleText, { color: trendMetric === 'cost' ? '#10B981' : '#64748B' }]}>Cost</Text>
+                  <IndianRupee size={12} color={trendMetric === 'cost' ? '#10B981' : P.mute} />
+                  <Text style={[styles.chartToggleText, { color: trendMetric === 'cost' ? '#10B981' : P.mute }]}>Cost</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={() => setTrendMetric('litres')}
                   style={[styles.chartToggleBtn, trendMetric === 'litres' && { backgroundColor: 'rgba(100,116,139,0.15)' }]}
                 >
-                  <Fuel size={12} color={trendMetric === 'litres' ? '#E6EBEE' : '#64748B'} />
-                  <Text style={[styles.chartToggleText, { color: trendMetric === 'litres' ? '#E6EBEE' : '#64748B' }]}>Litres</Text>
+                  <Fuel size={12} color={trendMetric === 'litres' ? P.text : P.mute} />
+                  <Text style={[styles.chartToggleText, { color: trendMetric === 'litres' ? P.text : P.mute }]}>Litres</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={() => setTrendMetric('kwh')}
                   style={[styles.chartToggleBtn, trendMetric === 'kwh' && { backgroundColor: 'rgba(249,115,22,0.15)' }]}
                 >
-                  <Activity size={12} color={trendMetric === 'kwh' ? '#F97316' : '#64748B'} />
-                  <Text style={[styles.chartToggleText, { color: trendMetric === 'kwh' ? '#F97316' : '#64748B' }]}>kWh</Text>
+                  <Activity size={12} color={trendMetric === 'kwh' ? '#F97316' : P.mute} />
+                  <Text style={[styles.chartToggleText, { color: trendMetric === 'kwh' ? '#F97316' : P.mute }]}>kWh</Text>
                 </TouchableOpacity>
               </View>
               <View style={styles.periodToggleRow}>
@@ -651,25 +660,25 @@ export default function DieselAnalyticsScreen() {
 
             {trendChartData.every((d) => d.value === 0) ? (
               <View style={styles.chartEmpty}>
-                <TrendingUp size={32} color="#334155" />
-                <Text style={[styles.chartEmptyText, { color: '#64748B' }]}>No data logged for selected period</Text>
+                <TrendingUp size={32} color={P.faint} />
+                <Text style={[styles.chartEmptyText, { color: P.mute }]}>No data logged for selected period</Text>
               </View>
             ) : (
               <TrendChart
                 data={trendChartData}
                 height={200}
-                color={trendMetric === 'cost' ? '#10B981' : trendMetric === 'kwh' ? '#F97316' : '#64748B'}
-                labelColor="#64748B"
+                color={trendMetric === 'cost' ? '#10B981' : trendMetric === 'kwh' ? '#F97316' : P.mute}
+                labelColor={P.mute}
                 formatValue={(v) => (trendMetric === 'cost' ? `₹${v}` : trendMetric === 'kwh' ? `${v}kWh` : `${v}L`)}
-                fillGradient={trendMetric === 'cost' ? ['#10B981', '#064E3B'] : trendMetric === 'kwh' ? ['#F97316', '#7C2D12'] : ['#64748B', '#1E293B']}
+                fillGradient={trendMetric === 'cost' ? ['#10B981', '#064E3B'] : trendMetric === 'kwh' ? ['#F97316', '#7C2D12'] : [P.mute, '#1E293B']}
               />
             )}
           </GlassCard>
 
           {/* Generator Comparison */}
           <GlassCard style={styles.chartCard}>
-            <Text style={[styles.chartTitle, { color: '#E6EBEE' }]}>Generator Comparison</Text>
-            <Text style={[styles.chartSub, { color: '#64748B', marginBottom: 12 }]}>Total litres consumed</Text>
+            <Text style={[styles.chartTitle, { color: P.text }]}>Generator Comparison</Text>
+            <Text style={[styles.chartSub, { color: P.mute, marginBottom: 12 }]}>Total litres consumed</Text>
             {generators.map((g) => {
               const total = perGenTotals[g.id] ?? 0;
               const maxTotal = Math.max(...Object.values(perGenTotals), 1);
@@ -677,15 +686,15 @@ export default function DieselAnalyticsScreen() {
               return (
                 <View key={g.id} style={styles.genCompareRow}>
                   <View style={styles.genCompareLeft}>
-                    <Text style={[styles.genCompareName, { color: '#E6EBEE' }]}>{g.name}</Text>
-                    <Text style={[styles.genCompareMeta, { color: '#64748B' }]}>{g.capacity_kva ?? '?'} KVA</Text>
+                    <Text style={[styles.genCompareName, { color: P.text }]}>{g.name}</Text>
+                    <Text style={[styles.genCompareMeta, { color: P.mute }]}>{g.capacity_kva ?? '?'} KVA</Text>
                   </View>
                   <View style={styles.genCompareBarWrap}>
-                    <View style={[styles.genCompareTrack, { backgroundColor: 'rgba(255,255,255,0.06)' }]}>
-                      <View style={[styles.genCompareFill, { width: `${pct}%`, backgroundColor: '#708F96' }]} />
+                    <View style={[styles.genCompareTrack, { backgroundColor: P.track }]}>
+                      <GrowBar axis="width" pct={pct} style={[styles.genCompareFill, { backgroundColor: '#708F96' }]} />
                     </View>
                   </View>
-                  <Text style={[styles.genCompareValue, { color: '#E6EBEE' }]}>{total.toFixed(0)} L</Text>
+                  <Text style={[styles.genCompareValue, { color: P.text }]}>{total.toFixed(0)} L</Text>
                 </View>
               );
             })}
@@ -694,7 +703,7 @@ export default function DieselAnalyticsScreen() {
           {/* Low Fuel Alerts */}
           {lowFuelAlerts.length > 0 && (
             <GlassCard style={[styles.chartCard, { borderColor: 'rgba(255,159,10,0.20)' }]}>
-              <Text style={[styles.chartTitle, { color: '#E6EBEE', marginBottom: 10 }]}>Low Fuel Alerts</Text>
+              <Text style={[styles.chartTitle, { color: P.text, marginBottom: 10 }]}>Low Fuel Alerts</Text>
               {lowFuelAlerts.map((g) => (
                 <View key={g.id} style={[styles.alertRow, { backgroundColor: 'rgba(255,159,10,0.10)', borderColor: 'rgba(255,159,10,0.20)' }]}>
                   <AlertTriangle size={14} color="#FF9F0A" />
@@ -708,11 +717,11 @@ export default function DieselAnalyticsScreen() {
 
           {/* Generator Summary Table */}
           <GlassCard style={styles.chartCard}>
-            <Text style={[styles.chartTitle, { color: '#E6EBEE', marginBottom: 10 }]}>Generator Summary</Text>
+            <Text style={[styles.chartTitle, { color: P.text, marginBottom: 10 }]}>Generator Summary</Text>
             <View style={styles.tableHeader}>
-              <Text style={[styles.tableH, { color: '#64748B', flex: 2 }]}>Generator</Text>
-              <Text style={[styles.tableH, { color: '#64748B', textAlign: 'right' }]}>Total L</Text>
-              <Text style={[styles.tableH, { color: '#64748B', textAlign: 'right' }]}>Avg/Day</Text>
+              <Text style={[styles.tableH, { color: P.mute, flex: 2 }]}>Generator</Text>
+              <Text style={[styles.tableH, { color: P.mute, textAlign: 'right' }]}>Total L</Text>
+              <Text style={[styles.tableH, { color: P.mute, textAlign: 'right' }]}>Avg/Day</Text>
             </View>
             {generators.map((g) => {
               const total = perGenTotals[g.id] ?? 0;
@@ -720,15 +729,15 @@ export default function DieselAnalyticsScreen() {
                 ? Math.max(1, Math.round((new Date(dateTo).getTime() - new Date(dateFrom).getTime()) / (24 * 60 * 60 * 1000)) + 1)
                 : 30;
               return (
-                <View key={g.id} style={[styles.tableRow, { borderColor: 'rgba(255,255,255,0.06)' }]}>
+                <View key={g.id} style={[styles.tableRow, { borderColor: P.track }]}>
                   <View style={{ flex: 2 }}>
-                    <Text style={[styles.tableName, { color: '#E6EBEE' }]}>{g.name}</Text>
-                    <Text style={[styles.tableMeta, { color: '#64748B' }]}>
+                    <Text style={[styles.tableName, { color: P.text }]}>{g.name}</Text>
+                    <Text style={[styles.tableMeta, { color: P.mute }]}>
                       {g.capacity_kva ?? '?'} KVA · {g.tank_capacity_litres ?? '?'} L tank
                     </Text>
                   </View>
-                  <Text style={[styles.tableVal, { color: '#E6EBEE', textAlign: 'right' }]}>{total.toFixed(0)}</Text>
-                  <Text style={[styles.tableVal, { color: '#94A3B8', textAlign: 'right' }]}>{(total / days).toFixed(1)}</Text>
+                  <Text style={[styles.tableVal, { color: P.text, textAlign: 'right' }]}>{total.toFixed(0)}</Text>
+                  <Text style={[styles.tableVal, { color: P.soft, textAlign: 'right' }]}>{(total / days).toFixed(1)}</Text>
                 </View>
               );
             })}
@@ -739,24 +748,36 @@ export default function DieselAnalyticsScreen() {
       )}
 
       {/* Date Range Modal */}
-      <Modal visible={showDatePicker} transparent animationType="slide">
-        <SafeBlurView intensity={60} tint="dark" style={styles.modalOverlay}>
-          <GlassCard style={styles.modalSheet}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: '#E6EBEE' }]}>Select Date Range</Text>
-              <TouchableOpacity onPress={() => setShowDatePicker(false)}>
-                <X size={20} color="#94A3B8" />
+      <AppSheet
+        visible={showDatePicker}
+        onClose={() => setShowDatePicker(false)}
+        title="Select Date Range"
+        footer={
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={[styles.modalBtn, { backgroundColor: P.line }]}
+                onPress={() => { setIsCustomRange(false); setDateFrom(''); setDateTo(''); setShowDatePicker(false); }}
+              >
+                <Text style={[styles.modalBtnText, { color: P.soft }]}>Reset</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalBtn, { backgroundColor: '#708F96' }]}
+                onPress={() => { if (dateFrom && dateTo) setIsCustomRange(true); setShowDatePicker(false); }}
+              >
+                <Text style={[styles.modalBtnText, { color: '#FFFFFF' }]}>Apply</Text>
               </TouchableOpacity>
             </View>
+        }
+      >
             <View style={styles.dateInputs}>
-              <View style={[styles.dateInputWrap, { borderColor: 'rgba(255,255,255,0.12)' }]}>
-                <Text style={[styles.dateInputLabel, { color: '#64748B' }]}>From</Text>
+              <View style={[styles.dateInputWrap, { borderColor: P.chipBorder }]}>
+                <Text style={[styles.dateInputLabel, { color: P.mute }]}>From</Text>
                 {/* Using text representation for date — native date pickers can be added */}
-                <Text style={[styles.dateInputValue, { color: '#E6EBEE' }]}>{dateFrom || 'YYYY-MM-DD'}</Text>
+                <Text style={[styles.dateInputValue, { color: P.text }]}>{dateFrom || 'YYYY-MM-DD'}</Text>
               </View>
-              <View style={[styles.dateInputWrap, { borderColor: 'rgba(255,255,255,0.12)' }]}>
-                <Text style={[styles.dateInputLabel, { color: '#64748B' }]}>To</Text>
-                <Text style={[styles.dateInputValue, { color: '#E6EBEE' }]}>{dateTo || 'YYYY-MM-DD'}</Text>
+              <View style={[styles.dateInputWrap, { borderColor: P.chipBorder }]}>
+                <Text style={[styles.dateInputLabel, { color: P.mute }]}>To</Text>
+                <Text style={[styles.dateInputValue, { color: P.text }]}>{dateTo || 'YYYY-MM-DD'}</Text>
               </View>
             </View>
             <View style={styles.presetRow}>
@@ -767,61 +788,35 @@ export default function DieselAnalyticsScreen() {
               ].map((preset) => (
                 <TouchableOpacity
                   key={preset.label}
-                  style={[styles.presetBtn, { borderColor: 'rgba(255,255,255,0.12)' }]}
+                  style={[styles.presetBtn, { borderColor: P.chipBorder }]}
                   onPress={() => { setDateFrom(preset.from); setDateTo(preset.to); }}
                 >
-                  <Text style={[styles.presetText, { color: '#94A3B8' }]}>{preset.label}</Text>
+                  <Text style={[styles.presetText, { color: P.soft }]}>{preset.label}</Text>
                 </TouchableOpacity>
               ))}
             </View>
-            <View style={styles.modalActions}>
-              <TouchableOpacity
-                style={[styles.modalBtn, { backgroundColor: 'rgba(255,255,255,0.08)' }]}
-                onPress={() => { setIsCustomRange(false); setDateFrom(''); setDateTo(''); setShowDatePicker(false); }}
-              >
-                <Text style={[styles.modalBtnText, { color: '#94A3B8' }]}>Reset</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.modalBtn, { backgroundColor: '#708F96' }]}
-                onPress={() => { if (dateFrom && dateTo) setIsCustomRange(true); setShowDatePicker(false); }}
-              >
-                <Text style={[styles.modalBtnText, { color: '#FFFFFF' }]}>Apply</Text>
-              </TouchableOpacity>
-            </View>
-          </GlassCard>
-        </SafeBlurView>
-      </Modal>
+      </AppSheet>
 
       {/* Generator Picker Modal */}
-      <Modal visible={showGenPicker} transparent animationType="slide">
-        <SafeBlurView intensity={60} tint="dark" style={styles.modalOverlay}>
-          <GlassCard style={styles.modalSheet}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: '#E6EBEE' }]}>Select Generator</Text>
-              <TouchableOpacity onPress={() => setShowGenPicker(false)}>
-                <X size={20} color="#94A3B8" />
-              </TouchableOpacity>
-            </View>
+      <AppSheet visible={showGenPicker} onClose={() => setShowGenPicker(false)} title="Select Generator">
             {generators.map((g) => (
               <TouchableOpacity
                 key={g.id}
                 style={[styles.genOption, selectedGenId === g.id && { backgroundColor: 'rgba(112,143,150,0.15)' }]}
                 onPress={() => { setSelectedGenId(g.id); setShowGenPicker(false); }}
               >
-                <Text style={[styles.genOptionText, { color: '#E6EBEE' }]}>{g.name}</Text>
+                <Text style={[styles.genOptionText, { color: P.text }]}>{g.name}</Text>
                 {selectedGenId === g.id && <View style={styles.genOptionDot} />}
               </TouchableOpacity>
             ))}
-          </GlassCard>
-        </SafeBlurView>
-      </Modal>
+      </AppSheet>
     </View>
   );
 }
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
-const styles = StyleSheet.create({
+const makeStyles = (P: any) => StyleSheet.create({
   container: { flex: 1 },
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   scrollContent: { padding: 16, paddingTop: 8, paddingBottom: 100 },
@@ -838,8 +833,8 @@ const styles = StyleSheet.create({
   // Header
   headerCard: { margin: 16, marginBottom: 8, marginTop: 8 },
   headerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
-  backBtn: { width: 36, height: 36, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.08)', justifyContent: 'center', alignItems: 'center' },
-  headerTitle: { fontSize: 20, fontFamily: 'Poppins-Bold', color: '#E6EBEE' },
+  backBtn: { width: 36, height: 36, borderRadius: 12, backgroundColor: P.line, justifyContent: 'center', alignItems: 'center' },
+  headerTitle: { fontSize: 20, fontFamily: 'Poppins-Bold', color: P.text },
 
   tariffBadge: {
     flexDirection: 'row',
@@ -855,17 +850,17 @@ const styles = StyleSheet.create({
   tariffText: { fontSize: 11, fontFamily: 'Urbanist-Bold' },
 
   headerControls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
-  scopeToggle: { flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 10, padding: 3 },
+  scopeToggle: { flexDirection: 'row', backgroundColor: P.track, borderRadius: 10, padding: 3 },
   scopeBtn: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 8 },
-  scopeBtnActive: { backgroundColor: 'rgba(255,255,255,0.12)' },
-  scopeText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: '#94A3B8' },
-  scopeTextActive: { color: '#E6EBEE' },
+  scopeBtnActive: { backgroundColor: P.chipActive },
+  scopeText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: P.soft },
+  scopeTextActive: { color: P.text },
 
-  dateRangeBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.06)' },
-  dateRangeText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: '#94A3B8' },
+  dateRangeBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10, backgroundColor: P.track },
+  dateRangeText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: P.soft },
 
-  genSelector: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.04)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
-  genSelectorText: { fontSize: 13, fontFamily: 'Poppins-Bold', color: '#E6EBEE' },
+  genSelector: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: P.hairline, borderWidth: 1, borderColor: P.line },
+  genSelectorText: { fontSize: 13, fontFamily: 'Poppins-Bold', color: P.text },
 
   // Tiles
   tilesRow: { flexDirection: 'row', gap: 10, marginBottom: 10 },
@@ -874,7 +869,7 @@ const styles = StyleSheet.create({
   metricIconWrap: { width: 36, height: 36, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
   customBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
   customBadgeText: { fontSize: 10, fontFamily: 'Urbanist-Bold' },
-  metricToggle: { flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 8, padding: 2 },
+  metricToggle: { flexDirection: 'row', backgroundColor: P.track, borderRadius: 8, padding: 2 },
   metricToggleBtn: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
   metricToggleText: { fontSize: 10, fontFamily: 'Urbanist-Bold' },
   metricValueWrap: { flexDirection: 'row', alignItems: 'baseline', gap: 4, marginBottom: 4 },
@@ -897,14 +892,14 @@ const styles = StyleSheet.create({
   chartTitle: { fontSize: 16, fontFamily: 'Poppins-Bold' },
   chartSub: { fontSize: 12, fontFamily: 'Urbanist-Medium', marginTop: 2 },
   chartToggles: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
-  metricToggleRow: { flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 10, padding: 3, gap: 2 },
+  metricToggleRow: { flexDirection: 'row', backgroundColor: P.track, borderRadius: 10, padding: 3, gap: 2 },
   chartToggleBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 },
   chartToggleText: { fontSize: 11, fontFamily: 'Urbanist-Bold' },
   periodToggleRow: { flexDirection: 'row', gap: 6 },
-  periodToggleBtn: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)' },
-  periodToggleBtnActive: { backgroundColor: '#E6EBEE', borderColor: '#E6EBEE' },
-  periodToggleText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: '#94A3B8' },
-  periodToggleTextActive: { color: '#0F172A' },
+  periodToggleBtn: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1, borderColor: P.chipBorder },
+  periodToggleBtnActive: { backgroundColor: P.periodActiveBg, borderColor: P.periodActiveBg },
+  periodToggleText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: P.soft },
+  periodToggleTextActive: { color: P.periodActiveText },
 
   chartEmpty: { height: 160, justifyContent: 'center', alignItems: 'center', gap: 8 },
   chartEmptyText: { fontSize: 13, fontFamily: 'Urbanist-Medium' },
@@ -920,7 +915,7 @@ const styles = StyleSheet.create({
   barChartXLabel: { fontSize: 9, fontFamily: 'Urbanist-Medium', marginTop: 4, textAlign: 'center', width: '100%' },
 
   // Generator Comparison
-  genCompareRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderBottomWidth: 1, borderColor: 'rgba(255,255,255,0.04)' },
+  genCompareRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderBottomWidth: 1, borderColor: P.hairline },
   genCompareLeft: { width: 100 },
   genCompareName: { fontSize: 13, fontFamily: 'Poppins-Bold' },
   genCompareMeta: { fontSize: 10, fontFamily: 'Urbanist-Medium', marginTop: 1 },
@@ -934,7 +929,7 @@ const styles = StyleSheet.create({
   alertText: { fontSize: 12, fontFamily: 'Urbanist-Medium', flex: 1 },
 
   // Table
-  tableHeader: { flexDirection: 'row', paddingVertical: 8, borderBottomWidth: 1, borderColor: 'rgba(255,255,255,0.08)', marginBottom: 4 },
+  tableHeader: { flexDirection: 'row', paddingVertical: 8, borderBottomWidth: 1, borderColor: P.line, marginBottom: 4 },
   tableH: { fontSize: 10, fontFamily: 'Urbanist-Bold', textTransform: 'uppercase', letterSpacing: 0.3 },
   tableRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1 },
   tableName: { fontSize: 13, fontFamily: 'Poppins-Bold' },
@@ -942,9 +937,9 @@ const styles = StyleSheet.create({
   tableVal: { fontSize: 13, fontFamily: 'Poppins-Bold', flex: 1 },
 
   // Segmented
-  segmentedRow: { flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 10, padding: 3, gap: 2 },
+  segmentedRow: { flexDirection: 'row', backgroundColor: P.track, borderRadius: 10, padding: 3, gap: 2 },
   segmentBtn: { flex: 1, alignItems: 'center', paddingVertical: 6, borderRadius: 8 },
-  segmentText: { fontSize: 12, fontFamily: 'Urbanist-Bold', color: '#94A3B8' },
+  segmentText: { fontSize: 12, fontFamily: 'Urbanist-Bold', color: P.soft },
   segmentTextActive: { color: '#FFFFFF' },
 
   // Modal
@@ -967,3 +962,6 @@ const styles = StyleSheet.create({
   genOptionText: { fontSize: 14, fontFamily: 'Poppins-Bold' },
   genOptionDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#708F96' },
 });
+
+// One StyleSheet per theme, built once.
+const STYLES = { dark: makeStyles(ANALYTICS_PALETTES.dark), light: makeStyles(ANALYTICS_PALETTES.light) };

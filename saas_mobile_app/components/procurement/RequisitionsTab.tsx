@@ -14,7 +14,11 @@
  * (web SHOW_LEGACY_PER_PROPERTY_CONTROLS = false).
  */
 import React, { useCallback, useMemo, useState } from 'react';
-import { View, Text, TextInput, FlatList, TouchableOpacity, RefreshControl, ActivityIndicator, Alert, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, TextInput, FlatList, TouchableOpacity, RefreshControl, Alert, ScrollView, StyleSheet } from 'react-native';
+import { toast } from '@/lib/toast';
+import { friendlyError } from '@/lib/errors';
+import { LoadingState, ErrorState } from '@/components/ui/StateViews';
+import FadeInView from '@/components/ui/FadeInView';
 import { Ionicons } from '@expo/vector-icons';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { useTheme } from '@/context';
@@ -100,7 +104,7 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
       }),
     { placeholderData: keepPreviousData }
   );
-  const loadError = requisitionsError ? requisitionsError.message || 'Could not load requisitions' : null;
+  const loadError = requisitionsError ? friendlyError(requisitionsError, 'Could not load requisitions.') : null;
   const { refreshing, onRefresh } = usePullToRefresh(refetchRequisitions);
 
   const invalidateRequisitions = useCallback(
@@ -120,7 +124,7 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
   const approversError = !organizationId
     ? 'Select an organization to load approvers.'
     : approversQuery.error
-      ? approversQuery.error.message || 'Could not load approvers. Please retry.'
+      ? friendlyError(approversQuery.error, 'Could not load approvers. Please retry.')
       : '';
   const fetchApprovers = useCallback(() => {
     approversQuery.refetch();
@@ -147,13 +151,14 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
   const canChallan = (r: MonthlyRequisition) => (isPropertyAdmin || isOpsSuperAdmin) && (r.status === 'approved' || r.status === 'ordered');
 
   const handleExport = async (r: MonthlyRequisition) => {
+    if (exportingId) return;
     setExportingId(r.id);
     try {
       const uri = await downloadRequisitionExcel(r);
       const monthName = MONTH_NAMES[(r.requisition_month || 1) - 1];
       await shareFile(uri, XLSX_MIME, `${r.property?.name || 'Requisition'} ${monthName} ${r.requisition_year}.xlsx`);
     } catch (e) {
-      Alert.alert('Export failed', e?.message || 'Could not download the Excel sheet.');
+      toast.fromError(e, 'Could not download the Excel sheet.');
     } finally {
       setExportingId(null);
     }
@@ -170,13 +175,14 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
           text: 'Delete',
           style: 'destructive',
           onPress: async () => {
+            if (deletingId) return;
             setDeletingId(r.id);
             try {
               await deleteRequisition(r.id);
               queryClient.setQueryData<MonthlyRequisition[]>(requisitionsKey, (prev) => (prev || []).filter((x) => x.id !== r.id));
               invalidateRequisitions();
             } catch (e) {
-              Alert.alert('Error', e?.message || 'Failed to delete requisition');
+              toast.fromError(e, 'Failed to delete requisition.');
             } finally {
               setDeletingId(null);
             }
@@ -190,12 +196,13 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
   const years = [now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1];
   const propertyName = requisitions[0]?.property?.name || '';
 
-  const renderItem = ({ item: r }: { item: MonthlyRequisition }) => {
+  const renderItem = ({ item: r, index }: { item: MonthlyRequisition; index: number }) => {
     const monthName = MONTH_NAMES[(r.requisition_month || 1) - 1];
     const approvable = canApproveReq(r);
     const items = r.items || [];
     const requested = items.filter((i) => (Number(i.requested_qty) || 0) > 0).length;
     return (
+      <FadeInView index={index}>
       <TouchableOpacity activeOpacity={0.85} onPress={() => setDetailReq(r)} style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
         <View style={[ui.row, { justifyContent: 'space-between' }]}>
           <View style={{ flex: 1, paddingRight: 8 }}>
@@ -256,6 +263,7 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
           ) : null}
         </View>
       </TouchableOpacity>
+      </FadeInView>
     );
   };
 
@@ -309,7 +317,7 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
         </View>
       ) : null}
 
-      {loadError ? <View style={ui.errorBox}><Text style={ui.errorText}>{loadError}</Text></View> : null}
+      {loadError && requisitions.length > 0 ? <View style={ui.errorBox}><Text style={ui.errorText}>{loadError}</Text></View> : null}
     </View>
   );
 
@@ -324,7 +332,9 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={ACCENT} colors={[ACCENT]} />}
         ListEmptyComponent={
           loading ? (
-            <ActivityIndicator color={ACCENT} size="large" style={{ marginTop: 40 }} />
+            <LoadingState variant="cards" count={3} style={{ paddingHorizontal: 0 }} />
+          ) : loadError ? (
+            <ErrorState message={loadError} onRetry={refetchRequisitions} compact />
           ) : (
             <View style={{ alignItems: 'center', marginTop: 40, paddingHorizontal: 20 }}>
               <Ionicons name="document-text-outline" size={42} color={palette.subtext} />

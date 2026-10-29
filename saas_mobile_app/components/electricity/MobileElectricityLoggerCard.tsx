@@ -1,6 +1,10 @@
 // @ts-nocheck
-import React, { useState, useEffect, useMemo } from 'react';
-import { View, Text, StyleSheet, TextInput, TouchableOpacity, ActivityIndicator, Alert, Image } from 'react-native';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { View, Text, StyleSheet, TextInput, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
+import { Image } from 'expo-image';
+import IconButton from '@/components/ui/IconButton';
+import { haptics } from '@/lib/haptics';
+import { toast } from '@/lib/toast';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming, interpolate, interpolateColor } from 'react-native-reanimated';
 import { Settings2, RotateCcw, Save, Trash2, Pencil, Camera, CheckCircle2, AlertCircle, Zap, X } from 'lucide-react-native';
 import * as ImagePicker from 'expo-image-picker';
@@ -258,8 +262,10 @@ export function MobileElectricityLoggerCard({
 
   const clearPhoto = () => { setPhotoUrl(null); setOcrResult(null); };
 
+  const savingRef = useRef(false);
   const handleSaveEntry = async () => {
-    if (!hasValidReading) return;
+    if (!hasValidReading || savingRef.current) return;
+    savingRef.current = true;
     setIsSubmitting(true);
     setSaveError(null);
     try {
@@ -281,6 +287,7 @@ export function MobileElectricityLoggerCard({
         multiplier_id: activeMultiplier?.id ?? null,
         ...ocrFields,
       });
+      haptics.success();
       setClosingReading('');
       clearPhoto();
 
@@ -293,14 +300,16 @@ export function MobileElectricityLoggerCard({
     } catch (e) {
       // Keep the typed reading and photo so the user can retry
       console.error(e);
+      haptics.error();
       setSaveError(saveErrorText(e));
     } finally {
+      savingRef.current = false;
       setIsSubmitting(false);
     }
   };
 
   const handleSaveMultiplier = async () => {
-    if (!onMultiplierSave) return;
+    if (!onMultiplierSave || isSavingMultiplier) return;
     setIsSavingMultiplier(true);
     try {
       // Web defaults when a field is blank / invalid (columns are NOT NULL)
@@ -321,9 +330,11 @@ export function MobileElectricityLoggerCard({
         updateExistingId: activeMultiplier?.id ?? null,
         retroactivelyUpdate: true,
       });
+      haptics.success();
       toggleFlip();
     } catch (e) {
       console.error(e);
+      toast.fromError(e, "Couldn't save the meter settings.");
     } finally {
       setIsSavingMultiplier(false);
     }
@@ -463,15 +474,13 @@ export function MobileElectricityLoggerCard({
             )}
             {photoUrl && (
               <View style={styles.photoRow}>
-                <Image source={{ uri: photoUrl }} style={styles.photoThumb} />
+                <Image source={{ uri: photoUrl }} style={styles.photoThumb} contentFit="cover" cachePolicy="memory-disk" transition={150} />
                 <Text style={[styles.statusText, { flex: 1, color: colors.textSecondary }]}>
                   {ocrResult && closingReading !== '' && !isNaN(numericClosing)
                     ? `Check: ${ocrStatusFor(numericClosing, ocrResult).toUpperCase()}`
                     : 'Photo attached'}
                 </Text>
-                <TouchableOpacity onPress={clearPhoto} style={{ padding: 6 }}>
-                  <X size={14} color={colors.textSecondary} />
-                </TouchableOpacity>
+                <IconButton accessibilityLabel="Remove photo" onPress={clearPhoto} size={16} color={colors.textSecondary} />
               </View>
             )}
           </View>

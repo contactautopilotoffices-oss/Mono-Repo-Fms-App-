@@ -3,8 +3,9 @@
  * Monthly Requisition & Vendor Feedback form — port of web MonthlyFeedbackFormModal.
  * Same questions, options, defaults (Yes / High / Good) and POST body as web.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text } from 'react-native';
+import { friendlyError } from '@/lib/errors';
 import { Sheet, Chip, Field, Btn, Banner, usePalette, ui, ACCENT, SUCCESS, WARN, DANGER } from './CatalogUi';
 import { submitFeedback } from '@/services/procurementCatalogService';
 
@@ -61,13 +62,16 @@ export default function FeedbackFormSheet({ visible, onClose, onSuccess, propert
     else if (!propertyId && properties.length > 0) setPropertyId(properties[0].id);
   }, [visible, selectedPropertyId, properties]);
 
+  const submittingRef = useRef(false);
   const submit = async () => {
+    if (submittingRef.current) return;
     setError('');
     setSuccess('');
     if (!propertyId) {
       setError('Please select a property.');
       return;
     }
+    submittingRef.current = true;
     setSubmitting(true);
     const res = await submitFeedback({
       property_id: propertyId,
@@ -88,12 +92,14 @@ export default function FeedbackFormSheet({ visible, onClose, onSuccess, propert
       remarks,
     });
     if (res.error) {
-      setError(res.error || 'Failed to submit monthly feedback.');
+      setError(friendlyError(res.error, 'Failed to submit monthly feedback.'));
+      submittingRef.current = false;
       setSubmitting(false);
       return;
     }
     setSuccess('Monthly feedback submitted successfully!');
     setTimeout(() => {
+      submittingRef.current = false;
       setSubmitting(false);
       onSuccess?.();
       onClose();

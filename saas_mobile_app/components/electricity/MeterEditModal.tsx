@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
-import { X } from 'lucide-react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, TextInput, ActivityIndicator } from 'react-native';
+import AppSheet from '@/components/ui/AppSheet';
+import { toast } from '@/lib/toast';
+import { haptics } from '@/lib/haptics';
 import { Colors } from '@/constants/Colors';
 import { ElectricityMeter } from '@/services/electricityService';
 
@@ -28,10 +30,12 @@ export function MeterEditModal({ visible, onClose, meter, onSave, colors }: Mete
     }
   }, [visible, meter]);
 
-  if (!visible || !meter) return null;
+  const savingRef = useRef(false);
 
+  // Always mounted (AppSheet) so the sheet animates out; it keeps the last content while closing.
   const handleSave = async () => {
-    if (!name) return;
+    if (!name || !meter || savingRef.current) return;
+    savingRef.current = true;
     setIsSubmitting(true);
     try {
       await onSave(meter.id, {
@@ -40,27 +44,25 @@ export function MeterEditModal({ visible, onClose, meter, onSave, colors }: Mete
         meter_number: meterNumber || null,
         max_load_kw: maxLoadKw ? parseFloat(maxLoadKw) : null,
       });
+      // The sheet closes and the list updates; a toast would die with the sheet's Android host.
+      haptics.success();
       onClose();
     } catch (e) {
       console.error(e);
+      toast.fromError(e, "Couldn't update the meter.");
     } finally {
+      savingRef.current = false;
       setIsSubmitting(false);
     }
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.modalOverlay}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }}>
-          <View style={[styles.sheetContent, { backgroundColor: colors.card }]}>
-            <View style={[styles.sheetHeaderRow, { borderBottomColor: colors.border }]}>
-              <Text style={[styles.sheetTitle, { color: colors.text }]}>Edit Meter</Text>
-              <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                <X size={22} color={colors.textSecondary} />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40, paddingTop: 16 }}>
+    <AppSheet
+      visible={visible && !!meter}
+      onClose={onClose}
+      title="Edit Meter"
+      contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 16, paddingBottom: 24 }}
+    >
               <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Meter Name</Text>
               <TextInput
                 value={name}
@@ -119,11 +121,7 @@ export function MeterEditModal({ visible, onClose, meter, onSave, colors }: Mete
                   <Text style={styles.saveBtnText}>Save Changes</Text>
                 )}
               </TouchableOpacity>
-            </ScrollView>
-          </View>
-        </KeyboardAvoidingView>
-      </View>
-    </Modal>
+    </AppSheet>
   );
 }
 

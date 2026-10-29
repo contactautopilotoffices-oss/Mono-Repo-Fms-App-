@@ -6,7 +6,6 @@ import {
   StyleSheet,
   TouchableOpacity,
   TextInput,
-  Modal,
   Alert,
   ActivityIndicator,
   RefreshControl,
@@ -75,6 +74,11 @@ import { useServerQuery } from "@/hooks/useServerQuery";
 import { queryKeys } from '@/utils/queryKeys';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import AppSheet from '@/components/ui/AppSheet';
+import IconButton from '@/components/ui/IconButton';
+import Skeleton from '@/components/ui/Skeleton';
+import { toast } from '@/lib/toast';
+import * as haptics from '@/lib/haptics';
 
 Dimensions.get("window");
 
@@ -119,39 +123,55 @@ interface StockMovement {
 
 // ─── Design Tokens (Craxinno Glass) ───────────────────────────────────────────
 
-const TOKENS = {
-  glass: {
-    border: "rgba(255,255,255,0.18)",
-    bg: "rgba(255,255,255,0.06)",
-    highlight: "rgba(255,255,255,0.10)",
-  },
-  tint: {
-    blue: { start: "rgba(59,130,246,0.18)", end: "rgba(59,130,246,0.04)" },
-    green: { start: "rgba(16,185,129,0.18)", end: "rgba(16,185,129,0.04)" },
-    amber: { start: "rgba(245,158,11,0.18)", end: "rgba(245,158,11,0.04)" },
-    rose: { start: "rgba(239,68,68,0.18)", end: "rgba(239,68,68,0.04)" },
-  },
-  text: {
-    primary: "#FFFFFF",
-    secondary: "rgba(255,255,255,0.60)",
-    tertiary: "rgba(255,255,255,0.38)",
-  },
-  radius: {
-    card: 20,
-    btn: 14,
-    chip: 20,
-    sheet: 24,
-  },
-  shadow: {
-    card: {
-      shadowColor: "#000",
-      shadowOpacity: 0.3,
-      shadowRadius: 18,
-      shadowOffset: { width: 0, height: 10 },
-      elevation: 10,
+// Built from the app theme (light + dark): no hard-coded white text / dark sheets.
+function makeTokens(c: any, isDark: boolean) {
+  const ink = isDark ? "255,255,255" : "15,23,42";
+  return {
+    isDark,
+    surface: c.surface,
+    glass: {
+      border: `rgba(${ink},${isDark ? 0.18 : 0.12})`,
+      bg: `rgba(${ink},${isDark ? 0.06 : 0.04})`,
+      highlight: `rgba(${ink},${isDark ? 0.10 : 0.06})`,
+      subtle: `rgba(${ink},${isDark ? 0.05 : 0.03})`,
+      line: `rgba(${ink},0.08)`,
     },
-  },
-};
+    tint: {
+      blue: { start: "rgba(59,130,246,0.18)", end: "rgba(59,130,246,0.04)" },
+      green: { start: "rgba(16,185,129,0.18)", end: "rgba(16,185,129,0.04)" },
+      amber: { start: "rgba(245,158,11,0.18)", end: "rgba(245,158,11,0.04)" },
+      rose: { start: "rgba(239,68,68,0.18)", end: "rgba(239,68,68,0.04)" },
+    },
+    text: {
+      primary: c.textPrimary,
+      secondary: c.textSecondary,
+      tertiary: c.textTertiary,
+    },
+    radius: {
+      card: 20,
+      btn: 14,
+      chip: 20,
+      sheet: 24,
+    },
+    shadow: {
+      card: {
+        shadowColor: "#000",
+        shadowOpacity: isDark ? 0.3 : 0.08,
+        shadowRadius: 18,
+        shadowOffset: { width: 0, height: 10 },
+        elevation: isDark ? 10 : 3,
+      },
+    },
+  };
+}
+
+function useStockStyles() {
+  const { colors, isDark } = useTheme();
+  return useMemo(() => {
+    const TOKENS = makeTokens(colors, isDark);
+    return { TOKENS, styles: createStyles(TOKENS) };
+  }, [colors, isDark]);
+}
 
 // ─── Utility ───────────────────────────────────────────────────────────────────
 
@@ -177,6 +197,7 @@ export default function StockScreen() {
   const { theme } = useTheme();
   const { user } = useAuth();
   const colors = Colors[theme];
+  const { TOKENS, styles } = useStockStyles();
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const isCompact = windowWidth < 380;
@@ -430,19 +451,30 @@ export default function StockScreen() {
   // ── Handlers ────────────────────────────────────────────────────────────────
   const handleBulkImportSuccess = (count: number) => {
     refetch();
-    Alert.alert('Success', `Imported ${count} items successfully!`);
+    toast.success(`Imported ${count} item${count === 1 ? "" : "s"}`);
   };
 
-  const handleItemPress = (item: StockItem) => {
+  // Stable so the memoised StockItemCard rows don't re-render on every screen update.
+  const handleItemPress = useCallback((item: StockItem) => {
     setSelectedItem(item);
     setShowDetailSheet(true);
-  };
+  }, []);
+  const renderStockItem = useCallback(
+    ({ item }: { item: StockItem }) => <StockItemCard item={item} onPress={handleItemPress} />,
+    [handleItemPress],
+  );
+
+  // Guards against a double tap landing before the disabled state renders.
+  const savingRef = React.useRef(false);
+  const movementRef = React.useRef(false);
 
   const handleAddItem = async () => {
     if (!formName.trim() || !formQuantity.trim() || !propertyId) {
-      Alert.alert("Error", "Please fill in required fields");
+      toast.warning("Please fill in required fields");
       return;
     }
+    if (savingRef.current) return;
+    savingRef.current = true;
     setIsSaving(true);
     try {
       const res = await stockService.createItem({
@@ -463,17 +495,18 @@ export default function StockScreen() {
       setShowAddModal(false);
       resetForm();
       await refetch();
-      Alert.alert("Success", "Asset added successfully");
+      toast.success("Item added");
     } catch (err: any) {
-      Alert.alert("Error", err.message || "Failed to add item");
+      toast.fromError(err, "Couldn't add the item.");
     } finally {
+      savingRef.current = false;
       setIsSaving(false);
     }
   };
 
   const handleRecordMovement = async () => {
     if (!selectedItem || !moveQty.trim() || !propertyId) {
-      Alert.alert("Error", "Please fill in quantity");
+      toast.warning("Please enter a quantity");
       return;
     }
     // Decimal quantities allowed, like web (parseFloat, step "any").
@@ -481,13 +514,15 @@ export default function StockScreen() {
     // Sub-unit entry is converted to the item's own unit (web computeBaseQuantity).
     const qty = toBaseQuantity(enteredQty, selectedItem.unit, moveUnit);
     if (isNaN(qty) || qty <= 0) {
-      Alert.alert("Error", "Quantity must be a positive number");
+      toast.warning("Quantity must be a positive number");
       return;
     }
     if (movementType === "remove" && qty > selectedItem.quantity) {
-      Alert.alert("Error", "Cannot remove more than available quantity");
+      toast.warning("Cannot remove more than available quantity");
       return;
     }
+    if (movementRef.current) return;
+    movementRef.current = true;
     setIsSubmittingMovement(true);
     try {
       const qtyChange = movementType === "add" ? qty : -qty;
@@ -519,10 +554,11 @@ export default function StockScreen() {
       setMoveUnit("base");
       await refetch();
       setReportRefreshKey((k) => k + 1);
-      Alert.alert("Success", "Stock movement recorded");
+      toast.success("Stock movement recorded");
     } catch (err: any) {
-      Alert.alert("Error", err.message || "Failed to record movement");
+      toast.fromError(err, "Couldn't record the movement.");
     } finally {
+      movementRef.current = false;
       setIsSubmittingMovement(false);
     }
   };
@@ -565,14 +601,14 @@ export default function StockScreen() {
         onPress: async () => {
           const res = await stockService.deleteItem(item.id, propertyId as string);
           if (!res.success) {
-            Alert.alert("Error", String(res.error || "Error deleting item"));
+            toast.fromError(res.error, "Couldn't delete the item.");
             return;
           }
           setShowDetailSheet(false);
           setSelectedItem(null);
           await refetch();
           setReportRefreshKey((k) => k + 1);
-          Alert.alert("Success", "Item deleted");
+          toast.success("Item deleted");
         },
       },
     ]);
@@ -604,13 +640,13 @@ export default function StockScreen() {
       const res = await stockService.regenerateBarcode(selectedItem.id);
       if (res.success && res.data) {
         setBarcodeInfo(convertBarcodeData(res.data as any));
-        Alert.alert("Success", "Barcode regenerated");
+        toast.success("Barcode regenerated");
         await refetch();
       } else {
         throw new Error(String(res.error) || "Failed to regenerate barcode");
       }
     } catch (err: any) {
-      Alert.alert("Error", err.message || "Failed to regenerate barcode");
+      toast.fromError(err, "Couldn't regenerate the barcode.");
     } finally {
       setIsLoadingBarcode(false);
     }
@@ -652,13 +688,13 @@ export default function StockScreen() {
           style={styles.headerWrap}
         >
           <View style={styles.headerTop}>
-            <TouchableOpacity
-              style={styles.headerBackBtn}
+            <IconButton
+              accessibilityLabel="Go back"
               onPress={() => router.back()}
-              activeOpacity={0.7}
+              style={styles.headerBackBtn}
             >
-              <ArrowLeft size={20} color="#FFFFFF" />
-            </TouchableOpacity>
+              <ArrowLeft size={20} color={TOKENS.text.primary} />
+            </IconButton>
             <View style={{ flex: 1, marginLeft: 12 }}>
               <Text style={styles.headerTitle} adjustsFontSizeToFit numberOfLines={1}>Stock Management</Text>
               <Text style={styles.headerSubtitle} adjustsFontSizeToFit numberOfLines={1}>Inventory Overview</Text>
@@ -682,7 +718,7 @@ export default function StockScreen() {
                 activeOpacity={0.7}
                 accessibilityLabel="Stock settings"
               >
-                <Settings size={isCompact ? 16 : 18} color="rgba(255,255,255,0.8)" />
+                <Settings size={isCompact ? 16 : 18} color={TOKENS.text.secondary} />
               </TouchableOpacity>
               )}
               <TouchableOpacity
@@ -690,7 +726,7 @@ export default function StockScreen() {
                 onPress={() => setShowHistoryModal(true)}
                 activeOpacity={0.7}
               >
-                <History size={isCompact ? 16 : 18} color="rgba(255,255,255,0.8)" />
+                <History size={isCompact ? 16 : 18} color={TOKENS.text.secondary} />
               </TouchableOpacity>
               {!isRequisitionList && (
               <TouchableOpacity
@@ -698,7 +734,7 @@ export default function StockScreen() {
                 onPress={() => setShowBulkImportModal(true)}
                 activeOpacity={0.7}
               >
-                <Upload size={isCompact ? 16 : 18} color="rgba(255,255,255,0.8)" />
+                <Upload size={isCompact ? 16 : 18} color={TOKENS.text.secondary} />
               </TouchableOpacity>
               )}
               {!isRequisitionList && (
@@ -776,6 +812,7 @@ export default function StockScreen() {
               key={t.id}
               style={[styles.tabBtn, activeTab === t.id && styles.tabBtnActive]}
               onPress={() => {
+                if (activeTab !== t.id) haptics.select();
                 setActiveTab(t.id);
                 setSelectedCategory("");
               }}
@@ -830,9 +867,14 @@ export default function StockScreen() {
                 onChangeText={setSearchQuery}
               />
               {searchQuery.length > 0 && (
-                <TouchableOpacity onPress={() => setSearchQuery("")}>
+                <IconButton
+                  accessibilityLabel="Clear search"
+                  onPress={() => setSearchQuery("")}
+                  haptic={false}
+                  style={styles.inlineIconBtn}
+                >
                   <X size={14} color={TOKENS.text.tertiary} />
-                </TouchableOpacity>
+                </IconButton>
               )}
             </View>
             <TouchableOpacity
@@ -902,9 +944,13 @@ export default function StockScreen() {
           {selectedCategory ? (
             <View style={styles.activeFilter}>
               <Text style={styles.activeFilterText}>{selectedCategory}</Text>
-              <TouchableOpacity onPress={() => setSelectedCategory("")}>
+              <IconButton
+                accessibilityLabel="Clear category filter"
+                onPress={() => setSelectedCategory("")}
+                style={styles.inlineIconBtn}
+              >
                 <X size={12} color={TOKENS.text.tertiary} />
-              </TouchableOpacity>
+              </IconButton>
             </View>
           ) : null}
         </Animated.View>
@@ -946,12 +992,12 @@ export default function StockScreen() {
         estimatedItemSize={120}
         ListEmptyComponent={
           activeTab === "reports" ? null : activeTab === "old" && isLoadingOld ? (
-            <View style={styles.emptyState}>
-              <ActivityIndicator color="#3B82F6" />
+            <View style={{ paddingTop: 8 }}>
+              <SkeletonLoader type="list" count={4} />
             </View>
           ) : (
           <View style={styles.emptyState}>
-            <Package size={48} color="rgba(255,255,255,0.15)" />
+            <Package size={48} color={TOKENS.text.tertiary} />
             <Text style={styles.emptyTitle}>{activeTab === "old" ? "No old items" : "No items found"}</Text>
             <Text style={styles.emptySubtitle}>
               {searchQuery || selectedCategory
@@ -974,593 +1020,520 @@ export default function StockScreen() {
             </View>
           ) : null
         }
-        renderItem={({ item }) => (
-          <StockItemCard item={item} onPress={() => handleItemPress(item)} />
-        )}
+        renderItem={renderStockItem}
       />
     </KeyboardAvoidingView>
 
-      {/* ── Add Item Modal ── */}
-      <Modal visible={showAddModal} animationType="slide" transparent>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={{ flex: 1 }}
-        >
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalSheet}>
-              <LinearGradient
-                colors={["#1a2e3b", "#0f1f2a"]}
-                style={StyleSheet.absoluteFillObject}
-              />
-              <View style={styles.modalHandle} />
-              <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>Add Stock Item</Text>
-                <TouchableOpacity
-                  onPress={() => {
-                    setShowAddModal(false);
-                    resetForm();
-                  }}
-                >
-                  <X size={20} color="rgba(255,255,255,0.50)" />
-                </TouchableOpacity>
-              </View>
-              <ScrollView
-                style={styles.modalBody}
-                showsVerticalScrollIndicator={false}
-              >
-                <Text style={styles.inputLabel}>Item name *</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="e.g. Hydraulic Fluid"
-                  placeholderTextColor={TOKENS.text.tertiary}
-                  value={formName}
-                  onChangeText={setFormName}
-                />
-                <Text style={styles.inputLabel}>SKU / Item code</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="e.g. SKU-001"
-                  placeholderTextColor={TOKENS.text.tertiary}
-                  value={formCode}
-                  onChangeText={setFormCode}
-                />
-                <Text style={styles.inputLabel}>Category</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="e.g. Lubricants"
-                  placeholderTextColor={TOKENS.text.tertiary}
-                  value={formCategory}
-                  onChangeText={setFormCategory}
-                />
-                <View style={styles.rowInputs}>
-                  <View style={styles.halfInput}>
-                    <Text style={styles.inputLabel}>Initial qty *</Text>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="0"
-                      placeholderTextColor={TOKENS.text.tertiary}
-                      keyboardType="decimal-pad"
-                      value={formQuantity}
-                      onChangeText={setFormQuantity}
-                    />
-                  </View>
-                  <View style={styles.halfInput}>
-                    <Text style={styles.inputLabel}>Min threshold</Text>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="10"
-                      placeholderTextColor={TOKENS.text.tertiary}
-                      keyboardType="numeric"
-                      value={formMinThreshold}
-                      onChangeText={setFormMinThreshold}
-                    />
-                  </View>
-                </View>
-                <View style={styles.rowInputs}>
-                  <View style={styles.halfInput}>
-                    <Text style={styles.inputLabel}>Unit</Text>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="litres, kg, pcs"
-                      placeholderTextColor={TOKENS.text.tertiary}
-                      value={formUnit}
-                      onChangeText={setFormUnit}
-                    />
-                  </View>
-                  <View style={styles.halfInput}>
-                    <Text style={styles.inputLabel}>Unit price (₹)</Text>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="0.00"
-                      placeholderTextColor={TOKENS.text.tertiary}
-                      keyboardType="decimal-pad"
-                      value={formPrice}
-                      onChangeText={setFormPrice}
-                    />
-                  </View>
-                </View>
-              </ScrollView>
-              <TouchableOpacity
-                style={[styles.submitBtn, isSaving && { opacity: 0.6 }]}
-                onPress={handleAddItem}
-                disabled={isSaving}
-              >
-                {isSaving ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.submitBtnText}>Save Stock Item</Text>
-                )}
-              </TouchableOpacity>
-            </View>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
-
-      {/* ── Item Detail Bottom Sheet ── */}
-      <Modal visible={showDetailSheet} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
+      {/* ── Add Item Sheet ── */}
+      <AppSheet
+        visible={showAddModal}
+        onClose={() => {
+          setShowAddModal(false);
+          resetForm();
+        }}
+        title="Add Stock Item"
+        footer={
           <TouchableOpacity
-            style={{ flex: 1 }}
-            onPress={() => setShowDetailSheet(false)}
-          />
-          <View style={styles.detailSheet}>
-            <LinearGradient
-              colors={["#1a2e3b", "#0f1f2a"]}
-              style={StyleSheet.absoluteFillObject}
-            />
-            <View style={styles.modalHandle} />
-            {selectedItem && (
-              <>
-                <View style={styles.detailHeader}>
-                  <View style={styles.detailTitleRow}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.detailItemName}>
-                        {selectedItem.name}
-                      </Text>
-                      <Text style={styles.detailMeta}>
-                        {selectedItem.item_code || "No SKU"} ·{" "}
-                        {selectedItem.category || "Uncategorized"}
-                      </Text>
-                    </View>
-                    <TouchableOpacity onPress={() => setShowDetailSheet(false)}>
-                      <X size={20} color="rgba(255,255,255,0.50)" />
-                    </TouchableOpacity>
-                  </View>
-                </View>
-                <View style={styles.detailStatsRow}>
-                  <View style={styles.detailStatCard}>
-                    <Text style={styles.detailStatValue}>
-                      {selectedItem.quantity}
-                    </Text>
-                    <Text style={styles.detailStatLabel}>Current qty</Text>
-                  </View>
-                  <View style={styles.detailStatCard}>
-                    <Text style={styles.detailStatValue}>
-                      {selectedItem.min_threshold || 10}
-                    </Text>
-                    <Text style={styles.detailStatLabel}>Min threshold</Text>
-                  </View>
-                  <View style={styles.detailStatCard}>
-                    <Text style={styles.detailStatValue}>
-                      {selectedItem.unit || "-"}
-                    </Text>
-                    <Text style={styles.detailStatLabel}>Unit</Text>
-                  </View>
-                  <View style={styles.detailStatCard}>
-                    <Text style={styles.detailStatValue}>
-                      {formatCurrency(Number(selectedItem.per_unit_cost || 0))}
-                    </Text>
-                    <Text style={styles.detailStatLabel}>Unit price</Text>
-                  </View>
-                </View>
-                <View
-                  style={[
-                    styles.valueBanner,
-                    { backgroundColor: "rgba(59,130,246,0.12)" },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.valueBannerLabel,
-                      { color: TOKENS.text.secondary },
-                    ]}
-                  >
-                    Total value
-                  </Text>
-                  <Text style={[styles.valueBannerValue, { color: "#60A5FA" }]}>
-                    {formatCurrency(
-                      Number(selectedItem.quantity || 0) * Number(selectedItem.per_unit_cost || 0),
-                    )}
-                  </Text>
-                </View>
-                {activeTab !== "old" && (
-                <View style={styles.actionBtns}>
-                  <TouchableOpacity
-                    style={[
-                      styles.actionBtn,
-                      { backgroundColor: "rgba(16,185,129,0.15)" },
-                    ]}
-                    onPress={() => openMovementSheet(selectedItem, "add")}
-                  >
-                    <ArrowUpCircle size={20} color="#34D399" />
-                    <Text style={[styles.actionBtnText, { color: "#34D399" }]}>
-                      Add stock
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[
-                      styles.actionBtn,
-                      { backgroundColor: "rgba(239,68,68,0.15)" },
-                    ]}
-                    onPress={() => openMovementSheet(selectedItem, "remove")}
-                  >
-                    <ArrowDownCircle size={20} color="#FCA5A5" />
-                    <Text style={[styles.actionBtnText, { color: "#FCA5A5" }]}>
-                      Remove stock
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-                )}
-                {canEditItems && (
-                <View style={styles.actionBtns}>
-                  <TouchableOpacity
-                    style={[styles.actionBtn, { backgroundColor: "rgba(59,130,246,0.15)" }]}
-                    onPress={() => handleEditItem(selectedItem)}
-                  >
-                    <Pencil size={18} color="#60A5FA" />
-                    <Text style={[styles.actionBtnText, { color: "#60A5FA" }]}>Edit</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.actionBtn, { backgroundColor: "rgba(239,68,68,0.10)" }]}
-                    onPress={() => handleDeleteItem(selectedItem)}
-                  >
-                    <Trash2 size={18} color="#F87171" />
-                    <Text style={[styles.actionBtnText, { color: "#F87171" }]}>Delete</Text>
-                  </TouchableOpacity>
-                </View>
-                )}
-                <TouchableOpacity
-                  style={[
-                    styles.qrBtn,
-                    { borderColor: "rgba(255,255,255,0.10)" },
-                  ]}
-                  onPress={() => handleShowQR(selectedItem)}
-                >
-                  <QrCode size={18} color={TOKENS.text.secondary} />
-                  <Text
-                    style={[styles.qrBtnText, { color: TOKENS.text.secondary }]}
-                  >
-                    Show barcode / QR
-                  </Text>
-                </TouchableOpacity>
-              </>
+            style={[styles.submitBtn, isSaving && { opacity: 0.6 }]}
+            onPress={handleAddItem}
+            disabled={isSaving}
+          >
+            {isSaving ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <Text style={styles.submitBtnText}>Save Stock Item</Text>
             )}
+          </TouchableOpacity>
+        }
+      >
+        <Text style={styles.inputLabel}>Item name *</Text>
+        <TextInput
+          style={styles.input}
+          placeholder="e.g. Hydraulic Fluid"
+          placeholderTextColor={TOKENS.text.tertiary}
+          value={formName}
+          onChangeText={setFormName}
+        />
+        <Text style={styles.inputLabel}>SKU / Item code</Text>
+        <TextInput
+          style={styles.input}
+          placeholder="e.g. SKU-001"
+          placeholderTextColor={TOKENS.text.tertiary}
+          value={formCode}
+          onChangeText={setFormCode}
+        />
+        <Text style={styles.inputLabel}>Category</Text>
+        <TextInput
+          style={styles.input}
+          placeholder="e.g. Lubricants"
+          placeholderTextColor={TOKENS.text.tertiary}
+          value={formCategory}
+          onChangeText={setFormCategory}
+        />
+        <View style={styles.rowInputs}>
+          <View style={styles.halfInput}>
+            <Text style={styles.inputLabel}>Initial qty *</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="0"
+              placeholderTextColor={TOKENS.text.tertiary}
+              keyboardType="decimal-pad"
+              value={formQuantity}
+              onChangeText={setFormQuantity}
+            />
+          </View>
+          <View style={styles.halfInput}>
+            <Text style={styles.inputLabel}>Min threshold</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="10"
+              placeholderTextColor={TOKENS.text.tertiary}
+              keyboardType="numeric"
+              value={formMinThreshold}
+              onChangeText={setFormMinThreshold}
+            />
           </View>
         </View>
-      </Modal>
+        <View style={styles.rowInputs}>
+          <View style={styles.halfInput}>
+            <Text style={styles.inputLabel}>Unit</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="litres, kg, pcs"
+              placeholderTextColor={TOKENS.text.tertiary}
+              value={formUnit}
+              onChangeText={setFormUnit}
+            />
+          </View>
+          <View style={styles.halfInput}>
+            <Text style={styles.inputLabel}>Unit price (₹)</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="0.00"
+              placeholderTextColor={TOKENS.text.tertiary}
+              keyboardType="decimal-pad"
+              value={formPrice}
+              onChangeText={setFormPrice}
+            />
+          </View>
+        </View>
+      </AppSheet>
 
-      {/* ── Stock Movement Modal ── */}
-      <Modal visible={showMovementModal} animationType="slide" transparent>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={{ flex: 1 }}
-        >
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalSheet}>
-              <LinearGradient
-                colors={["#1a2e3b", "#0f1f2a"]}
-                style={StyleSheet.absoluteFillObject}
-              />
-              <View style={styles.modalHandle} />
-              <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>
-                  {movementType === "add" ? "Add" : "Remove"} stock
+      {/* ── Item Detail Sheet ── */}
+      <AppSheet
+        visible={showDetailSheet && !!selectedItem}
+        onClose={() => setShowDetailSheet(false)}
+        title={selectedItem?.name}
+        subtitle={selectedItem ? `${selectedItem.item_code || "No SKU"} · ${selectedItem.category || "Uncategorized"}` : undefined}
+      >
+        {selectedItem && (
+          <>
+            <View style={styles.detailStatsRow}>
+              <View style={styles.detailStatCard}>
+                <Text style={styles.detailStatValue}>
+                  {selectedItem.quantity}
                 </Text>
-                <TouchableOpacity
-                  onPress={() => {
-                    setShowMovementModal(false);
-                    setMoveQty("");
-                    setMoveNotes("");
-                    setMoveUnit("base");
-                  }}
-                >
-                  <X size={20} color="rgba(255,255,255,0.50)" />
-                </TouchableOpacity>
+                <Text style={styles.detailStatLabel}>Current qty</Text>
               </View>
-              {selectedItem && (
-                <ScrollView
-                  style={styles.modalBody}
-                  showsVerticalScrollIndicator={false}
-                >
-                  <View
-                    style={[
-                      styles.moveItemBanner,
-                      {
-                        backgroundColor: "rgba(255,255,255,0.05)",
-                        borderColor: "rgba(255,255,255,0.08)",
-                      },
-                    ]}
-                  >
-                    <Text style={styles.moveItemName}>{selectedItem.name}</Text>
-                    <Text
-                      style={[
-                        styles.moveItemQty,
-                        { color: TOKENS.text.secondary },
-                      ]}
-                    >
-                      Current: {selectedItem.quantity}{" "}
-                      {selectedItem.unit || "units"}
-                    </Text>
-                  </View>
-                  <View style={styles.movementToggle}>
-                    <TouchableOpacity
-                      style={[
-                        styles.toggleBtn,
-                        movementType === "add"
-                          ? {
-                              backgroundColor: "rgba(16,185,129,0.18)",
-                              borderColor: "rgba(16,185,129,0.30)",
-                            }
-                          : {
-                              backgroundColor: "rgba(255,255,255,0.05)",
-                              borderColor: "rgba(255,255,255,0.08)",
-                            },
-                      ]}
-                      onPress={() => setMovementType("add")}
-                    >
-                      <ArrowUpCircle
-                        size={16}
-                        color={
-                          movementType === "add"
-                            ? "#34D399"
-                            : TOKENS.text.tertiary
-                        }
-                      />
-                      <Text
-                        style={[
-                          styles.toggleBtnText,
-                          {
-                            color:
-                              movementType === "add"
-                                ? "#34D399"
-                                : TOKENS.text.tertiary,
-                          },
-                        ]}
-                      >
-                        Add
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[
-                        styles.toggleBtn,
-                        movementType === "remove"
-                          ? {
-                              backgroundColor: "rgba(239,68,68,0.18)",
-                              borderColor: "rgba(239,68,68,0.30)",
-                            }
-                          : {
-                              backgroundColor: "rgba(255,255,255,0.05)",
-                              borderColor: "rgba(255,255,255,0.08)",
-                            },
-                      ]}
-                      onPress={() => setMovementType("remove")}
-                    >
-                      <ArrowDownCircle
-                        size={16}
-                        color={
-                          movementType === "remove"
-                            ? "#FCA5A5"
-                            : TOKENS.text.tertiary
-                        }
-                      />
-                      <Text
-                        style={[
-                          styles.toggleBtnText,
-                          {
-                            color:
-                              movementType === "remove"
-                                ? "#FCA5A5"
-                                : TOKENS.text.tertiary,
-                          },
-                        ]}
-                      >
-                        Remove
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                  {(() => {
-                    const conversion = getUnitConversion(selectedItem.unit);
-                    if (!conversion) return null;
-                    return (
-                      <>
-                        <Text style={styles.inputLabel}>Unit</Text>
-                        <View style={styles.movementToggle}>
-                          {(["base", "sub"] as const).map((u) => (
-                            <TouchableOpacity
-                              key={u}
-                              style={[
-                                styles.toggleBtn,
-                                moveUnit === u
-                                  ? { backgroundColor: "rgba(59,130,246,0.18)", borderColor: "rgba(59,130,246,0.35)" }
-                                  : { backgroundColor: "rgba(255,255,255,0.05)", borderColor: "rgba(255,255,255,0.08)" },
-                              ]}
-                              onPress={() => {
-                                setMoveUnit(u);
-                                setMoveQty("");
-                              }}
-                            >
-                              <Text style={[styles.toggleBtnText, { color: moveUnit === u ? "#93C5FD" : TOKENS.text.tertiary }]}>
-                                {u === "base" ? conversion.label : conversion.subLabel}
-                              </Text>
-                            </TouchableOpacity>
-                          ))}
-                        </View>
-                      </>
-                    );
-                  })()}
-                  <Text style={styles.inputLabel}>Quantity ({entryUnitLabel(selectedItem.unit, moveUnit)}) *</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="Enter quantity"
-                    placeholderTextColor={TOKENS.text.tertiary}
-                    keyboardType="decimal-pad"
-                    value={moveQty}
-                    onChangeText={setMoveQty}
-                  />
-                  {movementType === "remove" && selectedItem && (
-                    <Text
-                      style={[
-                        styles.helperText,
-                        { color: TOKENS.text.tertiary },
-                      ]}
-                    >
-                      Available: {selectedItem.quantity}{" "}
-                      {selectedItem.unit || "units"}
-                    </Text>
-                  )}
-                  {(() => {
-                    // Result preview in the item's own unit (web StockMovementModal).
-                    const entered = parseFloat(moveQty.replace(",", "."));
-                    if (!moveQty.trim() || isNaN(entered) || entered <= 0) return null;
-                    const base = toBaseQuantity(entered, selectedItem.unit, moveUnit);
-                    const result = movementType === "add" ? selectedItem.quantity + base : Math.max(0, selectedItem.quantity - base);
-                    const tooMuch = movementType === "remove" && base > selectedItem.quantity;
-                    const baseUnit = cleanUnitLabel(selectedItem.unit);
-                    const sign = movementType === "add" ? "+" : "\u2212";
-                    const subNote = moveUnit === "sub" ? ` (${formatQty(entered)} ${entryUnitLabel(selectedItem.unit, "sub")})` : "";
-                    return (
-                      <Text style={[styles.helperText, { color: tooMuch ? "#FCA5A5" : TOKENS.text.secondary }]}>
-                        {tooMuch
-                          ? `Cannot take more than current stock (${selectedItem.quantity} ${baseUnit})`
-                          : `Result: ${selectedItem.quantity} ${sign} ${formatQty(base)} = ${formatQty(result)} ${baseUnit}${subNote}`}
-                      </Text>
-                    );
-                  })()}
-                  <Text style={styles.inputLabel}>Notes / reason</Text>
-                  <TextInput
-                    style={[styles.input, styles.textArea]}
-                    placeholder="Optional notes..."
-                    placeholderTextColor={TOKENS.text.tertiary}
-                    multiline
-                    numberOfLines={3}
-                    value={moveNotes}
-                    onChangeText={setMoveNotes}
-                  />
-                </ScrollView>
-              )}
+              <View style={styles.detailStatCard}>
+                <Text style={styles.detailStatValue}>
+                  {selectedItem.min_threshold || 10}
+                </Text>
+                <Text style={styles.detailStatLabel}>Min threshold</Text>
+              </View>
+              <View style={styles.detailStatCard}>
+                <Text style={styles.detailStatValue}>
+                  {selectedItem.unit || "-"}
+                </Text>
+                <Text style={styles.detailStatLabel}>Unit</Text>
+              </View>
+              <View style={styles.detailStatCard}>
+                <Text style={styles.detailStatValue}>
+                  {formatCurrency(Number(selectedItem.per_unit_cost || 0))}
+                </Text>
+                <Text style={styles.detailStatLabel}>Unit price</Text>
+              </View>
+            </View>
+            <View
+              style={[
+                styles.valueBanner,
+                { backgroundColor: "rgba(59,130,246,0.12)" },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.valueBannerLabel,
+                  { color: TOKENS.text.secondary },
+                ]}
+              >
+                Total value
+              </Text>
+              <Text style={[styles.valueBannerValue, { color: "#60A5FA" }]}>
+                {formatCurrency(
+                  Number(selectedItem.quantity || 0) * Number(selectedItem.per_unit_cost || 0),
+                )}
+              </Text>
+            </View>
+            {activeTab !== "old" && (
+            <View style={styles.actionBtns}>
               <TouchableOpacity
                 style={[
-                  styles.submitBtn,
-                  {
-                    backgroundColor:
-                      movementType === "add" ? "#10B981" : "#EF4444",
-                  },
-                  isSubmittingMovement && { opacity: 0.6 },
+                  styles.actionBtn,
+                  { backgroundColor: "rgba(16,185,129,0.15)" },
                 ]}
-                onPress={handleRecordMovement}
-                disabled={isSubmittingMovement}
+                onPress={() => openMovementSheet(selectedItem, "add")}
               >
-                {isSubmittingMovement ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.submitBtnText}>
-                    {movementType === "add" ? "Add stock" : "Remove stock"}
-                  </Text>
-                )}
+                <ArrowUpCircle size={20} color="#34D399" />
+                <Text style={[styles.actionBtnText, { color: "#34D399" }]}>
+                  Add stock
+                </Text>
               </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.actionBtn,
+                  { backgroundColor: "rgba(239,68,68,0.15)" },
+                ]}
+                onPress={() => openMovementSheet(selectedItem, "remove")}
+              >
+                <ArrowDownCircle size={20} color="#FCA5A5" />
+                <Text style={[styles.actionBtnText, { color: "#FCA5A5" }]}>
+                  Remove stock
+                </Text>
+              </TouchableOpacity>
+            </View>
+            )}
+            {canEditItems && (
+            <View style={styles.actionBtns}>
+              <TouchableOpacity
+                style={[styles.actionBtn, { backgroundColor: "rgba(59,130,246,0.15)" }]}
+                onPress={() => handleEditItem(selectedItem)}
+              >
+                <Pencil size={18} color="#60A5FA" />
+                <Text style={[styles.actionBtnText, { color: "#60A5FA" }]}>Edit</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.actionBtn, { backgroundColor: "rgba(239,68,68,0.10)" }]}
+                onPress={() => handleDeleteItem(selectedItem)}
+              >
+                <Trash2 size={18} color="#F87171" />
+                <Text style={[styles.actionBtnText, { color: "#F87171" }]}>Delete</Text>
+              </TouchableOpacity>
+            </View>
+            )}
+            <TouchableOpacity
+              style={[
+                styles.qrBtn,
+                { borderColor: TOKENS.glass.line },
+              ]}
+              onPress={() => handleShowQR(selectedItem)}
+            >
+              <QrCode size={18} color={TOKENS.text.secondary} />
+              <Text
+                style={[styles.qrBtnText, { color: TOKENS.text.secondary }]}
+              >
+                Show barcode / QR
+              </Text>
+            </TouchableOpacity>
+          </>
+        )}
+      </AppSheet>
+
+      {/* ── Stock Movement Sheet ── */}
+      <AppSheet
+        visible={showMovementModal && !!selectedItem}
+        onClose={() => {
+          setShowMovementModal(false);
+          setMoveQty("");
+          setMoveNotes("");
+          setMoveUnit("base");
+        }}
+        title={movementType === "add" ? "Add stock" : "Remove stock"}
+        footer={
+          <TouchableOpacity
+            style={[
+              styles.submitBtn,
+              {
+                backgroundColor:
+                  movementType === "add" ? "#10B981" : "#EF4444",
+              },
+              isSubmittingMovement && { opacity: 0.6 },
+            ]}
+            onPress={handleRecordMovement}
+            disabled={isSubmittingMovement}
+          >
+            {isSubmittingMovement ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <Text style={styles.submitBtnText}>
+                {movementType === "add" ? "Add stock" : "Remove stock"}
+              </Text>
+            )}
+          </TouchableOpacity>
+        }
+      >
+        {selectedItem && (
+          <>
+            <View
+              style={[
+                styles.moveItemBanner,
+                {
+                  backgroundColor: TOKENS.glass.subtle,
+                  borderColor: TOKENS.glass.line,
+                },
+              ]}
+            >
+              <Text style={styles.moveItemName}>{selectedItem.name}</Text>
+              <Text
+                style={[
+                  styles.moveItemQty,
+                  { color: TOKENS.text.secondary },
+                ]}
+              >
+                Current: {selectedItem.quantity}{" "}
+                {selectedItem.unit || "units"}
+              </Text>
+            </View>
+            <View style={styles.movementToggle}>
+              <TouchableOpacity
+                style={[
+                  styles.toggleBtn,
+                  movementType === "add"
+                    ? {
+                        backgroundColor: "rgba(16,185,129,0.18)",
+                        borderColor: "rgba(16,185,129,0.30)",
+                      }
+                    : {
+                        backgroundColor: TOKENS.glass.subtle,
+                        borderColor: TOKENS.glass.line,
+                      },
+                ]}
+                onPress={() => {
+                  haptics.select();
+                  setMovementType("add");
+                }}
+              >
+                <ArrowUpCircle
+                  size={16}
+                  color={
+                    movementType === "add"
+                      ? "#34D399"
+                      : TOKENS.text.tertiary
+                  }
+                />
+                <Text
+                  style={[
+                    styles.toggleBtnText,
+                    {
+                      color:
+                        movementType === "add"
+                          ? "#34D399"
+                          : TOKENS.text.tertiary,
+                    },
+                  ]}
+                >
+                  Add
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.toggleBtn,
+                  movementType === "remove"
+                    ? {
+                        backgroundColor: "rgba(239,68,68,0.18)",
+                        borderColor: "rgba(239,68,68,0.30)",
+                      }
+                    : {
+                        backgroundColor: TOKENS.glass.subtle,
+                        borderColor: TOKENS.glass.line,
+                      },
+                ]}
+                onPress={() => {
+                  haptics.select();
+                  setMovementType("remove");
+                }}
+              >
+                <ArrowDownCircle
+                  size={16}
+                  color={
+                    movementType === "remove"
+                      ? "#FCA5A5"
+                      : TOKENS.text.tertiary
+                  }
+                />
+                <Text
+                  style={[
+                    styles.toggleBtnText,
+                    {
+                      color:
+                        movementType === "remove"
+                          ? "#FCA5A5"
+                          : TOKENS.text.tertiary,
+                    },
+                  ]}
+                >
+                  Remove
+                </Text>
+              </TouchableOpacity>
+            </View>
+            {(() => {
+              const conversion = getUnitConversion(selectedItem.unit);
+              if (!conversion) return null;
+              return (
+                <>
+                  <Text style={styles.inputLabel}>Unit</Text>
+                  <View style={styles.movementToggle}>
+                    {(["base", "sub"] as const).map((u) => (
+                      <TouchableOpacity
+                        key={u}
+                        style={[
+                          styles.toggleBtn,
+                          moveUnit === u
+                            ? { backgroundColor: "rgba(59,130,246,0.18)", borderColor: "rgba(59,130,246,0.35)" }
+                            : { backgroundColor: TOKENS.glass.subtle, borderColor: TOKENS.glass.line },
+                        ]}
+                        onPress={() => {
+                          haptics.select();
+                          setMoveUnit(u);
+                          setMoveQty("");
+                        }}
+                      >
+                        <Text style={[styles.toggleBtnText, { color: moveUnit === u ? "#93C5FD" : TOKENS.text.tertiary }]}>
+                          {u === "base" ? conversion.label : conversion.subLabel}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </>
+              );
+            })()}
+            <Text style={styles.inputLabel}>Quantity ({entryUnitLabel(selectedItem.unit, moveUnit)}) *</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Enter quantity"
+              placeholderTextColor={TOKENS.text.tertiary}
+              keyboardType="decimal-pad"
+              value={moveQty}
+              onChangeText={setMoveQty}
+            />
+            {movementType === "remove" && selectedItem && (
+              <Text
+                style={[
+                  styles.helperText,
+                  { color: TOKENS.text.tertiary },
+                ]}
+              >
+                Available: {selectedItem.quantity}{" "}
+                {selectedItem.unit || "units"}
+              </Text>
+            )}
+            {(() => {
+              // Result preview in the item's own unit (web StockMovementModal).
+              const entered = parseFloat(moveQty.replace(",", "."));
+              if (!moveQty.trim() || isNaN(entered) || entered <= 0) return null;
+              const base = toBaseQuantity(entered, selectedItem.unit, moveUnit);
+              const result = movementType === "add" ? selectedItem.quantity + base : Math.max(0, selectedItem.quantity - base);
+              const tooMuch = movementType === "remove" && base > selectedItem.quantity;
+              const baseUnit = cleanUnitLabel(selectedItem.unit);
+              const sign = movementType === "add" ? "+" : "−";
+              const subNote = moveUnit === "sub" ? ` (${formatQty(entered)} ${entryUnitLabel(selectedItem.unit, "sub")})` : "";
+              return (
+                <Text style={[styles.helperText, { color: tooMuch ? "#FCA5A5" : TOKENS.text.secondary }]}>
+                  {tooMuch
+                    ? `Cannot take more than current stock (${selectedItem.quantity} ${baseUnit})`
+                    : `Result: ${selectedItem.quantity} ${sign} ${formatQty(base)} = ${formatQty(result)} ${baseUnit}${subNote}`}
+                </Text>
+              );
+            })()}
+            <Text style={styles.inputLabel}>Notes / reason</Text>
+            <TextInput
+              style={[styles.input, styles.textArea]}
+              placeholder="Optional notes..."
+              placeholderTextColor={TOKENS.text.tertiary}
+              multiline
+              numberOfLines={3}
+              value={moveNotes}
+              onChangeText={setMoveNotes}
+            />
+          </>
+        )}
+      </AppSheet>
+
+      {/* ── QR Sheet ── */}
+      <AppSheet
+        visible={showQRModal}
+        onClose={() => setShowQRModal(false)}
+        title="Item QR / Barcode"
+      >
+        {isLoadingBarcode ? (
+          <View style={styles.qrContent}>
+            <Skeleton width={160} height={160} borderRadius={20} />
+            <Skeleton width={140} height={16} style={{ marginTop: 16 }} />
+            <Skeleton width={100} height={12} style={{ marginTop: 8 }} />
+          </View>
+        ) : barcodeInfo ? (
+          <View style={styles.qrContent}>
+            <View style={styles.qrPlaceholder}>
+              <QrCode size={64} color={TOKENS.text.tertiary} />
+              <Text style={[styles.qrItemCode, { color: TOKENS.text.tertiary }]}>
+                {barcodeInfo.barcode || selectedItem?.item_code || selectedItem?.id}
+              </Text>
+            </View>
+            <Text style={[styles.qrName, { color: TOKENS.text.primary }]}>
+              {barcodeInfo.item_name || selectedItem?.name}
+            </Text>
+            <Text style={[styles.qrCategory, { color: TOKENS.text.secondary }]}>
+              {selectedItem?.category || "Uncategorized"}
+            </Text>
+            {barcodeInfo.qr_code_data && (
+              <Text
+                style={[
+                  styles.qrCategory,
+                  {
+                    color: TOKENS.text.tertiary,
+                    fontSize: 10,
+                    marginTop: 8,
+                  },
+                ]}
+                numberOfLines={2}
+              >
+                {barcodeInfo.qr_code_data}
+              </Text>
+            )}
+            <View style={styles.qrActions}>
+              {activeTab !== "old" && (
+              <TouchableOpacity
+                style={[styles.qrActionBtn, { backgroundColor: "rgba(59,130,246,0.15)" }]}
+                onPress={handleRegenerateBarcode}
+                disabled={isLoadingBarcode}
+              >
+                <RefreshCw size={14} color="#60A5FA" />
+                <Text style={[styles.qrActionText, { color: "#60A5FA" }]}>
+                  Regenerate
+                </Text>
+              </TouchableOpacity>
+              )}
             </View>
           </View>
-        </KeyboardAvoidingView>
-      </Modal>
-
-      {/* ── QR Modal ── */}
-      <Modal visible={showQRModal} animationType="fade" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={styles.qrModal}>
-            <LinearGradient
-              colors={["#1a2e3b", "#0f1f2a"]}
-              style={StyleSheet.absoluteFillObject}
-            />
-            <View style={styles.modalHandle} />
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Item QR / Barcode</Text>
-              <TouchableOpacity onPress={() => setShowQRModal(false)}>
-                <X size={20} color="rgba(255,255,255,0.50)" />
+        ) : (
+          <View style={styles.qrContent}>
+            <Text style={[styles.qrCategory, { color: TOKENS.text.secondary }]}>
+              No barcode info available
+            </Text>
+            {selectedItem && activeTab !== "old" && (
+              <TouchableOpacity
+                style={[styles.qrActionBtn, { backgroundColor: "rgba(59,130,246,0.15)", marginTop: 16 }]}
+                onPress={handleRegenerateBarcode}
+                disabled={isLoadingBarcode}
+              >
+                <RefreshCw size={14} color="#60A5FA" />
+                <Text style={[styles.qrActionText, { color: "#60A5FA" }]}>
+                  Generate Barcode
+                </Text>
               </TouchableOpacity>
-            </View>
-            {isLoadingBarcode ? (
-              <View style={styles.qrContent}>
-                <ActivityIndicator color="#3B82F6" />
-                <Text style={[styles.qrCategory, { marginTop: 12 }]}>
-                  Loading barcode...
-                </Text>
-              </View>
-            ) : barcodeInfo ? (
-              <View style={styles.qrContent}>
-                <View style={styles.qrPlaceholder}>
-                  <QrCode size={64} color="rgba(255,255,255,0.20)" />
-                  <Text style={[styles.qrItemCode, { color: TOKENS.text.tertiary }]}>
-                    {barcodeInfo.barcode || selectedItem?.item_code || selectedItem?.id}
-                  </Text>
-                </View>
-                <Text style={[styles.qrName, { color: TOKENS.text.primary }]}>
-                  {barcodeInfo.item_name || selectedItem?.name}
-                </Text>
-                <Text style={[styles.qrCategory, { color: TOKENS.text.secondary }]}>
-                  {selectedItem?.category || "Uncategorized"}
-                </Text>
-                {barcodeInfo.qr_code_data && (
-                  <Text
-                    style={[
-                      styles.qrCategory,
-                      {
-                        color: TOKENS.text.tertiary,
-                        fontSize: 10,
-                        marginTop: 8,
-                      },
-                    ]}
-                    numberOfLines={2}
-                  >
-                    {barcodeInfo.qr_code_data}
-                  </Text>
-                )}
-                <View style={styles.qrActions}>
-                  {activeTab !== "old" && (
-                  <TouchableOpacity
-                    style={[styles.qrActionBtn, { backgroundColor: "rgba(59,130,246,0.15)" }]}
-                    onPress={handleRegenerateBarcode}
-                    disabled={isLoadingBarcode}
-                  >
-                    <RefreshCw size={14} color="#60A5FA" />
-                    <Text style={[styles.qrActionText, { color: "#60A5FA" }]}>
-                      Regenerate
-                    </Text>
-                  </TouchableOpacity>
-                  )}
-                </View>
-              </View>
-            ) : (
-              <View style={styles.qrContent}>
-                <Text style={[styles.qrCategory, { color: TOKENS.text.secondary }]}>
-                  No barcode info available
-                </Text>
-                {selectedItem && activeTab !== "old" && (
-                  <TouchableOpacity
-                    style={[styles.qrActionBtn, { backgroundColor: "rgba(59,130,246,0.15)", marginTop: 16 }]}
-                    onPress={handleRegenerateBarcode}
-                    disabled={isLoadingBarcode}
-                  >
-                    <RefreshCw size={14} color="#60A5FA" />
-                    <Text style={[styles.qrActionText, { color: "#60A5FA" }]}>
-                      Generate Barcode
-                    </Text>
-                  </TouchableOpacity>
-                )}
-              </View>
             )}
           </View>
-        </View>
-      </Modal>
+        )}
+      </AppSheet>
       <CurrentStockModal
         visible={showCurrentStock}
         propertyId={propertyId as string}
@@ -1570,7 +1543,7 @@ export default function StockScreen() {
           setShowCurrentStock(false);
           await refetch();
           setReportRefreshKey((k) => k + 1);
-          Alert.alert("Success", `Stock updated for ${updated} item(s)`);
+          toast.success(`Stock updated for ${updated} item${updated === 1 ? "" : "s"}`);
         }}
       />
 
@@ -1589,7 +1562,7 @@ export default function StockScreen() {
         onSaved={async () => {
           setEditingItem(null);
           await refetch();
-          Alert.alert("Success", "Item updated");
+          toast.success("Item updated");
         }}
       />
 
@@ -1645,6 +1618,7 @@ const StockItemCard = React.memo(function StockItemCard({
   item,
   onPress,
 }: StockItemCardProps) {
+  const { TOKENS, styles } = useStockStyles();
   const status = getStockStatus(item);
   const palette = STATUS_COLORS[status];
 
@@ -1654,19 +1628,6 @@ const StockItemCard = React.memo(function StockItemCard({
       onPress={() => onPress(item)}
       activeOpacity={0.85}
     >
-      <SafeBlurView
-        intensity={35}
-        style={StyleSheet.absoluteFillObject}
-        tint="dark"
-      />
-      <LinearGradient
-        colors={[
-          "rgba(255,255,255,0.10)",
-          "rgba(255,255,255,0.03)",
-          "rgba(0,0,0,0.20)",
-        ]}
-        style={StyleSheet.absoluteFillObject}
-      />
       <View style={styles.itemRow}>
         <View
           style={[styles.itemIconWrap, { backgroundColor: palette.surface }]}
@@ -1687,7 +1648,7 @@ const StockItemCard = React.memo(function StockItemCard({
           </Text>
           <Text style={styles.itemUnit}>{item.unit || "units"}</Text>
         </View>
-        <ChevronRight size={16} color="rgba(255,255,255,0.25)" />
+        <ChevronRight size={16} color={TOKENS.text.tertiary} />
       </View>
     </TouchableOpacity>
   );
@@ -1712,6 +1673,7 @@ function TintedGlassCard({
   isCurrency?: boolean;
   delay?: number;
 }) {
+  const { TOKENS, styles } = useStockStyles();
   const tintDef = TOKENS.tint[tint];
 
   // Sparkline points for each tint
@@ -1732,14 +1694,14 @@ function TintedGlassCard({
         <SafeBlurView
           intensity={40}
           style={StyleSheet.absoluteFillObject}
-          tint="dark"
+          tint={TOKENS.isDark ? "dark" : "light"}
         />
         <LinearGradient
           colors={[
             tintDef.start,
             TOKENS.glass.bg,
             tintDef.end,
-            "rgba(0,0,0,0.15)",
+            TOKENS.isDark ? "rgba(0,0,0,0.15)" : "rgba(15,23,42,0.03)",
           ]}
           locations={[0, 0.3, 0.7, 1]}
           style={StyleSheet.absoluteFillObject}
@@ -1750,7 +1712,7 @@ function TintedGlassCard({
             <View
               style={[
                 styles.tintedIconWrap,
-                { backgroundColor: "rgba(255,255,255,0.10)" },
+                { backgroundColor: TOKENS.glass.highlight },
               ]}
             >
               {icon}
@@ -1794,7 +1756,7 @@ function TintedGlassCard({
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
-const styles = StyleSheet.create({
+const createStyles = (TOKENS: ReturnType<typeof makeTokens>) => StyleSheet.create({
   container: { flex: 1 },
   loadingContainer: {
     flex: 1,
@@ -1824,10 +1786,12 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   headerBackBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "rgba(255,255,255,0.08)",
+    width: 40,
+    height: 40,
+    minWidth: 40,
+    minHeight: 40,
+    borderRadius: 20,
+    backgroundColor: TOKENS.glass.line,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -1835,9 +1799,9 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: "rgba(255,255,255,0.06)",
+    backgroundColor: TOKENS.glass.bg,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.1)",
+    borderColor: TOKENS.glass.line,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -1963,7 +1927,7 @@ const styles = StyleSheet.create({
     borderRadius: TOKENS.radius.chip,
     backgroundColor: TOKENS.glass.bg,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: TOKENS.glass.line,
   },
   categoryChipActive: {
     backgroundColor: "rgba(59,130,246,0.20)",
@@ -1975,10 +1939,11 @@ const styles = StyleSheet.create({
     color: TOKENS.text.secondary,
   },
   categoryChipTextActive: {
-    color: "#FFFFFF",
+    color: TOKENS.text.primary,
     fontFamily: "Urbanist-Bold",
   },
   activeFilter: { flexDirection: "row", alignItems: "center", gap: 6 },
+  inlineIconBtn: { minWidth: 28, minHeight: 28, width: 28, height: 28 },
   activeFilterText: {
     fontSize: 12,
     fontFamily: "Urbanist-Medium",
@@ -1993,9 +1958,9 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     padding: 3,
     borderRadius: 14,
-    backgroundColor: "rgba(255,255,255,0.05)",
+    backgroundColor: TOKENS.glass.subtle,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: TOKENS.glass.line,
   },
   tabBtn: { flex: 1, paddingVertical: 9, borderRadius: 11, alignItems: "center" },
   tabBtnActive: { backgroundColor: "rgba(59,130,246,0.22)" },
@@ -2049,6 +2014,9 @@ const styles = StyleSheet.create({
   itemCard: {
     borderRadius: TOKENS.radius.card,
     borderLeftWidth: 3,
+    borderWidth: 1,
+    borderColor: TOKENS.glass.line,
+    backgroundColor: TOKENS.surface,
     overflow: "hidden",
     marginBottom: 10,
     ...TOKENS.shadow.card,
@@ -2090,40 +2058,7 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
 
-  // Modals
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.60)",
-    justifyContent: "flex-end",
-  },
-  modalSheet: {
-    borderTopLeftRadius: TOKENS.radius.sheet,
-    borderTopRightRadius: TOKENS.radius.sheet,
-    paddingHorizontal: 20,
-    paddingBottom: 34,
-    overflow: "hidden",
-  },
-  modalHandle: {
-    width: 36,
-    height: 4,
-    backgroundColor: "rgba(255,255,255,0.15)",
-    borderRadius: 2,
-    alignSelf: "center",
-    marginTop: 10,
-    marginBottom: 16,
-  },
-  modalHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 16,
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontFamily: "Poppins-Bold",
-    color: TOKENS.text.primary,
-  },
-  modalBody: { maxHeight: 400 },
+  // Sheets
   inputLabel: {
     fontSize: 11,
     fontFamily: "Urbanist-Bold",
@@ -2161,41 +2096,15 @@ const styles = StyleSheet.create({
   },
 
   // Detail Sheet
-  detailSheet: {
-    borderTopLeftRadius: TOKENS.radius.sheet,
-    borderTopRightRadius: TOKENS.radius.sheet,
-    paddingHorizontal: 20,
-    paddingBottom: 34,
-    overflow: "hidden",
-  },
-  detailHeader: { marginBottom: 16 },
-  detailTitleRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-  },
-  detailItemName: {
-    fontSize: 20,
-    fontFamily: "Poppins-Bold",
-    color: TOKENS.text.primary,
-    flex: 1,
-    marginRight: 16,
-  },
-  detailMeta: {
-    fontSize: 13,
-    fontFamily: "Urbanist-Regular",
-    color: TOKENS.text.tertiary,
-    marginTop: 4,
-  },
   detailStatsRow: { flexDirection: "row", gap: 8, marginBottom: 14 },
   detailStatCard: {
     flex: 1,
     borderRadius: 12,
     padding: 12,
     alignItems: "center",
-    backgroundColor: "rgba(255,255,255,0.05)",
+    backgroundColor: TOKENS.glass.subtle,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: TOKENS.glass.line,
   },
   detailStatValue: {
     fontSize: 16,
@@ -2248,7 +2157,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1,
     paddingVertical: 14,
-    backgroundColor: "rgba(255,255,255,0.03)",
+    backgroundColor: TOKENS.glass.subtle,
   },
   qrBtnText: {
     fontSize: 13,
@@ -2295,14 +2204,6 @@ const styles = StyleSheet.create({
   },
 
   // QR Modal
-  qrModal: {
-    borderRadius: TOKENS.radius.sheet,
-    paddingHorizontal: 20,
-    paddingBottom: 34,
-    alignItems: "center",
-    margin: 24,
-    overflow: "hidden",
-  },
   qrContent: { alignItems: "center", paddingVertical: 20 },
   qrPlaceholder: {
     width: 160,
@@ -2310,11 +2211,11 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     borderWidth: 2,
     borderStyle: "dashed",
-    borderColor: "rgba(255,255,255,0.12)",
+    borderColor: TOKENS.glass.border,
     justifyContent: "center",
     alignItems: "center",
     marginBottom: 20,
-    backgroundColor: "rgba(255,255,255,0.03)",
+    backgroundColor: TOKENS.glass.subtle,
   },
   qrItemCode: {
     fontSize: 11,

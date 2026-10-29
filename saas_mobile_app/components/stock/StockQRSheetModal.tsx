@@ -1,6 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, ActivityIndicator, Alert } from 'react-native';
-import { X, QrCode, Download } from 'lucide-react-native';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, ActivityIndicator, Platform } from 'react-native';
+import IconButton from '@/components/ui/IconButton';
+import { AppToast } from '@/components/ui/AppToast';
+import { toast } from '@/lib/toast';
+import { QrCode, Download } from 'lucide-react-native';
 import { buildQrSheetHtml, qrSheetFileName, qrValue, QR_SHEET_COLS, type QRSheetItem } from './stockQrSheet';
 import { shareStockHtmlAsPdf } from './stockFiles';
 
@@ -29,7 +32,7 @@ export default function StockQRSheetModal({ visible, items, propertyName, onClos
   );
 
   const handleDownload = async () => {
-    if (selected.length === 0) return;
+    if (selected.length === 0 || generating) return;
     setGenerating(true);
     try {
       // Let the spinner paint before the (synchronous) QR encoding starts.
@@ -37,10 +40,10 @@ export default function StockQRSheetModal({ visible, items, propertyName, onClos
       const html = buildQrSheetHtml(selected, propertyName, category);
       const kind = await shareStockHtmlAsPdf(html, qrSheetFileName(propertyName, category));
       if (kind === 'html') {
-        Alert.alert('Shared as HTML', 'PDF export is not available in this build. Open the file in a browser to print it.');
+        toast.info('Shared as HTML', 'PDF export is not available in this build. Open the file in a browser to print it.');
       }
     } catch (err: any) {
-      Alert.alert('Error', err?.message || 'Could not create the QR PDF');
+      toast.fromError(err, "Couldn't create the QR PDF.");
     } finally {
       setGenerating(false);
     }
@@ -60,9 +63,7 @@ export default function StockQRSheetModal({ visible, items, propertyName, onClos
                 {selected.length} item{selected.length === 1 ? '' : 's'}
               </Text>
             </View>
-            <TouchableOpacity onPress={onClose} hitSlop={10}>
-              <X size={20} color="rgba(255,255,255,0.5)" />
-            </TouchableOpacity>
+            <IconButton accessibilityLabel="Close" onPress={onClose} size={20} color="rgba(255,255,255,0.5)" />
           </View>
 
           {categories.length > 1 && (
@@ -97,6 +98,7 @@ export default function StockQRSheetModal({ visible, items, propertyName, onClos
           </TouchableOpacity>
         </View>
       </View>
+      {Platform.OS === 'android' && <AppToast />}
     </Modal>
   );
 }

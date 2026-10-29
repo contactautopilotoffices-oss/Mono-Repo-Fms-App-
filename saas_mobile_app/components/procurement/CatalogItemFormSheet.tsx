@@ -7,7 +7,7 @@
  * Item code is shown read-only: web's catalog POST/PATCH do not write it (codes are assigned by
  * the template import).
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, TouchableOpacity, Alert } from 'react-native';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
@@ -121,7 +121,9 @@ export default function CatalogItemFormSheet({
     }
   };
 
+  const savingRef = useRef(false);
   const save = async () => {
+    if (savingRef.current) return;
     setError('');
     if (!form.name.trim()) {
       setError('Item name is required.');
@@ -132,6 +134,7 @@ export default function CatalogItemFormSheet({
       setError('Estimated price is required.');
       return;
     }
+    savingRef.current = true;
     setSaving(true);
     const body: Record<string, unknown> = {
       organization_id: organizationId,
@@ -151,8 +154,13 @@ export default function CatalogItemFormSheet({
     if (form.photo_base64) body.photo_base64 = form.photo_base64;
     if (isEdit) body.id = item.id;
 
-    const res = isEdit ? await updateCatalogItem(body) : await createCatalogItem(body);
-    setSaving(false);
+    let res;
+    try {
+      res = isEdit ? await updateCatalogItem(body) : await createCatalogItem(body);
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
     if (res.error || !res.data) {
       setError(res.error || 'Failed to save item');
       return;

@@ -5,7 +5,7 @@
  * Pending / Arranged / All, with "Mark Vendor Arranged" (or edit the details).
  * The requester email is sent by the DB outbox trigger, as on web.
  */
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -13,14 +13,15 @@ import {
   TouchableOpacity,
   TextInput,
   ActivityIndicator,
-  Alert,
   FlatList,
   RefreshControl,
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
-import SafeBlurView from '@/components/ui/SafeBlurView';
+import { toast } from '@/lib/toast';
+import { friendlyError } from '@/lib/errors';
+import { LoadingState } from '@/components/ui/StateViews';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { listVendorTickets, markTicketVendorArranged, type VendorTicket } from '@/utils/api/mobileApi';
@@ -45,6 +46,8 @@ export default function VendorRequestsTab({ propertyId, organizationId, canArran
   const textColor = isDark ? '#F1F5F9' : '#0F172A';
   const subtextColor = isDark ? '#94A3B8' : '#64748B';
   const borderColor = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)';
+  // Plain surface per row (a blur per card is expensive while scrolling).
+  const cardBg = isDark ? 'rgba(30,41,59,0.5)' : '#FFFFFF';
 
   // Rooted at the org so a "Mark arranged" invalidates both the per-property and
   // the all-properties view. propertyId undefined = all properties in scope.
@@ -72,17 +75,21 @@ export default function VendorRequestsTab({ propertyId, organizationId, canArran
     [tickets, filter]
   );
 
+  const submittingRef = useRef(false);
   const submit = async (ticket: VendorTicket) => {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       const res = await markTicketVendorArranged(ticket.id, details.trim());
       setSelectedId(null);
       setDetails('');
-      Alert.alert('Done', res?.message || 'Vendor marked as arranged.');
+      toast.success(res?.message || 'Vendor marked as arranged.');
       await queryClient.invalidateQueries({ queryKey: ['procurement', organizationId ?? '', 'vendor-tickets'] });
     } catch (err: any) {
-      Alert.alert('Error', err?.message || 'Failed to update vendor status');
+      toast.fromError(err, 'Failed to update vendor status.');
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -104,7 +111,7 @@ export default function VendorRequestsTab({ propertyId, organizationId, canArran
     const arranged = t.vendor_procurement_status === 'vendor_arranged';
     const isSelected = selectedId === t.id;
     return (
-      <SafeBlurView intensity={isDark ? 40 : 80} tint={isDark ? 'dark' : 'light'} style={[styles.card, { borderColor }]}>
+      <View style={[styles.card, { borderColor, backgroundColor: cardBg }]}>
         <View style={styles.rowBetween}>
           <Text style={[styles.ticketNo, { color: textColor }]}>{t.ticket_number}</Text>
           <View style={[styles.badge, { backgroundColor: arranged ? 'rgba(16,185,129,0.12)' : 'rgba(245,158,11,0.12)' }]}>
@@ -186,7 +193,7 @@ export default function VendorRequestsTab({ propertyId, organizationId, canArran
               </TouchableOpacity>
             ))}
         </View>
-      </SafeBlurView>
+      </View>
     );
   };
 
@@ -208,7 +215,7 @@ export default function VendorRequestsTab({ propertyId, organizationId, canArran
           {!!loadError && (
             <TouchableOpacity onPress={() => refetch()} style={[styles.noteBox, { borderColor: 'rgba(239,68,68,0.4)', marginTop: 0, marginBottom: 12 }]}>
               <Text style={[styles.noteText, { color: '#EF4444' }]}>
-                {loadError?.message || 'Failed to load vendor requests'} — tap to retry
+                {friendlyError(loadError, 'Failed to load vendor requests.')} Tap to retry.
               </Text>
             </TouchableOpacity>
           )}
@@ -216,7 +223,7 @@ export default function VendorRequestsTab({ propertyId, organizationId, canArran
       }
       ListEmptyComponent={
         loading ? (
-          <ActivityIndicator style={{ marginTop: 20 }} color="#7CB9A8" />
+          <LoadingState variant="cards" count={3} style={{ paddingHorizontal: 0 }} />
         ) : !loadError ? (
           <Text style={{ color: subtextColor, textAlign: 'center', marginTop: 20 }}>No vendor requests.</Text>
         ) : null

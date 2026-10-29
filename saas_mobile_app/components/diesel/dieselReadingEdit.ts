@@ -3,6 +3,7 @@
  * month window, web's inline-edit validation, the re-POST payload and bulk delete.
  */
 import { Alert } from 'react-native';
+import { toast } from '@/lib/toast';
 import {
   dieselService,
   istToday,
@@ -88,7 +89,7 @@ export async function saveReadingEdit(
   else if (added < 0) message = 'Added litres cannot be negative';
   else if (closingLevel > openingLevel + added) message = `Closing level cannot exceed opening + added (${openingLevel + added} L)`;
   if (message) {
-    Alert.alert('Cannot save', message);
+    toast.warning("Can't save", message);
     return false;
   }
 
@@ -110,7 +111,7 @@ export async function saveReadingEdit(
     alert_status: computeDieselAlertStatus(litres, opts.average),
   });
   if (!res.success) {
-    Alert.alert('Update failed', String(res.error || 'Failed to update reading'));
+    toast.fromError(res.error, "Couldn't update the reading.");
     return false;
   }
   return true;
@@ -128,11 +129,12 @@ export function confirmBulkDelete(propertyId: string, ids: string[]): Promise<bo
         onPress: async () => {
           const res = await dieselService.bulkDeleteReadings(propertyId, ids);
           if (!res.success) {
-            Alert.alert('Delete failed', String(res.error || 'Could not delete readings'));
+            toast.fromError(res.error, "Couldn't delete the readings.");
             return resolve(false);
           }
           const { deleted, failed } = res.data;
-          Alert.alert('Deleted', `Deleted ${deleted} reading(s)${failed > 0 ? `. ${failed} failed.` : '.'}`);
+          if (failed > 0) toast.warning(`Deleted ${deleted} reading(s)`, `${failed} failed.`);
+          else toast.success(`Deleted ${deleted} reading(s)`);
           resolve(deleted > 0);
         },
       },

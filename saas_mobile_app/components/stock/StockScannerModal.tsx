@@ -1,22 +1,17 @@
 // @ts-nocheck
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   Modal,
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
-  SafeAreaView,
   TextInput,
   ActivityIndicator,
-  Alert,
-  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
   FlatList,
-  Animated,
-  PanResponder,
   Dimensions,
   useWindowDimensions,
 } from 'react-native';
@@ -25,8 +20,17 @@ import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { stockService } from '@/services/stockService';
-import { Colors } from '@/constants/Colors';
-import { useColorScheme } from 'react-native';
+import Animated, { useSharedValue, useAnimatedStyle, withSpring, runOnJS } from 'react-native-reanimated';
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import { Image } from 'expo-image';
+import { useTheme } from '@/context';
+import IconButton from '@/components/ui/IconButton';
+import { AppToast } from '@/components/ui/AppToast';
+import { toast } from '@/lib/toast';
+import { friendlyError } from '@/lib/errors';
+import * as haptics from '@/lib/haptics';
+
+const QUEUE_SPRING = { damping: 22, stiffness: 220, mass: 0.8 };
 
 interface StockItem {
   id: string;
@@ -75,9 +79,8 @@ export default function StockScannerModal({
   userId,
 }: StockScannerModalProps) {
   const insets = useSafeAreaInsets();
-  const colorScheme = useColorScheme();
-  const isDark = colorScheme === 'dark';
-  const colors = Colors[colorScheme ?? 'light'];
+  // App theme (not the device scheme): the screen behind is themed by it.
+  const { colors, isDark } = useTheme();
   const [permission, requestPermission] = useCameraPermissions();
   const [scanMode, setScanMode] = useState<ScanMode>('camera');
   const [loading, setLoading] = useState(false);
@@ -96,50 +99,41 @@ export default function StockScannerModal({
   const COLLAPSED_QUEUE_HEIGHT = SCREEN_HEIGHT * 0.45;
   const EXPANDED_QUEUE_HEIGHT = SCREEN_HEIGHT - HEADER_HEIGHT;
 
-  // Animation for queue panel height
-  const queueHeightAnim = useRef(new Animated.Value(COLLAPSED_QUEUE_HEIGHT)).current;
+  // Queue panel height: Reanimated shared value driven by a Gesture Handler pan on the
+  // handle, so expanding/collapsing runs on the UI thread (no JS-driven stutter over the camera).
+  const queueHeight = useSharedValue(COLLAPSED_QUEUE_HEIGHT);
+  const dragStartHeight = useSharedValue(COLLAPSED_QUEUE_HEIGHT);
+
+  const setQueuePanelExpanded = useCallback((toExpanded: boolean) => {
+    setQueueExpanded(toExpanded);
+    queueHeight.value = withSpring(toExpanded ? EXPANDED_QUEUE_HEIGHT : COLLAPSED_QUEUE_HEIGHT, QUEUE_SPRING);
+  }, [queueHeight, EXPANDED_QUEUE_HEIGHT, COLLAPSED_QUEUE_HEIGHT]);
 
   const toggleQueueExpanded = useCallback(() => {
-    const toExpanded = !queueExpanded;
-    setQueueExpanded(toExpanded);
-    Animated.spring(queueHeightAnim, {
-      toValue: toExpanded ? EXPANDED_QUEUE_HEIGHT : COLLAPSED_QUEUE_HEIGHT,
-      useNativeDriver: false,
-      friction: 12,
-      tension: 65,
-    }).start();
-  }, [queueExpanded, queueHeightAnim, EXPANDED_QUEUE_HEIGHT, COLLAPSED_QUEUE_HEIGHT]);
+    haptics.select();
+    setQueuePanelExpanded(!queueExpanded);
+  }, [queueExpanded, setQueuePanelExpanded]);
 
-  // PanResponder for drag handle
-  const panResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: (_, gestureState) => Math.abs(gestureState.dy) > 5,
-      onPanResponderRelease: (_, gestureState) => {
-        // Swipe up = expand, swipe down = collapse
-        if (gestureState.dy < -50) {
-          setQueueExpanded(true);
-          Animated.spring(queueHeightAnim, {
-            toValue: EXPANDED_QUEUE_HEIGHT,
-            useNativeDriver: false,
-            friction: 12,
-            tension: 65,
-          }).start();
-        } else if (gestureState.dy > 50) {
-          setQueueExpanded(false);
-          Animated.spring(queueHeightAnim, {
-            toValue: COLLAPSED_QUEUE_HEIGHT,
-            useNativeDriver: false,
-            friction: 12,
-            tension: 65,
-          }).start();
-        }
-      },
+  const queuePanGesture = useMemo(() => Gesture.Pan()
+    .activeOffsetY([-8, 8])
+    .onStart(() => {
+      dragStartHeight.value = queueHeight.value;
     })
-  ).current;
+    .onUpdate((e) => {
+      const next = dragStartHeight.value - e.translationY;
+      queueHeight.value = Math.min(EXPANDED_QUEUE_HEIGHT, Math.max(COLLAPSED_QUEUE_HEIGHT, next));
+    })
+    .onEnd((e) => {
+      const mid = (COLLAPSED_QUEUE_HEIGHT + EXPANDED_QUEUE_HEIGHT) / 2;
+      const expand = e.velocityY < -500 ? true : e.velocityY > 500 ? false : queueHeight.value > mid;
+      runOnJS(setQueuePanelExpanded)(expand);
+    }), [queueHeight, dragStartHeight, COLLAPSED_QUEUE_HEIGHT, EXPANDED_QUEUE_HEIGHT, setQueuePanelExpanded]);
+
+  const queuePanelStyle = useAnimatedStyle(() => ({ height: queueHeight.value }));
 
   // Batch queue
   const [queue, setQueue] = useState<QueuedItem[]>([]);
+  const submittingRef = useRef(false);
 
   // Track which items were already scanned (by barcode) to avoid duplicates
   const scannedCodesRef = useRef<Set<string>>(new Set());
@@ -194,6 +188,7 @@ export default function StockScannerModal({
       return [...prev, { ...item, action: 'IN', qty: 1, notes: '', scanMode: mode }];
     });
     setError(null);
+    haptics.success();
   }, []);
 
   // Handle successful barcode detection
@@ -229,6 +224,7 @@ export default function StockScannerModal({
     if (item) {
       addToQueue(item, 'camera');
     } else {
+      haptics.error();
       setError(`No item found for "${code}"`);
     }
   }, [fetchItemByBarcode, addToQueue]);
@@ -318,6 +314,15 @@ export default function StockScannerModal({
     setQueue(prev => prev.filter(item => item.id !== id));
   };
 
+  const handleClose = useCallback(() => {
+    setQueue([]);
+    setError(null);
+    setManualInput('');
+    setGalleryUri(null);
+    scannedCodesRef.current = new Set();
+    onClose();
+  }, [onClose]);
+
   // Submit all queued items
   const handleSubmitAll = useCallback(async () => {
     if (queue.length === 0) return;
@@ -325,15 +330,17 @@ export default function StockScannerModal({
     // Validate all items
     for (const item of queue) {
       if (!(item.qty > 0)) {
-        Alert.alert('Invalid Quantity', `"${item.name}" has invalid quantity. Please fix before submitting.`);
+        toast.warning('Invalid quantity', `"${item.name}" needs a quantity above 0.`);
         return;
       }
       if (item.action === 'OUT' && item.qty > item.quantity) {
-        Alert.alert('Insufficient Stock', `"${item.name}" only has ${item.quantity} in stock.`);
+        toast.warning('Not enough stock', `"${item.name}" only has ${item.quantity} in stock.`);
         return;
       }
     }
 
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setIsSubmitting(true);
     let successCount = 0;
     let failCount = 0;
@@ -366,38 +373,27 @@ export default function StockScannerModal({
           successCount++;
         } catch (err: any) {
           failCount++;
-          errors.push(`${item.name}: ${err.message || 'Failed'}`);
+          errors.push(`${item.name}: ${friendlyError(err, 'Failed')}`);
         }
       }
 
       if (failCount === 0) {
-        Alert.alert(
-          'All Done!',
-          `${successCount} stock movement${successCount !== 1 ? 's' : ''} recorded successfully.`,
-          [{ text: 'OK', onPress: () => handleClose() }]
-        );
+        toast.success(`${successCount} stock movement${successCount !== 1 ? 's' : ''} recorded`);
+        handleClose();
       } else {
-        Alert.alert(
-          'Partial Success',
-          `${successCount} succeeded, ${failCount} failed.\n\n${errors.slice(0, 3).join('\n')}${errors.length > 3 ? `\n...and ${errors.length - 3} more` : ''}`,
-          [{ text: 'OK' }]
+        toast.error(
+          `${successCount} saved, ${failCount} failed`,
+          `${errors.slice(0, 2).join('; ')}${errors.length > 2 ? ` and ${errors.length - 2} more` : ''}`
         );
         // Clear successful items from queue
         setQueue(prev => prev.filter(item => errors.some(e => e.startsWith(item.name))));
       }
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
-  }, [queue, propertyId, userId, updateQueueItem]);
+  }, [queue, propertyId, userId, updateQueueItem, handleClose]);
 
-  const handleClose = useCallback(() => {
-    setQueue([]);
-    setError(null);
-    setManualInput('');
-    setGalleryUri(null);
-    scannedCodesRef.current = new Set();
-    onClose();
-  }, [onClose]);
 
   const dismissError = () => setError(null);
 
@@ -425,12 +421,13 @@ export default function StockScannerModal({
               {item.item_code || item.id.slice(0, 8)}
             </Text>
           </View>
-          <TouchableOpacity
+          <IconButton
+            accessibilityLabel={`Remove ${item.name}`}
+            size={16}
+            color={isDark ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.45)'}
             style={styles.queueRemoveBtn}
             onPress={() => removeFromQueue(item.id, item.barcode || item.item_code || item.id)}
-          >
-            <Ionicons name="close" size={16} color="rgba(255,255,255,0.5)" />
-          </TouchableOpacity>
+          />
         </View>
 
         {/* Stock info row — prominent */}
@@ -532,12 +529,17 @@ export default function StockScannerModal({
   // ─── Main Render ─────────────────────────────────────────────────────────────
   return (
     <Modal visible={isOpen} animationType="slide" transparent={false} onRequestClose={handleClose}>
-      <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+      <View style={[styles.container, { backgroundColor: colors.background, paddingTop: insets.top }]}>
         {/* Header */}
         <View style={styles.header}>
-          <TouchableOpacity onPress={handleClose} style={styles.closeBtn}>
-            <Ionicons name="close" size={20} color="#FFF" />
-          </TouchableOpacity>
+          <IconButton
+            accessibilityLabel="Close scanner"
+            size={20}
+            color={colors.textPrimary}
+            style={styles.closeBtn}
+            onPress={handleClose}
+          />
           <View style={styles.headerCenter}>
             <Text style={styles.headerTitle}>SCAN & ADD</Text>
             {queue.length > 0 && (
@@ -546,7 +548,7 @@ export default function StockScannerModal({
               </View>
             )}
           </View>
-          <View style={{ width: 36 }} />
+          <View style={{ width: 40 }} />
         </View>
 
         {/* Mode Tabs */}
@@ -559,7 +561,7 @@ export default function StockScannerModal({
             <TouchableOpacity
               key={mode}
               style={[styles.tab, scanMode === mode && styles.tabActive]}
-              onPress={() => { setScanMode(mode); setError(null); setGalleryUri(null); }}
+              onPress={() => { if (scanMode !== mode) haptics.select(); setScanMode(mode); setError(null); setGalleryUri(null); }}
             >
               <Ionicons
                 name={icon as any}
@@ -667,7 +669,7 @@ export default function StockScannerModal({
                 </TouchableOpacity>
               ) : (
                 <View style={styles.galleryPreviewContainer}>
-                  <Image source={{ uri: galleryUri }} style={styles.galleryPreview} />
+                  <Image source={{ uri: galleryUri }} style={styles.galleryPreview} contentFit="cover" transition={150} />
                   {galleryProcessing && (
                     <View style={styles.galleryProcessingOverlay}>
                       <ActivityIndicator size="large" color="#708F96" />
@@ -725,10 +727,12 @@ export default function StockScannerModal({
           {queue.length > 0 && (
             <Animated.View style={[
               styles.queueSection,
-              { height: queueHeightAnim, backgroundColor: colors.background },
+              { backgroundColor: colors.background },
+              queuePanelStyle,
             ]}>
               {/* Drag Handle */}
-              <View {...panResponder.panHandlers}>
+              <GestureDetector gesture={queuePanGesture}>
+              <View>
                 <TouchableOpacity
                   style={styles.dragHandleArea}
                   onPress={toggleQueueExpanded}
@@ -767,18 +771,20 @@ export default function StockScannerModal({
                   </View>
                 </TouchableOpacity>
               </View>
+              </GestureDetector>
 
               <FlatList
                 data={queue}
                 keyExtractor={item => item.id}
                 renderItem={renderQueueItem}
+                keyboardShouldPersistTaps="handled"
                 style={styles.queueList}
                 contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 100 }}
                 showsVerticalScrollIndicator={false}
                 ListFooterComponent={
                   <TouchableOpacity
                     style={styles.scanMoreBtn}
-                    onPress={() => { setQueueExpanded(false); Animated.spring(queueHeightAnim, { toValue: COLLAPSED_QUEUE_HEIGHT, useNativeDriver: false, friction: 12, tension: 65 }).start(); setScanMode('camera'); }}
+                    onPress={() => { setQueuePanelExpanded(false); setScanMode('camera'); }}
                   >
                     <Ionicons name="scan-outline" size={18} color="rgba(255,255,255,0.4)" />
                     <Text style={styles.scanMoreBtnText}>Scan more items</Text>
@@ -813,7 +819,9 @@ export default function StockScannerModal({
             </View>
           )}
         </KeyboardAvoidingView>
-      </SafeAreaView>
+      </View>
+      {Platform.OS === 'android' && <AppToast />}
+      </GestureHandlerRootView>
     </Modal>
   );
 }
@@ -827,7 +835,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16, paddingVertical: 12,
   },
   closeBtn: {
-    width: 36, height: 36, borderRadius: 18,
+    width: 40, height: 40, minWidth: 40, minHeight: 40, borderRadius: 20,
     backgroundColor: 'rgba(255,255,255,0.08)', justifyContent: 'center', alignItems: 'center',
   },
   headerCenter: { flexDirection: 'row', alignItems: 'center', gap: 6 },

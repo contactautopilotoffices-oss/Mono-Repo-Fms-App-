@@ -10,10 +10,11 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
-  Alert,
 } from 'react-native';
-import { X } from 'lucide-react-native';
 import { stockService, cleanStockError, type StockItem } from '@/services/stockService';
+import IconButton from '@/components/ui/IconButton';
+import { AppToast } from '@/components/ui/AppToast';
+import { toast } from '@/lib/toast';
 
 interface Props {
   visible: boolean;
@@ -49,14 +50,14 @@ export default function StockItemEditModal({ visible, propertyId, item, onClose,
   }, [visible, item]);
 
   const handleSave = async () => {
-    if (!item) return;
+    if (!item || saving) return;
     if (!name.trim()) {
-      Alert.alert('Error', 'Item name is required');
+      toast.warning('Item name is required');
       return;
     }
     const threshold = minThreshold.trim() === '' ? undefined : Number(minThreshold.replace(',', '.'));
     if (threshold !== undefined && (!Number.isFinite(threshold) || threshold < 0)) {
-      Alert.alert('Error', 'Min threshold must be 0 or more');
+      toast.warning('Min threshold must be 0 or more');
       return;
     }
     setSaving(true);
@@ -70,7 +71,7 @@ export default function StockItemEditModal({ visible, propertyId, item, onClose,
     } as any);
     setSaving(false);
     if (!res.success) {
-      Alert.alert('Error', cleanStockError(String(res.error || ''), 'Error updating item'));
+      toast.error(cleanStockError(String(res.error || ''), "Couldn't update the item."));
       return;
     }
     onSaved();
@@ -78,7 +79,7 @@ export default function StockItemEditModal({ visible, propertyId, item, onClose,
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={styles.overlay}>
           <View style={styles.sheet}>
             <View style={styles.header}>
@@ -86,9 +87,7 @@ export default function StockItemEditModal({ visible, propertyId, item, onClose,
                 <Text style={styles.title}>Edit Stock Item</Text>
                 {!!item?.item_code && <Text style={styles.subtitle}>{item.item_code}</Text>}
               </View>
-              <TouchableOpacity onPress={onClose} hitSlop={10}>
-                <X size={20} color="rgba(255,255,255,0.5)" />
-              </TouchableOpacity>
+              <IconButton accessibilityLabel="Close" onPress={onClose} size={20} color="rgba(255,255,255,0.5)" />
             </View>
             <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
               <Text style={styles.label}>Item name *</Text>
@@ -125,6 +124,7 @@ export default function StockItemEditModal({ visible, propertyId, item, onClose,
           </View>
         </View>
       </KeyboardAvoidingView>
+      {Platform.OS === 'android' && <AppToast />}
     </Modal>
   );
 }

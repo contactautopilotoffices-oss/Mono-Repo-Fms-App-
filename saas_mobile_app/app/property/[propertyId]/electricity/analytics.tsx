@@ -28,6 +28,11 @@ import { useServerQuery } from '@/hooks/useServerQuery';
 import { queryKeys } from '@/utils/queryKeys';
 import { LinearGradient } from 'expo-linear-gradient';
 import SafeBlurView from '@/components/ui/SafeBlurView';
+import AppSheet from '@/components/ui/AppSheet';
+import IconButton from '@/components/ui/IconButton';
+import { LoadingState } from '@/components/ui/StateViews';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
+import { useAnalyticsPalette, ANALYTICS_PALETTES, GrowBar } from '@/components/electricity/AnalyticsKit';
 import {
   Zap,
   TrendingUp,
@@ -105,10 +110,12 @@ const fmtUnits = (val: number) => {
 // ─── Glass Card ───────────────────────────────────────────────────────────────
 
 function GlassCard({ children, style, intensity = 50 }: { children: React.ReactNode; style?: any; intensity?: number }) {
+  const P = useAnalyticsPalette();
+  const styles = STYLES[P.mode];
   return (
-    <SafeBlurView intensity={intensity} tint="dark" style={[styles.glassCard, { borderColor: 'rgba(255,255,255,0.1)' }, style]}>
+    <SafeBlurView intensity={intensity} tint={P.tint} style={[styles.glassCard, { borderColor: P.chipBorder }, style]}>
       <LinearGradient
-        colors={['rgba(255,255,255,0.1)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.15)']}
+        colors={P.glassGrad}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={StyleSheet.absoluteFillObject}
@@ -135,6 +142,8 @@ function TrendChart({
   formatValue?: (v: number) => string;
   fillGradient?: readonly [string, string, ...string[]];
 }) {
+  const P = useAnalyticsPalette();
+  const styles = STYLES[P.mode];
   if (data.length === 0) return null;
   const maxVal = Math.max(...data.map((d) => d.value), 1);
   const chartW = SCREEN_W - 72;
@@ -154,11 +163,11 @@ function TrendChart({
             return (
               <View key={i} style={[styles.barWrapper, { width: barW }]}>
                 <View style={[styles.barChartTrack, { backgroundColor: color + '18' }]}>
-                  <View
-                    style={[
-                      styles.barChartBar,
-                      { backgroundColor: color, height: `${Math.max(pct, 1)}%` },
-                    ]}
+                  <GrowBar
+                    pct={pct}
+                    minPct={1}
+                    delay={Math.min(i * 15, 300)}
+                    style={[styles.barChartBar, { backgroundColor: color }]}
                   />
                   {fillGradient && (
                     <LinearGradient
@@ -204,9 +213,11 @@ function MetricTile({
   onTimeframeChange?: (t: 'today' | 'month') => void;
   isCustom?: boolean;
 }) {
+  const P = useAnalyticsPalette();
+  const styles = STYLES[P.mode];
   return (
     <View style={{ flex: 1, borderRadius: 24, overflow: 'hidden', marginBottom: 12 }}>
-      <SafeBlurView intensity={60} tint="dark" style={[styles.glassCard, { borderColor: accentColor + '30', borderWidth: 1, margin: 0, padding: 0, flex: 1 }]}>
+      <SafeBlurView intensity={60} tint={P.tint} style={[styles.glassCard, { borderColor: accentColor + '30', borderWidth: 1, margin: 0, padding: 0, flex: 1 }]}>
         <LinearGradient colors={[accentColor + '15', 'transparent']} style={StyleSheet.absoluteFillObject} />
         <View style={styles.glassCardInner}>
           <View style={styles.metricHeader}>
@@ -223,23 +234,23 @@ function MetricTile({
                   onPress={() => onTimeframeChange('today')}
                   style={[styles.metricToggleBtn, timeframe === 'today' && { backgroundColor: accentColor + '25' }]}
                 >
-                  <Text style={[styles.metricToggleText, { color: timeframe === 'today' ? accentColor : '#94A3B8' }]}>Today</Text>
+                  <Text style={[styles.metricToggleText, { color: timeframe === 'today' ? accentColor : P.soft }]}>Today</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={() => onTimeframeChange('month')}
                   style={[styles.metricToggleBtn, timeframe === 'month' && { backgroundColor: accentColor + '25' }]}
                 >
-                  <Text style={[styles.metricToggleText, { color: timeframe === 'month' ? accentColor : '#94A3B8' }]}>Month</Text>
+                  <Text style={[styles.metricToggleText, { color: timeframe === 'month' ? accentColor : P.soft }]}>Month</Text>
                 </TouchableOpacity>
               </View>
             ) : null}
           </View>
           <View style={styles.metricValueWrap}>
-            <Text style={[styles.metricValue, { color: '#FFFFFF' }]}>{value}</Text>
-            {unit && <Text style={[styles.metricUnit, { color: '#94A3B8' }]}>{unit}</Text>}
+            <Text style={[styles.metricValue, { color: P.strong }]}>{value}</Text>
+            {unit && <Text style={[styles.metricUnit, { color: P.soft }]}>{unit}</Text>}
           </View>
-          <Text style={[styles.metricSub, { color: '#94A3B8', marginBottom: 4 }]}>{subtitle}</Text>
-          <Text style={[styles.metricLabel, { color: '#64748B' }]}>{label}</Text>
+          <Text style={[styles.metricSub, { color: P.soft, marginBottom: 4 }]}>{subtitle}</Text>
+          <Text style={[styles.metricLabel, { color: P.mute }]}>{label}</Text>
         </View>
       </SafeBlurView>
     </View>
@@ -254,6 +265,8 @@ export default function ElectricityAnalyticsScreen() {
   const { theme } = useTheme();
   const colors = Colors[theme];
   const insets = useSafeAreaInsets();
+  const P = useAnalyticsPalette();
+  const styles = STYLES[P.mode];
 
   // UI State
   const [viewMode, setViewMode] = useState<'combined' | 'meter'>('combined');
@@ -269,7 +282,6 @@ export default function ElectricityAnalyticsScreen() {
   const [showMeterPicker, setShowMeterPicker] = useState(false);
 
   // Data State
-  const [isRefreshing, setIsRefreshing] = useState(false);
   const [showOCRCenter, setShowOCRCenter] = useState(false);
 
   // Scope: this property, or every property of the organization (org admins)
@@ -384,10 +396,13 @@ export default function ElectricityAnalyticsScreen() {
   }, [propertyId, isCustomRange, dateFrom, dateTo, scope, orgId, todayStr]);
 
   const analyticsKey = queryKeys.property.electricityAnalytics(propertyId);
+  // The key carries scope + custom range, so each range is cached on its own and a
+  // range change fetches instead of showing the previous range's data.
+  const rangeKey = isCustomRange && dateFrom && dateTo ? `${dateFrom}_${dateTo}` : 'default';
   const { data, isLoading, refetch } = useServerQuery(
-    scope === 'org' ? [...analyticsKey, 'org'] : analyticsKey,
+    scope === 'org' ? [...analyticsKey, 'org', rangeKey] : [...analyticsKey, rangeKey],
     fetchData,
-    { staleTime: 1000 * 60 * 5, refetchOnMount: true }
+    { staleTime: 1000 * 60 * 5, refetchOnMount: true, placeholderData: (prev: any) => prev }
   );
 
   const meters = data?.meters ?? [];
@@ -398,14 +413,8 @@ export default function ElectricityAnalyticsScreen() {
     [meters]
   );
 
-  useEffect(() => {
-    refetch();
-  }, [isCustomRange, dateFrom, dateTo, refetch]);
-
-  const handleRefresh = useCallback(() => {
-    setIsRefreshing(true);
-    refetch().finally(() => setIsRefreshing(false));
-  }, [refetch]);
+  // Spinner only for a user pull, never for background refetches.
+  const { refreshing: isRefreshing, onRefresh: handleRefresh } = usePullToRefresh(refetch);
 
   // Derived Metrics
   const metrics = useMemo(() => {
@@ -539,25 +548,25 @@ export default function ElectricityAnalyticsScreen() {
   return (
     <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       {/* Gradient Background */}
-      <LinearGradient colors={['#090E17', '#13112E', '#090E17']} style={StyleSheet.absoluteFillObject} />
+      <LinearGradient colors={P.bg} style={StyleSheet.absoluteFillObject} />
 
       {/* Header */}
       <GlassCard intensity={60} style={styles.headerCard}>
         <LinearGradient
-          colors={['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.1)']}
+          colors={P.headerGrad}
           style={StyleSheet.absoluteFillObject}
         />
         <View style={styles.headerTop}>
-          <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
-            <ArrowLeft size={20} color="#E6EBEE" />
-          </TouchableOpacity>
+          <IconButton accessibilityLabel="Back" style={styles.backBtn} onPress={() => router.back()}>
+            <ArrowLeft size={20} color={P.text} />
+          </IconButton>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Zap size={18} color="#F59E0B" />
             <Text style={styles.headerTitle}>Grid Power Analytics</Text>
           </View>
-          <TouchableOpacity style={styles.backBtn} onPress={() => setShowOCRCenter(true)}>
+          <IconButton accessibilityLabel="OCR control center" style={styles.backBtn} onPress={() => setShowOCRCenter(true)}>
             <ShieldCheck size={18} color="#34D399" />
-          </TouchableOpacity>
+          </IconButton>
         </View>
 
         {canViewOrg && (
@@ -569,12 +578,12 @@ export default function ElectricityAnalyticsScreen() {
                 style={{
                   flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
                   paddingVertical: 8, borderRadius: 12, borderWidth: 1,
-                  backgroundColor: scope === key ? 'rgba(245,158,11,0.18)' : 'rgba(255,255,255,0.04)',
-                  borderColor: scope === key ? 'rgba(245,158,11,0.45)' : 'rgba(255,255,255,0.1)',
+                  backgroundColor: scope === key ? 'rgba(245,158,11,0.18)' : P.hairline,
+                  borderColor: scope === key ? 'rgba(245,158,11,0.45)' : P.chipBorder,
                 }}
               >
-                <Icon size={14} color={scope === key ? '#F59E0B' : '#94A3B8'} />
-                <Text style={{ fontSize: 12, fontFamily: 'Urbanist-Bold', color: scope === key ? '#F59E0B' : '#94A3B8' }}>{label}</Text>
+                <Icon size={14} color={scope === key ? '#F59E0B' : P.soft} />
+                <Text style={{ fontSize: 12, fontFamily: 'Urbanist-Bold', color: scope === key ? '#F59E0B' : P.soft }}>{label}</Text>
               </TouchableOpacity>
             ))}
           </View>
@@ -606,12 +615,12 @@ export default function ElectricityAnalyticsScreen() {
               style={[styles.scopeBtn, viewMode === 'meter' && styles.scopeBtnActive]}
             >
               <Text style={[styles.scopeText, viewMode === 'meter' && styles.scopeTextActive]}>Meter</Text>
-              {viewMode === 'meter' && <ChevronDown size={12} color="#E6EBEE" />}
+              {viewMode === 'meter' && <ChevronDown size={12} color={P.text} />}
             </TouchableOpacity>
           </View>
 
           <TouchableOpacity style={styles.dateRangeBtn} onPress={() => setShowDatePicker(true)}>
-            <Calendar size={14} color="#94A3B8" />
+            <Calendar size={14} color={P.soft} />
             <Text style={styles.dateRangeText}>
               {isCustomRange ? `${dateFrom} → ${dateTo}` : 'Date Range'}
             </Text>
@@ -622,15 +631,13 @@ export default function ElectricityAnalyticsScreen() {
         {viewMode === 'meter' && (
           <TouchableOpacity style={styles.meterSelector} onPress={() => setShowMeterPicker(true)}>
             <Text style={styles.meterSelectorText}>{selectedMeterName}</Text>
-            <ChevronDown size={14} color="#94A3B8" />
+            <ChevronDown size={14} color={P.soft} />
           </TouchableOpacity>
         )}
       </GlassCard>
 
-      {isLoading ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#708F96" />
-        </View>
+      {isLoading && !data ? (
+        <LoadingState variant="cards" count={3} style={{ paddingHorizontal: 16 }} />
       ) : (
         <ScrollView
           contentContainerStyle={styles.scrollContent}
@@ -668,15 +675,15 @@ export default function ElectricityAnalyticsScreen() {
               <View style={[styles.metricIconWrap, { backgroundColor: '#F59E0B' + '25', shadowColor: '#F59E0B', shadowOpacity: 0.4, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 5 }]}>
                 <BarChart3 size={18} color="#FBBF24" />
               </View>
-              <Text style={[styles.metricLabel, { color: '#94A3B8', marginTop: 0 }]}>DAILY AVERAGE</Text>
+              <Text style={[styles.metricLabel, { color: P.soft, marginTop: 0 }]}>DAILY AVERAGE</Text>
             </View>
             <View style={styles.averageValues}>
               <View>
-                <Text style={[styles.metricValue, { color: '#FFFFFF', fontSize: 24 }]}>{fmtCost(Math.round(metrics.averages.cost))}</Text>
+                <Text style={[styles.metricValue, { color: P.strong, fontSize: 24 }]}>{fmtCost(Math.round(metrics.averages.cost))}</Text>
                 <View style={[styles.miniLine, { backgroundColor: '#FBBF24', width: 24, height: 3 }]} />
               </View>
               <View>
-                <Text style={[styles.averageValueSecondary, { color: '#E2E8F0', fontSize: 20 }]}>{fmtUnits(Math.round(metrics.averages.units))}</Text>
+                <Text style={[styles.averageValueSecondary, { color: P.text, fontSize: 20 }]}>{fmtUnits(Math.round(metrics.averages.units))}</Text>
                 <View style={[styles.miniLine, { backgroundColor: '#FCD34D', width: 24, height: 3 }]} />
               </View>
             </View>
@@ -684,24 +691,24 @@ export default function ElectricityAnalyticsScreen() {
 
           {/* Daily Stats */}
           <GlassCard style={styles.statsCard}>
-            <Text style={[styles.chartTitle, { color: '#FFFFFF', marginBottom: 12 }]}>Daily Usage Summary</Text>
+            <Text style={[styles.chartTitle, { color: P.strong, marginBottom: 12 }]}>Daily Usage Summary</Text>
             <View style={styles.statsRow}>
               <View style={styles.statItem}>
-                <Text style={[styles.statLabel, { color: '#94A3B8' }]}>Peak Day</Text>
+                <Text style={[styles.statLabel, { color: P.soft }]}>Peak Day</Text>
                 <Text style={[styles.statValue, { color: '#F87171' }]}>{dailyStats.peak.toFixed(1)}</Text>
-                <Text style={[styles.statUnit, { color: '#64748B' }]}>kVAh</Text>
+                <Text style={[styles.statUnit, { color: P.mute }]}>kVAh</Text>
               </View>
               <View style={styles.statDivider} />
               <View style={styles.statItem}>
-                <Text style={[styles.statLabel, { color: '#94A3B8' }]}>Average</Text>
+                <Text style={[styles.statLabel, { color: P.soft }]}>Average</Text>
                 <Text style={[styles.statValue, { color: '#38BDF8' }]}>{dailyStats.avg.toFixed(1)}</Text>
-                <Text style={[styles.statUnit, { color: '#64748B' }]}>kVAh</Text>
+                <Text style={[styles.statUnit, { color: P.mute }]}>kVAh</Text>
               </View>
               <View style={styles.statDivider} />
               <View style={styles.statItem}>
-                <Text style={[styles.statLabel, { color: '#94A3B8' }]}>Lowest</Text>
+                <Text style={[styles.statLabel, { color: P.soft }]}>Lowest</Text>
                 <Text style={[styles.statValue, { color: '#34D399' }]}>{dailyStats.low.toFixed(1)}</Text>
-                <Text style={[styles.statUnit, { color: '#64748B' }]}>kVAh</Text>
+                <Text style={[styles.statUnit, { color: P.mute }]}>kVAh</Text>
               </View>
             </View>
           </GlassCard>
@@ -710,8 +717,8 @@ export default function ElectricityAnalyticsScreen() {
           <GlassCard style={styles.chartCard}>
             <View style={styles.chartHeader}>
               <View>
-                <Text style={[styles.chartTitle, { color: '#E6EBEE' }]}>Consumption Trends</Text>
-                <Text style={[styles.chartSub, { color: '#64748B' }]}>
+                <Text style={[styles.chartTitle, { color: P.text }]}>Consumption Trends</Text>
+                <Text style={[styles.chartSub, { color: P.mute }]}>
                   {isCustomRange ? `${dateFrom} to ${dateTo}` : 'Analyze usage patterns over time'}
                 </Text>
               </View>
@@ -724,15 +731,15 @@ export default function ElectricityAnalyticsScreen() {
                   onPress={() => setTrendMetric('cost')}
                   style={[styles.chartToggleBtn, trendMetric === 'cost' && { backgroundColor: 'rgba(45,212,191,0.2)' }]}
                 >
-                  <IndianRupee size={12} color={trendMetric === 'cost' ? '#2DD4BF' : '#64748B'} />
-                  <Text style={[styles.chartToggleText, { color: trendMetric === 'cost' ? '#2DD4BF' : '#64748B' }]}>Cost</Text>
+                  <IndianRupee size={12} color={trendMetric === 'cost' ? '#2DD4BF' : P.mute} />
+                  <Text style={[styles.chartToggleText, { color: trendMetric === 'cost' ? '#2DD4BF' : P.mute }]}>Cost</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={() => setTrendMetric('units')}
                   style={[styles.chartToggleBtn, trendMetric === 'units' && { backgroundColor: 'rgba(96,165,250,0.2)' }]}
                 >
-                  <Zap size={12} color={trendMetric === 'units' ? '#60A5FA' : '#64748B'} />
-                  <Text style={[styles.chartToggleText, { color: trendMetric === 'units' ? '#60A5FA' : '#64748B' }]}>Units</Text>
+                  <Zap size={12} color={trendMetric === 'units' ? '#60A5FA' : P.mute} />
+                  <Text style={[styles.chartToggleText, { color: trendMetric === 'units' ? '#60A5FA' : P.mute }]}>Units</Text>
                 </TouchableOpacity>
               </View>
               <View style={styles.periodToggleRow}>
@@ -753,15 +760,15 @@ export default function ElectricityAnalyticsScreen() {
 
             {trendChartData.every((d) => d.value === 0) ? (
               <View style={styles.chartEmpty}>
-                <TrendingUp size={32} color="#334155" />
-                <Text style={[styles.chartEmptyText, { color: '#64748B' }]}>No data logged for selected period</Text>
+                <TrendingUp size={32} color={P.faint} />
+                <Text style={[styles.chartEmptyText, { color: P.mute }]}>No data logged for selected period</Text>
               </View>
             ) : (
               <TrendChart
                 data={trendChartData}
                 height={200}
                 color={trendMetric === 'cost' ? '#2DD4BF' : '#60A5FA'}
-                labelColor="#94A3B8"
+                labelColor={P.soft}
                 formatValue={(v) => (trendMetric === 'cost' ? `₹${v}` : `${v}`)}
                 fillGradient={trendMetric === 'cost' ? ['#2DD4BF', '#0F766E'] : ['#60A5FA', '#1D4ED8']}
               />
@@ -771,8 +778,8 @@ export default function ElectricityAnalyticsScreen() {
           {/* Cost Breakdown */}
           {activeTariff > 0 && (
             <GlassCard style={styles.chartCard}>
-              <Text style={[styles.chartTitle, { color: '#E6EBEE' }]}>Cost Breakdown</Text>
-              <Text style={[styles.chartSub, { color: '#64748B', marginBottom: 12 }]}>By meter</Text>
+              <Text style={[styles.chartTitle, { color: P.text }]}>Cost Breakdown</Text>
+              <Text style={[styles.chartSub, { color: P.mute, marginBottom: 12 }]}>By meter</Text>
               {meters.map((m) => {
                 const units = perMeterTotals[m.id] ?? 0;
                 const cost = units * activeTariff;
@@ -780,20 +787,20 @@ export default function ElectricityAnalyticsScreen() {
                 return (
                   <View key={m.id} style={styles.costRow}>
                     <View style={styles.costLeft}>
-                      <Text style={[styles.costName, { color: '#E6EBEE' }]}>{m.name}</Text>
-                      <View style={[styles.costBarTrack, { backgroundColor: 'rgba(255,255,255,0.06)' }]}>
-                        <View style={[styles.costBarFill, { width: `${pct}%`, backgroundColor: '#708F96' }]} />
+                      <Text style={[styles.costName, { color: P.text }]}>{m.name}</Text>
+                      <View style={[styles.costBarTrack, { backgroundColor: P.track }]}>
+                        <GrowBar axis="width" pct={pct} style={[styles.costBarFill, { backgroundColor: '#708F96' }]} />
                       </View>
                     </View>
                     <View style={styles.costRight}>
                       <Text style={[styles.costAmount, { color: '#10B981' }]}>{cost > 0 ? `₹${cost.toFixed(0)}` : '-'}</Text>
-                      <Text style={[styles.costPct, { color: '#64748B' }]}>{pct.toFixed(0)}%</Text>
+                      <Text style={[styles.costPct, { color: P.mute }]}>{pct.toFixed(0)}%</Text>
                     </View>
                   </View>
                 );
               })}
-              <View style={[styles.costTotalRow, { borderColor: 'rgba(255,255,255,0.08)' }]}>
-                <Text style={[styles.costTotalLabel, { color: '#E6EBEE' }]}>Total Estimated Cost</Text>
+              <View style={[styles.costTotalRow, { borderColor: P.line }]}>
+                <Text style={[styles.costTotalLabel, { color: P.text }]}>Total Estimated Cost</Text>
                 <Text style={[styles.costTotalAmount, { color: '#708F96' }]}>
                   ₹{((isCustomRange ? metrics.custom.cost : metrics.month.cost) || 0).toFixed(0)}
                 </Text>
@@ -803,8 +810,8 @@ export default function ElectricityAnalyticsScreen() {
 
           {/* Meter Comparison */}
           <GlassCard style={styles.chartCard}>
-            <Text style={[styles.chartTitle, { color: '#E6EBEE' }]}>Meter Comparison</Text>
-            <Text style={[styles.chartSub, { color: '#64748B', marginBottom: 12 }]}>Total kVAh consumed</Text>
+            <Text style={[styles.chartTitle, { color: P.text }]}>Meter Comparison</Text>
+            <Text style={[styles.chartSub, { color: P.mute, marginBottom: 12 }]}>Total kVAh consumed</Text>
             {meters.map((m) => {
               const total = perMeterTotals[m.id] ?? 0;
               const maxTotal = Math.max(...Object.values(perMeterTotals), 1);
@@ -812,15 +819,15 @@ export default function ElectricityAnalyticsScreen() {
               return (
                 <View key={m.id} style={styles.meterCompareRow}>
                   <View style={styles.meterCompareLeft}>
-                    <Text style={[styles.meterCompareName, { color: '#E6EBEE' }]}>{m.name}</Text>
-                    <Text style={[styles.meterCompareMeta, { color: '#64748B' }]}>{m.meter_type || 'Meter'}</Text>
+                    <Text style={[styles.meterCompareName, { color: P.text }]}>{m.name}</Text>
+                    <Text style={[styles.meterCompareMeta, { color: P.mute }]}>{m.meter_type || 'Meter'}</Text>
                   </View>
                   <View style={styles.meterCompareBarWrap}>
-                    <View style={[styles.meterCompareTrack, { backgroundColor: 'rgba(255,255,255,0.06)' }]}>
-                      <View style={[styles.meterCompareFill, { width: `${pct}%`, backgroundColor: '#3B82F6' }]} />
+                    <View style={[styles.meterCompareTrack, { backgroundColor: P.track }]}>
+                      <GrowBar axis="width" pct={pct} style={[styles.meterCompareFill, { backgroundColor: '#3B82F6' }]} />
                     </View>
                   </View>
-                  <Text style={[styles.meterCompareValue, { color: '#E6EBEE' }]}>{total.toFixed(0)}</Text>
+                  <Text style={[styles.meterCompareValue, { color: P.text }]}>{total.toFixed(0)}</Text>
                 </View>
               );
             })}
@@ -828,11 +835,11 @@ export default function ElectricityAnalyticsScreen() {
 
           {/* Meter Summary Table */}
           <GlassCard style={styles.chartCard}>
-            <Text style={[styles.chartTitle, { color: '#E6EBEE', marginBottom: 10 }]}>Meter Summary</Text>
+            <Text style={[styles.chartTitle, { color: P.text, marginBottom: 10 }]}>Meter Summary</Text>
             <View style={styles.tableHeader}>
-              <Text style={[styles.tableH, { color: '#64748B', flex: 2 }]}>Meter</Text>
-              <Text style={[styles.tableH, { color: '#64748B', textAlign: 'right' }]}>Total kVAh</Text>
-              <Text style={[styles.tableH, { color: '#64748B', textAlign: 'right' }]}>Avg/Day</Text>
+              <Text style={[styles.tableH, { color: P.mute, flex: 2 }]}>Meter</Text>
+              <Text style={[styles.tableH, { color: P.mute, textAlign: 'right' }]}>Total kVAh</Text>
+              <Text style={[styles.tableH, { color: P.mute, textAlign: 'right' }]}>Avg/Day</Text>
             </View>
             {meters.map((m) => {
               const total = perMeterTotals[m.id] ?? 0;
@@ -840,15 +847,15 @@ export default function ElectricityAnalyticsScreen() {
                 ? Math.max(1, Math.round((new Date(dateTo).getTime() - new Date(dateFrom).getTime()) / (24 * 60 * 60 * 1000)) + 1)
                 : 30;
               return (
-                <View key={m.id} style={[styles.tableRow, { borderColor: 'rgba(255,255,255,0.06)' }]}>
+                <View key={m.id} style={[styles.tableRow, { borderColor: P.track }]}>
                   <View style={{ flex: 2 }}>
-                    <Text style={[styles.tableName, { color: '#E6EBEE' }]}>{m.name}</Text>
-                    <Text style={[styles.tableMeta, { color: '#64748B' }]}>
+                    <Text style={[styles.tableName, { color: P.text }]}>{m.name}</Text>
+                    <Text style={[styles.tableMeta, { color: P.mute }]}>
                       {m.meter_type || 'Meter'} · {m.meter_number || 'No #'}
                     </Text>
                   </View>
-                  <Text style={[styles.tableVal, { color: '#E6EBEE', textAlign: 'right' }]}>{total.toFixed(0)}</Text>
-                  <Text style={[styles.tableVal, { color: '#94A3B8', textAlign: 'right' }]}>{(total / days).toFixed(1)}</Text>
+                  <Text style={[styles.tableVal, { color: P.text, textAlign: 'right' }]}>{total.toFixed(0)}</Text>
+                  <Text style={[styles.tableVal, { color: P.soft, textAlign: 'right' }]}>{(total / days).toFixed(1)}</Text>
                 </View>
               );
             })}
@@ -859,23 +866,35 @@ export default function ElectricityAnalyticsScreen() {
       )}
 
       {/* Date Range Modal */}
-      <Modal visible={showDatePicker} transparent animationType="slide">
-        <SafeBlurView intensity={60} tint="dark" style={styles.modalOverlay}>
-          <GlassCard style={styles.modalSheet}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: '#E6EBEE' }]}>Select Date Range</Text>
-              <TouchableOpacity onPress={() => setShowDatePicker(false)}>
-                <X size={20} color="#94A3B8" />
+      <AppSheet
+        visible={showDatePicker}
+        onClose={() => setShowDatePicker(false)}
+        title="Select Date Range"
+        footer={
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={[styles.modalBtn, { backgroundColor: P.line }]}
+                onPress={() => { setIsCustomRange(false); setDateFrom(''); setDateTo(''); setShowDatePicker(false); }}
+              >
+                <Text style={[styles.modalBtnText, { color: P.soft }]}>Reset</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalBtn, { backgroundColor: '#708F96' }]}
+                onPress={() => { if (dateFrom && dateTo) setIsCustomRange(true); setShowDatePicker(false); }}
+              >
+                <Text style={[styles.modalBtnText, { color: '#FFFFFF' }]}>Apply</Text>
               </TouchableOpacity>
             </View>
+        }
+      >
             <View style={styles.dateInputs}>
-              <View style={[styles.dateInputWrap, { borderColor: 'rgba(255,255,255,0.12)' }]}>
-                <Text style={[styles.dateInputLabel, { color: '#64748B' }]}>From</Text>
-                <Text style={[styles.dateInputValue, { color: '#E6EBEE' }]}>{dateFrom || 'YYYY-MM-DD'}</Text>
+              <View style={[styles.dateInputWrap, { borderColor: P.chipBorder }]}>
+                <Text style={[styles.dateInputLabel, { color: P.mute }]}>From</Text>
+                <Text style={[styles.dateInputValue, { color: P.text }]}>{dateFrom || 'YYYY-MM-DD'}</Text>
               </View>
-              <View style={[styles.dateInputWrap, { borderColor: 'rgba(255,255,255,0.12)' }]}>
-                <Text style={[styles.dateInputLabel, { color: '#64748B' }]}>To</Text>
-                <Text style={[styles.dateInputValue, { color: '#E6EBEE' }]}>{dateTo || 'YYYY-MM-DD'}</Text>
+              <View style={[styles.dateInputWrap, { borderColor: P.chipBorder }]}>
+                <Text style={[styles.dateInputLabel, { color: P.mute }]}>To</Text>
+                <Text style={[styles.dateInputValue, { color: P.text }]}>{dateTo || 'YYYY-MM-DD'}</Text>
               </View>
             </View>
             <View style={styles.presetRow}>
@@ -886,54 +905,28 @@ export default function ElectricityAnalyticsScreen() {
               ].map((preset) => (
                 <TouchableOpacity
                   key={preset.label}
-                  style={[styles.presetBtn, { borderColor: 'rgba(255,255,255,0.12)' }]}
+                  style={[styles.presetBtn, { borderColor: P.chipBorder }]}
                   onPress={() => { setDateFrom(preset.from); setDateTo(preset.to); }}
                 >
-                  <Text style={[styles.presetText, { color: '#94A3B8' }]}>{preset.label}</Text>
+                  <Text style={[styles.presetText, { color: P.soft }]}>{preset.label}</Text>
                 </TouchableOpacity>
               ))}
             </View>
-            <View style={styles.modalActions}>
-              <TouchableOpacity
-                style={[styles.modalBtn, { backgroundColor: 'rgba(255,255,255,0.08)' }]}
-                onPress={() => { setIsCustomRange(false); setDateFrom(''); setDateTo(''); setShowDatePicker(false); }}
-              >
-                <Text style={[styles.modalBtnText, { color: '#94A3B8' }]}>Reset</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.modalBtn, { backgroundColor: '#708F96' }]}
-                onPress={() => { if (dateFrom && dateTo) setIsCustomRange(true); setShowDatePicker(false); }}
-              >
-                <Text style={[styles.modalBtnText, { color: '#FFFFFF' }]}>Apply</Text>
-              </TouchableOpacity>
-            </View>
-          </GlassCard>
-        </SafeBlurView>
-      </Modal>
+      </AppSheet>
 
       {/* Meter Picker Modal */}
-      <Modal visible={showMeterPicker} transparent animationType="slide">
-        <SafeBlurView intensity={60} tint="dark" style={styles.modalOverlay}>
-          <GlassCard style={styles.modalSheet}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: '#E6EBEE' }]}>Select Meter</Text>
-              <TouchableOpacity onPress={() => setShowMeterPicker(false)}>
-                <X size={20} color="#94A3B8" />
-              </TouchableOpacity>
-            </View>
+      <AppSheet visible={showMeterPicker} onClose={() => setShowMeterPicker(false)} title="Select Meter">
             {meters.map((m) => (
               <TouchableOpacity
                 key={m.id}
                 style={[styles.meterOption, selectedMeterId === m.id && { backgroundColor: 'rgba(112,143,150,0.15)' }]}
                 onPress={() => { setSelectedMeterId(m.id); setShowMeterPicker(false); }}
               >
-                <Text style={[styles.meterOptionText, { color: '#E6EBEE' }]}>{m.name}</Text>
+                <Text style={[styles.meterOptionText, { color: P.text }]}>{m.name}</Text>
                 {selectedMeterId === m.id && <View style={styles.meterOptionDot} />}
               </TouchableOpacity>
             ))}
-          </GlassCard>
-        </SafeBlurView>
-      </Modal>
+      </AppSheet>
 
       {/* OCR Control Center — web feeds it this month's readings */}
       <ElectricityOCRModule
@@ -951,7 +944,7 @@ export default function ElectricityAnalyticsScreen() {
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
-const styles = StyleSheet.create({
+const makeStyles = (P: any) => StyleSheet.create({
   container: { flex: 1 },
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   scrollContent: { padding: 16, paddingTop: 8, paddingBottom: 100 },
@@ -968,8 +961,8 @@ const styles = StyleSheet.create({
   // Header
   headerCard: { margin: 16, marginBottom: 8, marginTop: 8 },
   headerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
-  backBtn: { width: 36, height: 36, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.08)', justifyContent: 'center', alignItems: 'center' },
-  headerTitle: { fontSize: 22, fontFamily: 'Poppins-Bold', color: '#FFFFFF' },
+  backBtn: { width: 36, height: 36, borderRadius: 12, backgroundColor: P.line, justifyContent: 'center', alignItems: 'center' },
+  headerTitle: { fontSize: 22, fontFamily: 'Poppins-Bold', color: P.strong },
 
   tariffBadge: {
     flexDirection: 'row',
@@ -985,17 +978,17 @@ const styles = StyleSheet.create({
   tariffText: { fontSize: 11, fontFamily: 'Urbanist-Bold' },
 
   headerControls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
-  scopeToggle: { flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 10, padding: 3 },
+  scopeToggle: { flexDirection: 'row', backgroundColor: P.track, borderRadius: 10, padding: 3 },
   scopeBtn: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 8 },
-  scopeBtnActive: { backgroundColor: 'rgba(255,255,255,0.12)' },
-  scopeText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: '#94A3B8' },
-  scopeTextActive: { color: '#E6EBEE' },
+  scopeBtnActive: { backgroundColor: P.chipActive },
+  scopeText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: P.soft },
+  scopeTextActive: { color: P.text },
 
-  dateRangeBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.06)' },
-  dateRangeText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: '#94A3B8' },
+  dateRangeBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10, backgroundColor: P.track },
+  dateRangeText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: P.soft },
 
-  meterSelector: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.04)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
-  meterSelectorText: { fontSize: 13, fontFamily: 'Poppins-Bold', color: '#E6EBEE' },
+  meterSelector: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: P.hairline, borderWidth: 1, borderColor: P.line },
+  meterSelectorText: { fontSize: 13, fontFamily: 'Poppins-Bold', color: P.text },
 
   // Tiles
   tilesRow: { flexDirection: 'row', gap: 12, marginBottom: 10 },
@@ -1004,7 +997,7 @@ const styles = StyleSheet.create({
   metricIconWrap: { width: 36, height: 36, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
   customBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
   customBadgeText: { fontSize: 10, fontFamily: 'Urbanist-Bold' },
-  metricToggle: { flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 8, padding: 2 },
+  metricToggle: { flexDirection: 'row', backgroundColor: P.track, borderRadius: 8, padding: 2 },
   metricToggleBtn: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
   metricToggleText: { fontSize: 10, fontFamily: 'Urbanist-Bold' },
   metricValueWrap: { flexDirection: 'row', alignItems: 'baseline', gap: 4, marginBottom: 4 },
@@ -1028,7 +1021,7 @@ const styles = StyleSheet.create({
   statLabel: { fontSize: 10, fontFamily: 'Urbanist-Bold', textTransform: 'uppercase', letterSpacing: 0.3 },
   statValue: { fontSize: 22, fontFamily: 'Poppins-Bold', marginTop: 4 },
   statUnit: { fontSize: 10, fontFamily: 'Urbanist-Medium', marginTop: 2 },
-  statDivider: { width: 1, height: 40, backgroundColor: 'rgba(255,255,255,0.08)' },
+  statDivider: { width: 1, height: 40, backgroundColor: P.line },
 
   // Chart
   chartCard: { marginBottom: 10 },
@@ -1036,14 +1029,14 @@ const styles = StyleSheet.create({
   chartTitle: { fontSize: 16, fontFamily: 'Poppins-Bold' },
   chartSub: { fontSize: 12, fontFamily: 'Urbanist-Medium', marginTop: 2 },
   chartToggles: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
-  metricToggleRow: { flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 10, padding: 3, gap: 2 },
+  metricToggleRow: { flexDirection: 'row', backgroundColor: P.track, borderRadius: 10, padding: 3, gap: 2 },
   chartToggleBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 },
   chartToggleText: { fontSize: 11, fontFamily: 'Urbanist-Bold' },
   periodToggleRow: { flexDirection: 'row', gap: 6 },
-  periodToggleBtn: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)' },
-  periodToggleBtnActive: { backgroundColor: '#E6EBEE', borderColor: '#E6EBEE' },
-  periodToggleText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: '#94A3B8' },
-  periodToggleTextActive: { color: '#0F172A' },
+  periodToggleBtn: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1, borderColor: P.chipBorder },
+  periodToggleBtnActive: { backgroundColor: P.periodActiveBg, borderColor: P.periodActiveBg },
+  periodToggleText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: P.soft },
+  periodToggleTextActive: { color: P.periodActiveText },
 
   chartEmpty: { height: 160, justifyContent: 'center', alignItems: 'center', gap: 8 },
   chartEmptyText: { fontSize: 13, fontFamily: 'Urbanist-Medium' },
@@ -1059,7 +1052,7 @@ const styles = StyleSheet.create({
   barChartXLabel: { fontSize: 9, fontFamily: 'Urbanist-Medium', marginTop: 4, textAlign: 'center', width: '100%' },
 
   // Cost Breakdown
-  costRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderColor: 'rgba(255,255,255,0.04)' },
+  costRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderColor: P.hairline },
   costLeft: { flex: 1, paddingRight: 12 },
   costName: { fontSize: 13, fontFamily: 'Poppins-Bold', marginBottom: 4 },
   costBarTrack: { height: 4, borderRadius: 2, overflow: 'hidden' },
@@ -1072,7 +1065,7 @@ const styles = StyleSheet.create({
   costTotalAmount: { fontSize: 18, fontFamily: 'Poppins-Bold' },
 
   // Meter Comparison
-  meterCompareRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderBottomWidth: 1, borderColor: 'rgba(255,255,255,0.04)' },
+  meterCompareRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderBottomWidth: 1, borderColor: P.hairline },
   meterCompareLeft: { width: 100 },
   meterCompareName: { fontSize: 13, fontFamily: 'Poppins-Bold' },
   meterCompareMeta: { fontSize: 10, fontFamily: 'Urbanist-Medium', marginTop: 1 },
@@ -1082,7 +1075,7 @@ const styles = StyleSheet.create({
   meterCompareValue: { fontSize: 12, fontFamily: 'Poppins-Bold', width: 50, textAlign: 'right' },
 
   // Table
-  tableHeader: { flexDirection: 'row', paddingVertical: 8, borderBottomWidth: 1, borderColor: 'rgba(255,255,255,0.08)', marginBottom: 4 },
+  tableHeader: { flexDirection: 'row', paddingVertical: 8, borderBottomWidth: 1, borderColor: P.line, marginBottom: 4 },
   tableH: { fontSize: 10, fontFamily: 'Urbanist-Bold', textTransform: 'uppercase', letterSpacing: 0.3 },
   tableRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1 },
   tableName: { fontSize: 13, fontFamily: 'Poppins-Bold' },
@@ -1109,3 +1102,6 @@ const styles = StyleSheet.create({
   meterOptionText: { fontSize: 14, fontFamily: 'Poppins-Bold' },
   meterOptionDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#708F96' },
 });
+
+// One StyleSheet per theme, built once.
+const STYLES = { dark: makeStyles(ANALYTICS_PALETTES.dark), light: makeStyles(ANALYTICS_PALETTES.light) };

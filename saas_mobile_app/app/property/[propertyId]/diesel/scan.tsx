@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
+import { haptics } from '@/lib/haptics';
+import { LoadingState } from '@/components/ui/StateViews';
 import { Stack, useGlobalSearchParams } from 'expo-router';
 import { ScanLine, QrCode, CheckCircle2, Fuel, ArrowRight } from 'lucide-react-native';
 import { useTheme, useAuth } from '@/context';
@@ -88,10 +90,12 @@ export default function DieselScanScreen() {
     setShowScanner(false);
     const id = parseGeneratorTag(raw);
     if (!id) {
+      haptics.error();
       setTarget(null);
       setTagError('Tag not recognized — this QR code is not a generator tag.');
       return;
     }
+    haptics.success();
     openGenerator(id);
   };
 
@@ -105,8 +109,8 @@ export default function DieselScanScreen() {
       alert_status: computeDieselAlertStatus(litres, avg),
     }]);
     if (!res.success || res.data.saved === 0) {
-      Alert.alert('Error', String(res.error || res.data?.errors?.[0]?.error || 'Failed to save reading'));
-      throw new Error('save failed');
+      // The logger card shows this inline (keeps the typed values) and fires the error haptic.
+      throw new Error(String(res.error || res.data?.errors?.[0]?.error || 'Failed to save reading'));
     }
     setJustLogged(true);
     if (target.generator.property_id === propertyId) refetch();
@@ -128,7 +132,7 @@ export default function DieselScanScreen() {
 
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
         {loadingTag ? (
-          <View style={styles.center}><ActivityIndicator size="large" color={colors.primary} /></View>
+          <LoadingState variant="detail" />
         ) : tagError ? (
           <View style={[styles.notice, { borderColor: colors.border, backgroundColor: colors.card }]}>
             <Text style={[styles.noticeTitle, { color: colors.text }]}>Tag not recognized</Text>

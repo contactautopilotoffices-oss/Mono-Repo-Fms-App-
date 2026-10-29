@@ -17,6 +17,10 @@ import { useTheme } from '@/context';
 import { Colors } from '@/constants/Colors';
 import { apiFetch } from '@/utils/api/mobileApi';
 import { useAuth } from '@/hooks/useAuth';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import IconButton from '@/components/ui/IconButton';
+import { AppToast } from '@/components/ui/AppToast';
+import { toast } from '@/lib/toast';
 
 interface DGTariff {
   id: string;
@@ -44,6 +48,7 @@ export default function DGTariffModal({
   const { theme } = useTheme();
   const { user: authUser } = useAuth();
   const colors = Colors[theme];
+  const insets = useSafeAreaInsets();
 
   const [selectedGenId, setSelectedGenId] = useState<string>('');
   const [costPerLitre, setCostPerLitre] = useState('');
@@ -97,6 +102,7 @@ export default function DGTariffModal({
       setError('Please enter a valid cost per litre');
       return;
     }
+    if (isSubmitting) return;
 
     setIsSubmitting(true);
     setError(null);
@@ -114,6 +120,7 @@ export default function DGTariffModal({
       if (!res.success) throw new Error(res.error || 'Failed to save tariff');
 
       setCostPerLitre('');
+      toast.success('Fuel price saved');
       await fetchTariffs();
     } catch (e: any) {
       setError(e.message || 'Failed to save tariff');
@@ -137,7 +144,7 @@ export default function DGTariffModal({
             if (!res.success) throw new Error(res.error || 'Failed to delete tariff');
             await fetchTariffs();
           } catch (e: any) {
-            setError(e.message || 'Failed to delete tariff');
+            toast.fromError(e, "Couldn't delete the price entry.");
           }
         },
       },
@@ -150,23 +157,21 @@ export default function DGTariffModal({
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <View style={[styles.container, { backgroundColor: colors.background }]}>
           {/* Header */}
-          <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
+          <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.border, paddingTop: insets.top + 12 }]}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <View style={[styles.headerIcon, { backgroundColor: colors.success + '18' }]}>
                 <Ionicons name="pricetag-outline" size={20} color={colors.success} />
               </View>
               <Text style={[styles.headerTitle, { color: colors.text }]}>Fuel Cost Configuration</Text>
             </View>
-            <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-              <Ionicons name="close" size={22} color={colors.textSecondary} />
-            </TouchableOpacity>
+            <IconButton accessibilityLabel="Close" color={colors.textSecondary} onPress={onClose} />
           </View>
 
-          <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+          <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24 }} keyboardShouldPersistTaps="handled">
             {error && (
               <View style={[styles.errorBox, { backgroundColor: colors.errorBg, borderColor: colors.errorBorder }]}>
                 <Ionicons name="alert-circle" size={16} color={colors.error} />
@@ -312,6 +317,7 @@ export default function DGTariffModal({
           </View>
         </TouchableOpacity>
       </Modal>
+      <AppToast />
     </Modal>
   );
 }

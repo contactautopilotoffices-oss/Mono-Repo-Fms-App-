@@ -15,6 +15,10 @@ import {
   Platform,
 } from "react-native";
 import { FlashList } from "@shopify/flash-list";
+import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
+import { LoadingState } from "@/components/ui/StateViews";
+import { toast } from "@/lib/toast";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useGlobalSearchParams, useRouter, Stack } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -174,10 +178,13 @@ function CustomDatePicker({
     } else setViewMonth((m) => m + 1);
   };
 
+  // entering/exiting layout animations: the picker fades out instead of vanishing.
   if (!visible) return null;
 
   return (
-    <View
+    <Animated.View
+      entering={FadeIn.duration(180)}
+      exiting={FadeOut.duration(150)}
       style={[
         styles.customDatePickerContainer,
         { backgroundColor: colors.surface, borderColor: colors.border },
@@ -259,7 +266,7 @@ function CustomDatePicker({
           Cancel
         </Text>
       </TouchableOpacity>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -1248,7 +1255,6 @@ export default function DieselScreen() {
   const ORG_ADMIN_ROLES = ["org_super_admin", "org_admin", "admin", "owner"];
   const canViewOrgSummary = !!membership?.is_master_admin || ORG_ADMIN_ROLES.includes((membership?.org_role || "").toLowerCase());
 
-  const [isRefreshing, setIsRefreshing] = useState(false);
   const [period, setPeriod] = useState<Period>("today");
   const [showSheet, setShowSheet] = useState(false);
   const [showLoggersMenu, setShowLoggersMenu] = useState(false);
@@ -1279,7 +1285,7 @@ export default function DieselScreen() {
               if (!res.success) throw new Error(String(res.error || "Failed to delete DG"));
               refetch();
             } catch (e: any) {
-              Alert.alert("Error", e.message || "Failed to delete");
+              toast.fromError(e, "Couldn't delete the DG.");
             }
           },
         },
@@ -1307,10 +1313,7 @@ export default function DieselScreen() {
 
               await refetch();
             } catch (e: any) {
-              Alert.alert(
-                "Delete Failed",
-                e.message || "Could not delete reading",
-              );
+              toast.fromError(e, "Couldn't delete the reading.");
             } finally {
               setDeletingId(null);
             }
@@ -1349,10 +1352,8 @@ export default function DieselScreen() {
   const tariffs = data?.tariffs ?? [];
   const averages: Record<string, number> = data?.averages ?? {};
 
-  const handleRefresh = useCallback(() => {
-    setIsRefreshing(true);
-    refetch().finally(() => setIsRefreshing(false));
-  }, [refetch]);
+  // Spinner only for a user pull, never for background refetches.
+  const { refreshing: isRefreshing, onRefresh: handleRefresh } = usePullToRefresh(refetch);
 
   // Throws on failure so DieselLoggerCard keeps the inputs and shows the error inline
   // (same contract as the water / cafeteria / electricity save handlers).
@@ -1503,16 +1504,15 @@ export default function DieselScreen() {
       </SafeBlurView>
 
 
-      {isLoading ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={colors.primary} />
-        </View>
+      {isLoading && !data ? (
+        <LoadingState variant="cards" count={3} style={{ padding: 16 }} />
       ) : (
         <FlashList
           data={generators}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
           refreshControl={
             <RefreshControl
               refreshing={isRefreshing}
@@ -1653,7 +1653,7 @@ export default function DieselScreen() {
           setShowGenConfigModal(false);
           setEditingGenerator(undefined);
         }}
-        onSuccess={fetchData}
+        onSuccess={async () => { await refetch(); }}
         propertyId={propertyId!}
         existingGenerator={editingGenerator}
       />

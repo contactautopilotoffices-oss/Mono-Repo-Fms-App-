@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -9,9 +9,17 @@ import {
   ActivityIndicator,
   Alert,
   RefreshControl,
+  Platform,
 } from 'react-native';
-import { X, Boxes, AlertTriangle } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Boxes, AlertTriangle } from 'lucide-react-native';
 import { stockService, type PropertyStockRow, type StockItemSource } from '@/services/stockService';
+import { useTheme } from '@/context';
+import IconButton from '@/components/ui/IconButton';
+import Skeleton from '@/components/ui/Skeleton';
+import { AppToast } from '@/components/ui/AppToast';
+import { toast } from '@/lib/toast';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 
 interface Props {
   visible: boolean;
@@ -36,6 +44,9 @@ export default function StockSettingsModal({ visible, organizationId, onClose, o
   const [loading, setLoading] = useState(false);
   const [schemaReady, setSchemaReady] = useState(true);
   const [savingId, setSavingId] = useState<string | null>(null);
+  const insets = useSafeAreaInsets();
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
   const load = useCallback(async () => {
     if (!organizationId) return;
@@ -43,7 +54,7 @@ export default function StockSettingsModal({ visible, organizationId, onClose, o
     const res = await stockService.getOrgStockSettings(organizationId);
     setLoading(false);
     if (!res.success || !res.data) {
-      Alert.alert('Error', String(res.error || 'Could not load stock settings'));
+      toast.fromError(res.error, "Couldn't load stock settings.");
       return;
     }
     setRows(res.data.properties);
@@ -54,17 +65,19 @@ export default function StockSettingsModal({ visible, organizationId, onClose, o
     if (visible) load();
   }, [visible, load]);
 
+  // Spinner only for a user pull, not for every load (e.g. after a switch).
+  const { refreshing, onRefresh } = usePullToRefresh(load);
+
   const applySwitch = async (row: PropertyStockRow, to: StockItemSource) => {
-    if (!organizationId) return;
+    if (!organizationId || savingId) return;
     setSavingId(row.id);
     const res = await stockService.setPropertyStockSource(organizationId, row.id, to);
     setSavingId(null);
     if (!res.success) {
-      Alert.alert('Error', String(res.error || 'Could not change the stock list'));
+      toast.fromError(res.error, "Couldn't change the stock list.");
       return;
     }
-    Alert.alert(
-      'Done',
+    toast.success(
       to === 'catalog'
         ? `${row.name} now uses requisition items${res.data?.added ? ` (${res.data.added} added)` : ''}`
         : `${row.name} is back on its old stock list`
@@ -135,7 +148,7 @@ export default function StockSettingsModal({ visible, organizationId, onClose, o
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <View style={styles.container}>
-        <View style={styles.header}>
+        <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
           <View style={styles.iconWrap}>
             <Boxes size={20} color="#60A5FA" />
           </View>
@@ -143,9 +156,7 @@ export default function StockSettingsModal({ visible, organizationId, onClose, o
             <Text style={styles.title}>Stock Settings</Text>
             <Text style={styles.subtitle}>Which item list each property counts stock against</Text>
           </View>
-          <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-            <X size={20} color="#9CA3AF" />
-          </TouchableOpacity>
+          <IconButton accessibilityLabel="Close stock settings" onPress={onClose} variant="tinted" color={colors.textSecondary} size={20} />
         </View>
 
         <Text style={styles.intro}>
@@ -163,45 +174,54 @@ export default function StockSettingsModal({ visible, organizationId, onClose, o
         )}
 
         {loading && rows.length === 0 ? (
-          <View style={{ flex: 1, justifyContent: 'center' }}>
-            <ActivityIndicator color="#60A5FA" />
+          <View style={{ padding: 16, gap: 10 }}>
+            {[0, 1, 2].map((i) => (
+              <View key={i} style={styles.card}>
+                <Skeleton height={16} width="55%" />
+                <Skeleton height={36} borderRadius={12} style={{ marginTop: 12 }} />
+                <Skeleton height={12} width="70%" style={{ marginTop: 12 }} />
+              </View>
+            ))}
           </View>
         ) : (
           <FlatList
             data={rows}
             keyExtractor={(r) => r.id}
             renderItem={renderRow}
-            contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: 60 }}
-            refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor="#60A5FA" />}
+            contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: Math.max(insets.bottom, 16) + 44 }}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#60A5FA" />}
             ListEmptyComponent={<Text style={styles.empty}>No properties.</Text>}
           />
         )}
       </View>
+      {Platform.OS === 'android' && <AppToast />}
     </Modal>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0B0F19' },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 56, paddingBottom: 12 },
+const createStyles = (c: ReturnType<typeof useTheme>['colors'], isDark: boolean) => {
+  const ink = isDark ? '255,255,255' : '15,23,42';
+  return StyleSheet.create({
+  container: { flex: 1, backgroundColor: c.background },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingBottom: 12 },
   iconWrap: { width: 40, height: 40, borderRadius: 14, backgroundColor: 'rgba(59,130,246,0.15)', alignItems: 'center', justifyContent: 'center' },
-  title: { color: '#FFF', fontSize: 19, fontFamily: 'Poppins-Bold' },
-  subtitle: { color: '#9CA3AF', fontSize: 12, fontFamily: 'Urbanist-Medium' },
-  closeBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.05)', alignItems: 'center', justifyContent: 'center' },
-  intro: { color: 'rgba(255,255,255,0.6)', fontSize: 13, fontFamily: 'Urbanist-Medium', lineHeight: 19, paddingHorizontal: 16 },
+  title: { color: c.textPrimary, fontSize: 19, fontFamily: 'Poppins-Bold' },
+  subtitle: { color: c.textSecondary, fontSize: 12, fontFamily: 'Urbanist-Medium' },
+  intro: { color: c.textSecondary, fontSize: 13, fontFamily: 'Urbanist-Medium', lineHeight: 19, paddingHorizontal: 16 },
   warn: { flexDirection: 'row', gap: 8, margin: 16, marginBottom: 0, padding: 12, borderRadius: 14, backgroundColor: 'rgba(245,158,11,0.12)', borderWidth: 1, borderColor: 'rgba(245,158,11,0.3)' },
   warnText: { flex: 1, color: '#FCD34D', fontSize: 12, fontFamily: 'Urbanist-Medium' },
-  card: { backgroundColor: 'rgba(255,255,255,0.03)', borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)', padding: 14 },
+  card: { backgroundColor: c.surface, borderRadius: 16, borderWidth: 1, borderColor: `rgba(${ink},0.06)`, padding: 14 },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
-  propName: { flexShrink: 1, color: '#FFF', fontSize: 15, fontFamily: 'Urbanist-Bold' },
-  propCode: { color: 'rgba(255,255,255,0.4)', fontSize: 11, fontFamily: 'Urbanist-Medium' },
-  segment: { flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 12, padding: 3, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  propName: { flexShrink: 1, color: c.textPrimary, fontSize: 15, fontFamily: 'Urbanist-Bold' },
+  propCode: { color: c.textTertiary, fontSize: 11, fontFamily: 'Urbanist-Medium' },
+  segment: { flexDirection: 'row', backgroundColor: `rgba(${ink},0.05)`, borderRadius: 12, padding: 3, borderWidth: 1, borderColor: `rgba(${ink},0.08)` },
   segmentBtn: { flex: 1, paddingVertical: 8, borderRadius: 10, alignItems: 'center' },
   segmentBtnActive: { backgroundColor: 'rgba(59,130,246,0.25)' },
-  segmentText: { color: 'rgba(255,255,255,0.55)', fontSize: 12, fontFamily: 'Urbanist-Bold' },
+  segmentText: { color: c.textSecondary, fontSize: 12, fontFamily: 'Urbanist-Bold' },
   segmentTextActive: { color: '#93C5FD' },
   metaRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 },
-  meta: { color: 'rgba(255,255,255,0.7)', fontSize: 12, fontFamily: 'Urbanist-SemiBold' },
-  metaMuted: { color: 'rgba(255,255,255,0.4)', fontSize: 11, fontFamily: 'Urbanist-Medium', marginTop: 4 },
-  empty: { color: 'rgba(255,255,255,0.45)', textAlign: 'center', paddingVertical: 40, fontFamily: 'Urbanist-Medium' },
-});
+  meta: { color: c.textSecondary, fontSize: 12, fontFamily: 'Urbanist-SemiBold' },
+  metaMuted: { color: c.textTertiary, fontSize: 11, fontFamily: 'Urbanist-Medium', marginTop: 4 },
+  empty: { color: c.textTertiary, textAlign: 'center', paddingVertical: 40, fontFamily: 'Urbanist-Medium' },
+  });
+};

@@ -12,7 +12,10 @@
  * Renders inside a tab body: owns its SectionList with pull-to-refresh.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, SectionList, RefreshControl, ActivityIndicator, StyleSheet } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, SectionList, RefreshControl, StyleSheet } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { friendlyError } from '@/lib/errors';
+import { LoadingState } from '@/components/ui/StateViews';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
@@ -43,6 +46,7 @@ const UNCATEGORIZED = '__uncategorized__';
 
 export default function CatalogManagerTab({ organizationId, propertyId, canManage }: Props) {
   const p = usePalette();
+  const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   // Action (save / assign) failures; load failures come from the query below.
   const [actionError, setActionError] = useState('');
@@ -86,7 +90,7 @@ export default function CatalogManagerTab({ organizationId, propertyId, canManag
   const loading = catalogQuery.isLoading;
   const refetchAll = () => Promise.all([catalogQuery.refetch(), propertiesQuery.refetch()]);
   const { refreshing, onRefresh } = usePullToRefresh(refetchAll);
-  const queryError = catalogQuery.error && catalogQuery.error !== dismissedError ? catalogQuery.error.message : '';
+  const queryError = catalogQuery.error && catalogQuery.error !== dismissedError ? friendlyError(catalogQuery.error, 'Could not load the catalog.') : '';
   const error = actionError || queryError;
   const setError = (msg: string) => {
     setActionError(msg);
@@ -192,7 +196,7 @@ export default function CatalogManagerTab({ organizationId, propertyId, canManag
 
   // ─── Bulk property assignment (web handleSavePropertyAssignments / handleInstantMakeUniversal)
   const saveAssignments = async (ids: string[], strategy: 'replace' | 'append', targetIds = Array.from(selected)) => {
-    if (targetIds.length === 0) return;
+    if (targetIds.length === 0 || assigning) return;
     setAssigning(true);
     setError('');
     try {
@@ -390,8 +394,8 @@ export default function CatalogManagerTab({ organizationId, propertyId, canManag
 
   if (loading && items.length === 0) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 48 }}>
-        <ActivityIndicator size="large" color={ACCENT} />
+      <View style={{ flex: 1, padding: 16 }}>
+        <LoadingState variant="list" count={6} style={{ paddingHorizontal: 0 }} />
       </View>
     );
   }
@@ -423,7 +427,7 @@ export default function CatalogManagerTab({ organizationId, propertyId, canManag
       />
 
       {canManage && selectionMode && (
-        <View style={[styles.selectionBar, { backgroundColor: p.sheet, borderColor: p.border }]}>
+        <View style={[styles.selectionBar, { backgroundColor: p.sheet, borderColor: p.border, paddingBottom: 14 + insets.bottom }]}>
           <Text style={{ color: p.text, fontWeight: '800', marginBottom: 8 }}>
             {selected.size} selected
             <Text style={{ color: ACCENT }} onPress={() => setSelected(new Set(visible.map((i) => i.id)))}>

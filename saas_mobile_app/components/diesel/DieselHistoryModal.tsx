@@ -11,6 +11,10 @@ import { Colors } from '@/constants/Colors';
 import { dieselService, istToday, type Generator } from '@/services/dieselService';
 import { downloadServerFile, XLSX_MIME } from '@/components/water/serverFile';
 import DieselImportModal from './DieselImportModal';
+import IconButton from '@/components/ui/IconButton';
+import { AppToast } from '@/components/ui/AppToast';
+import { ErrorState, LoadingState } from '@/components/ui/StateViews';
+import { toast } from '@/lib/toast';
 import {
   type ReadingWithGenerator, type EditValues, monthKey, monthRange, shiftMonth, formatMonthLabel, formatDayLabel,
   isEditableDate, startEditValues, saveReadingEdit, confirmBulkDelete, generatorName,
@@ -148,7 +152,7 @@ export default function DieselHistoryModal({
       if (genFilter !== 'all') qs.set('generatorId', genFilter);
       await downloadServerFile(`/api/diesel/export?${qs.toString()}`, `Diesel_Report_${month}_${istToday()}.xlsx`, XLSX_MIME);
     } catch (e: any) {
-      Alert.alert('Export failed', e?.message || 'Could not export readings');
+      toast.fromError(e, "Couldn't export the readings.");
     } finally {
       setIsExporting(false);
     }
@@ -197,7 +201,7 @@ export default function DieselHistoryModal({
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.container, { backgroundColor: colors.background, paddingBottom: insets.bottom }]}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={[styles.container, { backgroundColor: colors.background, paddingBottom: insets.bottom }]}>
         <View style={[styles.header, { borderBottomColor: colors.border }]}>
           <View style={{ flex: 1 }}>
             <Text style={[styles.title, { color: colors.text }]}>Logbook</Text>
@@ -216,9 +220,7 @@ export default function DieselHistoryModal({
               <Trash2 size={18} color={deleteMode ? '#EF4444' : colors.text} />
             </TouchableOpacity>
           )}
-          <TouchableOpacity onPress={onClose} style={styles.iconBtn}>
-            <X size={20} color={colors.text} />
-          </TouchableOpacity>
+          <IconButton accessibilityLabel="Close" size={20} color={colors.text} onPress={onClose} />
         </View>
 
         {/* Month navigator */}
@@ -276,10 +278,10 @@ export default function DieselHistoryModal({
           </View>
         )}
 
-        {isLoading ? (
-          <View style={styles.center}><ActivityIndicator size="large" color={colors.primary} /></View>
+        {isLoading && readings.length === 0 ? (
+          <LoadingState variant="list" count={6} style={{ padding: 16 }} />
         ) : error ? (
-          <View style={styles.center}><Text style={{ color: '#EF4444', fontFamily: 'Urbanist-SemiBold' }}>{error}</Text></View>
+          <ErrorState message={error} onRetry={load} retrying={isLoading} />
         ) : grouped.length === 0 ? (
           <View style={styles.center}>
             <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No entries for {formatMonthLabel(month)}</Text>
@@ -351,6 +353,7 @@ export default function DieselHistoryModal({
         colors={colors}
         onSuccess={() => { load(); onDataChange?.(); }}
       />
+      <AppToast />
     </Modal>
   );
 }

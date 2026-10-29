@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, ActivityIndicator, Alert, RefreshControl,
 } from 'react-native';
+import IconButton from '@/components/ui/IconButton';
+import { toast } from '@/lib/toast';
 import { ChevronLeft, ChevronRight, Zap, Clock, Fuel, Pencil, Save, X, Trash2, CheckSquare, Square } from 'lucide-react-native';
 import { Colors } from '@/constants/Colors';
 import { dieselService, type Generator } from '@/services/dieselService';
@@ -80,7 +82,7 @@ export default function DieselRegisterView({ propertyId, generators, colors, can
         text: 'Delete', style: 'destructive',
         onPress: async () => {
           const res = await dieselService.deleteReading(id, propertyId);
-          if (!res.success) Alert.alert('Error', String(res.error || 'Failed to delete reading'));
+          if (!res.success) toast.fromError(res.error, "Couldn't delete the reading.");
           else changed();
         },
       },
@@ -168,9 +170,7 @@ export default function DieselRegisterView({ propertyId, generators, colors, can
         <TouchableOpacity onPress={() => handleSave(r)} disabled={isSaving} style={styles.iconBtn}>
           {isSaving ? <ActivityIndicator size="small" color="#10B981" /> : <Save size={18} color="#10B981" />}
         </TouchableOpacity>
-        <TouchableOpacity onPress={() => { setEditingId(null); setEditValues(null); }} style={styles.iconBtn}>
-          <X size={18} color={colors.textSecondary} />
-        </TouchableOpacity>
+        <IconButton accessibilityLabel="Cancel edit" size={18} color={colors.textSecondary} onPress={() => { setEditingId(null); setEditValues(null); }} />
       </View>
     );
   };

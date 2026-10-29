@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
+import IconButton from '@/components/ui/IconButton';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft } from 'lucide-react-native';
@@ -13,9 +14,9 @@ export default function DieselScreenHeader({
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.header, { paddingTop: Math.max(insets.top, 16), borderBottomColor: colors.border }]}>
-      <TouchableOpacity onPress={() => router.back()} style={[styles.back, { borderColor: colors.border }]}>
+      <IconButton accessibilityLabel="Back" onPress={() => router.back()} style={[styles.back, { borderColor: colors.border }]}>
         <ArrowLeft size={20} color={colors.text} />
-      </TouchableOpacity>
+      </IconButton>
       <View style={{ flex: 1 }}>
         <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>{title}</Text>
         {subtitle ? <Text style={[styles.subtitle, { color: colors.textSecondary }]} numberOfLines={1}>{subtitle}</Text> : null}

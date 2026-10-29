@@ -13,8 +13,11 @@
  *
  * Renders inside a tab body: owns its ScrollView with pull-to-refresh.
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, ScrollView, RefreshControl, ActivityIndicator, StyleSheet } from 'react-native';
+import { friendlyError } from '@/lib/errors';
+import { LoadingState } from '@/components/ui/StateViews';
+import IconButton from '@/components/ui/IconButton';
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { useServerQuery } from '@/hooks/useServerQuery';
@@ -76,7 +79,8 @@ export default function ProcurementSettingsTab({ organizationId, propertyId }: P
   const [savingVisibility, setSavingVisibility] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
 
-  const flash = (type: string, text: string) => {
+  const flash = (type: string, raw: string) => {
+    const text = type === 'error' ? friendlyError(raw, 'Something went wrong. Please try again.') : raw;
     setMessage({ type, text });
     if (type === 'success') setTimeout(() => setMessage((m) => (m.text === text ? { type: '', text: '' } : m)), 3000);
   };
@@ -124,8 +128,8 @@ export default function ProcurementSettingsTab({ organizationId, propertyId }: P
   const budgets = budgetsQuery.data ?? [];
   const loading = propertiesQuery.isLoading || visibilityQuery.isLoading || employeesQuery.isLoading;
   const loadErrorText =
-    (visibilityQuery.error && (visibilityQuery.error.message || 'Failed to load visibility rules.')) ||
-    (budgetsQuery.error && (budgetsQuery.error.message || 'Failed to load budgets.')) ||
+    (visibilityQuery.error && friendlyError(visibilityQuery.error, 'Failed to load visibility rules.')) ||
+    (budgetsQuery.error && friendlyError(budgetsQuery.error, 'Failed to load budgets.')) ||
     '';
 
   const { refreshing, onRefresh } = usePullToRefresh(() =>
@@ -181,13 +185,20 @@ export default function ProcurementSettingsTab({ organizationId, propertyId }: P
     if (val && val !== current) updateBudget(type, val);
   };
 
+  const savingAllRef = useRef(false);
   const saveAllBudgets = async () => {
-    let ok = true;
-    for (const type of ['rnm', 'general'] as const) {
-      const val = parseInt(budgetInputs[type] || '', 10);
-      if (val) ok = (await updateBudget(type, val, true)) && ok;
+    if (savingAllRef.current) return;
+    savingAllRef.current = true;
+    try {
+      let ok = true;
+      for (const type of ['rnm', 'general'] as const) {
+        const val = parseInt(budgetInputs[type] || '', 10);
+        if (val) ok = (await updateBudget(type, val, true)) && ok;
+      }
+      if (ok) flash('success', 'Account limits saved!');
+    } finally {
+      savingAllRef.current = false;
     }
-    if (ok) flash('success', 'Account limits saved!');
   };
 
   // ─── Price visibility ───────────────────────────────────────────────────
@@ -250,8 +261,8 @@ export default function ProcurementSettingsTab({ organizationId, propertyId }: P
 
   if (loading) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 48 }}>
-        <ActivityIndicator size="large" color={ACCENT} />
+      <View style={{ flex: 1, padding: 16 }}>
+        <LoadingState variant="cards" count={3} style={{ paddingHorizontal: 0 }} />
       </View>
     );
   }
@@ -442,9 +453,14 @@ export default function ProcurementSettingsTab({ organizationId, propertyId }: P
                         {propName(pid)}
                       </Text>
                     </View>
-                    <TouchableOpacity onPress={() => removeUser(pid, uid)} disabled={savingVisibility}>
-                      <Ionicons name="close-circle" size={20} color={DANGER} />
-                    </TouchableOpacity>
+                    <IconButton
+                      icon="close-circle"
+                      size={20}
+                      color={DANGER}
+                      accessibilityLabel="Remove user"
+                      onPress={() => removeUser(pid, uid)}
+                      disabled={savingVisibility}
+                    />
                   </View>
                 );
               })

@@ -5,19 +5,26 @@
  * item lines. The designated approver / org super admin can approve or reject with
  * remarks (PATCH /requisitions/[id]/approve; rejection needs remarks).
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, TextInput, ScrollView, TouchableOpacity, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { openDocumentUrl } from '@/components/ppm/mobile/pickDocument';
 import { MONTH_NAMES, decideRequisition } from '@/services/procurementRequisitionsService';
 import { ACCENT, Btn, Chip, SheetModal, StatusBadge, formatINR, siteEstimate, ui } from './RequisitionUi';
+import { toast } from '@/lib/toast';
+import { friendlyError } from '@/lib/errors';
 
-export default function RequisitionDetailModal({ visible, requisition, canApprove, palette, onClose, onChanged, onExport, exporting }) {
+export default function RequisitionDetailModal({ visible, requisition: requisitionProp, canApprove, palette, onClose, onChanged, onExport, exporting }) {
   const [remarks, setRemarks] = useState('');
   const [busy, setBusy] = useState<'approve' | 'reject' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filterMode, setFilterMode] = useState<'requested' | 'all'>('requested');
   const [search, setSearch] = useState('');
+  // Keep the last requisition while the sheet slides out (callers clear it on close).
+  const lastRequisition = useRef(requisitionProp);
+  if (requisitionProp) lastRequisition.current = requisitionProp;
+  const requisition = requisitionProp || lastRequisition.current;
+  const busyRef = useRef(false);
 
   useEffect(() => {
     if (visible) {
@@ -39,7 +46,7 @@ export default function RequisitionDetailModal({ visible, requisition, canApprov
     });
   }, [items, filterMode, search]);
 
-  if (!visible || !requisition) return null;
+  if (!requisition) return null; // never opened yet
 
   const monthName = MONTH_NAMES[(requisition.requisition_month || 1) - 1] || 'Month';
   const quote = requisition.vendor_quotation;
@@ -53,15 +60,18 @@ export default function RequisitionDetailModal({ visible, requisition, canApprov
       return;
     }
     const go = async () => {
+      if (busyRef.current) return;
+      busyRef.current = true;
       setBusy(action);
       try {
         await decideRequisition(requisition.id, action, remarks);
-        Alert.alert('Done', `Requisition for ${requisition.property?.name || 'Property'} ${action === 'approve' ? 'approved' : 'rejected'}.`);
+        toast.success('Done', `Requisition for ${requisition.property?.name || 'Property'} ${action === 'approve' ? 'approved' : 'rejected'}.`);
         onChanged?.();
         onClose();
       } catch (e) {
-        setError(e?.message || 'Something went wrong');
+        setError(friendlyError(e, 'Something went wrong.'));
       } finally {
+        busyRef.current = false;
         setBusy(null);
       }
     };
@@ -81,7 +91,7 @@ export default function RequisitionDetailModal({ visible, requisition, canApprov
 
   return (
     <SheetModal
-      visible={visible}
+      visible={!!visible && !!requisitionProp}
       title={`${requisition.property?.name || 'Property'}${floor}`}
       subtitle={`${monthName} ${requisition.requisition_year} · Monthly Requisition`}
       onClose={onClose}
