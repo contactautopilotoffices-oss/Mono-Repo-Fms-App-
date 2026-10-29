@@ -34,6 +34,7 @@ import StockQRSheetModal from "@/components/stock/StockQRSheetModal";
 import StockReportView from "@/components/stock/StockReportView";
 import StockItemEditModal from "@/components/stock/StockItemEditModal";
 import StockSettingsModal from "@/components/stock/StockSettingsModal";
+import { bulkDeleteStockItems, shareItemQr } from "@/components/stock/stockItemActions";
 import {
   getUnitConversion,
   toBaseQuantity,
@@ -69,6 +70,8 @@ import {
   Trash2,
   ClipboardList,
   Archive,
+  CheckSquare,
+  Square,
 } from "lucide-react-native";
 import { useServerQuery } from "@/hooks/useServerQuery";
 import { queryKeys } from '@/utils/queryKeys';
@@ -222,6 +225,12 @@ export default function StockScreen() {
   const [showQRSheet, setShowQRSheet] = useState(false);
   const [showStockSettings, setShowStockSettings] = useState(false);
   const [editingItem, setEditingItem] = useState<StockItem | null>(null);
+  // Multi-select + bulk delete (web StockItemList selectedItems / handleBulkDelete).
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+  const [selecting, setSelecting] = useState(false);
+  // Per-row "Download QR" in progress (web handleDownloadBarcode).
+  const [qrBusyId, setQrBusyId] = useState<string | null>(null);
   const [reportRefreshKey, setReportRefreshKey] = useState(0);
   // Sub-unit entry (web StockMovementModal: ml for a litre item, grams for kg).
   const [moveUnit, setMoveUnit] = useState<"base" | "sub">("base");
@@ -259,6 +268,9 @@ export default function StockScreen() {
   const [formMinThreshold, setFormMinThreshold] = useState("");
   const [formUnit, setFormUnit] = useState("");
   const [formPrice, setFormPrice] = useState("");
+  // Web StockItemFormModal also has Location and Description.
+  const [formLocation, setFormLocation] = useState("");
+  const [formDescription, setFormDescription] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
   // Movement form state
@@ -454,14 +466,68 @@ export default function StockScreen() {
     toast.success(`Imported ${count} item${count === 1 ? "" : "s"}`);
   };
 
+  // Selecting / bulk delete only where single edit + delete are offered: the property's
+  // own list on the Inventory tab (web canEditItems). The server re-checks canManageStock
+  // and refuses requisition-list / frozen Old Stock rows, as for a single delete.
+  const canSelectItems = !isRequisitionList && activeTab === "inventory";
+  const selectionMode = canSelectItems && (selecting || selectedIds.size > 0);
+  const exitSelection = useCallback(() => {
+    setSelecting(false);
+    setSelectedIds(new Set());
+  }, []);
+  useEffect(() => {
+    if (!canSelectItems) exitSelection();
+  }, [canSelectItems, exitSelection]);
+
+  const toggleSelect = useCallback((item: StockItem) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(item.id)) next.delete(item.id);
+      else next.add(item.id);
+      return next;
+    });
+  }, []);
+
   // Stable so the memoised StockItemCard rows don't re-render on every screen update.
   const handleItemPress = useCallback((item: StockItem) => {
     setSelectedItem(item);
     setShowDetailSheet(true);
   }, []);
+
+  const qrBusyRef = React.useRef(false);
+  const handleDownloadQr = useCallback(async (item: StockItem) => {
+    if (qrBusyRef.current) return;
+    qrBusyRef.current = true;
+    setQrBusyId(item.id);
+    try {
+      const kind = await shareItemQr(
+        { id: item.id, name: item.name, item_code: item.item_code, barcode: item.barcode, category: item.category },
+        stockSettings?.propertyName || stockSettings?.propertyCode || undefined
+      );
+      if (kind === "html") {
+        toast.info("Shared as HTML", "PDF export is not available in this build. Open the file in a browser to print it.");
+      }
+    } catch (err: any) {
+      toast.fromError(err, "Couldn't create the QR code.");
+    } finally {
+      qrBusyRef.current = false;
+      setQrBusyId(null);
+    }
+  }, [stockSettings?.propertyName, stockSettings?.propertyCode]);
+
   const renderStockItem = useCallback(
-    ({ item }: { item: StockItem }) => <StockItemCard item={item} onPress={handleItemPress} />,
-    [handleItemPress],
+    ({ item }: { item: StockItem }) => (
+      <StockItemCard
+        item={item}
+        onPress={selectionMode ? toggleSelect : handleItemPress}
+        onLongPress={canSelectItems ? toggleSelect : undefined}
+        selectionMode={selectionMode}
+        selected={selectedIds.has(item.id)}
+        onDownloadQr={handleDownloadQr}
+        qrBusy={qrBusyId === item.id}
+      />
+    ),
+    [handleItemPress, toggleSelect, handleDownloadQr, selectionMode, canSelectItems, selectedIds, qrBusyId],
   );
 
   // Guards against a double tap landing before the disabled state renders.
@@ -490,6 +556,8 @@ export default function StockScreen() {
             : parseFloat(formMinThreshold),
         per_unit_cost: parseFloat(formPrice) || 0,
         unit: formUnit.trim() || undefined,
+        location: formLocation.trim() || undefined,
+        description: formDescription.trim() || undefined,
       });
       if (!res.success) throw new Error(String(res.error) || "Failed to add item");
       setShowAddModal(false);
@@ -571,6 +639,8 @@ export default function StockScreen() {
     setFormMinThreshold("");
     setFormUnit("");
     setFormPrice("");
+    setFormLocation("");
+    setFormDescription("");
   };
 
   const openMovementSheet = (item: StockItem, type: "add" | "remove") => {
@@ -612,6 +682,40 @@ export default function StockScreen() {
         },
       },
     ]);
+  };
+
+  const bulkDeleteRef = React.useRef(false);
+  const handleBulkDelete = () => {
+    const ids = filteredItems.filter((i) => selectedIds.has(i.id)).map((i) => i.id);
+    if (ids.length === 0) return;
+    Alert.alert(
+      "Delete items",
+      `Are you sure you want to delete ${ids.length} item(s)? Stock movement history will be preserved.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            if (bulkDeleteRef.current) return;
+            bulkDeleteRef.current = true;
+            setIsBulkDeleting(true);
+            try {
+              const deleted = await bulkDeleteStockItems(propertyId as string, ids);
+              exitSelection();
+              await refetch();
+              setReportRefreshKey((k) => k + 1);
+              toast.success(`${deleted} item(s) deleted`);
+            } catch (err: any) {
+              toast.fromError(err, "Couldn't delete the items.");
+            } finally {
+              bulkDeleteRef.current = false;
+              setIsBulkDeleting(false);
+            }
+          },
+        },
+      ]
+    );
   };
 
   const handleShowQR = async (item: StockItem) => {
@@ -822,7 +926,7 @@ export default function StockScreen() {
           ))}
         </View>
 
-        {activeTab === "inventory" && items.length > 0 && (
+        {activeTab === "inventory" && items.length > 0 && !selectionMode && (
           <View style={styles.toolbar}>
             <TouchableOpacity style={styles.toolBtn} onPress={() => setShowQRSheet(true)} activeOpacity={0.75}>
               <QrCode size={15} color="#93C5FD" />
@@ -831,6 +935,58 @@ export default function StockScreen() {
             <TouchableOpacity style={styles.toolBtn} onPress={() => setShowCurrentStock(true)} activeOpacity={0.75}>
               <ClipboardList size={15} color="#93C5FD" />
               <Text style={styles.toolBtnText}>Update Stock</Text>
+            </TouchableOpacity>
+            {canSelectItems && (
+              <TouchableOpacity
+                style={[styles.toolBtn, { flex: 0, paddingHorizontal: 14 }]}
+                onPress={() => setSelecting(true)}
+                activeOpacity={0.75}
+                accessibilityLabel="Select items"
+              >
+                <CheckSquare size={15} color="#93C5FD" />
+                <Text style={styles.toolBtnText}>Select</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
+        {selectionMode && (
+          <View style={styles.toolbar}>
+            <TouchableOpacity
+              style={[styles.toolBtn, { flex: 0, paddingHorizontal: 12 }]}
+              onPress={() =>
+                setSelectedIds(
+                  filteredItems.length > 0 && filteredItems.every((i) => selectedIds.has(i.id))
+                    ? new Set()
+                    : new Set(filteredItems.map((i) => i.id))
+                )
+              }
+              activeOpacity={0.75}
+            >
+              <CheckSquare size={15} color="#93C5FD" />
+              <Text style={styles.toolBtnText}>
+                {filteredItems.length > 0 && filteredItems.every((i) => selectedIds.has(i.id)) ? "None" : "All"}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.toolBtn, { flex: 0, paddingHorizontal: 12 }]}
+              onPress={exitSelection}
+              activeOpacity={0.75}
+            >
+              <X size={15} color="#93C5FD" />
+              <Text style={styles.toolBtnText}>Cancel</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.toolBtn,
+                { backgroundColor: "rgba(239,68,68,0.15)", borderColor: "rgba(239,68,68,0.35)" },
+                isBulkDeleting && { opacity: 0.6 },
+              ]}
+              onPress={handleBulkDelete}
+              disabled={isBulkDeleting || selectedIds.size === 0}
+              activeOpacity={0.75}
+            >
+              {isBulkDeleting ? <ActivityIndicator size="small" color="#F87171" /> : <Trash2 size={15} color="#F87171" />}
+              <Text style={[styles.toolBtnText, { color: "#F87171" }]}>Delete {selectedIds.size}</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -978,7 +1134,7 @@ export default function StockScreen() {
       <FlashList
         ListHeaderComponent={listHeader}
         data={activeTab === "reports" ? [] : filteredItems}
-        extraData={activeTab}
+        extraData={`${activeTab}|${selectionMode}|${selectedIds.size}|${qrBusyId}`}
         keyExtractor={(item) => item.id}
         refreshControl={
           <RefreshControl
@@ -1117,6 +1273,23 @@ export default function StockScreen() {
             />
           </View>
         </View>
+        <Text style={styles.inputLabel}>Location</Text>
+        <TextInput
+          style={styles.input}
+          placeholder="e.g. Basement store, Rack A"
+          placeholderTextColor={TOKENS.text.tertiary}
+          value={formLocation}
+          onChangeText={setFormLocation}
+        />
+        <Text style={styles.inputLabel}>Description</Text>
+        <TextInput
+          style={[styles.input, { minHeight: 70, textAlignVertical: "top" }]}
+          placeholder="Optional notes about this item"
+          placeholderTextColor={TOKENS.text.tertiary}
+          multiline
+          value={formDescription}
+          onChangeText={setFormDescription}
+        />
       </AppSheet>
 
       {/* ── Item Detail Sheet ── */}
@@ -1612,11 +1785,23 @@ export default function StockScreen() {
 interface StockItemCardProps {
   item: StockItem;
   onPress: (item: StockItem) => void;
+  /** Long-press starts multi-select (only where items can be deleted). */
+  onLongPress?: (item: StockItem) => void;
+  selectionMode?: boolean;
+  selected?: boolean;
+  /** Per-row "Download QR" (web: shown when the item has a barcode). */
+  onDownloadQr?: (item: StockItem) => void;
+  qrBusy?: boolean;
 }
 
 const StockItemCard = React.memo(function StockItemCard({
   item,
   onPress,
+  onLongPress,
+  selectionMode,
+  selected,
+  onDownloadQr,
+  qrBusy,
 }: StockItemCardProps) {
   const { TOKENS, styles } = useStockStyles();
   const status = getStockStatus(item);
@@ -1624,11 +1809,20 @@ const StockItemCard = React.memo(function StockItemCard({
 
   return (
     <TouchableOpacity
-      style={[styles.itemCard, { borderLeftColor: palette.bg }]}
+      style={[
+        styles.itemCard,
+        { borderLeftColor: palette.bg },
+        selected && { borderColor: "#3B82F6", borderWidth: 2 },
+      ]}
       onPress={() => onPress(item)}
+      onLongPress={onLongPress ? () => onLongPress(item) : undefined}
       activeOpacity={0.85}
+      accessibilityState={selectionMode ? { selected: !!selected } : undefined}
     >
       <View style={styles.itemRow}>
+        {selectionMode ? (
+          selected ? <CheckSquare size={20} color="#3B82F6" /> : <Square size={20} color={TOKENS.text.tertiary} />
+        ) : null}
         <View
           style={[styles.itemIconWrap, { backgroundColor: palette.surface }]}
         >
@@ -1648,7 +1842,18 @@ const StockItemCard = React.memo(function StockItemCard({
           </Text>
           <Text style={styles.itemUnit}>{item.unit || "units"}</Text>
         </View>
-        <ChevronRight size={16} color={TOKENS.text.tertiary} />
+        {!selectionMode && onDownloadQr && item.barcode ? (
+          <IconButton
+            accessibilityLabel={`Download QR for ${item.name}`}
+            onPress={() => onDownloadQr(item)}
+            disabled={qrBusy}
+            size={16}
+            style={{ minWidth: 36, minHeight: 36 }}
+          >
+            {qrBusy ? <ActivityIndicator size="small" color="#34D399" /> : <Download size={16} color="#34D399" />}
+          </IconButton>
+        ) : null}
+        {!selectionMode && <ChevronRight size={16} color={TOKENS.text.tertiary} />}
       </View>
     </TouchableOpacity>
   );

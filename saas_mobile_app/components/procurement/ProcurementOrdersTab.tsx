@@ -39,6 +39,7 @@ import {
   uploadMaterialRequestComparative,
 } from '@/utils/api/mobileApi';
 import type { MaterialRequest } from '@/services/procurementService';
+import ComparativeApproverPicker from './ComparativeApproverPicker';
 
 export interface OrderRoles {
   /** web ProcurementRequestList isProcurementUser */
@@ -105,6 +106,74 @@ const quoteRowKey = () => `q${++quoteRowSeq}`;
 
 const money = (n: any) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const fmtTime = (d?: string | null) => (d ? new Date(d).toLocaleString() : '');
+const fmtStep = (d?: string | null) =>
+  d
+    ? new Date(d).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })
+    : '';
+
+/** Web ProcurementRequestList getStatusStep: how far along the 5-step timeline a request is. */
+function statusStep(status: string): number {
+  switch (status) {
+    case 'pending_quotation':
+      return 1;
+    case 'pending_approval':
+    case 'quoted':
+      return 2;
+    case 'approved':
+      return 3;
+    case 'ordered':
+      return 4;
+    case 'delivered':
+      return 5;
+    default:
+      return 0;
+  }
+}
+
+/** Order timeline (web ProcurementRequestList expanded card): requested -> delivered with times. */
+function OrderTimeline({ req, status, subtextColor, isDark }) {
+  const step = statusStep(status);
+  const steps = [
+    { label: 'Requested', time: req.created_at },
+    { label: 'Pending', time: req.procurement_viewed_at },
+    { label: 'Approved', time: (req.comparatives || []).find((c) => c.status === 'approved')?.action_at },
+    { label: 'Ordered', time: req.ordered_at },
+    { label: 'Delivered', time: req.delivered_at },
+  ];
+  const off = isDark ? 'rgba(255,255,255,0.08)' : '#E2E8F0';
+  return (
+    <View style={{ marginBottom: 12 }}>
+      <View style={{ flexDirection: 'row', gap: 4 }}>
+        {steps.map((s, idx) => {
+          const reached = step >= idx + 1;
+          return (
+            <View key={s.label} style={{ flex: 1, alignItems: 'center' }}>
+              <Text style={[styles.stepLabel, { color: reached ? '#7CB9A8' : subtextColor, opacity: reached ? 1 : 0.6 }]} numberOfLines={1}>
+                {s.label.toUpperCase()}
+              </Text>
+              {reached && !!s.time && (
+                <Text style={[styles.stepTime, { color: subtextColor }]} numberOfLines={2}>
+                  {fmtStep(s.time)}
+                </Text>
+              )}
+            </View>
+          );
+        })}
+      </View>
+      <View style={{ flexDirection: 'row', gap: 4, marginTop: 6 }}>
+        {[1, 2, 3, 4, 5].map((i) => (
+          <View key={i} style={[styles.stepBar, { backgroundColor: step >= i ? '#7CB9A8' : off }]} />
+        ))}
+      </View>
+      <Text style={[styles.small, { color: subtextColor, marginTop: 6 }]}>
+        Requested by {req.requester?.full_name || 'Unknown'}
+        {status === 'delivered' && req.delivered_by_user?.full_name ? ` • Delivered by ${req.delivered_by_user.full_name}` : ''}
+        {status === 'pending_quotation' ? ' • Awaiting quotation' : ''}
+        {req.vendor_name ? ` • Vendor: ${req.vendor_name}` : ''}
+      </Text>
+    </View>
+  );
+}
 
 /** Statuses from which web allows uploading a new comparative. */
 const COMPARATIVE_UPLOAD_STATUSES = new Set(['pending_quotation', 'pending', 'negotiating', 'quoted', 'requested']);
@@ -239,6 +308,9 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
   const [compFile, setCompFile] = useState<any>(null);
   const [compPrice, setCompPrice] = useState('');
   const [compNotes, setCompNotes] = useState('');
+  const [compApproverId, setCompApproverId] = useState('');
+  // Approver comment on approve / negotiate (web approverComment, optional).
+  const [approverComment, setApproverComment] = useState('');
 
   // Delivery photos
   const [deliveryPhotos, setDeliveryPhotos] = useState<string[]>([]);
@@ -331,14 +403,19 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
   };
 
   const handleUploadComparative = () => {
-    const cost = parseFloat(compPrice);
-    if (!compFile || !compPrice || !Number.isFinite(cost)) {
-      return toast.warning('File and total cost are required');
-    }
+    // Web: the file is required; the total cost and the approver are optional.
+    if (!compFile) return toast.warning('File is required');
+    const cost = compPrice.trim() ? parseFloat(compPrice) : null;
+    if (cost !== null && !Number.isFinite(cost)) return toast.warning('Enter a valid total cost');
     run(
       'comp',
       async () => {
-        await uploadMaterialRequestComparative(req.id, { file: compFile, total_cost: cost, notes: compNotes.trim() });
+        await uploadMaterialRequestComparative(req.id, {
+          file: compFile,
+          total_cost: cost,
+          notes: compNotes.trim(),
+          approver_uid: compApproverId || null,
+        });
         setCompFile(null);
         setCompPrice('');
         setCompNotes('');
@@ -358,7 +435,15 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
         {
           text: decision === 'approved' ? 'Approve' : 'Reject',
           style: decision === 'approved' ? 'default' : 'destructive',
-          onPress: () => run(`c:${compId}`, () => actOnMaterialRequestComparative(req.id, compId, decision)),
+          onPress: () =>
+            run(
+              decision === 'approved' ? `c2:${compId}` : `c:${compId}`,
+              async () => {
+                await actOnMaterialRequestComparative(req.id, compId, decision, approverComment.trim());
+                setApproverComment('');
+              },
+              `Comparative ${decision === 'approved' ? 'approved' : 'rejected'} successfully!`
+            ),
         },
       ]
     );
@@ -452,6 +537,8 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
         {expanded && (
           <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(120)} style={{ marginTop: 12 }}>
             <View style={styles.divider} />
+
+            <OrderTimeline req={req} status={status} subtextColor={subtextColor} isDark={isDark} />
 
             <Section title="Request Details" color={textColor}>
               <Text style={[styles.detail, { color: subtextColor }]}>
@@ -627,16 +714,38 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
                         {c.status === 'rejected' ? 'Rejected' : 'Approved'} by {c.action_by_user.full_name} ({fmtTime(c.action_at)})
                       </Text>
                     )}
-                    {!!c.approver_comment && <Text style={[styles.small, { color: subtextColor }]}>Note: {c.approver_comment}</Text>}
-                    {c.status === 'pending_approval' && !!c.approver_user && (
-                      <Text style={[styles.small, { color: '#F59E0B', fontWeight: '700' }]}>
-                        Pending approval from {c.approver_user.full_name}
+                    {!!c.approver_user && (
+                      <Text style={[styles.small, { color: c.status === 'pending_approval' ? '#F59E0B' : subtextColor, fontWeight: '700' }]}>
+                        Assigned Approver: {c.approver_user.full_name}
+                      </Text>
+                    )}
+                    {!!c.approver_comment && (
+                      <Text style={[styles.small, { color: subtextColor }]}>
+                        <Text style={{ fontWeight: '700' }}>Approver Comment: </Text>
+                        {c.approver_comment}
                       </Text>
                     )}
                     {c.status === 'pending_approval' && c.can_act && (
-                      <View style={styles.actions}>
-                        {btn(`c:${c.id}`, 'Negotiate / Reject', '#F43F5E', () => handleComparativeDecision(c.id, 'rejected'))}
-                        {btn(`c2:${c.id}`, 'Approve Cost', '#10B981', () => handleComparativeDecision(c.id, 'approved'))}
+                      <View style={{ marginTop: 8 }}>
+                        <TextInput
+                          style={[input, { height: 60, textAlignVertical: 'top' }]}
+                          placeholder="Add comment or reason for approval / negotiation (optional)..."
+                          placeholderTextColor="#94A3B8"
+                          multiline
+                          value={approverComment}
+                          onChangeText={setApproverComment}
+                        />
+                        <View style={[styles.actions, { marginTop: 0 }]}>
+                          {btn(`c:${c.id}`, 'Negotiate / Reject', '#F43F5E', () => handleComparativeDecision(c.id, 'rejected'))}
+                          {btn(
+                            `c2:${c.id}`,
+                            // Web: an admin acting on a comparative assigned to someone else is an override.
+                            c.approver_uid && c.approver_uid !== userId ? 'Approve (Super Admin Override)' : 'Approve Cost',
+                            '#10B981',
+                            () => handleComparativeDecision(c.id, 'approved'),
+                            c.approver_uid && c.approver_uid !== userId ? 'shield-checkmark-outline' : undefined
+                          )}
+                        </View>
                       </View>
                     )}
                   </View>
@@ -646,6 +755,13 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
               {canUploadComparative && (
                 <View style={[styles.uploadBox, { borderColor }]}>
                   <Text style={[styles.small, { color: '#7CB9A8', fontWeight: '800', marginBottom: 6 }]}>UPLOAD NEW COMPARATIVE</Text>
+                  <ComparativeApproverPicker
+                    organizationId={req.organization_id || ''}
+                    propertyId={req.property_id || req.property?.id || ''}
+                    value={compApproverId}
+                    onChange={setCompApproverId}
+                    isDark={isDark}
+                  />
                   <TouchableOpacity style={[styles.fileBtn, { borderColor }]} onPress={pickComparativeFile}>
                     <Ionicons name="attach-outline" size={16} color={subtextColor} />
                     <Text style={[styles.small, { color: compFile ? textColor : subtextColor, marginLeft: 6, flex: 1 }]} numberOfLines={1}>
@@ -654,7 +770,7 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
                   </TouchableOpacity>
                   <TextInput
                     style={input}
-                    placeholder="Total Comparative Cost ₹"
+                    placeholder="Total Comparative Cost ₹ (Optional)"
                     placeholderTextColor="#94A3B8"
                     keyboardType="decimal-pad"
                     value={compPrice}
@@ -669,7 +785,7 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
                     onChangeText={setCompNotes}
                   />
                   <View style={styles.actions}>
-                    {btn('comp', 'Upload Comparative', '#0F172A', handleUploadComparative, 'cloud-upload-outline', !compFile || !compPrice)}
+                    {btn('comp', 'Upload Comparative', '#0F172A', handleUploadComparative, 'cloud-upload-outline', !compFile)}
                   </View>
                 </View>
               )}
@@ -751,6 +867,9 @@ const styles = StyleSheet.create({
   uploadBox: { borderWidth: 1, borderStyle: 'dashed', borderRadius: 12, padding: 12, marginTop: 8, marginBottom: 8 },
   fileBtn: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 10, padding: 10, marginBottom: 8 },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8, marginTop: 8 },
+  stepLabel: { fontSize: 8, fontWeight: '900', letterSpacing: 0.5 },
+  stepTime: { fontSize: 8, marginTop: 2, textAlign: 'center' },
+  stepBar: { flex: 1, height: 5, borderRadius: 3 },
   btn: { flexDirection: 'row', alignItems: 'center', paddingVertical: 9, paddingHorizontal: 14, borderRadius: 10 },
   btnText: { color: '#FFF', fontWeight: '700', fontSize: 12 },
 });

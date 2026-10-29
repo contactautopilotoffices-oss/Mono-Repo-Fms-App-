@@ -1,7 +1,13 @@
 // @ts-nocheck
 /**
  * Monthly Requisitions tab — mobile port of web saas_one
- * frontend/components/procurement/MonthlyRequisitionsTab.tsx for one property.
+ * frontend/components/procurement/MonthlyRequisitionsTab.tsx.
+ *
+ * Property filter (web fetchProperties / fetchRequisitions): opens on this property.
+ * Super admins and procurement roles can switch to "All Properties" (the whole
+ * organization) or any org property; other users with several property memberships get
+ * "All Assigned Properties" (property_ids) or one of their properties. The server scopes
+ * the list again (org-wide only for procurement / admin roles, else own memberships).
  *
  * Gated like web:
  *  - Create requisition: anyone shown this tab for the property (web canCreateRequisition).
@@ -24,6 +30,7 @@ import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { useTheme } from '@/context';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
+import { fetchOrgProperties } from '@/services/procurementCatalogService';
 import {
   MONTH_NAMES,
   deleteRequisition,
@@ -44,7 +51,11 @@ export interface RequisitionsTabProps {
   organizationId: string;
   userId: string;
   roles: { isPropertyAdmin: boolean; isProcurementRole: boolean; isSuperAdmin: boolean; isOpsSuperAdmin: boolean };
+  /** The user's own property memberships (non-HO users pick from these, as on web). */
+  memberProperties?: { id: string; name: string }[];
 }
+
+const ALL = 'all';
 
 const STATUS_TABS = [
   { id: 'all', label: 'All' },
@@ -55,7 +66,7 @@ const STATUS_TABS = [
   { id: 'rejected', label: 'Rejected' },
 ];
 
-export default function RequisitionsTab({ propertyId, organizationId, userId, roles }: RequisitionsTabProps) {
+export default function RequisitionsTab({ propertyId, organizationId, userId, roles, memberProperties = [] }: RequisitionsTabProps) {
   const { theme } = useTheme();
   const isDark = theme === 'dark';
   const palette = usePalette(isDark);
@@ -68,6 +79,8 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
   const [yearFilter, setYearFilter] = useState<number | 'all'>('all');
   const [search, setSearch] = useState('');
   const [showFilters, setShowFilters] = useState(false);
+  // Web defaults the property filter to the route property.
+  const [propertyFilter, setPropertyFilter] = useState<string>(propertyId || ALL);
 
   const [showSheet, setShowSheet] = useState(false);
   const [detailReq, setDetailReq] = useState<MonthlyRequisition | null>(null);
@@ -82,11 +95,44 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
   // Web ApproverRequisitionModal / approve API: org super admin or master admin (not ops) or designated approver.
   const isApprovalSuperAdmin = Boolean(isSuperAdmin && !isOpsSuperAdmin);
 
+  // Web: super admins / procurement see every org property ("All Properties"); everyone
+  // else sees their own memberships ("All Assigned Properties" when there are several).
+  const isHOView = Boolean(isSuperAdmin || isProcurementRole);
+  const orgPropertiesQuery = useServerQuery<{ id: string; name: string }[]>(
+    ['procurement', organizationId ?? '', 'org-properties'],
+    () => fetchOrgProperties(organizationId).catch(() => []),
+    { enabled: isHOView && !!organizationId }
+  );
+  const properties = useMemo(() => {
+    const list = isHOView ? orgPropertiesQuery.data ?? [] : memberProperties;
+    const unique = new Map<string, { id: string; name: string }>();
+    list.forEach((p) => p?.id && !unique.has(p.id) && unique.set(p.id, { id: p.id, name: p.name || 'Property' }));
+    const sorted = Array.from(unique.values()).sort((a, b) => a.name.localeCompare(b.name));
+    // The route property is always offered (it is the default filter).
+    if (propertyId && !unique.has(propertyId) && sorted.length > 0) sorted.unshift({ id: propertyId, name: 'This property' });
+    return sorted;
+  }, [isHOView, orgPropertiesQuery.data, memberProperties, propertyId]);
+  const showPropertyPicker = isHOView || properties.length > 1;
+  // Without a picker the list is always this property.
+  const effectiveFilter = showPropertyPicker ? propertyFilter : propertyId;
+  const isAllProperties = effectiveFilter === ALL;
+  const scopedPropertyIds = useMemo(
+    () => (isAllProperties && !isHOView ? properties.map((p) => p.id).sort() : []),
+    [isAllProperties, isHOView, properties]
+  );
+
   // Every requisitions list for this org sits under this prefix, so a mutation
   // invalidates all filter combinations at once.
   const requisitionsRoot = ['procurement', organizationId ?? '', 'requisitions'];
   // propertyId undefined -> useServerQuery leaves the query disabled (old code returned early).
-  const requisitionsKey = [...requisitionsRoot, propertyId, statusFilter, String(monthFilter), String(yearFilter)];
+  const requisitionsKey = [
+    ...requisitionsRoot,
+    effectiveFilter,
+    scopedPropertyIds.join(','),
+    statusFilter,
+    String(monthFilter),
+    String(yearFilter),
+  ];
   const {
     data: requisitions = [],
     isLoading: loading,
@@ -97,12 +143,19 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
     () =>
       listRequisitions({
         organizationId,
-        propertyId,
+        // All Properties (HO): no property -> the whole organization (server re-checks the role).
+        // All Assigned Properties: the user's own property ids (web property_ids).
+        propertyId: isAllProperties ? undefined : effectiveFilter,
+        propertyIds: isAllProperties && !isHOView ? scopedPropertyIds : undefined,
         status: statusFilter === 'all' ? 'all' : statusFilter,
         month: monthFilter,
         year: yearFilter,
       }),
-    { placeholderData: keepPreviousData }
+    {
+      placeholderData: keepPreviousData,
+      // An assigned-properties list needs the property ids first; the org-wide one needs the org.
+      enabled: !!effectiveFilter && (isAllProperties ? (isHOView ? !!organizationId : scopedPropertyIds.length > 0) : true),
+    }
   );
   const loadError = requisitionsError ? friendlyError(requisitionsError, 'Could not load requisitions.') : null;
   const { refreshing, onRefresh } = usePullToRefresh(refetchRequisitions);
@@ -194,7 +247,10 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
 
   const now = new Date();
   const years = [now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1];
-  const propertyName = requisitions[0]?.property?.name || '';
+  const propertyName =
+    properties.find((p) => p.id === propertyId)?.name ||
+    requisitions.find((r) => r.property_id === propertyId)?.property?.name ||
+    '';
 
   const renderItem = ({ item: r, index }: { item: MonthlyRequisition; index: number }) => {
     const monthName = MONTH_NAMES[(r.requisition_month || 1) - 1];
@@ -206,6 +262,9 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
       <TouchableOpacity activeOpacity={0.85} onPress={() => setDetailReq(r)} style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
         <View style={[ui.row, { justifyContent: 'space-between' }]}>
           <View style={{ flex: 1, paddingRight: 8 }}>
+            {isAllProperties ? (
+              <Text style={{ color: ACCENT, fontWeight: '800', fontSize: 12, marginBottom: 2 }} numberOfLines={1}>{r.property?.name || 'Property'}</Text>
+            ) : null}
             <Text style={{ color: palette.text, fontWeight: '800', fontSize: 15 }}>{monthName} {r.requisition_year}</Text>
             <Text style={{ color: palette.subtext, fontSize: 12, marginTop: 2 }} numberOfLines={1}>
               {r.floor_tag || 'All Floors'} · {r.uploader?.full_name || r.uploader?.email || 'Site Admin'} · {new Date(r.created_at).toLocaleDateString('en-GB')}
@@ -279,6 +338,20 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
         {canCreateRequisition ? <Btn icon="add" label="Create Requisition" onPress={() => setShowSheet(true)} /> : null}
         {canQuote ? <Btn icon="cloud-upload-outline" label="Quote (Multi)" outline color="#0EA5E9" onPress={() => setShowBulk(true)} /> : null}
       </View>
+
+      {showPropertyPicker ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
+          <Chip
+            label={isHOView ? 'All Properties' : 'All Assigned Properties'}
+            active={propertyFilter === ALL}
+            onPress={() => setPropertyFilter(ALL)}
+            palette={palette}
+          />
+          {properties.map((p) => (
+            <Chip key={p.id} label={p.name} active={propertyFilter === p.id} onPress={() => setPropertyFilter(p.id)} palette={palette} />
+          ))}
+        </ScrollView>
+      ) : null}
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
         {STATUS_TABS.map((s) => (

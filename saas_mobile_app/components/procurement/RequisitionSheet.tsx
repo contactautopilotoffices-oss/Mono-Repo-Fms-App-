@@ -5,9 +5,15 @@
  * list with this property's rates, Sr. No. order); the site enters requested and
  * available quantities, floor tag, period and notes. The server re-resolves prices,
  * builds the Excel and stores the requisition. An existing Excel can be uploaded instead.
+ *
+ * "Add Line Item" (web handleAddRow) adds a custom row in the current category tab
+ * (HK on All) with name, brand, colour/size, UOM and quantities; custom rows can be
+ * deleted (web handleDeleteRow). Like web they go in the same items array at price 0;
+ * the server re-prices any name that is on the standard list.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, TextInput, ScrollView, TouchableOpacity, Alert, ActivityIndicator, FlatList } from 'react-native';
+import IconButton from '@/components/ui/IconButton';
 import { Ionicons } from '@expo/vector-icons';
 import { pickDocument } from '@/components/ppm/mobile/pickDocument';
 import {
@@ -38,6 +44,21 @@ function inTab(tab, category) {
   if (tab === 'Technical') return ['tech', 'spare', 'maint', 'elect', 'plumb'].some((k) => c.includes(k));
   return ['gen', 'misc', 'other'].some((k) => c.includes(k));
 }
+
+let customRowSeq = 0;
+/** A blank custom line item (web handleAddRow). */
+const newCustomRow = (category) => ({
+  id: `row-${Date.now()}-${++customRowSeq}`,
+  custom: true,
+  category,
+  name: '',
+  brand: 'NA',
+  details: '',
+  requested_qty: 0,
+  available_stock_qty: 0,
+  unit: 'Piece',
+  unit_price: 0,
+});
 
 export default function RequisitionSheet({ visible, organizationId, propertyId, propertyName, palette, onClose, onSubmitted }) {
   const now = new Date();
@@ -113,6 +134,8 @@ export default function RequisitionSheet({ visible, organizationId, propertyId, 
   const filtered = useMemo(() => {
     const terms = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return items.filter((i) => {
+      // A custom row still being typed stays visible whatever the filters.
+      if (i.custom && !String(i.name || '').trim()) return true;
       if (!inTab(tab, i.category)) return false;
       if (onlyRequested && !((Number(i.requested_qty) || 0) > 0)) return false;
       const text = `${i.name} ${i.brand} ${i.details} ${i.category} ${i.unit}`.toLowerCase();
@@ -124,6 +147,10 @@ export default function RequisitionSheet({ visible, organizationId, propertyId, 
     const value = Number(String(raw).replace(/[^0-9.]/g, '')) || 0;
     setItems((prev) => prev.map((r) => (r.id === id ? { ...r, [field]: value } : r)));
   };
+  const setText = (id, field, value) =>
+    setItems((prev) => prev.map((r) => (r.id === id ? { ...r, [field]: value } : r)));
+  const addRow = () => setItems((prev) => [...prev, newCustomRow(tab === 'all' ? 'HK' : tab)]);
+  const deleteRow = (id) => setItems((prev) => prev.filter((r) => r.id !== id));
 
   const payload = () => ({
     organizationId,
@@ -132,7 +159,10 @@ export default function RequisitionSheet({ visible, organizationId, propertyId, 
     month,
     year,
     siteNotes,
-    items: items.filter((i) => i.name && i.name.trim().length > 0),
+    // Same rows web sends (blank names dropped); the client-only `custom` flag is stripped.
+    items: items
+      .filter((i) => i.name && i.name.trim().length > 0)
+      .map(({ custom, ...row }) => (custom ? { ...row, name: row.name.trim(), unit: cleanUom(row.unit) } : row)),
   });
 
   const doSubmit = async () => {
@@ -274,7 +304,7 @@ export default function RequisitionSheet({ visible, organizationId, propertyId, 
       {loadingItems ? <ActivityIndicator color={ACCENT} style={{ marginVertical: 20 }} /> : null}
       {catalogError ? <View style={ui.errorBox}><Text style={ui.errorText}>{catalogError}</Text></View> : null}
       {!loadingItems && !catalogError && items.length === 0 ? (
-        <Text style={{ color: palette.subtext, fontSize: 13, marginVertical: 10 }}>No standard items are set up for this property yet. You can upload an Excel sheet instead.</Text>
+        <Text style={{ color: palette.subtext, fontSize: 13, marginVertical: 10 }}>No standard items are set up for this property yet. Add rows manually below, or upload an Excel sheet instead.</Text>
       ) : null}
       <View style={[ui.row, { paddingVertical: 4 }]}>
         <Text style={{ flex: 1, color: palette.subtext, fontSize: 11, fontWeight: '700' }}>ITEM</Text>
@@ -286,6 +316,15 @@ export default function RequisitionSheet({ visible, organizationId, propertyId, 
 
   const footerNotes = (
     <View style={{ paddingHorizontal: 16, paddingBottom: 40 }}>
+      <TouchableOpacity
+        onPress={addRow}
+        disabled={busy || loadingItems}
+        style={[ui.row, { marginTop: 12, alignSelf: 'flex-start', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: palette.border }]}
+        accessibilityRole="button"
+      >
+        <Ionicons name="add" size={16} color={ACCENT} />
+        <Text style={{ color: palette.text, fontWeight: '700', fontSize: 13, marginLeft: 6 }}>Add Line Item</Text>
+      </TouchableOpacity>
       <Text style={[ui.label, { color: palette.text }]}>Site notes</Text>
       <TextInput
         value={siteNotes}
@@ -323,7 +362,63 @@ export default function RequisitionSheet({ visible, organizationId, propertyId, 
         ListFooterComponent={footerNotes}
         keyboardShouldPersistTaps="handled"
         initialNumToRender={20}
-        renderItem={({ item }) => (
+        renderItem={({ item }) => item.custom ? (
+          <View style={{ paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: palette.border }}>
+            <View style={ui.row}>
+              <Text style={{ color: ACCENT, fontSize: 11, fontWeight: '800', flex: 1 }}>CUSTOM ITEM · {item.category}</Text>
+              <IconButton icon="trash-outline" size={18} color="#F43F5E" haptic="warning" accessibilityLabel="Delete row" onPress={() => deleteRow(item.id)} style={{ minWidth: 32, minHeight: 32 }} />
+            </View>
+            <TextInput
+              value={item.name}
+              onChangeText={(v) => setText(item.id, 'name', v)}
+              placeholder="Item Name"
+              placeholderTextColor={palette.subtext}
+              style={[ui.input, { backgroundColor: palette.input, color: palette.text, fontWeight: '700', marginBottom: 6 }]}
+            />
+            <View style={[ui.row, { gap: 6, marginBottom: 6 }]}>
+              <TextInput
+                value={item.brand === 'NA' ? '' : item.brand}
+                onChangeText={(v) => setText(item.id, 'brand', v || 'NA')}
+                placeholder="Brand (NA)"
+                placeholderTextColor={palette.subtext}
+                style={[ui.input, { flex: 1, backgroundColor: palette.input, color: palette.text }]}
+              />
+              <TextInput
+                value={item.details}
+                onChangeText={(v) => setText(item.id, 'details', v)}
+                placeholder="Color / Size"
+                placeholderTextColor={palette.subtext}
+                style={[ui.input, { flex: 1, backgroundColor: palette.input, color: palette.text }]}
+              />
+            </View>
+            <View style={[ui.row, { gap: 6 }]}>
+              <TextInput
+                value={item.unit}
+                onChangeText={(v) => setText(item.id, 'unit', v)}
+                placeholder="UOM (Piece)"
+                placeholderTextColor={palette.subtext}
+                style={[ui.input, { flex: 1, backgroundColor: palette.input, color: palette.text }]}
+              />
+              <TextInput
+                value={item.available_stock_qty ? String(item.available_stock_qty) : ''}
+                onChangeText={(v) => setField(item.id, 'available_stock_qty', v)}
+                keyboardType="decimal-pad"
+                placeholder="Avail."
+                placeholderTextColor={palette.subtext}
+                style={[ui.input, { width: 64, textAlign: 'center', paddingHorizontal: 4, backgroundColor: palette.input, color: palette.text }]}
+              />
+              <TextInput
+                value={item.requested_qty ? String(item.requested_qty) : ''}
+                onChangeText={(v) => setField(item.id, 'requested_qty', v)}
+                keyboardType="decimal-pad"
+                placeholder="Req."
+                placeholderTextColor={palette.subtext}
+                style={[ui.input, { width: 64, textAlign: 'center', paddingHorizontal: 4, backgroundColor: palette.input, color: item.requested_qty ? ACCENT : palette.text, fontWeight: '700' }]}
+              />
+            </View>
+            <Text style={{ color: palette.subtext, fontSize: 11, marginTop: 4 }}>Custom item: sent at ₹0 unless its name matches a standard item.</Text>
+          </View>
+        ) : (
           <View style={[ui.row, { paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: palette.border }]}>
             <View style={{ flex: 1, paddingRight: 8 }}>
               <Text style={{ color: palette.text, fontWeight: '700', fontSize: 13 }}>{item.name}</Text>

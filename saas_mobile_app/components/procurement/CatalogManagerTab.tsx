@@ -5,6 +5,8 @@
  *
  * - Standard / Legacy sections, search (name, brand, category, code, notes, property name),
  *   category and property filters, list grouped by category in Sr. No. order.
+ *   "More filters" (web column filters): Sr. No. ("12" or a range "10-25"), rate min / max
+ *   (only when prices are visible) and the number of assigned properties (=, >=, <=).
  * - canManage: tap to edit (all template fields, photo, properties, Legacy/Standard, remove),
  *   long-press to multi-select and assign properties / make universal (web bulk actions).
  * - !canManage: read-only list.
@@ -58,6 +60,13 @@ export default function CatalogManagerTab({ organizationId, propertyId, canManag
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('all');
   const [propFilter, setPropFilter] = useState('all'); // all | universal | specific_only | this
+  // Web CatalogManagerTable column filters.
+  const [showMore, setShowMore] = useState(false);
+  const [srNo, setSrNo] = useState('');
+  const [minPrice, setMinPrice] = useState('');
+  const [maxPrice, setMaxPrice] = useState('');
+  const [countOp, setCountOp] = useState<'any' | 'exact' | 'gte' | 'lte'>('any');
+  const [countValue, setCountValue] = useState('');
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<CatalogItem | null>(null);
@@ -137,8 +146,24 @@ export default function CatalogManagerTab({ organizationId, propertyId, canManag
     return { list: Object.entries(m).sort((a, b) => a[0].localeCompare(b[0])), uncategorized };
   }, [items]);
 
+  const moreFilterCount =
+    (srNo.trim() ? 1 : 0) +
+    (showPrice && (minPrice.trim() || maxPrice.trim()) ? 1 : 0) +
+    (countOp !== 'any' && countValue.trim() ? 1 : 0);
+  const resetMoreFilters = () => {
+    setSrNo('');
+    setMinPrice('');
+    setMaxPrice('');
+    setCountOp('any');
+    setCountValue('');
+  };
+
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
+    const fSr = srNo.trim();
+    const min = parseFloat(minPrice);
+    const max = parseFloat(maxPrice);
+    const countTarget = parseInt(countValue, 10);
     return items
       .filter((i) => (i.lifecycle || 'standard') === section)
       .filter(
@@ -163,8 +188,40 @@ export default function CatalogManagerTab({ organizationId, propertyId, canManag
         if (propFilter === 'specific_only') return !isUniversal;
         if (propFilter === 'this') return isUniversal || assigned.includes(propertyId);
         return true;
+      })
+      // Sr. No. (web: exact number, "min-max" range, else partial match)
+      .filter((i) => {
+        if (!fSr) return true;
+        const order = i.sort_order ?? 0;
+        if (fSr.includes('-')) {
+          const [a, b] = fSr.split('-');
+          const lo = parseInt(a, 10);
+          const hi = parseInt(b, 10);
+          if (!isNaN(lo) && !isNaN(hi)) return order >= lo && order <= hi;
+          if (!isNaN(lo)) return order >= lo;
+          if (!isNaN(hi)) return order <= hi;
+        }
+        const num = parseInt(fSr, 10);
+        if (!isNaN(num) && order === num) return true;
+        return String(order).includes(fSr);
+      })
+      // Rate range (web priceRange 'custom'); only offered when prices are visible.
+      .filter((i) => {
+        if (!showPrice) return true;
+        const price = priceOf(i);
+        if (!isNaN(min) && price < min) return false;
+        if (!isNaN(max) && price > max) return false;
+        return true;
+      })
+      // Number of assigned properties (web propertyCountOp)
+      .filter((i) => {
+        if (countOp === 'any' || isNaN(countTarget)) return true;
+        const n = (i.assigned_property_ids || []).filter((x) => x !== 'ALL').length;
+        if (countOp === 'exact') return n === countTarget;
+        if (countOp === 'gte') return n >= countTarget;
+        return n <= countTarget;
       });
-  }, [items, section, search, category, propFilter, propertyName, propertyId]);
+  }, [items, section, search, category, propFilter, propertyName, propertyId, srNo, minPrice, maxPrice, countOp, countValue, showPrice]);
 
   const sections = useMemo(() => {
     const groups: Record<string, CatalogItem[]> = {};
@@ -384,6 +441,79 @@ export default function CatalogManagerTab({ organizationId, propertyId, canManag
           />
         ) : null}
       </View>
+
+      <TouchableOpacity
+        onPress={() => setShowMore((v) => !v)}
+        style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 }}
+        accessibilityRole="button"
+      >
+        <Ionicons name="options-outline" size={14} color={moreFilterCount > 0 ? ACCENT : p.subtext} />
+        <Text style={{ color: moreFilterCount > 0 ? ACCENT : p.subtext, fontSize: 12, fontWeight: '700', marginLeft: 6 }}>
+          More filters{moreFilterCount > 0 ? ` (${moreFilterCount})` : ''}
+        </Text>
+        <Ionicons name={showMore ? 'chevron-up' : 'chevron-down'} size={14} color={p.subtext} style={{ marginLeft: 4 }} />
+        {moreFilterCount > 0 ? (
+          <Text style={{ color: p.subtext, fontSize: 12, marginLeft: 12, textDecorationLine: 'underline' }} onPress={resetMoreFilters}>
+            Reset
+          </Text>
+        ) : null}
+      </TouchableOpacity>
+      {showMore && (
+        <View style={{ marginTop: 8 }}>
+          <Text style={[ui.label, { color: p.subtext }]}>Sr. No.</Text>
+          <TextInput
+            value={srNo}
+            onChangeText={setSrNo}
+            placeholder="e.g. 12 or 10-25"
+            placeholderTextColor={p.muted}
+            style={[ui.input, { backgroundColor: p.input, borderColor: p.border, color: p.text }]}
+          />
+          {showPrice ? (
+            <>
+              <Text style={[ui.label, { color: p.subtext, marginTop: 8 }]}>Rate (₹)</Text>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <TextInput
+                  value={minPrice}
+                  onChangeText={setMinPrice}
+                  placeholder="Min"
+                  keyboardType="decimal-pad"
+                  placeholderTextColor={p.muted}
+                  style={[ui.input, { flex: 1, backgroundColor: p.input, borderColor: p.border, color: p.text }]}
+                />
+                <TextInput
+                  value={maxPrice}
+                  onChangeText={setMaxPrice}
+                  placeholder="Max"
+                  keyboardType="decimal-pad"
+                  placeholderTextColor={p.muted}
+                  style={[ui.input, { flex: 1, backgroundColor: p.input, borderColor: p.border, color: p.text }]}
+                />
+              </View>
+            </>
+          ) : null}
+          <Text style={[ui.label, { color: p.subtext, marginTop: 8 }]}>Number of assigned properties</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }}>
+            {[
+              ['any', 'Any'],
+              ['exact', '='],
+              ['gte', '≥'],
+              ['lte', '≤'],
+            ].map(([id, label]) => (
+              <Chip key={id} small label={label} active={countOp === id} onPress={() => setCountOp(id as any)} />
+            ))}
+            {countOp !== 'any' ? (
+              <TextInput
+                value={countValue}
+                onChangeText={(v) => setCountValue(v.replace(/[^0-9]/g, ''))}
+                placeholder="Count"
+                keyboardType="number-pad"
+                placeholderTextColor={p.muted}
+                style={[ui.input, { width: 90, paddingVertical: 6, backgroundColor: p.input, borderColor: p.border, color: p.text }]}
+              />
+            ) : null}
+          </View>
+        </View>
+      )}
 
       <Text style={{ color: p.subtext, fontSize: 11, marginTop: 4 }}>
         {visible.length} item{visible.length === 1 ? '' : 's'}

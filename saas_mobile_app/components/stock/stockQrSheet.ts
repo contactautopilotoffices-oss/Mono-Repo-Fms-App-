@@ -160,3 +160,31 @@ export function qrSheetFileName(propertyName: string | undefined, category: stri
   const safe = (propertyName || 'property').replace(/[^a-zA-Z0-9]+/g, '_');
   return `stock_qr_codes_${safe}${category ? `_${category.replace(/[^a-zA-Z0-9]+/g, '_')}` : ''}.pdf`;
 }
+
+/**
+ * One item's QR label (web StockItemList "Download QR"): the same QR value and renderer
+ * as the sheet, large and centred on one A4 page with the item name and code below.
+ */
+export function buildItemQrHtml(item: QRSheetItem, propertyName?: string): string {
+  const QR_MM = 90;
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"/><style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    @page { size: A4; margin: 0; }
+    body { font-family: Helvetica, Arial, sans-serif; color: #141418; }
+    .page { width: ${PDF_PAGE_WIDTH}px; height: ${PDF_PAGE_HEIGHT - 1}px; display: flex; flex-direction: column; align-items: center; padding-top: ${px(40)}; }
+    .qr { line-height: 0; border: 0.7px solid #e1e1e6; border-radius: 8px; padding: ${px(4)}; }
+    .name { margin-top: ${px(8)}; font-size: 18pt; font-weight: bold; text-align: center; max-width: ${px(170)}; }
+    .code { margin-top: ${px(3)}; font-size: 11pt; color: #55555c; text-align: center; }
+    .prop { margin-top: ${px(2)}; font-size: 9pt; color: #82828a; text-align: center; }
+  </style></head><body><div class="page">` +
+    `<div class="qr">${qrSvg(qrValue(item), QR_MM)}</div>` +
+    `<div class="name">${esc(item.name)}</div>` +
+    `<div class="code">${esc(item.item_code)}${item.category ? ` &middot; ${esc(item.category)}` : ''}</div>` +
+    (propertyName ? `<div class="prop">${esc(propertyName)}</div>` : '') +
+    `</div></body></html>`;
+}
+
+/** Web file name: qr-<name>-<code> (here .pdf). */
+export function itemQrFileName(item: QRSheetItem): string {
+  return `qr-${item.name.replace(/\s+/g, '_')}-${item.item_code || 'item'}.pdf`;
+}

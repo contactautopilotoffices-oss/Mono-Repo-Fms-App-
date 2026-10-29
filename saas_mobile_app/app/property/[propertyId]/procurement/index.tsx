@@ -209,6 +209,8 @@ export default function ProcurementDashboard() {
       requisitions: 'requisitions',
       'monthly-requisitions': 'requisitions',
       'monthly-feedback': 'feedback',
+      // Web feedback notifications link to /procurement?tab=feedback (NotificationService).
+      feedback: 'feedback',
       catalog: 'items',
       'manage-items': 'items',
       vendor_tickets: 'vendor',
@@ -411,6 +413,7 @@ export default function ProcurementDashboard() {
             organizationId={organizationId}
             userId={user?.id || ''}
             roles={roles.requisitionRoles}
+            memberProperties={membership?.properties || []}
           />
         </View>
       )}

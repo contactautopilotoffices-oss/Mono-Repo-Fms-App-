@@ -1005,13 +1005,21 @@ export async function uploadMaterialRequestFile(
 /** Web "Upload New Comparative": file + total cost + notes → comparative pending approval. */
 export async function uploadMaterialRequestComparative(
   requestId: string,
-  input: { file: { uri: string; name: string; mimeType: string }; total_cost: number; notes?: string }
+  input: {
+    file: { uri: string; name: string; mimeType: string };
+    /** Optional on web (null when left empty). */
+    total_cost?: number | null;
+    notes?: string;
+    /** Assigned approver (web ProcurementComparativeFlow approver_uid); null = none. */
+    approver_uid?: string | null;
+  }
 ): Promise<void> {
   const fileUrl = await uploadMaterialRequestFile(requestId, input.file);
   const res = await serverApi.post<{ success: boolean }>(`/api/procurement/requests/${requestId}/comparatives`, {
     file_url: fileUrl,
-    total_cost: input.total_cost,
+    total_cost: input.total_cost ?? null,
     notes: input.notes || undefined,
+    approver_uid: input.approver_uid || null,
   });
   if (res.error) throw new Error(res.error.message ?? 'Failed to upload comparative');
 }
