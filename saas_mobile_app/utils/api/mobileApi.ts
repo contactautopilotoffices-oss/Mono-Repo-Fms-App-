@@ -409,9 +409,15 @@ export async function checkPropertyAccess(
 }
 
 // ---------------------------------------------------------------------
-// Role path helpers — mirrors getRoleAllowedPaths / getRoleDefaultPath from web
+// Role path helpers — the role → module table lives in utils/roleNavFilter.ts
+// (single source of truth shared with the property sidebar). These helpers turn
+// it into concrete paths for the property layout's screen guard.
 // ---------------------------------------------------------------------
-import { CAPABILITY_MATRIX } from '@/constants/capabilities';
+import {
+  getRoleModuleSegments,
+  isRouteAllowedForRole,
+  normalizeRole,
+} from '@/utils/roleNavFilter';
 
 const PROPERTY_ADMIN_ROLES = [
   'property_admin',
@@ -422,67 +428,43 @@ const PROPERTY_ADMIN_ROLES = [
 ];
 
 /**
- * Build allowed paths from capability matrix so sidebar modules always match route access.
- * Every role gets /dashboard. Additional paths are added based on CAPABILITY_MATRIX domains.
+ * Allowed paths for a role inside one property: the property home (exact) plus
+ * `${base}/<module>` for every module the role table grants (sub-paths of a module
+ * are allowed too — see isPropertyPathAllowedForRole). Full-access and unmapped
+ * roles get every known module.
  */
 export function getRoleAllowedPaths(role: string, propertyId: string): string[] {
   const basePath = `/property/${propertyId}`;
-  const capabilities = CAPABILITY_MATRIX[role as keyof typeof CAPABILITY_MATRIX] || {};
-  const paths: string[] = [
-    basePath,
-    `${basePath}/dashboard`,
-    `${basePath}/lovable-mst`,
-    `${basePath}/lovable-admin`,
-    `${basePath}/lovable-super-admin`,
-    `${basePath}/tenant`,
-  ];
+  const segments = getRoleModuleSegments(role);
+  if (segments === null) return [basePath]; // unrestricted: base + everything below it
+  const home = getRoleDefaultPath(role, propertyId);
+  return Array.from(new Set([basePath, home, ...segments.map((s) => `${basePath}/${s}`)]));
+}
 
-  if (capabilities.tickets) {
-    paths.push(`${basePath}/tickets`);
-    paths.push(`${basePath}/flow-map`);
-  }
-  if (capabilities.users) paths.push(`${basePath}/users`);
-  if (capabilities.visitors) paths.push(`${basePath}/visitors`);
-  if (capabilities.properties) paths.push(`${basePath}/rooms`);
-  if (capabilities.assets) {
-    paths.push(`${basePath}/diesel`);
-    paths.push(`${basePath}/electricity`);
-  }
-  if (capabilities.water) {
-    paths.push(`${basePath}/water`);
-    paths.push(`${basePath}/water/analytics`);
-  }
-  if (capabilities.procurement || capabilities.stock) {
-    paths.push(`${basePath}/stock`);
-    paths.push(`${basePath}/stock/scan`);
-  }
-  if (capabilities.reports) paths.push(`${basePath}/reports`);
-  if (capabilities.security) paths.push(`${basePath}/security`);
-  if (capabilities.sop) paths.push(`${basePath}/checklist`);
-  if (capabilities.cafeteria) paths.push(`${basePath}/cafeteria`);
-  paths.push(`${basePath}/checklist/scan`);
-
-  // Common pages every logged-in user can reach
-  paths.push(`${basePath}/settings`, `${basePath}/profile`);
-
-  // Admin-level roles get blanket access to all property pages
-  if (PROPERTY_ADMIN_ROLES.includes(role)) {
-    return Array.from(new Set([
-      ...paths,
-      `${basePath}`,
-      `${basePath}/dashboard`,
-      `${basePath}/checklist`,
-      `${basePath}/checklist/scan`,
-      `${basePath}/water`,
-      `${basePath}/water/analytics`,
-    ]));
-  }
-
-  return paths;
+/**
+ * Screen guard check. `pathname` is the router pathname (no query string).
+ *  - outside /property/{id} → allowed (not this guard's business)
+ *  - the property home itself (exact) → allowed
+ *  - the role's home screen → allowed (never redirect-loop)
+ *  - otherwise the first segment under the property must be allowed by the role table
+ *    (unknown segments and unmapped roles fail open).
+ */
+export function isPropertyPathAllowedForRole(
+  pathname: string,
+  role: string,
+  propertyId: string
+): boolean {
+  const parts = (pathname || '').split('/').filter(Boolean);
+  if (parts[0] !== 'property' || !parts[1]) return true;
+  const rest = parts.slice(2);
+  if (rest.length === 0) return true; // exact property home
+  const home = getRoleDefaultPath(role, propertyId).split('/').filter(Boolean).slice(2);
+  if (home.length > 0 && rest[0].toLowerCase() === home[0].toLowerCase()) return true;
+  return isRouteAllowedForRole(rest.join('/'), role);
 }
 
 export function getRoleDefaultPath(role: string, propertyId: string): string {
-  const normalizedRole = (role ?? '').toLowerCase().trim();
+  const normalizedRole = normalizeRole(role);
   if (['mst', 'maintenance_staff', 'staff'].includes(normalizedRole)) {
     return `/property/${propertyId}/lovable-mst`;
   }
@@ -508,7 +490,13 @@ export function getRoleDefaultPath(role: string, propertyId: string): string {
   if (normalizedRole === 'security') {
     return `/property/${propertyId}/security`;
   }
-  return `/property/${propertyId}/lovable-mst`; // Fallback to Lovable MST
+  // Roles whose own dashboard is rendered by the role-dispatching /dashboard screen
+  // (soft service, accounts, hr, other mapped roles). Never send them to lovable-mst,
+  // which is not in their module list.
+  if (getRoleModuleSegments(normalizedRole) !== null) {
+    return `/property/${propertyId}/dashboard`;
+  }
+  return `/property/${propertyId}/lovable-mst`; // Fallback to Lovable MST (unmapped roles are unrestricted)
 }
 
 /**

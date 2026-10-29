@@ -30,10 +30,11 @@ import { Colors } from '@/constants/Colors';
 import { useTheme } from '@/context';
 import {
   checkPropertyAccess,
-  getRoleAllowedPaths,
   getRoleDefaultPath,
+  isPropertyPathAllowedForRole,
 } from '@/utils/api/mobileApi';
-import { CAPABILITY_MATRIX } from '@/constants/capabilities';
+import { filterNavItemsByRole } from '@/utils/roleNavFilter';
+import { toast } from '@/lib/toast';
 import { CapabilityDomain } from '@/types/rbac';
 import {
   LayoutDashboard,
@@ -88,7 +89,7 @@ const FULL_DASHBOARD_ROLES: string[] = [];
 // ---- Full-screen routes for full-dashboard roles (no sidebar) ----
 const FULL_SCREEN_ROUTES = [
   'staff', 'soft_service_manager',
-  'property_admin', 'lovable-admin', 'lovable-super-admin', 'settings', 'profile', 'tickets', 'index', 'stock',
+  'property_admin', 'lovable-super-admin', 'settings', 'profile', 'tickets', 'index', 'stock',
   'tenant', 'rooms', 'visitors', 'requests', 'checklist', 'checklist/scan',
 ];
 
@@ -116,17 +117,14 @@ type NavItem = {
   label: string;
   route: string;
   icon: React.ComponentType<{ size: number; color: string; strokeWidth?: number }>;
+  /** Informational only — visibility comes from the role table in utils/roleNavFilter.ts. */
   domain?: CapabilityDomain;
-  /** When set, only these roles see the item (used where web gates by dashboard, not capability). */
-  roles?: string[];
 };
 
-// Web shows the Escalation tab only on the admin dashboards (PropertyAdminDashboard /
-// OrgAdminDashboard), i.e. to the roles web's property layout gives full access to.
-const ESCALATION_NAV_ROLES = ['property_admin', 'org_admin', 'org_super_admin', 'ops_super_admin', 'master_admin', 'owner'];
-
 // ---- Navigation Structure (matches web sidebar) ----
-// Each item maps to a capability domain so we can filter by role permissions.
+// Items are filtered by the same role → module table the screen guard uses
+// (utils/roleNavFilter.ts), so the menu never offers a screen the guard blocks.
+// Escalation is admin-only there (web: PropertyAdminDashboard / OrgAdminDashboard only).
 const NAV_ITEMS: NavItem[] = [
   { label: 'Dashboard',         route: 'dashboard',    icon: LayoutDashboard, domain: 'dashboards' },
   { label: 'Tickets',           route: 'tickets',      icon: Ticket,          domain: 'tickets' },
@@ -143,7 +141,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Procurement',       route: 'procurement',  icon: ShoppingBag,     domain: 'procurement' },
   { label: 'SOPs & Checklists', route: 'checklist',    icon: ClipboardList,   domain: 'sop' },
   { label: 'PPM',               route: 'ppm',          icon: Wrench,          domain: 'reports' },
-  { label: 'Escalation',        route: 'escalation',   icon: GitBranch,       roles: ESCALATION_NAV_ROLES },
+  { label: 'Escalation',        route: 'escalation',   icon: GitBranch },
   { label: 'Reports',           route: 'reports',      icon: FileText,        domain: 'reports' },
   { label: 'Settings',          route: 'settings',     icon: Settings },
 ];
@@ -167,13 +165,7 @@ function getInitials(name: string): string {
 
 // ---- Sidebar ----
 function getFilteredNavItems(role: string): NavItem[] {
-  const capabilities = CAPABILITY_MATRIX[role as keyof typeof CAPABILITY_MATRIX] || {};
-  const normalizedRole = (role || '').toLowerCase();
-  return NAV_ITEMS.filter((item) => {
-    if (item.roles) return item.roles.includes(normalizedRole);
-    if (!item.domain) return true;
-    return capabilities[item.domain]?.includes('view');
-  });
+  return filterNavItemsByRole(NAV_ITEMS, role);
 }
 
 function Sidebar({
@@ -580,22 +572,24 @@ export default function PropertyLayout() {
     }
   }, [isTornState, authLoading, user, awaitingApproval, router]);
 
-  // ---- Role path guards (exact match to web layout) — local, no network ----
+  // ---- Role path guard — local, no network ----
+  // The property home matches exactly; any module screen must be in the role's
+  // module list (utils/roleNavFilter.ts — same table as the sidebar). Unknown
+  // modules and unmapped roles fail open. Blocked → role's home + toast.
   const decidedRole = accessDecision?.authorized ? accessDecision.role : null;
   const guardPath = !!accessDecision?.authorized && accessDecision.guardPath;
+  const pathBlocked =
+    !isTornState && guardPath && decidedRole !== null && !!propertyId &&
+    !MOBILE_ROLES.includes(decidedRole) &&
+    !isPropertyPathAllowedForRole(pathname, decidedRole, propertyId);
   useEffect(() => {
-    if (isTornState || !guardPath || decidedRole === null || !propertyId) return;
-    if (MOBILE_ROLES.includes(decidedRole)) return;
-    const allowedPaths = getRoleAllowedPaths(decidedRole, propertyId);
-    const isPathAllowed = allowedPaths.some(
-      (allowed) => pathname.startsWith(allowed) || pathname === allowed
-    );
-    if (!isPathAllowed) {
-      const defaultPath = getRoleDefaultPath(decidedRole, propertyId);
-      console.log(`[PropertyLayout] Path not allowed — redirecting to: ${defaultPath}`);
-      router.replace(defaultPath as never);
-    }
-  }, [isTornState, guardPath, decidedRole, propertyId, pathname, router]);
+    if (!pathBlocked || decidedRole === null || !propertyId) return;
+    const defaultPath = getRoleDefaultPath(decidedRole, propertyId);
+    console.log(`[PropertyLayout] Path not allowed for role ${decidedRole} — redirecting to: ${defaultPath}`);
+    toast.warning("You don't have access to that screen");
+    router.replace(defaultPath as never);
+    // pathname: re-run on blocked → blocked navigations too.
+  }, [pathBlocked, pathname, decidedRole, propertyId, router]);
 
   const propertyInfo = useMemo(() => {
     if (!membership?.properties)

@@ -15,6 +15,7 @@ import GlobalNavigationDrawer from '@/components/shared/GlobalNavigationDrawer';
 import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/context';
 import { haptics } from '@/lib/haptics';
+import { isRouteAllowedForRole } from '@/utils/roleNavFilter';
 
 /**
  * Tab-like navigation inside the property Stack, so history never grows from
@@ -77,6 +78,15 @@ export default function GlobalBottomNav() {
   const isManager = propRole.includes('manager') || propRole.includes('supervisor') || propRole.includes('admin');
   const isSoftServicesStaff = (propRole.includes('soft_service') || propRole.includes('housekeeping')) && !isManager;
   const isSecurity = propRole.includes('security');
+  // Third slot: soft services get Checklists; others get Stock if their role may open it (utils/roleNavFilter),
+  // else Checklists if allowed, else nothing — so the bar never shows a tab that bounces.
+  const thirdTab: 'checklist' | 'stock' | null = isSoftServicesStaff
+    ? 'checklist'
+    : isRouteAllowedForRole('stock', propRole)
+      ? 'stock'
+      : isRouteAllowedForRole('checklist', propRole)
+        ? 'checklist'
+        : null;
 
   // Detect active tab from current pathname
   const activeTab = useMemo(() => {
@@ -166,8 +176,8 @@ export default function GlobalBottomNav() {
             </Text>
           </TouchableOpacity>
 
-          {/* 3. Checklists (for soft services) or Stock */}
-          {isSoftServicesStaff ? (
+          {/* 3. Checklists (for soft services) or Stock, only when the role may open it */}
+          {thirdTab === 'checklist' ? (
             <TouchableOpacity
               style={[styles.navItem, activeTab === 'checklist' && styles.navItemActive]}
               accessibilityRole="tab"
@@ -184,7 +194,7 @@ export default function GlobalBottomNav() {
                 Checklists
               </Text>
             </TouchableOpacity>
-          ) : (
+          ) : thirdTab === 'stock' ? (
             <TouchableOpacity
               style={[styles.navItem, activeTab === 'stock' && styles.navItemActive]}
               accessibilityRole="tab"
@@ -201,7 +211,7 @@ export default function GlobalBottomNav() {
                 Stock
               </Text>
             </TouchableOpacity>
-          )}
+          ) : null}
 
           {/* 4. More */}
           <TouchableOpacity

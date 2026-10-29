@@ -4,6 +4,8 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/context';
 import { Colors } from '@/constants/Colors';
+import { useAuth } from '@/hooks/useAuth';
+import { isRouteAllowedForRole } from '@/utils/roleNavFilter';
 
 interface LoggersMenuProps {
   visible: boolean;
@@ -15,6 +17,9 @@ export function LoggersMenu({ visible, onClose, propertyId }: LoggersMenuProps) 
   const router = useRouter();
   const { theme } = useTheme();
   const colors = Colors[theme];
+  const { membership } = useAuth();
+  const role =
+    membership?.properties?.find((p: any) => p.id === propertyId)?.role || membership?.org_role || 'staff';
 
   const menuItems = [
     {
@@ -74,7 +79,7 @@ export function LoggersMenu({ visible, onClose, propertyId }: LoggersMenuProps) 
           </View>
 
           {/* Items */}
-          {menuItems.map((item) => (
+          {menuItems.filter((item) => isRouteAllowedForRole(item.route.split('/').pop() ?? '', role)).map((item) => (
             <TouchableOpacity
               key={item.title}
               style={[

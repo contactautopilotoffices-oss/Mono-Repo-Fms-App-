@@ -29,6 +29,7 @@ import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-g
 import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 import { useShowTasksEntry } from '@/components/tasks/TasksEntryButton';
 import { isCreditFreeBookingRole } from '@/services/meetingRoomService';
+import { isRouteAllowedForRole } from '@/utils/roleNavFilter';
 const DRAWER_WIDTH = 288;
 
 interface GlobalNavigationDrawerProps {
@@ -112,9 +113,11 @@ export default function GlobalNavigationDrawer({ visible, onClose, propertyId }:
 
   // Get user role from membership
   const userRole = useMemo(() => {
-    const role = membership?.properties?.[0]?.role || membership?.org_role || 'tenant';
+    // Role at the open property (falls back to the first property / org role), same order as the layout guard.
+    const here = membership?.properties?.find((p: any) => p.id === propertyId);
+    const role = here?.role || membership?.properties?.[0]?.role || membership?.org_role || 'tenant';
     return role.toLowerCase();
-  }, [membership]);
+  }, [membership, propertyId]);
 
   const navigateTo = (route: string) => {
     closeDrawer();
@@ -332,13 +335,18 @@ export default function GlobalNavigationDrawer({ visible, onClose, propertyId }:
   // "Book Meeting Room": same role test on the user's role or org role). Goes in the last (system) section.
   const showBookRoom = isCreditFreeBookingRole(userRole) || isCreditFreeBookingRole(membership?.org_role);
   const sections = useMemo((): MenuSection[] => {
-    if (!showBookRoom || withTasks.length === 0) return withTasks;
-    if (withTasks.some((s) => s.items.some((i) => i.route === '/book-room'))) return withTasks;
-    const lastIndex = withTasks.length - 1;
-    const last = withTasks[lastIndex];
-    const items = [{ label: 'Book Meeting Room', route: '/book-room', icon: 'calendar-outline' }, ...last.items];
-    return [...withTasks.slice(0, lastIndex), { ...last, items }];
-  }, [withTasks, showBookRoom]);
+    let base = withTasks;
+    if (showBookRoom && base.length > 0 && !base.some((s) => s.items.some((i) => i.route === '/book-room'))) {
+      const lastIndex = base.length - 1;
+      const last = base[lastIndex];
+      const items = [{ label: 'Book Meeting Room', route: '/book-room', icon: 'calendar-outline' }, ...last.items];
+      base = [...base.slice(0, lastIndex), { ...last, items }];
+    }
+    // Hide screens the property layout guard would bounce for this role (utils/roleNavFilter).
+    return base
+      .map((s) => ({ ...s, items: s.items.filter((i) => isRouteAllowedForRole(i.route, userRole)) }))
+      .filter((s) => s.items.length > 0);
+  }, [withTasks, showBookRoom, userRole]);
 
   if (!visible) return null;
 
