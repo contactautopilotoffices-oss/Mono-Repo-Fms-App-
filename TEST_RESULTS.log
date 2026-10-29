@@ -818,3 +818,10 @@ Status: In-Progress (type-checked only)
 Changes: ThemeContext preference dark/light/system (default dark), Settings → Appearance, light variants app-wide,
   app.json userInterfaceStyle automatic (rebuild needed for System), Cassandra dark-mode pill/dock fix.
 Known: white text on brand teal buttons ~3.5:1 (pre-existing); a few already light-only screens stay light in dark.
+
+=== 2026-10-29 New module: Task Manager (c90ce16 server, this commit app) ===
+Status: In-Progress (type-checked only; not run on device or against DB)
+Server: /api/task-manager/** ported from web incl. TaskMessagingService kill switches + pretend mode; notifications GET/unread-count no longer trust userId.
+App: app/tasks/** + components/tasks/**, menu entry, deep links.
+Env to copy from web: AISENSY_API_URL, AISENSY_PROJECT_ID, AISENSY_PROJECT_API_KEY, AISENSY_TASK_*_CAMPAIGN (optional).
+Skipped by design: bot, Control Centre, crons, bot admin panels. Follow-up: web RLS on task_assignments/task_templates.
