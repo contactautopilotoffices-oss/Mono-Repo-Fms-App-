@@ -9,6 +9,8 @@ import { useAuth } from './useAuth';
 import { hasRequestedPermissions } from '@/components/onboarding/PermissionOnboarding';
 import { mmkvAsyncStorage } from '@/utils/storage';
 import { useDashboardStore } from '@/stores/dashboardStore';
+import { router } from 'expo-router';
+import { taskRouteFromPushData } from '@/components/tasks/taskLinks';
 
 // Try to load @react-native-firebase/messaging (optional - for native builds)
 let firebaseApp: any = null;
@@ -254,6 +256,9 @@ async function storePushToken(
 // Deep link extraction from push data
 // ------------------------------------------------------------------
 function extractRouteFromData(data: Record<string, any>): string | null {
+  // Task Manager pushes: /tasks, /tasks/<id>, /tasks?tab=send, or a web ?tab=tasks link → the tasks screens.
+  const taskRoute = taskRouteFromPushData(data);
+  if (taskRoute) return taskRoute;
   if (data?.ticket_id) {
     return `/property/${data.property_id || 'all'}/tickets/${data.ticket_id}`;
   }
@@ -519,6 +524,31 @@ export function usePushNotifications() {
       }
     });
   }, []);
+
+  // Open the Task Manager when a task push is tapped (other pushes keep their old behaviour).
+  // The id of the last handled tap is remembered so a cold start does not replay an old tap.
+  useEffect(() => {
+    const n = lastTappedNotification;
+    if (!n || !user?.id) return;
+    const route = taskRouteFromPushData(n.data);
+    if (!route) return;
+    const key = 'tm:lastHandledPushTap';
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const last = await mmkvAsyncStorage.getItem(key);
+        if (cancelled || last === n.id) return;
+        await mmkvAsyncStorage.setItem(key, n.id);
+        router.push(route);
+      } catch (err) {
+        console.warn('[Push] Could not open task link:', err);
+      }
+    }, 400);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [lastTappedNotification, user?.id]);
 
   return {
     lastTappedNotification,

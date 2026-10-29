@@ -19,6 +19,7 @@ import { useDashboardStore } from '@/stores/dashboardStore';
 import { serverApi } from '@/lib/serverApi';
 import { queryClient } from '@/utils/queryClient';
 import { AutopilotLogo } from '@/components/ui/AutopilotLogo';
+import TasksEntryButton from '@/components/tasks/TasksEntryButton';
 
 interface PropertyItem {
   id: string;
@@ -250,6 +251,9 @@ export default function PropertySelectionScreen() {
               </View>
             )}
           </TouchableOpacity>
+
+          {/* Task Manager is org-wide: reachable without picking a property (HR / Tech users) */}
+          <TasksEntryButton style={{ marginBottom: 12 }} />
 
           {/* Sign out */}
           <TouchableOpacity

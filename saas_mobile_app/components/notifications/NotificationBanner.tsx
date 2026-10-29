@@ -12,6 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/context';
 import { addBannerListener, hideBanner, type ForegroundNotification } from '@/hooks/usePushNotifications';
+import { taskRouteFromPushData } from '@/components/tasks/taskLinks';
 
 const BANNER_HEIGHT = 90;
 const AUTO_DISMISS_MS = 5000;
@@ -25,7 +26,7 @@ function getIconName(type?: string): keyof typeof Ionicons.glyphMap {
     case 'SLA_BREACH': return 'flash';
     case 'SLA_WARNING': return 'timer';
     case 'MATERIAL_REQUEST_PENDING': return 'cube';
-    default: return 'notifications';
+    default: return type && /^TASK_/.test(type) ? 'checkbox' : 'notifications';
   }
 }
 
@@ -41,6 +42,9 @@ function getIconColor(type?: string): string {
 }
 
 function extractRoute(data: Record<string, any>): string | null {
+  // Task Manager pushes (TASK_* / /tasks links / web ?tab=tasks links) open the tasks screens.
+  const taskRoute = taskRouteFromPushData(data);
+  if (taskRoute) return taskRoute;
   if (data?.ticket_id) {
     return `/property/${data.property_id || 'all'}/tickets/${data.ticket_id}`;
   }
@@ -140,7 +144,7 @@ export default function NotificationBanner() {
 
   if (!notification) return null;
 
-  const notifType = notification.data?.notification_type as string | undefined;
+  const notifType = (notification.data?.notification_type ?? notification.data?.type) as string | undefined;
   const iconName = getIconName(notifType);
   const iconColor = getIconColor(notifType);
 

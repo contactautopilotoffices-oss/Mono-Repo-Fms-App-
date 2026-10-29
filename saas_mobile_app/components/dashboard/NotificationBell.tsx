@@ -26,6 +26,7 @@ import {
   actOnMaterialRequestComparative,
   type MaterialRequest,
 } from '@/utils/api/mobileApi';
+import { isTaskType, taskRouteFor } from '@/components/tasks/taskLinks';
 
 interface Notification {
   id: string;
@@ -50,6 +51,7 @@ function getTimeAgo(dateStr: string) {
 }
 
 function getIconName(type: string): keyof typeof Ionicons.glyphMap {
+  if (isTaskType(type)) return type === 'TASK_COMPLETED' ? 'checkmark-done-outline' : type === 'TASK_OVERDUE' ? 'alarm-outline' : 'checkbox-outline';
   const map: Record<string, keyof typeof Ionicons.glyphMap> = {
     TICKET_CREATED: 'alert-circle-outline',
     TICKET_ASSIGNED: 'time-outline',
@@ -72,6 +74,7 @@ function getIconName(type: string): keyof typeof Ionicons.glyphMap {
 }
 
 function getIconColor(type: string): string {
+  if (isTaskType(type)) return type === 'TASK_COMPLETED' ? '#10B981' : type === 'TASK_OVERDUE' ? '#EF4444' : '#6366F1';
   const map: Record<string, string> = {
     TICKET_CRITICAL: '#EF4444',
     SLA_BREACH: '#EF4444',
@@ -85,6 +88,9 @@ function getIconColor(type: string): string {
 }
 
 function convertDeepLink(deepLink: string, pid?: string): string {
+  // Task Manager links (/{orgId}/dashboard?tab=tasks, /{orgId}/hr-tickets?tab=tasks, /procurement?tab=tasks, /tasks…)
+  const taskRoute = taskRouteFor({ link: deepLink });
+  if (taskRoute) return taskRoute;
   if (deepLink.includes('/procurement')) {
     // Web sends material-request links to /procurement?tab=orders: open that procurement tab.
     const tab = /[?&]tab=([\w-]+)/.exec(deepLink)?.[1];
@@ -551,6 +557,11 @@ export default function NotificationBell({ style, iconColor, iconSize }: { style
   const handleNotificationPress = (notif: Notification) => {
     setIsOpen(false);
     if (!notif.is_read) markAsRead(notif.id);
+    const taskRoute = taskRouteFor({ type: notif.notification_type, link: notif.deep_link });
+    if (taskRoute) {
+      router.push(taskRoute as any);
+      return;
+    }
     if (notif.ticket_id) {
       router.push(`/property/${propertyId}/tickets/${notif.ticket_id}` as any);
     } else if (notif.deep_link) {

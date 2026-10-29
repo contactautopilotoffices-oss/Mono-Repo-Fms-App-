@@ -27,6 +27,7 @@ import Animated, {
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
+import { useShowTasksEntry } from '@/components/tasks/TasksEntryButton';
 const DRAWER_WIDTH = 288;
 
 interface GlobalNavigationDrawerProps {
@@ -116,7 +117,8 @@ export default function GlobalNavigationDrawer({ visible, onClose, propertyId }:
 
   const navigateTo = (route: string) => {
     closeDrawer();
-    setTimeout(() => router.push(`/property/${propertyId}/${route}` as any), 250);
+    // Absolute routes (e.g. the org-wide /tasks) are not under the property.
+    setTimeout(() => router.push((route.startsWith('/') ? route : `/property/${propertyId}/${route}`) as any), 250);
   };
 
   // Define menu sections based on role - matching web app
@@ -312,6 +314,19 @@ export default function GlobalNavigationDrawer({ visible, onClose, propertyId }:
     ];
   }, [userRole]);
 
+  // Task Manager: one "Tasks" item for anyone GET /api/task-manager/me finds an employee profile for (same org-wide
+  // tasks whichever property is open).
+  const showTasks = useShowTasksEntry();
+  const sections = useMemo((): MenuSection[] => {
+    if (!showTasks || menuSections.length === 0) return menuSections;
+    const [first, ...rest] = menuSections;
+    if (first.items.some((i) => i.route === '/tasks')) return menuSections;
+    const at = first.items.findIndex((i) => i.route === 'tickets' || i.route === 'tenant/requests');
+    const items = [...first.items];
+    items.splice(at === -1 ? Math.min(1, items.length) : at + 1, 0, { label: 'Tasks', route: '/tasks', icon: 'checkbox-outline' });
+    return [{ ...first, items }, ...rest];
+  }, [menuSections, showTasks]);
+
   if (!visible) return null;
 
   return (
@@ -338,7 +353,7 @@ export default function GlobalNavigationDrawer({ visible, onClose, propertyId }:
                 </View>
 
                 <ScrollView showsVerticalScrollIndicator={false}>
-                  {menuSections.map((section, sectionIndex) => (
+                  {sections.map((section, sectionIndex) => (
                     <View key={section.title} style={sectionIndex > 0 ? styles.sectionContainer : undefined}>
                       {/* Section Header */}
                       <View style={styles.sectionHeader}>

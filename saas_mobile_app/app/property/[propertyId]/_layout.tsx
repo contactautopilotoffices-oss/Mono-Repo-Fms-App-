@@ -55,7 +55,9 @@ import {
   ShoppingBag,
   UtensilsCrossed,
   GitBranch,
+  ListChecks,
 } from 'lucide-react-native';
+import { useShowTasksEntry } from '@/components/tasks/TasksEntryButton';
 import SkeletonLoader from '@/components/ui/SkeletonLoader';
 import DashboardSkeleton from '@/components/dashboard/lovable/SkeletonLoader';
 import ContentSkeletonLoader from '@/components/dashboard/lovable/ContentSkeletonLoader';
@@ -221,6 +223,7 @@ function Sidebar({
       if (route === '/new-request') {
         onNewRequest();
       } else {
+        if (onNavigate) onNavigate();
         router.push(route as never);
       }
     } else {
@@ -247,7 +250,13 @@ function Sidebar({
   });
 
   const filteredItems = getFilteredNavItems(role);
+  // Task Manager (org-wide, top-level /tasks): shown when GET /api/task-manager/me finds an employee profile.
+  const showTasks = useShowTasksEntry();
   const operationsItems = filteredItems.filter((i) => NAV_SECTIONS[0].routes.includes(i.route));
+  if (showTasks) {
+    const at = operationsItems.findIndex((i) => i.route === 'tickets');
+    operationsItems.splice(at === -1 ? 1 : at + 1, 0, { label: 'Tasks', route: '/tasks', icon: ListChecks });
+  }
   const utilitiesItems = filteredItems.filter((i) => NAV_SECTIONS[1].routes.includes(i.route));
 
   const renderNavItem = (item: NavItem) => {

@@ -21,6 +21,7 @@ import { markNotificationRead } from '@/services/notificationService';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import IconButton from '@/components/ui/IconButton';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews';
+import { isTaskType, taskRouteFor } from '@/components/tasks/taskLinks';
 
 interface Props {
   visible: boolean;
@@ -78,6 +79,7 @@ export default function NotificationModal({ visible, onClose, propertyId, role }
   const { refreshing, onRefresh } = usePullToRefresh(refetch);
 
   const getIconName = (type?: string) => {
+    if (isTaskType(type)) return type === 'TASK_COMPLETED' ? 'checkmark-done' : type === 'TASK_OVERDUE' ? 'alarm' : 'checkbox';
     switch (type) {
       case 'TICKET_CREATED':
       case 'ticket_assigned': return 'time';
@@ -89,6 +91,7 @@ export default function NotificationModal({ visible, onClose, propertyId, role }
   };
 
   const getIconColor = (type?: string) => {
+    if (isTaskType(type)) return type === 'TASK_COMPLETED' ? '#10B981' : type === 'TASK_OVERDUE' ? '#EF4444' : '#6366F1';
     switch (type) {
       case 'TICKET_CREATED':
       case 'ticket_assigned': return '#3B82F6';
@@ -125,6 +128,13 @@ export default function NotificationModal({ visible, onClose, propertyId, role }
 
   const handleNotificationPress = (item: any) => {
     markRead(item);
+    // Task Manager rows (TASK_* types, or web links with ?tab=tasks) open the org-wide tasks screens.
+    const taskRoute = taskRouteFor({ type: item.type ?? item.notification_type, link: item.deep_link, taskId: item.task_id });
+    if (taskRoute) {
+      onClose();
+      router.push(taskRoute as never);
+      return;
+    }
     if (item.ticket_id) {
       router.push(`/property/${propertyId}/tickets/${item.ticket_id}`);
       onClose();
@@ -138,7 +148,7 @@ export default function NotificationModal({ visible, onClose, propertyId, role }
       onPress={() => handleNotificationPress(item)}
       activeOpacity={0.7}
       accessibilityRole="button"
-      accessibilityHint={item.ticket_id ? 'Opens the ticket' : undefined}
+      accessibilityHint={item.ticket_id ? 'Opens the ticket' : isTaskType(item.type ?? item.notification_type) ? 'Opens Tasks' : undefined}
     >
       {item.photo_url ? (
         <Image
@@ -150,8 +160,8 @@ export default function NotificationModal({ visible, onClose, propertyId, role }
           recyclingKey={String(item.id)}
         />
       ) : (
-        <View style={[styles.iconContainer, { backgroundColor: `${getIconColor(item.type)}20` }]}>
-          <Ionicons name={getIconName(item.type)} size={20} color={getIconColor(item.type)} />
+        <View style={[styles.iconContainer, { backgroundColor: `${getIconColor(item.type ?? item.notification_type)}20` }]}>
+          <Ionicons name={getIconName(item.type ?? item.notification_type)} size={20} color={getIconColor(item.type ?? item.notification_type)} />
         </View>
       )}
       <View style={styles.notificationContent}>

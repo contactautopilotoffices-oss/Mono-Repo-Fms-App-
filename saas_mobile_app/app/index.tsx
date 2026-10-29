@@ -9,6 +9,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { StyleSheet } from 'react-native';
 import { isAwaitingApproval } from '@/types/membership';
 import { useTheme } from '@/context/ThemeContext';
+import TasksEntryButton from '@/components/tasks/TasksEntryButton';
 
 export default function Index() {
   const { user, isLoading, membership, isMembershipLoading, signOut } = useAuth();
@@ -119,6 +120,8 @@ export default function Index() {
       <Text style={{ color: isDark ? 'rgba(255,255,255,0.6)' : colors.textSecondary, fontSize: 14, textAlign: 'center', marginBottom: 24 }}>
         You don't have access to any properties yet. Contact your administrator.
       </Text>
+      {/* HR / Tech users without a property can still use the org-wide Task Manager */}
+      <TasksEntryButton style={{ alignSelf: 'stretch', marginBottom: 12 }} />
       <TouchableOpacity 
         onPress={() => signOut()}
         style={{ paddingVertical: 12, paddingHorizontal: 24, backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)', borderRadius: 8 }}
