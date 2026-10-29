@@ -638,4 +638,46 @@ export async function listInviteLinks(params?: { organizationId?: string; proper
   return res.data;
 }
 
+// ─── Client onboarding QR (web UserDirectory "Client Onboarding QR") ────────
+
+/**
+ * Web ClientQRGeneratorModal 'tenant-onboarding': `${webOrigin}/onboard?propertyId=<id>&role=tenant`.
+ * The server builds it from the same web origin as the invite and kiosk-link routes.
+ */
+export async function fetchClientOnboardingLink(propertyId: string): Promise<{ url?: string; propertyName?: string; error?: string }> {
+  const res = await serverApi.get<{ url?: string; property_name?: string }>("/api/users/client-onboarding-link", { propertyId });
+  if (res.error) return { error: readServerError(res.error.message).message };
+  if (!res.data?.url) return { error: "Onboarding link unavailable" };
+  return { url: res.data.url, propertyName: res.data.property_name ?? "" };
+}
+
+// ─── Reliability score (web ReliabilityBadge) ───────────────────────────────
+
+export interface ReliabilityScore {
+  user_id: string;
+  score: number;
+  strike_count: number;
+  last_strike_at: string | null;
+}
+
+export interface ReliabilityStrike {
+  id: string;
+  kind: string;
+  note: string | null;
+  created_at: string;
+  is_overturned: boolean;
+}
+
+/**
+ * Web reads employee_reliability_scores + the last 20 strikes under RLS (the employee, or
+ * org/ops super admins of the organization); the server route runs those reads as the caller.
+ */
+export async function fetchReliability(userId: string): Promise<{ score: ReliabilityScore | null; strikes: ReliabilityStrike[]; error?: string }> {
+  const res = await serverApi.get<{ score?: ReliabilityScore | null; strikes?: ReliabilityStrike[] }>(
+    `/api/users/${encodeURIComponent(userId)}/reliability`,
+  );
+  if (res.error) return { score: null, strikes: [], error: readServerError(res.error.message).message };
+  return { score: res.data?.score ?? null, strikes: Array.isArray(res.data?.strikes) ? res.data!.strikes : [] };
+}
+
 export default userService;

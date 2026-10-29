@@ -59,6 +59,8 @@ import {
 } from '@/services/userService';
 import PropertyAccessPanel from '@/components/users/PropertyAccessPanel';
 import InviteLinkGeneratorModal from '@/components/users/InviteLinkGeneratorModal';
+import ClientOnboardingQRModal from '@/components/users/ClientOnboardingQRModal';
+import ReliabilityPanel from '@/components/users/ReliabilityPanel';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -117,6 +119,7 @@ import {
   Wrench,
   Star,
   Link2,
+  QrCode,
 } from 'lucide-react-native';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
@@ -158,6 +161,8 @@ interface DirectoryPermissions {
   canAssignProperties: boolean;
   /** super-tenant portfolio editor: master admin or org_super_admin (what /api/super-tenant accepts). */
   canManagePortfolio: boolean;
+  /** Web UserDirectory canViewReliability: org_super_admin / ops_super_admin (RLS agrees). */
+  canViewReliability: boolean;
 }
 
 // Matches the web directory status badge (UserDirectory.tsx): Pending Approval / Active / Inactive.
@@ -673,6 +678,13 @@ function UserDetailSheet({
           {user.joined_at && <DetailRow icon={<Calendar size={14} color="#708F96" />} label="Joined" value={new Date(user.joined_at).toLocaleDateString()} colors={colors} />}
           {skills.length > 0 && <DetailRow icon={<Wrench size={14} color="#708F96" />} label="Skills" value={skills.join(', ')} colors={colors} />}
         </View>
+
+        {/* Reliability score (web UserDirectory profile, org/ops super admins only) */}
+        {permissions.canViewReliability ? (
+          <View style={styles.sheetSection}>
+            <ReliabilityPanel userId={user.id} />
+          </View>
+        ) : null}
 
         {/* Actions */}
         <View style={styles.sheetActions}>
@@ -1431,6 +1443,11 @@ export default function UsersScreen() {
   // Web: the directory is per property, or organization-wide for organization user managers.
   const [scope, setScope] = useState<DirectoryScope>('property');
   const [showInviteLinks, setShowInviteLinks] = useState(false);
+  // Web UserDirectory "Client Onboarding QR" (tenant self-registration link for this property).
+  const [showClientQR, setShowClientQR] = useState(false);
+  // Web UserDirectory property filter (organization-wide view): 'all' or a property id.
+  const [propertyFilter, setPropertyFilter] = useState('all');
+  const [orgProperties, setOrgProperties] = useState<Array<{ id: string; name: string }>>([]);
   const [selectedUser, setSelectedUser] = useState<UserWithMembership | null>(null);
 
   const [organizationId, setOrganizationId] = useState<string | null>(null);
@@ -1463,12 +1480,31 @@ export default function UsersScreen() {
       // /api/super-tenant: GET of another user needs master admin or org_super_admin (POST/DELETE also
       // accept org_admin/admin/owner), so the portfolio editor is shown to the roles that pass both.
       canManagePortfolio: isMaster || orgRole === 'org_super_admin',
+      // Web: membership org_role only (no master-admin bypass); the server read runs under the same RLS.
+      canViewReliability: orgRole === 'org_super_admin' || orgRole === 'ops_super_admin',
     };
   }, [membership, organizationId]);
 
   useEffect(() => {
     if (scope === 'organization' && !permissions.canManageOrganization) setScope('property');
   }, [scope, permissions.canManageOrganization]);
+
+  // Properties for the organization-wide property filter (web passes the organization's properties).
+  useEffect(() => {
+    if (scope !== 'organization' || !organizationId) return;
+    let cancelled = false;
+    fetchOrganizationProperties(organizationId).then((props) => {
+      if (!cancelled) setOrgProperties(props.map((p) => ({ id: p.id, name: p.name })));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [scope, organizationId]);
+
+  const propertyTabs = useMemo(
+    () => [{ key: 'all', label: 'All Properties' }, ...orgProperties.map((p) => ({ key: p.id, label: p.name }))],
+    [orgProperties],
+  );
 
   const [listError, setListError] = useState<string | null>(null);
 
@@ -1648,8 +1684,10 @@ export default function UsersScreen() {
     // Web: role filter on orgRole || propertyRole, plus the status filter.
     const matchesTab = selectedTab === 'all' || displayRole(u) === selectedTab;
     const matchesStatus = matchesStatusFilter(u, statusFilter);
+    // Web matchesProperty (organization-wide view only; the property view is already one property).
+    const matchesProperty = scope !== 'organization' || propertyFilter === 'all' || u.propertyId === propertyFilter;
 
-    return matchesSearch && matchesTab && matchesStatus;
+    return matchesSearch && matchesTab && matchesStatus && matchesProperty;
   });
 
   const totalCount = users.length;
@@ -1680,6 +1718,18 @@ export default function UsersScreen() {
               {totalCount} members · {activeCount} active{pendingCount > 0 ? ` · ${pendingCount} pending` : ''}
             </Text>
           </View>
+          {/* Web UserDirectory header "Client Onboarding QR" (shown with the directory; route needs property access). */}
+          {!isLoading && !listError ? (
+            <TouchableOpacity
+              style={[styles.headerAddBtn, { backgroundColor: 'rgba(20,184,166,0.35)', marginRight: 8 }]}
+              onPress={() => setShowClientQR(true)}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Client Onboarding QR"
+            >
+              <QrCode size={18} color="#FFFFFF" />
+            </TouchableOpacity>
+          ) : null}
           {/* Web InviteLinkGenerator is a master-admin tool (route is master-admin only). */}
           {permissions.isMasterAdmin && organizationId ? (
             <TouchableOpacity
@@ -1711,6 +1761,7 @@ export default function UsersScreen() {
                   onPress={() => {
                     setScope(key);
                     setSelectedTab('all');
+                    setPropertyFilter('all');
                   }}
                   activeOpacity={0.8}
                 >
@@ -1783,6 +1834,18 @@ export default function UsersScreen() {
           tabs={statusTabs}
         />
       </View>
+
+      {/* Property filter (web UserDirectory, organization-wide view; shown when there are properties) */}
+      {scope === 'organization' && orgProperties.length > 0 ? (
+        <View style={styles.statusWrapper}>
+          <SegmentedControl
+            selected={propertyFilter}
+            onSelect={setPropertyFilter}
+            colors={colors}
+            tabs={propertyTabs}
+          />
+        </View>
+      ) : null}
 
       {/* User List */}
       {isLoading ? (
@@ -1860,6 +1923,11 @@ export default function UsersScreen() {
           onSuccess={refetch}
         />
       )}
+
+      {/* Client onboarding QR (web ClientQRGeneratorModal 'tenant-onboarding') */}
+      {propertyId ? (
+        <ClientOnboardingQRModal visible={showClientQR} propertyId={propertyId} onClose={() => setShowClientQR(false)} />
+      ) : null}
 
       {/* Invite link generator (web InviteLinkGenerator, master admin) */}
       {permissions.isMasterAdmin && organizationId ? (

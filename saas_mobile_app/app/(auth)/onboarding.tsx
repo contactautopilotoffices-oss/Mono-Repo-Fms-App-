@@ -49,14 +49,22 @@ interface SkillGroupRow {
   code: string;
 }
 
+// Web app/onboarding/page.tsx AVAILABLE_ROLES: same ids, labels, descriptions and order.
 const AVAILABLE_ROLES = [
-  { id: 'property_admin', label: 'Property Admin', desc: 'Manage property ops & staff', icon: 'business', emoji: '🏢' },
-  { id: 'staff', label: 'General Staff', desc: 'General property staff & services', icon: 'people', emoji: '👥' },
-  { id: 'mst', label: 'Maintenance', desc: 'Technical repairs & maintenance', icon: 'build', emoji: '🔧' },
-  { id: 'security', label: 'Security', desc: 'Property security & access', icon: 'shield-checkmark', emoji: '🛡️' },
-  { id: 'tenant', label: 'Client', desc: 'Raise requests & view updates', icon: 'home', emoji: '🏠' },
-  { id: 'vendor', label: 'Vendor', desc: 'Manage shop revenue & orders', icon: 'storefront', emoji: '🍔' },
+  { id: 'property_admin', label: 'Property Admin', desc: 'Manage property operations & staff', emoji: '🏢' },
+  { id: 'staff', label: 'Soft Services Staff', desc: 'Cleaning, hygiene, pantry & support', emoji: '👷' },
+  { id: 'mst', label: 'Maintenance Staff', desc: 'Technical repairs & maintenance', emoji: '🔧' },
+  { id: 'security', label: 'Security', desc: 'Property security & access control', emoji: '🛡️' },
+  { id: 'tenant', label: 'Client', desc: 'Raise requests & view updates', emoji: '🏠' },
+  { id: 'vendor', label: 'Vendor', desc: 'Manage shop revenue & orders', emoji: '🍔' },
+  { id: 'procurement', label: 'Procurement', desc: 'Manage material requests & orders', emoji: '📦' },
+  { id: 'accounts', label: 'Accounts / Finance', desc: 'Payments, UTRs & petty-cash approvals', emoji: '💰' },
+  { id: 'bd_rep', label: 'BD Representative', desc: 'Sales rep — manage assigned leads & follow-ups', emoji: '📈' },
+  { id: 'bd_admin', label: 'BD Admin', desc: 'Manage all leads, team & CRM settings', emoji: '🎯' },
 ];
+
+// Web: accounts joins the organization directly, without a property step.
+const ORG_ONLY_ROLE = 'accounts';
 
 const SKILL_OPTIONS: Record<string, { code: string; label: string }[]> = {
   mst: [
@@ -64,9 +72,12 @@ const SKILL_OPTIONS: Record<string, { code: string; label: string }[]> = {
     { code: 'plumbing', label: 'Plumbing' },
     { code: 'vendor', label: 'Vendor Coordination' },
   ],
+  // soft_service_manager: the server promotes a staff applicant with this skill to the
+  // soft_service_manager role (web onboarding/page.tsx SKILL_OPTIONS.staff).
   staff: [
     { code: 'technical', label: 'Technical' },
     { code: 'soft_services', label: 'Soft Services' },
+    { code: 'soft_service_manager', label: 'Soft Service Manager' },
   ],
   soft_service_staff: [
     { code: 'soft_services', label: 'Soft Services' },
@@ -135,7 +146,7 @@ export default function OnboardingScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const isFocused = useIsOnScreen();
-  const { user, refreshMembership } = useAuth();
+  const { user, isLoading: authLoading, refreshMembership } = useAuth();
   const supabase = createClient();
   const {
     voiceEnrollmentDone,
@@ -157,6 +168,8 @@ export default function OnboardingScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [resolvedOrgId, setResolvedOrgId] = useState<string | null>(null);
+  // Guards Complete Setup against a double tap before `submitting` re-renders.
+  const submittingRef = useRef(false);
 
   const slideAnim = useRef(new Animated.Value(0)).current;
   const fadeAnim = useRef(new Animated.Value(1)).current;
@@ -190,7 +203,12 @@ export default function OnboardingScreen() {
   // ─── Init: get user name ─────────────────────────────────────────────────────
   useEffect(() => {
     const init = async () => {
-      if (!user) return;
+      if (!user) {
+        // Properties now load at the property step, so end the initial loading here once
+        // auth has settled without a user (lets the auth guard redirect to login).
+        if (!authLoading) setLoading(false);
+        return;
+      }
 
       const nameFromMeta = user.user_metadata?.full_name || user.user_metadata?.name;
       if (nameFromMeta) {
@@ -211,11 +229,12 @@ export default function OnboardingScreen() {
     };
 
     init();
-  }, [user]);
+  }, [user, authLoading]);
 
   // ─── Fetch properties ────────────────────────────────────────────────────────
+  // Web: property data is needed only after choosing a property-scoped role (step 3).
   useEffect(() => {
-    if (properties.length > 0) return;
+    if (step !== 3 || properties.length > 0) return;
 
     const fetchProps = async () => {
       setLoading(true);
@@ -281,11 +300,15 @@ export default function OnboardingScreen() {
   };
 
   // ─── Navigation ─────────────────────────────────────────────────────────────
+  // Steps follow web: 0=welcome, 1=phone, 2=role, 3=property, 4=voice (disabled), 5=skills.
   const goNext = () => {
     setError('');
 
-    if (step === 3) {
-      // Role selected — check if voice step needed
+    if (step === 2 && selectedRole === ORG_ONLY_ROLE) {
+      // Web: accounts joins the organization directly, without a property step.
+      handleComplete();
+    } else if (step === 3) {
+      // Property selected — check if voice step needed
       const needsVoice = false; // DISABLED: VOICE_ELIGIBLE_ROLES.includes(selectedRole ?? '');
       const showVoiceStep = false;
 
@@ -318,10 +341,9 @@ export default function OnboardingScreen() {
       router.replace('/login');
       return;
     }
-    if (step === 4 && (selectedRole === 'mst' || selectedRole === 'staff')) {
+    // The voice step (4) is disabled, so both it and skills (5) go back to the property step.
+    if (step === 4 || step === 5) {
       animateToStep(3);
-    } else if (step === 5) {
-      animateToStep(4);
     } else if (step > 0) {
       animateToStep(step - 1);
     }
@@ -342,7 +364,11 @@ export default function OnboardingScreen() {
 
   // ─── Completion ─────────────────────────────────────────────────────────────
   const handleComplete = async () => {
-    if (!user || !selectedProperty || !selectedRole) return;
+    if (!user || !selectedRole) return;
+    const orgOnly = selectedRole === ORG_ONLY_ROLE;
+    if (!orgOnly && !selectedProperty) return;
+    if (submittingRef.current) return;
+    submittingRef.current = true;
 
     setSubmitting(true);
     setError('');
@@ -351,7 +377,8 @@ export default function OnboardingScreen() {
       const authUser = user;
       const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-      let finalPropId = selectedProperty.id;
+      // Accounts has no property (web sends selectedPropertyId: null).
+      let finalPropId: string | null = orgOnly ? null : selectedProperty!.id;
       if (finalPropId === 'default') {
         const orgId = resolvedOrgId ?? AUTOPILOT_ORG_ID;
         if (!orgId) {
@@ -374,7 +401,7 @@ export default function OnboardingScreen() {
       if (!targetOrgId || !UUID_REGEX.test(targetOrgId)) {
         throw new Error('Invalid organization ID. Please contact support.');
       }
-      if (!finalPropId || !UUID_REGEX.test(finalPropId)) {
+      if (!orgOnly && (!finalPropId || !UUID_REGEX.test(finalPropId))) {
         throw new Error('Invalid property ID. Please contact support.');
       }
 
@@ -408,6 +435,7 @@ export default function OnboardingScreen() {
       console.error('Onboarding complete error:', err);
       setError(friendlyError(err, 'Failed to complete setup.'));
       setSubmitting(false);
+      submittingRef.current = false;
     }
   };
 
@@ -419,18 +447,20 @@ export default function OnboardingScreen() {
 
   // ─── Derived state ───────────────────────────────────────────────────────────
   const showSkillsStep = selectedRole === 'mst' || selectedRole === 'staff';
+  const isOrgOnlyRole = selectedRole === ORG_ONLY_ROLE;
+  // Web totalSteps: accounts 3 (welcome, phone, role), skill roles 5, others 4.
+  const totalSteps = isOrgOnlyRole ? 3 : showSkillsStep ? 5 : 4;
+  // The disabled voice step (4) is skipped, so skills (5) is shown as the 5th of 5.
+  const displayStep = step === 5 ? 4 : step;
+  const isLastStep = displayStep === totalSteps - 1;
   const needsVoice = false; // DISABLED: VOICE_ELIGIBLE_ROLES.includes(selectedRole ?? '');
   const showVoiceStep = false; // DISABLED: needsVoice && !voiceEnrolled && step >= 4;
-
-  // Total visible steps: 0=welcome, 1=phone, 2=property, 3=role, 4+=voice, 5=skills
-  const visibleSteps = 6; // fixed
-  const showSkillsInCount = showSkillsStep ? 6 : 5;
 
   const canProceed = () => {
     switch (step) {
       case 1: return phoneNumber.length === 0 || phoneNumber.length >= 10;
-      case 2: return selectedProperty !== null;
-      case 3: return selectedRole !== null;
+      case 2: return selectedRole !== null;
+      case 3: return selectedProperty !== null;
       case 5: return selectedSkills.length > 0;
       default: return true;
     }
@@ -480,7 +510,7 @@ export default function OnboardingScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Progress */}
-        <ProgressBar step={step} total={showSkillsStep ? 6 : 5} />
+        <ProgressBar step={displayStep} total={totalSteps} />
 
         {/* Step content with animation */}
         <Animated.View
@@ -540,8 +570,8 @@ export default function OnboardingScreen() {
             </StepCard>
           )}
 
-          {/* ── Step 2: Property ── */}
-          {step === 2 && (
+          {/* ── Step 3: Property (web order: after the role) ── */}
+          {step === 3 && (
             <StepCard bgColor={theme.card}>
               <View style={[styles.stepIconWrap, { backgroundColor: theme.success + '15' }]}>
                 <Ionicons name="business-outline" size={28} color={theme.success} />
@@ -603,8 +633,8 @@ export default function OnboardingScreen() {
             </StepCard>
           )}
 
-          {/* ── Step 3: Role ── */}
-          {step === 3 && (
+          {/* ── Step 2: Role ── */}
+          {step === 2 && (
             <StepCard bgColor={theme.card}>
               <View style={[styles.stepIconWrap, { backgroundColor: theme.warning + '15' }]}>
                 <Ionicons name="person-circle-outline" size={28} color={theme.warning} />
@@ -625,7 +655,11 @@ export default function OnboardingScreen() {
                         { borderColor: isSelected ? theme.primary : theme.border },
                         isSelected && { backgroundColor: theme.primary + '10' },
                       ]}
-                      onPress={() => setSelectedRole(role.id)}
+                      onPress={() => {
+                        // Skills belong to the role they were picked for.
+                        if (role.id !== selectedRole) setSelectedSkills([]);
+                        setSelectedRole(role.id);
+                      }}
                       activeOpacity={0.7}
                     >
                       <View style={[styles.roleIconWrap, { backgroundColor: isSelected ? theme.primary : theme.surface }]}>
@@ -763,9 +797,9 @@ export default function OnboardingScreen() {
             ) : (
               <>
                 <Text style={styles.nextText}>
-                  {step === (showSkillsStep ? 5 : 4) ? 'Complete Setup' : 'Continue'}
+                  {isLastStep ? 'Complete Setup' : 'Continue'}
                 </Text>
-                <Ionicons name={step === (showSkillsStep ? 5 : 4) ? 'checkmark' : 'arrow-forward'} size={18} color="#fff" />
+                <Ionicons name={isLastStep ? 'checkmark' : 'arrow-forward'} size={18} color="#fff" />
               </>
             )}
           </TouchableOpacity>
