@@ -2,13 +2,16 @@
  * PPM Reports tab — port of web PPMReports.tsx: date range, KPI cards,
  * monthly trend and system breakdown from GET /api/ppm/reports.
  *
- * Not ported: web "Export Excel" builds the workbook in the browser with the
- * `xlsx` package (client-side), which this app does not have.
+ * "Export Excel": web builds the workbook in the browser with `xlsx`; here the
+ * mobile server builds the same workbook (GET /api/ppm/reports/export, exceljs)
+ * and it is saved to the cache and shared.
  */
 
 import React, { useState } from 'react';
 import { View, Text, ScrollView, RefreshControl, StyleSheet } from 'react-native';
-import { BarChart2, AlertCircle } from 'lucide-react-native';
+import { BarChart2, AlertCircle, Download } from 'lucide-react-native';
+import { downloadServerFile, XLSX_MIME } from '@/components/water/serverFile';
+import { toast } from '@/lib/toast';
 import { keepPreviousData } from '@tanstack/react-query';
 import { ppmService, type PPMReportData } from '@/services/ppmService';
 import { useServerQuery } from '@/hooks/useServerQuery';
@@ -41,6 +44,28 @@ export default function PPMReportsPanel({ propertyId, colors }: { propertyId: st
   // applied on "Generate Report" (web refetches on every range change; typing would thrash).
   const [range, setRange] = useState({ from: `${today.slice(0, 4)}-01-01`, to: today });
   const [validationError, setValidationError] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const exportingRef = React.useRef(false);
+
+  // Web exportExcel: exports the report currently shown (the generated range).
+  const exportExcel = async () => {
+    if (exportingRef.current) return;
+    exportingRef.current = true;
+    setExporting(true);
+    try {
+      const qs = new URLSearchParams({ propertyId, from_date: range.from, to_date: range.to });
+      await downloadServerFile(
+        `/api/ppm/reports/export?${qs.toString()}`,
+        `Maintenance_Report_${range.from}_to_${range.to}.xlsx`,
+        XLSX_MIME,
+      );
+    } catch (e: any) {
+      toast.fromError(e, "Couldn't export the report.");
+    } finally {
+      exportingRef.current = false;
+      setExporting(false);
+    }
+  };
 
   const reportQuery = useServerQuery<PPMReportData>(
     ['ppm', propertyId, 'reports', range.from, range.to],
@@ -99,6 +124,18 @@ export default function PPMReportsPanel({ propertyId, colors }: { propertyId: st
           icon={<BarChart2 size={16} color="#FFFFFF" />}
           style={{ marginTop: 14 }}
         />
+        {summary ? (
+          <Button
+            colors={colors}
+            label="Export Excel"
+            variant="outline"
+            onPress={exportExcel}
+            loading={exporting}
+            disabled={loading}
+            icon={<Download size={16} color={colors.primary} />}
+            style={{ marginTop: 10 }}
+          />
+        ) : null}
       </Card>
 
       {reportQuery.isLoading ? <Loading colors={colors} /> : null}

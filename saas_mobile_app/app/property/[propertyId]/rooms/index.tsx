@@ -19,7 +19,7 @@ import {
 } from 'react-native';
 import SkeletonLoader from '@/components/ui/SkeletonLoader';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useGlobalSearchParams, useRouter } from 'expo-router';
+import { useGlobalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/context';
@@ -40,6 +40,7 @@ import {
   getRefillRequestsApi,
   createRefillRequestApi,
   getBookablePropertiesApi,
+  deleteMeetingRoomApi,
   isCreditFreeBookingRole,
   MeetingRoom,
   MeetingRoomBooking,
@@ -65,6 +66,9 @@ import {
   DoorOpen,
   Zap,
   AlertTriangle,
+  Pencil,
+  Search,
+  X,
 } from 'lucide-react-native';
 import {
   BottomSheetModal,
@@ -171,13 +175,23 @@ function RoomDetailSheet({
   isAdmin,
   bottomSheetRef,
   onBook,
+  onEdit,
+  onDeactivate,
+  deactivating,
+  onDismiss,
 }: {
   room: MeetingRoom | null;
   credit: MeetingRoomCredit | null;
   isAdmin: boolean;
   bottomSheetRef: React.RefObject<BottomSheetModal | null>;
   onBook: (success: boolean, msg?: string) => void;
+  /** Admin manage mode (web AdminRoomManager): Edit / Deactivate instead of booking. */
+  onEdit?: (room: MeetingRoom) => void;
+  onDeactivate?: (room: MeetingRoom) => void;
+  deactivating?: boolean;
+  onDismiss?: () => void;
 }) {
+  const manageMode = isAdmin && !!onEdit;
   const snapPoints = useMemo(() => ['65%', '85%'], []);
   const { theme } = useTheme();
   const colors = Colors[theme];
@@ -235,7 +249,10 @@ function RoomDetailSheet({
       snapPoints={snapPoints}
       backdropComponent={renderSheetBackdrop}
       onChange={sheetBack.onChange}
-      onDismiss={sheetBack.onDismiss}
+      onDismiss={() => {
+        sheetBack.onDismiss();
+        onDismiss?.();
+      }}
       backgroundStyle={{ backgroundColor: colors.card }}
       handleIndicatorStyle={{ backgroundColor: colors.textTertiary }}
     >
@@ -252,8 +269,45 @@ function RoomDetailSheet({
               <Users size={14} color={colors.textSecondary} />
               <Text style={{ color: colors.textSecondary, fontFamily: 'Urbanist-Medium', fontSize: 14 }}>{room.capacity} people</Text>
             </View>
+            {room.size ? (
+              <Text style={{ color: colors.textSecondary, fontFamily: 'Urbanist-Medium', fontSize: 14, marginTop: 4 }}>{room.size} sqft</Text>
+            ) : null}
           </View>
+          {manageMode && (
+            <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, backgroundColor: room.status === 'inactive' ? 'rgba(148,163,184,0.18)' : 'rgba(16,185,129,0.15)' }}>
+              <Text style={{ fontSize: 11, fontFamily: 'Urbanist-Bold', textTransform: 'uppercase', color: room.status === 'inactive' ? colors.textSecondary : '#10B981' }}>
+                {room.status === 'inactive' ? 'Inactive' : 'Active'}
+              </Text>
+            </View>
+          )}
         </View>
+
+        {/* Admin actions (web AdminRoomManager: edit via RoomFormModal, deactivate) */}
+        {manageMode && (
+          <View style={{ flexDirection: 'row', gap: 10, marginBottom: 16 }}>
+            <TouchableOpacity
+              onPress={() => onEdit?.(room)}
+              accessibilityRole="button"
+              accessibilityLabel="Edit room"
+              style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, borderRadius: 12, borderWidth: 1, borderColor: '#708F96' }}
+            >
+              <Pencil size={16} color="#708F96" />
+              <Text style={{ color: '#708F96', fontFamily: 'Poppins-Bold', fontSize: 15 }}>Edit</Text>
+            </TouchableOpacity>
+            {room.status !== 'inactive' && onDeactivate && (
+              <TouchableOpacity
+                onPress={() => onDeactivate(room)}
+                disabled={deactivating}
+                accessibilityRole="button"
+                accessibilityLabel="Deactivate room"
+                style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, borderRadius: 12, backgroundColor: 'rgba(239,68,68,0.12)', opacity: deactivating ? 0.6 : 1 }}
+              >
+                {deactivating ? <ActivityIndicator color="#EF4444" /> : <Trash2 size={16} color="#EF4444" />}
+                <Text style={{ color: '#EF4444', fontFamily: 'Poppins-Bold', fontSize: 15 }}>Deactivate</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
 
         {/* Amenities */}
         {room.amenities && room.amenities.length > 0 && (
@@ -280,6 +334,8 @@ function RoomDetailSheet({
           </View>
         )}
 
+        {!manageMode && (
+        <>
         {/* Date Selection */}
         <Text style={{ color: colors.textSecondary, fontFamily: 'Urbanist-SemiBold', fontSize: 13, marginBottom: 8 }}>SELECT DATE</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 16 }}>
@@ -329,6 +385,8 @@ function RoomDetailSheet({
             </Text>
           )}
         </TouchableOpacity>
+        </>
+        )}
       </BottomSheetScrollView>
     </BottomSheetModal>
   );
@@ -348,8 +406,13 @@ export default function RoomsScreen() {
 
   const { setRooms, setBookings, setCredit, setHasLoadedInitialData } = useMeetingRoomStore();
   const [isAdmin, setIsAdmin] = useState(false);
-  const [selectedRoom] = useState<MeetingRoom | null>(null);
-  const [activeTab, setActiveTab] = useState<'rooms' | 'bookings' | 'refills' | 'all-bookings'>('rooms');
+  // Admin "Manage" tab (web AdminRoomManager): tap a room -> detail sheet -> Edit / Deactivate.
+  const [selectedRoom, setSelectedRoom] = useState<MeetingRoom | null>(null);
+  const [deactivating, setDeactivating] = useState(false);
+  const deactivatingRef = useRef(false);
+  const [activeTab, setActiveTab] = useState<'rooms' | 'manage' | 'bookings' | 'refills' | 'all-bookings'>('rooms');
+  // My Bookings search (web TenantRoomBooking bookingSearchQuery)
+  const [bookingSearch, setBookingSearch] = useState('');
 
   const roomSheetRef = useRef<BottomSheetModal>(null);
 
@@ -447,6 +510,68 @@ export default function RoomsScreen() {
     if (!canViewAll && activeTab === 'all-bookings') setActiveTab('bookings');
   }, [canViewAll, activeTab]);
 
+  useEffect(() => {
+    if (!isAdmin && activeTab === 'manage') setActiveTab('rooms');
+  }, [isAdmin, activeTab]);
+
+  // Coming back from add-room / edit: reload rooms (those screens don't touch this query).
+  const skipFirstFocusRef = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      if (skipFirstFocusRef.current) {
+        skipFirstFocusRef.current = false;
+        return;
+      }
+      refetch();
+    }, [refetch])
+  );
+
+  // The sheet renders only once a room is set, so present it after that render.
+  useEffect(() => {
+    if (!selectedRoom) return;
+    const id = requestAnimationFrame(() => roomSheetRef.current?.present());
+    return () => cancelAnimationFrame(id);
+  }, [selectedRoom?.id]);
+
+  const openRoom = (room: MeetingRoom) => {
+    haptics.tap();
+    if (selectedRoom?.id === room.id) roomSheetRef.current?.present();
+    else setSelectedRoom(room);
+  };
+
+  const handleEditRoom = (room: MeetingRoom) => {
+    roomSheetRef.current?.dismiss();
+    router.push(`/property/${propertyId}/rooms/${room.id}/edit` as never);
+  };
+
+  // Web AdminRoomManager handleDelete: confirm, then DELETE /api/meeting-rooms/:id (soft: status inactive).
+  const handleDeactivateRoom = (room: MeetingRoom) => {
+    Alert.alert('Deactivate room', `Deactivate "${room.name}"? It will no longer be bookable.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Deactivate',
+        style: 'destructive',
+        onPress: async () => {
+          if (deactivatingRef.current) return;
+          deactivatingRef.current = true;
+          setDeactivating(true);
+          try {
+            const res = await deleteMeetingRoomApi(room.id);
+            if (res.error) throw new Error(res.error);
+            toast.success('Room deactivated');
+            roomSheetRef.current?.dismiss();
+            refetch();
+          } catch (err: any) {
+            toast.fromError(err, "Couldn't deactivate the room.");
+          } finally {
+            deactivatingRef.current = false;
+            setDeactivating(false);
+          }
+        },
+      },
+    ]);
+  };
+
   // ── Refill requests (web TenantRoomBooking): tenants ask for more hours and see their requests ──
   const showRefills = !isAdmin && !creditFree;
   const [myRequests, setMyRequests] = useState<RefillRequest[]>([]);
@@ -521,8 +646,14 @@ export default function RoomsScreen() {
   const displayedBookings = useMemo(() => {
     const list = data?.bookings ?? [];
     if (activeTab === 'all-bookings' && canViewAll) return list;
-    return list.filter((b) => b.user_id === user?.id);
-  }, [data?.bookings, activeTab, user?.id, canViewAll]);
+    const mine = list.filter((b) => b.user_id === user?.id);
+    const q = bookingSearch.trim().toLowerCase();
+    if (!q) return mine;
+    return mine.filter((b) =>
+      [b.meeting_room?.name, b.meeting_room?.location, b.booking_date, b.start_time, b.end_time, b.status, b.attendee_email, b.comment, b.title]
+        .some((v) => v != null && String(v).toLowerCase().includes(q))
+    );
+  }, [data?.bookings, activeTab, user?.id, canViewAll, bookingSearch]);
 
   async function handleCancelBooking(bookingId: string) {
     try {
@@ -557,8 +688,8 @@ export default function RoomsScreen() {
             <Text style={styles.headerSubtitle}>
               {creditFree && !activePropertyId
                 ? 'Choose a property'
-                : activeTab === 'rooms'
-                ? `${rooms.length} room${rooms.length !== 1 ? 's' : ''} available`
+                : activeTab === 'rooms' || activeTab === 'manage'
+                ? `${rooms.length} room${rooms.length !== 1 ? 's' : ''}${activeTab === 'rooms' ? ' available' : ''}`
                 : activeTab === 'refills'
                 ? `${myRequests.length} refill request${myRequests.length !== 1 ? 's' : ''}`
                 : `${displayedBookings.length} booking${displayedBookings.length !== 1 ? 's' : ''}`}
@@ -631,6 +762,11 @@ export default function RoomsScreen() {
         <TouchableOpacity style={[styles.tab, activeTab === 'rooms' && styles.tabActive]} onPress={() => switchTab('rooms')}>
           <Text style={[styles.tabText, activeTab === 'rooms' && styles.tabTextActive]}>Rooms</Text>
         </TouchableOpacity>
+        {isAdmin && (
+          <TouchableOpacity style={[styles.tab, activeTab === 'manage' && styles.tabActive]} onPress={() => switchTab('manage')}>
+            <Text style={[styles.tabText, activeTab === 'manage' && styles.tabTextActive]}>Manage</Text>
+          </TouchableOpacity>
+        )}
         <TouchableOpacity style={[styles.tab, activeTab === 'bookings' && styles.tabActive]} onPress={() => switchTab('bookings')}>
           <Text style={[styles.tabText, activeTab === 'bookings' && styles.tabTextActive]}>My Bookings</Text>
         </TouchableOpacity>
@@ -685,6 +821,48 @@ export default function RoomsScreen() {
         <View style={{ flex: 1, paddingTop: 8 }}>
           <RoomBookingTab key={activePropertyId} propertyId={activePropertyId} userId={user?.id || ''} onRefresh={refetch} />
         </View>
+      ) : activeTab === 'manage' && isAdmin ? (
+        <FlatList
+          data={rooms}
+          keyExtractor={(r) => r.id}
+          style={{ flex: 1 }}
+          contentContainerStyle={[styles.listContent, { paddingBottom: Math.max(insets.bottom, 12) + 160 }]}
+          refreshControl={<RefreshControl refreshing={bookingsRefreshing} onRefresh={onBookingsRefresh} tintColor={colors.primary} />}
+          ListHeaderComponent={<Text style={[styles.cardMetaText, { marginBottom: 12 }]}>Tap a room to edit or deactivate it.</Text>}
+          renderItem={({ item: room }) => (
+            <TouchableOpacity
+              style={[styles.propertyCard, room.status === 'inactive' && { opacity: 0.6 }]}
+              activeOpacity={0.8}
+              onPress={() => openRoom(room)}
+              accessibilityRole="button"
+              accessibilityLabel={`Manage ${room.name}`}
+            >
+              <View style={styles.propertyIcon}>
+                <DoorOpen size={20} color="#708F96" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.cardName} numberOfLines={1}>{room.name}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                  <MapPin size={12} color={colors.textSecondary} />
+                  <Text style={styles.cardMetaText} numberOfLines={1}>{room.location || 'General Area'} · {room.capacity} people</Text>
+                </View>
+              </View>
+              {room.status === 'inactive' ? (
+                <View style={[styles.amenityChip, { margin: 0 }]}>
+                  <Text style={styles.amenityText}>INACTIVE</Text>
+                </View>
+              ) : null}
+              <ChevronRight size={18} color={colors.textSecondary} />
+            </TouchableOpacity>
+          )}
+          ListEmptyComponent={
+            <View style={styles.emptyState}>
+              <DoorOpen size={48} color={colors.textTertiary} />
+              <Text style={styles.emptyTitle}>No meeting rooms yet</Text>
+              <Text style={styles.emptySubtitle}>Add one with the + button.</Text>
+            </View>
+          }
+        />
       ) : activeTab === 'all-bookings' && canViewAll ? (
         <AdminBookingList
           propertyId={activePropertyId}
@@ -756,6 +934,27 @@ export default function RoomsScreen() {
           contentContainerStyle={[styles.listContent, { paddingBottom: Math.max(insets.bottom, 12) + 160 }]}
           showsVerticalScrollIndicator={false}
           refreshControl={<RefreshControl refreshing={bookingsRefreshing} onRefresh={onBookingsRefresh} tintColor={colors.primary} />}
+          keyboardShouldPersistTaps="handled"
+          ListHeaderComponent={
+            <View style={styles.searchBox}>
+              <Search size={16} color={colors.textSecondary} />
+              <TextInput
+                value={bookingSearch}
+                onChangeText={setBookingSearch}
+                placeholder="Search by room, date or status"
+                placeholderTextColor={colors.textTertiary}
+                style={styles.searchInput}
+                autoCorrect={false}
+                returnKeyType="search"
+                accessibilityLabel="Search bookings"
+              />
+              {bookingSearch ? (
+                <TouchableOpacity onPress={() => setBookingSearch('')} hitSlop={8} accessibilityLabel="Clear search">
+                  <X size={16} color={colors.textSecondary} />
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          }
           renderItem={({ item }) => (
             <SafeBlurView intensity={40} style={styles.bookingCard} tint={isDark ? 'dark' : 'light'}>
               <LinearGradient
@@ -822,7 +1021,7 @@ export default function RoomsScreen() {
             <View style={styles.emptyState}>
               <Armchair size={48} color={colors.textTertiary} />
               <Text style={styles.emptyTitle}>No Bookings</Text>
-              <Text style={styles.emptySubtitle}>No bookings found.</Text>
+              <Text style={styles.emptySubtitle}>{bookingSearch.trim() ? 'No bookings match your search.' : 'No bookings found.'}</Text>
             </View>
           }
         />
@@ -830,7 +1029,17 @@ export default function RoomsScreen() {
       </PageTransition>
 
       {/* Room Detail Sheet */}
-      <RoomDetailSheet room={selectedRoom} credit={credit} isAdmin={isAdmin} bottomSheetRef={roomSheetRef} onBook={handleBook} />
+      <RoomDetailSheet
+        room={selectedRoom}
+        credit={credit}
+        isAdmin={isAdmin}
+        bottomSheetRef={roomSheetRef}
+        onBook={handleBook}
+        onEdit={isAdmin ? handleEditRoom : undefined}
+        onDeactivate={isAdmin ? handleDeactivateRoom : undefined}
+        deactivating={deactivating}
+        onDismiss={() => setSelectedRoom(null)}
+      />
 
       {/* Refill Request Modal (web TenantRoomBooking) */}
       <Modal visible={refillOpen} transparent animationType="fade" onRequestClose={() => !refillSending && setRefillOpen(false)}>
@@ -933,6 +1142,8 @@ const makeStyles = (c: typeof Colors.light, isDark: boolean) => StyleSheet.creat
   loadingState: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   loadingText: { fontSize: 14, fontFamily: 'Urbanist-Medium', color: c.textSecondary, marginTop: 16 },
   listContent: { padding: 16 },
+  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.1)' : c.border, backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.04)', marginBottom: 12 },
+  searchInput: { flex: 1, paddingVertical: 10, fontSize: 14, fontFamily: 'Urbanist-Medium', color: c.text },
   bookingCard: { borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.1)' : c.border, marginBottom: 12 },
   cardContent: { padding: 14 },
   cardName: { fontSize: 16, fontFamily: 'Poppins-Bold', color: c.text },

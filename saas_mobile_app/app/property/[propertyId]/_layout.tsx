@@ -54,6 +54,7 @@ import {
   Shield,
   ShoppingBag,
   UtensilsCrossed,
+  GitBranch,
 } from 'lucide-react-native';
 import SkeletonLoader from '@/components/ui/SkeletonLoader';
 import DashboardSkeleton from '@/components/dashboard/lovable/SkeletonLoader';
@@ -114,7 +115,13 @@ type NavItem = {
   route: string;
   icon: React.ComponentType<{ size: number; color: string; strokeWidth?: number }>;
   domain?: CapabilityDomain;
+  /** When set, only these roles see the item (used where web gates by dashboard, not capability). */
+  roles?: string[];
 };
+
+// Web shows the Escalation tab only on the admin dashboards (PropertyAdminDashboard /
+// OrgAdminDashboard), i.e. to the roles web's property layout gives full access to.
+const ESCALATION_NAV_ROLES = ['property_admin', 'org_admin', 'org_super_admin', 'ops_super_admin', 'master_admin', 'owner'];
 
 // ---- Navigation Structure (matches web sidebar) ----
 // Each item maps to a capability domain so we can filter by role permissions.
@@ -134,13 +141,14 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Procurement',       route: 'procurement',  icon: ShoppingBag,     domain: 'procurement' },
   { label: 'SOPs & Checklists', route: 'checklist',    icon: ClipboardList,   domain: 'sop' },
   { label: 'PPM',               route: 'ppm',          icon: Wrench,          domain: 'reports' },
+  { label: 'Escalation',        route: 'escalation',   icon: GitBranch,       roles: ESCALATION_NAV_ROLES },
   { label: 'Reports',           route: 'reports',      icon: FileText,        domain: 'reports' },
   { label: 'Settings',          route: 'settings',     icon: Settings },
 ];
 
 const NAV_SECTIONS: { label: string; routes: string[] }[] = [
   { label: 'OPERATIONS', routes: ['dashboard', 'tickets', 'flow-map', 'users', 'visitors', 'security', 'rooms'] },
-  { label: 'UTILITIES',  routes: ['diesel', 'electricity', 'water', 'cafeteria', 'stock', 'procurement', 'checklist', 'ppm', 'reports'] },
+  { label: 'UTILITIES',  routes: ['diesel', 'electricity', 'water', 'cafeteria', 'stock', 'procurement', 'checklist', 'ppm', 'escalation', 'reports'] },
 ];
 
 // ---- Get User Initials ----
@@ -158,7 +166,9 @@ function getInitials(name: string): string {
 // ---- Sidebar ----
 function getFilteredNavItems(role: string): NavItem[] {
   const capabilities = CAPABILITY_MATRIX[role as keyof typeof CAPABILITY_MATRIX] || {};
+  const normalizedRole = (role || '').toLowerCase();
   return NAV_ITEMS.filter((item) => {
+    if (item.roles) return item.roles.includes(normalizedRole);
     if (!item.domain) return true;
     return capabilities[item.domain]?.includes('view');
   });

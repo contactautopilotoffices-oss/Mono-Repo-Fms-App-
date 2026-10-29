@@ -56,6 +56,7 @@ import {
   ShieldCheck,
   SearchCheck,
   FileSpreadsheet,
+  ScanLine,
 } from "lucide-react-native";
 import AMCContractsPanel from "@/components/ppm/mobile/AMCContractsPanel";
 import PPMReportsPanel from "@/components/ppm/mobile/PPMReportsPanel";
@@ -434,6 +435,13 @@ const ALL_TABS: { id: PPMTab; label: string }[] = [
 ];
 const READ_ONLY_TABS: PPMTab[] = ["calendar", "schedules", "amc"];
 
+// Server lib/authorization.ts canManageProperty role sets (property level, then org level).
+const PPM_MANAGE_PROPERTY_ROLES = [
+  "mst", "master_admin", "super_admin", "property_admin", "admin", "manager",
+  "property_manager", "facility_manager", "spoc", "administrator",
+];
+const PPM_MANAGE_ORG_ROLES = ["org_super_admin", "org_admin", "admin", "owner", "mst", "master_admin", "super_admin"];
+
 export default function PPMScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const router = useRouter();
@@ -493,19 +501,6 @@ export default function PPMScreen() {
   const [showImport, setShowImport] = useState(false);
 
   // ── Computed ───────────────────────────────────────────────────────────────
-  const isAdmin = useMemo(() => {
-    if (!membership || !propertyId) return false;
-    const prop = membership.properties.find((p) => p.id === propertyId);
-    return prop
-      ? [
-          "property_admin",
-          "org_admin",
-          "org_super_admin",
-          "master_admin",
-        ].includes(prop.role.toLowerCase())
-      : false;
-  }, [membership, propertyId]);
-
   // Web passes readOnly to PPMCalendar for tenant roles (TenantDashboard);
   // the server enforces the same role set on every PPM write.
   const isReadOnly = useMemo(() => {
@@ -513,6 +508,25 @@ export default function PPMScreen() {
     const prop = membership.properties.find((p) => p.id === propertyId);
     return isPpmReadOnlyRole(prop?.role ?? membership.org_role ?? null);
   }, [membership, propertyId]);
+
+  // Web PPMCalendar shows "Upload Excel" (and the create flows) to every
+  // non-read-only user. Creating a schedule only needs PPM write access on the
+  // server (checkPpmWriteAccess), so any non-read-only member may add one.
+  const canWrite = !!membership && !!propertyId && !isReadOnly;
+
+  // 52-week import / clear data: server checkPpmAdminAccess = write access AND
+  // canManageProperty (master admin, MST, property admin / manager, org admin).
+  const isAdmin = useMemo(() => {
+    if (!membership || !propertyId || isReadOnly) return false;
+    if ((membership as any).is_master_admin) return true;
+    const prop = membership.properties.find((p) => p.id === propertyId);
+    const pr = prop?.role?.toLowerCase();
+    const or = membership.org_role?.toLowerCase();
+    return (
+      (!!pr && PPM_MANAGE_PROPERTY_ROLES.includes(pr)) ||
+      (!!or && PPM_MANAGE_ORG_ROLES.includes(or))
+    );
+  }, [membership, propertyId, isReadOnly]);
 
   const visibleTabs = useMemo(
     () => (isReadOnly ? ALL_TABS.filter((t) => READ_ONLY_TABS.includes(t.id)) : ALL_TABS),
@@ -932,9 +946,30 @@ export default function PPMScreen() {
               Preventive Maintenance
             </Text>
           </View>
-          {isAdmin ? (
+          {canWrite ? (
             <View style={{ flexDirection: "row", gap: 8 }}>
+              {/* Scan an asset QR to find its schedules (anyone who can act on schedules) */}
+              <TouchableOpacity
+                style={[
+                  styles.headerAddBtn,
+                  {
+                    backgroundColor: isDark
+                      ? "rgba(255,255,255,0.1)"
+                      : "rgba(0,0,0,0.05)",
+                  },
+                ]}
+                onPress={() => {
+                  haptics.tap();
+                  router.push(`/property/${propertyId}/ppm/scan` as never);
+                }}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel="Scan asset QR"
+              >
+                <ScanLine size={20} color={colors.primary} />
+              </TouchableOpacity>
               {/* Web "Upload Excel" (52-week import + clear data) */}
+              {isAdmin && (
               <TouchableOpacity
                 style={[
                   styles.headerAddBtn,
@@ -946,13 +981,18 @@ export default function PPMScreen() {
                 ]}
                 onPress={() => setShowImport(true)}
                 activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel="Import PPM Excel"
               >
                 <FileSpreadsheet size={20} color={colors.primary} />
               </TouchableOpacity>
+              )}
               <TouchableOpacity
                 style={[styles.headerAddBtn, { backgroundColor: colors.primary }]}
                 onPress={() => setShowAdd(true)}
                 activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel="Add schedule"
               >
                 <Plus size={22} color="#FFFFFF" />
               </TouchableOpacity>
@@ -1311,7 +1351,7 @@ export default function PPMScreen() {
               >
                 No schedules yet
               </Text>
-              {isAdmin && (
+              {canWrite && (
                 <TouchableOpacity
                   style={[
                     styles.createBtn,

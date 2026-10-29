@@ -193,6 +193,7 @@ export default function GlobalNavigationDrawer({ visible, onClose, propertyId }:
             { label: 'Procurement', route: 'procurement', icon: 'cart-outline' },
             { label: 'Checklists', route: 'checklist', icon: 'clipboard-outline' },
             { label: 'PPM', route: 'ppm', icon: 'calendar-clear-outline' },
+            { label: 'Escalation', route: 'escalation', icon: 'git-branch-outline' },
           ],
         },
         {
@@ -281,6 +282,7 @@ export default function GlobalNavigationDrawer({ visible, onClose, propertyId }:
             { label: 'Cafeteria', route: 'cafeteria', icon: 'fast-food-outline' },
             { label: 'Stock', route: 'stock', icon: 'cube-outline' },
             { label: 'Procurement', route: 'procurement', icon: 'cart-outline' },
+            { label: 'Escalation', route: 'escalation', icon: 'git-branch-outline' },
           ],
         },
         {

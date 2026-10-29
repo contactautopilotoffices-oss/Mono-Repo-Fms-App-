@@ -4,10 +4,12 @@
  * PPM task counts), register a vendor, edit contact details, activate /
  * deactivate, and review KYC (verify / reject with a reason).
  *
+ * "Properties" assigns the vendor to other properties of the organization
+ * (web togglePropertyAssignment) — limited to properties the caller can manage.
+ *
  * Not ported: web creates a vendor login account (temp password over
- * WhatsApp) when an email is given, and lets org admins assign a vendor to
- * other properties — both stay on web. A vendor added here is assigned to
- * this property only.
+ * WhatsApp) when an email is given — that stays on web. A vendor added here
+ * is assigned to this property only.
  */
 
 import React, { useMemo, useState } from 'react';
@@ -22,7 +24,7 @@ import {
   Platform,
   StyleSheet,
 } from 'react-native';
-import { Plus, Search, Phone, Mail, ChevronDown, ChevronUp, Building2, ExternalLink } from 'lucide-react-native';
+import { Plus, Search, Phone, Mail, ChevronDown, ChevronUp, Building2, ExternalLink, MapPin } from 'lucide-react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { ppmService, type ManagedVendor, type VendorInput } from '@/services/ppmService';
 import { useServerQuery } from '@/hooks/useServerQuery';
@@ -32,6 +34,10 @@ import { Field, FieldLabel, Chip, Button, EmptyState, Loading, panelStyles, type
 import { toast } from '@/lib/toast';
 import IconButton from '@/components/ui/IconButton';
 import { AppToast } from '@/components/ui/AppToast';
+import AppSheet from '@/components/ui/AppSheet';
+import { ErrorState } from '@/components/ui/StateViews';
+import { useQuery } from '@tanstack/react-query';
+import { fetchVendorProperties, setVendorPropertyAssigned, type VendorPropertyOption } from './vendorPropertiesApi';
 
 const SPECIALIZATIONS = ['electrical', 'hvac', 'fire', 'ups', 'civil', 'it', 'plumbing', 'all'];
 const KYC_COLORS: Record<string, string> = {
@@ -80,6 +86,36 @@ export default function PPMVendorsPanel({
   const [rejecting, setRejecting] = useState<ManagedVendor | null>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
+
+  // Assign to other properties (web togglePropertyAssignment)
+  const [assigning, setAssigning] = useState<ManagedVendor | null>(null);
+  const [togglingPropId, setTogglingPropId] = useState<string | null>(null);
+  const togglingRef = React.useRef(false);
+  const assignKey = ['ppm', propertyId, 'vendors', assigning?.id ?? '', 'properties'];
+  const assignQuery = useQuery({
+    queryKey: assignKey,
+    queryFn: () => fetchVendorProperties(propertyId, assigning!.id),
+    enabled: !!assigning,
+    staleTime: 0,
+  });
+
+  const toggleAssignment = async (p: VendorPropertyOption) => {
+    if (!assigning || togglingRef.current) return;
+    togglingRef.current = true;
+    setTogglingPropId(p.id);
+    try {
+      await setVendorPropertyAssigned(propertyId, assigning.id, p.id, !p.assigned);
+      queryClient.setQueryData(assignKey, (prev: VendorPropertyOption[] | undefined) =>
+        (prev || []).map((x) => (x.id === p.id ? { ...x, assigned: !p.assigned } : x)),
+      );
+      toast.success(p.assigned ? `Removed from ${p.name}` : `Assigned to ${p.name}`);
+    } catch (e: any) {
+      toast.fromError(e, "Couldn't update the assignment.");
+    } finally {
+      togglingRef.current = false;
+      setTogglingPropId(null);
+    }
+  };
 
   const vendorsKey = ['ppm', propertyId, 'vendors'];
   const vendorsQuery = useServerQuery<ManagedVendor[]>(vendorsKey, async () => {
@@ -350,6 +386,14 @@ export default function PPMVendorsPanel({
                       <Button colors={colors} label="Edit" variant="outline" onPress={() => openEdit(v)} style={st.actionBtn} />
                       <Button
                         colors={colors}
+                        label="Properties"
+                        variant="outline"
+                        icon={<MapPin size={14} color={colors.primary} />}
+                        onPress={() => setAssigning(v)}
+                        style={st.actionBtn}
+                      />
+                      <Button
+                        colors={colors}
                         label={v.is_active === false ? 'Activate' : 'Deactivate'}
                         variant={v.is_active === false ? 'outline' : 'danger'}
                         onPress={() => toggleActive(v)}
@@ -431,6 +475,56 @@ export default function PPMVendorsPanel({
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      {/* Assign vendor to other properties (web togglePropertyAssignment) */}
+      <AppSheet
+        visible={!!assigning}
+        onClose={() => setAssigning(null)}
+        title="Assigned Properties"
+        subtitle={assigning?.company_name}
+      >
+        {assignQuery.isLoading ? <Loading colors={colors} /> : null}
+        {assignQuery.isError ? (
+          <ErrorState
+            compact
+            error={assignQuery.error}
+            fallback="Couldn't load properties."
+            onRetry={() => assignQuery.refetch()}
+            retrying={assignQuery.isFetching}
+          />
+        ) : null}
+        {assignQuery.data && assignQuery.data.length === 0 ? (
+          <Text style={[st.hint, { color: colors.textSecondary }]}>No properties you can manage.</Text>
+        ) : null}
+        {assignQuery.data && assignQuery.data.length > 0 ? (
+          <>
+            <Text style={[st.hint, { color: colors.textSecondary, marginTop: 0, marginBottom: 10 }]}>
+              Tap a property to assign or remove this vendor.
+            </Text>
+            <View style={st.chips}>
+              {assignQuery.data.map((p) => {
+                const isCurrent = p.id === propertyId;
+                return (
+                  <Chip
+                    key={p.id}
+                    colors={colors}
+                    label={
+                      togglingPropId === p.id
+                        ? `${p.name} …`
+                        : isCurrent
+                          ? `${p.name} (this property)`
+                          : p.name
+                    }
+                    active={p.assigned}
+                    // Removing the current property would drop the vendor from this list; do that from web.
+                    onPress={isCurrent || togglingPropId ? undefined : () => toggleAssignment(p)}
+                  />
+                );
+              })}
+            </View>
+          </>
+        ) : null}
+      </AppSheet>
 
       {/* KYC rejection reason */}
       <Modal visible={!!rejecting} animationType="fade" transparent onRequestClose={() => setRejecting(null)}>
