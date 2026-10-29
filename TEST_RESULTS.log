@@ -825,3 +825,8 @@ Server: /api/task-manager/** ported from web incl. TaskMessagingService kill swi
 App: app/tasks/** + components/tasks/**, menu entry, deep links.
 Env to copy from web: AISENSY_API_URL, AISENSY_PROJECT_ID, AISENSY_PROJECT_API_KEY, AISENSY_TASK_*_CAMPAIGN (optional).
 Skipped by design: bot, Control Centre, crons, bot admin panels. Follow-up: web RLS on task_assignments/task_templates.
+
+=== 2026-10-29 Small gaps closed ===
+c43e078 reliability contest (+ MST profile panel); 365efe1 + book-room property choice/switcher: HR/CRM room booking without a property;
+f80ea93 screen role check + menus filtered; b707cb8 removed 41 unused files; 5299d7d white-on-teal contrast (primaryFill #4F6E75).
+QA: app tsc 5 baseline; server tsc 0. Not run on device.
