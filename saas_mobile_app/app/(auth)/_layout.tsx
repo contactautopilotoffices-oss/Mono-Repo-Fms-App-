@@ -1,12 +1,12 @@
 // @ts-nocheck
 import React from 'react';
 import { Stack } from 'expo-router';
-import { useColorScheme } from 'react-native';
-import { Colors } from '@/constants/Colors';
+import { useTheme } from '@/context';
 
+// Background follows the IN-APP theme (ThemeContext), like the root StatusBar —
+// not the OS colour scheme (app.json forces dark; the OS may be light).
 export default function AuthLayout() {
-  const colorScheme = useColorScheme() ?? 'light';
-  const theme = Colors[colorScheme];
+  const { colors: theme } = useTheme();
 
   return (
     <Stack

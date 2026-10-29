@@ -1,16 +1,78 @@
-import { Alert, Platform } from 'react-native';
+/**
+ * toast — non-blocking feedback (react-native-toast-message) with a matching haptic.
+ *
+ * Replaces the old Alert.alert implementation; same exported names/signatures.
+ * The themed renderer + host live in components/ui/AppToast.tsx (mounted once in
+ * app/_layout.tsx; AppSheet mounts its own host on Android so toasts show above it).
+ *
+ * Usage:
+ *   import { toast, showToast } from '@/lib/toast';
+ *   toast.success('Reading saved');
+ *   toast.error("Couldn't save", 'Check your connection and try again.');   // optional 2nd line
+ *   toast.fromError(err, "Couldn't save the reading.");   // friendlyError + error toast
+ *   showToast('Copied', 'info');
+ *
+ * Replacing Alert.alert:
+ *   Alert.alert('Success', 'Saved')        →  toast.success('Saved')
+ *   Alert.alert('Error', err.message)      →  toast.fromError(err, "Couldn't save.")
+ *   Keep Alert.alert ONLY for questions that need an answer (confirm delete, etc.).
+ */
+import Toast from 'react-native-toast-message';
+import { haptics } from '@/lib/haptics';
+import { friendlyError } from '@/lib/errors';
 
-export const showToast = (message: string, type: 'success' | 'error' | 'info' | 'warning' = 'success') => {
-  if (Platform.OS === 'web') {
-    window.alert(`${type.toUpperCase()}: ${message}`);
-  } else {
-    Alert.alert(type.toUpperCase(), message);
+export type ToastKind = 'success' | 'error' | 'info' | 'warning';
+
+const VISIBILITY_MS: Record<ToastKind, number> = {
+  success: 2500,
+  info: 3000,
+  warning: 3500,
+  error: 4000,
+};
+
+// Drop exact duplicates fired in quick succession (e.g. double-tap, retry loops).
+let lastKey = '';
+let lastAt = 0;
+
+export const showToast = (
+  message: string,
+  type: ToastKind = 'success',
+  description?: string
+) => {
+  try {
+    const text = String(message ?? '').trim() || (type === 'error' ? 'Something went wrong' : '');
+    const key = `${type}|${text}|${description ?? ''}`;
+    const now = Date.now();
+    if (key === lastKey && now - lastAt < 1200) return;
+    lastKey = key;
+    lastAt = now;
+
+    if (type === 'success') haptics.success();
+    else if (type === 'error') haptics.error();
+    else if (type === 'warning') haptics.warning();
+
+    Toast.show({
+      type,
+      text1: text,
+      text2: description,
+      position: 'top',
+      visibilityTime: VISIBILITY_MS[type],
+    });
+  } catch {
+    // Toast host not mounted yet — never crash a caller over feedback.
   }
 };
 
 export const toast = {
-  success: (message: string) => showToast(message, 'success'),
-  error: (message: string) => showToast(message, 'error'),
-  info: (message: string) => showToast(message, 'info'),
-  warning: (message: string) => showToast(message, 'warning'),
+  success: (message: string, description?: string) => showToast(message, 'success', description),
+  error: (message: string, description?: string) => showToast(message, 'error', description),
+  info: (message: string, description?: string) => showToast(message, 'info', description),
+  warning: (message: string, description?: string) => showToast(message, 'warning', description),
+  /** Error toast with a human message derived from any thrown value. */
+  fromError: (err: unknown, fallback?: string) => showToast(friendlyError(err, fallback), 'error'),
+  hide: () => {
+    try { Toast.hide(); } catch { /* noop */ }
+  },
 };
+
+export default toast;

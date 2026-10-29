@@ -8,13 +8,14 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as SplashScreen from 'expo-splash-screen';
-import { AuthProvider, ThemeProvider } from '@/context';
-import { useColorScheme, View, Text, StyleSheet, AppState } from 'react-native';
+import { AuthProvider, ThemeProvider, useTheme } from '@/context';
+import { View, Text, StyleSheet, AppState, Pressable } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import NotificationBanner from '@/components/notifications/NotificationBanner';
 import { PersistGate } from '@/components/PersistGate';
 import { focusManager } from '@tanstack/react-query';
-import Toast from 'react-native-toast-message';
+import { AppToast } from '@/components/ui/AppToast';
 import { AnimatedSplash } from '@/components/splash/AnimatedSplash';
 import { useAuth } from '@/hooks/useAuth';
 import '@/utils/fontScaling';
@@ -54,7 +55,9 @@ if (typeof window !== 'undefined') {
 // Keep splash screen visible while loading
 SplashScreen.preventAutoHideAsync();
 
-// Error boundary to catch crashes and convert network errors to non-intrusive toasts
+// Error boundary: network errors become a toast; anything else shows a friendly,
+// themed "Something went wrong" screen with "Try again" (resets the boundary).
+// The raw error/stack is logged (console + Sentry), never shown to the user.
 class ErrorBoundary extends Component<{ children: ReactNode; fallback?: ReactNode }, { hasError: boolean; error?: Error }> {
   constructor(props: { children: ReactNode; fallback?: ReactNode }) {
     super(props);
@@ -69,31 +72,65 @@ class ErrorBoundary extends Component<{ children: ReactNode; fallback?: ReactNod
     return { hasError: true, error };
   }
   componentDidCatch(error: Error, info: React.ErrorInfo) {
-    console.log('[ErrorBoundary] Caught:', error.message, info.componentStack);
+    console.error('[ErrorBoundary] Caught:', error?.message, error?.stack, info?.componentStack);
+    try {
+      Sentry.captureException(error, { extra: { componentStack: info?.componentStack } });
+    } catch {
+      // reporting must never throw from the boundary
+    }
   }
+  reset = () => {
+    this.setState({ hasError: false, error: undefined });
+  };
   render() {
     if (this.state.hasError) {
+      // The boundary sits outside the app's ThemeProvider, so give the fallback its own.
       return (
-        <View style={styles.errorContainer}>
-          <Text style={styles.errorTitle}>App Error</Text>
-          <Text style={styles.errorMsg}>{this.state.error?.message}</Text>
-          <Text style={styles.errorStack}>{this.state.error?.stack?.slice(0, 500)}</Text>
-        </View>
+        <ThemeProvider>
+          <ErrorFallback onRetry={this.reset} />
+        </ThemeProvider>
       );
     }
     return this.props.children;
   }
 }
 
+function ErrorFallback({ onRetry }: { onRetry: () => void }) {
+  const { colors, isDark } = useTheme();
+  return (
+    <View style={[styles.errorContainer, { backgroundColor: colors.background }]}>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <View style={[styles.errorIcon, { backgroundColor: colors.error + '1F' }]}>
+        <Ionicons name="alert-circle-outline" size={34} color={colors.error} />
+      </View>
+      <Text style={[styles.errorTitle, { color: colors.textPrimary }]}>Something went wrong</Text>
+      <Text style={[styles.errorMsg, { color: colors.textSecondary }]}>
+        The app hit an unexpected problem. Your data is safe — try again, and if it keeps
+        happening, restart the app.
+      </Text>
+      <Pressable
+        onPress={onRetry}
+        accessibilityRole="button"
+        accessibilityLabel="Try again"
+        hitSlop={8}
+        style={({ pressed }) => [styles.errorButton, { backgroundColor: colors.primary, opacity: pressed ? 0.85 : 1 }]}
+      >
+        <Text style={styles.errorButtonText}>Try again</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  errorContainer: { flex: 1, backgroundColor: '#ffcccc', padding: 20, justifyContent: 'center' },
-  errorTitle: { fontSize: 20, fontWeight: '700', color: '#cc0000', marginBottom: 8 },
-  errorMsg: { fontSize: 14, color: '#333', marginBottom: 8 },
-  errorStack: { fontSize: 10, color: '#666', fontFamily: 'monospace' },
+  errorContainer: { flex: 1, padding: 24, justifyContent: 'center', alignItems: 'center' },
+  errorIcon: { width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center', marginBottom: 20 },
+  errorTitle: { fontSize: 20, fontWeight: '700', marginBottom: 8, textAlign: 'center' },
+  errorMsg: { fontSize: 14, lineHeight: 20, textAlign: 'center', maxWidth: 320, marginBottom: 24 },
+  errorButton: { minHeight: 48, minWidth: 160, paddingHorizontal: 24, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  errorButtonText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
 });
 
 function RootLayoutInner() {
-  const colorScheme = useColorScheme();
   const [appReady, setAppReady] = useState(false);
   const [isHydrated, setIsHydrated] = useState(false);
   const [splashAnimationComplete, setSplashAnimationComplete] = useState(false);
@@ -160,7 +197,6 @@ function RootLayoutInner() {
               <AuthProvider>
                 <BottomSheetModalProvider>
                   <AppContent
-                    colorScheme={colorScheme}
                     appReady={appReady}
                     isHydrated={isHydrated}
                     splashAnimationComplete={splashAnimationComplete}
@@ -179,7 +215,6 @@ function RootLayoutInner() {
 export default Sentry.wrap(RootLayoutInner);
 
 interface AppContentProps {
-  colorScheme: any;
   appReady: boolean;
   isHydrated: boolean;
   splashAnimationComplete: boolean;
@@ -187,7 +222,6 @@ interface AppContentProps {
 }
 
 function AppContent({
-  colorScheme,
   appReady,
   isHydrated,
   splashAnimationComplete,
@@ -201,6 +235,8 @@ function AppContent({
   useNetworkMonitor();
 
   const { isLoading: isAuthLoading, isMembershipLoading } = useAuth();
+  // StatusBar follows the IN-APP theme (ThemeContext), not the OS scheme.
+  const { isDark } = useTheme();
 
   // Track whether the app has been backgrounded so we can skip the animated splash on resume
   const hasBeenInactive = useRef(false);
@@ -233,8 +269,10 @@ function AppContent({
     <>
       <NotificationBanner />
       <Stack screenOptions={{ headerShown: false, animation: 'fade' }} />
-      <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
-      <Toast />
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      {/* Themed toast host; on iOS it sits in a FullWindowOverlay above native modals.
+          AppSheet mounts its own host on Android (modals are separate windows there). */}
+      <AppToast overlay />
 
       {/* Premium Animated Splash - renders over the app until startup completes
           and the logo zoom-out animation finishes */}

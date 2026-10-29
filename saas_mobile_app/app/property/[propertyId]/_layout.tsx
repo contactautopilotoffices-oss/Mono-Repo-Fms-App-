@@ -1,7 +1,7 @@
 // @ts-nocheck
 'use client';
 import React, { useState, useEffect, useMemo } from 'react';
-import { useGlobalSearchParams, usePathname, useRouter, Slot } from 'expo-router';
+import { useGlobalSearchParams, usePathname, useRouter, Stack } from 'expo-router';
 import {
   View,
   Text,
@@ -11,7 +11,16 @@ import {
   ActivityIndicator,
   useWindowDimensions,
   Pressable,
+  BackHandler,
 } from 'react-native';
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withTiming,
+  Easing,
+  interpolate,
+} from 'react-native-reanimated';
+import { haptics } from '@/lib/haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/hooks/useAuth';
 import { useQuery } from '@tanstack/react-query';
@@ -163,6 +172,7 @@ function Sidebar({
   role,
   isMobile,
   onNavigate,
+  mobileProgress,
 }: {
   currentRoute: string;
   onNewRequest: () => void;
@@ -171,7 +181,12 @@ function Sidebar({
   role: string;
   isMobile: boolean;
   onNavigate: () => void;
+  /** 0 = closed, 1 = open. Drives the mobile slide-in on the UI thread. */
+  mobileProgress: { value: number };
 }) {
+  // On mobile the drawer always renders its full content and slides in/out;
+  // the icon-only "collapsed" rail is a tablet/desktop-only state.
+  const railCollapsed = !isMobile && collapsed;
   const { user, signOut } = useAuth();
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const pathname = usePathname();
@@ -209,9 +224,18 @@ function Sidebar({
   const textPrimary = isDark ? '#F8FAFC' : '#1A2332';
   const textSecondary = isDark ? 'rgba(230,235,238,0.5)' : 'rgba(26,35,50,0.5)';
   const primary = '#708F96';
+  const sidebarBg = isDark ? '#0B0B0F' : '#FFFFFF';
+  const activeText = isDark ? '#FFFFFF' : primary;
 
-  const currentW = isMobile ? (collapsed ? 0 : SIDEBAR_WIDTH) : (collapsed ? 72 : SIDEBAR_WIDTH);
-  const sidebarLeft = isMobile ? (collapsed ? -SIDEBAR_WIDTH : 0) : 0;
+  // Mobile: fixed width, slides with translateX. Tablet/desktop: width rail as before.
+  const currentW = isMobile ? SIDEBAR_WIDTH : (collapsed ? 72 : SIDEBAR_WIDTH);
+
+  const mobileSlideStyle = useAnimatedStyle(() => {
+    if (!isMobile) return { transform: [{ translateX: 0 }] };
+    return {
+      transform: [{ translateX: interpolate(mobileProgress.value, [0, 1], [-SIDEBAR_WIDTH - 2, 0]) }],
+    };
+  });
 
   const filteredItems = getFilteredNavItems(role);
   const operationsItems = filteredItems.filter((i) => NAV_SECTIONS[0].routes.includes(i.route));
@@ -223,7 +247,7 @@ function Sidebar({
       (item.route === 'dashboard' && (currentRoute === 'dashboard' || currentRoute === 'index'));
     const Icon = item.icon;
 
-    if (collapsed) {
+    if (railCollapsed) {
       return (
         <TouchableOpacity
           key={item.route}
@@ -234,7 +258,7 @@ function Sidebar({
           <View style={styles.navItemIconCentered}>
             <Icon
               size={18}
-              color={isActive ? '#FFFFFF' : (isDark ? 'rgba(230,235,238,0.45)' : 'rgba(26,35,50,0.45)')}
+              color={isActive ? activeText : (isDark ? 'rgba(230,235,238,0.45)' : 'rgba(26,35,50,0.45)')}
               strokeWidth={1.5}
             />
           </View>
@@ -252,13 +276,13 @@ function Sidebar({
         <View style={styles.navItemInner}>
           <Icon
             size={18}
-            color={isActive ? '#FFFFFF' : (isDark ? 'rgba(230,235,238,0.55)' : 'rgba(26,35,50,0.55)')}
+            color={isActive ? activeText : (isDark ? 'rgba(230,235,238,0.55)' : 'rgba(26,35,50,0.55)')}
             strokeWidth={1.5}
           />
           <Text
             style={[
               styles.navItemLabel,
-              { color: isActive ? '#FFFFFF' : (isDark ? 'rgba(230,235,238,0.75)' : 'rgba(26,35,50,0.75)') },
+              { color: isActive ? activeText : (isDark ? 'rgba(230,235,238,0.75)' : 'rgba(26,35,50,0.75)') },
             ]}
           >
             {item.label}
@@ -269,26 +293,29 @@ function Sidebar({
   };
 
   return (
-    <View
+    <Animated.View
       style={[styles.sidebar, {
         borderRightColor: borderColor,
         width: currentW,
-        left: sidebarLeft,
-        backgroundColor: '#0B0B0F',
-      }]}
+        left: 0,
+        backgroundColor: sidebarBg,
+      }, mobileSlideStyle]}
     >
       {/* Header: Logo + close/collapse */}
       <View style={styles.sidebarHeader}>
-        {!collapsed ? <AnimatedLogo size="lg" /> : <AnimatedLogo size="md" />}
+        {!railCollapsed ? <AnimatedLogo size="lg" /> : <AnimatedLogo size="md" />}
         <TouchableOpacity
-          style={[styles.collapseBtn, { backgroundColor: 'rgba(255,255,255,0.06)' }]}
+          style={[styles.collapseBtn, { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.05)' }]}
           onPress={onToggle}
           activeOpacity={0.7}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={isMobile ? 'Close menu' : (collapsed ? 'Expand menu' : 'Collapse menu')}
         >
           <Ionicons
             name={isMobile ? 'close-outline' : (collapsed ? 'menu-outline' : 'chevron-back-outline')}
             size={isMobile ? 24 : (collapsed ? 20 : 16)}
-            color="rgba(255,255,255,0.5)"
+            color={isDark ? 'rgba(255,255,255,0.5)' : 'rgba(26,35,50,0.55)'}
           />
         </TouchableOpacity>
       </View>
@@ -297,23 +324,23 @@ function Sidebar({
       <ScrollView
         style={{ flex: 1 }}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingVertical: 4, paddingHorizontal: collapsed ? 10 : 12 }}
+        contentContainerStyle={{ paddingVertical: 4, paddingHorizontal: railCollapsed ? 10 : 12 }}
       >
         {/* OPERATIONS */}
-        {operationsItems.length > 0 && !collapsed && (
+        {operationsItems.length > 0 && !railCollapsed && (
           <Text style={[styles.sectionLabel, { color: textSecondary }]}>OPERATIONS</Text>
         )}
         {operationsItems.map(renderNavItem)}
 
         {/* UTILITIES */}
-        {utilitiesItems.length > 0 && !collapsed && (
+        {utilitiesItems.length > 0 && !railCollapsed && (
           <Text style={[styles.sectionLabel, { color: textSecondary }]}>UTILITIES</Text>
         )}
         {utilitiesItems.map(renderNavItem)}
       </ScrollView>
 
       {/* Bottom: Logout only */}
-      <View style={[styles.sidebarBottom, { borderTopColor: 'rgba(255,255,255,0.06)' }]}>
+      <View style={[styles.sidebarBottom, { borderTopColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)' }]}>
         <TouchableOpacity
           style={styles.logoutRow}
           onPress={async () => {
@@ -323,10 +350,10 @@ function Sidebar({
           activeOpacity={0.7}
         >
           <LogOut size={16} color="#EF4444" strokeWidth={1.5} />
-          {!collapsed && <Text style={styles.logoutText}>Logout</Text>}
+          {!railCollapsed && <Text style={styles.logoutText}>Logout</Text>}
         </TouchableOpacity>
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -411,6 +438,51 @@ export default function PropertyLayout() {
   useEffect(() => {
     setSidebarCollapsed(isMobile);
   }, [isMobile]);
+
+  // Mobile sidebar + backdrop animate on the UI thread (translateX + opacity)
+  // instead of snapping in/out.
+  const sidebarProgress = useSharedValue(sidebarCollapsed ? 0 : 1);
+  useEffect(() => {
+    sidebarProgress.value = withTiming(sidebarCollapsed ? 0 : 1, {
+      duration: sidebarCollapsed ? 200 : 260,
+      easing: sidebarCollapsed ? Easing.in(Easing.cubic) : Easing.out(Easing.cubic),
+    });
+  }, [sidebarCollapsed, sidebarProgress]);
+  const backdropAnimStyle = useAnimatedStyle(() => ({ opacity: sidebarProgress.value }));
+  const toggleSidebar = React.useCallback(() => setSidebarCollapsed((c) => !c), []);
+
+  // Any navigation closes the mobile sidebar (so it never stays "open" behind a
+  // full-screen route and swallows Android back).
+  useEffect(() => {
+    if (isMobile) setSidebarCollapsed(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname]);
+
+  // Android back closes the open mobile sidebar first.
+  const mobileSidebarOpen = isMobile && !sidebarCollapsed;
+  useEffect(() => {
+    if (!mobileSidebarOpen) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setSidebarCollapsed(true);
+      return true;
+    });
+    return () => sub.remove();
+  }, [mobileSidebarOpen]);
+
+  // Native stack for everything inside the property: push/pop animate and iOS
+  // edge-swipe-back works (was <Slot/>: instant swaps, no swipe-back).
+  // fullScreenGestureEnabled stays off: full-width back swipes would fight the
+  // horizontal gestures inside screens (flow-map drag, swipe cards, pagers).
+  const stackScreenOptions = useMemo(
+    () => ({
+      headerShown: false,
+      animation: 'slide_from_right' as const,
+      gestureEnabled: true,
+      fullScreenGestureEnabled: false,
+      contentStyle: { backgroundColor: colors.background },
+    }),
+    [colors.background]
+  );
 
   // ---- Access check via web API (mirrors GET /api/auth/property-access) ----
   // Previously an effect with `pathname` in its deps re-ran the network check on
@@ -595,15 +667,57 @@ export default function PropertyLayout() {
   }
 
   if (!role && accessState.authorized === false) {
+    const canSwitchProperty = (membership?.properties?.length ?? 0) > 0;
     return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#000', padding: 24 }}>
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background, padding: 24, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }}>
         <View style={styles.errorIcon}>
-          <Text style={styles.errorIconText}>!</Text>
+          <Ionicons name="lock-closed-outline" size={28} color="#EF4444" />
         </View>
-        <Text style={styles.errorTitle}>Access Denied</Text>
-        <Text style={styles.errorMessage}>
+        <Text style={[styles.errorTitle, { color: colors.textPrimary }]}>Access Denied</Text>
+        <Text style={[styles.errorMessage, { color: colors.textSecondary }]}>
           You don't have permission to access this property. Contact your administrator.
         </Text>
+        <View style={styles.deniedActions}>
+          <TouchableOpacity
+            style={[styles.deniedPrimaryBtn, { backgroundColor: colors.primary }]}
+            onPress={() => {
+              haptics.tap();
+              if (router.canGoBack()) router.back();
+              else router.replace('/' as never);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            activeOpacity={0.8}
+          >
+            <Text style={styles.deniedPrimaryText}>Go back</Text>
+          </TouchableOpacity>
+          {canSwitchProperty && (
+            <TouchableOpacity
+              style={[styles.deniedSecondaryBtn, { borderColor: colors.border }]}
+              onPress={() => {
+                haptics.tap();
+                router.replace('/(auth)/property-selection' as never);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Switch property"
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.deniedSecondaryText, { color: colors.textPrimary }]}>Switch property</Text>
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity
+            style={styles.deniedLinkBtn}
+            onPress={async () => {
+              haptics.tap();
+              try { await signOut(); } finally { router.replace('/login' as never); }
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Sign out"
+            hitSlop={8}
+          >
+            <Text style={styles.deniedLinkText}>Sign out</Text>
+          </TouchableOpacity>
+        </View>
       </View>
     );
   }
@@ -611,61 +725,67 @@ export default function PropertyLayout() {
   const isTenantRoute = pathname?.includes('/tenant');
   const showTenantNav = role === 'tenant' || role === 'super_tenant' || isTenantRoute;
 
-  if (isFullScreen) {
-    return (
-      <PropertyContext.Provider value={propertyInfo}>
-        <View style={{ flex: 1, backgroundColor: colors.background }}>
-          <Slot />
-          {showTenantNav ? <TenantBottomNav /> : <GlobalBottomNav />}
-        </View>
-      </PropertyContext.Provider>
-    );
-  }
+  // ONE stable tree for both modes: the Stack must stay mounted at the same
+  // position when moving between full-screen and sidebar routes (e.g. dashboard
+  // -> tickets), otherwise its history and push animations would be lost.
+  const showSidebar = !isFullScreen;
+  const membershipRoleForModal =
+    membershipRole === 'org_super_admin' ? 'super_admin'
+    : membershipRole === 'property_admin' ? 'admin'
+    : (membershipRole === 'tenant' || membershipRole === 'super_tenant' || membershipRole === 'client') ? 'tenant'
+    : 'staff';
 
   return (
     <PropertyContext.Provider value={propertyInfo}>
-      <SidebarToggleContext.Provider value={() => setSidebarCollapsed(c => !c)}>
-        <View style={styles.container}>
-          {/* Mobile backdrop when sidebar expanded */}
-          {isMobile && !sidebarCollapsed && (
-            <Pressable
-              style={styles.mobileBackdrop}
-              onPress={() => setSidebarCollapsed(true)}
-            />
+      <SidebarToggleContext.Provider value={showSidebar ? toggleSidebar : null}>
+        <View style={showSidebar ? styles.container : { flex: 1, backgroundColor: colors.background }}>
+          {/* Content: children render in a native Stack (push/pop animations, swipe-back) */}
+          <View style={[styles.contentArea, {
+            backgroundColor: colors.background,
+            marginLeft: showSidebar && !isMobile ? (sidebarCollapsed ? 72 : SIDEBAR_WIDTH) : 0,
+          }]}>
+            <Stack screenOptions={stackScreenOptions} />
+          </View>
+
+          {/* Mobile backdrop when sidebar expanded (fades with the slide) */}
+          {showSidebar && isMobile && (
+            <Animated.View
+              style={[styles.mobileBackdrop, backdropAnimStyle]}
+              pointerEvents={sidebarCollapsed ? 'none' : 'auto'}
+            >
+              <Pressable
+                style={StyleSheet.absoluteFill}
+                onPress={() => setSidebarCollapsed(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Close menu"
+              />
+            </Animated.View>
           )}
 
           {/* Persistent Sidebar */}
-          <Sidebar
-            currentRoute={currentRoute}
-            onNewRequest={() => setTicketModalVisible(true)}
-            collapsed={sidebarCollapsed}
-            onToggle={() => setSidebarCollapsed(c => !c)}
-            role={role}
-            isMobile={isMobile}
-            onNavigate={() => setSidebarCollapsed(true)}
-          />
+          {showSidebar && (
+            <Sidebar
+              currentRoute={currentRoute}
+              onNewRequest={() => setTicketModalVisible(true)}
+              collapsed={sidebarCollapsed}
+              onToggle={toggleSidebar}
+              role={role}
+              isMobile={isMobile}
+              onNavigate={() => setSidebarCollapsed(true)}
+              mobileProgress={sidebarProgress}
+            />
+          )}
 
-          {/* Content — children render here via Expo Router file-based routing */}
-          <View style={[styles.contentArea, {
-            backgroundColor: colors.background,
-            marginLeft: isMobile ? 0 : (sidebarCollapsed ? 72 : SIDEBAR_WIDTH),
-          }]}>
-            <Slot />
-          </View>
-
-          {/* New Request — ticket modal with AI classification */}
-          <TicketCreateModal
-            isOpen={ticketModalVisible}
-            onClose={() => setTicketModalVisible(false)}
-            propertyId={propertyId ?? ''}
-            organizationId={membership?.org_id ?? ''}
-            role={
-              membershipRole === 'org_super_admin' ? 'super_admin'
-              : membershipRole === 'property_admin' ? 'admin'
-              : (membershipRole === 'tenant' || membershipRole === 'super_tenant' || membershipRole === 'client') ? 'tenant'
-              : 'staff'
-            }
-          />
+          {/* New Request: ticket modal with AI classification */}
+          {showSidebar && (
+            <TicketCreateModal
+              isOpen={ticketModalVisible}
+              onClose={() => setTicketModalVisible(false)}
+              propertyId={propertyId ?? ''}
+              organizationId={membership?.org_id ?? ''}
+              role={membershipRoleForModal}
+            />
+          )}
           {showTenantNav ? <TenantBottomNav /> : <GlobalBottomNav />}
         </View>
       </SidebarToggleContext.Provider>
@@ -686,7 +806,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     backgroundColor: 'rgba(0,0,0,0.5)',
-    zIndex: 1,
+    zIndex: 2,
   },
   sidebar: {
     position: 'absolute',
@@ -695,12 +815,11 @@ const styles = StyleSheet.create({
     bottom: 0,
     width: SIDEBAR_WIDTH,
     borderRightWidth: 1,
-    zIndex: 2,
+    zIndex: 3,
     overflow: 'hidden',
   },
   contentArea: {
     flex: 1,
-    marginLeft: SIDEBAR_WIDTH,
     zIndex: 1,
   },
   sidebarHeader: {
@@ -788,23 +907,55 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 20,
   },
-  errorIconText: {
-    fontSize: 28,
-    fontWeight: '700',
-    color: '#EF4444',
-  },
   errorTitle: {
     fontSize: 22,
     fontWeight: '700',
-    color: '#1a1a1a',
     marginBottom: 8,
     textAlign: 'center',
   },
   errorMessage: {
     fontSize: 14,
-    color: '#666',
     textAlign: 'center',
     lineHeight: 20,
     maxWidth: 320,
+  },
+  deniedActions: {
+    marginTop: 28,
+    width: '100%',
+    maxWidth: 320,
+    gap: 12,
+    alignItems: 'stretch',
+  },
+  deniedPrimaryBtn: {
+    minHeight: 48,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deniedPrimaryText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  deniedSecondaryBtn: {
+    minHeight: 48,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deniedSecondaryText: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  deniedLinkBtn: {
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deniedLinkText: {
+    color: '#EF4444',
+    fontSize: 14,
+    fontWeight: '600',
   },
 });

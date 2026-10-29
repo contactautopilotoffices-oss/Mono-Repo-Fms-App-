@@ -1,6 +1,17 @@
+/**
+ * SkeletonLoader — whole-area placeholder built from the themed ui/Skeleton.
+ * Renders correctly in light and dark (card tint comes from the theme).
+ *
+ * Props: type ('list' | 'grid' | 'detail' | 'dashboard' | 'notification'), count (5)
+ *
+ * Usage:
+ *   import SkeletonLoader from '@/components/ui/SkeletonLoader';
+ *   if (isLoading && !data) return <SkeletonLoader type="list" count={6} />;
+ * Prefer <LoadingState /> from components/ui/StateViews for new code.
+ */
 import React from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
-import Skeleton from './Skeleton';
+import Skeleton, { useSkeletonColors } from './Skeleton';
 
 interface SkeletonLoaderProps {
   type?: 'list' | 'grid' | 'detail' | 'dashboard' | 'notification';
@@ -8,6 +19,7 @@ interface SkeletonLoaderProps {
 }
 
 export default function SkeletonLoader({ type = 'list', count = 5 }: SkeletonLoaderProps) {
+  const { card } = useSkeletonColors();
   const renderItem = (index: number) => {
     switch (type) {
       case 'grid':
@@ -47,7 +59,7 @@ export default function SkeletonLoader({ type = 'list', count = 5 }: SkeletonLoa
         );
       case 'notification':
         return (
-          <View key={index} style={styles.notificationItem}>
+          <View key={index} style={[styles.notificationItem, { backgroundColor: card }]}>
             <Skeleton width={44} height={44} borderRadius={12} />
             <View style={styles.notificationContent}>
               <View style={styles.notificationHeader}>
@@ -63,7 +75,7 @@ export default function SkeletonLoader({ type = 'list', count = 5 }: SkeletonLoa
       case 'list':
       default:
         return (
-          <View key={index} style={styles.listItem}>
+          <View key={index} style={[styles.listItem, { backgroundColor: card }]}>
             <Skeleton width={50} height={50} borderRadius={8} />
             <View style={styles.listContent}>
               <Skeleton height={16} width="70%" />
@@ -75,7 +87,7 @@ export default function SkeletonLoader({ type = 'list', count = 5 }: SkeletonLoa
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={type === 'grid' ? styles.gridContainer : styles.listContainer} showsVerticalScrollIndicator={false}>
+    <ScrollView style={styles.container} accessibilityLabel="Loading" accessibilityRole="progressbar" contentContainerStyle={type === 'grid' ? styles.gridContainer : styles.listContainer} showsVerticalScrollIndicator={false}>
       {Array.from({ length: count }).map((_, index) => renderItem(index))}
     </ScrollView>
   );
@@ -99,7 +111,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     padding: 16,
-    backgroundColor: 'rgba(255,255,255,0.02)',
     borderRadius: 12,
   },
   listContent: {
@@ -108,7 +119,6 @@ const styles = StyleSheet.create({
   },
   notificationItem: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(255,255,255,0.05)',
     borderRadius: 12,
     padding: 14,
   },

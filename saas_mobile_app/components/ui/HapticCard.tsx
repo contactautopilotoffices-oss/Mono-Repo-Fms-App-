@@ -1,11 +1,37 @@
+/**
+ * HapticCard — press-and-hold ("dwell") card that expands to show more detail.
+ *
+ * Hold for 2 s → the card expands (success haptic); release while expanded →
+ * it collapses (selection haptic). The dwell progress bar, scale and expand
+ * animations all run on the UI thread (Reanimated): no JS intervals or
+ * per-frame setState. Themed for light/dark.
+ *
+ * Props (unchanged): id, isExpanded, onActivate(id | null), baseContent,
+ *                    expandedContent?, style?
+ * HapticCardGrid: { children, style? } — manages which card is expanded.
+ *
+ * Usage:
+ *   <HapticCardGrid>
+ *     <HapticCard id="power" isExpanded={false} onActivate={() => {}}
+ *       baseContent={<Kpi label="Power" value="412 kWh" />}
+ *       expandedContent={<PowerBreakdown />} />
+ *   </HapticCardGrid>
+ */
 import React, { useState, useRef, useCallback, useEffect } from 'react';
-import {
-  View,
-  StyleSheet,
-  Animated,
-  Pressable,
-  ViewStyle,
-} from 'react-native';
+import { View, StyleSheet, Pressable, ViewStyle, StyleProp } from 'react-native';
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withSpring,
+  withTiming,
+  cancelAnimation,
+  Easing,
+  FadeIn,
+  FadeOut,
+  LinearTransition,
+} from 'react-native-reanimated';
+import { useTheme } from '@/context';
+import { haptics } from '@/lib/haptics';
 
 const DWELL_DURATION_MS = 2000;
 
@@ -15,7 +41,7 @@ interface HapticCardProps {
   onActivate: (id: string | null) => void;
   baseContent: React.ReactNode;
   expandedContent?: React.ReactNode;
-  style?: ViewStyle;
+  style?: StyleProp<ViewStyle>;
 }
 
 export const HapticCard: React.FC<HapticCardProps> = ({
@@ -26,86 +52,84 @@ export const HapticCard: React.FC<HapticCardProps> = ({
   expandedContent,
   style,
 }) => {
+  const { isDark } = useTheme();
   const [isDwelling, setIsDwelling] = useState(false);
-  const [dwellProgress, setDwellProgress] = useState(0);
   const dwellTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const progressIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const scaleAnim = useRef(new Animated.Value(1)).current;
-  const expandAnim = useRef(new Animated.Value(0)).current;
+  const scale = useSharedValue(1);
+  const dwell = useSharedValue(0);
 
-  const clearTimers = useCallback(() => {
+  const clearTimer = useCallback(() => {
     if (dwellTimerRef.current) clearTimeout(dwellTimerRef.current);
-    if (progressIntervalRef.current) clearInterval(progressIntervalRef.current);
     dwellTimerRef.current = null;
-    progressIntervalRef.current = null;
   }, []);
 
   useEffect(() => {
-    Animated.spring(scaleAnim, {
-      toValue: isExpanded ? 1.02 : 1,
-      damping: 15,
-      stiffness: 200,
-      useNativeDriver: true,
-    }).start();
+    scale.value = withSpring(isExpanded ? 1.02 : 1, { damping: 15, stiffness: 200 });
+  }, [isExpanded, scale]);
 
-    Animated.timing(expandAnim, {
-      toValue: isExpanded ? 1 : 0,
-      duration: 300,
-      useNativeDriver: false,
-    }).start();
-  }, [isExpanded]);
-
-  useEffect(() => () => clearTimers(), [clearTimers]);
+  useEffect(() => () => clearTimer(), [clearTimer]);
 
   const handlePressIn = () => {
     if (isExpanded) return;
     setIsDwelling(true);
-    setDwellProgress(0);
-
-    const startTime = Date.now();
-    progressIntervalRef.current = setInterval(() => {
-      const elapsed = Date.now() - startTime;
-      setDwellProgress(Math.min((elapsed / DWELL_DURATION_MS) * 100, 100));
-    }, 50);
-
+    haptics.select();
+    dwell.value = 0;
+    dwell.value = withTiming(1, { duration: DWELL_DURATION_MS, easing: Easing.linear });
     dwellTimerRef.current = setTimeout(() => {
-      clearTimers();
+      clearTimer();
       setIsDwelling(false);
+      haptics.success();
       onActivate(id);
     }, DWELL_DURATION_MS);
   };
 
   const handlePressOut = () => {
-    clearTimers();
+    clearTimer();
+    cancelAnimation(dwell);
+    dwell.value = 0;
     setIsDwelling(false);
-    setDwellProgress(0);
-    if (isExpanded) onActivate(null);
+    if (isExpanded) {
+      haptics.select();
+      onActivate(null);
+    }
   };
+
+  const cardStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const progressStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: dwell.value }] }));
+
+  const palette = isDark
+    ? { bg: '#1E1E1E', border: 'rgba(255,255,255,0.08)', dwell: 'rgba(255,255,255,0.25)', track: 'rgba(255,255,255,0.06)', fill: '#8AA5AC', divider: 'rgba(255,255,255,0.06)' }
+    : { bg: '#FFFFFF', border: '#F1F5F9', dwell: '#CBD5E1', track: '#F1F5F9', fill: '#94A3B8', divider: '#F1F5F9' };
 
   return (
     <Animated.View
+      layout={LinearTransition.duration(250)}
       style={[
         styles.card,
-        { transform: [{ scale: scaleAnim }] },
+        { backgroundColor: palette.bg, borderColor: palette.border },
         isExpanded && styles.expanded,
-        isDwelling && styles.dwelling,
+        isDwelling && { borderColor: palette.dwell, borderWidth: 2 },
         style,
+        cardStyle,
       ]}
     >
-      <Pressable onPressIn={handlePressIn} onPressOut={handlePressOut}>
-        {/* Dwell Progress */}
+      <Pressable onPressIn={handlePressIn} onPressOut={handlePressOut} accessibilityRole="button" accessibilityState={{ expanded: isExpanded }}>
         {isDwelling && (
-          <View style={styles.progressTrack}>
-            <View style={[styles.progressFill, { width: `${dwellProgress}%` as any }]} />
+          <View style={[styles.progressTrack, { backgroundColor: palette.track }]}>
+            <Animated.View style={[styles.progressFill, { backgroundColor: palette.fill }, progressStyle]} />
           </View>
         )}
 
-        {/* Base Content */}
         <View style={styles.content}>{baseContent}</View>
 
-        {/* Expanded Content */}
         {isExpanded && expandedContent && (
-          <View style={styles.expandedContent}>{expandedContent}</View>
+          <Animated.View
+            entering={FadeIn.duration(220)}
+            exiting={FadeOut.duration(150)}
+            style={[styles.expandedContent, { borderTopColor: palette.divider }]}
+          >
+            {expandedContent}
+          </Animated.View>
         )}
       </Pressable>
     </Animated.View>
@@ -114,7 +138,7 @@ export const HapticCard: React.FC<HapticCardProps> = ({
 
 interface HapticCardGridProps {
   children: React.ReactNode;
-  style?: ViewStyle;
+  style?: StyleProp<ViewStyle>;
 }
 
 export const HapticCardGrid: React.FC<HapticCardGridProps> = ({ children, style }) => {
@@ -138,8 +162,6 @@ const styles = StyleSheet.create({
   card: {
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: '#F1F5F9',
-    backgroundColor: '#FFFFFF',
     overflow: 'hidden',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
@@ -153,10 +175,6 @@ const styles = StyleSheet.create({
     shadowRadius: 24,
     elevation: 8,
   },
-  dwelling: {
-    borderColor: '#CBD5E1',
-    borderWidth: 2,
-  },
   content: {
     padding: 24,
   },
@@ -164,16 +182,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingBottom: 24,
     borderTopWidth: 1,
-    borderTopColor: '#F8FAFC',
   },
   progressTrack: {
     height: 3,
-    backgroundColor: '#F1F5F9',
+    overflow: 'hidden',
   },
   progressFill: {
     height: 3,
-    backgroundColor: '#94A3B8',
-    borderRadius: 2,
+    width: '100%',
+    transformOrigin: 'left',
   },
   grid: {
     flexDirection: 'row',

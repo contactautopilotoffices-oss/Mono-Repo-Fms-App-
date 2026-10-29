@@ -1,53 +1,33 @@
-// @ts-nocheck
-import React, { useEffect, useRef } from 'react';
-import { View, Animated, StyleSheet, ViewStyle } from 'react-native';
+/**
+ * shared/Skeleton — kept for existing imports; delegates to the single themed
+ * base in components/ui/Skeleton (UI-thread shimmer, light + dark).
+ *
+ * `isDark` now defaults to the in-app theme (it used to default to light,
+ * which drew near-invisible blocks on the dark app). Pass it only to force.
+ *
+ * Usage: import { Skeleton } from '@/components/shared/Skeleton';
+ *        <Skeleton width="70%" height={14} borderRadius={6} />
+ */
+import React from 'react';
+import { ViewStyle, DimensionValue, StyleProp } from 'react-native';
+import BaseSkeleton from '@/components/ui/Skeleton';
 
 interface SkeletonProps {
   width?: number | string;
   height?: number | string;
   borderRadius?: number;
-  style?: ViewStyle;
+  style?: StyleProp<ViewStyle>;
   isDark?: boolean;
 }
 
-export const Skeleton = ({ width, height, borderRadius = 4, style, isDark = false }: SkeletonProps) => {
-  const animatedValue = useRef(new Animated.Value(0)).current;
+export const Skeleton = ({ width, height, borderRadius = 4, style, isDark }: SkeletonProps) => (
+  <BaseSkeleton
+    width={(width ?? '100%') as DimensionValue}
+    height={(height ?? 20) as DimensionValue}
+    borderRadius={borderRadius}
+    style={style}
+    isDark={isDark}
+  />
+);
 
-  useEffect(() => {
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(animatedValue, {
-          toValue: 1,
-          duration: 1000,
-          useNativeDriver: true,
-        }),
-        Animated.timing(animatedValue, {
-          toValue: 0,
-          duration: 1000,
-          useNativeDriver: true,
-        }),
-      ])
-    ).start();
-  }, [animatedValue]);
-
-  const backgroundColor = animatedValue.interpolate({
-    inputRange: [0, 1],
-    outputRange: isDark 
-      ? ['rgba(255, 255, 255, 0.05)', 'rgba(255, 255, 255, 0.15)'] 
-      : ['rgba(0, 0, 0, 0.05)', 'rgba(0, 0, 0, 0.15)'],
-  });
-
-  return (
-    <Animated.View
-      style={[
-        {
-          width,
-          height,
-          borderRadius,
-          backgroundColor,
-        },
-        style,
-      ]}
-    />
-  );
-};
+export default Skeleton;

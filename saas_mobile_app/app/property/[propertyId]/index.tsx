@@ -49,11 +49,8 @@ export default function PropertyIndex() {
   const isProcurement = propRole === 'procurement' || orgRole === 'procurement';
   const isSecurity = propRole === 'security';
 
-  // Lovable test dashboards — email-gated override
-  const userEmail = user.email?.toLowerCase() ?? '';
-  if (userEmail === 'srustikarta2022@gmail.com') {
-    return <Redirect href={`/property/${propertyId}/lovable-mst`} />;
-  }
+  // (Removed: a hard-coded email override that forced one test account onto the
+  // lovable-mst dashboard regardless of role. Everyone is now routed by role.)
 
   if (isTenant) {
     return <Redirect href={`/property/${propertyId}/tenant`} />;

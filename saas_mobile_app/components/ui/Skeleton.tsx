@@ -1,65 +1,90 @@
+/**
+ * Skeleton — the ONE themed skeleton block. Shimmer runs on the UI thread
+ * (Reanimated shared values; no JS timers, no re-render on layout).
+ *
+ * Works in light and dark: colours come from the in-app theme. `isDark` is
+ * still accepted to force a palette (e.g. a skeleton drawn over a dark hero
+ * image while the app is in light mode).
+ *
+ * Props: width ('100%'), height (20), borderRadius (8), style, isDark?
+ *
+ * Usage:
+ *   import Skeleton from '@/components/ui/Skeleton';      // default export
+ *   (no named `Skeleton` export: ui/index re-exports web-compat's Skeleton)
+ *   <Skeleton height={16} width="60%" />
+ *   <Skeleton width={44} height={44} borderRadius={22} />
+ * Whole-screen placeholders: components/ui/SkeletonLoader or StateViews' LoadingState.
+ */
 import React, { useEffect } from 'react';
-import { View, StyleSheet, ViewStyle, DimensionValue, LayoutChangeEvent } from 'react-native';
+import { View, StyleSheet, ViewStyle, DimensionValue, LayoutChangeEvent, StyleProp } from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
   withRepeat,
   withTiming,
   Easing,
-  interpolate,
+  cancelAnimation,
 } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useTheme } from '@/context';
 
-interface SkeletonProps {
+export interface SkeletonProps {
   width?: DimensionValue;
   height?: DimensionValue;
   borderRadius?: number;
-  style?: ViewStyle;
+  style?: StyleProp<ViewStyle>;
+  /** Force a palette; defaults to the in-app theme. */
   isDark?: boolean;
 }
 
-export default function Skeleton({ width = '100%', height = 20, borderRadius = 8, style, isDark = true }: SkeletonProps) {
-  const animatedValue = useSharedValue(0);
-  const [layoutWidth, setLayoutWidth] = React.useState<number>(0);
+/** Skeleton palette for the current theme (also used by SkeletonLoader card backgrounds). */
+export function useSkeletonColors(forceDark?: boolean) {
+  const { isDark: themeDark } = useTheme();
+  const dark = forceDark ?? themeDark;
+  return dark
+    ? { base: 'rgba(255,255,255,0.07)', highlight: 'rgba(255,255,255,0.10)', card: 'rgba(255,255,255,0.03)' }
+    : { base: 'rgba(15,23,42,0.07)', highlight: 'rgba(255,255,255,0.65)', card: 'rgba(15,23,42,0.03)' };
+}
+
+function Skeleton({ width = '100%', height = 20, borderRadius = 8, style, isDark }: SkeletonProps) {
+  const { base, highlight } = useSkeletonColors(isDark);
+  const progress = useSharedValue(0);
+  const layoutWidth = useSharedValue(0);
 
   useEffect(() => {
-    animatedValue.value = withRepeat(
-      withTiming(1, { duration: 1200, easing: Easing.linear }),
-      -1,
-      false
-    );
-  }, []);
+    progress.value = withRepeat(withTiming(1, { duration: 1200, easing: Easing.inOut(Easing.ease) }), -1, false);
+    return () => cancelAnimation(progress);
+  }, [progress]);
 
-  const animatedStyle = useAnimatedStyle(() => {
-    const translateX = interpolate(
-      animatedValue.value,
-      [0, 1],
-      [-layoutWidth || -300, layoutWidth || 300]
-    );
-
+  const shimmerStyle = useAnimatedStyle(() => {
+    const w = layoutWidth.value || 300;
     return {
-      transform: [{ translateX }],
+      opacity: layoutWidth.value > 0 ? 1 : 0,
+      transform: [{ translateX: -w + progress.value * 2 * w }],
     };
   });
 
-  const baseColor = isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)';
-  const highlightColor = isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.15)';
+  const onLayout = (e: LayoutChangeEvent) => {
+    layoutWidth.value = e.nativeEvent.layout.width;
+  };
 
   return (
-    <View 
-      style={[{ width, height, borderRadius, backgroundColor: baseColor, overflow: 'hidden' }, style]}
-      onLayout={(e: LayoutChangeEvent) => setLayoutWidth(e.nativeEvent.layout.width)}
+    <View
+      style={[{ width, height, borderRadius, backgroundColor: base, overflow: 'hidden' }, style]}
+      onLayout={onLayout}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
     >
-      {layoutWidth > 0 && (
-        <Animated.View style={[StyleSheet.absoluteFill, animatedStyle]}>
-          <LinearGradient
-            colors={['transparent', highlightColor, 'transparent']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={StyleSheet.absoluteFill}
-          />
-        </Animated.View>
-      )}
+      <Animated.View style={[StyleSheet.absoluteFill, shimmerStyle]} pointerEvents="none">
+        <LinearGradient
+          colors={['transparent', highlight, 'transparent']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={StyleSheet.absoluteFill}
+        />
+      </Animated.View>
     </View>
   );
 }
+
+export default Skeleton;
