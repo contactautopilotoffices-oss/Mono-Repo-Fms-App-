@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
-import { canManageProperty } from "@/lib/authorization";
+import { canManageDiesel } from "../_lib/access";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { buildDieselReading, propertyGeneratorIds, saveDieselReading, type DieselReadingRow } from "../_lib/readings";
 
@@ -193,7 +193,7 @@ export async function DELETE(request: NextRequest) {
     if (ids.length === 0) return NextResponse.json({ error: "ids is required" }, { status: 400 });
     if (ids.length > 500) return NextResponse.json({ error: "At most 500 ids per request" }, { status: 400 });
     if (ids.some((id) => !UUID_RE.test(id))) return NextResponse.json({ error: "ids must be uuids" }, { status: 400 });
-    if (!(await canManageProperty(auth.user.id, propertyId))) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!(await canManageDiesel(auth.user.id, propertyId))) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const admin = createAdminClient();
     const { data, error } = await admin

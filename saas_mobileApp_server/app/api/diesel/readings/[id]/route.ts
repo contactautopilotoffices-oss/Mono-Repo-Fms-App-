@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser } from "@/lib/auth";
-import { canManageProperty } from "@/lib/authorization";
+import { canManageDiesel } from "../../_lib/access";
 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -12,7 +12,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     const propertyId = request.nextUrl.searchParams.get("propertyId");
     const { id } = await params;
     if (!propertyId) return NextResponse.json({ error: "Missing propertyId" }, { status: 400 });
-    if (!(await canManageProperty(auth.user.id, propertyId))) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!(await canManageDiesel(auth.user.id, propertyId))) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const admin = createAdminClient();
     const { data: reading } = await admin

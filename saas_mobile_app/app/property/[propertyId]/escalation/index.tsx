@@ -13,7 +13,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import SafeBlurView from '@/components/ui/SafeBlurView';
 import {
   ArrowUpCircle, Plus, ChevronRight, X, ArrowUp, Clock, Users,
-  Save, Trash2, ChevronLeft, Shield, Zap, Timer, User, Bell, Mail, Star, Building2, Globe, Network,
+  Save, Trash2, ChevronLeft, Shield, Zap, Timer, User, Bell, Mail, Star, Building2, Globe, Network, Search,
 } from 'lucide-react-native';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
@@ -33,7 +33,7 @@ import {
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-interface UserOption { id: string; full_name: string; email: string; role?: string; membership_role?: string | null }
+interface UserOption { id: string; full_name: string; email: string; role?: string; membership_role?: string | null; department?: string | null }
 
 // _key is UI-only (stable React key so removing a level doesn't shift the other rows' state); never sent.
 interface FormLevel { _key: string; employee_id: string; escalation_time_minutes: number; notification_channels: string[] }
@@ -67,7 +67,20 @@ const ROLE_OPTIONS = [
   { label: 'Vendor', value: 'vendor' },
 ];
 
+// Quick picks; any whole number of minutes 1-10080 can be typed (web builder: number input, min 1, max 10080).
 const TIME_OPTIONS = [15, 30, 60, 120, 240, 480];
+const MIN_LEVEL_MINUTES = 1;
+const MAX_LEVEL_MINUTES = 10080;
+const clampLevelMinutes = (n: number) => Math.min(MAX_LEVEL_MINUTES, Math.max(MIN_LEVEL_MINUTES, Math.round(n) || MIN_LEVEL_MINUTES));
+
+/** Web employee pool search: name, email or department, case-insensitive. */
+function matchesEmployeeSearch(u: UserOption, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return (u.full_name || '').toLowerCase().includes(q)
+    || (u.email || '').toLowerCase().includes(q)
+    || (u.department || '').toLowerCase().includes(q);
+}
 
 // ─── Level Row ─────────────────────────────────────────────────────────────────
 
@@ -147,6 +160,9 @@ export default function EscalationScreen() {
   // Web OrgAdminDashboard: "All properties" shows every org hierarchy incl. org-wide (property_id NULL)
   const [scope, setScope] = useState<'property' | 'org'>('property');
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  // Per level (keyed by _key): employee search text, and the custom-minutes text while it is typed.
+  const [levelSearch, setLevelSearch] = useState<Record<string, string>>({});
+  const [levelTimeText, setLevelTimeText] = useState<Record<string, string>>({});
   // Blocks a second submit landing before the disabled state renders.
   const savingRef = React.useRef(false);
 
@@ -215,6 +231,14 @@ export default function EscalationScreen() {
     setFormName(''); setFormDescription('');
     setFormTrigger('30'); setFormIsDefault(false);
     setFormLevels([newLevel()]);
+    setLevelSearch({}); setLevelTimeText({});
+  };
+
+  const setLevelMinutes = (key: string, minutes: number) => {
+    setFormLevels((p) => p.map((l) => (l._key === key ? { ...l, escalation_time_minutes: clampLevelMinutes(minutes) } : l)));
+  };
+  const clearLevelTimeText = (key: string) => {
+    setLevelTimeText((p) => { const n = { ...p }; delete n[key]; return n; });
   };
 
   const toggleChannel = (levelIndex: number, channel: string) => {
@@ -295,25 +319,87 @@ export default function EscalationScreen() {
               />
             )}
           </View>
+          <View style={styles.searchBox}>
+            <Search size={14} color="#708F96" />
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search name, email or department"
+              placeholderTextColor="#64748B"
+              value={levelSearch[lvl._key] || ''}
+              onChangeText={(t) => setLevelSearch((p) => ({ ...p, [lvl._key]: t }))}
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="search"
+              accessibilityLabel={`Search employees for level ${i + 1}`}
+            />
+            {!!levelSearch[lvl._key] && (
+              <IconButton
+                accessibilityLabel="Clear search"
+                size={14}
+                color="#94A3B8"
+                style={styles.searchClear}
+                onPress={() => setLevelSearch((p) => ({ ...p, [lvl._key]: '' }))}
+              />
+            )}
+          </View>
           <View style={styles.userPickerRow}>
             <Users size={14} color="#708F96" />
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flex: 1 }}>
-              {users.map((u) => (
-                <TouchableOpacity key={u.id} style={[styles.userChip, lvl.employee_id === u.id && styles.userChipActive]} onPress={() => setFormLevels((p) => p.map((l, j) => j === i ? { ...l, employee_id: u.id } : l))}>
-                  <Text style={[styles.userChipText, lvl.employee_id === u.id && styles.userChipTextActive]}>{u.full_name}</Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
+            {(() => {
+              const matches = users.filter((u) => matchesEmployeeSearch(u, levelSearch[lvl._key] || ''));
+              // Keep the chosen employee visible even when the search hides them.
+              const selected = lvl.employee_id && !matches.some((u) => u.id === lvl.employee_id)
+                ? users.find((u) => u.id === lvl.employee_id)
+                : null;
+              const list = selected ? [selected, ...matches] : matches;
+              if (list.length === 0) {
+                return <Text style={styles.noMatchText}>{users.length === 0 ? 'No employees found' : 'No matches'}</Text>;
+              }
+              return (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flex: 1 }}>
+                  {list.map((u) => (
+                    <TouchableOpacity key={u.id} style={[styles.userChip, lvl.employee_id === u.id && styles.userChipActive]} onPress={() => setFormLevels((p) => p.map((l, j) => j === i ? { ...l, employee_id: u.id } : l))}>
+                      <Text style={[styles.userChipText, lvl.employee_id === u.id && styles.userChipTextActive]}>{u.full_name}</Text>
+                      {!!u.department && (
+                        <Text style={[styles.userChipSub, lvl.employee_id === u.id && styles.userChipTextActive]} numberOfLines={1}>{u.department}</Text>
+                      )}
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              );
+            })()}
           </View>
           <View style={styles.timeRow}>
             <Clock size={14} color="#708F96" />
             <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flex: 1, marginLeft: 8 }}>
               {TIME_OPTIONS.map((t) => (
-                <TouchableOpacity key={t} style={[styles.timeChip, lvl.escalation_time_minutes === t && styles.timeChipActive]} onPress={() => setFormLevels((p) => p.map((l, j) => j === i ? { ...l, escalation_time_minutes: t } : l))}>
+                <TouchableOpacity
+                  key={t}
+                  style={[styles.timeChip, lvl.escalation_time_minutes === t && styles.timeChipActive]}
+                  onPress={() => { clearLevelTimeText(lvl._key); setLevelMinutes(lvl._key, t); }}
+                >
                   <Text style={[styles.timeChipText, lvl.escalation_time_minutes === t && styles.timeChipTextActive]}>{formatResponseTime(t)}</Text>
                 </TouchableOpacity>
               ))}
             </ScrollView>
+          </View>
+          <View style={[styles.timeRow, { marginTop: 8 }]}>
+            <Timer size={14} color="#708F96" />
+            <Text style={styles.settingsLabel}>Escalate after (any number)</Text>
+            <TextInput
+              style={[styles.triggerInput, !TIME_OPTIONS.includes(lvl.escalation_time_minutes) && styles.customTimeActive]}
+              keyboardType="number-pad"
+              value={levelTimeText[lvl._key] ?? String(lvl.escalation_time_minutes)}
+              onChangeText={(t) => {
+                const digits = t.replace(/[^0-9]/g, '');
+                setLevelTimeText((p) => ({ ...p, [lvl._key]: digits }));
+                const n = parseInt(digits, 10);
+                if (n >= MIN_LEVEL_MINUTES) setLevelMinutes(lvl._key, n);
+              }}
+              onBlur={() => clearLevelTimeText(lvl._key)}
+              maxLength={5}
+              accessibilityLabel={`Level ${i + 1} escalation time in minutes`}
+            />
+            <Text style={styles.settingsUnit}>min</Text>
           </View>
           {renderChannels(lvl, i)}
         </View>
@@ -435,6 +521,7 @@ export default function EscalationScreen() {
           notification_channels: Array.isArray(l.notification_channels) ? [...l.notification_channels] : [...DEFAULT_NOTIFICATION_CHANNELS],
         }))
       : [newLevel()]);
+    setLevelSearch({}); setLevelTimeText({});
     setShowEditModal(true);
   };
 
@@ -689,6 +776,12 @@ const styles = StyleSheet.create({
   userChipActive: { backgroundColor: '#708F96' },
   userChipText: { fontSize: 12, fontFamily: 'Urbanist-SemiBold', color: '#94A3B8' },
   userChipTextActive: { color: '#FFFFFF' },
+  userChipSub: { fontSize: 10, fontFamily: 'Urbanist-Medium', color: '#64748B', marginTop: 1 },
+  noMatchText: { flex: 1, fontSize: 12, fontFamily: 'Urbanist-SemiBold', color: '#64748B' },
+  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', paddingHorizontal: 10, marginBottom: 8 },
+  searchInput: { flex: 1, paddingVertical: 8, color: '#FFFFFF', fontSize: 13, fontFamily: 'Urbanist-Medium' },
+  searchClear: { minWidth: 28, minHeight: 28, width: 28, height: 28 },
+  customTimeActive: { borderColor: '#F59E0B' },
   timeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   timeChip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.06)', marginRight: 6 },
   timeChipActive: { backgroundColor: '#F59E0B' },

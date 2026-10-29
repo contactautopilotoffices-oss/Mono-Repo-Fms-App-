@@ -133,7 +133,38 @@ export function presetRange(mode: Exclude<RangePreset, 'custom'>): { start: stri
 // Service
 // ---------------------------------------------------------------------------
 
+export type OrgVendorSummaryPeriod = 'today' | 'month' | 'year';
+
+export interface OrgVendorSummaryProperty {
+  property_id: string;
+  property_name: string;
+  vendor_count: number;
+  total_revenue: number;
+  total_commission: number;
+}
+
+/** Web /api/organizations/[orgId]/vendor-summary response (org-wide cafeteria revenue). */
+export interface OrgVendorSummary {
+  organization_id: string;
+  period: OrgVendorSummaryPeriod;
+  total_revenue: number;
+  total_commission: number;
+  total_vendors: number;
+  properties: OrgVendorSummaryProperty[];
+}
+
 export const cafeteriaService = {
+  // ── Org-wide vendor revenue summary (org admins; web OrgDashboard VendorSummary) ──
+  async fetchOrgVendorSummary(orgId: string, period: OrgVendorSummaryPeriod): Promise<ApiResponse<OrgVendorSummary>> {
+    try {
+      const res = await serverApi.get<any>(`/api/organizations/${encodeURIComponent(orgId)}/vendor-summary?period=${period}`);
+      if (res.error) throw new Error(cleanError(res.error.message));
+      return { success: true, data: res.data as OrgVendorSummary, status: 200 };
+    } catch (err: any) {
+      return { success: false, data: null as any, error: err.message, status: 500 };
+    }
+  },
+
   // ── Fetch all vendors + revenues for a property ───────────────────────────
   async fetchAll(propertyId: string, month?: string): Promise<ApiResponse<CafeteriaData>> {
     try {

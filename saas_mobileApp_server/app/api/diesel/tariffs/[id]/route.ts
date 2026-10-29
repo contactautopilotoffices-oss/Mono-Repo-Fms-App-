@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser } from "@/lib/auth";
-import { canManageProperty } from "@/lib/authorization";
+import { canManageDiesel } from "../../_lib/access";
 
 export async function DELETE(request: NextRequest, props: { params: Promise<{ id: string }> }) {
   try {
@@ -25,7 +25,7 @@ export async function DELETE(request: NextRequest, props: { params: Promise<{ id
     if (fetchError || !tariff) return NextResponse.json({ error: "Tariff not found" }, { status: 404 });
 
     const generator = (Array.isArray(tariff.generators) ? tariff.generators[0] : tariff.generators) as { property_id?: string } | null;
-    if (!generator?.property_id || !(await canManageProperty(auth.user.id, generator.property_id))) {
+    if (!generator?.property_id || !(await canManageDiesel(auth.user.id, generator.property_id))) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

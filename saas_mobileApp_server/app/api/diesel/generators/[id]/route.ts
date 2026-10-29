@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
-import { canManageProperty } from "@/lib/authorization";
+import { canManageDiesel } from "../../_lib/access";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -74,7 +74,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
 
     if (!gen) return NextResponse.json({ error: "Generator not found" }, { status: 404 });
 
-    const hasAccess = await canManageProperty(auth.user.id, gen.property_id);
+    const hasAccess = await canManageDiesel(auth.user.id, gen.property_id);
     if (!hasAccess) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     // Web has no generator update route; only allow the fields its config form edits,
@@ -138,7 +138,7 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
 
     if (!gen) return NextResponse.json({ error: "Generator not found" }, { status: 404 });
 
-    const hasAccess = await canManageProperty(auth.user.id, gen.property_id);
+    const hasAccess = await canManageDiesel(auth.user.id, gen.property_id);
     if (!hasAccess) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const { error } = await admin

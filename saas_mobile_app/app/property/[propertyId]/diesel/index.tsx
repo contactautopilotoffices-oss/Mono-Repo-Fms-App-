@@ -26,6 +26,7 @@ import { useTheme, useAuth } from "@/context";
 import { Colors } from "@/constants/Colors";
 import { serverApi } from '@/lib/serverApi';
 import { dieselService, istToday, addDaysYmd, computeConsumedLitres, computeDieselAlertStatus } from "@/services/dieselService";
+import { canManageDiesel as canManageDieselFor } from '@/components/diesel/dieselRoles';
 import { LoggersMenu } from "@/components/shared/LoggersMenu";
 import GeneratorConfigModal from "@/components/diesel/GeneratorConfigModal";
 import DGTariffModal from "@/components/diesel/DGTariffModal";
@@ -1246,8 +1247,8 @@ export default function DieselScreen() {
   const currentProperty = membership?.properties?.find((p) => p.id === propertyId);
   const role = currentProperty?.role || membership?.org_role || "view_only";
 
-  const MANAGE_ROLES = ["property_admin", "staff", "mst", "org_super_admin", "org_admin", "master_admin", "owner"];
-  const canManage = MANAGE_ROLES.includes(role);
+  // Web audience of the diesel manage tools: admins + staff, mst and security dashboards.
+  const canManage = canManageDieselFor(membership, propertyId);
 
   const ADMIN_ROLES = ["property_admin", "org_super_admin", "org_admin", "master_admin", "owner"];
   const canViewAnalytics = ADMIN_ROLES.includes(role);

@@ -13,17 +13,18 @@ import {
 } from 'react-native';
 import { useGlobalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useTheme } from '@/context';
+import { useTheme, useAuth } from '@/context';
 import { Colors } from '@/constants/Colors';
 
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { queryKeys } from '@/utils/queryKeys';
 import { LinearGradient } from 'expo-linear-gradient';
-import { dieselApi, istToday, addDaysYmd, monthStartYmd } from '@/services/dieselApi';
+import { dieselApi, istToday, addDaysYmd, monthStartYmd, monthEndYmd } from '@/services/dieselApi';
+import { dieselService } from '@/services/dieselService';
 import SafeBlurView from '@/components/ui/SafeBlurView';
 import AppSheet from '@/components/ui/AppSheet';
 import IconButton from '@/components/ui/IconButton';
-import { LoadingState } from '@/components/ui/StateViews';
+import { LoadingState, ErrorState } from '@/components/ui/StateViews';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { useAnalyticsPalette, ANALYTICS_PALETTES, GrowBar } from '@/components/electricity/AnalyticsKit';
 import {
@@ -37,7 +38,13 @@ import {
   ChevronDown,
   Calendar,
   X,
+  Building2,
 } from 'lucide-react-native';
+
+// Org-wide analytics (web DieselAnalyticsDashboard mounted with orgId on the org admin
+// dashboard's "All properties" view): same gate as the server route (canManageOrganization),
+// same as electricity analytics.
+const ORG_ANALYTICS_ROLES = ['org_super_admin', 'org_admin', 'admin', 'owner'];
 
 const { width: SCREEN_W } = Dimensions.get('window');
 
@@ -286,7 +293,11 @@ export default function DieselAnalyticsScreen() {
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showGenPicker, setShowGenPicker] = useState(false);
 
-  // Data State
+  // Scope: this property, or every property of the organization (org admins)
+  const { membership } = useAuth();
+  const [scope, setScope] = useState<'property' | 'org'>('property');
+  const orgId = membership?.org_id ?? null;
+  const canViewOrg = !!orgId && (!!membership?.is_master_admin || ORG_ANALYTICS_ROLES.includes(String(membership?.org_role || '').toLowerCase()));
 
   const todayStr = istToday();
 
@@ -297,6 +308,36 @@ export default function DieselAnalyticsScreen() {
       activeTariff: 0,
       rawReadings: { today: [] as DieselReading[], month: [] as DieselReading[], prevMonth: [] as DieselReading[], trend: [] as DieselReading[], custom: [] as DieselReading[] }
     };
+    if (scope === 'org' && orgId) {
+      // Web org view: /organizations/[orgId]/generators + /diesel-readings, no tariff lookup
+      // (activeTariff stays 0). Today, this month, previous month and the last 30 days come
+      // from one request starting at the earliest of those dates; the custom range is its own.
+      const monthStart = monthStartYmd(todayStr, 0);
+      const prevMonthStart = monthStartYmd(todayStr, -1);
+      const prevMonthEnd = monthEndYmd(todayStr, -1);
+      const trendStart = addDaysYmd(todayStr, -30);
+      const recentStart = [todayStr, monthStart, trendStart, prevMonthStart].sort()[0];
+      const [recentRes, customRes] = await Promise.all([
+        dieselService.fetchOrgReadings(orgId, { startDate: recentStart }),
+        isCustomRange && dateFrom && dateTo
+          ? dieselService.fetchOrgReadings(orgId, { startDate: dateFrom, endDate: dateTo })
+          : Promise.resolve(null),
+      ]);
+      if (!recentRes.success) throw new Error(String(recentRes.error || 'Failed to load organization readings'));
+      if (customRes && !customRes.success) throw new Error(String(customRes.error || 'Failed to load organization readings'));
+      const rows = recentRes.data.readings as DieselReading[];
+      return {
+        generators: recentRes.data.generators as Generator[],
+        activeTariff: 0,
+        rawReadings: {
+          today: rows.filter((r) => r.reading_date === todayStr),
+          month: rows.filter((r) => r.reading_date >= monthStart),
+          prevMonth: rows.filter((r) => r.reading_date >= prevMonthStart && r.reading_date <= prevMonthEnd),
+          trend: rows.filter((r) => r.reading_date >= trendStart),
+          custom: (customRes?.data.readings as DieselReading[]) || [],
+        },
+      };
+    }
     try {
       // Use dieselApi.fetchAnalytics for parallel data fetching (4 queries at once)
       const customRange = isCustomRange && dateFrom && dateTo ? { dateFrom, dateTo } : {};
@@ -337,13 +378,14 @@ export default function DieselAnalyticsScreen() {
         rawReadings: { today: [] as DieselReading[], month: [] as DieselReading[], prevMonth: [] as DieselReading[], trend: [] as DieselReading[], custom: [] as DieselReading[] }
       };
     }
-  }, [propertyId, isCustomRange, dateFrom, dateTo]);
+  }, [propertyId, isCustomRange, dateFrom, dateTo, scope, orgId, todayStr]);
 
   // The key carries the custom range, so each range is cached on its own and a range
   // change fetches instead of reusing the previous range's data.
   const rangeKey = isCustomRange && dateFrom && dateTo ? `${dateFrom}_${dateTo}` : 'default';
-  const { data, isLoading, refetch } = useServerQuery(
-    [...queryKeys.property.dieselAnalytics(propertyId), rangeKey],
+  const analyticsKey = queryKeys.property.dieselAnalytics(propertyId);
+  const { data, isLoading, isError, refetch } = useServerQuery(
+    scope === 'org' ? [...analyticsKey, 'org', orgId, rangeKey] : [...analyticsKey, rangeKey],
     fetchData,
     { staleTime: 1000 * 60 * 5, refetchOnMount: true, placeholderData: (prev: any) => prev }
   );
@@ -489,7 +531,29 @@ export default function DieselAnalyticsScreen() {
           <View style={{ width: 36 }} />
         </View>
 
-        {/* Tariff Badge */}
+        {canViewOrg && (
+          <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+            {([['property', 'This Property', Fuel], ['org', 'All Properties', Building2]] as const).map(([key, label, Icon]) => (
+              <TouchableOpacity
+                key={key}
+                accessibilityRole="button"
+                accessibilityState={{ selected: scope === key }}
+                onPress={() => { setScope(key); setSelectedGenId('all'); setViewMode('combined'); }}
+                style={{
+                  flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+                  paddingVertical: 8, borderRadius: 12, borderWidth: 1,
+                  backgroundColor: scope === key ? 'rgba(59,130,246,0.18)' : P.hairline,
+                  borderColor: scope === key ? 'rgba(59,130,246,0.45)' : P.chipBorder,
+                }}
+              >
+                <Icon size={14} color={scope === key ? '#3B82F6' : P.soft} />
+                <Text style={{ fontSize: 12, fontFamily: 'Urbanist-Bold', color: scope === key ? '#3B82F6' : P.soft }}>{label}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+
+        {/* Tariff Badge (web shows it in the org view too, with no tariff lookup there) */}
         {activeTariff > 0 ? (
           <View style={[styles.tariffBadge, { backgroundColor: 'rgba(52,199,89,0.15)', borderColor: 'rgba(52,199,89,0.25)' }]}>
             <Text style={[styles.tariffText, { color: '#34C759' }]}>Active Tariff: ₹{activeTariff}/L</Text>
@@ -540,6 +604,8 @@ export default function DieselAnalyticsScreen() {
 
       {isLoading && !data ? (
         <LoadingState variant="cards" count={3} style={{ paddingHorizontal: 16 }} />
+      ) : isError && !data ? (
+        <ErrorState onRetry={() => refetch()} style={{ paddingHorizontal: 16 }} />
       ) : (
         <ScrollView
           contentContainerStyle={styles.scrollContent}

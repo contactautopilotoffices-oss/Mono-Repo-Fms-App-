@@ -358,6 +358,32 @@ export const dieselService = {
     }
   },
 
+  // ── Org-wide readings + generators (web /organizations/[orgId]/diesel-readings
+  //    and /generators, the analytics "All properties" view). Org admins only. ──
+  async fetchOrgReadings(
+    orgId: string,
+    opts: { startDate?: string; endDate?: string } = {}
+  ): Promise<ApiResponse<{ properties: { id: string; name: string; code?: string }[]; generators: Generator[]; readings: DieselReading[] }>> {
+    try {
+      const query: Record<string, string> = {};
+      if (opts.startDate) query.startDate = opts.startDate;
+      if (opts.endDate) query.endDate = opts.endDate;
+      const res = await serverApi.get<any>(`/api/organizations/${encodeURIComponent(orgId)}/diesel/readings`, query);
+      if (res.error) throw new Error(cleanError(res.error.message));
+      return {
+        success: true,
+        data: {
+          properties: res.data?.properties ?? [],
+          generators: res.data?.generators ?? [],
+          readings: res.data?.readings ?? [],
+        },
+        status: 200,
+      };
+    } catch (err: any) {
+      return { success: false, data: null as any, error: err.message, status: 500 };
+    }
+  },
+
   // ── Fetch Tariffs ─────────────────────────────────────────────────────────
   async fetchTariffs(generatorId: string): Promise<ApiResponse<DGTariff[]>> {
     try {

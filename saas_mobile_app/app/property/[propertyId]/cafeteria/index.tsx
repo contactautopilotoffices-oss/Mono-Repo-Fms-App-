@@ -17,11 +17,16 @@ import { useAuth } from '@/hooks/useAuth';
 import { Colors } from '@/constants/Colors';
 import { cafeteriaService } from '@/services/cafeteriaService';
 import { CafeteriaRevenueCard } from '@/components/cafeteria/CafeteriaRevenueCard';
+import OrgVendorSummaryCard from '@/components/cafeteria/OrgVendorSummaryCard';
+import * as haptics from '@/lib/haptics';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { queryKeys } from '@/utils/queryKeys';
 import { Ionicons } from '@expo/vector-icons';
-import { UtensilsCrossed, TrendingUp, Clock, Store } from 'lucide-react-native';
+import { UtensilsCrossed, TrendingUp, Clock, Store, Building2 } from 'lucide-react-native';
 import { useQueryClient } from '@tanstack/react-query';
+
+// Org-wide summary (web OrgDashboard VendorSummary): same gate as the server route (canManageOrganization).
+const ORG_ADMIN_ROLES = ['org_super_admin', 'org_admin', 'admin', 'owner'];
 
 export default function CafeteriaRevenueScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
@@ -63,6 +68,13 @@ export default function CafeteriaRevenueScreen() {
   // food_vendor users are vendors too (web always isolates them by user_id).
   const isVendor = userRole === 'vendor' || userRole === 'food_vendor';
 
+  // "This Property / All Properties" for org admins
+  const orgId: string | null = membership?.org_id ?? null;
+  const canViewOrg = !!orgId && !isVendor
+    && (!!membership?.is_master_admin || ORG_ADMIN_ROLES.includes(String(membership?.org_role || '').toLowerCase()));
+  const [scope, setScope] = useState<'property' | 'org'>('property');
+  const isOrgScope = canViewOrg && scope === 'org';
+
   const {
     data,
     isLoading,
@@ -79,7 +91,14 @@ export default function CafeteriaRevenueScreen() {
     },
     { staleTime: 1000 * 60 * 2, refetchOnMount: true }
   );
-  const { refreshing, onRefresh } = usePullToRefresh(refetch);
+  // In the org view a pull refreshes the org summary (OrgVendorSummaryCard's query) instead.
+  const refreshScreen = useCallback(
+    () => (isOrgScope && orgId
+      ? queryClient.refetchQueries({ queryKey: ['org', orgId, 'vendor-summary'] })
+      : refetch()),
+    [isOrgScope, orgId, queryClient, refetch],
+  );
+  const { refreshing, onRefresh } = usePullToRefresh(refreshScreen);
 
   const revenues = data?.revenues ?? [];
 
@@ -174,6 +193,33 @@ export default function CafeteriaRevenueScreen() {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
         }
       >
+        {canViewOrg && (
+          <View style={styles.scopeRow}>
+            {([['property', 'This Property', UtensilsCrossed], ['org', 'All Properties', Building2]] as const).map(([key, label, Icon]) => {
+              const active = scope === key;
+              return (
+                <TouchableOpacity
+                  key={key}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  onPress={() => { if (!active) { haptics.select(); setScope(key); } }}
+                  style={[
+                    styles.scopeBtn,
+                    { backgroundColor: active ? (isDark ? 'rgba(245,158,11,0.18)' : '#fffbeb') : colors.card, borderColor: active ? '#F59E0B' : colors.border },
+                  ]}
+                >
+                  <Icon size={14} color={active ? '#F59E0B' : colors.textSecondary} />
+                  <Text style={[styles.scopeText, { color: active ? '#F59E0B' : colors.textSecondary }]}>{label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
+
+        {isOrgScope && orgId ? (
+          <OrgVendorSummaryCard orgId={orgId} />
+        ) : (
+        <>
         {/* Revenue Widget */}
         <View style={[styles.widget, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <View style={styles.widgetIconWrap}>
@@ -257,6 +303,8 @@ export default function CafeteriaRevenueScreen() {
               isDark={theme === 'dark'}
             />
           ))
+        )}
+        </>
         )}
       </ScrollView>
     </View>
@@ -378,6 +426,26 @@ const styles = StyleSheet.create({
   widgetSub: {
     fontSize: 13,
     fontWeight: '600',
+  },
+  scopeRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 16,
+  },
+  scopeBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    minHeight: 44,
+  },
+  scopeText: {
+    fontSize: 13,
+    fontWeight: '700',
   },
   actionRow: {
     flexDirection: 'row',

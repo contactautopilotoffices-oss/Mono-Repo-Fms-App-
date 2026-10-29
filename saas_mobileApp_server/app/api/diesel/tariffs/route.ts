@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
-import { canManageProperty } from "@/lib/authorization";
+import { canManageDiesel } from "../_lib/access";
 
 export async function GET(request: NextRequest) {
   try {
@@ -74,7 +74,7 @@ export async function POST(request: NextRequest) {
     if (!generator) {
       return NextResponse.json({ error: "Generator not found in this property" }, { status: 404 });
     }
-    if (!(await canManageProperty(auth.user.id, generator.property_id))) {
+    if (!(await canManageDiesel(auth.user.id, generator.property_id))) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

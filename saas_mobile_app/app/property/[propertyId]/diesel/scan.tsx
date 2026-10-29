@@ -16,8 +16,8 @@ import QRScannerModal from '@/components/shared/QRScannerModal';
 import { DieselLoggerCard } from '@/components/diesel/DieselLoggerCard';
 import DieselScreenHeader from '@/components/diesel/DieselScreenHeader';
 import GeneratorQRModal, { parseGeneratorTag } from '@/components/diesel/GeneratorQRModal';
+import { canManageDiesel } from '@/components/diesel/dieselRoles';
 
-const MANAGE_ROLES = ['property_admin', 'staff', 'mst', 'org_super_admin', 'org_admin', 'master_admin', 'owner'];
 
 interface ScanTarget {
   generator: Generator;
@@ -39,8 +39,8 @@ export default function DieselScanScreen() {
   const isDark = theme === 'dark';
   const colors = Colors[theme];
   const { membership } = useAuth();
-  const role = membership?.properties?.find((p: any) => p.id === propertyId)?.role || membership?.org_role || 'view_only';
-  const canManage = MANAGE_ROLES.includes(role);
+  // Same role set as the diesel logger (web staff / mst / security dashboards + admins).
+  const canManage = canManageDiesel(membership, propertyId);
 
   const [showScanner, setShowScanner] = useState(false);
   const [target, setTarget] = useState<ScanTarget | null>(null);
