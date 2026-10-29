@@ -17,7 +17,6 @@ export default function TenantLayout() {
       >
         <Tabs.Screen name="index" />
         <Tabs.Screen name="requests" />
-        <Tabs.Screen name="rooms" />
         <Tabs.Screen name="communities" />
         <Tabs.Screen name="visitors" />
       </Tabs>

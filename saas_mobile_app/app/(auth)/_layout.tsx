@@ -17,7 +17,6 @@ export default function AuthLayout() {
       }}
     >
       <Stack.Screen name="login" options={{ animation: 'fade' }} />
-      <Stack.Screen name="signup" />
       <Stack.Screen name="forgot-password" />
       <Stack.Screen name="reset-password/index" options={{ headerShown: false }} />
       <Stack.Screen name="property-selection" />

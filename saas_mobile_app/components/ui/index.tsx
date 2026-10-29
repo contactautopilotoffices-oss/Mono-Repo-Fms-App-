@@ -4,7 +4,6 @@ export * from './input';
 export * from './label';
 export * from './glass-card';
 export * from './AutopilotLogo';
-export * from './ThemeToggle';
 export * from './Loader';
 export * from './Toast';
 export * from './Skeleton';
