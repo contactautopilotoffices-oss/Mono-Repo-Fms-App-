@@ -1019,7 +1019,7 @@ const styles = StyleSheet.create({
     width: 20,
     height: 20,
     borderRadius: 10,
-    backgroundColor: '#708F96',
+    backgroundColor: '#4F6E75',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -1076,7 +1076,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 24,
     borderRadius: 14,
-    backgroundColor: '#708F96',
+    backgroundColor: '#4F6E75',
     width: '100%',
   },
   securityActionText: {

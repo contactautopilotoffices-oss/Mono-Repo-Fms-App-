@@ -197,7 +197,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
     paddingVertical: 12,
     borderRadius: 14,
-    backgroundColor: '#708F96',
+    backgroundColor: '#4F6E75',
     alignItems: 'center',
     justifyContent: 'center',
   },

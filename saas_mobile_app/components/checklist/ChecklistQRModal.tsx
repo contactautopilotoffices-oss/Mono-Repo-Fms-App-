@@ -154,7 +154,7 @@ export default function ChecklistQRModal({ visible, templateId, title, subtitle,
               <Text style={[styles.actionText, { color: colors.text }]}>SAVE</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.actionBtn, { backgroundColor: colors.primary, borderColor: colors.primary }]}
+              style={[styles.actionBtn, { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill }]}
               onPress={handleShare}
               disabled={!!busy || dim === 0}
             >

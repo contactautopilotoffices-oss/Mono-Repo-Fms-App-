@@ -268,7 +268,7 @@ const styles = StyleSheet.create({
   avatarContainer: { alignSelf: 'center', marginBottom: 20, position: 'relative' },
   avatar: { width: 96, height: 96, borderRadius: 48, borderWidth: 4, borderColor: '#F1F5F9' },
   avatarPlaceholder: { width: 96, height: 96, borderRadius: 48, backgroundColor: '#F8FAFC', justifyContent: 'center', alignItems: 'center', borderWidth: 4, borderColor: '#F1F5F9' },
-  cameraBadge: { position: 'absolute', bottom: 0, right: -4, width: 28, height: 28, borderRadius: 14, backgroundColor: '#708F96', justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: '#FFF' },
+  cameraBadge: { position: 'absolute', bottom: 0, right: -4, width: 28, height: 28, borderRadius: 14, backgroundColor: '#4F6E75', justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: '#FFF' },
   fieldGroup: { marginBottom: 14 },
   label: { fontSize: 13, fontWeight: '600', color: '#475569', marginBottom: 6 },
   input: { height: 44, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', paddingHorizontal: 14, fontSize: 14, fontWeight: '500', color: '#1A2332' },
@@ -280,6 +280,6 @@ const styles = StyleSheet.create({
   roleEntity: { fontSize: 13, fontWeight: '700', color: '#1A2332' },
   roleBadge: { paddingHorizontal: 8, paddingVertical: 4, backgroundColor: '#E2E8F0', borderRadius: 999 },
   roleBadgeText: { fontSize: 10, fontWeight: '700', color: '#475569', textTransform: 'uppercase' },
-  saveBtn: { backgroundColor: '#708F96', borderRadius: 12, height: 48, justifyContent: 'center', alignItems: 'center', marginTop: 4 },
+  saveBtn: { backgroundColor: '#4F6E75', borderRadius: 12, height: 48, justifyContent: 'center', alignItems: 'center', marginTop: 4 },
   saveBtnText: { fontSize: 15, fontWeight: '600', color: '#FFF' },
 });

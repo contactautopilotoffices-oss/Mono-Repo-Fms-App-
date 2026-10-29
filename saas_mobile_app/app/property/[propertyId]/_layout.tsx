@@ -691,7 +691,7 @@ export default function PropertyLayout() {
         </Text>
         <View style={styles.deniedActions}>
           <TouchableOpacity
-            style={[styles.deniedPrimaryBtn, { backgroundColor: colors.primary }]}
+            style={[styles.deniedPrimaryBtn, { backgroundColor: colors.primaryFill }]}
             onPress={() => {
               haptics.tap();
               if (router.canGoBack()) router.back();

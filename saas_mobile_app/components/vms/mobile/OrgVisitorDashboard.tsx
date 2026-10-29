@@ -151,8 +151,8 @@ export default function OrgVisitorDashboard({ orgId, orgName, onClose }: { orgId
   );
 
   const chip = (active: boolean) => ({
-    backgroundColor: active ? colors.primary : g.glass(0.06),
-    borderColor: active ? colors.primary : g.line(0.15),
+    backgroundColor: active ? colors.primaryFill : g.glass(0.06),
+    borderColor: active ? colors.primaryFill : g.line(0.15),
   });
 
   const renderItem = ({ item }: { item: VisitorLog }) => {

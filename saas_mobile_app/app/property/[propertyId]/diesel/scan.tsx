@@ -124,7 +124,7 @@ export default function DieselScanScreen() {
         subtitle="Scan a generator tag to log its reading"
         colors={colors}
         right={(
-          <TouchableOpacity onPress={() => setShowScanner(true)} style={[styles.scanIcon, { backgroundColor: colors.primary }]}>
+          <TouchableOpacity onPress={() => setShowScanner(true)} style={[styles.scanIcon, { backgroundColor: colors.primaryFill }]}>
             <ScanLine size={18} color="#FFF" />
           </TouchableOpacity>
         )}
@@ -137,7 +137,7 @@ export default function DieselScanScreen() {
           <View style={[styles.notice, { borderColor: colors.border, backgroundColor: colors.card }]}>
             <Text style={[styles.noticeTitle, { color: colors.text }]}>Tag not recognized</Text>
             <Text style={[styles.noticeBody, { color: colors.textSecondary }]}>{tagError}</Text>
-            <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: colors.primary }]} onPress={() => setShowScanner(true)}>
+            <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: colors.primaryFill }]} onPress={() => setShowScanner(true)}>
               <ScanLine size={16} color="#FFF" /><Text style={styles.primaryText}>Scan again</Text>
             </TouchableOpacity>
           </View>
@@ -158,7 +158,7 @@ export default function DieselScanScreen() {
                   <TouchableOpacity style={[styles.secondaryBtn, { borderColor: colors.border }]} onPress={() => openGenerator(target.generator.id)}>
                     <Text style={[styles.secondaryText, { color: colors.text }]}>Log again</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: colors.primary }]} onPress={() => setShowScanner(true)}>
+                  <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: colors.primaryFill }]} onPress={() => setShowScanner(true)}>
                     <ScanLine size={16} color="#FFF" /><Text style={styles.primaryText}>Next tag</Text>
                   </TouchableOpacity>
                 </View>

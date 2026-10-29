@@ -208,7 +208,7 @@ export default function ClientOnboardingQRModal({ visible, propertyId, onClose }
           <Text style={[styles.actionText, { color: colors.text }]}>SAVE QR</Text>
         </TouchableOpacity>
         <TouchableOpacity
-          style={[styles.actionBtn, { backgroundColor: colors.primary, borderColor: colors.primary }, (!!busy || dim === 0) && styles.disabled]}
+          style={[styles.actionBtn, { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill }, (!!busy || dim === 0) && styles.disabled]}
           onPress={handleShareQr}
           disabled={!!busy || dim === 0}
           accessibilityRole="button"

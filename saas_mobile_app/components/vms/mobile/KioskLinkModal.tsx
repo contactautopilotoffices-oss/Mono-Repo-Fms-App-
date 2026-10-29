@@ -223,7 +223,7 @@ export default function KioskLinkModal({ visible, propertyId, onClose }: Props) 
               <Text style={[styles.actionText, { color: colors.text }]}>SAVE QR</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.actionBtn, { backgroundColor: colors.primary, borderColor: colors.primary }]}
+              style={[styles.actionBtn, { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill }]}
               onPress={handleShareQr}
               disabled={!!busy || dim === 0}
             >

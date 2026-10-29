@@ -883,7 +883,7 @@ export default function ElectricityAnalyticsScreen() {
                 <Text style={[styles.modalBtnText, { color: P.soft }]}>Reset</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.modalBtn, { backgroundColor: '#708F96' }]}
+                style={[styles.modalBtn, { backgroundColor: '#4F6E75' }]}
                 onPress={() => { if (dateFrom && dateTo) setIsCustomRange(true); setShowDatePicker(false); }}
               >
                 <Text style={[styles.modalBtnText, { color: '#FFFFFF' }]}>Apply</Text>

@@ -354,12 +354,12 @@ function makeStyles(colors: typeof Colors.light, isDark: boolean) {
     closeBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card },
     tabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 12 },
     tab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
-    tabActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+    tabActive: { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill },
     tabText: { fontSize: 13, fontFamily: 'Urbanist-Bold', color: colors.textSecondary },
     stepBox: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, marginBottom: 6 },
     stepTitle: { fontSize: 14, fontFamily: 'Poppins-Bold', color: colors.text },
     stepText: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: colors.textSecondary, marginTop: 2 },
-    smallBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.primary, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
+    smallBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.primaryFill, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
     smallBtnText: { color: '#fff', fontSize: 12, fontFamily: 'Urbanist-Bold' },
     label: { fontSize: 13, fontFamily: 'Urbanist-Bold', color: colors.text, marginTop: 16, marginBottom: 8 },
     hint: { fontSize: 11, fontFamily: 'Urbanist-Medium', color: colors.textTertiary },
@@ -377,7 +377,7 @@ function makeStyles(colors: typeof Colors.light, isDark: boolean) {
     errorText: { flex: 1, fontSize: 11, fontFamily: 'Urbanist-SemiBold', color: isDark ? '#ef4444' : '#DC2626' },
     okText: { fontSize: 11, fontFamily: 'Urbanist-SemiBold', color: isDark ? '#10b981' : '#047857' },
     sheetCard: { padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
-    submitBtn: { marginTop: 18, backgroundColor: colors.primary, borderRadius: 14, paddingVertical: 14, alignItems: 'center' },
+    submitBtn: { marginTop: 18, backgroundColor: colors.primaryFill, borderRadius: 14, paddingVertical: 14, alignItems: 'center' },
     submitText: { color: '#fff', fontSize: 15, fontFamily: 'Poppins-Bold' },
   });
 }

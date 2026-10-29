@@ -66,7 +66,7 @@ export default function OrgVendorSummaryCard({ orgId }: { orgId: string }) {
                 accessibilityRole="button"
                 accessibilityState={{ selected: active }}
                 onPress={() => { if (!active) { haptics.select(); setPeriod(p.value); } }}
-                style={[styles.periodBtn, active && { backgroundColor: colors.primary }]}
+                style={[styles.periodBtn, active && { backgroundColor: colors.primaryFill }]}
               >
                 <Text style={[styles.periodText, { color: active ? '#FFFFFF' : colors.textSecondary }]}>{p.label}</Text>
               </TouchableOpacity>

@@ -142,7 +142,7 @@ export default function ChecklistSettingsPanel({ propertyId, members, onSaved }:
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
           {icon}
           {active && (
-            <View style={[styles.activePill, { backgroundColor: colors.primary }]}>
+            <View style={[styles.activePill, { backgroundColor: colors.primaryFill }]}>
               <Text style={styles.activePillText}>ACTIVE</Text>
             </View>
           )}
@@ -329,7 +329,7 @@ export default function ChecklistSettingsPanel({ propertyId, members, onSaved }:
       </View>
 
       <TouchableOpacity
-        style={[styles.saveBtn, { backgroundColor: colors.primary, opacity: saving ? 0.6 : 1 }]}
+        style={[styles.saveBtn, { backgroundColor: colors.primaryFill, opacity: saving ? 0.6 : 1 }]}
         onPress={handleSave}
         disabled={saving}
       >

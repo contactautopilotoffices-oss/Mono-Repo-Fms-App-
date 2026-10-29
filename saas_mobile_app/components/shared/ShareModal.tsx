@@ -157,7 +157,7 @@ const styles = StyleSheet.create({
   closeBtn: { width: 32, height: 32, borderRadius: 10, backgroundColor: '#F3F4F6', justifyContent: 'center', alignItems: 'center' },
   linkRow: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, backgroundColor: '#F9FAFB', borderRadius: 14, borderWidth: 1, borderColor: '#E5E7EB', marginTop: 16 },
   linkText: { flex: 1, fontSize: 11, color: '#6B7280', },
-  copyBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: '#708F96' },
+  copyBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: '#4F6E75' },
   copyBtnCopied: { backgroundColor: '#10B981' },
   copyBtnText: { fontSize: 11, fontWeight: '700', color: '#FFF' },
   platformGrid: { flexDirection: 'row', gap: 12, marginTop: 16 },

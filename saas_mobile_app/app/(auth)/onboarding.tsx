@@ -787,7 +787,7 @@ export default function OnboardingScreen() {
           <TouchableOpacity
             style={[
               styles.nextButton,
-              { backgroundColor: canProceed() ? theme.primary : theme.border },
+              { backgroundColor: canProceed() ? theme.primaryFill : theme.border },
             ]}
             onPress={goNext}
             disabled={!canProceed() || submitting}

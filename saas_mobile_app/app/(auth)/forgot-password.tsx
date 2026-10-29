@@ -167,7 +167,7 @@ export default function ForgotPasswordScreen() {
             {/* Submit */}
             <TouchableOpacity
               style={[styles.submitButton, {
-                backgroundColor: theme.primary,
+                backgroundColor: theme.primaryFill,
                 opacity: isSubmitting ? 0.6 : 1,
               }]}
               onPress={handleSubmit(onSubmit)}

@@ -60,7 +60,7 @@ export default function DieselOrgSummaryScreen() {
 
       <View style={[styles.periods, { borderColor: colors.border }]}>
         {PERIODS.map((p) => (
-          <TouchableOpacity key={p.key} onPress={() => setPeriod(p.key)} style={[styles.period, period === p.key && { backgroundColor: colors.primary }]}>
+          <TouchableOpacity key={p.key} onPress={() => setPeriod(p.key)} style={[styles.period, period === p.key && { backgroundColor: colors.primaryFill }]}>
             <Text style={[styles.periodText, { color: period === p.key ? '#FFF' : colors.textSecondary }]}>{p.label}</Text>
           </TouchableOpacity>
         ))}

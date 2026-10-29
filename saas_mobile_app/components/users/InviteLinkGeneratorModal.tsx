@@ -320,7 +320,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     paddingVertical: 10,
     fontSize: 14,
   },
-  primaryBtn: { marginTop: 16, backgroundColor: '#708F96', borderRadius: 12, paddingVertical: 13, alignItems: 'center' },
+  primaryBtn: { marginTop: 16, backgroundColor: '#4F6E75', borderRadius: 12, paddingVertical: 13, alignItems: 'center' },
   primaryText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
   result: {
     marginTop: 16,

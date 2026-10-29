@@ -230,7 +230,7 @@ function CustomDatePicker({
                 <TouchableOpacity
                   style={[
                     styles.customDateDayBtn,
-                    isSelected && { backgroundColor: colors.primary },
+                    isSelected && { backgroundColor: colors.primaryFill },
                     isToday &&
                       !isSelected && {
                         borderWidth: 1,
@@ -915,9 +915,9 @@ function LogReadingModal({
                     { backgroundColor: colors.primaryLight },
                   ]}
                 >
-                  <TrendingUp size={14} color={colors.primary} />
+                  <TrendingUp size={14} color="#0D1F23" />
                   <Text
-                    style={[styles.unitsPreviewText, { color: colors.primary }]}
+                    style={[styles.unitsPreviewText, { color: '#0D1F23' }]}
                   >
                     Units consumed: {units.toFixed(2)} kVAh
                   </Text>
@@ -951,7 +951,7 @@ function LogReadingModal({
               <TouchableOpacity
                 style={[
                   styles.submitBtn,
-                  { backgroundColor: colors.primary },
+                  { backgroundColor: colors.primaryFill },
                   (isSubmitting || !closingReading) && { opacity: 0.5 },
                 ]}
                 onPress={handleSubmit}
@@ -1346,7 +1346,7 @@ function TariffModal({
             <TouchableOpacity
               style={[
                 styles.tariffSubmitBtn,
-                { backgroundColor: colors.primary },
+                { backgroundColor: colors.primaryFill },
               ]}
               onPress={handleSubmit}
               disabled={isSubmitting || !rate}
@@ -1749,7 +1749,7 @@ function MeterConfigModal({
                 key={t.value}
                 style={[
                   styles.meterTypeBtn,
-                  meterType === t.value && { backgroundColor: colors.primary },
+                  meterType === t.value && { backgroundColor: colors.primaryFill },
                 ]}
                 onPress={() => setMeterType(t.value)}
               >
@@ -1885,7 +1885,7 @@ function MeterConfigModal({
           <TouchableOpacity
             style={[
               styles.tariffSubmitBtn,
-              { backgroundColor: colors.primary, marginTop: 20 },
+              { backgroundColor: colors.primaryFill, marginTop: 20 },
             ]}
             onPress={handleSubmit}
             disabled={isSubmitting}
@@ -2566,7 +2566,7 @@ const totalUnits = filteredReadings.reduce(
             <View>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 12 }}>
                 {rawMeters.length > 0 && (
-                  <TouchableOpacity style={[styles.toolChip, { backgroundColor: colors.primary, borderColor: colors.primary }]} onPress={() => setShowBatchModal(true)}>
+                  <TouchableOpacity style={[styles.toolChip, { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill }]} onPress={() => setShowBatchModal(true)}>
                     <Ionicons name="checkmark-done-outline" size={15} color="#FFFFFF" />
                     <Text style={[styles.toolChipText, { color: '#FFFFFF' }]}>Log All Meters</Text>
                   </TouchableOpacity>
@@ -2736,9 +2736,9 @@ const totalUnits = filteredReadings.reduce(
                     paddingHorizontal: 14,
                     paddingVertical: 8,
                     borderRadius: 20,
-                    backgroundColor: historyPeriod === p ? colors.primary : isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.04)',
+                    backgroundColor: historyPeriod === p ? colors.primaryFill : isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.04)',
                     borderWidth: 1,
-                    borderColor: historyPeriod === p ? colors.primary : isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.10)'
+                    borderColor: historyPeriod === p ? colors.primaryFill : isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.10)'
                   }}
                 >
                   <Text style={{ fontSize: 13, fontWeight: '700', color: historyPeriod === p ? '#FFF' : colors.textSecondary, textTransform: 'capitalize' }}>

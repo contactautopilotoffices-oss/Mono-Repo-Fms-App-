@@ -989,7 +989,7 @@ export default function PPMScreen() {
               </TouchableOpacity>
               )}
               <TouchableOpacity
-                style={[styles.headerAddBtn, { backgroundColor: colors.primary }]}
+                style={[styles.headerAddBtn, { backgroundColor: colors.primaryFill }]}
                 onPress={() => setShowAdd(true)}
                 activeOpacity={0.8}
                 accessibilityRole="button"
@@ -1015,7 +1015,7 @@ export default function PPMScreen() {
               style={[
                 styles.tab,
                 activeTab === tab
-                  ? { backgroundColor: colors.primary }
+                  ? { backgroundColor: colors.primaryFill }
                   : {
                       backgroundColor: isDark
                         ? "rgba(255,255,255,0.08)"
@@ -1356,7 +1356,7 @@ export default function PPMScreen() {
                 <TouchableOpacity
                   style={[
                     styles.createBtn,
-                    { backgroundColor: colors.primary },
+                    { backgroundColor: colors.primaryFill },
                   ]}
                   onPress={() => setShowAdd(true)}
                 >
@@ -1442,7 +1442,7 @@ export default function PPMScreen() {
               <TouchableOpacity
                 style={[
                   styles.createBtn,
-                  { backgroundColor: colors.primary },
+                  { backgroundColor: colors.primaryFill },
                 ]}
                 onPress={() => {
                   setShowVendorPicker(false);
@@ -2033,7 +2033,7 @@ export default function PPMScreen() {
                   <TouchableOpacity
                     style={[
                       styles.markCompleteBtn,
-                      { backgroundColor: colors.primary },
+                      { backgroundColor: colors.primaryFill },
                     ]}
                     onPress={() => setIsEditMode(true)}
                   >
@@ -2068,7 +2068,7 @@ export default function PPMScreen() {
                   <TouchableOpacity
                     style={[
                       styles.markCompleteBtn,
-                      { backgroundColor: colors.primary },
+                      { backgroundColor: colors.primaryFill },
                       isSaving && { opacity: 0.6 },
                     ]}
                     onPress={handleUpdateSchedule}
@@ -2098,7 +2098,7 @@ export default function PPMScreen() {
           <TouchableOpacity
             style={[
               styles.submitBtn,
-              { backgroundColor: colors.primary, marginTop: 0 },
+              { backgroundColor: colors.primaryFill, marginTop: 0 },
               isSaving && { opacity: 0.6 },
             ]}
             onPress={handleAddSchedule}

@@ -357,7 +357,7 @@ const styles = StyleSheet.create({
   metaText: { fontSize: 10, marginBottom: 1 },
   timerRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   timerText: { fontSize: 10, fontWeight: '700' },
-  viewBtn: { paddingHorizontal: 14, paddingVertical: 7, backgroundColor: '#708F96', borderRadius: 10 },
+  viewBtn: { paddingHorizontal: 14, paddingVertical: 7, backgroundColor: '#4F6E75', borderRadius: 10 },
   viewBtnText: { fontSize: 12, fontWeight: '700', color: '#FFF' },
   actionRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 8 },
   iconBtn: { width: 34, height: 34, borderRadius: 10, backgroundColor: 'rgba(100,116,139,0.08)', justifyContent: 'center', alignItems: 'center' },

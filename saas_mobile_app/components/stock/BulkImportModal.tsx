@@ -267,7 +267,7 @@ export default function BulkImportModal({ visible, onClose, onSuccess, propertyI
                 />
 
                 <TouchableOpacity
-                  style={[styles.previewBtn, { backgroundColor: colors.primary }]}
+                  style={[styles.previewBtn, { backgroundColor: colors.primaryFill }]}
                   onPress={handleCSVPreview}
                 >
                   <Text style={styles.previewBtnText}>Preview</Text>
@@ -351,7 +351,7 @@ export default function BulkImportModal({ visible, onClose, onSuccess, propertyI
               <Text style={[styles.cancelText, { color: colors.textSecondary }]}>Cancel</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.importBtn, { backgroundColor: validCount > 0 ? colors.primary : colors.textSecondary }]}
+              style={[styles.importBtn, { backgroundColor: validCount > 0 ? colors.primaryFill : colors.textSecondary }]}
               onPress={handleImport}
               disabled={validCount === 0 || isImporting}
             >

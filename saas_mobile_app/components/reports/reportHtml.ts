@@ -9,6 +9,8 @@ import type { SnagTicket } from '@/utils/api/mobileApi';
 import { escapeHtml as e, formatReportDate, formatReportTime, type ExecutiveSummary } from '@/services/reportsService';
 
 const BRAND = '#708F96';
+// Header fill under white text: #708F96 is only ~3.5:1 with white; #4F6E75 is ~5.5:1.
+const BRAND_FILL = '#4F6E75';
 const GOLD = '#AA895F';
 
 export interface PdfKpi { label: string; value: string | number; color: string }
@@ -31,7 +33,7 @@ const BASE_CSS = `
   .row .top { display: flex; justify-content: space-between; margin-bottom: 2px; }
   .bar { height: 6px; background: #f0f0f0; border-radius: 3px; overflow: hidden; display: flex; }
   .bar span { display: block; height: 100%; }
-  .thead { background: ${BRAND}; color: #fff; padding: 10px 14px; display: flex; justify-content: space-between; font-size: 11px; font-weight: bold; }
+  .thead { background: ${BRAND_FILL}; color: #fff; padding: 10px 14px; display: flex; justify-content: space-between; font-size: 11px; font-weight: bold; }
   .thead.open { background: ${GOLD}; }
   .title { font-size: 15px; margin: 14px 0; }
   .grid { display: flex; flex-wrap: wrap; background: #f9fafb; border-radius: 6px; padding: 10px 14px; margin-bottom: 14px; }

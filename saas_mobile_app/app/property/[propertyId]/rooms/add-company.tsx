@@ -188,7 +188,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     fontFamily: 'Urbanist-Medium',
   },
   submitBtn: {
-    backgroundColor: '#708F96',
+    backgroundColor: '#4F6E75',
     borderRadius: 12,
     paddingVertical: 16,
     alignItems: 'center',

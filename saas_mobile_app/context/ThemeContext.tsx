@@ -16,6 +16,8 @@ type ThemeColors = {
   border: string;
   primary: string;
   primaryDark: string;
+  /** Teal for FILLS under white text (buttons, chips, badges, FABs). primary stays for teal text/icons. */
+  primaryFill: string;
   secondary: string;
   textPrimary: string;
   textSecondary: string;
@@ -44,6 +46,7 @@ const lightColors: ThemeColors = {
   // Brand teal darkened for light mode: #708F96 is ~3.5:1 on white, too faint for text. #5A7A81 is ~4.6:1.
   primary: '#5A7A81',
   primaryDark: Colors.light.primaryDark,
+  primaryFill: Colors.light.primaryFill, // #4F6E75: ~5.5:1 with white text
   secondary: Colors.light.secondary,
   textPrimary: Colors.light.textPrimary,
   textSecondary: Colors.light.textSecondary,
@@ -63,6 +66,7 @@ const darkColors: ThemeColors = {
   border: Colors.dark.border,
   primary: Colors.dark.primary,        // was #708F96 — fixed to brand #708F96
   primaryDark: Colors.dark.primaryDark,
+  primaryFill: Colors.dark.primaryFill, // #4F6E75: ~5.5:1 with white text
   secondary: Colors.dark.secondary,
   textPrimary: Colors.dark.textPrimary,
   textSecondary: Colors.dark.textSecondary,

@@ -160,7 +160,7 @@ export default function DieselHistoryModal({
     }
   };
 
-  const chip = (active: boolean) => [styles.chip, { borderColor: colors.border, backgroundColor: active ? colors.primary : 'transparent' }];
+  const chip = (active: boolean) => [styles.chip, { borderColor: colors.border, backgroundColor: active ? colors.primaryFill : 'transparent' }];
 
   const renderEdit = (r: ReadingWithGenerator) => {
     const field = (label: string, key: keyof EditValues, numeric = true) => (
@@ -193,7 +193,7 @@ export default function DieselHistoryModal({
           <TouchableOpacity style={[styles.btn, { borderColor: colors.border }]} onPress={() => { setEditingId(null); setEditValues(null); }}>
             <Text style={{ color: colors.textSecondary, fontFamily: 'Urbanist-Bold' }}>Cancel</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.btn, { backgroundColor: colors.primary, borderColor: colors.primary }]} onPress={() => handleSave(r)} disabled={isSaving}>
+          <TouchableOpacity style={[styles.btn, { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill }]} onPress={() => handleSave(r)} disabled={isSaving}>
             {isSaving ? <ActivityIndicator size="small" color="#FFF" /> : <><Save size={14} color="#FFF" /><Text style={styles.btnTextLight}>Save</Text></>}
           </TouchableOpacity>
         </View>

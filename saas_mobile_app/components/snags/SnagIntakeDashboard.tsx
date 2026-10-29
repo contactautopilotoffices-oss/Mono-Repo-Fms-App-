@@ -309,7 +309,7 @@ export default function SnagIntakeDashboard({ propertyId, tickets, onTicketsChan
         <PressableScale
           onPress={() => setAssignOpen(true)}
           disabled={tickets.length === 0 || (selecting && selected.size === 0)}
-          style={[styles.btn, styles.btnPrimary, { backgroundColor: colors.primary }]}
+          style={[styles.btn, styles.btnPrimary, { backgroundColor: colors.primaryFill }]}
           accessibilityRole="button"
         >
           <Text style={styles.btnPrimaryText}>

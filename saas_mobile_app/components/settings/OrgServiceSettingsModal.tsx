@@ -444,7 +444,7 @@ export default function OrgServiceSettingsModal({ visible, organizationId, organ
             <TouchableOpacity
               key={t}
               onPress={() => setTab(t)}
-              style={[styles.tab, tab === t && { backgroundColor: '#708F96' }]}
+              style={[styles.tab, tab === t && { backgroundColor: '#4F6E75' }]}
               activeOpacity={0.8}
             >
               <Text style={[styles.tabText, { color: tab === t ? '#fff' : colors.textSecondary }]}>
@@ -500,6 +500,6 @@ const styles = StyleSheet.create({
   label: { fontSize: 10, letterSpacing: 1, marginBottom: 6, marginTop: 12, fontFamily: 'Urbanist-Bold' },
   input: { height: 46, borderRadius: 12, borderWidth: 1, paddingHorizontal: 14, fontSize: 14 },
   footer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 16, paddingTop: 12, borderTopWidth: 1 },
-  saveBtn: { paddingVertical: 14, borderRadius: 14, backgroundColor: '#708F96', alignItems: 'center', justifyContent: 'center' },
+  saveBtn: { paddingVertical: 14, borderRadius: 14, backgroundColor: '#4F6E75', alignItems: 'center', justifyContent: 'center' },
   saveText: { fontSize: 14, fontWeight: '700', color: '#fff' },
 });

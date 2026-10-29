@@ -39,7 +39,7 @@ export default function ReportTicketCard({ ticket, isDark, selectable, selected,
   const c = useReportColors(isDark);
   const isOpen = ticket.status === 'open' || ticket.status === 'in_progress' || ticket.status === 'waitlist';
   const closed = ticket.status === 'closed' || ticket.status === 'resolved';
-  const head = isOpen ? R.gold : R.brand;
+  const head = isOpen ? R.gold : R.brandFill;
 
   const field = (k: string, v: string) => (
     <View style={styles.field}>

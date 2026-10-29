@@ -195,7 +195,7 @@ function makeStyles(colors: typeof Colors.light, isDark: boolean) {
     input: { width: 110, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, color: colors.text, fontFamily: 'Poppins-Bold', textAlign: 'right' },
     error: { color: isDark ? '#ef4444' : '#DC2626', fontSize: 12, fontFamily: 'Urbanist-SemiBold', marginHorizontal: 16, marginBottom: 6 },
     warn: { color: isDark ? '#f59e0b' : '#B45309', fontSize: 12, fontFamily: 'Urbanist-SemiBold', marginHorizontal: 16, marginBottom: 6 },
-    submitBtn: { flexDirection: 'row', gap: 8, marginHorizontal: 16, backgroundColor: colors.primary, borderRadius: 14, paddingVertical: 14, alignItems: 'center', justifyContent: 'center' },
+    submitBtn: { flexDirection: 'row', gap: 8, marginHorizontal: 16, backgroundColor: colors.primaryFill, borderRadius: 14, paddingVertical: 14, alignItems: 'center', justifyContent: 'center' },
     submitText: { color: '#fff', fontSize: 15, fontFamily: 'Poppins-Bold' },
   });
 }

@@ -245,6 +245,7 @@ export default function RequestsReportScreen() {
                 busy={busy === 'selected'}
                 disabled={!!busy || filtered.filter(t => selected.includes(t.id)).length === 0}
                 variant="outline"
+                color={R.brand}
               />
             </View>
             {(busy === 'pdf' || busy === 'selected') && (

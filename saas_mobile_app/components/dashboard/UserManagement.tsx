@@ -170,7 +170,7 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: '#F1F5F9',
   },
   avatarCircle: {
-    width: 40, height: 40, borderRadius: 12, backgroundColor: '#708F96',
+    width: 40, height: 40, borderRadius: 12, backgroundColor: '#4F6E75',
     justifyContent: 'center', alignItems: 'center',
   },
   avatarText: { fontSize: 13, fontWeight: '700', color: '#FFF' },

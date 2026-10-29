@@ -201,7 +201,7 @@ export default function PropertySelectionScreen() {
                 >
                   <View style={[
                     styles.propertyIcon,
-                    { backgroundColor: isSelected ? theme.primary : theme.surface },
+                    { backgroundColor: isSelected ? theme.primaryFill : theme.surface },
                   ]}>
                     <Ionicons
                       name={iconName as any}
@@ -235,7 +235,7 @@ export default function PropertySelectionScreen() {
             style={[
               styles.continueButton,
               {
-                backgroundColor: theme.primary,
+                backgroundColor: theme.primaryFill,
                 opacity: !selectedId || loading ? 0.6 : 1,
               },
             ]}

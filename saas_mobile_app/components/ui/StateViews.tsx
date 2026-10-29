@@ -48,7 +48,7 @@ function ActionButton({ label, onPress, busy }: { label: string; onPress: () => 
       onPress={onPress}
       disabled={busy}
       accessibilityLabel={label}
-      style={[styles.button, { backgroundColor: colors.primary }]}
+      style={[styles.button, { backgroundColor: colors.primaryFill }]}
     >
       {busy ? (
         <ActivityIndicator size="small" color="#FFFFFF" />

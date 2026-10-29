@@ -213,7 +213,7 @@ const styles = StyleSheet.create({
   permissionInner: { padding: 32, alignItems: 'center', gap: 16, position: 'relative', zIndex: 1 },
   permissionTitle: { fontSize: 20,  color: '#E6EBEE', textAlign: 'center' },
   permissionSub: { fontSize: 14,  color: '#94A3B8', textAlign: 'center', lineHeight: 20 },
-  permissionBtn: { backgroundColor: '#708F96', paddingHorizontal: 28, paddingVertical: 14, borderRadius: 14, marginTop: 8 },
+  permissionBtn: { backgroundColor: '#4F6E75', paddingHorizontal: 28, paddingVertical: 14, borderRadius: 14, marginTop: 8 },
   permissionBtnText: { fontSize: 14,  color: '#FFFFFF' },
   permissionClose: { paddingVertical: 8 },
   permissionCloseText: { fontSize: 14,  color: '#64748B' },
@@ -247,7 +247,7 @@ const styles = StyleSheet.create({
   // Manual
   manualWrap: { marginTop: 180, marginHorizontal: 24, gap: 12 },
   manualInput: { backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)', borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14, color: '#E6EBEE', fontSize: 15, },
-  manualBtn: { backgroundColor: '#708F96', paddingVertical: 14, borderRadius: 16, alignItems: 'center' },
+  manualBtn: { backgroundColor: '#4F6E75', paddingVertical: 14, borderRadius: 16, alignItems: 'center' },
   manualBtnText: { fontSize: 14,  color: '#FFFFFF' },
 
   // Bottom

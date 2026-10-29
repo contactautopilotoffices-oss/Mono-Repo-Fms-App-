@@ -160,7 +160,7 @@ export default function ChecklistScanScreen() {
           </View>
         </View>
 
-        <TouchableOpacity style={[styles.openBtn, { backgroundColor: colors.primary }]} onPress={handleOpen}>
+        <TouchableOpacity style={[styles.openBtn, { backgroundColor: colors.primaryFill }]} onPress={handleOpen}>
           <Play size={18} color="#FFFFFF" />
           <Text style={styles.openBtnText}>Open Checklist</Text>
         </TouchableOpacity>

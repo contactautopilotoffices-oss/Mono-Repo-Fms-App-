@@ -10,6 +10,9 @@
 const PRIMARY = '#708F96';       // Slate Blue-Green — brand actions, active states
 const PRIMARY_LIGHT = '#8AA5AC';
 const PRIMARY_DARK = '#5A737A';
+// Fill for teal buttons/chips/badges under white text: #708F96 is only ~3.5:1 with white; #4F6E75 is ~5.5:1.
+// Keep PRIMARY for teal text/icons on dark surfaces.
+const PRIMARY_FILL = '#4F6E75';
 
 // ---- New Secondary (replaces gold/wheat) ----
 const SECONDARY = '#475569';     // Slate grey — luxurious, works in both modes
@@ -64,6 +67,7 @@ export const Colors = {
     primary: PRIMARY,
     primaryLight: PRIMARY_LIGHT,
     primaryDark: PRIMARY_DARK,
+    primaryFill: PRIMARY_FILL,
     secondary: SECONDARY,
     secondaryLight: SECONDARY_LIGHT,
     secondaryDark: SECONDARY_DARK,
@@ -106,7 +110,7 @@ export const Colors = {
     utilityDiesel: UTILITY_DIESEL,
     // Sidebar
     sidebar: '#F8FAFC',
-    sidebarActive: PRIMARY,
+    sidebarActive: PRIMARY_FILL, // white text sits on it
     sidebarActiveText: '#FFFFFF',
     sidebarInactive: '#6B7280',
     // Surface overlays
@@ -131,6 +135,7 @@ export const Colors = {
     primary: PRIMARY,
     primaryLight: PRIMARY_LIGHT,
     primaryDark: PRIMARY_DARK,
+    primaryFill: PRIMARY_FILL,
     secondary: SECONDARY,
     secondaryLight: SECONDARY_LIGHT,
     secondaryDark: SECONDARY_DARK,
@@ -173,7 +178,7 @@ export const Colors = {
     utilityDiesel: UTILITY_DIESEL,
     // Sidebar
     sidebar: '#151B2B',
-    sidebarActive: PRIMARY,
+    sidebarActive: PRIMARY_FILL, // white text sits on it
     sidebarActiveText: '#FFFFFF',
     sidebarInactive: 'rgba(230,235,238,0.70)',
     // Surface overlays
@@ -230,6 +235,7 @@ export const DesignTokens = {
   primary: PRIMARY,
   primaryLight: PRIMARY_LIGHT,
   primaryDark: PRIMARY_DARK,
+  primaryFill: PRIMARY_FILL,
 
   // ---- New Secondary ----
   secondary: SECONDARY,
@@ -286,7 +292,7 @@ export const DesignTokens = {
   // ---- Sidebar ----
   sidebarLight: '#F8FAFC',
   sidebarDark: '#151B2B',
-  sidebarActive: PRIMARY,
+  sidebarActive: PRIMARY_FILL,
   sidebarActiveText: '#FFFFFF',
 
   // ---- Spacing (Apple-inspired) ----

@@ -525,7 +525,7 @@ export default function AppUsageScreen() {
         maxHeight="80%"
         footer={
           <View style={styles.actions}>
-            <ActionButton label="Cancel" onPress={() => setSpocEdit(null)} variant="outline" disabled={spocSaving} />
+            <ActionButton label="Cancel" onPress={() => setSpocEdit(null)} variant="outline" color={R.brand} disabled={spocSaving} />
             <ActionButton label="Save SPOC" onPress={saveSpoc} busy={spocSaving} disabled={spocSaving} color={R.blue} />
           </View>
         }

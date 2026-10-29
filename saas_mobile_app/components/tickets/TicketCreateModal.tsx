@@ -500,7 +500,7 @@ export function TicketCreateModal({
                               style={styles.mentionItem}
                               onPress={() => selectMention(user)}
                             >
-                              <View style={[styles.avatarMini, { backgroundColor: colors.primary }]}>
+                              <View style={[styles.avatarMini, { backgroundColor: colors.primaryFill }]}>
                                 <Text style={styles.avatarText}>
                                   {user.full_name.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase()}
                                 </Text>

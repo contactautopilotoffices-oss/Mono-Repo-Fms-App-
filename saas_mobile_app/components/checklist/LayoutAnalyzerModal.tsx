@@ -172,7 +172,7 @@ export default function LayoutAnalyzerModal({ visible, propertyId, onClose, onSe
                     <TouchableOpacity onPress={reset} style={btn('transparent', colors.border)}>
                       <Text style={{ fontSize: 11, fontFamily: 'Urbanist-Bold', color: colors.textSecondary, textTransform: 'uppercase' }}>Clear</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity onPress={analyze} style={btn(colors.primary)}>
+                    <TouchableOpacity onPress={analyze} style={btn(colors.primaryFill)}>
                       <Sparkles size={13} color="#FFF" />
                       <Text style={{ fontSize: 11, fontFamily: 'Urbanist-Bold', color: '#FFF', textTransform: 'uppercase' }}>Analyze Layout</Text>
                     </TouchableOpacity>
@@ -251,7 +251,7 @@ export default function LayoutAnalyzerModal({ visible, propertyId, onClose, onSe
                                 </Text>
                                 <TouchableOpacity
                                   onPress={() => applyTemplate(area, template)}
-                                  style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: colors.primary }}
+                                  style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: colors.primaryFill }}
                                 >
                                   <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#FFF', textTransform: 'uppercase' }}>Use This</Text>
                                 </TouchableOpacity>

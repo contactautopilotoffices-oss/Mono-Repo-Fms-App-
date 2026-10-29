@@ -58,7 +58,7 @@ export default function AppearanceSetting() {
               accessibilityRole="radio"
               accessibilityState={{ selected }}
               accessibilityLabel={`${opt.label} theme`}
-              style={[styles.segment, selected && { backgroundColor: colors.primary }]}
+              style={[styles.segment, selected && { backgroundColor: colors.primaryFill }]}
             >
               <Ionicons name={opt.icon} size={15} color={selected ? '#FFFFFF' : colors.textSecondary} />
               <Text style={[styles.segmentText, { color: selected ? '#FFFFFF' : colors.textSecondary }]}>

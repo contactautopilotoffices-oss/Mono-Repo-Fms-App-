@@ -508,7 +508,7 @@ export function MobileElectricityLoggerCard({
 
           {/* Save Button */}
           <TouchableOpacity
-            style={[styles.saveButton, { backgroundColor: hasValidReading ? colors.primary : colors.background }]}
+            style={[styles.saveButton, { backgroundColor: hasValidReading ? colors.primaryFill : colors.background }]}
             disabled={!hasValidReading || isSubmitting}
             onPress={handleSaveEntry}
           >
@@ -571,7 +571,7 @@ export function MobileElectricityLoggerCard({
           </View>
 
           <TouchableOpacity
-            style={[styles.saveButton, { backgroundColor: colors.primary, marginTop: 'auto' }]}
+            style={[styles.saveButton, { backgroundColor: colors.primaryFill, marginTop: 'auto' }]}
             disabled={isSavingMultiplier}
             onPress={handleSaveMultiplier}
           >

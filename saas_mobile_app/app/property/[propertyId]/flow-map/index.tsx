@@ -669,9 +669,9 @@ export default function LiveFlowMap() {
     onDrop: moveTicket,
     onOpen: openTicket,
     isDark,
-    primary: colors.primary,
+    primary: colors.primaryFill,
     swipeWidth: windowWidth,
-  }), [canMove, movingTicketId, moveTicket, openTicket, isDark, colors.primary, windowWidth, setDraggingTicketId]);
+  }), [canMove, movingTicketId, moveTicket, openTicket, isDark, colors.primaryFill, windowWidth, setDraggingTicketId]);
 
   const dragState = useMemo(() => ({ activeDropZone, draggingTicketId }), [activeDropZone, draggingTicketId]);
 

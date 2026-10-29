@@ -350,7 +350,7 @@ export default function GeneratorConfigModal({
 
             {/* Actions */}
             <TouchableOpacity
-              style={[styles.submitBtn, { backgroundColor: colors.primary }, isSubmitting && { opacity: 0.6 }]}
+              style={[styles.submitBtn, { backgroundColor: colors.primaryFill }, isSubmitting && { opacity: 0.6 }]}
               onPress={handleSubmit}
               disabled={isSubmitting}
               activeOpacity={0.8}

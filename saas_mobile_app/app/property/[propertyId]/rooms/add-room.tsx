@@ -656,8 +656,8 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     borderColor: g.line(0.1),
   },
   amenityChipSelected: {
-    backgroundColor: '#708F96',
-    borderColor: '#708F96',
+    backgroundColor: '#4F6E75',
+    borderColor: '#4F6E75',
   },
   amenityText: {
     fontSize: 13,
@@ -708,7 +708,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     color: g.pick('#EF4444', '#B91C1C'),
   },
   submitBtn: {
-    backgroundColor: '#708F96',
+    backgroundColor: '#4F6E75',
     borderRadius: 12,
     paddingVertical: 16,
     alignItems: 'center',
@@ -754,7 +754,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     backgroundColor: g.glass(0.05),
   },
   modalOptionSelected: {
-    backgroundColor: '#708F96',
+    backgroundColor: '#4F6E75',
   },
   modalOptionText: {
     fontSize: 16,

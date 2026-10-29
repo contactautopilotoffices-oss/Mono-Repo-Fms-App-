@@ -182,7 +182,7 @@ export default function DieselRegisterView({ propertyId, generators, colors, can
       {/* Tabs */}
       <View style={[styles.tabs, { borderColor: colors.border }]}>
         {TABS.map(({ key, label, Icon }) => (
-          <TouchableOpacity key={key} onPress={() => { setTab(key); setEditingId(null); }} style={[styles.tab, tab === key && { backgroundColor: colors.primary }]}>
+          <TouchableOpacity key={key} onPress={() => { setTab(key); setEditingId(null); }} style={[styles.tab, tab === key && { backgroundColor: colors.primaryFill }]}>
             <Icon size={13} color={tab === key ? '#FFF' : colors.textSecondary} />
             <Text style={[styles.tabText, { color: tab === key ? '#FFF' : colors.textSecondary }]}>{label}</Text>
           </TouchableOpacity>
@@ -194,7 +194,7 @@ export default function DieselRegisterView({ propertyId, generators, colors, can
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
           {activeGenerators.map((g) => (
             <TouchableOpacity key={g.id} onPress={() => { setGenId(g.id); setSelected(new Set()); }}
-              style={[styles.chip, { borderColor: colors.border, backgroundColor: genId === g.id ? colors.primary : 'transparent' }]}>
+              style={[styles.chip, { borderColor: colors.border, backgroundColor: genId === g.id ? colors.primaryFill : 'transparent' }]}>
               <Text style={[styles.chipText, { color: genId === g.id ? '#FFF' : colors.textSecondary }]}>{g.name}</Text>
             </TouchableOpacity>
           ))}

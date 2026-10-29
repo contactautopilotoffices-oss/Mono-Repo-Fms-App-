@@ -346,7 +346,7 @@ function RoomDetailSheet({
               <TouchableOpacity
                 key={d.toISOString()}
                 onPress={() => setSelectedDate(d)}
-                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, marginRight: 8, backgroundColor: isSelected ? '#708F96' : chipBg }}
+                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, marginRight: 8, backgroundColor: isSelected ? '#4F6E75' : chipBg }}
               >
                 <Text style={{ color: isSelected ? '#FFFFFF' : colors.text, fontFamily: 'Urbanist-SemiBold', fontSize: 13 }}>{format(d, 'EEE')}</Text>
                 <Text style={{ color: isSelected ? '#FFFFFF' : colors.text, fontFamily: 'Poppins-Bold', fontSize: 16 }}>{format(d, 'd')}</Text>
@@ -1124,7 +1124,7 @@ const makeStyles = (c: typeof Colors.light, isDark: boolean) => StyleSheet.creat
   changePropertyText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: c.textSecondary },
   propertyCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.1)' : c.border, backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.05)', marginBottom: 10 },
   propertyIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: 'rgba(112,143,150,0.18)', alignItems: 'center', justifyContent: 'center' },
-  newRefillBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 12, borderRadius: 12, backgroundColor: '#708F96', marginBottom: 12 },
+  newRefillBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 12, borderRadius: 12, backgroundColor: '#4F6E75', marginBottom: 12 },
   newRefillText: { fontSize: 13, fontFamily: 'Urbanist-Bold', color: '#FFFFFF' },
   modalOverlay: { flex: 1, backgroundColor: isDark ? 'rgba(0,0,0,0.65)' : 'rgba(15,23,42,0.4)', justifyContent: 'center', padding: 24 },
   modalCard: { backgroundColor: c.card, borderRadius: 20, padding: 18, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.1)' : c.border },
@@ -1133,7 +1133,7 @@ const makeStyles = (c: typeof Colors.light, isDark: boolean) => StyleSheet.creat
   modalBtn: { flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingVertical: 12, borderRadius: 12 },
   modalBtnGhost: { borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.15)' : c.border },
   modalBtnGhostText: { fontSize: 14, fontFamily: 'Urbanist-Bold', color: c.textSecondary },
-  modalBtnPrimary: { backgroundColor: '#708F96' },
+  modalBtnPrimary: { backgroundColor: '#4F6E75' },
   modalBtnPrimaryText: { fontSize: 14, fontFamily: 'Urbanist-Bold', color: '#FFFFFF' },
   tabBar: { flexDirection: 'row', marginHorizontal: 16, marginTop: 16, backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.05)', borderRadius: 12, padding: 4 },
   tab: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 10 },

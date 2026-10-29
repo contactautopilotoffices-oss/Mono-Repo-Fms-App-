@@ -226,7 +226,7 @@ function CustomDatePicker({
                 <TouchableOpacity
                   style={[
                     styles.customDateDayBtn,
-                    isSelected && { backgroundColor: colors.primary },
+                    isSelected && { backgroundColor: colors.primaryFill },
                     isToday &&
                       !isSelected && {
                         borderWidth: 1,
@@ -1094,9 +1094,9 @@ function LogReadingModal({
                     { backgroundColor: colors.primaryLight },
                   ]}
                 >
-                  <TrendingUp size={14} color={colors.primary} />
+                  <TrendingUp size={14} color="#0D1F23" />
                   <Text
-                    style={[styles.consumedText, { color: colors.primary }]}
+                    style={[styles.consumedText, { color: '#0D1F23' }]}
                   >
                     Derived consumption: {consumed.toFixed(1)} L
                   </Text>
@@ -1107,7 +1107,7 @@ function LogReadingModal({
               <TouchableOpacity
                 style={[
                   styles.submitBtn,
-                  { backgroundColor: colors.primary },
+                  { backgroundColor: colors.primaryFill },
                   (isSubmitting || !closingHours || !closingDiesel) && {
                     opacity: 0.5,
                   },

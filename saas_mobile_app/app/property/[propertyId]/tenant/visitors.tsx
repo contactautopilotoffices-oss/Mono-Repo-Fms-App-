@@ -323,7 +323,7 @@ const makeDpStyles = (g: TenantGlass) => StyleSheet.create({
     justifyContent: 'center',
   },
   dayCellSelected: {
-    backgroundColor: '#708F96',
+    backgroundColor: '#4F6E75',
     borderRadius: 20,
   },
   dayCellToday: {
@@ -361,7 +361,7 @@ const makeDpStyles = (g: TenantGlass) => StyleSheet.create({
     flex: 1,
   },
   confirmBtn: {
-    backgroundColor: '#708F96',
+    backgroundColor: '#4F6E75',
     paddingHorizontal: 24,
     paddingVertical: 10,
     borderRadius: 12,
@@ -492,6 +492,7 @@ export default function TenantVisitorsPage() {
     textSecondary: themeColors.textSecondary,
     textTertiary: themeColors.textTertiary,
     primary: themeColors.primary,
+    primaryFill: themeColors.primaryFill,
     bg: themeColors.background,
     surface: themeColors.surface,
     border: themeColors.border,
@@ -987,7 +988,7 @@ export default function TenantVisitorsPage() {
         <Animated.View entering={FadeInUp.delay(300).duration(500)} style={styles.introCard}>
           <SafeBlurView intensity={isDark ? 30 : 60} tint={isDark ? 'dark' : 'light'} style={[styles.introBlur, { borderColor: c.cardBorder }]}>
             <View style={[styles.comingSoonOverlay, { backgroundColor: c.overlayBg }]}>
-              <View style={[styles.comingSoonBadge, { backgroundColor: c.primary }]}>
+              <View style={[styles.comingSoonBadge, { backgroundColor: c.primaryFill }]}>
                 <Text style={styles.comingSoonText}>COMING SOON</Text>
               </View>
             </View>
@@ -1062,7 +1063,7 @@ export default function TenantVisitorsPage() {
               />
 
               <TouchableOpacity
-                style={[styles.submitBtn, { backgroundColor: c.primary, opacity: 0.5 }]}
+                style={[styles.submitBtn, { backgroundColor: c.primaryFill, opacity: 0.5 }]}
                 onPress={handleSubmit}
                 disabled={true}
                 activeOpacity={0.8}
@@ -1438,7 +1439,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     alignItems: 'center',
   },
   comingSoonBadge: {
-    backgroundColor: '#708F96',
+    backgroundColor: '#4F6E75',
     paddingHorizontal: 20,
     paddingVertical: 10,
     borderRadius: 20,
@@ -1510,7 +1511,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     flexDirection: 'row',
   },
   submitBtn: {
-    backgroundColor: '#708F96',
+    backgroundColor: '#4F6E75',
     paddingVertical: 16,
     borderRadius: 14,
     alignItems: 'center',

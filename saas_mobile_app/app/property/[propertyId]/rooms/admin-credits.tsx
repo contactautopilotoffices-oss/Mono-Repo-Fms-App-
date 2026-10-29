@@ -565,7 +565,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
   inputGroup: { flex: 1 },
   inputLabel: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: g.pick('#94A3B8', '#475569'), textTransform: 'uppercase', marginBottom: 6 },
   input: { backgroundColor: g.recess(0.2), borderWidth: 1, borderColor: g.line(0.1), borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, color: g.ink(), fontFamily: 'Urbanist-Bold', fontSize: 16 },
-  saveBtn: { backgroundColor: '#708F96', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 12, borderRadius: 10 },
+  saveBtn: { backgroundColor: '#4F6E75', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 12, borderRadius: 10 },
   saveBtnDisabled: { opacity: 0.7 },
   saveBtnText: { color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 14 },
   historyBtn: { marginTop: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: g.line(0.15) },

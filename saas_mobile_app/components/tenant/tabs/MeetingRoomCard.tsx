@@ -737,7 +737,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     minHeight: 56,
   },
   customBookBtn: {
-    backgroundColor: '#708F96',
+    backgroundColor: '#4F6E75',
     paddingVertical: 10,
     borderRadius: 8,
     alignItems: 'center',
@@ -923,7 +923,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     flex: 1,
     paddingVertical: 14,
     borderRadius: 12,
-    backgroundColor: '#708F96',
+    backgroundColor: '#4F6E75',
     alignItems: 'center',
     justifyContent: 'center',
   },

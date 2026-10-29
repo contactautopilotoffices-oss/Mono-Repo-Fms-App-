@@ -417,8 +417,8 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     borderColor: g.line(0.12),
   },
   capChipActive: {
-    backgroundColor: '#708F96',
-    borderColor: '#708F96',
+    backgroundColor: '#4F6E75',
+    borderColor: '#4F6E75',
     shadowColor: '#708F96',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,

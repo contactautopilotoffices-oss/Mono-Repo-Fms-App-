@@ -766,7 +766,7 @@ function UserDetailSheet({
                         >
                           <Text style={[styles.skillItemText, isOn && styles.skillItemTextActive]}>{skill.label}</Text>
                           <View style={[styles.skillCheckbox, isOn && styles.skillCheckboxActive]}>
-                            {isOn && <Ionicons name="checkmark" size={12} color={tp.text} />}
+                            {isOn && <Ionicons name="checkmark" size={12} color="#FFFFFF" />}
                           </View>
                         </TouchableOpacity>
                       );
@@ -1360,14 +1360,14 @@ function InviteMemberSheet({
             activeOpacity={0.8}
           >
             <LinearGradient
-              colors={['#708F96', '#4A6B73']}
+              colors={['#4F6E75', '#3F5C63']}
               style={StyleSheet.absoluteFill}
             />
             {isLoading ? (
-              <ActivityIndicator size="small" color={tp.text} />
+              <ActivityIndicator size="small" color="#FFFFFF" />
             ) : (
               <>
-                <UserPlus size={16} color={tp.text} />
+                <UserPlus size={16} color="#FFFFFF" />
                 <Text style={styles.submitBtnText}>
                   {mode === 'invite' ? 'Send Invitation' : 'Create Member'}
                 </Text>
@@ -1757,11 +1757,11 @@ export default function UsersScreen() {
             </TouchableOpacity>
           ) : null}
           <TouchableOpacity
-            style={[styles.headerAddBtn, { backgroundColor: colors.primary }]}
+            style={[styles.headerAddBtn, { backgroundColor: colors.primaryFill }]}
             onPress={handleAddMember}
             activeOpacity={0.8}
           >
-            <UserPlus size={18} color={tp.text} />
+            <UserPlus size={18} color="#FFFFFF" />
           </TouchableOpacity>
         </View>
 
@@ -2390,7 +2390,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     alignItems: 'center',
   },
   modeToggleActive: {
-    backgroundColor: '#708F96',
+    backgroundColor: '#4F6E75',
   },
   modeToggleText: {
     fontSize: 13,
@@ -2465,8 +2465,8 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     backgroundColor: tp.fill(0.04),
   },
   roleChipActive: {
-    backgroundColor: '#708F96',
-    borderColor: '#708F96',
+    backgroundColor: '#4F6E75',
+    borderColor: '#4F6E75',
   },
   roleChipText: {
     fontSize: 13,
@@ -2544,8 +2544,8 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     justifyContent: 'center',
   },
   skillCheckboxActive: {
-    backgroundColor: '#708F96',
-    borderColor: '#708F96',
+    backgroundColor: '#4F6E75',
+    borderColor: '#4F6E75',
   },
 });
 const useStyles = createThemedStyles(makeStyles);

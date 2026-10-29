@@ -9,6 +9,8 @@ import { Calendar } from 'lucide-react-native';
 
 export const R = {
   brand: '#708F96',
+  /** Teal for fills under white text (chips, solid buttons): ~5.5:1 vs ~3.5:1 for brand. */
+  brandFill: '#4F6E75',
   gold: '#AA895F',
   green: '#22C55E',
   orange: '#F97316',
@@ -38,7 +40,7 @@ export function ChipRow({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function Chip({ label, active, onPress, color = R.brand, isDark, disabled }: {
+export function Chip({ label, active, onPress, color = R.brandFill, isDark, disabled }: {
   label: string; active: boolean; onPress: () => void; color?: string; isDark: boolean; disabled?: boolean;
 }) {
   const c = useReportColors(isDark);
@@ -54,7 +56,7 @@ export function Chip({ label, active, onPress, color = R.brand, isDark, disabled
   );
 }
 
-export function ActionButton({ label, icon, onPress, busy, disabled, color = R.brand, variant = 'solid' }: {
+export function ActionButton({ label, icon, onPress, busy, disabled, color = R.brandFill, variant = 'solid' }: {
   label: string; icon?: React.ReactNode; onPress: () => void; busy?: boolean; disabled?: boolean;
   color?: string; variant?: 'solid' | 'outline';
 }) {

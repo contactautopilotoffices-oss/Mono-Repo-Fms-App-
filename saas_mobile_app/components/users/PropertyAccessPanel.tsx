@@ -305,7 +305,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderColor: tp.line(0.12),
   },
   cancelText: { color: tp.accent('#CBD5E1'), fontSize: 13, fontWeight: '700' },
-  saveBtn: { flex: 1, paddingVertical: 11, borderRadius: 10, alignItems: 'center', backgroundColor: '#708F96' },
+  saveBtn: { flex: 1, paddingVertical: 11, borderRadius: 10, alignItems: 'center', backgroundColor: '#4F6E75' },
   saveText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
 });
 const useStyles = createThemedStyles(makeStyles);

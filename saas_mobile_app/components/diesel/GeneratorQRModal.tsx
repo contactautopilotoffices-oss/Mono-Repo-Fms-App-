@@ -110,7 +110,7 @@ export default function GeneratorQRModal({
             <TouchableOpacity style={[styles.btn, { borderColor: colors.border }]} onPress={() => Share.share({ message: url })}>
               <Link2 size={15} color={colors.text} /><Text style={[styles.btnText, { color: colors.text }]}>Link</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={[styles.btn, { backgroundColor: colors.primary, borderColor: colors.primary }]} onPress={shareImage} disabled={busy || dim === 0}>
+            <TouchableOpacity style={[styles.btn, { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill }]} onPress={shareImage} disabled={busy || dim === 0}>
               {busy ? <ActivityIndicator size="small" color="#FFF" /> : <><Share2 size={15} color="#FFF" /><Text style={[styles.btnText, { color: '#FFF' }]}>Share QR</Text></>}
             </TouchableOpacity>
           </View>

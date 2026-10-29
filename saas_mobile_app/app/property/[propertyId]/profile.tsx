@@ -641,7 +641,7 @@ const s = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: '#708F96',
+    backgroundColor: '#4F6E75',
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 2,
@@ -694,7 +694,7 @@ const s = StyleSheet.create({
     marginTop: 20,
     paddingVertical: 14,
     borderRadius: 14,
-    backgroundColor: '#708F96',
+    backgroundColor: '#4F6E75',
   },
   actionBtnText: {
     fontSize: 14,

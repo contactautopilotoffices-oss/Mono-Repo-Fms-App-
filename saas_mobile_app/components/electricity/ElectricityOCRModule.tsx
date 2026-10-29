@@ -273,7 +273,7 @@ function makeStyles(colors: typeof Colors.light) {
     searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
     searchInput: { flex: 1, paddingVertical: 10, color: colors.text, fontFamily: 'Urbanist-SemiBold' },
     filter: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
-    filterActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+    filterActive: { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill },
     filterText: { fontSize: 12, fontFamily: 'Urbanist-Bold', color: colors.textSecondary },
     item: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, marginBottom: 8 },
     thumb: { width: 48, height: 48, borderRadius: 10, backgroundColor: colors.border },

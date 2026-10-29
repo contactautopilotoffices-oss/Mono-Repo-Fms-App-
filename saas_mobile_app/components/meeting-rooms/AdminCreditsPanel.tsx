@@ -517,7 +517,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
   editBox: { marginTop: 12, padding: 12, borderRadius: 12, backgroundColor: g.recess(0.2), borderWidth: 1, borderColor: g.line(0.08) },
   inputLabel: { fontSize: 10, fontFamily: 'Urbanist-Bold', color: g.pick('#94A3B8', '#475569'), textTransform: 'uppercase', marginBottom: 6 },
   input: { backgroundColor: g.recess(0.25), borderWidth: 1, borderColor: g.line(0.1), borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, color: g.ink(), fontFamily: 'Urbanist-Bold', fontSize: 14 },
-  primaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#708F96', paddingVertical: 11, borderRadius: 10 },
+  primaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#4F6E75', paddingVertical: 11, borderRadius: 10 },
   primaryBtnText: { fontSize: 12, fontFamily: 'Urbanist-Bold', color: '#FFF', textTransform: 'uppercase', letterSpacing: 0.5 },
   secondaryBtn: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 11, borderRadius: 10, backgroundColor: g.pick('rgba(255,255,255,0.08)', 'rgba(15,23,42,0.06)') },
   barTrack: { height: 6, borderRadius: 3, backgroundColor: g.pick('rgba(255,255,255,0.08)', 'rgba(15,23,42,0.08)'), overflow: 'hidden' },

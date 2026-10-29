@@ -69,7 +69,7 @@ export default function SnagPreviewTable({ preview, fileName, importing, bottomI
               accessibilityState={{ selected: active }}
               style={[
                 styles.chip,
-                { borderColor: active ? colors.primary : colors.border, backgroundColor: active ? colors.primary : 'transparent' },
+                { borderColor: active ? colors.primaryFill : colors.border, backgroundColor: active ? colors.primaryFill : 'transparent' },
               ]}
             >
               <Text style={[styles.chipText, { color: active ? '#FFFFFF' : colors.textSecondary }]}>
@@ -113,7 +113,7 @@ export default function SnagPreviewTable({ preview, fileName, importing, bottomI
           onPress={onConfirm}
           disabled={!canImport}
           haptic="tap"
-          style={[styles.btn, styles.btnPrimary, { backgroundColor: colors.primary }]}
+          style={[styles.btn, styles.btnPrimary, { backgroundColor: colors.primaryFill }]}
           accessibilityRole="button"
         >
           {importing ? (

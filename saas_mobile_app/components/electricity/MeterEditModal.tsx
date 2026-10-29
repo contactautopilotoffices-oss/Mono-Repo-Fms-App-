@@ -113,7 +113,7 @@ export function MeterEditModal({ visible, onClose, meter, onSave, colors }: Mete
               <TouchableOpacity
                 onPress={handleSave}
                 disabled={!name || isSubmitting}
-                style={[styles.saveBtn, { backgroundColor: colors.primary, opacity: !name || isSubmitting ? 0.7 : 1 }]}
+                style={[styles.saveBtn, { backgroundColor: colors.primaryFill, opacity: !name || isSubmitting ? 0.7 : 1 }]}
               >
                 {isSubmitting ? (
                   <ActivityIndicator color="#FFF" />

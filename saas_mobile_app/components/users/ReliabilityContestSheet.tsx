@@ -73,7 +73,7 @@ export default function ReliabilityContestSheet({ strike, onClose, onFiled }: Pr
             accessibilityRole="button"
             accessibilityLabel="Submit for review"
             accessibilityState={{ disabled: !canSubmit, busy: saving }}
-            style={[styles.submit, { backgroundColor: colors.primary, opacity: canSubmit ? 1 : 0.45 }]}
+            style={[styles.submit, { backgroundColor: colors.primaryFill, opacity: canSubmit ? 1 : 0.45 }]}
           >
             {saving ? <ActivityIndicator size="small" color="#FFFFFF" /> : null}
             <Text style={styles.submitText}>Submit for review</Text>

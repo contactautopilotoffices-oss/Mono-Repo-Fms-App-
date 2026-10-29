@@ -388,7 +388,7 @@ function DateFilterDropdown({
               </View>
 
               <TouchableOpacity
-                style={[styles.applyDateBtn, { backgroundColor: colors.primary }]}
+                style={[styles.applyDateBtn, { backgroundColor: colors.primaryFill }]}
                 onPress={() => setShowDatePicker(false)}
               >
                 <Text style={styles.applyDateBtnText}>Apply Date Range</Text>
@@ -430,8 +430,8 @@ function StatusFilterDropdown({
         style={[
           styles.statusFilterBtn,
           {
-            backgroundColor: value !== 'all' ? colors.primary : glass.fill,
-            borderColor: value !== 'all' ? colors.primary : glass.border,
+            backgroundColor: value !== 'all' ? colors.primaryFill : glass.fill,
+            borderColor: value !== 'all' ? colors.primaryFill : glass.border,
           },
         ]}
         onPress={() => setOpen(!open)}
@@ -674,7 +674,7 @@ function VisitorDetailSheet({
       showsVerticalScrollIndicator={false}
     >
       {/* Header */}
-      <View style={[styles.detailHeader, { backgroundColor: colors.primary }]}>
+      <View style={[styles.detailHeader, { backgroundColor: colors.primaryFill }]}>
         <IconButton
           accessibilityLabel="Close"
           onPress={onClose}
@@ -1014,8 +1014,8 @@ function CheckInForm({
               style={[
                 styles.purposeChip,
                 {
-                  backgroundColor: purpose === p.value ? colors.primary : glass.fill,
-                  borderColor: purpose === p.value ? colors.primary : colors.glassBorder,
+                  backgroundColor: purpose === p.value ? colors.primaryFill : glass.fill,
+                  borderColor: purpose === p.value ? colors.primaryFill : colors.glassBorder,
                 },
               ]}
               onPress={() => setPurpose(p.value)}
@@ -1055,7 +1055,7 @@ function CheckInForm({
 
         {/* Submit */}
         <TouchableOpacity
-          style={[styles.submitBtn, { backgroundColor: colors.primary }, loading && styles.submitBtnDisabled]}
+          style={[styles.submitBtn, { backgroundColor: colors.primaryFill }, loading && styles.submitBtnDisabled]}
           onPress={handleSubmit}
           disabled={loading}
           activeOpacity={0.8}
@@ -1208,7 +1208,7 @@ function KioskMode({ propertyId, onExit }: { propertyId: string; onExit: () => v
   if (step === 'success' || step === 'checkout_success') {
     const isIn = step === 'success';
     return (
-      <View style={[styles.kioskSuccess, { backgroundColor: isIn ? colors.primary : '#be123c' }]}>
+      <View style={[styles.kioskSuccess, { backgroundColor: isIn ? colors.primaryFill : '#be123c' }]}>
         <View style={styles.kioskSuccessContent}>
           <View style={styles.kioskCheckCircle}>
             {isIn ? <CheckCircle2 size={48} color="#fff" /> : <LogOut size={48} color="#fff" />}
@@ -1239,7 +1239,7 @@ function KioskMode({ propertyId, onExit }: { propertyId: string; onExit: () => v
   }
 
   const header = (title: string, onBack?: () => void) => (
-    <View style={[styles.kioskHeader, { backgroundColor: colors.primary }]}>
+    <View style={[styles.kioskHeader, { backgroundColor: colors.primaryFill }]}>
       {onBack ? (
         <IconButton accessibilityLabel="Back" onPress={onBack} style={[styles.kioskCloseBtn, styles.kioskHeaderBtn]}>
           <ArrowLeft size={20} color="#fff" />
@@ -1410,8 +1410,8 @@ function KioskMode({ propertyId, onExit }: { propertyId: string; onExit: () => v
                 key={p.value}
                 style={[
                   styles.purposeChip,
-                  { backgroundColor: purpose === p.value ? colors.primary : 'rgba(255,255,255,0.06)',
-                    borderColor: purpose === p.value ? colors.primary : colors.glassBorder },
+                  { backgroundColor: purpose === p.value ? colors.primaryFill : 'rgba(255,255,255,0.06)',
+                    borderColor: purpose === p.value ? colors.primaryFill : colors.glassBorder },
                 ]}
                 onPress={() => setPurpose(p.value)}
               >
@@ -1438,7 +1438,7 @@ function KioskMode({ propertyId, onExit }: { propertyId: string; onExit: () => v
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.kioskSubmitBtn, { backgroundColor: colors.primary }, loading && styles.submitBtnDisabled]}
+            style={[styles.kioskSubmitBtn, { backgroundColor: colors.primaryFill }, loading && styles.submitBtnDisabled]}
             onPress={handleCheckIn}
             disabled={loading}
             activeOpacity={0.8}
@@ -1600,7 +1600,7 @@ export default function VisitorsScreen() {
   // Kiosk mode renders full screen
   if (kioskMode) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.primary, paddingTop: insets.top, paddingBottom: insets.bottom }}>
+      <View style={{ flex: 1, backgroundColor: colors.primaryFill, paddingTop: insets.top, paddingBottom: insets.bottom }}>
         <KioskMode propertyId={propertyId!} onExit={() => setKioskMode(false)} />
       </View>
     );
@@ -1668,7 +1668,7 @@ export default function VisitorsScreen() {
             </Text>
           </View>
           <TouchableOpacity
-            style={[styles.kioskBtnHero, { backgroundColor: colors.primary }]}
+            style={[styles.kioskBtnHero, { backgroundColor: colors.primaryFill }]}
             onPress={() => setKioskMode(true)}
             activeOpacity={0.8}
           >
@@ -1735,7 +1735,7 @@ export default function VisitorsScreen() {
             key={tab.key}
             style={[
               styles.tab,
-              activeTab === tab.key && { backgroundColor: colors.primary },
+              activeTab === tab.key && { backgroundColor: colors.primaryFill },
             ]}
             onPress={() => {
               if (tab.key !== activeTab) haptics.select();

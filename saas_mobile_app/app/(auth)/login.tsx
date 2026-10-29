@@ -766,7 +766,7 @@ export default function LoginScreen() {
 
               {/* Auth Buttons */}
               <TouchableOpacity
-                style={[styles.solidButton, { backgroundColor: theme.primary, opacity: isBusy ? 0.7 : 1 }]}
+                style={[styles.solidButton, { backgroundColor: theme.primaryFill, opacity: isBusy ? 0.7 : 1 }]}
                 onPress={authMode === 'signin' ? signInForm.handleSubmit(handleSignIn) : signUpForm.handleSubmit(handleSignUp)}
                 disabled={isBusy}
               >

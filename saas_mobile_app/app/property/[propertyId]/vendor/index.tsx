@@ -359,7 +359,7 @@ export default function VendorRevenueScreen() {
             <TouchableOpacity
               key={p.mode}
               onPress={() => handlePresetChange(p.mode)}
-              style={[styles.presetBtn, { backgroundColor: active ? colors.primary : cardBg, borderColor: active ? colors.primary : cardBorder }]}
+              style={[styles.presetBtn, { backgroundColor: active ? colors.primaryFill : cardBg, borderColor: active ? colors.primaryFill : cardBorder }]}
             >
               <Text style={[styles.presetText, { color: active ? '#fff' : colors.text }]}>{p.label}</Text>
             </TouchableOpacity>
@@ -450,7 +450,7 @@ export default function VendorRevenueScreen() {
           {canManage && (
             <TouchableOpacity
               onPress={() => { setVendorToEdit(null); setShowForm(true); }}
-              style={[styles.headerAction, { backgroundColor: colors.primary }]}
+              style={[styles.headerAction, { backgroundColor: colors.primaryFill }]}
               accessibilityLabel="Add vendor"
             >
               <Plus size={20} color="#fff" />

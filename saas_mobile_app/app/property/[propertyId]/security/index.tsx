@@ -570,7 +570,7 @@ const makeStyles = (colors: any, isDark: boolean) => StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: '#708F96',
+    backgroundColor: '#4F6E75',
     justifyContent: 'center',
     alignItems: 'center',
   },

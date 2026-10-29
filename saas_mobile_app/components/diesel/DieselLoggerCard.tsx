@@ -405,7 +405,7 @@ export function DieselLoggerCard({
           <TouchableOpacity
             style={[
               styles.submitBtn,
-              { backgroundColor: hasValidReading ? colors.primary : colors.border }
+              { backgroundColor: hasValidReading ? colors.primaryFill : colors.border }
             ]}
             disabled={!hasValidReading || isSubmitting}
             onPress={handleSaveEntry}

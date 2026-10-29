@@ -167,7 +167,7 @@ export function Button({
   style?: StyleProp<ViewStyle>;
 }) {
   const bg =
-    variant === 'primary' ? colors.primary : variant === 'success' ? colors.success : variant === 'danger' ? colors.errorBg : 'transparent';
+    variant === 'primary' ? colors.primaryFill : variant === 'success' ? colors.success : variant === 'danger' ? colors.errorBg : 'transparent';
   const fg = variant === 'outline' ? colors.primary : variant === 'danger' ? colors.error : '#FFFFFF';
   const border = variant === 'outline' ? colors.primary + '55' : variant === 'danger' ? colors.errorBorder : bg;
   return (

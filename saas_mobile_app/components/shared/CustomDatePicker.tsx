@@ -113,7 +113,7 @@ export function CustomDatePicker({
                 <TouchableOpacity
                   style={[
                     styles.customDateDayBtn,
-                    isSelected && { backgroundColor: colors.primary },
+                    isSelected && { backgroundColor: colors.primaryFill },
                     isToday &&
                       !isSelected && {
                         borderWidth: 1,

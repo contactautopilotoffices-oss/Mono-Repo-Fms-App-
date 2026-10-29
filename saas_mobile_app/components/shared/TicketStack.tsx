@@ -318,7 +318,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: '#708F96',
+    backgroundColor: '#4F6E75',
     justifyContent: 'center',
     alignItems: 'center',
   },

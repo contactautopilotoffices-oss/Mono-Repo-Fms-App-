@@ -641,7 +641,7 @@ const TemplateCard = ({
             )}
           </View>
           <View style={styles.historyCardRight}>
-            <TouchableOpacity style={[styles.startBtn, { backgroundColor: colors.primary }]} onPress={onStart}>
+            <TouchableOpacity style={[styles.startBtn, { backgroundColor: colors.primaryFill }]} onPress={onStart}>
               <Play size={14} color="#FFFFFF" />
               <Text style={styles.startBtnText}>{inProgress ? "Resume" : isPaused ? "Start" : "Start"}</Text>
             </TouchableOpacity>
@@ -768,7 +768,7 @@ const HistoryListCard = ({
         </View>
         <View style={styles.historyCardRight}>
           <TouchableOpacity
-            style={[styles.startBtn, { backgroundColor: colors.primary }]}
+            style={[styles.startBtn, { backgroundColor: colors.primaryFill }]}
             onPress={() =>
               onStart(
                 missed.template,
@@ -2626,7 +2626,7 @@ export default function ChecklistScreen() {
             style={[
               runnerStyles.header,
               {
-                backgroundColor: colors.primary,
+                backgroundColor: colors.primaryFill,
                 paddingTop: Math.max(insets.top, 16),
                 borderBottomWidth: 0,
               },
@@ -3218,7 +3218,7 @@ export default function ChecklistScreen() {
                           {state.video && (
                             <View style={{ width: 100, height: 75, borderRadius: 12, overflow: "hidden", backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, justifyContent: "center", alignItems: "center" }}>
                               <Play size={20} color="white" fill="rgba(255,255,255,0.4)" />
-                              <View style={{ position: "absolute", bottom: 4, left: 4, paddingHorizontal: 4, paddingVertical: 2, backgroundColor: colors.primary, borderRadius: 4 }}>
+                              <View style={{ position: "absolute", bottom: 4, left: 4, paddingHorizontal: 4, paddingVertical: 2, backgroundColor: colors.primaryFill, borderRadius: 4 }}>
                                 <Text style={{ color: "white", fontSize: 7, fontWeight: "bold" }}>VIDEO</Text>
                               </View>
                               <View style={{ position: "absolute", bottom: 4, right: 4, paddingHorizontal: 4, paddingVertical: 2, backgroundColor: "rgba(0,0,0,0.6)", borderRadius: 4 }}>
@@ -3893,7 +3893,7 @@ export default function ChecklistScreen() {
                   </View>
                   {isAdmin && (
                     <PressableScale
-                      style={[styles.addBtn, { backgroundColor: colors.primary }]}
+                      style={[styles.addBtn, { backgroundColor: colors.primaryFill }]}
                       accessibilityLabel="New template"
                       onPress={() => {
                         resetTemplateForm();
@@ -4032,7 +4032,7 @@ export default function ChecklistScreen() {
         <TouchableOpacity
           onPress={() => handleDownloadReport()}
           disabled={!!reportBusy}
-          style={[styles.startBtn, { backgroundColor: colors.primary, paddingVertical: 10, opacity: reportBusy ? 0.6 : 1 }]}
+          style={[styles.startBtn, { backgroundColor: colors.primaryFill, paddingVertical: 10, opacity: reportBusy ? 0.6 : 1 }]}
         >
           {reportBusy === "all" ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Download size={14} color="#FFFFFF" />}
           <Text style={styles.startBtnText}>Download</Text>
@@ -4123,7 +4123,7 @@ export default function ChecklistScreen() {
                 No templates yet
               </Text>
               <TouchableOpacity
-                style={[styles.startBtn, { backgroundColor: colors.primary }]}
+                style={[styles.startBtn, { backgroundColor: colors.primaryFill }]}
                 onPress={() => {
                   resetTemplateForm();
                   setShowCreateTemplate(true);
@@ -4171,7 +4171,7 @@ export default function ChecklistScreen() {
                     </View>
                     <View style={styles.historyCardRight}>
                       <TouchableOpacity
-                        style={[styles.startBtn, { marginBottom: 6, backgroundColor: colors.primary }]}
+                        style={[styles.startBtn, { marginBottom: 6, backgroundColor: colors.primaryFill }]}
                         onPress={() => handleStartChecklist(template, inProgress)}
                       >
                         <Play size={14} color="#FFFFFF" />
@@ -4586,7 +4586,7 @@ export default function ChecklistScreen() {
                   <TouchableOpacity
                     style={[
                       modalStyles.addItemBtn,
-                      { backgroundColor: colors.primary },
+                      { backgroundColor: colors.primaryFill },
                     ]}
                     onPress={addTemplateItem}
                   >
@@ -4870,7 +4870,7 @@ export default function ChecklistScreen() {
                         returnKeyType="done"
                       />
                       <TouchableOpacity
-                        style={[modalStyles.addItemBtn, { backgroundColor: colors.primary, paddingVertical: 7 }]}
+                        style={[modalStyles.addItemBtn, { backgroundColor: colors.primaryFill, paddingVertical: 7 }]}
                         onPress={() => addTplParam(idx)}
                       >
                         <Plus size={12} color="#FFFFFF" />
@@ -5010,7 +5010,7 @@ export default function ChecklistScreen() {
               <TouchableOpacity
                 style={[
                   modalStyles.submitBtn,
-                  { backgroundColor: colors.primary },
+                  { backgroundColor: colors.primaryFill },
                   isSaving && { opacity: 0.6 },
                 ]}
                 onPress={handleCreateTemplate}

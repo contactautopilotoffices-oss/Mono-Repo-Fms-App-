@@ -113,7 +113,7 @@ function ErrorFallback({ onRetry }: { onRetry: () => void }) {
         accessibilityRole="button"
         accessibilityLabel="Try again"
         hitSlop={8}
-        style={({ pressed }) => [styles.errorButton, { backgroundColor: colors.primary, opacity: pressed ? 0.85 : 1 }]}
+        style={({ pressed }) => [styles.errorButton, { backgroundColor: colors.primaryFill, opacity: pressed ? 0.85 : 1 }]}
       >
         <Text style={styles.errorButtonText}>Try again</Text>
       </Pressable>

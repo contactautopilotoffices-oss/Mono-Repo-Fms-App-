@@ -138,7 +138,7 @@ export default function DieselImportModal({ visible, onClose, propertyId, genera
               <TouchableOpacity
                 key={g.id}
                 onPress={() => setGenId(g.id)}
-                style={[styles.chip, { borderColor: colors.border, backgroundColor: genId === g.id ? colors.primary : 'transparent' }]}
+                style={[styles.chip, { borderColor: colors.border, backgroundColor: genId === g.id ? colors.primaryFill : 'transparent' }]}
               >
                 <Text style={[styles.chipText, { color: genId === g.id ? '#FFF' : colors.textSecondary }]}>
                   {g.name}{g.capacity_kva ? ` · ${g.capacity_kva} kVA` : ''}
@@ -205,7 +205,7 @@ export default function DieselImportModal({ visible, onClose, propertyId, genera
           )}
 
           <TouchableOpacity
-            style={[styles.submit, { backgroundColor: colors.primary, opacity: !genId || validRows.length === 0 || isSubmitting ? 0.5 : 1 }]}
+            style={[styles.submit, { backgroundColor: colors.primaryFill, opacity: !genId || validRows.length === 0 || isSubmitting ? 0.5 : 1 }]}
             disabled={!genId || validRows.length === 0 || isSubmitting}
             onPress={done ? onClose : handleSubmit}
           >

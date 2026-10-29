@@ -14,6 +14,7 @@ import {
 const COLORS = {
   primary: '#708F96',
   primaryDark: '#5A737A',
+  primaryFill: '#4F6E75', // fill under white text (~5.5:1); primary stays for text/outline
   primaryLight: 'rgba(112,143,150,0.12)',
   secondary: '#475569',
   secondaryDark: '#334155',
@@ -162,9 +163,9 @@ const SIZE_FONT_MAP: Record<ButtonSize, number> = {
 
 const VARIANT_MAP: Record<ButtonVariant, ViewStyle> = {
   primary: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     borderWidth: 1,
-    borderColor: COLORS.primaryDark,
+    borderColor: COLORS.primaryFill,
   },
   secondary: {
     backgroundColor: COLORS.secondary,

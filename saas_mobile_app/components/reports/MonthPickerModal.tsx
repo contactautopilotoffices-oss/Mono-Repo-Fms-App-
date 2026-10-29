@@ -39,7 +39,7 @@ export default function MonthPickerModal({ visible, value, onClose, onPick, isDa
                   key={m}
                   disabled={disabled}
                   onPress={() => { onPick(key); onClose(); }}
-                  style={[styles.cell, { backgroundColor: active ? R.brand : c.chipBg, opacity: disabled ? 0.35 : 1 }]}
+                  style={[styles.cell, { backgroundColor: active ? R.brandFill : c.chipBg, opacity: disabled ? 0.35 : 1 }]}
                 >
                   <Text style={{ color: active ? '#FFF' : c.text, fontFamily: 'Poppins-Medium', fontSize: 13 }}>{m}</Text>
                 </TouchableOpacity>

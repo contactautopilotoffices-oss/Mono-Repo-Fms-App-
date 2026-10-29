@@ -240,7 +240,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
   headerCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 16, backgroundColor: g.glass(0.05), borderWidth: 1, borderColor: g.line(0.1) },
   headerTitle: { fontSize: 15, fontFamily: 'Poppins-Bold', color: g.ink() },
   headerSub: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: g.pick('#94A3B8', '#475569'), marginTop: 2, textAlign: 'left' },
-  addBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#708F96', paddingHorizontal: 12, paddingVertical: 9, borderRadius: 10 },
+  addBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#4F6E75', paddingHorizontal: 12, paddingVertical: 9, borderRadius: 10 },
   addBtnText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: '#FFF', textTransform: 'uppercase' },
   empty: { alignItems: 'center', gap: 8, paddingVertical: 40, paddingHorizontal: 24, borderRadius: 16, borderWidth: 1.5, borderStyle: 'dashed', borderColor: g.line(0.12) },
   emptyTitle: { fontSize: 15, fontFamily: 'Poppins-SemiBold', color: g.ink() },
@@ -260,6 +260,6 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
   footerBtn: { flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingVertical: 12, borderRadius: 12 },
   cancelBtn: { borderWidth: 1, borderColor: g.line(0.15) },
   cancelText: { fontSize: 14, fontFamily: 'Urbanist-Bold', color: g.pick('#CBD5E1', '#334155') },
-  saveBtn: { backgroundColor: '#708F96' },
+  saveBtn: { backgroundColor: '#4F6E75' },
   saveText: { fontSize: 14, fontFamily: 'Urbanist-Bold', color: '#FFFFFF' },
 });
