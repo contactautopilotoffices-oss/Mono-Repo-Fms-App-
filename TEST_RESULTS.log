@@ -812,3 +812,9 @@ Permission changes: diesel manage tools open to site roles web shows them to (st
   checklist GET/history use org role fallback.
 Open: reliability Contest, MR19, N4 legacy screens, layout role guard permissive (server enforces), light theme forced off.
 Next: device testing of batches 1-4 (parity/TEST_PLAN_BATCH1_2.md), then new modules after user picks.
+
+=== 2026-10-29 Theme switch + light mode (221c2fc) ===
+Status: In-Progress (type-checked only)
+Changes: ThemeContext preference dark/light/system (default dark), Settings → Appearance, light variants app-wide,
+  app.json userInterfaceStyle automatic (rebuild needed for System), Cassandra dark-mode pill/dock fix.
+Known: white text on brand teal buttons ~3.5:1 (pre-existing); a few already light-only screens stay light in dark.
