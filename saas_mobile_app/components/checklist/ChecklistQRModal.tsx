@@ -1,10 +1,13 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { View, Text, Modal, TouchableOpacity, StyleSheet, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, Modal, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 import * as Sharing from 'expo-sharing';
 import * as MediaLibrary from 'expo-media-library';
 import { File, Paths } from 'expo-file-system';
-import { X, Share2, Download, QrCode } from 'lucide-react-native';
+import { Share2, Download, QrCode } from 'lucide-react-native';
+import { toast } from '@/lib/toast';
+import IconButton from '@/components/ui/IconButton';
+import { AppToast } from '@/components/ui/AppToast';
 import { useTheme } from '@/context';
 import { Colors } from '@/constants/Colors';
 import { encodeQR } from './qrEncoder';
@@ -78,12 +81,12 @@ export default function ChecklistQRModal({ visible, templateId, title, subtitle,
     try {
       const uri = await writePng();
       if (!(await Sharing.isAvailableAsync())) {
-        Alert.alert('Sharing unavailable', 'Sharing is not available on this device.');
+        toast.info('Sharing unavailable', 'Sharing is not available on this device.');
         return;
       }
       await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: title || 'Checklist QR', UTI: 'public.png' });
     } catch (err: any) {
-      Alert.alert('Share Failed', err?.message || 'Could not share the QR code.');
+      toast.fromError(err, "Couldn't share the QR code.");
     } finally {
       setBusy(null);
     }
@@ -94,14 +97,14 @@ export default function ChecklistQRModal({ visible, templateId, title, subtitle,
     try {
       const { status } = await MediaLibrary.requestPermissionsAsync();
       if (status !== 'granted') {
-        Alert.alert('Permission Required', 'Media library permission is needed to save the QR code.');
+        toast.warning('Permission needed', 'Allow media library access to save the QR code.');
         return;
       }
       const uri = await writePng();
       await MediaLibrary.saveToLibraryAsync(uri);
-      Alert.alert('Saved', 'QR code saved to gallery. Print it and place it at the checklist location.');
+      toast.success('QR code saved to gallery', 'Print it and place it at the checklist location.');
     } catch (err: any) {
-      Alert.alert('Save Failed', err?.message || 'Could not save the QR code.');
+      toast.fromError(err, "Couldn't save the QR code.");
     } finally {
       setBusy(null);
     }
@@ -118,9 +121,7 @@ export default function ChecklistQRModal({ visible, templateId, title, subtitle,
                 Checklist QR
               </Text>
             </View>
-            <TouchableOpacity onPress={onClose} hitSlop={10}>
-              <X size={20} color={colors.textSecondary} />
-            </TouchableOpacity>
+            <IconButton accessibilityLabel="Close" onPress={onClose} size={20} color={colors.textSecondary} style={{ marginRight: -10 }} />
           </View>
 
           <View style={styles.qrWrap}>
@@ -163,6 +164,7 @@ export default function ChecklistQRModal({ visible, templateId, title, subtitle,
           </View>
         </View>
       </View>
+      <AppToast />
     </Modal>
   );
 }

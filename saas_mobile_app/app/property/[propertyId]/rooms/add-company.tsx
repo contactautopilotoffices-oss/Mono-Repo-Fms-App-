@@ -18,6 +18,7 @@ import { Colors } from '@/constants/Colors';
 import { LinearGradient } from 'expo-linear-gradient';
 import SafeBlurView from '@/components/ui/SafeBlurView';
 import { serverApi } from '@/lib/serverApi';
+import { toast } from '@/lib/toast';
 
 export default function AddCompanyScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
@@ -31,10 +32,11 @@ export default function AddCompanyScreen() {
 
   const handleCreateCompany = async () => {
     if (!name.trim()) {
-      Alert.alert('Validation Error', 'Company name is required.');
+      toast.warning('Company name is required');
       return;
     }
 
+    if (loading) return;
     setLoading(true);
     try {
       // The server files the company under the property's own organization.
@@ -54,11 +56,10 @@ export default function AddCompanyScreen() {
         throw new Error(message);
       }
 
-      Alert.alert('Success', 'Company created successfully!', [
-        { text: 'OK', onPress: () => router.back() },
-      ]);
+      toast.success('Company created');
+      router.back();
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Failed to create company.');
+      toast.fromError(err, "Couldn't create the company.");
     } finally {
       setLoading(false);
     }

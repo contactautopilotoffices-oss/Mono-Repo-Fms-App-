@@ -13,7 +13,12 @@ import {
   Modal,
   Pressable,
   Platform,
+  KeyboardAvoidingView,
 } from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
+import { toast } from '@/lib/toast';
+import * as haptics from '@/lib/haptics';
+import IconButton from '@/components/ui/IconButton';
 import { useGlobalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -68,6 +73,11 @@ export default function AddRoomScreen() {
   const [isUploading, setIsUploading] = useState(false);
   const [showCapacityModal, setShowCapacityModal] = useState(false);
   const [isFetching, setIsFetching] = useState(isEdit);
+  // Inline field errors (were blocking validation alerts)
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const savingRef = React.useRef(false);
+  const clearError = (field: string) =>
+    setErrors((prev) => (prev[field] ? { ...prev, [field]: '' } : prev));
 
   // Fetch room data for edit mode
   useEffect(() => {
@@ -104,13 +114,13 @@ export default function AddRoomScreen() {
     if (source === 'camera') {
       const permission = await ImagePicker.requestCameraPermissionsAsync();
       if (!permission.granted) {
-        Alert.alert('Permission Required', 'Please allow camera access.');
+        toast.warning('Camera access needed', 'Allow camera access to take a room photo.');
         return;
       }
     } else if (Platform.OS === 'ios') {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted) {
-        Alert.alert('Permission Required', 'Please allow photo library access.');
+        toast.warning('Photo access needed', 'Allow photo library access to pick a room photo.');
         return;
       }
     }
@@ -137,11 +147,12 @@ export default function AddRoomScreen() {
         const uploadRes = await uploadMeetingRoomPhoto(uri, propertyId as string);
         if (uploadRes.success && uploadRes.url) {
           setPhotoUrl(uploadRes.url);
+          clearError('photo');
         } else {
-          Alert.alert('Upload Failed', uploadRes.error || 'Could not upload photo.');
+          toast.fromError(uploadRes.error, "Couldn't upload the photo.");
         }
       } catch (err: any) {
-        Alert.alert('Upload Error', err.message || 'Failed to upload photo.');
+        toast.fromError(err, "Couldn't upload the photo.");
       } finally {
         setIsUploading(false);
       }
@@ -157,28 +168,22 @@ export default function AddRoomScreen() {
   };
 
   const validate = () => {
-    if (!name.trim()) {
-      Alert.alert('Validation Error', 'Room name is required.');
-      return false;
-    }
-    if (!location.trim()) {
-      Alert.alert('Validation Error', 'Location is required.');
-      return false;
-    }
-    if (!capacity || capacity <= 0) {
-      Alert.alert('Validation Error', 'Please select a capacity.');
-      return false;
-    }
-    if (!photoUrl && !isEdit) {
-      Alert.alert('Validation Error', 'Please upload a room photo.');
-      return false;
-    }
-    return true;
+    const next: Record<string, string> = {};
+    if (!name.trim()) next.name = 'Room name is required.';
+    if (!location.trim()) next.location = 'Location is required.';
+    if (!capacity || capacity <= 0) next.capacity = 'Please select a capacity.';
+    if (!photoUrl && !isEdit) next.photo = 'Please upload a room photo.';
+    setErrors(next);
+    const ok = Object.keys(next).length === 0;
+    if (!ok) haptics.warning();
+    return ok;
   };
 
   const handleSubmit = async () => {
+    if (savingRef.current) return;
     if (!validate()) return;
 
+    savingRef.current = true;
     setLoading(true);
     try {
       const payload = {
@@ -200,14 +205,12 @@ export default function AddRoomScreen() {
         throw new Error(res.error);
       }
 
-      Alert.alert(
-        'Success',
-        isEdit ? 'Meeting room updated successfully!' : 'Meeting room created successfully!',
-        [{ text: 'OK', onPress: () => router.back() }]
-      );
+      toast.success(isEdit ? 'Meeting room updated' : 'Meeting room created');
+      router.back();
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Failed to save room.');
+      toast.fromError(err, "Couldn't save the room.");
     } finally {
+      savingRef.current = false;
       setLoading(false);
     }
   };
@@ -225,17 +228,17 @@ export default function AddRoomScreen() {
       {/* Header */}
       <SafeBlurView intensity={80} tint="dark" style={[styles.header, { paddingTop: insets.top + 10 }]}>
         <View style={styles.headerTop}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+          <IconButton accessibilityLabel="Back" onPress={() => router.back()} style={[styles.backBtn, { width: 44, height: 44, borderRadius: 22 }]}>
             <ChevronLeft size={24} color="#FFFFFF" />
-          </TouchableOpacity>
+          </IconButton>
           <View style={styles.headerTitleWrap}>
             <Text style={styles.headerTitle}>{isEdit ? 'Edit Meeting Room' : 'Add Meeting Room'}</Text>
           </View>
-          <View style={{ width: 40 }} />
+          <View style={{ width: 44 }} />
         </View>
       </SafeBlurView>
 
-      <View style={{ flex: 1 }}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}
         keyboardShouldPersistTaps="handled"
@@ -251,14 +254,14 @@ export default function AddRoomScreen() {
           <View style={styles.formGroup}>
             <Text style={styles.label}>Room Photo {!isEdit && '*'}</Text>
             <TouchableOpacity
-              style={styles.photoUploadArea}
+              style={[styles.photoUploadArea, !!errors.photo && styles.inputError]}
               onPress={showImageSourceOptions}
               activeOpacity={0.8}
               disabled={isUploading}
             >
               {photoUrl ? (
                 <>
-                  <Image source={{ uri: photoUrl }} style={styles.photoPreview} />
+                  <ExpoImage source={{ uri: photoUrl }} style={styles.photoPreview} contentFit="cover" cachePolicy="memory-disk" transition={150} />
                   <View style={styles.photoOverlay}>
                     <TouchableOpacity
                       style={styles.changePhotoBtn}
@@ -282,37 +285,46 @@ export default function AddRoomScreen() {
                 </View>
               )}
             </TouchableOpacity>
+            {errors.photo ? <Text style={styles.fieldError}>{errors.photo}</Text> : null}
           </View>
 
           {/* Room Name */}
           <View style={styles.formGroup}>
             <Text style={styles.label}>Room Name *</Text>
             <TextInput
-              style={styles.input}
+              style={[styles.input, !!errors.name && styles.inputError]}
               placeholder="e.g. Executive Boardroom"
               placeholderTextColor="#64748B"
               value={name}
-              onChangeText={setName}
+              onChangeText={(t) => {
+                setName(t);
+                clearError('name');
+              }}
             />
+            {errors.name ? <Text style={styles.fieldError}>{errors.name}</Text> : null}
           </View>
 
           {/* Location */}
           <View style={styles.formGroup}>
             <Text style={styles.label}>Location *</Text>
             <TextInput
-              style={styles.input}
+              style={[styles.input, !!errors.location && styles.inputError]}
               placeholder="e.g. 4th Floor, West Wing"
               placeholderTextColor="#64748B"
               value={location}
-              onChangeText={setLocation}
+              onChangeText={(t) => {
+                setLocation(t);
+                clearError('location');
+              }}
             />
+            {errors.location ? <Text style={styles.fieldError}>{errors.location}</Text> : null}
           </View>
 
           {/* Capacity */}
           <View style={styles.formGroup}>
             <Text style={styles.label}>Capacity *</Text>
             <TouchableOpacity
-              style={styles.selectBox}
+              style={[styles.selectBox, !!errors.capacity && styles.inputError]}
               onPress={() => setShowCapacityModal(true)}
               activeOpacity={0.8}
             >
@@ -321,6 +333,7 @@ export default function AddRoomScreen() {
               </Text>
               <ChevronLeft size={18} color="#64748B" style={{ transform: [{ rotate: '-90deg' }] }} />
             </TouchableOpacity>
+            {errors.capacity ? <Text style={styles.fieldError}>{errors.capacity}</Text> : null}
           </View>
 
           {/* Size */}
@@ -418,7 +431,7 @@ export default function AddRoomScreen() {
           </TouchableOpacity>
         </SafeBlurView>
       </ScrollView>
-      </View>
+      </KeyboardAvoidingView>
 
       {/* Capacity Modal */}
       <Modal
@@ -443,6 +456,7 @@ export default function AddRoomScreen() {
                 ]}
                 onPress={() => {
                   setCapacity(c);
+                  clearError('capacity');
                   setShowCapacityModal(false);
                 }}
               >
@@ -520,6 +534,15 @@ const styles = StyleSheet.create({
   },
   formGroup: {
     marginBottom: 20,
+  },
+  inputError: {
+    borderColor: '#F87171',
+  },
+  fieldError: {
+    marginTop: 6,
+    fontSize: 12,
+    fontFamily: 'Urbanist-SemiBold',
+    color: '#F87171',
   },
   label: {
     fontSize: 13,

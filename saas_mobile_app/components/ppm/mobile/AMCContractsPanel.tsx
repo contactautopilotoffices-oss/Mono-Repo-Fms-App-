@@ -20,6 +20,8 @@ import {
   Alert,
   ActivityIndicator,
 } from 'react-native';
+import { toast } from '@/lib/toast';
+import IconButton from '@/components/ui/IconButton';
 import { Plus, FileText, Trash2, Edit3, Upload, ExternalLink, X, ChevronDown, ChevronUp } from 'lucide-react-native';
 import { ppmService, type AMCContract, type AMCContractInput } from '@/services/ppmService';
 import { pickDocument, openDocumentUrl } from './pickDocument';
@@ -183,7 +185,7 @@ export default function AMCContractsPanel({
         onPress: async () => {
           const res = await ppmService.deleteContract(c.id);
           if (!res.success) {
-            Alert.alert('Error', String(res.error || 'Failed to delete contract'));
+            toast.fromError(res.error, "Couldn't delete the contract.");
             return;
           }
           if (expanded === c.id) setExpanded(null);
@@ -206,7 +208,7 @@ export default function AMCContractsPanel({
       if (!res.success) throw new Error(String(res.error || 'Upload failed'));
       await onRefresh();
     } catch (err: any) {
-      Alert.alert('Upload Error', err?.message || 'Upload failed');
+      toast.fromError(err, "Couldn't upload the document.");
     } finally {
       setUploadingFor(null);
     }
@@ -221,7 +223,7 @@ export default function AMCContractsPanel({
         onPress: async () => {
           const res = await ppmService.deleteContractDocument(c.id, docId);
           if (!res.success) {
-            Alert.alert('Error', String(res.error || 'Failed to remove document'));
+            toast.fromError(res.error, "Couldn't remove the document.");
             return;
           }
           await onRefresh();
@@ -374,7 +376,7 @@ export default function AMCContractsPanel({
       </ScrollView>
 
       <Modal visible={showForm} animationType="slide" transparent onRequestClose={() => setShowForm(false)}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={st.overlay}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={st.overlay}>
           <TouchableOpacity style={{ flex: 1 }} onPress={() => setShowForm(false)} />
           <View style={[st.sheet, { backgroundColor: colors.card }]}>
             <View style={st.sheetHead}>
@@ -386,9 +388,7 @@ export default function AMCContractsPanel({
                   {editing ? editing.system_name : 'Add Contract'}
                 </Text>
               </View>
-              <TouchableOpacity onPress={() => setShowForm(false)} style={st.iconBtn}>
-                <X size={20} color={colors.textSecondary} />
-              </TouchableOpacity>
+              <IconButton accessibilityLabel="Close" onPress={() => setShowForm(false)} size={20} color={colors.textSecondary} style={{ marginRight: -10 }} />
             </View>
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}>
               <FieldLabel colors={colors}>System Name *</FieldLabel>

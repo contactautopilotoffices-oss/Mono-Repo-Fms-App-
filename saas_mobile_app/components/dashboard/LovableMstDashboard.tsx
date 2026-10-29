@@ -69,6 +69,10 @@ import { AnimatedNumber } from '@/components/ui/AnimatedNumber';
 import SignOutModal from '@/components/ui/SignOutModal';
 import PermissionOnboarding, { hasRequestedPermissions } from '@/components/onboarding/PermissionOnboarding';
 import NotificationModal from '@/components/notifications/NotificationModal';
+import { getUnreadCount } from '@/services/notificationService';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
+import PageTransition from '@/components/ui/PageTransition';
+import Skeleton from '@/components/ui/Skeleton';
 import Toast from '@/components/ui/Toast';
 import FloatingMenu from '@/components/ui/FloatingMenu';
 import GlobalNavigationDrawer from '@/components/shared/GlobalNavigationDrawer';
@@ -687,10 +691,17 @@ export default function LovableMstDashboard({ propertyId }: Props) {
     refetch();
   }, [propertyId, hasValidDashboardData, isFetching, refetch]);
 
-  const onRefresh = () => {
-    refetch();
-    refreshStats();
-  };
+  // Pull spinner only for a user pull; background refetches no longer show it
+  const { refreshing: pullRefreshing, onRefresh } = usePullToRefresh(
+    useCallback(() => Promise.all([refetch(), refreshStats()]), [refetch, refreshStats]),
+  );
+
+  // Notification dot only when there is something unread
+  const { data: unreadCount = 0, refetch: refetchUnread } = useServerQuery<number>(
+    ['notifications', 'unread-count', user?.id ?? ''],
+    async () => (await getUnreadCount(user!.id)).count ?? 0,
+    { enabled: !!user?.id, staleTime: 60_000 },
+  );
 
   // ── Shift toggle ──
   const toggleShift = useCallback(async () => {
@@ -892,8 +903,9 @@ export default function LovableMstDashboard({ propertyId }: Props) {
           </TouchableOpacity>
         </View>
         {!hasValidDashboardData && (isLoading || isFetching) ? (
-          <View style={{ alignItems: 'center', paddingVertical: 24 }}>
-            <ActivityIndicator color="rgba(255,255,255,0.6)" />
+          <View style={{ gap: 10, paddingVertical: 8 }}>
+            <Skeleton height={120} borderRadius={20} isDark />
+            <Skeleton height={14} width="40%" isDark />
           </View>
         ) : shuffledTickets.length > 0 ? (
           <TicketStack
@@ -1076,7 +1088,7 @@ export default function LovableMstDashboard({ propertyId }: Props) {
             </TouchableOpacity>
             <TouchableOpacity style={styles.headerIconBtn} onPress={() => setShowNotifications(true)} activeOpacity={0.7}>
               <Ionicons name="notifications-outline" size={24} color="#FFFFFF" />
-              <View style={styles.notificationBadge} />
+              {unreadCount > 0 && <View style={styles.notificationBadge} />}
             </TouchableOpacity>
           </View>
         </Animated.View>
@@ -1085,7 +1097,7 @@ export default function LovableMstDashboard({ propertyId }: Props) {
         style={styles.scroll}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl refreshing={isFetching} onRefresh={onRefresh} tintColor="rgba(255,255,255,0.6)" />
+          <RefreshControl refreshing={pullRefreshing} onRefresh={onRefresh} tintColor="rgba(255,255,255,0.6)" />
         }
         contentContainerStyle={{ paddingBottom: insets.bottom + 140 }}
       >
@@ -1094,11 +1106,11 @@ export default function LovableMstDashboard({ propertyId }: Props) {
           {!isDataReady ? (
             <ContentSkeletonLoader />
           ) : (
-            <>
+            <PageTransition key={activeTab} style={{ flex: 0 }}>
               {activeTab === 'dashboard' && renderMyDashboard()}
               {activeTab === 'daily' && renderDailyBoard()}
               {activeTab === 'profile' && renderProfile()}
-            </>
+            </PageTransition>
           )}
         </View>
       </ScrollView>
@@ -1111,7 +1123,14 @@ export default function LovableMstDashboard({ propertyId }: Props) {
         onClose={() => setShowDrawer(false)}
         propertyId={propertyId ?? ''}
       />
-      <NotificationModal visible={showNotifications} onClose={() => setShowNotifications(false)} propertyId={propertyId} />
+      <NotificationModal
+        visible={showNotifications}
+        onClose={() => {
+          setShowNotifications(false);
+          refetchUnread();
+        }}
+        propertyId={propertyId}
+      />
       <PermissionOnboarding visible={showPermissionOnboarding} onComplete={() => setShowPermissionOnboarding(false)} />
 
       <Toast 

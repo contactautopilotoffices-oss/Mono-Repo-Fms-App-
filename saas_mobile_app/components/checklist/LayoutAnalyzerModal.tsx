@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { Modal, View, Text, TouchableOpacity, ScrollView, Image, ActivityIndicator } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { X, Sparkles, Camera, Image as ImageIcon, MapPin, ChevronRight, CheckSquare, RefreshCw, AlertCircle } from 'lucide-react-native';
+import { Sparkles, Camera, Image as ImageIcon, MapPin, ChevronRight, CheckSquare, RefreshCw, AlertCircle } from 'lucide-react-native';
 import { useTheme } from '@/context';
 import { Colors } from '@/constants/Colors';
+import IconButton from '@/components/ui/IconButton';
 import { requestCameraPermissionWithSettings, requestMediaLibraryPermissionWithSettings } from '@/utils/permissions';
 import { checklistService, LayoutAreaSuggestion } from '@/services/checklistService';
 
@@ -136,9 +137,7 @@ export default function LayoutAnalyzerModal({ visible, propertyId, onClose, onSe
               <Text style={{ fontSize: 15, fontFamily: 'Urbanist-ExtraBold', color: colors.text }}>AI Template Generator</Text>
               <Text style={{ fontSize: 9, fontFamily: 'Urbanist-Bold', color: colors.textTertiary, textTransform: 'uppercase', letterSpacing: 1 }}>From Building Layout</Text>
             </View>
-            <TouchableOpacity onPress={close} hitSlop={10}>
-              <X size={18} color={colors.textSecondary} />
-            </TouchableOpacity>
+            <IconButton accessibilityLabel="Close" onPress={close} size={18} color={colors.textSecondary} style={{ marginRight: -10 }} />
           </View>
 
           <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">

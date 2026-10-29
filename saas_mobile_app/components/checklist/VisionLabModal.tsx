@@ -4,6 +4,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { X, FlaskConical, Camera, Image as ImageIcon, Plus, Trash2, Sparkles, AlertCircle } from 'lucide-react-native';
 import { useTheme } from '@/context';
 import { Colors } from '@/constants/Colors';
+import IconButton from '@/components/ui/IconButton';
 import { requestCameraPermissionWithSettings, requestMediaLibraryPermissionWithSettings } from '@/utils/permissions';
 import { checklistService, AIScoreResult } from '@/services/checklistService';
 import { AIParameterBreakdown, parseParamScores } from './AIScoreCard';
@@ -153,6 +154,8 @@ export default function VisionLabModal({ visible, onClose }: Props) {
                   setFieldFileLastModified(null);
                 }
               }}
+              hitSlop={10}
+              accessibilityLabel="Remove photo"
               style={{ position: 'absolute', top: 6, right: 6, width: 24, height: 24, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', alignItems: 'center' }}
             >
               <X size={13} color="#FFF" />
@@ -189,7 +192,7 @@ export default function VisionLabModal({ visible, onClose }: Props) {
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' }}>
           <View style={{ maxHeight: '94%', backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: 24 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 16, borderBottomWidth: 1, borderBottomColor: colors.border }}>
@@ -202,9 +205,7 @@ export default function VisionLabModal({ visible, onClose }: Props) {
                   Test scoring, timestamp verification, and feedback on sample photos.
                 </Text>
               </View>
-              <TouchableOpacity onPress={onClose} hitSlop={10}>
-                <X size={18} color={colors.textSecondary} />
-              </TouchableOpacity>
+              <IconButton accessibilityLabel="Close" onPress={onClose} size={18} color={colors.textSecondary} style={{ marginRight: -10 }} />
             </View>
 
             <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }} keyboardShouldPersistTaps="handled">

@@ -21,15 +21,17 @@ import {
   KeyboardAvoidingView,
   Platform,
   StyleSheet,
-  Alert,
 } from 'react-native';
-import { Plus, Search, Phone, Mail, ChevronDown, ChevronUp, X, Building2, ExternalLink } from 'lucide-react-native';
+import { Plus, Search, Phone, Mail, ChevronDown, ChevronUp, Building2, ExternalLink } from 'lucide-react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { ppmService, type ManagedVendor, type VendorInput } from '@/services/ppmService';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { openDocumentUrl } from './pickDocument';
 import { Field, FieldLabel, Chip, Button, EmptyState, Loading, panelStyles, type PPMColors } from './ui';
+import { toast } from '@/lib/toast';
+import IconButton from '@/components/ui/IconButton';
+import { AppToast } from '@/components/ui/AppToast';
 
 const SPECIALIZATIONS = ['electrical', 'hvac', 'fire', 'ups', 'civil', 'it', 'plumbing', 'all'];
 const KYC_COLORS: Record<string, string> = {
@@ -167,7 +169,7 @@ export default function PPMVendorsPanel({
       : await ppmService.updateVendor(propertyId, v.id, { is_active: true });
     setBusyId(null);
     if (!res.success) {
-      Alert.alert('Error', String(res.error || 'Update failed'));
+      toast.fromError(res.error, "Couldn't update the vendor.");
       return;
     }
     mergeVendor({ id: v.id, is_active: !v.is_active });
@@ -180,7 +182,7 @@ export default function PPMVendorsPanel({
     const res = await ppmService.updateVendor(propertyId, v.id, body);
     setBusyId(null);
     if (!res.success || !res.data) {
-      Alert.alert('Error', String(res.error || 'KYC update failed'));
+      toast.fromError(res.error, "Couldn't update KYC.");
       return;
     }
     mergeVendor(res.data);
@@ -365,14 +367,12 @@ export default function PPMVendorsPanel({
 
       {/* Add / edit vendor */}
       <Modal visible={showForm} animationType="slide" transparent onRequestClose={() => setShowForm(false)}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={st.overlay}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={st.overlay}>
           <TouchableOpacity style={{ flex: 1 }} onPress={() => setShowForm(false)} />
           <View style={[st.sheet, { backgroundColor: colors.card }]}>
             <View style={st.sheetHead}>
               <Text style={[st.title, { color: colors.text, flex: 1 }]}>{editing ? 'Edit Vendor' : 'Register New Vendor'}</Text>
-              <TouchableOpacity onPress={() => setShowForm(false)} style={{ padding: 6 }}>
-                <X size={20} color={colors.textSecondary} />
-              </TouchableOpacity>
+              <IconButton accessibilityLabel="Close" onPress={() => setShowForm(false)} size={20} color={colors.textSecondary} style={{ marginRight: -10 }} />
             </View>
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}>
               <FieldLabel colors={colors}>Company Name *</FieldLabel>
@@ -434,7 +434,7 @@ export default function PPMVendorsPanel({
 
       {/* KYC rejection reason */}
       <Modal visible={!!rejecting} animationType="fade" transparent onRequestClose={() => setRejecting(null)}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={st.centerOverlay}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={st.centerOverlay}>
           <View style={[st.dialog, { backgroundColor: colors.card }]}>
             <Text style={[st.title, { color: colors.text }]}>Reject KYC</Text>
             <Text style={[st.hint, { color: colors.textSecondary }]}>
@@ -455,6 +455,7 @@ export default function PPMVendorsPanel({
             </View>
           </View>
         </KeyboardAvoidingView>
+        <AppToast />
       </Modal>
     </>
   );

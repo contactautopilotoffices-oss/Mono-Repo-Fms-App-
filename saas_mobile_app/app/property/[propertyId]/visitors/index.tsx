@@ -13,7 +13,6 @@ import {
   Image,
   KeyboardAvoidingView,
   Platform,
-  Alert,
   RefreshControl,
   Pressable,
   ActivityIndicator,
@@ -24,6 +23,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/context';
 import { Colors, DesignTokens } from '@/constants/Colors';
 import { toast } from '@/lib/toast';
+import * as haptics from '@/lib/haptics';
+import { Image as ExpoImage } from 'expo-image';
+import IconButton from '@/components/ui/IconButton';
+import FadeInView from '@/components/ui/FadeInView';
+import { ErrorState } from '@/components/ui/StateViews';
+import { AppToast } from '@/components/ui/AppToast';
 import { requestCameraPermissionWithSettings } from '@/utils/permissions';
 import { LinearGradient } from 'expo-linear-gradient';
 import SkeletonLoader from '@/components/ui/SkeletonLoader';
@@ -138,6 +143,21 @@ function getTodayRange(): { start: string; end: string } {
 // Date Filter Dropdown
 // ---------------------------------------------------------------------------
 
+// Glass surfaces follow the app theme (were hard-coded dark: tint="dark" + white borders)
+function useGlass() {
+  const { theme } = useTheme();
+  const isDark = theme === 'dark';
+  return {
+    tint: (isDark ? 'dark' : 'light') as 'dark' | 'light',
+    border: isDark ? 'rgba(255,255,255,0.15)' : 'rgba(15,23,42,0.08)',
+    fill: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.03)',
+    menu: isDark ? 'rgba(30,30,35,0.95)' : 'rgba(255,255,255,0.98)',
+    gradient: (isDark
+      ? ['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.1)']
+      : ['rgba(255,255,255,0.85)', 'rgba(255,255,255,0.65)', 'rgba(241,245,249,0.6)']) as [string, string, string],
+  };
+}
+
 function DateFilterDropdown({
   value,
   onChange,
@@ -155,6 +175,7 @@ function DateFilterDropdown({
   onFromDateChange: (d: Date) => void;
   onToDateChange: (d: Date) => void;
 }) {
+  const glass = useGlass();
   const [open, setOpen] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
 
@@ -179,15 +200,15 @@ function DateFilterDropdown({
         style={[
           styles.dateFilterBtn,
           {
-            backgroundColor: 'rgba(255,255,255,0.08)',
-            borderColor: 'rgba(255,255,255,0.15)',
+            backgroundColor: glass.fill,
+            borderColor: glass.border,
           },
         ]}
         onPress={() => setOpen(!open)}
         activeOpacity={0.7}
       >
         <Calendar size={14} color={colors.textSecondary} />
-        <Text style={[styles.dateFilterText, { color: '#fff' }]}>
+        <Text style={[styles.dateFilterText, { color: colors.text }]}>
           {currentLabel}
         </Text>
         {value === 'custom' && (
@@ -203,13 +224,13 @@ function DateFilterDropdown({
           <Pressable style={StyleSheet.absoluteFillObject} onPress={() => setOpen(false)} />
           <SafeBlurView
             intensity={60}
-            tint="dark"
+            tint={glass.tint}
             style={[
               styles.dateFilterMenu,
-              { borderColor: 'rgba(255,255,255,0.15)', backgroundColor: 'rgba(30,30,35,0.95)', overflow: 'hidden' },
+              { borderColor: glass.border, backgroundColor: glass.menu, overflow: 'hidden' },
             ]}
           >
-            <LinearGradient colors={['rgba(255,255,255,0.06)', 'rgba(0,0,0,0.1)']} style={StyleSheet.absoluteFillObject} />
+            <LinearGradient colors={glass.gradient} style={StyleSheet.absoluteFillObject} />
             {options.map((opt) => (
               <TouchableOpacity
                 key={opt.key}
@@ -243,7 +264,7 @@ function DateFilterDropdown({
       )}
 
       {/* Custom Date Range Modal */}
-      <Modal visible={showDatePicker} transparent animationType="slide">
+      <Modal visible={showDatePicker} transparent animationType="slide" onRequestClose={() => setShowDatePicker(false)}>
         <Pressable style={styles.dateModalOverlay} onPress={() => setShowDatePicker(false)}>
           <View
             style={[styles.dateModalContainer, { backgroundColor: colors.background }]}
@@ -251,9 +272,7 @@ function DateFilterDropdown({
           >
             <View style={styles.dateModalHeader}>
               <Text style={[styles.dateModalTitle, { color: colors.text }]}>Select Date Range</Text>
-              <TouchableOpacity onPress={() => setShowDatePicker(false)}>
-                <X size={22} color={colors.text} />
-              </TouchableOpacity>
+              <IconButton accessibilityLabel="Close" onPress={() => setShowDatePicker(false)} color={colors.text} style={{ marginRight: -10 }} />
             </View>
 
             <View style={styles.dateModalContent}>
@@ -388,6 +407,7 @@ function StatusFilterDropdown({
   onChange: (v: StatusFilter) => void;
   colors: typeof Colors.light;
 }) {
+  const glass = useGlass();
   const [open, setOpen] = useState(false);
   const options: { key: StatusFilter; label: string }[] = [
     { key: 'all', label: 'All' },
@@ -403,15 +423,15 @@ function StatusFilterDropdown({
         style={[
           styles.statusFilterBtn,
           {
-            backgroundColor: value !== 'all' ? colors.primary : 'rgba(255,255,255,0.08)',
-            borderColor: value !== 'all' ? colors.primary : 'rgba(255,255,255,0.15)',
+            backgroundColor: value !== 'all' ? colors.primary : glass.fill,
+            borderColor: value !== 'all' ? colors.primary : glass.border,
           },
         ]}
         onPress={() => setOpen(!open)}
         activeOpacity={0.7}
       >
-        <Text style={[styles.statusFilterText, { color: '#fff' }]}>{currentLabel}</Text>
-        <ChevronDown size={14} color="#fff" />
+        <Text style={[styles.statusFilterText, { color: value !== 'all' ? '#fff' : colors.text }]}>{currentLabel}</Text>
+        <ChevronDown size={14} color={value !== 'all' ? '#fff' : colors.text} />
       </TouchableOpacity>
 
       {open && (
@@ -419,13 +439,13 @@ function StatusFilterDropdown({
           <Pressable style={StyleSheet.absoluteFillObject} onPress={() => setOpen(false)} />
           <SafeBlurView
             intensity={60}
-            tint="dark"
+            tint={glass.tint}
             style={[
               styles.statusFilterMenu,
-              { borderColor: 'rgba(255,255,255,0.15)', backgroundColor: 'rgba(30,30,35,0.95)', overflow: 'hidden' },
+              { borderColor: glass.border, backgroundColor: glass.menu, overflow: 'hidden' },
             ]}
           >
-            <LinearGradient colors={['rgba(255,255,255,0.06)', 'rgba(0,0,0,0.1)']} style={StyleSheet.absoluteFillObject} />
+            <LinearGradient colors={glass.gradient} style={StyleSheet.absoluteFillObject} />
             {options.map((opt) => (
               <TouchableOpacity
                 key={opt.key}
@@ -477,6 +497,7 @@ function StatCard({
   bgColor: string;
   onPress?: () => void;
 }) {
+  const glass = useGlass();
   const { theme } = useTheme();
   const colors = Colors[theme];
   return (
@@ -487,11 +508,11 @@ function StatCard({
     >
       <SafeBlurView
         intensity={40}
-        tint="dark"
-        style={[StyleSheet.absoluteFillObject, { borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)', overflow: 'hidden' }]}
+        tint={glass.tint}
+        style={[StyleSheet.absoluteFillObject, { borderRadius: 16, borderWidth: 1, borderColor: glass.border, overflow: 'hidden' }]}
       >
         <LinearGradient
-          colors={['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.1)']}
+          colors={glass.gradient}
           style={StyleSheet.absoluteFillObject}
         />
       </SafeBlurView>
@@ -517,6 +538,7 @@ function VisitorCard({
   onApproval?: (status: ApprovalStatus) => void;
   approvalLoading?: boolean;
 }) {
+  const glass = useGlass();
   const { theme } = useTheme();
   const colors = Colors[theme];
   const catColor = CATEGORY_COLORS[visitor.category] ?? CATEGORY_COLORS.other;
@@ -532,21 +554,21 @@ function VisitorCard({
     >
       <SafeBlurView
         intensity={40}
-        tint="dark"
-        style={[StyleSheet.absoluteFillObject, { borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)', overflow: 'hidden' }]}
+        tint={glass.tint}
+        style={[StyleSheet.absoluteFillObject, { borderRadius: 16, borderWidth: 1, borderColor: glass.border, overflow: 'hidden' }]}
       >
         <LinearGradient
-          colors={['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.1)']}
+          colors={glass.gradient}
           style={StyleSheet.absoluteFillObject}
         />
       </SafeBlurView>
 
       <View style={styles.visitorCardRow}>
         {/* Photo */}
-        <SafeBlurView intensity={30} tint="dark" style={[styles.visitorAvatar, { borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)', overflow: 'hidden' }]}>
-          <LinearGradient colors={['rgba(255,255,255,0.06)', 'rgba(0,0,0,0.05)']} style={StyleSheet.absoluteFillObject} />
+        <SafeBlurView intensity={30} tint={glass.tint} style={[styles.visitorAvatar, { borderWidth: 1, borderColor: glass.border, overflow: 'hidden' }]}>
+          <LinearGradient colors={glass.gradient} style={StyleSheet.absoluteFillObject} />
           {visitor.photo_url ? (
-            <Image source={{ uri: visitor.photo_url }} style={styles.visitorAvatarImg} />
+            <ExpoImage source={{ uri: visitor.photo_url }} style={styles.visitorAvatarImg} contentFit="cover" cachePolicy="memory-disk" transition={150} />
           ) : (
             <User size={22} color={colors.textTertiary} />
           )}
@@ -645,13 +667,17 @@ function VisitorDetailSheet({
     >
       {/* Header */}
       <View style={[styles.detailHeader, { backgroundColor: colors.primary }]}>
-        <TouchableOpacity style={styles.detailCloseBtn} onPress={onClose}>
-          <X size={20} color="#fff" />
-        </TouchableOpacity>
+        <IconButton
+          accessibilityLabel="Close"
+          onPress={onClose}
+          size={20}
+          color="#fff"
+          style={[styles.detailCloseBtn, { top: 6, right: 6, width: 44, height: 44, borderRadius: 22 }]}
+        />
         <View style={styles.detailAvatarRow}>
           <View style={[styles.detailAvatar, { backgroundColor: 'rgba(255,255,255,0.2)' }]}>
             {visitor.photo_url ? (
-              <Image source={{ uri: visitor.photo_url }} style={styles.detailAvatarImg} />
+              <ExpoImage source={{ uri: visitor.photo_url }} style={styles.detailAvatarImg} contentFit="cover" cachePolicy="memory-disk" transition={150} />
             ) : (
               <User size={36} color="#fff" />
             )}
@@ -757,6 +783,7 @@ function CheckInForm({
   propertyId: string;
   onSuccess: () => void;
 }) {
+  const glass = useGlass();
   const { theme } = useTheme();
   const colors = Colors[theme];
 
@@ -867,10 +894,10 @@ function CheckInForm({
         setPhotoUri(null);
         onSuccess();
       } else {
-        toast.error(String(res.error || 'Check-in failed'));
+        toast.fromError(res.error, "Couldn't check the visitor in.");
       }
     } catch (err: any) {
-      toast.error(err.message || 'Check-in failed');
+      toast.fromError(err, "Couldn't check the visitor in.");
     } finally {
       setLoading(false);
     }
@@ -878,7 +905,7 @@ function CheckInForm({
 
   return (
     <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={{ flex: 1 }}
     >
       <ScrollView
@@ -890,7 +917,7 @@ function CheckInForm({
         {/* Visitor Name */}
         <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Visitor Name *</Text>
         <TextInput
-          style={[styles.input, { backgroundColor: 'rgba(255,255,255,0.06)', borderColor: 'rgba(255,255,255,0.15)', color: colors.text }]}
+          style={[styles.input, { backgroundColor: glass.fill, borderColor: glass.border, color: colors.text }]}
           placeholder="Full name"
           placeholderTextColor={colors.textTertiary}
           value={name}
@@ -900,7 +927,7 @@ function CheckInForm({
         {/* Mobile */}
         <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Phone (optional)</Text>
         <TextInput
-          style={[styles.input, { backgroundColor: 'rgba(255,255,255,0.06)', borderColor: 'rgba(255,255,255,0.15)', color: colors.text }]}
+          style={[styles.input, { backgroundColor: glass.fill, borderColor: glass.border, color: colors.text }]}
           placeholder="10-digit mobile number"
           placeholderTextColor={colors.textTertiary}
           value={mobile}
@@ -912,7 +939,7 @@ function CheckInForm({
         {/* Coming From (web kiosk) */}
         <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Coming From</Text>
         <TextInput
-          style={[styles.input, { backgroundColor: 'rgba(255,255,255,0.06)', borderColor: 'rgba(255,255,255,0.15)', color: colors.text }]}
+          style={[styles.input, { backgroundColor: glass.fill, borderColor: glass.border, color: colors.text }]}
           placeholder="Company or address"
           placeholderTextColor={colors.textTertiary}
           value={comingFrom}
@@ -922,7 +949,7 @@ function CheckInForm({
         {/* Custom badge / visitor ID (web kiosk "Visitor / Badge ID") */}
         <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Visitor ID (Optional / Custom)</Text>
         <TextInput
-          style={[styles.input, { backgroundColor: 'rgba(255,255,255,0.06)', borderColor: 'rgba(255,255,255,0.15)', color: colors.text }]}
+          style={[styles.input, { backgroundColor: glass.fill, borderColor: glass.border, color: colors.text }]}
           placeholder="Any ID or leave for auto"
           placeholderTextColor={colors.textTertiary}
           value={badgeId}
@@ -934,7 +961,7 @@ function CheckInForm({
         {/* Host */}
         <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Host / Whom to Meet *</Text>
         <TextInput
-          style={[styles.input, { backgroundColor: 'rgba(255,255,255,0.06)', borderColor: 'rgba(255,255,255,0.15)', color: colors.text }]}
+          style={[styles.input, { backgroundColor: glass.fill, borderColor: glass.border, color: colors.text }]}
           placeholder="Host name"
           placeholderTextColor={colors.textTertiary}
           value={hostName}
@@ -944,8 +971,8 @@ function CheckInForm({
           }}
         />
         {hostSuggestions.length > 0 && (
-          <SafeBlurView intensity={45} tint="dark" style={[styles.suggestionsList, { borderColor: 'rgba(255,255,255,0.15)', backgroundColor: 'rgba(255,255,255,0.06)', overflow: 'hidden' }]}>
-            <LinearGradient colors={['rgba(255,255,255,0.08)', 'rgba(255,255,255,0.03)', 'rgba(0,0,0,0.15)']} style={StyleSheet.absoluteFillObject} />
+          <SafeBlurView intensity={45} tint={glass.tint} style={[styles.suggestionsList, { borderColor: glass.border, backgroundColor: glass.fill, overflow: 'hidden' }]}>
+            <LinearGradient colors={glass.gradient} style={StyleSheet.absoluteFillObject} />
             {hostSuggestions.map((s) => (
               <TouchableOpacity
                 key={s.id}
@@ -979,7 +1006,7 @@ function CheckInForm({
               style={[
                 styles.purposeChip,
                 {
-                  backgroundColor: purpose === p.value ? colors.primary : 'rgba(255,255,255,0.06)',
+                  backgroundColor: purpose === p.value ? colors.primary : glass.fill,
                   borderColor: purpose === p.value ? colors.primary : colors.glassBorder,
                 },
               ]}
@@ -1000,7 +1027,7 @@ function CheckInForm({
         {/* Photo */}
         <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Visitor Photo</Text>
         <TouchableOpacity
-          style={[styles.photoBtn, { backgroundColor: 'rgba(255,255,255,0.06)', borderColor: 'rgba(255,255,255,0.15)' }]}
+          style={[styles.photoBtn, { backgroundColor: glass.fill, borderColor: glass.border }]}
           onPress={handleTakePhoto}
           disabled={takingPhoto}
         >
@@ -1044,8 +1071,8 @@ function CheckInForm({
 // ---------------------------------------------------------------------------
 
 function KioskMode({ propertyId, onExit }: { propertyId: string; onExit: () => void }) {
-  const { theme } = useTheme();
-  const colors = Colors[theme];
+  // The kiosk is a dark display (dark gradient) in both app themes, so use the dark palette for text
+  const colors = Colors.dark;
 
   // Web VMSKiosk steps: home (IN / OUT) -> form -> success, or checkout -> checkout_success
   const [step, setStep] = useState<'home' | 'form' | 'success' | 'checkout' | 'checkout_success'>('home');
@@ -1100,7 +1127,7 @@ function KioskMode({ propertyId, onExit }: { propertyId: string; onExit: () => v
 
   const handleTakePhoto = async () => {
     const isGranted = await requestCameraPermissionWithSettings();
-    if (!isGranted) { Alert.alert('Camera', 'Camera permission required'); return; }
+    if (!isGranted) { toast.warning('Camera permission required'); return; }
     const result = await ImagePicker.launchCameraAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
@@ -1112,8 +1139,8 @@ function KioskMode({ propertyId, onExit }: { propertyId: string; onExit: () => v
   };
 
   const handleCheckIn = async () => {
-    if (!name.trim()) { Alert.alert('Required', 'Please enter your name'); return; }
-    if (!hostName.trim()) { Alert.alert('Required', 'Please enter the host name'); return; }
+    if (!name.trim()) { toast.warning('Please enter your name'); return; }
+    if (!hostName.trim()) { toast.warning('Please enter the host name'); return; }
     setLoading(true);
     try {
       const res = await vmsService.checkIn({
@@ -1137,12 +1164,13 @@ function KioskMode({ propertyId, onExit }: { propertyId: string; onExit: () => v
         }
         setConfirmedName(name.trim());
         setConfirmedVisitorId(res.data.visitor_id);
+        haptics.success();
         setStep('success');
       } else {
-        Alert.alert('Error', String(res.error || 'Check-in failed'));
+        toast.fromError(res.error, "Couldn't check you in. Please try again.");
       }
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Check-in failed');
+      toast.fromError(err, "Couldn't check you in. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -1151,18 +1179,19 @@ function KioskMode({ propertyId, onExit }: { propertyId: string; onExit: () => v
   // Web VMSKiosk.tsx:135-150: self check-out by visitor ID
   const handleCheckOut = async () => {
     const id = checkoutId.trim();
-    if (!id) { Alert.alert('Required', 'Please enter your Visitor ID'); return; }
+    if (!id) { toast.warning('Please enter your Visitor ID'); return; }
     setLoading(true);
     try {
       const res = await vmsService.checkOut(id, propertyId);
       if (res.success) {
         setCheckoutName(res.data?.name || 'Visitor');
+        haptics.success();
         setStep('checkout_success');
       } else {
-        Alert.alert('Check-out failed', String(res.error || 'Visitor ID not found. Please check and try again.'));
+        toast.fromError(res.error, 'Visitor ID not found. Please check and try again.');
       }
     } catch (err: any) {
-      Alert.alert('Check-out failed', err.message || 'Visitor ID not found. Please check and try again.');
+      toast.fromError(err, 'Visitor ID not found. Please check and try again.');
     } finally {
       setLoading(false);
     }
@@ -1204,16 +1233,20 @@ function KioskMode({ propertyId, onExit }: { propertyId: string; onExit: () => v
   const header = (title: string, onBack?: () => void) => (
     <View style={[styles.kioskHeader, { backgroundColor: colors.primary }]}>
       {onBack ? (
-        <TouchableOpacity style={styles.kioskCloseBtn} onPress={onBack}>
+        <IconButton accessibilityLabel="Back" onPress={onBack} style={[styles.kioskCloseBtn, styles.kioskHeaderBtn]}>
           <ArrowLeft size={20} color="#fff" />
-        </TouchableOpacity>
+        </IconButton>
       ) : (
-        <View style={{ width: 32 }} />
+        <View style={{ width: 44 }} />
       )}
       <Text style={styles.kioskTitle}>{title}</Text>
-      <TouchableOpacity style={styles.kioskCloseBtn} onPress={onExit}>
-        <X size={20} color="#fff" />
-      </TouchableOpacity>
+      <IconButton
+        accessibilityLabel="Exit kiosk"
+        onPress={onExit}
+        size={20}
+        color="#fff"
+        style={[styles.kioskCloseBtn, styles.kioskHeaderBtn]}
+      />
     </View>
   );
 
@@ -1241,7 +1274,7 @@ function KioskMode({ propertyId, onExit }: { propertyId: string; onExit: () => v
 
   if (step === 'checkout') {
     return (
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={styles.kioskContainer}>
           <LinearGradient colors={['#0f172a', '#1e1b4b', '#0f172a']} style={StyleSheet.absoluteFillObject} />
           {header('Visitor Check-Out', () => setStep('home'))}
@@ -1277,7 +1310,7 @@ function KioskMode({ propertyId, onExit }: { propertyId: string; onExit: () => v
 
   return (
     <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={{ flex: 1 }}
     >
       <View style={[styles.kioskContainer]}>
@@ -1422,6 +1455,7 @@ function KioskMode({ propertyId, onExit }: { propertyId: string; onExit: () => v
 // ---------------------------------------------------------------------------
 
 export default function VisitorsScreen() {
+  const glass = useGlass();
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const router = useRouter();
   const { theme } = useTheme();
@@ -1489,14 +1523,15 @@ export default function VisitorsScreen() {
           },
         };
       }
-      return { visitors: [] as VisitorLog[], stats: { total: 0, checked_in: 0, checked_out: 0 } };
+      throw new Error(String(res.error || 'Failed to load visitors'));
     } catch (err) {
       console.error('Error fetching visitors:', err);
-      return { visitors: [] as VisitorLog[], stats: { total: 0, checked_in: 0, checked_out: 0 } };
+      // Rethrow so the screen shows ErrorState + Retry instead of an empty list
+      throw err;
     }
   }, [propertyId, statusFilter, debouncedSearch, dateFilter, customRange]);
 
-  const { data, isLoading, isFetching, refetch } = useServerQuery(
+  const { data, isLoading, isFetching, isError, error, refetch } = useServerQuery(
     [...queryKeys.property.visitors(propertyId), statusFilter, dateFilter, dateFilter === 'custom' ? customRange : '', debouncedSearch],
     fetchVisitors,
     { staleTime: 1000 * 60 * 5, refetchOnMount: true }
@@ -1521,10 +1556,10 @@ export default function VisitorsScreen() {
         setSelectedVisitor(null);
         refetch();
       } else {
-        toast.error(String(res.error || 'Checkout failed'));
+        toast.fromError(res.error, "Couldn't check the visitor out.");
       }
     } catch (err: any) {
-      toast.error(err.message || 'Checkout failed');
+      toast.fromError(err, "Couldn't check the visitor out.");
     } finally {
       setCheckoutLoading(false);
     }
@@ -1542,7 +1577,7 @@ export default function VisitorsScreen() {
         }
         refetch();
       } else {
-        toast.error(String(res.error || 'Failed to update approval status'));
+        toast.fromError(res.error, "Couldn't update the approval.");
       }
     } finally {
       setApprovalLoadingId(null);
@@ -1563,13 +1598,15 @@ export default function VisitorsScreen() {
     );
   }
 
-  const renderVisitorItem = ({ item }: { item: VisitorLog }) => (
-    <VisitorCard
-      visitor={item}
-      onPress={() => handleVisitorPress(item)}
-      onApproval={(st) => handleApproval(item, st)}
-      approvalLoading={approvalLoadingId === item.id}
-    />
+  const renderVisitorItem = ({ item, index }: { item: VisitorLog; index: number }) => (
+    <FadeInView index={index}>
+      <VisitorCard
+        visitor={item}
+        onPress={() => handleVisitorPress(item)}
+        onApproval={(st) => handleApproval(item, st)}
+        approvalLoading={approvalLoadingId === item.id}
+      />
+    </FadeInView>
   );
 
   const filteredAll = visitors;
@@ -1581,20 +1618,25 @@ export default function VisitorsScreen() {
       {/* Top Navigation — Scanner REMOVED */}
       <SafeBlurView
         intensity={80}
-        tint="dark"
+        tint={glass.tint}
         style={[styles.topNav, {
           backgroundColor: 'transparent',
-          borderBottomColor: 'rgba(255,255,255,0.12)',
+          borderBottomColor: glass.border,
           paddingTop: insets.top + 10,
           paddingBottom: 16
         }]}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', width: '100%', justifyContent: 'space-between' }}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
-          </TouchableOpacity>
+          <IconButton
+            icon="chevron-back"
+            size={24}
+            color={colors.text}
+            accessibilityLabel="Back"
+            onPress={() => router.back()}
+            style={[styles.backBtn, { backgroundColor: glass.fill }]}
+          />
           <View style={{ flex: 1, marginLeft: 12 }}>
-            <Text style={{ fontSize: 18, fontFamily: 'Poppins-Bold', color: '#FFFFFF' }} numberOfLines={1} adjustsFontSizeToFit>
+            <Text style={{ fontSize: 18, fontFamily: 'Poppins-Bold', color: colors.text }} numberOfLines={1} adjustsFontSizeToFit>
               Visitors
             </Text>
             <Text style={{ fontSize: 11, fontFamily: 'Urbanist-Medium', color: '#94A3B8' }}>
@@ -1608,8 +1650,8 @@ export default function VisitorsScreen() {
 
 
       {/* Hero Header */}
-      <SafeBlurView intensity={40} tint="dark" style={[styles.heroHeader, { borderColor: 'rgba(255,255,255,0.15)', borderBottomWidth: 1, overflow: 'hidden' }]}>
-        <LinearGradient colors={['rgba(255,255,255,0.07)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.08)']} style={StyleSheet.absoluteFillObject} />
+      <SafeBlurView intensity={40} tint={glass.tint} style={[styles.heroHeader, { borderColor: glass.border, borderBottomWidth: 1, overflow: 'hidden' }]}>
+        <LinearGradient colors={glass.gradient} style={StyleSheet.absoluteFillObject} />
         <View style={styles.heroContent}>
           <View>
             <Text style={[styles.heroTitle, { color: colors.text }]}>Visitors</Text>
@@ -1631,18 +1673,18 @@ export default function VisitorsScreen() {
 
       {/* Admin actions: kiosk link / QR (web ClientQRGeneratorModal), CSV export, org-wide view */}
       <View style={styles.heroActions}>
-        <TouchableOpacity style={styles.heroActionBtn} onPress={() => setShowKioskLink(true)} activeOpacity={0.8}>
-          <QrCode size={15} color="#fff" />
-          <Text style={styles.heroActionText}>Kiosk Link</Text>
+        <TouchableOpacity style={[styles.heroActionBtn, { borderColor: glass.border, backgroundColor: glass.fill }]} onPress={() => setShowKioskLink(true)} activeOpacity={0.8}>
+          <QrCode size={15} color={colors.text} />
+          <Text style={[styles.heroActionText, { color: colors.text }]}>Kiosk Link</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.heroActionBtn} onPress={() => shareVisitorsCsv(visitors)} activeOpacity={0.8}>
-          <FileDown size={15} color="#fff" />
-          <Text style={styles.heroActionText}>Export CSV</Text>
+        <TouchableOpacity style={[styles.heroActionBtn, { borderColor: glass.border, backgroundColor: glass.fill }]} onPress={() => shareVisitorsCsv(visitors)} activeOpacity={0.8}>
+          <FileDown size={15} color={colors.text} />
+          <Text style={[styles.heroActionText, { color: colors.text }]}>Export CSV</Text>
         </TouchableOpacity>
         {canSeeOrgVisitors && (
-          <TouchableOpacity style={styles.heroActionBtn} onPress={() => setShowOrgDashboard(true)} activeOpacity={0.8}>
-            <Globe size={15} color="#fff" />
-            <Text style={styles.heroActionText}>All Properties</Text>
+          <TouchableOpacity style={[styles.heroActionBtn, { borderColor: glass.border, backgroundColor: glass.fill }]} onPress={() => setShowOrgDashboard(true)} activeOpacity={0.8}>
+            <Globe size={15} color={colors.text} />
+            <Text style={[styles.heroActionText, { color: colors.text }]}>All Properties</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -1669,14 +1711,14 @@ export default function VisitorsScreen() {
           value={stats.checked_out}
           icon={<LogOut size={20} color={colors.textSecondary} />}
           color={colors.textSecondary}
-          bgColor={'rgba(255,255,255,0.08)'}
+          bgColor={glass.fill}
           onPress={() => { setStatusFilter('checked_out'); setActiveTab('all'); }}
         />
       </View>
 
       {/* Tabs */}
-      <SafeBlurView intensity={45} tint="dark" style={[styles.tabBar, { borderColor: 'rgba(255,255,255,0.15)', backgroundColor: 'rgba(255,255,255,0.06)', overflow: 'hidden' }]}>
-        <LinearGradient colors={['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.08)']} style={StyleSheet.absoluteFillObject} />
+      <SafeBlurView intensity={45} tint={glass.tint} style={[styles.tabBar, { borderColor: glass.border, backgroundColor: glass.fill, overflow: 'hidden' }]}>
+        <LinearGradient colors={glass.gradient} style={StyleSheet.absoluteFillObject} />
         {([
           { key: 'all', label: 'All Visitors', icon: <ClipboardList size={14} /> },
           { key: 'checkin', label: 'Check In', icon: <LogIn size={14} /> },
@@ -1687,7 +1729,10 @@ export default function VisitorsScreen() {
               styles.tab,
               activeTab === tab.key && { backgroundColor: colors.primary },
             ]}
-            onPress={() => setActiveTab(tab.key)}
+            onPress={() => {
+              if (tab.key !== activeTab) haptics.select();
+              setActiveTab(tab.key);
+            }}
             activeOpacity={0.7}
           >
             <View style={{ marginRight: 4 }}>
@@ -1711,8 +1756,8 @@ export default function VisitorsScreen() {
         <>
           {/* Search + Filters Row */}
           <View style={styles.filterRow}>
-            <SafeBlurView intensity={45} tint="dark" style={[styles.searchWrap, { borderColor: 'rgba(255,255,255,0.15)', backgroundColor: 'rgba(255,255,255,0.06)', overflow: 'hidden' }]}>
-              <LinearGradient colors={['rgba(255,255,255,0.07)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.08)']} style={StyleSheet.absoluteFillObject} />
+            <SafeBlurView intensity={45} tint={glass.tint} style={[styles.searchWrap, { borderColor: glass.border, backgroundColor: glass.fill, overflow: 'hidden' }]}>
+              <LinearGradient colors={glass.gradient} style={StyleSheet.absoluteFillObject} />
               <Search size={16} color={colors.textSecondary} style={{ marginRight: 8 }} />
               <TextInput
                 style={[styles.searchInput, { color: colors.text }]}
@@ -1743,23 +1788,26 @@ export default function VisitorsScreen() {
             <View style={{ flex: 1, paddingHorizontal: 12 }}>
               <SkeletonLoader type="list" count={5} />
             </View>
-          ) : filteredAll.length === 0 ? (
-            <View style={styles.emptyWrap}>
-              <View style={[styles.emptyIcon, { backgroundColor: colors.primaryLight }]}>
-                <Users size={32} color={colors.primary} />
-              </View>
-              <Text style={[styles.emptyTitle, { color: colors.text }]}>No visitors found</Text>
-              <Text style={[styles.emptySub, { color: colors.textSecondary }]}>
-                {searchQuery ? 'Try a different search term' : `No visitors for ${DATE_FILTER_LABELS[dateFilter].toLowerCase()}`}
-              </Text>
-            </View>
+          ) : isError && !data ? (
+            <ErrorState error={error} fallback="Couldn't load visitors." onRetry={refetch} retrying={isFetching} />
           ) : (
             <FlatList
               style={{ flex: 1 }}
               data={filteredAll}
               renderItem={renderVisitorItem}
               keyExtractor={(item) => item.visitor_id}
-              contentContainerStyle={styles.listContent}
+              contentContainerStyle={[styles.listContent, filteredAll.length === 0 && { flexGrow: 1 }]}
+              ListEmptyComponent={
+                <View style={styles.emptyWrap}>
+                  <View style={[styles.emptyIcon, { backgroundColor: colors.primaryLight }]}>
+                    <Users size={32} color={colors.primary} />
+                  </View>
+                  <Text style={[styles.emptyTitle, { color: colors.text }]}>No visitors found</Text>
+                  <Text style={[styles.emptySub, { color: colors.textSecondary }]}>
+                    {searchQuery ? 'Try a different search term' : `No visitors for ${DATE_FILTER_LABELS[dateFilter].toLowerCase()}`}
+                  </Text>
+                </View>
+              }
               showsVerticalScrollIndicator={false}
               ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
               refreshControl={
@@ -1796,6 +1844,7 @@ export default function VisitorsScreen() {
             )}
           </View>
         </Pressable>
+        <AppToast />
       </Modal>
 
       {/* Kiosk link + QR */}
@@ -1809,6 +1858,7 @@ export default function VisitorsScreen() {
             orgName={membership?.org_name}
             onClose={() => setShowOrgDashboard(false)}
           />
+          <AppToast />
         </Modal>
       )}
     </View>
@@ -2057,6 +2107,7 @@ const styles = StyleSheet.create({
   kioskHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 16, borderBottomLeftRadius: 20, borderBottomRightRadius: 20 },
   kioskTitle: { fontSize: 20, fontFamily: 'Poppins-Bold', color: '#fff' },
   kioskCloseBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' },
+  kioskHeaderBtn: { width: 44, height: 44, borderRadius: 22 },
   kioskFormContent: { padding: 24 },
   kioskFieldLabel: { fontSize: 14, fontFamily: 'Urbanist-Bold', marginBottom: 8, marginTop: 16, textTransform: 'uppercase', letterSpacing: 0.5 },
   kioskInput: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 18, paddingVertical: 16, fontSize: 18, fontFamily: 'Urbanist-Regular' },

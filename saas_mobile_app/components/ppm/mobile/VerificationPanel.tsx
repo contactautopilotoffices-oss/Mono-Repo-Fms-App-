@@ -7,7 +7,9 @@
  */
 
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Alert, Image, ScrollView } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Alert, ScrollView } from 'react-native';
+import { Image } from 'expo-image';
+import { toast } from '@/lib/toast';
 import { CheckCircle2, X, FileText, Receipt } from 'lucide-react-native';
 import { ppmService, type PPMSchedule } from '@/services/ppmService';
 import { openDocumentUrl } from './pickDocument';
@@ -37,7 +39,7 @@ export default function VerificationPanel({
     const res = await ppmService.reviewCompletion(schedule.id, decision);
     setBusy(null);
     if (!res.success) {
-      Alert.alert('Error', String(res.error || 'Could not update verification'));
+      toast.fromError(res.error, "Couldn't update the verification.");
       return;
     }
     await onReviewed(
@@ -62,7 +64,7 @@ export default function VerificationPanel({
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
           {photos.map((url, i) => (
             <TouchableOpacity key={`${url}-${i}`} onPress={() => openDocumentUrl(url)} style={st.thumbWrap}>
-              <Image source={{ uri: url }} style={st.thumb} />
+              <Image source={{ uri: url }} style={st.thumb} contentFit="cover" cachePolicy="memory-disk" transition={150} />
             </TouchableOpacity>
           ))}
         </ScrollView>

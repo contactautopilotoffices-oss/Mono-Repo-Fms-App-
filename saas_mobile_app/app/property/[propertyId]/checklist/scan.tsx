@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/context';
 import { Colors } from '@/constants/Colors';
 import { checklistService } from '@/services/checklistService';
+import { toast } from '@/lib/toast';
 import ScannerView from '@/components/shared/ScannerView';
 import {
   ClipboardList,
@@ -90,7 +91,7 @@ export default function ChecklistScanScreen() {
         setState('notfound');
       }
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Failed to look up checklist');
+      toast.fromError(err, "Couldn't look up this checklist.");
       setState('scanning');
     } finally {
       setIsLoading(false);

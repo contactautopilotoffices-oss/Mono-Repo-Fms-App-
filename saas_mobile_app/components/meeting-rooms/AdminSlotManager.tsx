@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Modal, Pressable, ActivityIndicator, Alert, Platform, RefreshControl } from 'react-native';
+import { toast } from '@/lib/toast';
+import IconButton from '@/components/ui/IconButton';
+import { AppToast } from '@/components/ui/AppToast';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
-import { Clock, Pencil, Plus, Trash2, X } from 'lucide-react-native';
+import { Clock, Pencil, Plus, Trash2 } from 'lucide-react-native';
 import {
   getMeetingRoomSlotsApi,
   createMeetingRoomSlotApi,
@@ -116,7 +119,7 @@ export default function AdminSlotManager() {
         onPress: async () => {
           const res = await deleteMeetingRoomSlotApi(slot.id);
           if (res.error) {
-            Alert.alert('Error', res.error);
+            toast.fromError(res.error, "Couldn't delete the slot.");
             return;
           }
           queryClient.setQueryData(SLOTS_KEY, (prev: MeetingRoomSlot[] | undefined) => (prev ?? []).filter((s) => s.id !== slot.id));
@@ -129,16 +132,17 @@ export default function AdminSlotManager() {
 
   const handleSave = async () => {
     if (end <= start) {
-      Alert.alert('Invalid slot', 'End time must be after start time.');
+      toast.warning('Invalid slot', 'End time must be after start time.');
       return;
     }
+    if (isSaving) return;
     setIsSaving(true);
     const res = editing
       ? await updateMeetingRoomSlotApi(editing.id, `${start}:00`, `${end}:00`)
       : await createMeetingRoomSlotApi(`${start}:00`, `${end}:00`);
     setIsSaving(false);
     if (res.error) {
-      Alert.alert('Error', res.error || 'Failed to save slot. Please ensure times are valid.');
+      toast.fromError(res.error, "Couldn't save the slot. Please ensure times are valid.");
       return;
     }
     setModalOpen(false);
@@ -204,9 +208,7 @@ export default function AdminSlotManager() {
           <Pressable style={styles.modal} onPress={() => {}}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>{editing ? 'Edit Slot' : 'Add Time Slot'}</Text>
-              <TouchableOpacity onPress={() => setModalOpen(false)} disabled={isSaving}>
-                <X size={18} color="#94A3B8" />
-              </TouchableOpacity>
+              <IconButton accessibilityLabel="Close" onPress={() => setModalOpen(false)} disabled={isSaving} size={18} color="#94A3B8" style={{ marginRight: -10 }} />
             </View>
             <View style={{ padding: 16 }}>
               <TimeField label="Start Time" value={start} onChange={setStart} />
@@ -223,6 +225,7 @@ export default function AdminSlotManager() {
             </View>
           </Pressable>
         </Pressable>
+        <AppToast />
       </Modal>
     </View>
   );

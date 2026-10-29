@@ -14,12 +14,18 @@ import {
   Image,
   TextInput,
   KeyboardAvoidingView,
+  BackHandler,
 } from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
+import { toast } from '@/lib/toast';
+import * as haptics from '@/lib/haptics';
+import IconButton from '@/components/ui/IconButton';
+import PageTransition from '@/components/ui/PageTransition';
 import SkeletonLoader from '@/components/ui/SkeletonLoader';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useGlobalSearchParams, useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { BottomSheetModal, BottomSheetFlatList } from '@gorhom/bottom-sheet';
+import { BottomSheetModal, BottomSheetFlatList, BottomSheetBackdrop } from '@gorhom/bottom-sheet';
 import { useTheme } from '@/context';
 import { Colors } from '@/constants/Colors';
 import SafeBlurView from '@/components/ui/SafeBlurView';
@@ -47,6 +53,11 @@ import {
 import AdminCreditsPanel from '@/components/meeting-rooms/AdminCreditsPanel';
 import AdminSlotManager from '@/components/meeting-rooms/AdminSlotManager';
 import CreditHistorySheet from '@/components/meeting-rooms/CreditHistorySheet';
+
+// Dimmed backdrop; tap outside closes the sheet
+const renderSheetBackdrop = (props: any) => (
+  <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} pressBehavior="close" opacity={0.5} />
+);
 
 // The companies route joins every credit row for the company; use the one for this property (web merges by company_id per property).
 function getCompanyCredit(company: any, propertyId: string) {
@@ -82,6 +93,16 @@ export default function AdminCreditsScreen() {
 
   // Users state
   const addMemberSheetRef = useRef<BottomSheetModal>(null);
+  // Android back closes the add-member sheet instead of leaving the screen
+  const [memberSheetOpen, setMemberSheetOpen] = useState(false);
+  useEffect(() => {
+    if (!memberSheetOpen) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      addMemberSheetRef.current?.dismiss();
+      return true;
+    });
+    return () => sub.remove();
+  }, [memberSheetOpen]);
   const snapPoints = useMemo(() => ['60%', '90%'], []);
   const [usersList, setUsersList] = useState<any[]>([]);
   const [isUsersLoading, setIsUsersLoading] = useState(false);
@@ -94,7 +115,7 @@ export default function AdminCreditsScreen() {
       if (res.error) throw new Error(res.error);
       return res.companies || [];
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Failed to load companies.');
+      toast.fromError(e, "Couldn't load companies.");
       return [] as any[];
     }
   }, [propertyId]);
@@ -127,12 +148,13 @@ export default function AdminCreditsScreen() {
 
 
   const handleSave = async (companyId: string) => {
+    if (savingId) return;
     setSavingId(companyId);
     try {
       const monthlyChanged = (editHours[companyId] ?? '') !== (loadedHours[companyId] ?? '');
       const remainingChanged = (editRemainingHours[companyId] ?? '') !== (loadedRemaining[companyId] ?? '');
       if (!monthlyChanged && !remainingChanged) {
-        Alert.alert('No changes', 'Change the quota or the remaining hours first.');
+        toast.info('No changes', 'Change the quota or the remaining hours first.');
         return;
       }
 
@@ -156,10 +178,10 @@ export default function AdminCreditsScreen() {
         throw new Error(res.error);
       }
 
-      Alert.alert('Success', 'Credits updated successfully');
+      toast.success('Credits updated');
       refetch(); // Refresh to get latest DB state
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Failed to save credits.');
+      toast.fromError(e, "Couldn't save the credits.");
     } finally {
       setSavingId(null);
     }
@@ -207,9 +229,9 @@ export default function AdminCreditsScreen() {
       if (res.error) throw new Error(res.error);
       if (action === 'add') addMemberSheetRef.current?.dismiss();
       refetch(); // Refresh to get latest DB state
-      Alert.alert('Success', action === 'add' ? 'Member added successfully' : 'Member removed successfully');
+      toast.success(action === 'add' ? 'Member added' : 'Member removed');
     } catch (e: any) {
-      Alert.alert('Error', e.message || `Failed to ${action} member.`);
+      toast.fromError(e, action === 'add' ? "Couldn't add the member." : "Couldn't remove the member.");
     }
   };
 
@@ -357,11 +379,11 @@ export default function AdminCreditsScreen() {
   };
 
   return (
-    <KeyboardAvoidingView style={[styles.container, { backgroundColor: colors.background }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={[styles.container, { backgroundColor: colors.background }]} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <SafeBlurView intensity={80} tint="dark" style={[styles.header, { paddingTop: insets.top + 10 }]}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <IconButton accessibilityLabel="Back" onPress={() => router.back()} style={[styles.backBtn, { width: 44, height: 44, borderRadius: 22 }]}>
           <ChevronLeft size={24} color="#FFFFFF" />
-        </TouchableOpacity>
+        </IconButton>
         <View style={styles.headerTitleWrap}>
           <Text style={styles.headerTitle}>
             {activeTab === 'companies' ? 'Company Credits' : activeTab === 'tenants' ? 'Tenant Credits' : 'Time Slots'}
@@ -371,14 +393,15 @@ export default function AdminCreditsScreen() {
           </Text>
         </View>
         {activeTab === 'companies' ? (
-          <TouchableOpacity 
-            style={styles.backBtn}
+          <IconButton
+            accessibilityLabel="Add company"
+            style={[styles.backBtn, { width: 44, height: 44, borderRadius: 22 }]}
             onPress={() => router.push(`/property/${propertyId}/rooms/add-company`)}
           >
             <Plus size={24} color="#FFFFFF" />
-          </TouchableOpacity>
+          </IconButton>
         ) : (
-          <View style={{ width: 40 }} />
+          <View style={{ width: 44 }} />
         )}
       </SafeBlurView>
 
@@ -391,7 +414,10 @@ export default function AdminCreditsScreen() {
           <TouchableOpacity
             key={t.key}
             style={[styles.tab, activeTab === t.key && styles.tabActive]}
-            onPress={() => setActiveTab(t.key as any)}
+            onPress={() => {
+              if (t.key !== activeTab) haptics.select();
+              setActiveTab(t.key as any);
+            }}
           >
             <Text style={[styles.tabText, activeTab === t.key && styles.tabTextActive]}>{t.label}</Text>
             {t.key === 'tenants' && pendingRefills > 0 && (
@@ -403,6 +429,7 @@ export default function AdminCreditsScreen() {
         ))}
       </View>
 
+      <PageTransition key={activeTab}>
       {activeTab === 'tenants' ? (
         <AdminCreditsPanel propertyId={propertyId} onPendingCountChange={setPendingRefills} />
       ) : activeTab === 'slots' ? (
@@ -427,6 +454,7 @@ export default function AdminCreditsScreen() {
           }
         />
       )}
+      </PageTransition>
 
       <CreditHistorySheet
         visible={!!companyHistory}
@@ -440,6 +468,9 @@ export default function AdminCreditsScreen() {
         ref={addMemberSheetRef}
         index={0}
         snapPoints={snapPoints}
+        backdropComponent={renderSheetBackdrop}
+        onChange={(i: number) => setMemberSheetOpen(i >= 0)}
+        onDismiss={() => setMemberSheetOpen(false)}
         backgroundStyle={{ backgroundColor: '#1E293B' }}
         handleIndicatorStyle={{ backgroundColor: '#94A3B8' }}
       >
@@ -464,7 +495,7 @@ export default function AdminCreditsScreen() {
                   }}
                 >
                   {item.user_photo_url ? (
-                    <Image source={{ uri: item.user_photo_url }} style={styles.sheetUserAvatar} />
+                    <ExpoImage source={{ uri: item.user_photo_url }} style={styles.sheetUserAvatar} contentFit="cover" cachePolicy="memory-disk" transition={150} />
                   ) : (
                     <View style={styles.sheetUserAvatarPlaceholder}>
                       <Users size={16} color="#94A3B8" />

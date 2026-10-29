@@ -16,6 +16,7 @@ import {
   type TextInputProps,
 } from 'react-native';
 import { Colors } from '@/constants/Colors';
+import { LoadingState } from '@/components/ui/StateViews';
 
 export type PPMColors = typeof Colors.light;
 
@@ -251,12 +252,9 @@ export function EmptyState({ colors, icon, title, sub }: { colors: PPMColors; ic
   );
 }
 
-export function Loading({ colors }: { colors: PPMColors }) {
-  return (
-    <View style={s.empty}>
-      <ActivityIndicator size="large" color={colors.primary} />
-    </View>
-  );
+// Skeleton cards instead of a spinner for a panel's first load (themed, light + dark)
+export function Loading(_props: { colors: PPMColors }) {
+  return <LoadingState variant="cards" count={3} />;
 }
 
 export const panelStyles = StyleSheet.create({

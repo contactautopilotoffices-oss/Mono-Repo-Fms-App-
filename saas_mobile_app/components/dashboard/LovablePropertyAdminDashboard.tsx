@@ -38,6 +38,12 @@ import CassandraSessionModal from '@/components/cassandra/CassandraSessionModal'
 import DetailModal, { type TileDetail } from '@/components/dashboard/DetailModal';
 import NeedsAttentionModal from '@/components/dashboard/NeedsAttentionModal';
 import NotificationModal from '@/components/notifications/NotificationModal';
+import { getUnreadCount } from '@/services/notificationService';
+import { useServerQuery } from '@/hooks/useServerQuery';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
+import { friendlyError } from '@/lib/errors';
+import * as haptics from '@/lib/haptics';
+import { Image as ExpoImage } from 'expo-image';
 import { TicketCreateModal } from '@/components/tickets/TicketCreateModal';
 import ChecklistProgressCard from '@/components/dashboard/ChecklistProgressCard';
 import PermissionOnboarding, { hasRequestedPermissions } from '@/components/onboarding/PermissionOnboarding';
@@ -120,7 +126,6 @@ export default function LovablePropertyAdminDashboard({ propertyId }: Props) {
   const visitorItems = data?.visitorItems ?? [];
 
   // ─── UI State (ephemeral) ───
-  const [isRefreshing, setIsRefreshing] = useState(false);
   const [showChat, setShowChat] = useState(false);
   const [showSignOut, setShowSignOut] = useState(false);
   const [showPermissionOnboarding, setShowPermissionOnboarding] = useState(false);
@@ -405,11 +410,15 @@ export default function LovablePropertyAdminDashboard({ propertyId }: Props) {
   const isDataReady = !!data;
 
   // ─── Refresh Handler ───
-  const onRefresh = async () => {
-    setIsRefreshing(true);
-    await forceRefresh();
-    setIsRefreshing(false);
-  };
+  // Spinner only for a user pull; it always comes down (even if the refresh throws)
+  const { refreshing: isRefreshing, onRefresh } = usePullToRefresh(forceRefresh);
+
+  // Notification dot only when there is something unread
+  const { data: unreadCount = 0, refetch: refetchUnread } = useServerQuery<number>(
+    ['notifications', 'unread-count', user?.id ?? ''],
+    async () => (await getUnreadCount(user!.id)).count ?? 0,
+    { enabled: !!user?.id, staleTime: 60_000 },
+  );
 
   // ─── Render ───
   return (
@@ -426,7 +435,7 @@ export default function LovablePropertyAdminDashboard({ propertyId }: Props) {
           <TouchableOpacity style={styles.profileRow} activeOpacity={0.7} onPress={() => router.push(`/property/${propertyId}/profile`)}>
             <View style={styles.avatar}>
               {user?.avatar ? (
-                <Image source={{ uri: user.avatar }} style={styles.avatarImage} resizeMode="cover" />
+                <ExpoImage source={{ uri: user.avatar }} style={styles.avatarImage} contentFit="cover" cachePolicy="memory-disk" transition={150} />
               ) : (
                 <Text style={styles.avatarText}>
                   {user?.user_metadata?.full_name ? user.user_metadata.full_name.split(' ').map((n: any) => n[0]).join('').toUpperCase().slice(0, 2) : 'U'}
@@ -452,7 +461,7 @@ export default function LovablePropertyAdminDashboard({ propertyId }: Props) {
           </TouchableOpacity>
           <TouchableOpacity style={styles.headerIconBtn} onPress={() => setShowNotifications(true)}>
             <Ionicons name="notifications-outline" size={18} color="#FFFFFF" />
-            <View style={styles.notificationBadge} />
+            {unreadCount > 0 && <View style={styles.notificationBadge} />}
           </TouchableOpacity>
         </View>
       </Animated.View>
@@ -463,12 +472,13 @@ export default function LovablePropertyAdminDashboard({ propertyId }: Props) {
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor="rgba(255,255,255,0.6)" />}
         contentContainerStyle={{ paddingBottom: insets.bottom + 140 }}
       >
-        {error ? (
+        {/* Full error screen only when there is nothing cached to show */}
+        {error && !isDataReady ? (
           <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', paddingTop: 100, paddingHorizontal: 20 }}>
             <Ionicons name="warning-outline" size={48} color="#EF4444" />
             <Text style={{ color: '#fff', fontSize: 18, fontWeight: '600', marginTop: 16 }}>Dashboard Error</Text>
             <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 14, textAlign: 'center', marginTop: 8, marginBottom: 24 }}>
-              {error.message || 'Failed to fetch dashboard data.'}
+              {friendlyError(error, "Couldn't load the dashboard.")}
             </Text>
             <TouchableOpacity 
               onPress={forceRefresh}
@@ -481,6 +491,15 @@ export default function LovablePropertyAdminDashboard({ propertyId }: Props) {
           <ContentSkeletonLoader />
         ) : (
           <>
+        {/* Background refresh failed: keep the cached dashboard, show a small retry banner */}
+        {error ? (
+          <TouchableOpacity style={styles.staleBanner} onPress={onRefresh} activeOpacity={0.8} accessibilityRole="button">
+            <Ionicons name="cloud-offline-outline" size={14} color="#FCD34D" />
+            <Text style={styles.staleBannerText} numberOfLines={2}>
+              {"Couldn't refresh. Showing saved data. Tap to retry."}
+            </Text>
+          </TouchableOpacity>
+        ) : null}
         <Animated.View  style={styles.overviewHeader}>
           <Text style={styles.overviewTitle}>PROPERTY OVERVIEW</Text>
         </Animated.View>
@@ -490,7 +509,15 @@ export default function LovablePropertyAdminDashboard({ propertyId }: Props) {
           <GlassTile updatedAt={data?.lastUpdated?.tickets || dataUpdatedAt} label="Tickets" icon="ticket" delay={80} status={healthStatus} onPress={() => setShowTileDetail(tileDetails.tickets)}>
             <View style={styles.timeToggleRow}>
               {(['today', 'month', 'all'] as const).map((f) => (
-                <TouchableOpacity key={f} style={[styles.timeToggleBtn, timeFilter === f && styles.timeToggleBtnActive]} onPress={() => setTimeFilter(f)} activeOpacity={0.7}>
+                <TouchableOpacity
+                  key={f}
+                  style={[styles.timeToggleBtn, timeFilter === f && styles.timeToggleBtnActive]}
+                  onPress={() => {
+                    if (f !== timeFilter) haptics.select();
+                    setTimeFilter(f);
+                  }}
+                  activeOpacity={0.7}
+                >
                   <Text style={[styles.timeToggleText, timeFilter === f && styles.timeToggleTextActive]}>
                     {f === 'today' ? 'Today' : f === 'month' ? 'This Month' : 'All Time'}
                   </Text>
@@ -688,7 +715,14 @@ export default function LovablePropertyAdminDashboard({ propertyId }: Props) {
         role="admin"
         onSuccess={forceRefresh}
       />
-      <NotificationModal visible={showNotifications} onClose={() => setShowNotifications(false)} propertyId={propertyId} />
+      <NotificationModal
+        visible={showNotifications}
+        onClose={() => {
+          setShowNotifications(false);
+          refetchUnread();
+        }}
+        propertyId={propertyId}
+      />
       <PermissionOnboarding visible={showPermissionOnboarding} onComplete={() => setShowPermissionOnboarding(false)} />
 
 
@@ -723,6 +757,8 @@ const styles = StyleSheet.create({
     alignItems: 'center', 
     position: 'relative' 
   },
+  staleBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'center', marginTop: 8, marginHorizontal: 16, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: 'rgba(245,158,11,0.15)', borderWidth: 1, borderColor: 'rgba(245,158,11,0.35)' },
+  staleBannerText: { color: '#FDE68A', fontSize: 12, fontWeight: '600', flexShrink: 1 },
   notificationBadge: { position: 'absolute', top: -2, right: -2, width: 8, height: 8, borderRadius: 4, backgroundColor: '#EF4444', borderWidth: 1.5, borderColor: '#000' },
   overviewHeader: { paddingHorizontal: SPACING.xl, marginTop: 20 },
   overviewTitle: { fontSize: 24, fontWeight: '800', color: '#FFFFFF', lineHeight: 26, letterSpacing: -0.5 },

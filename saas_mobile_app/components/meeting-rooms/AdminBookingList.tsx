@@ -10,12 +10,11 @@ import {
   Pressable,
   ActivityIndicator,
   Alert,
-  Image,
   RefreshControl,
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { CalendarDays, ChevronLeft, ChevronRight, Clock, LayoutGrid, ListFilter, Mail, Search, User, X } from 'lucide-react-native';
+import { CalendarDays, ChevronLeft, ChevronRight, Clock, LayoutGrid, ListFilter, Mail, Search, User } from 'lucide-react-native';
 import {
   cancelMeetingRoomBookingApi,
   createMeetingRoomBooking,
@@ -23,6 +22,10 @@ import {
   MeetingRoomBooking,
 } from '@/services/meetingRoomService';
 import { useMeetingRoomStore } from '@/stores/meetingRoomStore';
+import { Image as ExpoImage } from 'expo-image';
+import { toast } from '@/lib/toast';
+import IconButton from '@/components/ui/IconButton';
+import { AppToast } from '@/components/ui/AppToast';
 
 // Web AdminBookingList (property admin "Bookings" view): day timeline with free gaps you can quick-book
 // (with a guest email), a list view with CONFIRMED / PAST / CANCELLED labels, and a booking detail sheet.
@@ -209,9 +212,10 @@ export default function AdminBookingList({ propertyId, rooms, bookings, currentU
           const res = await cancelMeetingRoomBookingApi(b.id);
           setCancellingId(null);
           if (res.error) {
-            Alert.alert('Error', res.error);
+            toast.fromError(res.error, "Couldn't cancel the booking.");
             return;
           }
+          toast.success('Booking cancelled');
           if (detail?.id === b.id) setDetail({ ...b, status: 'cancelled' });
           useMeetingRoomStore.getState().invalidateDateCache(propertyId, cleanDate(b.booking_date));
           onChanged();
@@ -280,7 +284,7 @@ export default function AdminBookingList({ propertyId, rooms, bookings, currentU
       <View key={room.id} style={styles.card}>
         <View style={styles.roomHeader}>
           {room.photo_url ? (
-            <Image source={{ uri: room.photo_url }} style={styles.roomPhoto} />
+            <ExpoImage source={{ uri: room.photo_url }} style={styles.roomPhoto} contentFit="cover" cachePolicy="memory-disk" transition={150} />
           ) : (
             <View style={[styles.roomPhoto, styles.roomPhotoEmpty]}>
               <LayoutGrid size={20} color="#94A3B8" />
@@ -398,7 +402,7 @@ export default function AdminBookingList({ propertyId, rooms, bookings, currentU
     <TouchableOpacity key={b.id} style={styles.card} activeOpacity={0.8} onPress={() => setDetail(b)}>
       <View style={{ flexDirection: 'row', gap: 12 }}>
         {b.meeting_room?.photo_url ? (
-          <Image source={{ uri: b.meeting_room.photo_url }} style={styles.roomPhoto} />
+          <ExpoImage source={{ uri: b.meeting_room.photo_url }} style={styles.roomPhoto} contentFit="cover" cachePolicy="memory-disk" transition={150} />
         ) : (
           <View style={[styles.roomPhoto, styles.roomPhotoEmpty]}>
             <CalendarDays size={20} color="#94A3B8" />
@@ -534,9 +538,7 @@ export default function AdminBookingList({ propertyId, rooms, bookings, currentU
                     </Text>
                   </View>
                   {statusBadge(detail)}
-                  <TouchableOpacity onPress={() => setDetail(null)} style={{ padding: 4, marginLeft: 6 }}>
-                    <X size={18} color="#94A3B8" />
-                  </TouchableOpacity>
+                  <IconButton accessibilityLabel="Close" onPress={() => setDetail(null)} size={18} color="#94A3B8" style={{ marginRight: -10 }} />
                 </View>
                 <View style={{ padding: 16, gap: 8 }}>
                   <View style={styles.detailRow}>
@@ -568,11 +570,12 @@ export default function AdminBookingList({ propertyId, rooms, bookings, currentU
             )}
           </Pressable>
         </Pressable>
+        <AppToast />
       </Modal>
 
       {/* Quick book a free gap */}
       <Modal visible={!!quickBook} transparent animationType="fade" onRequestClose={() => !qbSubmitting && setQuickBook(null)}>
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <Pressable style={styles.overlay} onPress={() => !qbSubmitting && setQuickBook(null)}>
             <Pressable style={styles.modal} onPress={() => {}}>
               {quickBook && (
@@ -584,9 +587,14 @@ export default function AdminBookingList({ propertyId, rooms, bookings, currentU
                         {displayDate(selectedDate)} • {formatTime12h(quickBook.start)} to {formatTime12h(quickBook.end)}
                       </Text>
                     </View>
-                    <TouchableOpacity onPress={() => setQuickBook(null)} disabled={qbSubmitting} style={{ padding: 4 }}>
-                      <X size={18} color="#94A3B8" />
-                    </TouchableOpacity>
+                    <IconButton
+                      accessibilityLabel="Close"
+                      onPress={() => setQuickBook(null)}
+                      disabled={qbSubmitting}
+                      size={18}
+                      color="#94A3B8"
+                      style={{ marginTop: -10, marginRight: -10 }}
+                    />
                   </View>
                   <View style={{ padding: 16, gap: 12 }}>
                     {qbError ? <Text style={styles.errorText}>{qbError}</Text> : null}
@@ -629,6 +637,7 @@ export default function AdminBookingList({ propertyId, rooms, bookings, currentU
             </Pressable>
           </Pressable>
         </KeyboardAvoidingView>
+        <AppToast />
       </Modal>
     </View>
   );

@@ -1,4 +1,4 @@
-import { Alert } from 'react-native';
+import { toast } from '@/lib/toast';
 import * as Sharing from 'expo-sharing';
 import { File, Paths } from 'expo-file-system';
 import type { VisitorLog } from '@/services/vmsService';
@@ -50,7 +50,7 @@ export async function shareVisitorsCsv(
   opts?: { includeProperty?: boolean; filePrefix?: string }
 ): Promise<void> {
   if (!visitors.length) {
-    Alert.alert('Nothing to export', 'There are no visitors in the current list.');
+    toast.info('Nothing to export', 'There are no visitors in the current list.');
     return;
   }
   const filename = `${opts?.filePrefix || 'visitors'}_${toISTDateString()}.csv`;
@@ -63,9 +63,9 @@ export async function shareVisitorsCsv(
     if (await Sharing.isAvailableAsync()) {
       await Sharing.shareAsync(file.uri, { mimeType: 'text/csv', dialogTitle: filename, UTI: 'public.comma-separated-values-text' });
     } else {
-      Alert.alert('Export Saved', `Saved as ${filename}`);
+      toast.success('Export saved', `Saved as ${filename}`);
     }
   } catch (err: any) {
-    Alert.alert('Export Failed', err?.message || 'Could not create the CSV file.');
+    toast.fromError(err, "Couldn't create the CSV file.");
   }
 }

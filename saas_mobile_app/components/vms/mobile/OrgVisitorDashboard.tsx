@@ -20,6 +20,8 @@ import { Search, Users, User, X, LogIn, LogOut, FileDown, Building2, ChevronLeft
 import { useTheme } from '@/context';
 import { Colors } from '@/constants/Colors';
 import { toast } from '@/lib/toast';
+import IconButton from '@/components/ui/IconButton';
+import { AppToast } from '@/components/ui/AppToast';
 import { formatDateTime } from '@/lib/utils';
 import { vmsService, type VisitorLog, type ApprovalStatus } from '@/services/vmsService';
 import { ApproveRejectButtons, StatusPill, getAdminStatusDisplay, loggedByLabel } from './approval';
@@ -108,7 +110,7 @@ export default function OrgVisitorDashboard({ orgId, orgName, onClose }: { orgId
           setSelected(null);
           refetch();
         } else {
-          toast.error(String(res.error || 'Failed to update entry status'));
+          toast.fromError(res.error, "Couldn't update the entry status.");
         }
       } finally {
         setActionLoading(false);
@@ -133,7 +135,7 @@ export default function OrgVisitorDashboard({ orgId, orgName, onClose }: { orgId
                 setSelected(null);
                 refetch();
               } else {
-                toast.error(String(res.error || 'Force checkout failed'));
+                toast.fromError(res.error, "Couldn't check the visitor out.");
               }
             } finally {
               setActionLoading(false);
@@ -235,7 +237,7 @@ export default function OrgVisitorDashboard({ orgId, orgName, onClose }: { orgId
           autoCapitalize="none"
         />
         {!!searchQuery && (
-          <TouchableOpacity onPress={() => setSearchQuery('')}>
+          <TouchableOpacity onPress={() => setSearchQuery('')} hitSlop={10} accessibilityLabel="Clear search">
             <X size={16} color={colors.textTertiary} />
           </TouchableOpacity>
         )}
@@ -302,9 +304,7 @@ export default function OrgVisitorDashboard({ orgId, orgName, onClose }: { orgId
                     <Text style={[styles.sheetName, { color: colors.text }]}>{selected.name}</Text>
                     <Text style={[styles.meta, { color: colors.textSecondary }]}>{selected.visitor_id}</Text>
                   </View>
-                  <TouchableOpacity onPress={() => setSelected(null)}>
-                    <X size={20} color={colors.textSecondary} />
-                  </TouchableOpacity>
+                  <IconButton accessibilityLabel="Close" onPress={() => setSelected(null)} size={20} color={colors.textSecondary} style={{ marginRight: -10 }} />
                 </View>
                 <View style={{ marginBottom: 12 }}>
                   <StatusPill {...getAdminStatusDisplay(selected)} />
@@ -356,6 +356,7 @@ export default function OrgVisitorDashboard({ orgId, orgName, onClose }: { orgId
             )}
           </Pressable>
         </Pressable>
+        <AppToast />
       </Modal>
     </View>
   );

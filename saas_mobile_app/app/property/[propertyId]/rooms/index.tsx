@@ -7,6 +7,8 @@ import {
   FlatList,
   Alert,
   StyleSheet,
+  RefreshControl,
+  BackHandler,
   ScrollView,
   ActivityIndicator,
   Modal,
@@ -23,7 +25,12 @@ import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/context';
 import { Colors } from '@/constants/Colors';
 import SafeBlurView from '@/components/ui/SafeBlurView';
-import Toast from '@/components/ui/Toast';
+import { toast } from '@/lib/toast';
+import * as haptics from '@/lib/haptics';
+import IconButton from '@/components/ui/IconButton';
+import PageTransition from '@/components/ui/PageTransition';
+import { AppToast } from '@/components/ui/AppToast';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import {
   getMeetingRooms,
   getMeetingRoomBookings,
@@ -58,11 +65,12 @@ import {
   DoorOpen,
   Zap,
   AlertTriangle,
-  X,
 } from 'lucide-react-native';
 import {
   BottomSheetModal,
   BottomSheetScrollView,
+  BottomSheetBackdrop,
+  type BottomSheetBackdropProps,
 } from '@gorhom/bottom-sheet';
 import { format, addDays } from 'date-fns';
 import { useServerQuery } from '@/hooks/useServerQuery';
@@ -136,6 +144,27 @@ function formatRemainingHours(hours: number): string {
 
 // ─── Room Detail Bottom Sheet ─────────────────────────────────────────────────
 
+// Gorhom sheets: dimmed backdrop (tap to close) and Android back closes the sheet
+const renderSheetBackdrop = (props: BottomSheetBackdropProps) => (
+  <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} pressBehavior="close" opacity={0.5} />
+);
+
+function useSheetBackHandler(ref: React.RefObject<BottomSheetModal | null>) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      ref.current?.dismiss();
+      return true;
+    });
+    return () => sub.remove();
+  }, [open, ref]);
+  return {
+    onChange: (index: number) => setOpen(index >= 0),
+    onDismiss: () => setOpen(false),
+  };
+}
+
 function RoomDetailSheet({
   room,
   credit,
@@ -150,9 +179,15 @@ function RoomDetailSheet({
   onBook: (success: boolean, msg?: string) => void;
 }) {
   const snapPoints = useMemo(() => ['65%', '85%'], []);
+  const { theme } = useTheme();
+  const colors = Colors[theme];
+  const isDark = theme === 'dark';
+  const chipBg = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.05)';
+  const sheetBack = useSheetBackHandler(bottomSheetRef);
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [selectedSlot, setSelectedSlot] = useState<(typeof TIME_SLOTS)[0] | null>(null);
   const [bookingLoading, setBookingLoading] = useState(false);
+  const bookingRef = useRef(false);
 
   useEffect(() => {
     setSelectedDate(new Date());
@@ -169,7 +204,8 @@ function RoomDetailSheet({
 
   async function handleBook(overrideSlot?: typeof TIME_SLOTS[0]) {
     const targetSlot = overrideSlot?.start ? overrideSlot : selectedSlot;
-    if (!room || !targetSlot) return;
+    if (!room || !targetSlot || bookingRef.current) return;
+    bookingRef.current = true;
     setBookingLoading(true);
     try {
       const response = await createMeetingRoomBooking({
@@ -186,6 +222,7 @@ function RoomDetailSheet({
     } catch (err: any) {
       onBook(false, err.message || 'Could not book this room.');
     } finally {
+      bookingRef.current = false;
       setBookingLoading(false);
     }
   }
@@ -193,19 +230,27 @@ function RoomDetailSheet({
   if (!room) return null;
 
   return (
-    <BottomSheetModal ref={bottomSheetRef} snapPoints={snapPoints} backgroundStyle={{ backgroundColor: '#1E293B' }} handleIndicatorStyle={{ backgroundColor: '#94A3B8' }}>
+    <BottomSheetModal
+      ref={bottomSheetRef}
+      snapPoints={snapPoints}
+      backdropComponent={renderSheetBackdrop}
+      onChange={sheetBack.onChange}
+      onDismiss={sheetBack.onDismiss}
+      backgroundStyle={{ backgroundColor: colors.card }}
+      handleIndicatorStyle={{ backgroundColor: colors.textTertiary }}
+    >
       <BottomSheetScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
         {/* Room Info */}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16 }}>
           <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 20, fontFamily: 'Poppins-Bold', color: '#FFFFFF' }}>{room.name}</Text>
+            <Text style={{ fontSize: 20, fontFamily: 'Poppins-Bold', color: colors.text }}>{room.name}</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
-              <MapPin size={14} color="#94A3B8" />
-              <Text style={{ color: '#94A3B8', fontFamily: 'Urbanist-Medium', fontSize: 14 }}>{room.location || 'General Area'}</Text>
+              <MapPin size={14} color={colors.textSecondary} />
+              <Text style={{ color: colors.textSecondary, fontFamily: 'Urbanist-Medium', fontSize: 14 }}>{room.location || 'General Area'}</Text>
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
-              <Users size={14} color="#94A3B8" />
-              <Text style={{ color: '#94A3B8', fontFamily: 'Urbanist-Medium', fontSize: 14 }}>{room.capacity} people</Text>
+              <Users size={14} color={colors.textSecondary} />
+              <Text style={{ color: colors.textSecondary, fontFamily: 'Urbanist-Medium', fontSize: 14 }}>{room.capacity} people</Text>
             </View>
           </View>
         </View>
@@ -213,12 +258,12 @@ function RoomDetailSheet({
         {/* Amenities */}
         {room.amenities && room.amenities.length > 0 && (
           <View style={{ marginBottom: 16 }}>
-            <Text style={{ color: '#94A3B8', fontFamily: 'Urbanist-SemiBold', fontSize: 13, marginBottom: 8 }}>AMENITIES</Text>
+            <Text style={{ color: colors.textSecondary, fontFamily: 'Urbanist-SemiBold', fontSize: 13, marginBottom: 8 }}>AMENITIES</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
               {room.amenities.map((a) => (
-                <View key={a} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(255,255,255,0.08)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 }}>
+                <View key={a} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: chipBg, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 }}>
                   <Text>{getAmenityIcon(a)}</Text>
-                  <Text style={{ color: '#94A3B8', fontSize: 12, fontFamily: 'Urbanist-SemiBold' }}>{formatAmenityLabel(a)}</Text>
+                  <Text style={{ color: colors.textSecondary, fontSize: 12, fontFamily: 'Urbanist-SemiBold' }}>{formatAmenityLabel(a)}</Text>
                 </View>
               ))}
             </View>
@@ -236,7 +281,7 @@ function RoomDetailSheet({
         )}
 
         {/* Date Selection */}
-        <Text style={{ color: '#94A3B8', fontFamily: 'Urbanist-SemiBold', fontSize: 13, marginBottom: 8 }}>SELECT DATE</Text>
+        <Text style={{ color: colors.textSecondary, fontFamily: 'Urbanist-SemiBold', fontSize: 13, marginBottom: 8 }}>SELECT DATE</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 16 }}>
           {dateOptions.map((d) => {
             const isSelected = format(d, 'yyyy-MM-dd') === format(selectedDate, 'yyyy-MM-dd');
@@ -244,17 +289,17 @@ function RoomDetailSheet({
               <TouchableOpacity
                 key={d.toISOString()}
                 onPress={() => setSelectedDate(d)}
-                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, marginRight: 8, backgroundColor: isSelected ? '#708F96' : 'rgba(255,255,255,0.08)' }}
+                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, marginRight: 8, backgroundColor: isSelected ? '#708F96' : chipBg }}
               >
-                <Text style={{ color: '#FFFFFF', fontFamily: 'Urbanist-SemiBold', fontSize: 13 }}>{format(d, 'EEE')}</Text>
-                <Text style={{ color: '#FFFFFF', fontFamily: 'Poppins-Bold', fontSize: 16 }}>{format(d, 'd')}</Text>
+                <Text style={{ color: isSelected ? '#FFFFFF' : colors.text, fontFamily: 'Urbanist-SemiBold', fontSize: 13 }}>{format(d, 'EEE')}</Text>
+                <Text style={{ color: isSelected ? '#FFFFFF' : colors.text, fontFamily: 'Poppins-Bold', fontSize: 16 }}>{format(d, 'd')}</Text>
               </TouchableOpacity>
             );
           })}
         </ScrollView>
 
         {/* Time Slots */}
-        <Text style={{ color: '#94A3B8', fontFamily: 'Urbanist-SemiBold', fontSize: 13, marginBottom: 8 }}>SELECT TIME</Text>
+        <Text style={{ color: colors.textSecondary, fontFamily: 'Urbanist-SemiBold', fontSize: 13, marginBottom: 8 }}>SELECT TIME</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {TIME_SLOTS.map((slot) => {
             const isSelected = selectedSlot?.start === slot.start;
@@ -262,9 +307,9 @@ function RoomDetailSheet({
               <TouchableOpacity
                 key={slot.start}
                 onPress={() => setSelectedSlot(isSelected ? null : slot)}
-                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: isSelected ? '#10B981' : 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: isSelected ? '#10B981' : 'rgba(255,255,255,0.12)' }}
+                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: isSelected ? '#10B981' : chipBg, borderWidth: 1, borderColor: isSelected ? '#10B981' : colors.border }}
               >
-                <Text style={{ color: '#FFFFFF', fontFamily: 'Urbanist-SemiBold', fontSize: 13 }}>{slot.label}</Text>
+                <Text style={{ color: isSelected ? '#FFFFFF' : colors.text, fontFamily: 'Urbanist-SemiBold', fontSize: 13 }}>{slot.label}</Text>
               </TouchableOpacity>
             );
           })}
@@ -296,6 +341,8 @@ export default function RoomsScreen() {
   const router = useRouter();
   const { theme } = useTheme();
   const colors = Colors[theme];
+  const isDark = theme === 'dark';
+  const styles = useMemo(() => makeStyles(colors, isDark), [colors, isDark]);
   const insets = useSafeAreaInsets();
   const { membership, user } = useAuth();
 
@@ -303,7 +350,6 @@ export default function RoomsScreen() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [selectedRoom] = useState<MeetingRoom | null>(null);
   const [activeTab, setActiveTab] = useState<'rooms' | 'bookings' | 'refills' | 'all-bookings'>('rooms');
-  const [toastConfig, setToastConfig] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
 
   const roomSheetRef = useRef<BottomSheetModal>(null);
 
@@ -414,9 +460,14 @@ export default function RoomsScreen() {
   const fetchMyRequests = useCallback(async () => {
     if (!activePropertyId) return;
     setIsLoadingRequests(true);
-    const res = await getRefillRequestsApi(activePropertyId);
-    setMyRequests(res.requests ?? []);
-    setIsLoadingRequests(false);
+    try {
+      const res = await getRefillRequestsApi(activePropertyId);
+      setMyRequests(res.requests ?? []);
+    } catch (e) {
+      console.error('[Rooms] refill requests error:', e);
+    } finally {
+      setIsLoadingRequests(false);
+    }
   }, [activePropertyId]);
 
   useEffect(() => {
@@ -435,10 +486,17 @@ export default function RoomsScreen() {
 
   async function handleRefillRequest() {
     if (!activePropertyId) return;
+    if (refillSending) return;
     setRefillSending(true);
     setRefillError('');
-    const res = await createRefillRequestApi(activePropertyId, refillReason);
-    setRefillSending(false);
+    let res: Awaited<ReturnType<typeof createRefillRequestApi>>;
+    try {
+      res = await createRefillRequestApi(activePropertyId, refillReason);
+    } catch (e: any) {
+      res = { error: e?.message || 'Failed to send request' } as any;
+    } finally {
+      setRefillSending(false);
+    }
     if (res.error) {
       setRefillError(res.error || 'Failed to send request');
       return;
@@ -452,6 +510,14 @@ export default function RoomsScreen() {
     }, 2000);
   }
 
+  // Spinner only for a user pull, not for background refetches
+  const { refreshing: bookingsRefreshing, onRefresh: onBookingsRefresh } = usePullToRefresh(refetch);
+
+  const switchTab = (tab: typeof activeTab) => {
+    if (tab !== activeTab) haptics.select();
+    setActiveTab(tab);
+  };
+
   const displayedBookings = useMemo(() => {
     const list = data?.bookings ?? [];
     if (activeTab === 'all-bookings' && canViewAll) return list;
@@ -462,29 +528,30 @@ export default function RoomsScreen() {
     try {
       const res = await cancelMeetingRoomBookingApi(bookingId);
       if (res.error) throw new Error(res.error);
+      toast.success('Booking cancelled');
       refetch();
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Could not cancel booking.');
+      toast.fromError(err, "Couldn't cancel the booking.");
     }
   }
 
   function handleBook(success: boolean, msg?: string) {
     if (success) {
-      setToastConfig({ message: msg || 'Booked!', type: 'success' });
+      toast.success(msg || 'Booked!');
       refetch();
     } else {
-      setToastConfig({ message: msg || 'Booking failed', type: 'error' });
+      toast.error(msg || "Couldn't book this room.");
     }
   }
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       {/* Header */}
-      <SafeBlurView intensity={80} tint="dark" style={[styles.header, { paddingTop: insets.top + 10 }]}>
+      <SafeBlurView intensity={80} tint={isDark ? 'dark' : 'light'} style={[styles.header, { paddingTop: insets.top + 10 }]}>
         <View style={styles.headerTop}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <ChevronLeft size={24} color="#FFFFFF" />
-          </TouchableOpacity>
+          <IconButton accessibilityLabel="Back" onPress={() => router.back()} style={styles.backBtn}>
+            <ChevronLeft size={24} color={colors.text} />
+          </IconButton>
           <View style={{ flex: 1, alignItems: 'center' }}>
             <Text style={styles.headerTitle}>Meeting Rooms</Text>
             <Text style={styles.headerSubtitle}>
@@ -499,15 +566,15 @@ export default function RoomsScreen() {
           </View>
           {isAdmin ? (
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              <TouchableOpacity style={styles.adminBtn} onPress={() => router.push(`/property/${propertyId}/rooms/add-room`)}>
+              <IconButton accessibilityLabel="Add room" style={styles.adminBtn} onPress={() => router.push(`/property/${propertyId}/rooms/add-room`)}>
                 <Plus size={20} color="#708F96" />
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.adminBtn} onPress={() => router.push(`/property/${propertyId}/rooms/admin-credits`)}>
+              </IconButton>
+              <IconButton accessibilityLabel="Credits and settings" style={styles.adminBtn} onPress={() => router.push(`/property/${propertyId}/rooms/admin-credits`)}>
                 <Settings2 size={20} color="#708F96" />
-              </TouchableOpacity>
+              </IconButton>
             </View>
           ) : (
-            <View style={{ width: 40 }} />
+            <View style={{ width: 44 }} />
           )}
         </View>
       </SafeBlurView>
@@ -520,7 +587,7 @@ export default function RoomsScreen() {
             <Text style={styles.propertyBarText} numberOfLines={1}>{bookingProperty.name}</Text>
             {(bookable?.length ?? 0) > 1 && (
               <TouchableOpacity style={styles.changePropertyBtn} onPress={() => selectBookingProperty('')}>
-                <ChevronLeft size={14} color="#CBD5E1" />
+                <ChevronLeft size={14} color={colors.textSecondary} />
                 <Text style={styles.changePropertyText}>Change property</Text>
               </TouchableOpacity>
             )}
@@ -536,7 +603,7 @@ export default function RoomsScreen() {
         const tone = remaining <= 0 ? '#F43F5E' : remaining < monthly * 0.25 ? '#F59E0B' : '#10B981';
         return (
           <View style={styles.creditBanner}>
-            <SafeBlurView intensity={60} tint="dark" style={[styles.creditBannerInner, { borderColor: `${tone}55` }]}>
+            <SafeBlurView intensity={60} tint={isDark ? 'dark' : 'light'} style={[styles.creditBannerInner, { borderColor: `${tone}55` }]}>
               <LinearGradient colors={[`${tone}22`, `${tone}0A`]} style={StyleSheet.absoluteFillObject} />
               {remaining <= 0 ? <AlertTriangle size={18} color={tone} /> : <Zap size={18} color={tone} />}
               <Text style={[styles.creditBannerText, { flex: 1 }]}>
@@ -561,19 +628,19 @@ export default function RoomsScreen() {
       {/* Tabs (hidden while an HR/CRM user is still choosing a property) */}
       {!(creditFree && !activePropertyId) && (
       <View style={styles.tabBar}>
-        <TouchableOpacity style={[styles.tab, activeTab === 'rooms' && styles.tabActive]} onPress={() => setActiveTab('rooms')}>
+        <TouchableOpacity style={[styles.tab, activeTab === 'rooms' && styles.tabActive]} onPress={() => switchTab('rooms')}>
           <Text style={[styles.tabText, activeTab === 'rooms' && styles.tabTextActive]}>Rooms</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={[styles.tab, activeTab === 'bookings' && styles.tabActive]} onPress={() => setActiveTab('bookings')}>
+        <TouchableOpacity style={[styles.tab, activeTab === 'bookings' && styles.tabActive]} onPress={() => switchTab('bookings')}>
           <Text style={[styles.tabText, activeTab === 'bookings' && styles.tabTextActive]}>My Bookings</Text>
         </TouchableOpacity>
         {showRefills && (
-          <TouchableOpacity style={[styles.tab, activeTab === 'refills' && styles.tabActive]} onPress={() => setActiveTab('refills')}>
+          <TouchableOpacity style={[styles.tab, activeTab === 'refills' && styles.tabActive]} onPress={() => switchTab('refills')}>
             <Text style={[styles.tabText, activeTab === 'refills' && styles.tabTextActive]}>Refills</Text>
           </TouchableOpacity>
         )}
         {canViewAll && (
-          <TouchableOpacity style={[styles.tab, activeTab === 'all-bookings' && styles.tabActive]} onPress={() => setActiveTab('all-bookings')}>
+          <TouchableOpacity style={[styles.tab, activeTab === 'all-bookings' && styles.tabActive]} onPress={() => switchTab('all-bookings')}>
             <Text style={[styles.tabText, activeTab === 'all-bookings' && styles.tabTextActive]}>All</Text>
           </TouchableOpacity>
         )}
@@ -581,6 +648,7 @@ export default function RoomsScreen() {
       )}
 
       {/* Content */}
+      <PageTransition key={creditFree && !activePropertyId ? 'pick-property' : activeTab}>
       {creditFree && !activePropertyId ? (
         <FlatList
           data={bookable ?? []}
@@ -594,17 +662,17 @@ export default function RoomsScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={styles.cardName} numberOfLines={1}>{p.name}</Text>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
-                  <DoorOpen size={12} color="#94A3B8" />
+                  <DoorOpen size={12} color={colors.textSecondary} />
                   <Text style={styles.cardMetaText}>{p.room_count} meeting room{p.room_count === 1 ? '' : 's'}</Text>
                 </View>
               </View>
-              <ChevronRight size={18} color="#94A3B8" />
+              <ChevronRight size={18} color={colors.textSecondary} />
             </TouchableOpacity>
           )}
           ListHeaderComponent={<Text style={[styles.cardMetaText, { marginBottom: 12 }]}>Choose a property to see its meeting rooms.</Text>}
           ListEmptyComponent={
             <View style={styles.emptyState}>
-              <Building2 size={48} color="rgba(255,255,255,0.2)" />
+              <Building2 size={48} color={colors.textTertiary} />
               <Text style={styles.emptyTitle}>No properties with meeting rooms yet.</Text>
             </View>
           }
@@ -647,14 +715,14 @@ export default function RoomsScreen() {
           renderItem={({ item: req }) => {
             const tone = REFILL_STATUS_COLORS[req.status] || '#94A3B8';
             return (
-              <SafeBlurView intensity={40} style={styles.bookingCard} tint="dark">
+              <SafeBlurView intensity={40} style={styles.bookingCard} tint={isDark ? 'dark' : 'light'}>
                 <View style={styles.cardContent}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.cardMetaText}>
                         {new Date(req.created_at).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
                       </Text>
-                      {req.reason ? <Text style={[styles.cardMetaText, { color: '#E2E8F0', marginTop: 4, fontStyle: 'italic' }]}>"{req.reason}"</Text> : null}
+                      {req.reason ? <Text style={[styles.cardMetaText, { color: colors.text, marginTop: 4, fontStyle: 'italic' }]}>"{req.reason}"</Text> : null}
                     </View>
                     <View style={[styles.amenityChip, { backgroundColor: `${tone}26`, borderColor: `${tone}4D`, margin: 0 }]}>
                       <Text style={[styles.amenityText, { color: tone, textTransform: 'uppercase' }]}>{req.status}</Text>
@@ -673,7 +741,7 @@ export default function RoomsScreen() {
           ListEmptyComponent={
             isLoadingRequests ? null : (
               <View style={styles.emptyState}>
-                <Zap size={48} color="rgba(255,255,255,0.2)" />
+                <Zap size={48} color={colors.textTertiary} />
                 <Text style={styles.emptyTitle}>No refill requests yet</Text>
                 <Text style={styles.emptySubtitle}>Requests you raise will appear here</Text>
               </View>
@@ -687,9 +755,13 @@ export default function RoomsScreen() {
           style={{ flex: 1 }}
           contentContainerStyle={[styles.listContent, { paddingBottom: Math.max(insets.bottom, 12) + 160 }]}
           showsVerticalScrollIndicator={false}
+          refreshControl={<RefreshControl refreshing={bookingsRefreshing} onRefresh={onBookingsRefresh} tintColor={colors.primary} />}
           renderItem={({ item }) => (
-            <SafeBlurView intensity={40} style={styles.bookingCard} tint="dark">
-              <LinearGradient colors={['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.15)']} style={StyleSheet.absoluteFillObject} />
+            <SafeBlurView intensity={40} style={styles.bookingCard} tint={isDark ? 'dark' : 'light'}>
+              <LinearGradient
+                colors={isDark ? ['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.15)'] : ['rgba(255,255,255,0.85)', 'rgba(255,255,255,0.65)', 'rgba(241,245,249,0.6)']}
+                style={StyleSheet.absoluteFillObject}
+              />
               <View style={styles.cardContent}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                   <View style={{ flex: 1 }}>
@@ -711,7 +783,7 @@ export default function RoomsScreen() {
                       </Text>
                     ) : null}
                     {item.comment ? (
-                      <Text style={[styles.cardMetaText, { marginTop: 4, color: 'rgba(255,255,255,0.7)' }]} numberOfLines={2}>
+                      <Text style={[styles.cardMetaText, { marginTop: 4, color: colors.textSecondary }]} numberOfLines={2}>
                         Comment: {item.comment}
                       </Text>
                     ) : null}
@@ -735,7 +807,7 @@ export default function RoomsScreen() {
                       <TouchableOpacity onPress={() => Alert.alert('Cancel Booking', 'Are you sure?', [
                         { text: 'No', style: 'cancel' },
                         { text: 'Yes', style: 'destructive', onPress: () => handleCancelBooking(item.id) },
-                      ])} style={{ padding: 8 }}>
+                      ])} style={{ padding: 8 }} hitSlop={8} accessibilityLabel="Cancel booking">
                         <Trash2 size={16} color="#EF4444" />
                       </TouchableOpacity>
                     )}
@@ -748,20 +820,21 @@ export default function RoomsScreen() {
           )}
           ListEmptyComponent={
             <View style={styles.emptyState}>
-              <Armchair size={48} color="rgba(255,255,255,0.2)" />
+              <Armchair size={48} color={colors.textTertiary} />
               <Text style={styles.emptyTitle}>No Bookings</Text>
               <Text style={styles.emptySubtitle}>No bookings found.</Text>
             </View>
           }
         />
       )}
+      </PageTransition>
 
       {/* Room Detail Sheet */}
       <RoomDetailSheet room={selectedRoom} credit={credit} isAdmin={isAdmin} bottomSheetRef={roomSheetRef} onBook={handleBook} />
 
       {/* Refill Request Modal (web TenantRoomBooking) */}
       <Modal visible={refillOpen} transparent animationType="fade" onRequestClose={() => !refillSending && setRefillOpen(false)}>
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <Pressable style={styles.modalOverlay} onPress={() => !refillSending && setRefillOpen(false)}>
             <Pressable style={styles.modalCard} onPress={() => {}}>
               {refillSent ? (
@@ -779,16 +852,21 @@ export default function RoomsScreen() {
                         {Number(credit?.remaining_hours ?? 0)}h remaining of {Number(credit?.monthly_hours ?? 0)}h monthly
                       </Text>
                     </View>
-                    <TouchableOpacity onPress={() => setRefillOpen(false)} disabled={refillSending} style={{ padding: 4 }}>
-                      <X size={18} color="#94A3B8" />
-                    </TouchableOpacity>
+                    <IconButton
+                      accessibilityLabel="Close"
+                      onPress={() => setRefillOpen(false)}
+                      disabled={refillSending}
+                      size={18}
+                      color={colors.textSecondary}
+                      style={{ marginTop: -10, marginRight: -10 }}
+                    />
                   </View>
                   <TextInput
                     style={styles.refillInput}
                     value={refillReason}
                     onChangeText={setRefillReason}
                     placeholder="Reason for refill (optional)..."
-                    placeholderTextColor="rgba(255,255,255,0.3)"
+                    placeholderTextColor={colors.textTertiary}
                     multiline
                   />
                   {refillError ? <Text style={styles.refillError}>{refillError}</Text> : null}
@@ -806,64 +884,62 @@ export default function RoomsScreen() {
             </Pressable>
           </Pressable>
         </KeyboardAvoidingView>
+        <AppToast />
       </Modal>
 
-      {/* Toast */}
-      {toastConfig && (
-        <Toast message={toastConfig.message} type={toastConfig.type} />
-      )}
     </View>
   );
 }
 
 // ─── Styles ────────────────────────────────────────────────────────────────────
 
-const styles = StyleSheet.create({
+// Themed styles (the screen was dark-only)
+const makeStyles = (c: typeof Colors.light, isDark: boolean) => StyleSheet.create({
   container: { flex: 1 },
-  header: { paddingHorizontal: 16, paddingBottom: 16, borderBottomWidth: 1.5, borderBottomColor: 'rgba(255,255,255,0.12)', zIndex: 10 },
+  header: { paddingHorizontal: 16, paddingBottom: 16, borderBottomWidth: 1.5, borderBottomColor: isDark ? 'rgba(255,255,255,0.12)' : c.border, zIndex: 10 },
   headerTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { fontSize: 20, fontFamily: 'Poppins-Bold', color: '#FFFFFF' },
-  headerSubtitle: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: '#94A3B8', marginTop: 2 },
-  adminBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)' },
+  backBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.05)', alignItems: 'center', justifyContent: 'center' },
+  headerTitle: { fontSize: 20, fontFamily: 'Poppins-Bold', color: c.text },
+  headerSubtitle: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: c.textSecondary, marginTop: 2 },
+  adminBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.05)', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.15)' : c.border },
   creditBanner: { paddingHorizontal: 16, paddingTop: 12 },
   creditBannerInner: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,159,10,0.25)', overflow: 'hidden' },
-  creditBannerText: { fontSize: 13, fontFamily: 'Urbanist-SemiBold', color: '#E2E8F0' },
+  creditBannerText: { fontSize: 13, fontFamily: 'Urbanist-SemiBold', color: c.text },
   creditBannerHighlight: { color: '#FF9F0A', fontFamily: 'Poppins-Bold' },
-  refillBtn: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, backgroundColor: 'rgba(255,255,255,0.06)' },
+  refillBtn: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.05)' },
   refillBtnText: { fontSize: 10, fontFamily: 'Urbanist-Bold', textTransform: 'uppercase', letterSpacing: 0.5 },
-  propertyBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', backgroundColor: 'rgba(255,255,255,0.05)' },
-  propertyBarText: { flex: 1, fontSize: 14, fontFamily: 'Urbanist-Bold', color: '#FFFFFF' },
-  changePropertyBtn: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8, borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)' },
-  changePropertyText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: '#CBD5E1' },
-  propertyCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', backgroundColor: 'rgba(255,255,255,0.05)', marginBottom: 10 },
+  propertyBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.12)' : c.border, backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.05)' },
+  propertyBarText: { flex: 1, fontSize: 14, fontFamily: 'Urbanist-Bold', color: c.text },
+  changePropertyBtn: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.15)' : c.border },
+  changePropertyText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: c.textSecondary },
+  propertyCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.1)' : c.border, backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.05)', marginBottom: 10 },
   propertyIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: 'rgba(112,143,150,0.18)', alignItems: 'center', justifyContent: 'center' },
   newRefillBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 12, borderRadius: 12, backgroundColor: '#708F96', marginBottom: 12 },
   newRefillText: { fontSize: 13, fontFamily: 'Urbanist-Bold', color: '#FFFFFF' },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', padding: 24 },
-  modalCard: { backgroundColor: '#1E293B', borderRadius: 20, padding: 18, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
-  refillInput: { minHeight: 80, textAlignVertical: 'top', backgroundColor: 'rgba(0,0,0,0.25)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', borderRadius: 12, padding: 12, color: '#FFFFFF', fontFamily: 'Urbanist-Medium', fontSize: 14 },
+  modalCard: { backgroundColor: c.card, borderRadius: 20, padding: 18, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.1)' : c.border },
+  refillInput: { minHeight: 80, textAlignVertical: 'top', backgroundColor: isDark ? 'rgba(0,0,0,0.25)' : c.surface, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.1)' : c.border, borderRadius: 12, padding: 12, color: c.text, fontFamily: 'Urbanist-Medium', fontSize: 14 },
   refillError: { marginTop: 8, fontSize: 12, fontFamily: 'Urbanist-SemiBold', color: '#F87171' },
   modalBtn: { flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingVertical: 12, borderRadius: 12 },
-  modalBtnGhost: { borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)' },
-  modalBtnGhostText: { fontSize: 14, fontFamily: 'Urbanist-Bold', color: '#CBD5E1' },
+  modalBtnGhost: { borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.15)' : c.border },
+  modalBtnGhostText: { fontSize: 14, fontFamily: 'Urbanist-Bold', color: c.textSecondary },
   modalBtnPrimary: { backgroundColor: '#708F96' },
   modalBtnPrimaryText: { fontSize: 14, fontFamily: 'Urbanist-Bold', color: '#FFFFFF' },
-  tabBar: { flexDirection: 'row', marginHorizontal: 16, marginTop: 16, backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 12, padding: 4 },
+  tabBar: { flexDirection: 'row', marginHorizontal: 16, marginTop: 16, backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.05)', borderRadius: 12, padding: 4 },
   tab: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 10 },
-  tabActive: { backgroundColor: 'rgba(255,255,255,0.12)' },
-  tabText: { fontSize: 14, fontFamily: 'Urbanist-SemiBold', color: '#94A3B8' },
-  tabTextActive: { color: '#FFFFFF' },
+  tabActive: { backgroundColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.10)' },
+  tabText: { fontSize: 14, fontFamily: 'Urbanist-SemiBold', color: c.textSecondary },
+  tabTextActive: { color: c.text },
   loadingState: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  loadingText: { fontSize: 14, fontFamily: 'Urbanist-Medium', color: '#94A3B8', marginTop: 16 },
+  loadingText: { fontSize: 14, fontFamily: 'Urbanist-Medium', color: c.textSecondary, marginTop: 16 },
   listContent: { padding: 16 },
-  bookingCard: { borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', marginBottom: 12 },
+  bookingCard: { borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.1)' : c.border, marginBottom: 12 },
   cardContent: { padding: 14 },
-  cardName: { fontSize: 16, fontFamily: 'Poppins-Bold', color: '#FFFFFF' },
-  cardMetaText: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: '#94A3B8' },
-  amenityChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(255,255,255,0.06)', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
-  amenityText: { fontSize: 10, fontFamily: 'Urbanist-SemiBold', color: '#94A3B8' },
+  cardName: { fontSize: 16, fontFamily: 'Poppins-Bold', color: c.text },
+  cardMetaText: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: c.textSecondary },
+  amenityChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.05)', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.08)' : c.border },
+  amenityText: { fontSize: 10, fontFamily: 'Urbanist-SemiBold', color: c.textSecondary },
   emptyState: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 60, paddingHorizontal: 32 },
-  emptyTitle: { fontSize: 18, fontFamily: 'Poppins-Bold', color: '#FFFFFF', textAlign: 'center', marginBottom: 8 },
-  emptySubtitle: { fontSize: 14, fontFamily: 'Urbanist-Medium', color: '#94A3B8', textAlign: 'center' },
+  emptyTitle: { fontSize: 18, fontFamily: 'Poppins-Bold', color: c.text, textAlign: 'center', marginBottom: 8 },
+  emptySubtitle: { fontSize: 14, fontFamily: 'Urbanist-Medium', color: c.textSecondary, textAlign: 'center' },
 });

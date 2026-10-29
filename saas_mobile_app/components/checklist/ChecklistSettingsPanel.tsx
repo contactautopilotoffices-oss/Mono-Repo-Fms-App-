@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, TouchableOpacity, TextInput, Switch, ActivityIndicator, Alert, StyleSheet } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, TouchableOpacity, TextInput, Switch, ActivityIndicator, StyleSheet } from 'react-native';
 import { Sparkles, CheckSquare, ShieldCheck, Bell, Save, Search, Check, MapPin, Camera } from 'lucide-react-native';
 import { useTheme } from '@/context';
 import { Colors } from '@/constants/Colors';
+import { toast } from '@/lib/toast';
 import { checklistService, ChecklistSettings } from '@/services/checklistService';
 
 /**
@@ -36,6 +37,7 @@ export default function ChecklistSettingsPanel({ propertyId, members, onSaved }:
   const colors = Colors[theme];
 
   const [loading, setLoading] = useState(true);
+  const savingRef = useRef(false);
   const [saving, setSaving] = useState(false);
   const [mode, setMode] = useState<'basic' | 'advanced'>('basic');
   const [aiThreshold, setAiThreshold] = useState(70);
@@ -61,7 +63,7 @@ export default function ChecklistSettingsPanel({ propertyId, members, onSaved }:
         setReminderLeadTime(s.reminder_lead_time_mins || 15);
         setReminderChannels(s.reminder_channels || ['push']);
       } catch (err: any) {
-        if (!cancelled) Alert.alert('Error', err?.message || 'Failed to load checklist settings');
+        if (!cancelled) toast.fromError(err, "Couldn't load checklist settings.");
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -81,9 +83,11 @@ export default function ChecklistSettingsPanel({ propertyId, members, onSaved }:
 
   const handleSave = async () => {
     if (approverRequired && !approverUserId) {
-      Alert.alert('Approver Required', 'Select the user who signs off checklists, or turn sign-off off.');
+      toast.warning('Approver required', 'Select the user who signs off checklists, or turn sign-off off.');
       return;
     }
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     try {
       // Same payload as web handleSave: AI scoring and CAD follow the mode
@@ -99,10 +103,11 @@ export default function ChecklistSettingsPanel({ propertyId, members, onSaved }:
         reminder_channels: reminderChannels,
       });
       onSaved?.(settings);
-      Alert.alert('Saved', 'Checklist configuration saved.');
+      toast.success('Checklist configuration saved');
     } catch (err: any) {
-      Alert.alert('Error', err?.message || 'Failed to update settings');
+      toast.fromError(err, "Couldn't update the settings.");
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };

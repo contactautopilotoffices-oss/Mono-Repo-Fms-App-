@@ -6,16 +6,19 @@ import {
   TouchableOpacity,
   TextInput,
   Modal,
-  Alert,
   ActivityIndicator,
   RefreshControl,
   ScrollView,
-  KeyboardAvoidingView,
-  Platform,
   Dimensions,
-  Image,
   Linking,
 } from "react-native";
+import { Image } from "expo-image";
+import AppSheet from "@/components/ui/AppSheet";
+import IconButton from "@/components/ui/IconButton";
+import PageTransition from "@/components/ui/PageTransition";
+import { LoadingState } from "@/components/ui/StateViews";
+import { toast } from "@/lib/toast";
+import * as haptics from "@/lib/haptics";
 import { FlashList } from "@shopify/flash-list";
 import { useGlobalSearchParams, useRouter, Stack } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -26,7 +29,6 @@ import { ppmService, todayIST, isPpmReadOnlyRole } from "@/services/ppmService";
 import type { PPMSchedule, AMCContract, MaintenanceVendor } from "@/services/ppmService";
 import SafeBlurView from "@/components/ui/SafeBlurView";
 import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { readFileAsArrayBuffer, compressImage } from "@/utils/mediaUtils";
 
@@ -36,7 +38,6 @@ import {
   FileText,
   ChevronRight,
   ChevronLeft,
-  X,
   AlertTriangle,
   CheckCircle2,
   Building2,
@@ -469,6 +470,7 @@ export default function PPMScreen() {
   const [editVendorPhone, setEditVendorPhone] = useState("");
   const [editVendorContact, setEditVendorContact] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const savingRef = React.useRef(false);
   // Web PPMCalendar isEditMode: a done task opens read-only until "Edit Task Details".
   const [isEditMode, setIsEditMode] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
@@ -630,6 +632,8 @@ export default function PPMScreen() {
 
   const handleUpdateSchedule = async () => {
     if (!selectedSchedule || !user || isReadOnly) return;
+    if (savingRef.current) return;
+    savingRef.current = true;
     setIsSaving(true);
     try {
       const res = await ppmService.updateSchedule({
@@ -647,22 +651,25 @@ export default function PPMScreen() {
       if (res.success) {
         setShowDetail(false);
         await refetch();
-        Alert.alert("Updated", "PPM task updated successfully");
+        toast.success("PPM task updated");
       } else {
-        Alert.alert("Error", String(res.error || "Failed to update"));
+        toast.fromError(res.error, "Couldn't update the task.");
       }
     } catch (err: any) {
-      Alert.alert("Error", err.message || "Failed to update");
+      toast.fromError(err, "Couldn't update the task.");
     } finally {
+      savingRef.current = false;
       setIsSaving(false);
     }
   };
 
   const handleAddSchedule = async () => {
     if (!formSystemName.trim() || !propertyId) {
-      Alert.alert("Error", "System name is required");
+      toast.warning("System name is required");
       return;
     }
+    if (savingRef.current) return;
+    savingRef.current = true;
     setIsSaving(true);
     try {
       const res = await ppmService.createSchedule({
@@ -682,10 +689,11 @@ export default function PPMScreen() {
       setShowAdd(false);
       resetAddForm();
       await refetch();
-      Alert.alert("Success", "PPM schedule created");
+      toast.success("PPM schedule created");
     } catch (err: any) {
-      Alert.alert("Error", err.message || "Failed to create schedule");
+      toast.fromError(err, "Couldn't create the schedule.");
     } finally {
+      savingRef.current = false;
       setIsSaving(false);
     }
   };
@@ -722,6 +730,15 @@ export default function PPMScreen() {
     setEditVendorPhone(vendor.phone || "");
     setEditVendorContact(vendor.contact_person || "");
     setShowVendorPicker(false);
+  };
+
+  // Back / backdrop / × on the detail sheet: leave the vendor list first, then close
+  const closeDetailSheet = () => {
+    if (showVendorPicker) {
+      setShowVendorPicker(false);
+      return;
+    }
+    setShowDetail(false);
   };
 
   const handleClearVendor = () => {
@@ -789,15 +806,15 @@ export default function PPMScreen() {
       }
 
       if (failures.length > 0) {
-        Alert.alert(
-          "Upload Error",
+        toast.error(
           failures.length === result.assets.length
-            ? `Photo upload failed: ${failures[0]}`
-            : `${failures.length} of ${result.assets.length} photos failed to upload: ${failures[0]}`,
+            ? "Photo upload failed"
+            : `${failures.length} of ${result.assets.length} photos failed to upload`,
+          "Check your connection and try again.",
         );
       }
     } catch (err: any) {
-      Alert.alert("Upload Error", err.message || "Failed to upload photos");
+      toast.fromError(err, "Couldn't upload the photos.");
     } finally {
       setUploadingPhoto(false);
     }
@@ -824,7 +841,7 @@ export default function PPMScreen() {
       });
       await refetch();
     } catch (err: any) {
-      Alert.alert("Error", err.message || "Failed to delete photo");
+      toast.fromError(err, "Couldn't delete the photo.");
     }
   };
 
@@ -855,12 +872,7 @@ export default function PPMScreen() {
           { backgroundColor: colors.background, paddingTop: insets.top, paddingBottom: insets.bottom },
         ]}
       >
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
-            Loading PPM...
-          </Text>
-        </View>
+        <LoadingState variant="cards" style={{ paddingTop: 16 }} />
       </View>
     );
   }
@@ -969,7 +981,10 @@ export default function PPMScreen() {
                         : "rgba(0,0,0,0.04)",
                     },
               ]}
-              onPress={() => setActiveTab(tab)}
+              onPress={() => {
+                if (tab !== activeTab) haptics.select();
+                setActiveTab(tab);
+              }}
             >
               {tab === "calendar" && (
                 <CalendarDays
@@ -1040,6 +1055,7 @@ export default function PPMScreen() {
         </ScrollView>
       </SafeBlurView>
 
+      <PageTransition key={activeTab}>
       {/* Calendar Tab */}
       {activeTab === "calendar" && (
         <ScrollView
@@ -1347,6 +1363,7 @@ export default function PPMScreen() {
           canManage={isAdmin && !isReadOnly}
         />
       )}
+      </PageTransition>
 
       {/* Web PPMCalendar "Upload Excel": 52-week import + clear data (admin) */}
       {isAdmin && propertyId && (
@@ -1360,19 +1377,119 @@ export default function PPMScreen() {
       )}
 
       {/* ── Task Detail Modal ── */}
-      <Modal visible={showDetail} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <TouchableOpacity
-            style={{ flex: 1 }}
-            onPress={() => setShowDetail(false)}
-          />
-          <View style={[styles.detailSheet, { backgroundColor: colors.card }]}>
-            <View style={styles.modalHandle} />
-            {selectedSchedule && (
-              <ScrollView
-                showsVerticalScrollIndicator={false}
-                contentContainerStyle={{ paddingBottom: 40 }}
+      {/* One sheet: the vendor picker swaps in place of the details (no Modal inside a Modal) */}
+      <AppSheet
+        visible={showDetail}
+        onClose={closeDetailSheet}
+        title={showVendorPicker ? "Select Vendor" : undefined}
+        showClose={showVendorPicker}
+        contentContainerStyle={{ paddingBottom: 40 }}
+      >
+        {showVendorPicker ? (
+          <>
+          {vendorList.length === 0 ? (
+            <View style={styles.emptyState}>
+              <Wrench size={36} color={colors.textTertiary} />
+              <Text
+                style={[
+                  styles.emptyTitle,
+                  { color: colors.textSecondary },
+                ]}
               >
+                No vendors found
+              </Text>
+              <TouchableOpacity
+                style={[
+                  styles.createBtn,
+                  { backgroundColor: colors.primary },
+                ]}
+                onPress={() => {
+                  setShowVendorPicker(false);
+                  setEditVendorName("");
+                  setEditVendorPhone("");
+                  setEditVendorContact("");
+                }}
+              >
+                <Text style={styles.createBtnText}>
+                  Enter Manually
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            vendorList.map((vendor) => (
+              <TouchableOpacity
+                key={vendor.id}
+                style={[
+                  styles.vendorItem,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.border,
+                  },
+                  editVendorId === vendor.id && {
+                    borderColor: colors.primary,
+                    borderWidth: 2,
+                  },
+                ]}
+                onPress={() => handleSelectVendor(vendor)}
+              >
+                <View style={styles.vendorItemContent}>
+                  <Text
+                    style={[
+                      styles.sectionValue,
+                      { color: colors.text },
+                    ]}
+                  >
+                    {vendor.company_name}
+                  </Text>
+                  {vendor.contact_person && (
+                    <Text
+                      style={[
+                        styles.sectionSub,
+                        { color: colors.textSecondary },
+                      ]}
+                    >
+                      <User size={10} color={colors.textSecondary} />{" "}
+                      {vendor.contact_person}
+                    </Text>
+                  )}
+                  {vendor.phone && (
+                    <Text
+                      style={[
+                        styles.sectionSub,
+                        { color: colors.textSecondary },
+                      ]}
+                    >
+                      <Phone size={10} color={colors.textSecondary} />{" "}
+                      {vendor.phone}
+                    </Text>
+                  )}
+                </View>
+                {editVendorId === vendor.id && (
+                  <CheckCircle2 size={18} color={colors.primary} />
+                )}
+              </TouchableOpacity>
+            ))
+          )}
+          <TouchableOpacity
+            style={[
+              styles.createBtn,
+              { backgroundColor: colors.surface, margin: 16 },
+            ]}
+            onPress={() => {
+              setShowVendorPicker(false);
+              setEditVendorId(null);
+              setEditVendorName("");
+              setEditVendorPhone("");
+              setEditVendorContact("");
+            }}
+          >
+            <Text style={{ color: colors.textSecondary, fontFamily: "Urbanist-Bold" }}>
+              Enter Vendor Manually
+            </Text>
+          </TouchableOpacity>
+          </>
+        ) : selectedSchedule ? (
+              <>
                 {/* Header */}
                 <View style={styles.detailHeader}>
                   <View
@@ -1401,9 +1518,13 @@ export default function PPMScreen() {
                         "PPM Task"}
                     </Text>
                   </View>
-                  <TouchableOpacity onPress={() => setShowDetail(false)}>
-                    <X size={20} color={colors.textSecondary} />
-                  </TouchableOpacity>
+                  <IconButton
+                    accessibilityLabel="Close"
+                    onPress={closeDetailSheet}
+                    size={20}
+                    color={colors.textSecondary}
+                    style={{ marginRight: -10 }}
+                  />
                 </View>
 
                 {/* Stats row */}
@@ -1567,130 +1688,6 @@ export default function PPMScreen() {
                   {isEditMode && <Wrench size={16} color={colors.textSecondary} />}
                 </TouchableOpacity>
 
-                {/* Vendor Picker Modal */}
-                <Modal
-                  visible={showVendorPicker}
-                  animationType="slide"
-                  transparent
-                >
-                  <View style={styles.modalOverlay}>
-                    <View
-                      style={[styles.detailSheet, { backgroundColor: colors.card, maxHeight: "70%" }]}
-                    >
-                      <View style={styles.modalHandle} />
-                      <View style={styles.modalHeader}>
-                        <Text style={[styles.modalTitle, { color: colors.text }]}>
-                          Select Vendor
-                        </Text>
-                        <TouchableOpacity onPress={() => setShowVendorPicker(false)}>
-                          <X size={20} color={colors.textSecondary} />
-                        </TouchableOpacity>
-                      </View>
-                      <ScrollView>
-                        {vendorList.length === 0 ? (
-                          <View style={styles.emptyState}>
-                            <Wrench size={36} color={colors.textTertiary} />
-                            <Text
-                              style={[
-                                styles.emptyTitle,
-                                { color: colors.textSecondary },
-                              ]}
-                            >
-                              No vendors found
-                            </Text>
-                            <TouchableOpacity
-                              style={[
-                                styles.createBtn,
-                                { backgroundColor: colors.primary },
-                              ]}
-                              onPress={() => {
-                                setShowVendorPicker(false);
-                                setEditVendorName("");
-                                setEditVendorPhone("");
-                                setEditVendorContact("");
-                              }}
-                            >
-                              <Text style={styles.createBtnText}>
-                                Enter Manually
-                              </Text>
-                            </TouchableOpacity>
-                          </View>
-                        ) : (
-                          vendorList.map((vendor) => (
-                            <TouchableOpacity
-                              key={vendor.id}
-                              style={[
-                                styles.vendorItem,
-                                {
-                                  backgroundColor: colors.surface,
-                                  borderColor: colors.border,
-                                },
-                                editVendorId === vendor.id && {
-                                  borderColor: colors.primary,
-                                  borderWidth: 2,
-                                },
-                              ]}
-                              onPress={() => handleSelectVendor(vendor)}
-                            >
-                              <View style={styles.vendorItemContent}>
-                                <Text
-                                  style={[
-                                    styles.sectionValue,
-                                    { color: colors.text },
-                                  ]}
-                                >
-                                  {vendor.company_name}
-                                </Text>
-                                {vendor.contact_person && (
-                                  <Text
-                                    style={[
-                                      styles.sectionSub,
-                                      { color: colors.textSecondary },
-                                    ]}
-                                  >
-                                    <User size={10} color={colors.textSecondary} />{" "}
-                                    {vendor.contact_person}
-                                  </Text>
-                                )}
-                                {vendor.phone && (
-                                  <Text
-                                    style={[
-                                      styles.sectionSub,
-                                      { color: colors.textSecondary },
-                                    ]}
-                                  >
-                                    <Phone size={10} color={colors.textSecondary} />{" "}
-                                    {vendor.phone}
-                                  </Text>
-                                )}
-                              </View>
-                              {editVendorId === vendor.id && (
-                                <CheckCircle2 size={18} color={colors.primary} />
-                              )}
-                            </TouchableOpacity>
-                          ))
-                        )}
-                        <TouchableOpacity
-                          style={[
-                            styles.createBtn,
-                            { backgroundColor: colors.surface, margin: 16 },
-                          ]}
-                          onPress={() => {
-                            setShowVendorPicker(false);
-                            setEditVendorId(null);
-                            setEditVendorName("");
-                            setEditVendorPhone("");
-                            setEditVendorContact("");
-                          }}
-                        >
-                          <Text style={{ color: colors.textSecondary, fontFamily: "Urbanist-Bold" }}>
-                            Enter Vendor Manually
-                          </Text>
-                        </TouchableOpacity>
-                      </ScrollView>
-                    </View>
-                  </View>
-                </Modal>
 
                 {/* View mode (done task / read-only): summary like web "Task Details" */}
                 {!isEditMode && (
@@ -1860,15 +1857,22 @@ export default function PPMScreen() {
                             <Image
                               source={{ uri: url }}
                               style={styles.photoThumb}
+                              contentFit="cover"
+                              cachePolicy="memory-disk"
+                              transition={150}
                             />
                             {/* Web: delete only in edit mode */}
                             {canEditProof && (
-                              <TouchableOpacity
-                                style={styles.photoDeleteBtn}
+                              <IconButton
+                                accessibilityLabel="Delete photo"
+                                haptic="warning"
                                 onPress={() => deletePhoto(url)}
+                                style={styles.photoDeleteHit}
                               >
-                                <Trash2 size={12} color="#FFFFFF" />
-                              </TouchableOpacity>
+                                <View style={styles.photoDeleteBtn}>
+                                  <Trash2 size={12} color="#FFFFFF" />
+                                </View>
+                              </IconButton>
                             )}
                           </View>
                         ))}
@@ -2038,38 +2042,35 @@ export default function PPMScreen() {
                     )}
                   </TouchableOpacity>
                 )}
-              </ScrollView>
-            )}
-          </View>
-        </View>
-      </Modal>
+              </>
+        ) : null}
+      </AppSheet>
 
       {/* ── Add Schedule Modal ── */}
-      <Modal visible={showAdd} animationType="slide" transparent>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={{ flex: 1 }}
-        >
-          <View style={styles.modalOverlay}>
-            <View style={[styles.modalSheet, { backgroundColor: colors.card }]}>
-              <View style={styles.modalHandle} />
-              <View style={styles.modalHeader}>
-                <Text style={[styles.modalTitle, { color: colors.text }]}>
-                  Add PPM Schedule
-                </Text>
-                <TouchableOpacity
-                  onPress={() => {
-                    setShowAdd(false);
-                    resetAddForm();
-                  }}
-                >
-                  <X size={20} color={colors.textSecondary} />
-                </TouchableOpacity>
-              </View>
-              <ScrollView
-                style={styles.modalBody}
-                showsVerticalScrollIndicator={false}
-              >
+      <AppSheet
+        visible={showAdd}
+        onClose={() => {
+          if (!isSaving) setShowAdd(false);
+        }}
+        title="Add PPM Schedule"
+        footer={
+          <TouchableOpacity
+            style={[
+              styles.submitBtn,
+              { backgroundColor: colors.primary, marginTop: 0 },
+              isSaving && { opacity: 0.6 },
+            ]}
+            onPress={handleAddSchedule}
+            disabled={isSaving}
+          >
+            {isSaving ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <Text style={styles.submitBtnText}>Create Schedule</Text>
+            )}
+          </TouchableOpacity>
+        }
+      >
                 <Text
                   style={[styles.inputLabel, { color: colors.textSecondary }]}
                 >
@@ -2275,26 +2276,7 @@ export default function PPMScreen() {
                   value={formVendorContact}
                   onChangeText={setFormVendorContact}
                 />
-              </ScrollView>
-              <TouchableOpacity
-                style={[
-                  styles.submitBtn,
-                  { backgroundColor: colors.primary },
-                  isSaving && { opacity: 0.6 },
-                ]}
-                onPress={handleAddSchedule}
-                disabled={isSaving}
-              >
-                {isSaving ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.submitBtnText}>Create Schedule</Text>
-                )}
-              </TouchableOpacity>
-            </View>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+      </AppSheet>
 
       {/* ── Report Modal ── */}
       <Modal
@@ -2323,12 +2305,13 @@ export default function PPMScreen() {
             style={[styles.header, { paddingTop: 16 }]}
           >
             <View style={styles.headerTop}>
-              <TouchableOpacity
+              <IconButton
+                accessibilityLabel="Close report"
                 onPress={() => setShowReport(false)}
                 style={styles.backBtn}
-              >
-                <Ionicons name="close" size={24} color="#FFFFFF" />
-              </TouchableOpacity>
+                size={24}
+                color="#FFFFFF"
+              />
               <View style={styles.headerTitleWrap}>
                 <Text style={styles.headerTitleMain}>Completion Report</Text>
               </View>
@@ -2517,6 +2500,9 @@ export default function PPMScreen() {
                         <Image
                           source={{ uri: url }}
                           style={{ width: 120, height: 120 }}
+                          contentFit="cover"
+                          cachePolicy="memory-disk"
+                          transition={150}
                         />
                       </View>
                     ))}
@@ -3024,12 +3010,17 @@ const styles = StyleSheet.create({
   statusChipDot: { width: 8, height: 8, borderRadius: 4 },
   statusChipText: { fontSize: 12, fontFamily: "Urbanist-Bold" },
 
-  photoThumbWrap: { marginRight: 10, position: "relative" },
+  photoThumbWrap: { marginRight: 10, position: "relative", paddingTop: 8, paddingRight: 8 },
   photoThumb: { width: 80, height: 80, borderRadius: 10 },
-  photoDeleteBtn: {
+  // 44 px touch target over the thumbnail's top-right corner; the red dot stays 22 px
+  photoDeleteHit: {
     position: "absolute",
-    top: -6,
-    right: -6,
+    top: 0,
+    right: 0,
+    alignItems: "flex-end",
+    justifyContent: "flex-start",
+  },
+  photoDeleteBtn: {
     width: 22,
     height: 22,
     borderRadius: 11,

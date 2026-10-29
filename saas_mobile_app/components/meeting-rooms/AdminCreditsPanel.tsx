@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { View, Text, StyleSheet, TouchableOpacity, TextInput, ActivityIndicator, ScrollView, RefreshControl, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, TextInput, ActivityIndicator, ScrollView, RefreshControl } from 'react-native';
+import { toast } from '@/lib/toast';
 import { Check, ChevronRight, Clock, History, Pencil, User, X, Zap } from 'lucide-react-native';
 import {
   getAdminMeetingRoomCreditsApi,
@@ -158,7 +159,7 @@ export default function AdminCreditsPanel({ propertyId, onPendingCountChange }: 
     const monthly = parseFloat(editHours[tenantId] ?? '');
     const remaining = parseFloat(editRemaining[tenantId] ?? '');
     if (isNaN(monthly) || monthly < 0 || (editRemaining[tenantId] !== '' && (isNaN(remaining) || remaining < 0))) {
-      Alert.alert('Invalid hours', 'Enter zero or a positive number of hours.');
+      toast.warning('Invalid hours', 'Enter zero or a positive number of hours.');
       return;
     }
 
@@ -170,6 +171,7 @@ export default function AdminCreditsPanel({ propertyId, onPendingCountChange }: 
       return;
     }
 
+    if (savingId) return;
     setSavingId(tenantId);
     const res = await updateMeetingRoomCreditsApi({
       propertyId,
@@ -179,14 +181,16 @@ export default function AdminCreditsPanel({ propertyId, onPendingCountChange }: 
     });
     setSavingId(null);
     if (res.error) {
-      Alert.alert('Error', res.error);
+      toast.fromError(res.error, "Couldn't save the credits.");
       return;
     }
+    toast.success('Credits updated');
     stopEditing(tenantId);
     queryClient.invalidateQueries({ queryKey: creditsKey });
   };
 
   const handleReview = async (requestId: string, action: 'approve' | 'reject') => {
+    if (reviewingId) return;
     setReviewingId(requestId);
     const res = await reviewRefillRequestApi(
       requestId,
@@ -196,9 +200,10 @@ export default function AdminCreditsPanel({ propertyId, onPendingCountChange }: 
     );
     setReviewingId(null);
     if (res.error) {
-      Alert.alert('Error', res.error);
+      toast.fromError(res.error, "Couldn't review the request.");
       return;
     }
+    toast.success(action === 'approve' ? 'Refill approved' : 'Refill rejected');
     queryClient.setQueryData(pendingKey, (prev: RefillRequest[] | undefined) => (prev ?? []).filter((r) => r.id !== requestId));
     // Covers both the pending list and the approved/rejected history.
     queryClient.invalidateQueries({ queryKey: ['meeting-rooms', propertyId, 'refill-requests'] });
@@ -292,7 +297,7 @@ export default function AdminCreditsPanel({ propertyId, onPendingCountChange }: 
                 {savingId === tenant.id ? <ActivityIndicator size="small" color="#FFF" /> : <Check size={14} color="#FFF" />}
                 <Text style={styles.primaryBtnText}>Save Changes</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.secondaryBtn} onPress={() => stopEditing(tenant.id)}>
+              <TouchableOpacity style={styles.secondaryBtn} onPress={() => stopEditing(tenant.id)} accessibilityLabel="Cancel editing" hitSlop={8}>
                 <X size={14} color="#CBD5E1" />
               </TouchableOpacity>
             </View>

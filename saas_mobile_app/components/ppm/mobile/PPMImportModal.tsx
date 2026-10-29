@@ -7,10 +7,11 @@
 
 import React, { useState } from 'react';
 import { View, Text, Modal, TouchableOpacity, StyleSheet, Alert, ScrollView } from 'react-native';
-import { FileSpreadsheet, Upload, Trash2, X } from 'lucide-react-native';
+import { FileSpreadsheet, Upload, Trash2 } from 'lucide-react-native';
 import { ppmService } from '@/services/ppmService';
 import { pickDocument, type PickedDocument } from './pickDocument';
 import { Button, type PPMColors } from './ui';
+import IconButton from '@/components/ui/IconButton';
 
 export default function PPMImportModal({
   visible,
@@ -111,9 +112,7 @@ export default function PPMImportModal({
           <View style={st.head}>
             <FileSpreadsheet size={22} color={colors.primary} />
             <Text style={[st.title, { color: colors.text }]}>Upload PPM Excel</Text>
-            <TouchableOpacity onPress={close} style={{ padding: 6 }}>
-              <X size={20} color={colors.textSecondary} />
-            </TouchableOpacity>
+            <IconButton accessibilityLabel="Close" onPress={close} size={20} color={colors.textSecondary} style={{ marginRight: -10 }} />
           </View>
           <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
             <Text style={[st.body, { color: colors.textSecondary }]}>

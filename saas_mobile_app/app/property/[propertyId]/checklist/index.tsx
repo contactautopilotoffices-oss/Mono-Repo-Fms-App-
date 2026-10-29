@@ -22,11 +22,13 @@ import {
   Platform,
   Image,
   Dimensions,
+  BackHandler,
 } from "react-native";
+import { Image as ExpoImage } from "expo-image";
 import { FlashList } from "@shopify/flash-list";
 import { useGlobalSearchParams, useRouter, Stack, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import Animated, { FadeIn, SlideInDown } from "react-native-reanimated";
+import Animated, { FadeIn } from "react-native-reanimated";
 import { requestCameraPermissionWithSettings, requestMediaLibraryPermissionWithSettings } from '@/utils/permissions';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/context";
@@ -100,7 +102,13 @@ import ChecklistSettingsPanel from "@/components/checklist/ChecklistSettingsPane
 import AIScoreCard from "@/components/checklist/AIScoreCard";
 import VisionLabModal from "@/components/checklist/VisionLabModal";
 import LayoutAnalyzerModal from "@/components/checklist/LayoutAnalyzerModal";
-import Toast from "react-native-toast-message";
+import { toast } from "@/lib/toast";
+import * as haptics from "@/lib/haptics";
+import IconButton from "@/components/ui/IconButton";
+import PressableScale from "@/components/ui/PressableScale";
+import PageTransition from "@/components/ui/PageTransition";
+import { AppToast } from "@/components/ui/AppToast";
+import ChecklistSkeleton from "@/components/checklist/ChecklistSkeleton";
 import { useServerQuery } from "@/hooks/useServerQuery";
 import { queryKeys } from "@/utils/queryKeys";
 
@@ -823,6 +831,7 @@ export default function ChecklistScreen() {
     >
   >({});
   const [isSaving, setIsSaving] = useState(false);
+  const savingRef = useRef(false);
   const [isStarting, setIsStarting] = useState(false);
   const [liveNow, setLiveNow] = useState(() => new Date());
   const [adminUnlocked, setAdminUnlocked] = useState(false);
@@ -863,10 +872,7 @@ export default function ChecklistScreen() {
     try {
       const { status } = await MediaLibrary.requestPermissionsAsync();
       if (status !== "granted") {
-        Alert.alert(
-          "Permission Required",
-          "Media library permission is needed to save files."
-        );
+        toast.warning("Permission needed", "Allow media library access to save files.");
         return;
       }
       const ext = type === "video" ? "mp4" : "jpg";
@@ -875,13 +881,10 @@ export default function ChecklistScreen() {
       const destFile = Paths.cache.createFile(fileName, mimeType);
       await File.downloadFileAsync(uri, destFile, { idempotent: true });
       await MediaLibrary.saveToLibraryAsync(destFile.uri);
-      Alert.alert(
-        "Saved",
-        `${type === "video" ? "Video" : "Photo"} saved to gallery.`
-      );
+      toast.success(`${type === "video" ? "Video" : "Photo"} saved to gallery`);
     } catch (err: any) {
       console.error("[checklist] download media error:", err);
-      Alert.alert("Download Failed", err.message || "Could not save the file.");
+      toast.fromError(err, "Couldn't save the file.");
     }
   };
 
@@ -1019,18 +1022,14 @@ export default function ChecklistScreen() {
         setHistoryCompletion(apply);
 
         if (opts.notify && (data.pass === false || data.score < aiThreshold)) {
-          Toast.show({
-            type: "error",
-            text1: "AI Audit",
-            text2: data.is_stale_image
+          toast.error(
+            "AI Audit",
+            data.is_stale_image
               ? data.timestamp_detected
                 ? `Outdated photo detected (${data.timestamp_detected}). Please capture a fresh photo for today's inspection.`
                 : "Outdated photo detected. Please tap Retake to capture a fresh photo for today."
               : "Action needed: Please review AI feedback and tap Retake.",
-            position: "top",
-            visibilityTime: 5000,
-            topOffset: 50,
-          });
+          );
         }
       } catch (err: any) {
         console.warn("[AI Score] Scoring skipped:", err?.message || err);
@@ -1533,10 +1532,7 @@ export default function ChecklistScreen() {
         if (
           !isWithinTimeWindow(nowMins, template.start_time, template.end_time)
         ) {
-          Alert.alert(
-            "Window Closed",
-            "This checklist is not available right now.",
-          );
+          toast.info("Window closed", "This checklist is not available right now.");
           return;
         }
       }
@@ -1588,7 +1584,7 @@ export default function ChecklistScreen() {
         });
         fullCompletion = (res.completion || {}) as SOPCompletion;
       } catch (err: any) {
-        Alert.alert("Error", err.message || "Failed to start checklist");
+        toast.fromError(err, "Couldn't start the checklist.");
         setIsStarting(false);
         return;
       }
@@ -1599,7 +1595,7 @@ export default function ChecklistScreen() {
       setupRealtime(fullCompletion.id);
       setView("runner");
     } catch (err: any) {
-      Alert.alert("Error", err.message || "Failed to start checklist");
+      toast.fromError(err, "Couldn't start the checklist.");
     } finally {
       setIsStarting(false);
     }
@@ -1644,6 +1640,7 @@ export default function ChecklistScreen() {
   };
 
   const toggleItem = async (item: ChecklistItem) => {
+    haptics.select();
     const current = itemStates[item.id]?.checked || false;
     const newChecked = !current;
     setItemStates((prev) => ({
@@ -1681,7 +1678,7 @@ export default function ChecklistScreen() {
 
   // The completion PATCH returns an error when a step isn't stored; say so instead of looking saved.
   const notifyStepSaveFailed = () => {
-    Toast.show({ type: "error", text1: "Not saved", text2: "This step couldn't be saved. Check your connection and try again." });
+    toast.error("Not saved", "This step couldn't be saved. Check your connection and try again.");
   };
 
   const handleItemComment = async (item: ChecklistItem, comment: string) => {
@@ -1793,7 +1790,7 @@ export default function ChecklistScreen() {
     const stateKey = type === "photo" ? "photoUploading" : "videoUploading";
 
     if (!activeCompletion || !propertyId) {
-      Alert.alert("Error", "Missing completion or property data.");
+      toast.error("Couldn't upload", "This checklist run isn't loaded yet. Try again.");
       return;
     }
 
@@ -1801,7 +1798,7 @@ export default function ChecklistScreen() {
       (ci) => ci.checklist_item_id === item.id,
     );
     if (!compItem) {
-      Alert.alert("Error", "Completion item not found.");
+      toast.error("Couldn't upload", "This step isn't part of the current run.");
       return;
     }
 
@@ -1889,7 +1886,7 @@ export default function ChecklistScreen() {
         ...prev,
         [item.id]: { ...prev[item.id], [stateKey]: false },
       }));
-      Alert.alert("Upload Failed", err.message || "Failed to upload media");
+      toast.fromError(err, "Couldn't upload the media.");
     }
   };
 
@@ -1948,7 +1945,7 @@ export default function ChecklistScreen() {
               prev ? { ...prev, items: prev.items.map((ci) => (ci.id === compItem.id ? { ...ci, ...updateData } : ci)) } : prev,
             );
           } catch (err: any) {
-            Alert.alert("Error", err.message || "Failed to remove media");
+            toast.fromError(err, "Couldn't remove the media.");
           }
         },
       },
@@ -1969,12 +1966,11 @@ export default function ChecklistScreen() {
       return !itemStates[item.id]?.checked;
     });
     if (unchecked.length > 0) {
-      Alert.alert(
-        "Incomplete",
-        `${unchecked.length} mandatory item(s) not completed.`,
-      );
+      toast.warning("Incomplete", `${unchecked.length} mandatory item(s) not completed.`);
       return;
     }
+    if (savingRef.current) return;
+    savingRef.current = true;
     setIsSaving(true);
     try {
       const now = new Date();
@@ -2019,17 +2015,27 @@ export default function ChecklistScreen() {
       setActiveCompletion(null);
       setItemStates({});
       setAdminUnlocked(false);
-      Alert.alert("Success", "Checklist submitted!");
+      toast.success("Checklist submitted");
       setView("history");
       fetchAll();
     } catch (err: any) {
-      Alert.alert("Error", err.message || "Failed to submit checklist");
+      toast.fromError(err, "Couldn't submit the checklist.");
     } finally {
+      savingRef.current = false;
       setIsSaving(false);
     }
   };
 
   // ── Template CRUD ───────────────────────────────────────────────────────────
+  const closeTemplateForm = () => {
+    if (savingRef.current) return;
+    const wasEditing = !!editingTemplate;
+    setShowCreateTemplate(false);
+    resetTemplateForm();
+    // Reference photos are saved on upload, so refresh even when the form is discarded
+    if (wasEditing) fetchTemplates();
+  };
+
   const resetTemplateForm = () => {
     setTplTitle("");
     setTplDesc("");
@@ -2116,17 +2122,19 @@ export default function ChecklistScreen() {
 
   const handleCreateTemplate = async () => {
     if (!tplTitle.trim() || !propertyId) {
-      Alert.alert("Error", "Template name is required");
+      toast.warning("Template name is required");
       return;
     }
     if (tplItems.length === 0) {
-      Alert.alert("Error", "Add at least one checklist item");
+      toast.warning("Add at least one checklist item");
       return;
     }
     if (!orgId) {
-      Alert.alert("Error", "Organization not found.");
+      toast.error("Organization not found", "Reopen the property and try again.");
       return;
     }
+    if (savingRef.current) return;
+    savingRef.current = true;
     setIsSaving(true);
     try {
       const sectionIndexMap: Record<string, number> = {};
@@ -2185,13 +2193,11 @@ export default function ChecklistScreen() {
       setShowCreateTemplate(false);
       resetTemplateForm();
       await fetchTemplates();
-      Alert.alert(
-        "Success",
-        editingTemplate ? "Template updated" : "Template created",
-      );
+      toast.success(editingTemplate ? "Template updated" : "Template created");
     } catch (err: any) {
-      Alert.alert("Error", err.message || "Failed to save template");
+      toast.fromError(err, "Couldn't save the template.");
     } finally {
+      savingRef.current = false;
       setIsSaving(false);
     }
   };
@@ -2211,8 +2217,9 @@ export default function ChecklistScreen() {
                 is_active: false,
               });
               await fetchTemplates();
+              toast.success("Template deleted");
             } catch (err: any) {
-              Alert.alert("Error", err.message);
+              toast.fromError(err, "Couldn't delete the template.");
             }
           },
         },
@@ -2233,7 +2240,7 @@ export default function ChecklistScreen() {
               });
               await fetchTemplates();
             } catch (err: any) {
-              Alert.alert("Error", err.message);
+              toast.fromError(err, "Couldn't start the schedule.");
             }
           },
         },
@@ -2253,7 +2260,7 @@ export default function ChecklistScreen() {
                 });
                 await fetchTemplates();
               } catch (err: any) {
-                Alert.alert("Error", err.message);
+                toast.fromError(err, "Couldn't pause the schedule.");
               }
             },
           },
@@ -2301,7 +2308,7 @@ export default function ChecklistScreen() {
   const addTplParam = (idx: number) => {
     const draft = paramDrafts[idx] || { name: "", type: "yes_no" as ParamType };
     if (!draft.name.trim()) {
-      Alert.alert("Checkpoint", "Checkpoint name is required");
+      toast.warning("Checkpoint name is required");
       return;
     }
     const newParam: StepParam = {
@@ -2324,7 +2331,7 @@ export default function ChecklistScreen() {
   const uploadRefPhoto = async (idx: number, source: "camera" | "gallery") => {
     const item = tplItems[idx];
     if (!item?.id) {
-      Alert.alert("Save First", "Save the template first to add clean benchmark photos to this new step.");
+      toast.info("Save the template first", "Then add clean benchmark photos to this new step.");
       return;
     }
     const granted = source === "camera" ? await requestCameraPermissionWithSettings() : await requestMediaLibraryPermissionWithSettings();
@@ -2357,7 +2364,7 @@ export default function ChecklistScreen() {
       }
       setRefLabelDrafts((prev) => ({ ...prev, [idx]: "" }));
     } catch (err: any) {
-      Alert.alert("Upload Failed", err.message || "Could not upload the reference photo");
+      toast.fromError(err, "Couldn't upload the reference photo.");
     } finally {
       setRefUploading((prev) => ({ ...prev, [idx]: false }));
     }
@@ -2376,7 +2383,7 @@ export default function ChecklistScreen() {
             const res = await checklistService.deleteReferencePhoto(item.id!, photo.id || photo.url);
             setTplItems((prev) => prev.map((it, i) => (i === idx ? { ...it, reference_photos: res.referencePhotos || [] } : it)));
           } catch (err: any) {
-            Alert.alert("Error", err.message || "Could not remove the reference photo");
+            toast.fromError(err, "Couldn't remove the reference photo.");
           }
         },
       },
@@ -2404,7 +2411,7 @@ export default function ChecklistScreen() {
       await checklistService.rateItem(historyCompletion.id, completionItemId, rating);
       patchHistoryItem(completionItemId, { satisfaction_rating: rating, satisfaction_at: new Date().toISOString() });
     } catch (err: any) {
-      Alert.alert("Error", err.message || "Failed to save rating");
+      toast.fromError(err, "Couldn't save the rating.");
     } finally {
       setRatingLoading(null);
     }
@@ -2427,7 +2434,7 @@ export default function ChecklistScreen() {
         prev ? { ...prev, approval_status: (res.overallApprovalStatus as any) || prev.approval_status, approved_at: res.approved_at ?? prev.approved_at } : prev,
       );
     } catch (err: any) {
-      Alert.alert("Error", err.message || "Error updating approval");
+      toast.fromError(err, "Couldn't update the approval.");
     } finally {
       setApprovingItemId(null);
     }
@@ -2437,7 +2444,7 @@ export default function ChecklistScreen() {
   const handleEditCompletion = (completion: SOPCompletion) => {
     const template = templates.find((t) => t.id === completion.template_id);
     if (!template) {
-      Alert.alert("Unavailable", "This checklist template is no longer active.");
+      toast.info("Unavailable", "This checklist template is no longer active.");
       return;
     }
     setHistoryCompletion(null);
@@ -2461,11 +2468,12 @@ export default function ChecklistScreen() {
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(file.uri, { mimeType: "text/csv", dialogTitle: filename, UTI: "public.comma-separated-values-text" });
       } else {
-        Alert.alert("Report Saved", `Saved as ${filename}`);
+        toast.success("Report saved", `Saved as ${filename}`);
       }
     } catch (err: any) {
       const msg = String(err?.message || "");
-      Alert.alert("Report Failed", msg.includes("No active templates") ? "No active templates for this property." : msg || "Could not create the report.");
+      if (msg.includes("No active templates")) toast.info("No active templates for this property.");
+      else toast.fromError(err, "Couldn't create the report.");
     } finally {
       setReportBusy(null);
     }
@@ -2526,6 +2534,60 @@ export default function ChecklistScreen() {
     }).length;
   }, [activeCompletion, activeTemplate, itemStates]);
 
+  // ── Back navigation inside the screen ─────────────────────────────────────
+  // Steps save as they are answered, so leaving a run only loses an upload still in flight;
+  // a started run still asks first so it is never left by accident.
+  const requestLeaveRunner = () => {
+    const uploading = Object.values(itemStates).some(
+      (s: any) => s?.photoUploading || s?.videoUploading || s?.fileUploading,
+    );
+    const started = activeCompletion?.status !== "completed" && runnerCheckedCount > 0;
+    if (!uploading && !started) {
+      handleCancelRunner();
+      return;
+    }
+    Alert.alert(
+      uploading ? "Upload in progress" : "Leave checklist?",
+      uploading
+        ? "A photo or video is still uploading. Leaving now may lose it."
+        : "Your answered steps are saved. You can resume this checklist from History.",
+      [
+        { text: "Stay", style: "cancel" },
+        { text: "Leave", style: "destructive", onPress: handleCancelRunner },
+      ],
+    );
+  };
+
+  const hardwareBackRef = useRef<() => boolean>(() => false);
+  hardwareBackRef.current = () => {
+    if (view === "runner" && activeTemplate) {
+      requestLeaveRunner();
+      return true;
+    }
+    if (view === "detail") {
+      setHistoryCompletion(null);
+      setView("history");
+      return true;
+    }
+    if (view === "templates" || view === "settings") {
+      setView("history");
+      return true;
+    }
+    return false;
+  };
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => hardwareBackRef.current());
+      return () => sub.remove();
+    }, []),
+  );
+
+  const switchView = (next: SubView) => {
+    if (next === view) return;
+    haptics.select();
+    setView(next);
+  };
+
   // ─── Render ─────────────────────────────────────────────────────────────────
 
   // ── Runner View ──
@@ -2550,7 +2612,9 @@ export default function ChecklistScreen() {
     const sectionKeys = Object.keys(sections);
 
     return (
-      <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <Animated.View entering={FadeIn.duration(200)} style={[styles.container, { backgroundColor: colors.background }]}>
+        {/* iOS swipe-back would leave the screen mid-run; the header arrow asks first instead */}
+        <Stack.Screen options={{ headerShown: false, gestureEnabled: false }} />
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : "height"}
           style={{ flex: 1 }}
@@ -2568,12 +2632,13 @@ export default function ChecklistScreen() {
             ]}
           >
             <View style={[runnerStyles.headerRow, { justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingBottom: 16 }]}>
-              <TouchableOpacity
-                style={{ padding: 4 }}
-                onPress={handleCancelRunner}
+              <IconButton
+                accessibilityLabel="Leave checklist"
+                onPress={requestLeaveRunner}
+                style={{ marginLeft: -10 }}
               >
                 <ArrowLeft size={20} color="#FFFFFF" />
-              </TouchableOpacity>
+              </IconButton>
               <View style={{ flex: 1, alignItems: 'center', marginHorizontal: 16 }}>
                 <Text style={{ fontSize: 18, fontFamily: "Urbanist-Bold", color: "#FFFFFF" }} numberOfLines={1}>
                   {activeTemplate.title}
@@ -2724,6 +2789,7 @@ export default function ChecklistScreen() {
               paddingBottom: 120,
             }}
             showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
             estimatedItemSize={180}
             ListFooterComponent={
               <View style={{ marginTop: 16, marginBottom: 32, gap: 12 }}>
@@ -3107,7 +3173,7 @@ export default function ChecklistScreen() {
                                     onPress={() => ref.url && setMediaViewer({ uri: ref.url, type: "photo", title: ref.label || "Reference Benchmark" })}
                                     style={{ width: 96, borderRadius: 10, overflow: "hidden", borderWidth: 1, borderColor: done ? colors.success : colors.border, backgroundColor: colors.card }}
                                   >
-                                    <Image source={{ uri: ref.url }} style={{ width: "100%", height: 64 }} resizeMode="cover" />
+                                    <ExpoImage source={{ uri: ref.url }} style={{ width: "100%", height: 64 }} contentFit="cover" cachePolicy="memory-disk" transition={150} />
                                     <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, paddingVertical: 4 }}>
                                       <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: done ? colors.success : colors.textTertiary }} />
                                       <Text style={{ flex: 1, fontSize: 9, fontFamily: "Urbanist-Bold", color: done ? colors.success : colors.textSecondary }} numberOfLines={1}>
@@ -3132,7 +3198,7 @@ export default function ChecklistScreen() {
                               onPress={() => setMediaViewer({ uri: photo.url, type: "photo", timestamp: photo.captured_at, title: checkItem.title })}
                               style={{ width: 100, height: 75, borderRadius: 12, overflow: "hidden", backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}
                             >
-                              <Image source={{ uri: photo.url }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
+                              <ExpoImage source={{ uri: photo.url }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" transition={150} />
                               <View style={{ position: "absolute", bottom: 4, left: 4, paddingHorizontal: 4, paddingVertical: 2, backgroundColor: "rgba(0,0,0,0.6)", borderRadius: 4 }}>
                                 <Text style={{ color: "white", fontSize: 7, fontWeight: "bold" }}>
                                   {(state.photos?.length ?? 0) > 1 ? `PHOTO ${pIdx + 1}` : "PHOTO"}
@@ -3140,6 +3206,8 @@ export default function ChecklistScreen() {
                               </View>
                               <TouchableOpacity
                                 onPress={() => handleRemoveMedia(checkItem, "photo", pIdx)}
+                                hitSlop={12}
+                                accessibilityLabel="Remove photo"
                                 style={{ position: "absolute", top: 4, right: 4, width: 20, height: 20, borderRadius: 10, backgroundColor: "rgba(239, 68, 68, 0.9)", justifyContent: "center", alignItems: "center" }}
                               >
                                 <X size={12} color="white" />
@@ -3157,6 +3225,8 @@ export default function ChecklistScreen() {
                               </View>
                               <TouchableOpacity
                                 onPress={() => handleRemoveMedia(checkItem, "video")}
+                                hitSlop={12}
+                                accessibilityLabel="Remove video"
                                 style={{ position: "absolute", top: 4, right: 4, width: 20, height: 20, borderRadius: 10, backgroundColor: "rgba(239, 68, 68, 0.9)", justifyContent: "center", alignItems: "center" }}
                               >
                                 <X size={12} color="white" />
@@ -3237,7 +3307,7 @@ export default function ChecklistScreen() {
           title={mediaViewer?.title}
           onClose={() => setMediaViewer(null)}
         />
-      </View>
+      </Animated.View>
     );
   }
 
@@ -3262,7 +3332,7 @@ export default function ChecklistScreen() {
         100,
     );
     return (
-      <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <Animated.View entering={FadeIn.duration(200)} style={[styles.container, { backgroundColor: colors.background }]}>
         <View
           style={[
             runnerStyles.header,
@@ -3588,7 +3658,7 @@ export default function ChecklistScreen() {
                         onPress={() => setMediaViewer({ uri: photo.url, type: 'photo', timestamp: photo.captured_at || itemTimestamp, title: 'Photo Proof' })}
                       >
                         <View style={{ borderRadius: 12, overflow: 'hidden', height: 180 }}>
-                          <Image source={{ uri: photo.url }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
+                          <ExpoImage source={{ uri: photo.url }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" transition={150} />
                           <View style={{ position: "absolute", bottom: 8, left: 8, backgroundColor: "rgba(0,0,0,0.6)", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                             <Camera size={10} color="#FFF" />
                             <Text style={{ color: "#FFF", fontSize: 10, fontFamily: "Urbanist-Bold" }}>Photo</Text>
@@ -3804,7 +3874,7 @@ export default function ChecklistScreen() {
           title={mediaViewer?.title}
           onClose={() => setMediaViewer(null)}
         />
-      </View>
+      </Animated.View>
     );
   }
 
@@ -3821,15 +3891,16 @@ export default function ChecklistScreen() {
                     </Text>
                   </View>
                   {isAdmin && (
-                    <TouchableOpacity
+                    <PressableScale
                       style={[styles.addBtn, { backgroundColor: colors.primary }]}
+                      accessibilityLabel="New template"
                       onPress={() => {
                         resetTemplateForm();
                         setShowCreateTemplate(true);
                       }}
                     >
-                      <Plus size={18} color="#FFFFFF" />
-                    </TouchableOpacity>
+                      <Plus size={20} color="#FFFFFF" />
+                    </PressableScale>
                   )}
                 </View>
 
@@ -3840,7 +3911,7 @@ export default function ChecklistScreen() {
                       { backgroundColor: colors.surface },
                       view === "history" && [styles.toggleTabActive, { backgroundColor: colors.primary + "20", borderColor: colors.primary }],
                     ]}
-                    onPress={() => setView("history")}
+                    onPress={() => switchView("history")}
                   >
                     <History size={12} color={colors.textSecondary} />
                     <Text style={[styles.toggleTabText, { color: view === "history" ? colors.primary : colors.text }]}>History</Text>
@@ -3852,7 +3923,7 @@ export default function ChecklistScreen() {
                         { backgroundColor: colors.surface },
                         view === "templates" && [styles.toggleTabActive, { backgroundColor: colors.primary + "20", borderColor: colors.primary }],
                       ]}
-                      onPress={() => setView("templates")}
+                      onPress={() => switchView("templates")}
                     >
                       <LayoutGrid size={12} color={colors.textSecondary} />
                       <Text style={[styles.toggleTabText, { color: view === "templates" ? colors.primary : colors.text }]}>Templates</Text>
@@ -3865,7 +3936,7 @@ export default function ChecklistScreen() {
                         { backgroundColor: colors.surface },
                         view === "settings" && [styles.toggleTabActive, { backgroundColor: colors.primary + "20", borderColor: colors.primary }],
                       ]}
-                      onPress={() => setView("settings")}
+                      onPress={() => switchView("settings")}
                     >
                       <SettingsIcon size={12} color={colors.textSecondary} />
                       <Text style={[styles.toggleTabText, { color: view === "settings" ? colors.primary : colors.text }]}>Settings</Text>
@@ -3974,7 +4045,7 @@ export default function ChecklistScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <Stack.Screen options={{ headerShown: false }} />
+      <Stack.Screen options={{ headerShown: false, gestureEnabled: true }} />
 
       {/* Top nav */}
       <View style={[styles.topNav, { paddingTop: Math.max(insets.top, 16), borderBottomColor: colors.border, borderBottomWidth: 1 }]}>
@@ -3995,12 +4066,9 @@ export default function ChecklistScreen() {
         </TouchableOpacity>
       </View>
 
+      <PageTransition key={isLoading ? "loading" : view}>
       {isLoading ? (
-        <View
-          style={{ flex: 1, justifyContent: "center", alignItems: "center" }}
-        >
-          <ActivityIndicator size="large" color={colors.primary} />
-        </View>
+        <ChecklistSkeleton />
       ) : view === "settings" && isAdmin ? (
         <ScrollView
           style={{ flex: 1 }}
@@ -4288,6 +4356,7 @@ export default function ChecklistScreen() {
           }}
         />
       )}
+      </PageTransition>
 
       {/* Create/Edit Template Modal */}
       <VisionLabModal visible={showVisionLab} onClose={() => setShowVisionLab(false)} />
@@ -4297,7 +4366,12 @@ export default function ChecklistScreen() {
         onClose={() => setShowLayoutAnalyzer(false)}
         onSelectTemplate={handleLayoutTemplateSelected}
       />
-      <Modal visible={showCreateTemplate} animationType="slide" transparent>
+      <Modal
+        visible={showCreateTemplate}
+        animationType="slide"
+        transparent
+        onRequestClose={closeTemplateForm}
+      >
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : "height"}
           style={{ flex: 1 }}
@@ -4309,17 +4383,12 @@ export default function ChecklistScreen() {
                 <Text style={[modalStyles.modalTitle, { color: colors.text }]}>
                   {editingTemplate ? "Edit Template" : "New Template"}
                 </Text>
-                <TouchableOpacity
-                  onPress={() => {
-                    const wasEditing = !!editingTemplate;
-                    setShowCreateTemplate(false);
-                    resetTemplateForm();
-                    // Reference photos are saved on upload, so refresh even when the form is discarded
-                    if (wasEditing) fetchTemplates();
-                  }}
-                >
-                  <X size={20} color={colors.textSecondary} />
-                </TouchableOpacity>
+                <IconButton
+                  accessibilityLabel="Close"
+                  onPress={closeTemplateForm}
+                  color={colors.textSecondary}
+                  size={20}
+                />
               </View>
               <ScrollView
                 style={modalStyles.modalBody}
@@ -4737,6 +4806,8 @@ export default function ChecklistScreen() {
                     </View>
                     <TouchableOpacity
                       style={{ padding: 4 }}
+                      hitSlop={12}
+                      accessibilityLabel="Remove step"
                       onPress={() => removeTemplateItem(idx)}
                     >
                       <X size={16} color={colors.error || colors.error || colors.warning} />
@@ -4846,12 +4917,14 @@ export default function ChecklistScreen() {
                                 key={ref.id || rIdx}
                                 style={{ width: 90, borderRadius: 10, overflow: "hidden", borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}
                               >
-                                <Image source={{ uri: ref.url }} style={{ width: "100%", height: 60 }} resizeMode="cover" />
+                                <ExpoImage source={{ uri: ref.url }} style={{ width: "100%", height: 60 }} contentFit="cover" cachePolicy="memory-disk" transition={150} />
                                 <Text style={{ fontSize: 9, fontFamily: "Urbanist-Bold", color: colors.textSecondary, paddingHorizontal: 6, paddingVertical: 4 }} numberOfLines={1}>
                                   {ref.label || `Benchmark #${rIdx + 1}`}
                                 </Text>
                                 <TouchableOpacity
                                   onPress={() => removeRefPhoto(idx, ref)}
+                                  hitSlop={12}
+                                  accessibilityLabel="Remove reference photo"
                                   style={{ position: "absolute", top: 4, right: 4, width: 18, height: 18, borderRadius: 9, backgroundColor: "rgba(239, 68, 68, 0.9)", justifyContent: "center", alignItems: "center" }}
                                 >
                                   <X size={10} color="white" />
@@ -4953,6 +5026,7 @@ export default function ChecklistScreen() {
             </View>
           </View>
         </KeyboardAvoidingView>
+        <AppToast />
       </Modal>
 
       <MediaViewerModal
@@ -5025,9 +5099,9 @@ const styles = StyleSheet.create({
     letterSpacing: -0.3,
   },
   addBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
+    width: 44,
+    height: 44,
+    borderRadius: 12,
     justifyContent: "center",
     alignItems: "center",
   },

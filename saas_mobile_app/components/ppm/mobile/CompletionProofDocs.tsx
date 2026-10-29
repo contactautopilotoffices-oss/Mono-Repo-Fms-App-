@@ -7,6 +7,7 @@
 
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Alert, ActivityIndicator } from 'react-native';
+import { toast } from '@/lib/toast';
 import { FileText, Receipt, X, Upload, ExternalLink } from 'lucide-react-native';
 import { ppmService, type PPMSchedule } from '@/services/ppmService';
 import { pickDocument, openDocumentUrl } from './pickDocument';
@@ -50,7 +51,7 @@ export default function CompletionProofDocs({
           : { ...schedule, invoice_url: url, attachments: { ...(schedule.attachments || {}), invoice: url } },
       );
     } catch (err: any) {
-      Alert.alert('Upload Error', err?.message || 'Upload failed');
+      toast.fromError(err, "Couldn't upload the document.");
     } finally {
       setBusy(null);
     }
@@ -67,7 +68,7 @@ export default function CompletionProofDocs({
           const res = await ppmService.deleteAttachment(schedule.id, url, kind);
           setBusy(null);
           if (!res.success) {
-            Alert.alert('Error', String(res.error || 'Failed to remove'));
+            toast.fromError(res.error, "Couldn't remove the document.");
             return;
           }
           const atts = { ...(schedule.attachments || {}) } as Record<string, any>;
@@ -103,7 +104,7 @@ export default function CompletionProofDocs({
                 <Text style={[st.link, { color: colors.primary }]}>View</Text>
               </TouchableOpacity>
               {canEdit ? (
-                <TouchableOpacity onPress={() => remove(kind, url)} style={st.action}>
+                <TouchableOpacity onPress={() => remove(kind, url)} style={st.action} hitSlop={10} accessibilityLabel="Remove document">
                   <X size={15} color={colors.error} />
                 </TouchableOpacity>
               ) : null}

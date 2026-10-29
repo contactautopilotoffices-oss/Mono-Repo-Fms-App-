@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Modal, Pressable, TouchableOpacity, FlatList, ActivityIndicator } from 'react-native';
-import { ArrowDownRight, ArrowUpRight, CalendarDays, Clock, RefreshCcw, User, X } from 'lucide-react-native';
+import { ArrowDownRight, ArrowUpRight, CalendarDays, Clock, RefreshCcw, User } from 'lucide-react-native';
 import { getCreditHistoryApi, CreditLogEntry } from '@/services/meetingRoomService';
+import IconButton from '@/components/ui/IconButton';
 
 interface Props {
   visible: boolean;
@@ -116,9 +117,7 @@ export default function CreditHistorySheet({ visible, propertyId, companyId, use
                 {title}
               </Text>
             </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <X size={18} color="#94A3B8" />
-            </TouchableOpacity>
+            <IconButton accessibilityLabel="Close" onPress={onClose} size={18} color="#94A3B8" style={styles.closeBtn} />
           </View>
 
           {isLoading ? (

@@ -9,7 +9,8 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, ScrollView, RefreshControl, TouchableOpacity, StyleSheet, Alert } from 'react-native';
+import { View, Text, ScrollView, RefreshControl, TouchableOpacity, StyleSheet } from 'react-native';
+import { toast } from '@/lib/toast';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { ChevronLeft, ChevronRight, Download, ExternalLink, Search, CheckCircle2, AlertCircle } from 'lucide-react-native';
@@ -98,10 +99,10 @@ export default function PPMAuditPanel({ propertyId, colors }: { propertyId: stri
           UTI: 'public.comma-separated-values-text',
         });
       } else {
-        Alert.alert('Export', 'Sharing is not available on this device');
+        toast.info('Sharing is not available on this device');
       }
     } catch (err: any) {
-      Alert.alert('Export failed', err?.message || 'Could not export the audit');
+      toast.fromError(err, "Couldn't export the audit.");
     } finally {
       setExporting(false);
     }
