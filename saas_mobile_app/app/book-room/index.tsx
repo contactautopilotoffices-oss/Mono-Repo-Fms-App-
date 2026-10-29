@@ -5,7 +5,8 @@
  *          active room; 403 for anyone who is not an HR/CRM org member, shown as web's message).
  *  Step 2: Rooms (date, room, slot, comment, attendee email: the shared RoomBookingTab, no credits)
  *          and My Bookings (own bookings at that property, with cancel).
- *  The last property is remembered (same key as the property rooms screen and web's localStorage key).
+ *  The user always chooses the property (the last one used is listed first and marked); a single property
+ *  opens directly. Inside, the property bar opens a switcher to change property without going back.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, FlatList, RefreshControl } from 'react-native';
@@ -24,6 +25,7 @@ import PageTransition from '@/components/ui/PageTransition';
 import { rowEntering } from '@/components/ui/FadeInView';
 import Animated from 'react-native-reanimated';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews';
+import AppSheet from '@/components/ui/AppSheet';
 import { RoomBookingTab } from '@/components/tenant/tabs/RoomBookingTab';
 import MyRoomBookings, { myRoomBookingsKey } from '@/components/book-room/MyRoomBookings';
 import { getBookablePropertiesApi, type BookableProperty } from '@/services/meetingRoomService';
@@ -56,10 +58,12 @@ export default function BookRoomScreen() {
   const properties = propsQ.data?.properties ?? [];
 
   const [propertyId, setPropertyId] = useState('');
+  const [lastId, setLastId] = useState('');
   const [restored, setRestored] = useState(false);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
   const [tab, setTab] = useState<Tab>('rooms');
 
-  // Reopen the property used last time if it still has rooms; a single property opens directly (like web).
+  // The user always picks the property; the last one used is only highlighted. A single property opens directly.
   useEffect(() => {
     if (restored || !propsQ.data) return;
     let cancelled = false;
@@ -72,8 +76,8 @@ export default function BookRoomScreen() {
       }
       if (cancelled) return;
       const list = propsQ.data?.properties ?? [];
-      if (last && list.some((p) => p.id === last)) setPropertyId(last);
-      else if (list.length === 1) setPropertyId(list[0].id);
+      if (last && list.some((p) => p.id === last)) setLastId(last);
+      if (list.length === 1) setPropertyId(list[0].id);
       setRestored(true);
     })();
     return () => {
@@ -89,6 +93,8 @@ export default function BookRoomScreen() {
   const selectProperty = (id: string) => {
     haptics.select();
     setPropertyId(id);
+    if (id) setLastId(id);
+    setSwitcherOpen(false);
     setTab('rooms');
     (id ? mmkvAsyncStorage.setItem(LAST_PROPERTY_KEY, id) : mmkvAsyncStorage.removeItem(LAST_PROPERTY_KEY)).catch(() => {});
   };
@@ -109,6 +115,11 @@ export default function BookRoomScreen() {
   }, [propertyId, queryClient]);
 
   const selected = properties.find((p) => p.id === propertyId);
+  // Last used first, then the rest in server order.
+  const orderedProperties = useMemo(
+    () => (lastId ? [...properties.filter((p) => p.id === lastId), ...properties.filter((p) => p.id !== lastId)] : properties),
+    [properties, lastId]
+  );
 
   let subtitle = 'Choose a property to see its meeting rooms.';
   if (selected) subtitle = 'Pick a room and a time slot. No credits needed.';
@@ -132,23 +143,27 @@ export default function BookRoomScreen() {
   } else if (selected) {
     body = (
       <View style={{ flex: 1 }}>
-        {/* Chosen property, with a way back to step 1 */}
-        <View style={styles.propertyBar}>
-          <Ionicons name="business-outline" size={16} color={colors.primary} />
-          <Text style={styles.propertyBarText} numberOfLines={1}>{selected.name}</Text>
+        {/* Chosen property; tap to switch to another property */}
+        <PressableScale
+          onPress={() => properties.length > 1 && setSwitcherOpen(true)}
+          disabled={properties.length <= 1}
+          accessibilityRole="button"
+          accessibilityLabel={`Property: ${selected.name}${properties.length > 1 ? '. Tap to change' : ''}`}
+          haptic={properties.length > 1 ? 'tap' : false}
+          style={styles.propertyBar}
+        >
+          <Ionicons name="business-outline" size={18} color={colors.primary} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.propertyBarLabel}>Property</Text>
+            <Text style={styles.propertyBarText} numberOfLines={1}>{selected.name}</Text>
+          </View>
           {properties.length > 1 && (
-            <PressableScale
-              onPress={() => selectProperty('')}
-              accessibilityRole="button"
-              accessibilityLabel="Change property"
-              haptic={false}
-              style={styles.changeBtn}
-            >
-              <Ionicons name="chevron-back" size={14} color={colors.textSecondary} />
-              <Text style={styles.changeText}>Change property</Text>
-            </PressableScale>
+            <View style={styles.changeBtn}>
+              <Ionicons name="swap-horizontal" size={14} color={colors.textPrimary} />
+              <Text style={styles.changeText}>Change</Text>
+            </View>
           )}
-        </View>
+        </PressableScale>
 
         <View style={styles.tabBar} accessibilityRole="tablist">
           {(['rooms', 'bookings'] as Tab[]).map((t) => {
@@ -182,7 +197,7 @@ export default function BookRoomScreen() {
   } else {
     body = (
       <FlatList
-        data={properties}
+        data={orderedProperties}
         keyExtractor={(p) => p.id}
         contentContainerStyle={{ padding: 16, paddingBottom: Math.max(insets.bottom, 12) + 40, flexGrow: 1 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />}
@@ -199,7 +214,10 @@ export default function BookRoomScreen() {
                 <Ionicons name="business-outline" size={20} color={colors.primary} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.propertyName} numberOfLines={1}>{p.name}</Text>
+                <View style={styles.nameRow}>
+                  <Text style={[styles.propertyName, { flexShrink: 1 }]} numberOfLines={1}>{p.name}</Text>
+                  {p.id === lastId && <Text style={styles.lastBadge}>Last used</Text>}
+                </View>
                 <View style={styles.metaRow}>
                   <Ionicons name="easel-outline" size={12} color={colors.textSecondary} />
                   <Text style={styles.meta}>{p.room_count} meeting room{p.room_count === 1 ? '' : 's'}</Text>
@@ -224,6 +242,33 @@ export default function BookRoomScreen() {
         </View>
       </View>
       {body}
+
+      {/* Property switcher (from the property bar) */}
+      <AppSheet visible={switcherOpen} onClose={() => setSwitcherOpen(false)} title="Choose property">
+        {orderedProperties.map((p) => {
+          const active = p.id === propertyId;
+          return (
+            <PressableScale
+              key={p.id}
+              onPress={() => selectProperty(p.id)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              accessibilityLabel={`${p.name}, ${p.room_count} meeting room${p.room_count === 1 ? '' : 's'}`}
+              haptic={false}
+              style={[styles.propertyCard, active && styles.propertyCardActive]}
+            >
+              <View style={styles.propertyIcon}>
+                <Ionicons name="business-outline" size={20} color={colors.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.propertyName} numberOfLines={1}>{p.name}</Text>
+                <Text style={styles.meta}>{p.room_count} meeting room{p.room_count === 1 ? '' : 's'}</Text>
+              </View>
+              {active && <Ionicons name="checkmark-circle" size={22} color={colors.primary} />}
+            </PressableScale>
+          );
+        })}
+      </AppSheet>
     </View>
   );
 }
@@ -255,18 +300,19 @@ const makeStyles = (c: ReturnType<typeof useTheme>['colors'], isDark: boolean) =
       borderColor: c.border,
       backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : c.surface,
     },
-    propertyBarText: { flex: 1, fontSize: 14, fontFamily: 'Urbanist-Bold', color: c.textPrimary },
+    propertyBarLabel: { fontSize: 11, fontFamily: 'Urbanist-SemiBold', color: c.textSecondary },
+    propertyBarText: { fontSize: 15, fontFamily: 'Urbanist-Bold', color: c.textPrimary },
     changeBtn: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 2,
-      paddingHorizontal: 8,
-      minHeight: 32,
+      gap: 4,
+      paddingHorizontal: 10,
+      minHeight: 34,
       borderRadius: 8,
       borderWidth: 1,
       borderColor: c.border,
     },
-    changeText: { fontSize: 11.5, fontFamily: 'Urbanist-Bold', color: c.textSecondary },
+    changeText: { fontSize: 12.5, fontFamily: 'Urbanist-Bold', color: c.textPrimary },
     tabBar: {
       flexDirection: 'row',
       marginHorizontal: 16,
@@ -299,6 +345,18 @@ const makeStyles = (c: ReturnType<typeof useTheme>['colors'], isDark: boolean) =
       backgroundColor: 'rgba(112,143,150,0.18)',
     },
     propertyName: { fontSize: 16, fontFamily: 'Poppins-Bold', color: c.textPrimary },
+    propertyCardActive: { borderColor: c.primary, borderWidth: 1.5 },
+    nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    lastBadge: {
+      fontSize: 11,
+      fontFamily: 'Urbanist-Bold',
+      color: c.textPrimary,
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+      borderRadius: 999,
+      overflow: 'hidden',
+      backgroundColor: isDark ? 'rgba(255,255,255,0.10)' : 'rgba(15,23,42,0.06)',
+    },
     metaRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
     meta: { fontSize: 12.5, fontFamily: 'Urbanist-Medium', color: c.textSecondary },
   });
