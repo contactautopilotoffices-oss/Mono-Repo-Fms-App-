@@ -4,7 +4,7 @@ import { useGlobalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
-import { ArrowLeft, ChevronRight, FileText, CheckCircle, Clock, AlertCircle, Loader2, Download, Trash2, User } from 'lucide-react-native';
+import { ArrowLeft, ChevronRight, FileText, CheckCircle, Clock, AlertCircle, Loader2, Download, Trash2, User, Upload } from 'lucide-react-native';
 import { toast } from '@/lib/toast';
 import { ErrorState, LoadingState } from '@/components/ui/StateViews';
 import { useTheme } from '@/context';
@@ -14,6 +14,7 @@ import {
   SnagImportRow, SnagImportsPage, deleteSnagImport, getReportCapabilities, getSnagExportRows, listSnagImports,
   reportErrorMessage, shareCsv, toCsv,
 } from '@/services/reportsService';
+import { getIntakeCapability } from '@/components/snags/snagIntakeApi';
 
 const PAGE_SIZE = 20;
 const STATUS_FILTERS = ['all', 'completed', 'processing', 'pending', 'failed'] as const;
@@ -57,6 +58,16 @@ export default function SnagsReportScreen() {
     enabled: !!propertyId,
     staleTime: 1000 * 60 * 10,
   });
+
+  // Web ImportReportsView "bulk snag import" → snags/intake; shown only to users the intake routes accept
+  const intakeCap = useQuery({
+    queryKey: ['snag-intake-capability', propertyId],
+    queryFn: () => getIntakeCapability(propertyId),
+    enabled: !!propertyId,
+    staleTime: 1000 * 60 * 5,
+  });
+  const canImport = !!intakeCap.data?.canImport;
+  const openIntake = () => router.push(`/property/${propertyId}/snags/intake` as any);
 
   const pages: SnagImportsPage[] = (query.data as { pages: SnagImportsPage[] } | undefined)?.pages || [];
   const imports: SnagImportRow[] = pages.flatMap(p => p.imports);
@@ -174,7 +185,14 @@ export default function SnagsReportScreen() {
           </View>
         )}
 
-        <View style={{ marginBottom: 12 }}>
+        <View style={{ marginBottom: 12, gap: 8 }}>
+          {canImport && (
+            <ActionButton
+              label="New import"
+              icon={<Upload size={14} color="#FFF" />}
+              onPress={openIntake}
+            />
+          )}
           <ActionButton
             label="Export All (CSV)"
             icon={<Download size={14} color="#FFF" />}
@@ -195,7 +213,9 @@ export default function SnagsReportScreen() {
               {status !== 'all' ? `No imports with status "${status}" found` : 'No Snag Reports Yet'}
             </Text>
             <Text style={[styles.emptyDesc, { color: c.muted }]}>
-              Snag reports are created when bulk ticket imports are processed. Import tickets from the web dashboard to generate reports here.
+              {canImport
+                ? 'Snag reports are created when bulk ticket imports are processed. Tap "New import" to upload a snag list.'
+                : 'Snag reports are created when bulk ticket imports are processed. Import tickets from the web dashboard to generate reports here.'}
             </Text>
           </View>
         ) : (
