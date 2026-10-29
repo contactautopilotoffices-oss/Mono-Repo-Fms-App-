@@ -247,7 +247,9 @@ export default function TicketsScreen() {
   const isNeedsAttentionMode = filter === 'needs_attention';
   // Keep supabase for realtime subscriptions if any, else we can remove it later
   const { membership, user: authUser } = useAuth();
-  const isTenant = membership?.role === 'tenant' || membership?.properties?.find((p: any) => p.id === propertyId)?.role === 'tenant';
+  // Same requester rule as the ticket detail screen: tenants and super tenants never see internal tickets.
+  const isTenant = ['tenant', 'super_tenant'].includes(String(membership?.role ?? '').toLowerCase()) ||
+    ['tenant', 'super_tenant'].includes(String(membership?.properties?.find((p: any) => p.id === propertyId)?.role ?? '').toLowerCase());
   const { theme } = useTheme();
   const colors = Colors[theme];
   const isDark = theme === 'dark';
@@ -536,12 +538,11 @@ const fetchRows = useCallback(async (offset: number, count: number) => {
     throw new Error(res.error.message);
   }
 
-  const isTenant = membership?.role === 'tenant';
   if (isTenant) {
     items = items.filter(t => !t.internal);
   }
   return items;
-}, [buildQueryParams, membership?.role]);
+}, [buildQueryParams, isTenant]);
 
 const fetchTickets = useCallback(async ({ queryKey }: { queryKey: readonly unknown[] }) => {
   if (!isValidProperty) return { tickets: [] as Ticket[], hasMore: false, loaded: 0 };
@@ -629,11 +630,11 @@ const displayedTickets = useMemo(() => {
         // High priority + active status
         if (t.priority === 'high' && !['resolved', 'closed'].includes(t.status)) return true;
         // Client-raised ticket: creator is a tenant user (cross-referenced via property_memberships.role)
-        // Only tickets where is_internal=false AND creator.role='tenant' are client-raised.
-        // Property admin/staff tickets have is_internal=true or creator.role != 'tenant'.
+        // Only tickets where internal=false AND creator.role='tenant' are client-raised.
+        // Property admin/staff tickets have internal=true or creator.role != 'tenant'.
         const creatorRoles = t.creator?.property_memberships;
         const isTenantCreator = creatorRoles?.some(m => m.role === 'tenant') ?? false;
-        if (t.is_internal === false && isTenantCreator && !['resolved', 'closed'].includes(t.status)) return true;
+        if (t.internal === false && isTenantCreator && !['resolved', 'closed'].includes(t.status)) return true;
         // Stale ticket (>3 days open with active status)
         const daysOpen = (Date.now() - new Date(t.created_at).getTime()) / (1000 * 60 * 60 * 24);
         if (daysOpen > 3 && ['open', 'assigned', 'in_progress'].includes(t.status)) return true;

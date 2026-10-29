@@ -949,16 +949,17 @@ export default function ChecklistScreen() {
   }, [tplEndTime]);
 
   // ── Permissions ──────────────────────────────────────────────────────────────
+  // Web SOPDashboard: property role, else org role, else 'staff'; then the same admin role list.
   const isAdmin = useMemo(() => {
     if (!membership || !propertyId) return false;
-    const prop = membership.properties.find((p) => p.id === propertyId);
-    if (!prop) return false;
+    const prop = membership.properties?.find((p) => p.id === propertyId);
+    const userRole = prop?.role || membership.org_role || "staff";
     return [
       "property_admin",
       "org_admin",
       "org_super_admin",
       "master_admin",
-    ].includes(prop.role.toLowerCase());
+    ].includes(userRole.toLowerCase());
   }, [membership, propertyId]);
 
   // Step sign-off: admins, or the approver set in checklist settings (same rule as the server route)

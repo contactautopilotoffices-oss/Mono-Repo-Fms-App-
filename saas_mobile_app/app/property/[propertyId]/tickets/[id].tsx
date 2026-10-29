@@ -28,6 +28,7 @@ import { toast } from '@/lib/toast';
 import { haptics } from '@/lib/haptics';
 import { friendlyError } from '@/lib/errors';
 import AppSheet from '@/components/ui/AppSheet';
+import IconButton from '@/components/ui/IconButton';
 import PageTransition from '@/components/ui/PageTransition';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 
@@ -46,7 +47,7 @@ import VideoPreviewModal from '@/components/shared/VideoPreviewModal';
 import ProcurementCatalogModal from '@/components/procurement/ProcurementCatalogModal';
 import VendorProcurementCard from '@/components/tickets/VendorProcurementCard';
 import { compressImage, getStoragePath, getStoragePathForSlot, readFileAsArrayBuffer } from '@/utils/mediaUtils';
-import { MOBILE_API_BASE, uploadTicketMedia, deleteTicketMedia, markMaterialRequestDelivered } from '@/utils/api/mobileApi';
+import { MOBILE_API_BASE, uploadTicketMedia, deleteTicketMedia, markMaterialRequestDelivered, deleteMaterialRequest } from '@/utils/api/mobileApi';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system';
 import { File, Paths } from 'expo-file-system';
@@ -314,6 +315,8 @@ export default function TicketDetailScreen() {
   // Mark Delivered: photos picked per request, and which request is being saved
   const [deliveryPhotos, setDeliveryPhotos] = useState<Record<string, string[]>>({});
   const [deliveringReqId, setDeliveringReqId] = useState<string | null>(null);
+  const [deletingReqId, setDeletingReqId] = useState<string | null>(null);
+  const deletingReqRef = useRef(false);
   const [validationEnabled, setValidationEnabled] = useState(false);
   const [userNameMap, setUserNameMap] = useState<Record<string, string>>({});
   const [showLoggersMenu, setShowLoggersMenu] = useState(false);
@@ -661,7 +664,9 @@ export default function TicketDetailScreen() {
 
     let newStatus = ticket.status;
     if (mstId) {
-      if (['open', 'closed', 'resolved'].includes(ticket.status)) {
+      // Reassign is offered at any status (web parity). The server's saved row
+      // (status 'assigned') replaces this optimistic guess once it answers.
+      if (['open', 'closed', 'resolved', 'pending_validation'].includes(ticket.status)) {
         newStatus = 'assigned';
       }
     } else {
@@ -679,7 +684,7 @@ export default function TicketDetailScreen() {
     optimisticTicket.assigned_to = mstId || null;
     optimisticTicket.assigned_at = mstId ? new Date().toISOString() : undefined;
 
-    if (['closed', 'resolved'].includes(ticket.status) && newStatus === 'assigned') {
+    if (['closed', 'resolved', 'pending_validation'].includes(ticket.status) && newStatus === 'assigned') {
       optimisticTicket.resolved_at = undefined;
       optimisticTicket.total_paused_minutes = 0;
     }
@@ -692,7 +697,7 @@ export default function TicketDetailScreen() {
       assigned_at: mstId ? new Date().toISOString() : null,
     };
 
-    if (['closed', 'resolved'].includes(ticket.status) && newStatus === 'assigned') {
+    if (['closed', 'resolved', 'pending_validation'].includes(ticket.status) && newStatus === 'assigned') {
       updates.resolved_at = null;
       updates.total_paused_minutes = 0;
     }
@@ -1038,8 +1043,11 @@ export default function TicketDetailScreen() {
   const canForceClose = canManage && !!ticket && ticket.status !== 'closed';
   // Web: Log Asset Work uses the same gate as Complete Task (assigned to me + in progress)
   const canLogAssetWork = isAssignee && ticket?.status === 'in_progress';
-  // Existing mobile work-action block (start / complete / reassign / reopen)
+  // Existing mobile work-action block (start / complete)
   const showWorkActions = canOperateOnTicket && !isTenant && !['resolved', 'pending_validation'].includes(ticket?.status ?? '');
+  // Web action bar: Reassign for MST / staff and for admins (canManage), at any status
+  // (closed included — web has no separate Reopen there; reassigning reopens on the server).
+  const canReassign = !!ticket && (webRole === 'mst' || webRole === 'staff' || canManage);
 
   // Same rule as web: admins, procurement users and the requester can mark an
   // approved/ordered request as delivered (received).
@@ -1049,6 +1057,57 @@ export default function TicketDetailScreen() {
   const isProcurementRole = currentUserRole === 'procurement' || membership?.org_role === 'procurement';
   const canMarkDelivered = (req: any) =>
     ['ordered', 'approved'].includes(req.status) && (isAdminLike || isProcurementRole || req.requested_by === authUser?.id);
+
+  // Web ticket page: the requester can delete their own request while it is
+  // pending quotation / pending approval / rejected (server DELETE enforces the same rule).
+  const canDeleteMaterialRequest = (req: any) =>
+    ['pending_quotation', 'pending_approval', 'rejected'].includes(req.status) &&
+    !!authUser?.id && req.requested_by === authUser.id;
+
+  const handleDeleteMaterialRequest = (requestId: string) => {
+    Alert.alert('Delete Material Request', 'Are you sure you want to delete this request? This cannot be undone.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          if (deletingReqRef.current) return;
+          deletingReqRef.current = true;
+          setDeletingReqId(requestId);
+          try {
+            await deleteMaterialRequest(requestId);
+            toast.success('Material request deleted');
+            refetch();
+          } catch (err) {
+            toast.fromError(err, "Couldn't delete the request.");
+          } finally {
+            deletingReqRef.current = false;
+            setDeletingReqId(null);
+          }
+        },
+      },
+    ]);
+  };
+
+  const renderDeleteMaterialRequest = (req: any) => {
+    if (!canDeleteMaterialRequest(req)) return null;
+    if (deletingReqId === req.id) {
+      return (
+        <View style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}>
+          <ActivityIndicator size="small" color="#EF4444" />
+        </View>
+      );
+    }
+    return (
+      <IconButton
+        icon="trash-outline"
+        size={18}
+        color="#EF4444"
+        accessibilityLabel="Delete material request"
+        onPress={() => handleDeleteMaterialRequest(req.id)}
+      />
+    );
+  };
 
   const pickDeliveryPhotos = async (requestId: string) => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -1394,7 +1453,7 @@ export default function TicketDetailScreen() {
           />
 
           {/* Actions Section — Accessible to all roles for reassignment/management */}
-          {(showWorkActions || canClaim || canForceClose || canLogAssetWork) && (
+          {(showWorkActions || canReassign || canClaim || canForceClose || canLogAssetWork) && (
             <SafeBlurView intensity={60} tint={blurTint} style={[styles.card, { borderColor, backgroundColor: glassCardBg }]}>
               <Text style={[styles.sectionTitle, { color: textPrimary }]}>Ticket Actions</Text>
 
@@ -1414,10 +1473,10 @@ export default function TicketDetailScreen() {
                 </TouchableOpacity>
               )}
 
-              {showWorkActions && (
+              {(showWorkActions || canReassign) && (
               <View style={styles.primaryActionRow}>
                 {/* Start Work — Only for the assigned technician */}
-                {isAssignee && ['assigned', 'open', 'waitlist'].includes(ticket.status) && (
+                {showWorkActions && isAssignee && ['assigned', 'open', 'waitlist'].includes(ticket.status) && (
                   <TouchableOpacity
                     style={[styles.primaryBlockBtn, { backgroundColor: '#3B82F6', flex: 1 }]}
                     onPress={handleStartWork}
@@ -1428,7 +1487,7 @@ export default function TicketDetailScreen() {
                   </TouchableOpacity>
                 )}
                 {/* Complete / Send for Validation — Only for the assigned technician */}
-                {isAssignee && ticket.status === 'in_progress' && (
+                {showWorkActions && isAssignee && ticket.status === 'in_progress' && (
                   <TouchableOpacity
                     style={[styles.primaryBlockBtn, { backgroundColor: validationEnabled && !ticket.internal ? '#8B5CF6' : '#10B981', flex: 1 }]}
                     onPress={handleCompleteWork}
@@ -1441,29 +1500,14 @@ export default function TicketDetailScreen() {
                   </TouchableOpacity>
                 )}
 
-                {/* Reassign — always shown except when closed */}
-                {ticket.status !== 'closed' && (
+                {/* Reassign — web: MST / staff / admins, at any status */}
+                {canReassign && (
                   <TouchableOpacity
                     style={[styles.primaryBlockBtn, { backgroundColor: isDark ? '#2D3748' : '#F1F5F9', flex: 1, shadowOpacity: 0 }]}
                     onPress={() => setShowAssigneePicker(true)}
                   >
                     <Ionicons name="swap-horizontal" size={18} color={textPrimary} />
                     <Text style={[styles.primaryBlockBtnText, { color: textPrimary }]}>Reassign</Text>
-                  </TouchableOpacity>
-                )}
-                {/* Reopen — for closed tickets */}
-                {ticket.status === 'closed' && (
-                  <TouchableOpacity
-                    style={[styles.primaryBlockBtn, { backgroundColor: '#F59E0B', flex: 1 }]}
-                    onPress={() => setShowAssigneePicker(true)}
-                    disabled={updatingStatus}
-                  >
-                    {updatingStatus ? (
-                      <ActivityIndicator size="small" color="#FFF" />
-                    ) : (
-                      <Ionicons name="refresh-circle" size={20} color="#FFF" />
-                    )}
-                    <Text style={styles.primaryBlockBtnText}>Reopen</Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -2097,7 +2141,8 @@ export default function TicketDetailScreen() {
                               Requested by {requesterName}
                             </Text>
                           </View>
-                          <View style={{ 
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                          <View style={{
                             backgroundColor: req.status === 'delivered' ? 'rgba(16,185,129,0.1)' : req.status === 'rejected' ? 'rgba(239,68,68,0.1)' : 'rgba(245,158,11,0.1)', 
                             paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 
                           }}>
@@ -2107,6 +2152,8 @@ export default function TicketDetailScreen() {
                             }}>
                               {req.status === 'pending_quotation' ? 'PENDING QUOTATION' : req.status?.toUpperCase().replace('_', ' ')}
                             </Text>
+                          </View>
+                          {renderDeleteMaterialRequest(req)}
                           </View>
                         </View>
 
@@ -2581,10 +2628,13 @@ export default function TicketDetailScreen() {
                           <Text style={{ color: textPrimary, fontWeight: '700', fontSize: 15 }}>Order #{req.id.slice(0, 8).toUpperCase()}</Text>
                           <Text style={{ color: textSecondary, fontSize: 12, marginTop: 2 }}>By {requesterName}</Text>
                         </View>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                         <View style={{ backgroundColor: req.status === 'delivered' ? 'rgba(16,185,129,0.1)' : req.status === 'rejected' ? 'rgba(239,68,68,0.1)' : 'rgba(245,158,11,0.1)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 }}>
                           <Text style={{ fontSize: 11, fontWeight: '700', color: req.status === 'delivered' ? '#10B981' : req.status === 'rejected' ? '#EF4444' : '#F59E0B' }}>
                             {req.status === 'pending_quotation' ? 'PENDING QUOTATION' : req.status?.toUpperCase().replace('_', ' ')}
                           </Text>
+                        </View>
+                        {renderDeleteMaterialRequest(req)}
                         </View>
                       </View>
                       <Text style={{ color: textSecondary, fontSize: 12, marginTop: 8 }}>{formatDate(req.created_at)}</Text>

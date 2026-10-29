@@ -73,6 +73,18 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       .single();
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+    // Web ticket page logs every posted comment (logActivity("comment_added", null, "Comment")).
+    // Best effort: the comment is already saved, so a log failure must not fail the request.
+    const { error: logError } = await admin.from("ticket_activity_log").insert({
+      ticket_id: id,
+      user_id: auth.user.id,
+      action: "comment_added",
+      old_value: null,
+      new_value: "Comment",
+    });
+    if (logError) console.error("[saas-mobile-server] tickets/[id]/comments activity log error:", logError);
+
     return NextResponse.json({ success: true, data });
   } catch (error) {
     console.error("[saas-mobile-server] tickets/[id]/comments POST error:", error);

@@ -9,7 +9,6 @@ export { ticketService } from './ticketService';
 export { userService } from './userService';
 export { reportService } from './reportService';
 export { stockService } from './stockService';
-export { sopService } from './sopService';
 export { vmsService } from './vmsService';
 export { ppmService } from './ppmService';
 export { checklistService } from './checklistService';

@@ -39,8 +39,8 @@ export async function GET(request: NextRequest) {
         .eq("is_active", true)
         .maybeSingle(),
     ]);
-    // Same admin rule as GET /api/checklist (property membership role)
-    const isAdmin = isChecklistAdminRole(membership?.role);
+    // Same admin rule as GET /api/checklist: property role, then the org-level role from getPropertyAccess
+    const isAdmin = isChecklistAdminRole(membership?.role ?? access.role);
     const userId = auth.user.id;
     const visibleIds = (templates ?? [])
       .filter((t: any) => isAdmin || !t.assigned_to || t.assigned_to.length === 0 || t.assigned_to.includes(userId))

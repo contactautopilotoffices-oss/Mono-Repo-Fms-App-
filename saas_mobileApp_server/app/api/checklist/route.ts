@@ -83,7 +83,8 @@ export async function GET(request: NextRequest) {
 
     // Determine if this user is an admin for this property
     const userMembership = (members ?? []).find((m: any) => (m.users?.id || m.user_id) === auth.user!.id);
-    const userRole = userMembership?.role?.toLowerCase() ?? "";
+    // Property role first, then the org-level role getPropertyAccess resolved (web SOPDashboard falls back the same way).
+    const userRole = (userMembership?.role ?? access.role ?? "").toLowerCase();
     const isAdmin = ADMIN_ROLES.includes(userRole);
 
     // Filter templates: admins see all; others only see templates where
