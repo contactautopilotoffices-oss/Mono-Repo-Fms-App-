@@ -13,6 +13,11 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  * the employee themself, or has_electricity_access(org) — org_super_admin / master_admin /
  * ops_super_admin of that organization. Anyone else gets score null and no strikes, which
  * the app renders the same way web does (a clean 100).
+ *
+ * Contests (web ReliabilityBadge: "Only the subject can see their own contest threads"):
+ * when the caller IS the user, their own employee_reliability_contests rows are returned too,
+ * read with the caller's token (RLS: user_id = auth.uid()). `is_own_record` tells the app
+ * whether to offer the Contest action — web only offers it on the viewer's own record.
  */
 export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
@@ -47,9 +52,25 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       .order("created_at", { ascending: false })
       .limit(20);
 
+    const isOwnRecord = auth.user.id === userId;
+    let contests: unknown[] = [];
+    if (isOwnRecord) {
+      const { data: rows, error: contestsError } = await supabase
+        .from("employee_reliability_contests")
+        .select("id, event_id, status, reason, resolution_note, created_at, reviewed_at")
+        .eq("user_id", auth.user.id)
+        .order("created_at", { ascending: false })
+        .limit(200);
+      // Web ignores a failed contests read (the table may not be provisioned yet).
+      if (contestsError) console.warn("[users/[id]/reliability] contests unavailable:", contestsError.message);
+      else contests = rows ?? [];
+    }
+
     return NextResponse.json({
       score: scoreError ? null : score ?? null,
       strikes: strikes ?? [],
+      is_own_record: isOwnRecord,
+      contests,
     });
   } catch (error) {
     console.error("[users/[id]/reliability] error:", error);

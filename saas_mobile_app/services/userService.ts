@@ -668,16 +668,63 @@ export interface ReliabilityStrike {
   is_overturned: boolean;
 }
 
+/** Web employee_reliability_contests row (only the subject ever receives their own). */
+export interface ReliabilityContest {
+  id: string;
+  event_id: string;
+  status: 'open' | 'upheld' | 'overturned';
+  reason: string;
+  resolution_note: string | null;
+  created_at?: string;
+  reviewed_at?: string | null;
+}
+
+export interface ReliabilityResult {
+  score: ReliabilityScore | null;
+  strikes: ReliabilityStrike[];
+  /** The viewer is the person the record is about — web only offers Contest then. */
+  isOwnRecord: boolean;
+  contests: ReliabilityContest[];
+  error?: string;
+}
+
 /**
  * Web reads employee_reliability_scores + the last 20 strikes under RLS (the employee, or
  * org/ops super admins of the organization); the server route runs those reads as the caller.
+ * On the caller's own record it also returns their contests (web: GET /api/reliability/contests?scope=mine).
  */
-export async function fetchReliability(userId: string): Promise<{ score: ReliabilityScore | null; strikes: ReliabilityStrike[]; error?: string }> {
-  const res = await serverApi.get<{ score?: ReliabilityScore | null; strikes?: ReliabilityStrike[] }>(
-    `/api/users/${encodeURIComponent(userId)}/reliability`,
-  );
-  if (res.error) return { score: null, strikes: [], error: readServerError(res.error.message).message };
-  return { score: res.data?.score ?? null, strikes: Array.isArray(res.data?.strikes) ? res.data!.strikes : [] };
+export async function fetchReliability(userId: string): Promise<ReliabilityResult> {
+  const res = await serverApi.get<{
+    score?: ReliabilityScore | null;
+    strikes?: ReliabilityStrike[];
+    is_own_record?: boolean;
+    contests?: ReliabilityContest[];
+  }>(`/api/users/${encodeURIComponent(userId)}/reliability`);
+  if (res.error) {
+    return { score: null, strikes: [], isOwnRecord: false, contests: [], error: readServerError(res.error.message).message };
+  }
+  return {
+    score: res.data?.score ?? null,
+    strikes: Array.isArray(res.data?.strikes) ? res.data!.strikes : [],
+    isOwnRecord: res.data?.is_own_record === true,
+    contests: Array.isArray(res.data?.contests) ? res.data!.contests : [],
+  };
+}
+
+/**
+ * Web StrikeRow "Submit for review": POST /api/reliability/contests { event_id, reason }.
+ * The server only accepts the subject's own, not-overturned strike, once, with a reason of 10+ chars.
+ */
+export async function submitReliabilityContest(eventId: string, reason: string): Promise<{ contest?: ReliabilityContest; error?: string }> {
+  const res = await serverApi.post<{ contest?: ReliabilityContest }>('/api/reliability/contests', { event_id: eventId, reason });
+  if (res.error) {
+    const raw = res.error.message;
+    const parsed = readServerError(raw);
+    // The route's { error } messages are written for people; raw transport text never reaches the UI.
+    const fromServer = parsed.message !== raw || res.error.code === 'NETWORK_ERROR';
+    return { error: fromServer ? parsed.message : "Couldn't file the contest. Please try again." };
+  }
+  return { contest: res.data?.contest };
 }
 
 export default userService;

@@ -80,6 +80,7 @@ import { Audio } from 'expo-av';
 import { useWindowDimensions } from 'react-native';
 
 import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
+import ReliabilityPanel from '@/components/users/ReliabilityPanel';
 // ─── Types ───────────────────────────────────────────────────────────────────
 
 interface Ticket {
@@ -1004,6 +1005,9 @@ export default function LovableMstDashboard({ propertyId }: Props) {
             </View>
           </View>
         </Animated.View>
+
+        {/* Own reliability score and strikes, with Contest (web MstDashboard shows ReliabilityBadge for the employee) */}
+        {user?.id ? <ReliabilityPanel userId={user.id} /> : null}
 
         {/* Lifetime stats */}
         <View style={styles.profileStatsGrid}>
