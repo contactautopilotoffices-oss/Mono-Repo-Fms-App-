@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, FlatList, RefreshControl, TouchableOpacity, Platform } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
+import { rowEntering } from '@/components/ui/FadeInView';
 import Svg, { Path, Circle } from 'react-native-svg';
 import TicketCard from '@/components/shared/TicketCard';
 
@@ -92,7 +93,7 @@ export function RequestsTab({ tickets, onRefresh, refreshing, onTicketPress, onC
         data={filtered}
         keyExtractor={(item) => item.id}
         renderItem={({ item, index }) => (
-          <Animated.View entering={FadeInDown.delay(index * 60).springify()} style={styles.cardWrapper}>
+          <Animated.View entering={rowEntering(index)} style={styles.cardWrapper}>
             <TicketCard
               id={item.id}
               title={item.title || ''}

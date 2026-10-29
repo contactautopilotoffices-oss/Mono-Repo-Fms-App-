@@ -1,5 +1,5 @@
 // @ts-nocheck
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
@@ -29,7 +29,9 @@ import { queryKeys } from '@/utils/queryKeys';
 import { Ionicons } from '@expo/vector-icons';
 import { FlashList } from '@shopify/flash-list';
 import { Trash2, ChevronDown, Calendar, Download, CheckSquare, Square } from 'lucide-react-native';
-import SkeletonLoader from '@/components/ui/SkeletonLoader';
+import { LoadingState, ErrorState, EmptyState } from '@/components/ui/StateViews';
+import { toast } from '@/lib/toast';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { CustomDatePicker } from '@/components/shared/CustomDatePicker';
 import { shareTextFile } from '@/components/water/serverFile';
 
@@ -95,6 +97,8 @@ export default function WaterHistoryScreen() {
     data: readings,
     isLoading: readingsLoading,
     isFetching: readingsFetching,
+    isError: readingsError,
+    error: readingsErr,
     refetch: refetchReadings,
   } = useServerQuery(
     [...queryKeys.property.water(propertyId), 'history', selectedSourceId, fromDate, toDate],
@@ -109,6 +113,9 @@ export default function WaterHistoryScreen() {
     },
     { staleTime: 1000 * 60 * 2, refetchOnMount: true }
   );
+
+  const refreshAll = useCallback(() => Promise.all([refetch(), refetchReadings()]), [refetch, refetchReadings]);
+  const { refreshing, onRefresh } = usePullToRefresh(refreshAll);
 
   const sortedReadings = useMemo(() => {
     return (readings ?? []).slice().sort((a, b) =>
@@ -160,7 +167,7 @@ export default function WaterHistoryScreen() {
           style: 'destructive',
           onPress: async () => {
             const res = await waterService.deleteReading(reading.id);
-            if (!res.success) Alert.alert('Error', String(res.error));
+            if (!res.success) toast.fromError(res.error, "Couldn't delete the reading.");
             invalidateAll();
           }
         }
@@ -203,7 +210,8 @@ export default function WaterHistoryScreen() {
             setDeleteMode(false);
             setIsBulkDeleting(false);
             invalidateAll();
-            Alert.alert('Done', `Deleted ${deleted} reading(s)${failed > 0 ? `. ${failed} failed.` : '.'}`);
+            if (failed > 0) toast.warning(`Deleted ${deleted} reading(s)`, `${failed} couldn't be deleted.`);
+            else toast.success(`Deleted ${deleted} reading(s)`);
           },
         },
       ]
@@ -213,7 +221,7 @@ export default function WaterHistoryScreen() {
   // Same columns as web handleExportCSV.
   const handleExportCSV = async () => {
     if (filteredReadings.length === 0) {
-      Alert.alert('Nothing to export', 'There are no readings in the current view.');
+      toast.info('Nothing to export', 'There are no readings in the current view.');
       return;
     }
     const q = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
@@ -234,7 +242,7 @@ export default function WaterHistoryScreen() {
     try {
       await shareTextFile(csv, `Water_History_${fromDate}_to_${toDate}.csv`);
     } catch (e: any) {
-      Alert.alert('Export Failed', e?.message || 'Could not create the CSV file.');
+      toast.fromError(e, "Couldn't create the CSV file.");
     }
   };
 
@@ -424,10 +432,15 @@ export default function WaterHistoryScreen() {
         </View>
       </View>
 
-      {isLoading || readingsLoading ? (
-        <View style={{ flex: 1, padding: 16 }}>
-          <SkeletonLoader type="list" count={5} />
-        </View>
+      {(isLoading && !data) || (readingsLoading && !readings) ? (
+        <LoadingState variant="list" count={6} />
+      ) : readingsError && !readings ? (
+        <ErrorState
+          error={readingsErr}
+          fallback="We couldn't load water readings. Please try again."
+          onRetry={() => refreshAll()}
+          retrying={readingsFetching}
+        />
       ) : (
         <FlashList
           data={filteredReadings}
@@ -438,8 +451,8 @@ export default function WaterHistoryScreen() {
           estimatedItemSize={80}
           refreshControl={
             <RefreshControl
-              refreshing={(readingsFetching && !readingsLoading) || (isFetching && !isLoading)}
-              onRefresh={() => { refetch(); refetchReadings(); }}
+              refreshing={refreshing}
+              onRefresh={onRefresh}
               tintColor={colors.primary}
             />
           }
@@ -449,9 +462,7 @@ export default function WaterHistoryScreen() {
             </Text>
           }
           ListEmptyComponent={
-            <View style={styles.empty}>
-              <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No readings found.</Text>
-            </View>
+            <EmptyState icon="water-outline" title="No readings found" message="Try a different date range or source." compact />
           }
         />
       )}

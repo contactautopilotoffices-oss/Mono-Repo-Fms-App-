@@ -1,18 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TextInput,
   TouchableOpacity,
-  Modal,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
   ActivityIndicator,
-  Alert,
 } from 'react-native';
-import { X, Droplets, Truck } from 'lucide-react-native';
+import { Droplets, Truck } from 'lucide-react-native';
+import AppSheet from '@/components/ui/AppSheet';
+import { toast } from '@/lib/toast';
 import { Colors } from '@/constants/Colors';
 import { WaterSource, WaterSourceType } from '@/services/waterService';
 
@@ -33,6 +30,7 @@ export function WaterSourceModal({ visible, onClose, source, onSave, colors, isD
   const [capacity, setCapacity] = useState('');
   const [initialRate, setInitialRate] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
   useEffect(() => {
     if (visible) {
@@ -47,7 +45,8 @@ export function WaterSourceModal({ visible, onClose, source, onSave, colors, isD
   const rateInvalid = rateValue !== null && (!Number.isFinite(rateValue) || rateValue < 0);
 
   const handleSave = async () => {
-    if (!name.trim() || rateInvalid) return;
+    if (!name.trim() || rateInvalid || submittingRef.current) return;
+    submittingRef.current = true;
     setIsSubmitting(true);
     try {
       await onSave({
@@ -58,8 +57,9 @@ export function WaterSourceModal({ visible, onClose, source, onSave, colors, isD
       });
       onClose();
     } catch (e: any) {
-      Alert.alert("Error", e?.message || "Failed to save source");
+      toast.fromError(e, "Couldn't save the source.");
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -70,93 +70,79 @@ export function WaterSourceModal({ visible, onClose, source, onSave, colors, isD
   ];
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.modalOverlay}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          style={{ flex: 1, justifyContent: "flex-end" }}
+    <AppSheet
+      visible={visible}
+      onClose={onClose}
+      title={source ? 'Edit Source' : 'Add Water Source'}
+      dismissible={!isSubmitting}
+      footer={
+        <TouchableOpacity
+          style={[styles.submitBtn, { backgroundColor: name.trim() && !rateInvalid ? '#0EA5E9' : colors.border, opacity: isSubmitting ? 0.7 : 1 }]}
+          disabled={!name.trim() || rateInvalid || isSubmitting}
+          onPress={handleSave}
         >
-          <View style={[styles.sheetContent, { backgroundColor: colors.card }]}>
-            <View style={[styles.sheetHeaderRow, { borderBottomColor: colors.border }]}>
-              <Text style={[styles.sheetTitle, { color: colors.text }]}>
-                {source ? 'Edit Source' : 'Add Water Source'}
-              </Text>
-              <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                <X size={22} color={colors.textSecondary} />
-              </TouchableOpacity>
-            </View>
+          {isSubmitting ? <ActivityIndicator color="#fff" size="small" /> : (
+            <Text style={[styles.submitBtnText, { color: '#fff' }]}>{source ? 'Update Source' : 'Add Source'}</Text>
+          )}
+        </TouchableOpacity>
+      }
+    >
+      <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Source Name</Text>
+      <TextInput
+        style={[styles.input, { backgroundColor: colors.background, borderColor: colors.border, color: colors.text }]}
+        value={name}
+        onChangeText={setName}
+        placeholder="e.g. 20L Bisleri Jar"
+        placeholderTextColor={colors.textTertiary}
+      />
 
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
-              <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Source Name</Text>
-              <TextInput
-                style={[styles.input, { backgroundColor: colors.background, borderColor: colors.border, color: colors.text }]}
-                value={name}
-                onChangeText={setName}
-                placeholder="e.g. 20L Bisleri Jar"
-                placeholderTextColor={colors.textTertiary}
-              />
-
-              <Text style={[styles.fieldLabel, { color: colors.textSecondary, marginTop: 16 }]}>Source Type</Text>
-              <View style={styles.typeRow}>
-                {typeOptions.map((opt) => (
-                  <TouchableOpacity
-                    key={opt.value}
-                    style={[
-                      styles.typeBtn,
-                      { backgroundColor: colors.background, borderColor: colors.border },
-                      sourceType === opt.value && { borderColor: '#0EA5E9', backgroundColor: isDark ? 'rgba(14,165,233,0.15)' : '#e0f2fe' }
-                    ]}
-                    onPress={() => setSourceType(opt.value)}
-                  >
-                    {opt.icon}
-                    <Text style={[styles.typeBtnText, { color: sourceType === opt.value ? '#0EA5E9' : colors.text }]}>{opt.label}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-
-              <Text style={[styles.fieldLabel, { color: colors.textSecondary, marginTop: 16 }]}>Capacity (Litres)</Text>
-              <TextInput
-                style={[styles.input, { backgroundColor: colors.background, borderColor: colors.border, color: colors.text }]}
-                value={capacity}
-                onChangeText={setCapacity}
-                placeholder="e.g. 20"
-                placeholderTextColor={colors.textTertiary}
-                keyboardType="decimal-pad"
-              />
-
-              {!source && (
-                <>
-                  <Text style={[styles.fieldLabel, { color: colors.textSecondary, marginTop: 16 }]}>
-                    Initial Rate per {sourceType === 'jar' ? 'Jar' : 'Load'} (₹) — optional
-                  </Text>
-                  <TextInput
-                    style={[styles.input, { backgroundColor: colors.background, borderColor: rateInvalid ? '#ef4444' : colors.border, color: colors.text }]}
-                    value={initialRate}
-                    onChangeText={setInitialRate}
-                    placeholder="e.g. 45"
-                    placeholderTextColor={colors.textTertiary}
-                    keyboardType="decimal-pad"
-                  />
-                  <Text style={{ color: colors.textTertiary, fontSize: 12, marginTop: 6 }}>
-                    Effective from today. You can change it later in Water Costs.
-                  </Text>
-                </>
-              )}
-
-              <TouchableOpacity
-                style={[styles.submitBtn, { backgroundColor: name.trim() && !rateInvalid ? '#0EA5E9' : colors.border }]}
-                disabled={!name.trim() || rateInvalid || isSubmitting}
-                onPress={handleSave}
-              >
-                {isSubmitting ? <ActivityIndicator color="#fff" size="small" /> : (
-                  <Text style={[styles.submitBtnText, { color: '#fff' }]}>{source ? 'Update Source' : 'Add Source'}</Text>
-                )}
-              </TouchableOpacity>
-            </ScrollView>
-          </View>
-        </KeyboardAvoidingView>
+      <Text style={[styles.fieldLabel, { color: colors.textSecondary, marginTop: 16 }]}>Source Type</Text>
+      <View style={styles.typeRow}>
+        {typeOptions.map((opt) => (
+          <TouchableOpacity
+            key={opt.value}
+            style={[
+              styles.typeBtn,
+              { backgroundColor: colors.background, borderColor: colors.border },
+              sourceType === opt.value && { borderColor: '#0EA5E9', backgroundColor: isDark ? 'rgba(14,165,233,0.15)' : '#e0f2fe' }
+            ]}
+            onPress={() => setSourceType(opt.value)}
+          >
+            {opt.icon}
+            <Text style={[styles.typeBtnText, { color: sourceType === opt.value ? '#0EA5E9' : colors.text }]}>{opt.label}</Text>
+          </TouchableOpacity>
+        ))}
       </View>
-    </Modal>
+
+      <Text style={[styles.fieldLabel, { color: colors.textSecondary, marginTop: 16 }]}>Capacity (Litres)</Text>
+      <TextInput
+        style={[styles.input, { backgroundColor: colors.background, borderColor: colors.border, color: colors.text }]}
+        value={capacity}
+        onChangeText={setCapacity}
+        placeholder="e.g. 20"
+        placeholderTextColor={colors.textTertiary}
+        keyboardType="decimal-pad"
+      />
+
+      {!source && (
+        <>
+          <Text style={[styles.fieldLabel, { color: colors.textSecondary, marginTop: 16 }]}>
+            Initial Rate per {sourceType === 'jar' ? 'Jar' : 'Load'} (₹) — optional
+          </Text>
+          <TextInput
+            style={[styles.input, { backgroundColor: colors.background, borderColor: rateInvalid ? '#ef4444' : colors.border, color: colors.text }]}
+            value={initialRate}
+            onChangeText={setInitialRate}
+            placeholder="e.g. 45"
+            placeholderTextColor={colors.textTertiary}
+            keyboardType="decimal-pad"
+          />
+          <Text style={{ color: colors.textTertiary, fontSize: 12, marginTop: 6 }}>
+            Effective from today. You can change it later in Water Costs.
+          </Text>
+        </>
+      )}
+    </AppSheet>
   );
 }
 
@@ -223,7 +209,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 16,
     borderRadius: 16,
-    marginTop: 24,
   },
   submitBtnText: {
     fontSize: 14,

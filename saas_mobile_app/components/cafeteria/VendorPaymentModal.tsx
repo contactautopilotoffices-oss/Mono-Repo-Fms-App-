@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Modal, ActivityIndicator } from 'react-native';
-import { X, Smartphone, CreditCard, Landmark, Wallet, CheckCircle2 } from 'lucide-react-native';
+import { Smartphone, CreditCard, Landmark, Wallet, CheckCircle2 } from 'lucide-react-native';
+import IconButton from '@/components/ui/IconButton';
+import { friendlyError } from '@/lib/errors';
 
 type Method = 'upi' | 'card' | 'netbanking' | 'paytm';
 
@@ -39,14 +41,14 @@ export function VendorPaymentModal({ visible, onClose, amountDue, vendorName, on
   }, [visible]);
 
   const handlePay = async () => {
-    if (!method) return;
+    if (!method || step === 'processing') return;
     setError(null);
     setStep('processing');
     try {
       await onPay({ method, amount: amountDue });
       setStep('success');
     } catch (e: any) {
-      setError(e?.message || 'Payment could not be recorded');
+      setError(friendlyError(e, "The payment couldn't be recorded. Please try again."));
       setStep('method');
     }
   };
@@ -54,7 +56,7 @@ export function VendorPaymentModal({ visible, onClose, amountDue, vendorName, on
   const amountText = `₹${(Number(amountDue) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={step === 'processing' ? undefined : onClose}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={step === 'processing' ? () => {} : onClose}>
       <View style={styles.overlay}>
         <View style={styles.card}>
           <View style={styles.header}>
@@ -63,9 +65,7 @@ export function VendorPaymentModal({ visible, onClose, amountDue, vendorName, on
               <Text style={styles.headerTitle} numberOfLines={1}>{vendorName}</Text>
             </View>
             {step !== 'processing' && (
-              <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                <X size={22} color="#fff" />
-              </TouchableOpacity>
+              <IconButton accessibilityLabel="Close" onPress={onClose} size={22} color="#fff" />
             )}
           </View>
 

@@ -2,12 +2,16 @@
  * SVG-based chart components for mobile reports.
  * Uses react-native-svg directly (victory-native uses Skia which is incompatible with Expo SDK 54 / React 19).
  */
-import React from 'react';
-import { View, Text, StyleSheet, Dimensions } from 'react-native';
+import React, { memo } from 'react';
+import { View, Text, StyleSheet, useWindowDimensions } from 'react-native';
 import Svg, { Rect, Line, Text as SvgText, G } from 'react-native-svg';
+import { useTheme } from '@/context';
 
-const W = Dimensions.get('window').width;
-const CHART_WIDTH = W - 64;
+// Width follows the window (rotation / split screen) instead of a module-level snapshot.
+function useChartWidth() {
+  const { width } = useWindowDimensions();
+  return width - 64;
+}
 const CHART_HEIGHT = 180;
 const BAR_GAP = 4;
 
@@ -17,7 +21,9 @@ export interface BarChartData {
   series: { label: string; data: number[]; color: string }[];
 }
 
-export function BarChart({ data, title }: { data: BarChartData; title?: string }) {
+function BarChartBase({ data, title }: { data: BarChartData; title?: string }) {
+  const CHART_WIDTH = useChartWidth();
+  const { colors } = useTheme();
   const { labels, series } = data;
   if (!labels.length) return null;
 
@@ -29,7 +35,7 @@ export function BarChart({ data, title }: { data: BarChartData; title?: string }
 
   return (
     <View style={$styles.chartWrap}>
-      {title && <Text style={$styles.chartTitle}>{title}</Text>}
+      {title && <Text style={[$styles.chartTitle, { color: colors.textPrimary }]}>{title}</Text>}
       <Svg width={CHART_WIDTH} height={CHART_HEIGHT}>
         {/* Y-axis grid lines */}
         {[0, 0.25, 0.5, 0.75, 1].map((frac, i) => {
@@ -90,13 +96,18 @@ export function BarChart({ data, title }: { data: BarChartData; title?: string }
   );
 }
 
+/** Memoised: only re-renders when `data` / `title` change (callers should memoise `data`). */
+export const BarChart = memo(BarChartBase);
+
 // ---- Line Chart ----
 export interface LineChartData {
   labels: string[];
   series: { label: string; data: number[]; color: string }[];
 }
 
-export function LineChart({ data, title }: { data: LineChartData; title?: string }) {
+function LineChartBase({ data, title }: { data: LineChartData; title?: string }) {
+  const CHART_WIDTH = useChartWidth();
+  const { colors } = useTheme();
   const { labels, series } = data;
   if (!labels.length) return null;
 
@@ -108,7 +119,7 @@ export function LineChart({ data, title }: { data: LineChartData; title?: string
 
   return (
     <View style={$styles.chartWrap}>
-      {title && <Text style={$styles.chartTitle}>{title}</Text>}
+      {title && <Text style={[$styles.chartTitle, { color: colors.textPrimary }]}>{title}</Text>}
       <Svg width={CHART_WIDTH} height={CHART_HEIGHT}>
         {/* Grid lines */}
         {[0, 0.5, 1].map((frac, i) => {
@@ -162,8 +173,10 @@ export function LineChart({ data, title }: { data: LineChartData; title?: string
   );
 }
 
+export const LineChart = memo(LineChartBase);
+
 // ---- KPI Card ----
-export function KPICard({ label, value, sub, color, trend }: {
+function KPICardBase({ label, value, sub, color, trend }: {
   label: string;
   value: string | number;
   sub?: string;
@@ -186,6 +199,8 @@ export function KPICard({ label, value, sub, color, trend }: {
     </View>
   );
 }
+
+export const KPICard = memo(KPICardBase);
 
 const $styles = StyleSheet.create({
   chartWrap: { marginBottom: 16 },

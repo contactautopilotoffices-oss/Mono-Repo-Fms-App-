@@ -10,10 +10,14 @@ import {
   TouchableOpacity,
   TextInput,
   ActivityIndicator,
-  Alert,
+  Platform,
 } from 'react-native';
+import IconButton from '@/components/ui/IconButton';
+import AppToast from '@/components/ui/AppToast';
+import { ErrorState, LoadingState } from '@/components/ui/StateViews';
+import { toast } from '@/lib/toast';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { X, ChevronDown, ChevronUp } from 'lucide-react-native';
+import { ChevronDown, ChevronUp } from 'lucide-react-native';
 import { useTheme } from '@/context';
 import { Colors } from '@/constants/Colors';
 import {
@@ -170,6 +174,7 @@ export default function OrgServiceSettingsModal({ visible, organizationId, organ
 
   const [tab, setTab] = useState<Tab>('notifications');
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   const [matrix, setMatrix] = useState<NotificationMatrix | null>(null);
   const [expandedModule, setExpandedModule] = useState<string | null>(null);
@@ -238,6 +243,8 @@ export default function OrgServiceSettingsModal({ visible, organizationId, organ
   };
 
   const save = async () => {
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     try {
       let patch: Partial<OrgSettings>;
@@ -245,7 +252,7 @@ export default function OrgServiceSettingsModal({ visible, organizationId, organ
         if (!matrix) return;
         patch = buildMatrixSavePayload(matrix) as Partial<OrgSettings>;
         await updateOrgSettings(organizationId, patch);
-        Alert.alert('Saved', 'Notification matrix and communication channels saved.');
+        toast.success('Notification settings saved');
       } else if (tab === 'email') {
         patch = {
           email_preferences: {
@@ -257,11 +264,11 @@ export default function OrgServiceSettingsModal({ visible, organizationId, organ
           },
         } as Partial<OrgSettings>;
         await updateOrgSettings(organizationId, patch);
-        Alert.alert('Saved', 'Email gateway settings saved.');
+        toast.success('Email settings saved');
       } else {
         patch = { whatsapp_templates: templates } as Partial<OrgSettings>;
         await updateOrgSettings(organizationId, patch);
-        Alert.alert('Saved', 'WhatsApp template campaign names saved.');
+        toast.success('WhatsApp templates saved');
       }
       // Fold the saved fields into the cache and mark it stale without refetching
       // now: an immediate refetch would re-seed the form and drop unsaved edits on
@@ -271,8 +278,9 @@ export default function OrgServiceSettingsModal({ visible, organizationId, organ
       queryClient.invalidateQueries({ queryKey: settingsKey, refetchType: 'none' });
     } catch (e) {
       console.error('[OrgServiceSettingsModal] save error:', e);
-      Alert.alert('Error', 'Failed to save settings.');
+      toast.fromError(e, "Couldn't save the settings.");
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -428,9 +436,7 @@ export default function OrgServiceSettingsModal({ visible, organizationId, organ
             <Text style={[styles.headerTitle, { color: colors.text }]}>Organization Settings</Text>
             {!!organizationName && <Text style={[styles.blockMeta, { color: colors.textSecondary }]}>{organizationName}</Text>}
           </View>
-          <TouchableOpacity onPress={onClose} style={{ padding: 6 }}>
-            <X size={24} color={colors.textSecondary} />
-          </TouchableOpacity>
+          <IconButton accessibilityLabel="Close" onPress={onClose} size={24} color={colors.textSecondary} />
         </View>
 
         <View style={styles.tabs}>
@@ -448,10 +454,10 @@ export default function OrgServiceSettingsModal({ visible, organizationId, organ
           ))}
         </View>
 
-        {loading ? (
-          <ActivityIndicator color="#708F96" style={{ marginTop: 40 }} />
+        {loading && !settings ? (
+          <LoadingState variant="cards" count={4} />
         ) : loadError ? (
-          <Text style={[styles.note, { color: colors.textSecondary, padding: 20 }]}>{loadError}</Text>
+          <ErrorState message={loadError} onRetry={() => settingsQuery.refetch()} retrying={settingsQuery.isFetching} />
         ) : (
           <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 100 }} keyboardShouldPersistTaps="handled">
             {tab === 'notifications' ? renderNotifications() : tab === 'email' ? renderEmail() : renderWhatsApp()}
@@ -466,6 +472,7 @@ export default function OrgServiceSettingsModal({ visible, organizationId, organ
           </View>
         )}
       </View>
+      {Platform.OS === 'android' && <AppToast />}
     </Modal>
   );
 }

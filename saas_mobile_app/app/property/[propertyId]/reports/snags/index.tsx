@@ -5,6 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { ArrowLeft, ChevronRight, FileText, CheckCircle, Clock, AlertCircle, Loader2, Download, Trash2, User } from 'lucide-react-native';
+import { toast } from '@/lib/toast';
+import { ErrorState, LoadingState } from '@/components/ui/StateViews';
 import { useTheme } from '@/context';
 import { queryKeys } from '@/utils/queryKeys';
 import { ActionButton, Chip, ChipRow, R, useReportColors } from '@/components/reports/ReportUi';
@@ -78,7 +80,7 @@ export default function SnagsReportScreen() {
       );
       await shareCsv(`import_report_${imp.id.slice(0, 8)}_${today()}.csv`, csv);
     } catch (e) {
-      Alert.alert('Export failed', reportErrorMessage(e, 'Failed to export report'));
+      toast.fromError(e, "Couldn't export the report.");
     } finally {
       setExporting(null);
     }
@@ -103,7 +105,7 @@ export default function SnagsReportScreen() {
       );
       await shareCsv(`all_imports_report_${today()}.csv`, csv);
     } catch (e) {
-      Alert.alert('Export failed', reportErrorMessage(e, 'Failed to export all reports'));
+      toast.fromError(e, "Couldn't export the reports.");
     } finally {
       setExporting(null);
     }
@@ -122,7 +124,7 @@ export default function SnagsReportScreen() {
               await deleteSnagImport(imp.id);
               await queryClient.invalidateQueries({ queryKey: queryKeys.property.reportsSnags(propertyId) });
             } catch (e) {
-              Alert.alert('Delete failed', reportErrorMessage(e, 'Failed to delete import'));
+              toast.fromError(e, "Couldn't delete the import.");
             } finally {
               setDeleting(null);
             }
@@ -182,10 +184,10 @@ export default function SnagsReportScreen() {
           />
         </View>
 
-        {query.isLoading ? (
-          <View style={styles.loadingWrap}><ActivityIndicator size="small" color={R.brand} /></View>
-        ) : query.error ? (
-          <Text style={styles.errorText}>{reportErrorMessage(query.error, 'Failed to load import history')}</Text>
+        {query.isLoading && !query.data ? (
+          <LoadingState variant="list" count={4} style={{ paddingHorizontal: 0 }} />
+        ) : query.error && !query.data ? (
+          <ErrorState error={query.error} fallback="We couldn't load the import history. Please try again." onRetry={() => query.refetch()} retrying={query.isFetching} />
         ) : imports.length === 0 ? (
           <View style={[styles.emptyCard, { backgroundColor: c.card, borderColor: c.border }]}>
             <FileText size={32} color={R.brand} strokeWidth={1.5} />

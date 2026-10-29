@@ -1,27 +1,22 @@
 // @ts-nocheck
 import React, { useMemo } from 'react';
 import { View, StyleSheet } from 'react-native';
-import SkeletonLoader from '@/components/ui/SkeletonLoader';
-import { useGlobalSearchParams, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LoadingState } from '@/components/ui/StateViews';
+import { Redirect, useGlobalSearchParams } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
+import { useTheme } from '@/context';
 import TenantDashboard from '@/components/tenant/TenantDashboard';
 
 export default function TenantPage() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const { user, membership, isLoading } = useAuth();
-  const router = useRouter();
-
-  // DEFENSE-IN-DEPTH: Guard against undefined propertyId
-  if (!propertyId) {
-    if (__DEV__) {
-      console.log('[TenantPage] propertyId is undefined — redirecting to index');
-    }
-    return null;
-  }
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
 
   // Check if user is tenant or super_tenant for this property
   const roleInfo = useMemo(() => {
-    if (!membership || !user) {
+    if (!propertyId || !membership || !user) {
       return null;
     }
 
@@ -48,18 +43,25 @@ export default function TenantPage() {
     return null;
   }, [membership, propertyId, user]);
 
+  // DEFENSE-IN-DEPTH: Guard against undefined propertyId (after the hooks above).
+  if (!propertyId) {
+    if (__DEV__) {
+      console.log('[TenantPage] propertyId is undefined');
+    }
+    return null;
+  }
+
   if (isLoading) {
     return (
-      <View style={{ flex: 1, padding: 16 }}>
-        <SkeletonLoader type="list" count={5} />
+      <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: insets.top + 8, paddingBottom: insets.bottom }}>
+        <LoadingState variant="cards" count={5} />
       </View>
     );
   }
 
   if (!roleInfo) {
-    // Redirect to dashboard if not authorized
-    router.replace(`/property/${propertyId}/dashboard`);
-    return null;
+    // Not a tenant here: redirect declaratively (never navigate during render).
+    return <Redirect href={`/property/${propertyId}/dashboard`} />;
   }
 
   return (

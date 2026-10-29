@@ -30,8 +30,10 @@ interface ReportCardProps {
 
 function ReportCard({ title, description, icon, onPress, color = '#708F96' }: ReportCardProps) {
   const { theme } = useTheme();
-  const bg = 'rgba(255, 255, 255, 0.08)';
-  const border = 'rgba(255, 255, 255, 0.15)';
+  const isDark = theme === 'dark';
+  // Light mode sits on a beige gradient: use a near-opaque white card with a dark hairline.
+  const bg = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.78)';
+  const border = isDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(26, 35, 50, 0.08)';
 
   return (
     <TouchableOpacity
@@ -44,7 +46,7 @@ function ReportCard({ title, description, icon, onPress, color = '#708F96' }: Re
       </View>
       <View style={styles.cardContent}>
         <Text style={[styles.cardTitle, { color: theme === 'dark' ? '#F8FAFC' : '#1A2332' }]}>{title}</Text>
-        <Text style={[styles.cardDesc, { color: '#708F96' }]}>{description}</Text>
+        <Text style={[styles.cardDesc, { color: isDark ? '#708F96' : '#56707A' }]}>{description}</Text>
       </View>
       <ChevronRight size={18} color={color} strokeWidth={1.5} />
     </TouchableOpacity>

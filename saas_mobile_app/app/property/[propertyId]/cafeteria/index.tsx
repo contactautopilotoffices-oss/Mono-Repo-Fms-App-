@@ -8,7 +8,8 @@ import {
   TouchableOpacity,
   RefreshControl,
 } from 'react-native';
-import SkeletonLoader from '@/components/ui/SkeletonLoader';
+import { LoadingState, ErrorState } from '@/components/ui/StateViews';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { useGlobalSearchParams, useRouter, Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/context';
@@ -66,6 +67,8 @@ export default function CafeteriaRevenueScreen() {
     data,
     isLoading,
     isFetching,
+    isError,
+    error,
     refetch,
   } = useServerQuery(
     [...queryKeys.property.cafeteria(propertyId), month],
@@ -76,6 +79,7 @@ export default function CafeteriaRevenueScreen() {
     },
     { staleTime: 1000 * 60 * 2, refetchOnMount: true }
   );
+  const { refreshing, onRefresh } = usePullToRefresh(refetch);
 
   const revenues = data?.revenues ?? [];
 
@@ -167,7 +171,7 @@ export default function CafeteriaRevenueScreen() {
         style={styles.content}
         contentContainerStyle={{ padding: 16, paddingBottom: 120 }}
         refreshControl={
-          <RefreshControl refreshing={isFetching && !isLoading} onRefresh={refetch} tintColor={colors.primary} />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
         }
       >
         {/* Revenue Widget */}
@@ -211,10 +215,15 @@ export default function CafeteriaRevenueScreen() {
           )}
         </View>
 
-        {isLoading ? (
-          <View style={{ flex: 1, padding: 16 }}>
-            <SkeletonLoader type="list" count={4} />
-          </View>
+        {isLoading && !data ? (
+          <LoadingState variant="cards" count={3} style={{ paddingHorizontal: 0 }} />
+        ) : isError && !data ? (
+          <ErrorState
+            error={error}
+            fallback="We couldn't load cafeteria data. Please try again."
+            onRetry={() => refetch()}
+            retrying={isFetching}
+          />
         ) : !isVendor ? (
           <View style={[styles.emptyState, { borderColor: colors.border }]}>
             <TrendingUp size={40} color={colors.textTertiary} />

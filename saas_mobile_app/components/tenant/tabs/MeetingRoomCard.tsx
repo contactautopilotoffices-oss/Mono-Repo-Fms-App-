@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Modal, Platform, ActivityIndicator, Image, Dimensions, TextInput } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Modal, Platform, ActivityIndicator, TextInput, KeyboardAvoidingView, useWindowDimensions } from 'react-native';
+import { Image } from 'expo-image';
+import IconButton from '@/components/ui/IconButton';
 import Svg, { Path, Circle, Rect, G, Defs, Pattern, Line } from 'react-native-svg';
 import { Camera, ChevronDown } from 'lucide-react-native';
 
@@ -120,7 +122,7 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
       const startH = parseInt(slot.start_time.split(':')[0], 10);
       const endH = parseInt(slot.end_time.split(':')[0], 10);
       const endM = parseInt(slot.end_time.split(':')[1], 10);
-      
+
       if (startH < minHour) minHour = startH;
       if (endH > maxHour) maxHour = endH;
       if (endM > 0 && endH >= maxHour) {
@@ -147,13 +149,34 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
   const [customComment, setCustomComment] = useState('');
   const [customError, setCustomError] = useState('');
   const [enlargedPhoto, setEnlargedPhoto] = useState<string | null>(null);
-  
+
   const [showStartDropdown, setShowStartDropdown] = useState(false);
   const [showEndDropdown, setShowEndDropdown] = useState(false);
-  
+
   const [pendingBooking, setPendingBooking] = useState<{ start: string; end: string; comment: string; attendeeEmail: string } | null>(null);
   const [partialConfirm, setPartialConfirm] = useState<{ start: string; end: string; comment: string; attendeeEmail: string } | null>(null);
   const [isBooking, setIsBooking] = useState(false);
+  const bookingRef = useRef(false);
+  const { width: winW, height: winH } = useWindowDimensions();
+
+  // Keep the last content on screen while each modal fades out (state is cleared on close).
+  const lastPhoto = useRef<string | null>(null);
+  if (enlargedPhoto) lastPhoto.current = enlargedPhoto;
+  const dropdownMode = useRef<'start' | 'end'>('start');
+  if (showStartDropdown) dropdownMode.current = 'start';
+  else if (showEndDropdown) dropdownMode.current = 'end';
+  const isStartMode = dropdownMode.current === 'start';
+  const confirmOpen = !!pendingBooking || !!partialConfirm;
+  const confirmSnapshot = useRef<{ partial: typeof partialConfirm; pending: typeof pendingBooking }>({ partial: null, pending: null });
+  if (confirmOpen) confirmSnapshot.current = { partial: partialConfirm, pending: pendingBooking };
+  const shownPartial = confirmOpen ? partialConfirm : confirmSnapshot.current.partial;
+  const shownPending = confirmOpen ? pendingBooking : confirmSnapshot.current.pending;
+  const closeConfirm = () => {
+    if (bookingRef.current) return;
+    setPendingBooking(null);
+    setPartialConfirm(null);
+  };
+  const closeDropdown = () => { setShowStartDropdown(false); setShowEndDropdown(false); };
 
   // Like web RoomCard: on today's date, slots that have already ended are PAST and cannot be booked.
   const isToday = isSelectedDateToday(selectedDate);
@@ -194,14 +217,14 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
     freeSegments = freeSegments.filter(seg => (seg.end - seg.start) >= 30);
 
     if (freeSegments.length === 0) return { type: 'BOOKED' };
-    
+
     if (freeSegments.length === 1 && freeSegments[0].start === sMins && freeSegments[0].end === eMins) {
       return { type: 'AVAILABLE', availableTime: { start, end } };
     }
 
     freeSegments.sort((a, b) => (b.end - b.start) - (a.end - a.start));
     const bestSeg = freeSegments[0];
-    
+
     return {
       type: 'PARTIAL',
       position: bestSeg.start > sMins ? 'right' : 'left',
@@ -237,12 +260,19 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
   };
 
   const confirmBooking = async (start: string, end: string, comment?: string, attendeeEmail?: string) => {
+    // Guard against a double tap creating two bookings.
+    if (bookingRef.current) return;
+    bookingRef.current = true;
     setIsBooking(true);
-    await onBook(room, start, end, comment, attendeeEmail?.trim() || undefined);
-    setIsBooking(false);
-    setPendingBooking(null);
-    setPartialConfirm(null);
-    setCustomComment('');
+    try {
+      await onBook(room, start, end, comment, attendeeEmail?.trim() || undefined);
+    } finally {
+      bookingRef.current = false;
+      setIsBooking(false);
+      setPendingBooking(null);
+      setPartialConfirm(null);
+      setCustomComment('');
+    }
   };
 
   return (
@@ -252,7 +282,7 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
         {/* Photo */}
         {room.photo_url ? (
           <TouchableOpacity activeOpacity={0.85} onPress={() => setEnlargedPhoto(room.photo_url!)} style={styles.photoWrap}>
-            <Image source={{ uri: room.photo_url }} style={styles.photoThumb} />
+            <Image source={{ uri: room.photo_url }} style={styles.photoThumb} contentFit="cover" cachePolicy="memory-disk" transition={150} />
             <View style={styles.photoBadge}>
               <Camera size={12} color="#FFFFFF" />
             </View>
@@ -276,23 +306,28 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
       </View>
 
       {/* Fullscreen Photo Modal */}
-      <Modal visible={!!enlargedPhoto} transparent animationType="fade">
+      <Modal visible={!!enlargedPhoto} transparent animationType="fade" onRequestClose={() => setEnlargedPhoto(null)}>
         <TouchableOpacity
           style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.95)', justifyContent: 'center', alignItems: 'center' }}
           activeOpacity={1}
           onPress={() => setEnlargedPhoto(null)}
         >
-          <Image
-            source={{ uri: enlargedPhoto || '' }}
-            style={{ width: Dimensions.get('window').width * 0.95, height: Dimensions.get('window').height * 0.7, borderRadius: 16 }}
-            resizeMode="contain"
-          />
-          <TouchableOpacity
-            style={{ position: 'absolute', top: 50, right: 20 }}
+          {!!lastPhoto.current && (
+            <Image
+              source={{ uri: lastPhoto.current }}
+              style={{ width: winW * 0.95, height: winH * 0.7, borderRadius: 16 }}
+              contentFit="contain"
+              cachePolicy="memory-disk"
+              transition={150}
+            />
+          )}
+          <IconButton
+            accessibilityLabel="Close photo"
             onPress={() => setEnlargedPhoto(null)}
-          >
-            <Text style={{ color: '#FFFFFF', fontSize: 28 }}>×</Text>
-          </TouchableOpacity>
+            size={28}
+            color="#FFFFFF"
+            style={{ position: 'absolute', top: 50, right: 16 }}
+          />
         </TouchableOpacity>
       </Modal>
 
@@ -313,7 +348,7 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
                     {/* Start Time */}
                     <View style={styles.dropdownContainer}>
                         <Text style={styles.timeLabel}>Start Time</Text>
-                        <TouchableOpacity 
+                        <TouchableOpacity
                             style={styles.dropdownBtn}
                             onPress={() => { setShowStartDropdown(true); setShowEndDropdown(false); }}
                         >
@@ -321,11 +356,11 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
                             <ChevronDown color="rgba(255,255,255,0.5)" size={16} />
                         </TouchableOpacity>
                     </View>
-                    
+
                     {/* End Time */}
                     <View style={styles.dropdownContainer}>
                         <Text style={styles.timeLabel}>End Time</Text>
-                        <TouchableOpacity 
+                        <TouchableOpacity
                             style={styles.dropdownBtn}
                             onPress={() => { setShowEndDropdown(true); setShowStartDropdown(false); }}
                         >
@@ -336,19 +371,19 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
                 </View>
 
                 {/* Dropdown Modal */}
-                <Modal visible={showStartDropdown || showEndDropdown} transparent animationType="fade">
-                  <TouchableOpacity 
-                    style={styles.modalOverlay} 
-                    activeOpacity={1} 
-                    onPress={() => { setShowStartDropdown(false); setShowEndDropdown(false); }}
+                <Modal visible={showStartDropdown || showEndDropdown} transparent animationType="fade" onRequestClose={closeDropdown}>
+                  <TouchableOpacity
+                    style={styles.modalOverlay}
+                    activeOpacity={1}
+                    onPress={closeDropdown}
                   >
                     <View style={styles.modalDropdownContainer}>
-                      <Text style={styles.modalTitle}>{showStartDropdown ? 'Select Start Time' : 'Select End Time'}</Text>
+                      <Text style={styles.modalTitle}>{isStartMode ? 'Select Start Time' : 'Select End Time'}</Text>
                       <ScrollView style={{ maxHeight: 300, width: '100%' }} showsVerticalScrollIndicator={true}>
-                        {(showStartDropdown ? dynamicTimelineSlots.slice(0, -1) : dynamicTimelineSlots.filter(s => s > customStart)).map(slot => (
+                        {(isStartMode ? dynamicTimelineSlots.slice(0, -1) : dynamicTimelineSlots.filter(s => s > customStart)).map(slot => (
                            <TouchableOpacity
                              key={slot}
-                             style={[styles.dropdownItem, slot === (showStartDropdown ? customStart : customEnd) && styles.dropdownItemSelected]}
+                             style={[styles.dropdownItem, slot === (isStartMode ? customStart : customEnd) && styles.dropdownItemSelected]}
                              onPress={() => {
                                 if (showStartDropdown) {
                                    setCustomStart(slot);
@@ -360,13 +395,13 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
                                 }
                              }}
                            >
-                             <Text style={[styles.dropdownItemText, slot === (showStartDropdown ? customStart : customEnd) && styles.dropdownItemTextSelected]}>
+                             <Text style={[styles.dropdownItemText, slot === (isStartMode ? customStart : customEnd) && styles.dropdownItemTextSelected]}>
                                {formatTimeForDisplay(slot)}
                              </Text>
                            </TouchableOpacity>
                         ))}
                       </ScrollView>
-                      <TouchableOpacity style={styles.modalCloseBtn} onPress={() => { setShowStartDropdown(false); setShowEndDropdown(false); }}>
+                      <TouchableOpacity style={styles.modalCloseBtn} onPress={closeDropdown}>
                           <Text style={styles.modalCloseBtnText}>Close</Text>
                       </TouchableOpacity>
                     </View>
@@ -424,8 +459,8 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
                         >
                             {isPartial && (
                                 <View style={[StyleSheet.absoluteFill, { flexDirection: 'row' }]}>
-                                    <View style={{ 
-                                        flex: 1, 
+                                    <View style={{
+                                        flex: 1,
                                         backgroundColor: avail.position === 'left' ? 'transparent' : 'rgba(212,160,23,0.1)',
                                         borderRightWidth: avail.position === 'left' ? 0 : 1,
                                         borderColor: 'rgba(212,160,23,0.3)',
@@ -433,8 +468,8 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
                                     }}>
                                         {avail.position === 'left' && <StripedBackground />}
                                     </View>
-                                    <View style={{ 
-                                        flex: 1, 
+                                    <View style={{
+                                        flex: 1,
                                         backgroundColor: avail.position === 'right' ? 'transparent' : 'rgba(212,160,23,0.1)',
                                         overflow: 'hidden'
                                     }}>
@@ -460,20 +495,20 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
       </View>
 
       {/* Confirmation Modal */}
-      <Modal visible={!!pendingBooking || !!partialConfirm} transparent animationType="fade">
-          <View style={styles.modalOverlay}>
+      <Modal visible={confirmOpen} transparent animationType="fade" onRequestClose={closeConfirm}>
+          <KeyboardAvoidingView style={styles.modalOverlay} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
               <View style={styles.modalContent}>
                   <Text style={styles.modalTitle}>Confirm Booking</Text>
-                  {partialConfirm ? (
+                  {shownPartial ? (
                       <>
                         <Text style={styles.modalDesc}>Only part of this slot is available.</Text>
-                        <Text style={styles.modalTime}>{formatTimeForDisplay(partialConfirm.start)} - {formatTimeForDisplay(partialConfirm.end)}</Text>
+                        <Text style={styles.modalTime}>{formatTimeForDisplay(shownPartial.start)} - {formatTimeForDisplay(shownPartial.end)}</Text>
                         <TextInput
                           style={[styles.commentInput, { marginBottom: 20 }]}
                           placeholder="Add comment (optional)"
                           placeholderTextColor="rgba(255,255,255,0.3)"
-                          value={partialConfirm.comment}
-                          onChangeText={(text) => setPartialConfirm({ ...partialConfirm, comment: text })}
+                          value={shownPartial.comment}
+                          onChangeText={(text) => partialConfirm && setPartialConfirm({ ...partialConfirm, comment: text })}
                           multiline
                           numberOfLines={2}
                           maxLength={200}
@@ -483,23 +518,23 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
                           style={[styles.commentInput, { marginBottom: 20 }]}
                           placeholder="e.g. user@gmail.com or invitee email..."
                           placeholderTextColor="rgba(255,255,255,0.3)"
-                          value={partialConfirm.attendeeEmail}
-                          onChangeText={(text) => setPartialConfirm({ ...partialConfirm, attendeeEmail: text })}
+                          value={shownPartial.attendeeEmail}
+                          onChangeText={(text) => partialConfirm && setPartialConfirm({ ...partialConfirm, attendeeEmail: text })}
                           keyboardType="email-address"
                           autoCapitalize="none"
                           autoCorrect={false}
                         />
                       </>
-                  ) : pendingBooking ? (
+                  ) : shownPending ? (
                       <>
                         <Text style={styles.modalDesc}>{room.name} on {selectedDate}</Text>
-                        <Text style={styles.modalTime}>{formatTimeForDisplay(pendingBooking.start)} - {formatTimeForDisplay(pendingBooking.end)}</Text>
+                        <Text style={styles.modalTime}>{formatTimeForDisplay(shownPending.start)} - {formatTimeForDisplay(shownPending.end)}</Text>
                         <TextInput
                           style={[styles.commentInput, { marginBottom: 20 }]}
                           placeholder="Add comment (optional)"
                           placeholderTextColor="rgba(255,255,255,0.3)"
-                          value={pendingBooking.comment}
-                          onChangeText={(text) => setPendingBooking({ ...pendingBooking, comment: text })}
+                          value={shownPending.comment}
+                          onChangeText={(text) => pendingBooking && setPendingBooking({ ...pendingBooking, comment: text })}
                           multiline
                           numberOfLines={2}
                           maxLength={200}
@@ -509,8 +544,8 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
                           style={[styles.commentInput, { marginBottom: 20 }]}
                           placeholder="e.g. user@gmail.com or invitee email..."
                           placeholderTextColor="rgba(255,255,255,0.3)"
-                          value={pendingBooking.attendeeEmail}
-                          onChangeText={(text) => setPendingBooking({ ...pendingBooking, attendeeEmail: text })}
+                          value={shownPending.attendeeEmail}
+                          onChangeText={(text) => pendingBooking && setPendingBooking({ ...pendingBooking, attendeeEmail: text })}
                           keyboardType="email-address"
                           autoCapitalize="none"
                           autoCorrect={false}
@@ -519,26 +554,26 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
                   ) : null}
 
                   <View style={styles.modalActions}>
-                      <TouchableOpacity 
-                          style={styles.modalCancel} 
-                          onPress={() => { setPendingBooking(null); setPartialConfirm(null); }}
+                      <TouchableOpacity
+                          style={styles.modalCancel}
+                          onPress={closeConfirm}
                           disabled={isBooking}
                       >
                           <Text style={styles.modalCancelText}>Cancel</Text>
                       </TouchableOpacity>
-                      <TouchableOpacity 
-                          style={styles.modalConfirm} 
+                      <TouchableOpacity
+                          style={styles.modalConfirm}
                           onPress={() => {
                               const b = pendingBooking || partialConfirm;
                               if (b) confirmBooking(b.start, b.end, b.comment, b.attendeeEmail);
                           }}
-                          disabled={isBooking}
+                          disabled={isBooking || !confirmOpen}
                       >
                           {isBooking ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.modalConfirmText}>Confirm</Text>}
                       </TouchableOpacity>
                   </View>
               </View>
-          </View>
+          </KeyboardAvoidingView>
       </Modal>
 
     </View>

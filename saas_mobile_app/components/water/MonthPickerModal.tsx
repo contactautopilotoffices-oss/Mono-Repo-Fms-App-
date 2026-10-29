@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Modal } from 'react-native';
-import { ChevronLeft, ChevronRight, X } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight } from 'lucide-react-native';
+import IconButton from '@/components/ui/IconButton';
 import { Colors } from '@/constants/Colors';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -47,9 +48,7 @@ export function MonthPickerModal({ visible, value, onSelect, onClose, colors, ac
             >
               <ChevronRight size={20} color={colors.text} />
             </TouchableOpacity>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn} accessibilityLabel="Close">
-              <X size={18} color={colors.textSecondary} />
-            </TouchableOpacity>
+            <IconButton accessibilityLabel="Close" onPress={onClose} size={18} color={colors.textSecondary} style={styles.closeBtn} />
           </View>
           <View style={styles.grid}>
             {MONTHS.map((label, idx) => {
@@ -85,7 +84,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
   navBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   year: { flex: 1, textAlign: 'center', fontSize: 18, fontWeight: '800' },
-  closeBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', marginLeft: 4 },
+  closeBtn: { marginLeft: 4, marginRight: -6 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
   cell: { width: '31%', paddingVertical: 12, borderRadius: 12, borderWidth: 1, alignItems: 'center' },
   cellText: { fontSize: 14, fontWeight: '700' },

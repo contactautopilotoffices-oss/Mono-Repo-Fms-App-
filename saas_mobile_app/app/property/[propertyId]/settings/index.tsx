@@ -1,5 +1,5 @@
 // @ts-nocheck
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -16,6 +16,8 @@ import {
   Linking,
 } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
+import AppSheet from '@/components/ui/AppSheet';
+import { toast } from '@/lib/toast';
 import SkeletonLoader from '@/components/ui/SkeletonLoader';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useGlobalSearchParams, useRouter } from 'expo-router';
@@ -83,6 +85,8 @@ type Property = PropertyDetails;
 type UserProfile = MyProfile;
 
 const WALLPAPER_KEY = 'fms_dashboard_background';
+// Contact address already used by the Terms & Privacy screen (app/privacy-policy.tsx).
+const SUPPORT_EMAIL = 'contact.autopilotoffices@gmail.com';
 const isRemoteUrl = (v?: string | null) => !!v && (v.startsWith('http://') || v.startsWith('https://'));
 
 export default function SettingsScreen() {
@@ -101,6 +105,8 @@ export default function SettingsScreen() {
   const [showEditProperty, setShowEditProperty] = useState(false);
   const [showOrgSettings, setShowOrgSettings] = useState(false);
   const [bgSyncing, setBgSyncing] = useState(false);
+  const [sendingReset, setSendingReset] = useState(false);
+  const sendingResetRef = useRef(false);
 
   // Permissions state
   const [perms, setPerms] = useState({
@@ -110,6 +116,9 @@ export default function SettingsScreen() {
   });
 
   const supabase = React.useMemo(() => createClient(), []);
+  const securityCardTheme = isDark
+    ? null
+    : { borderColor: 'rgba(0,0,0,0.06)', backgroundColor: 'rgba(0,0,0,0.02)' };
 
   // ─── Fetch data ────────────────────────────────────────────────────────────
   // Property via GET /api/properties/[id] (adds status, image and whether the caller can manage it);
@@ -268,19 +277,35 @@ export default function SettingsScreen() {
 
   // ─── Security / Change Password ────────────────────────────────────────────
   const handleChangePassword = async () => {
+    if (sendingResetRef.current) return;
     const email = userProfile?.email || user?.email;
     if (!email) {
-      Alert.alert('Error', 'No email address found for this account.');
+      toast.error('No email address found for this account.');
       return;
     }
+    sendingResetRef.current = true;
+    setSendingReset(true);
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(email);
       if (error) throw error;
-      Alert.alert('Check Your Email', `A password reset link has been sent to ${email}. Follow the instructions in the email to set a new password.`);
+      toast.success('Check your email', `A password reset link was sent to ${email}.`);
+      setShowSecurityModal(false);
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Failed to send reset email. Please try again.');
+      toast.fromError(err, "Couldn't send the reset email. Please try again.");
+    } finally {
+      sendingResetRef.current = false;
+      setSendingReset(false);
     }
-    setShowSecurityModal(false);
+  };
+
+  // Help & Support: same contact address as the Terms & Privacy screen.
+  const handleHelpSupport = async () => {
+    const url = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('Autopilot app support')}`;
+    try {
+      await Linking.openURL(url);
+    } catch {
+      toast.info('Email us for help', SUPPORT_EMAIL);
+    }
   };
 
   // ─── Background picker ─────────────────────────────────────────────────────
@@ -288,7 +313,7 @@ export default function SettingsScreen() {
     await AsyncStorage.setItem(WALLPAPER_KEY, key);
     setDashboardBg(key);
     setShowBgPicker(false);
-    Alert.alert('Background Updated', 'Your dashboard background will change on next refresh.');
+    toast.success('Background updated', 'Your dashboard background will change on next refresh.');
   };
 
   const handleUploadBg = async () => {
@@ -297,7 +322,7 @@ export default function SettingsScreen() {
       if (Platform.OS === 'ios') {
         const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
         if (status !== 'granted') {
-          Alert.alert('Permission Denied', 'We need camera roll permissions to upload an image.');
+          toast.warning('Photo access needed', 'Allow photo library access to upload an image.');
           return;
         }
       }
@@ -322,17 +347,17 @@ export default function SettingsScreen() {
             await AsyncStorage.setItem(WALLPAPER_KEY, saved.url);
             setDashboardBg(saved.url);
           }
-          Alert.alert('Background Updated', 'Your wallpaper is saved to your account and also shows on the web app.');
+          toast.success('Background updated', 'Saved to your account; it also shows on the web app.');
         } catch (uploadErr) {
           console.error('Wallpaper upload error:', uploadErr);
-          Alert.alert('Saved on this device', 'The wallpaper could not be synced to your account, so it only applies on this device for now.');
+          toast.warning('Saved on this device', "The wallpaper couldn't be synced to your account yet.");
         } finally {
           setBgSyncing(false);
         }
       }
     } catch (e) {
       console.error('Image picker error:', e);
-      Alert.alert('Error', 'Failed to pick image.');
+      toast.fromError(e, "Couldn't open the photo.");
     }
   };
 
@@ -342,7 +367,7 @@ export default function SettingsScreen() {
     setShowBgPicker(false);
     // Same as web "revert to the standard background"
     resetWallpaper().catch((e) => console.log('Wallpaper reset not synced:', e));
-    Alert.alert('Background Reset', 'Dashboard will now use the default background.');
+    toast.success('Background reset', 'Your dashboard will use the default background.');
   };
 
   // ─── Helpers ───────────────────────────────────────────────────────────────
@@ -431,7 +456,7 @@ export default function SettingsScreen() {
     </TouchableOpacity>
   );
 
-  if (isLoading) {
+  if (isLoading && !data) {
     return (
       <View style={[styles.container, { paddingTop: insets.top, backgroundColor: colors.background }]}>
         <View style={{ flex: 1, paddingHorizontal: 16, marginTop: 24 }}>
@@ -605,7 +630,7 @@ export default function SettingsScreen() {
 
           <MenuRow icon={<Shield size={18} color="#708F96" />} title="Security" subtitle="Password and authentication" onPress={() => setShowSecurityModal(true)} />
           <MenuRow icon={<FileText size={18} color="#708F96" />} title="Terms & Privacy" subtitle="Legal information" onPress={() => router.push('/privacy-policy')} />
-          <MenuRow icon={<HelpCircle size={18} color="#708F96" />} title="Help & Support" subtitle="Get assistance" onPress={() => {}} />
+          <MenuRow icon={<HelpCircle size={18} color="#708F96" />} title="Help & Support" subtitle="Get assistance" onPress={handleHelpSupport} />
         </WidgetCard>
 
         {/* ── Sign Out ── */}
@@ -619,52 +644,40 @@ export default function SettingsScreen() {
         </View>
       </ScrollView>
 
-      {/* ── Background Picker Modal ── */}
-      {showBgPicker && (
-        <Modal visible transparent animationType="slide" onRequestClose={() => setShowBgPicker(false)}>
-          <View style={[styles.modalOverlay, { backgroundColor: 'rgba(0,0,0,0.65)' }]}>
-            <TouchableOpacity style={StyleSheet.absoluteFillObject} onPress={() => setShowBgPicker(false)} activeOpacity={1} />
-            <SafeBlurView intensity={70} tint="dark" style={styles.bgPickerSheet}>
-              <LinearGradient colors={['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.25)']} style={StyleSheet.absoluteFillObject} />
-
-              <View style={styles.bgPickerHeader}>
-                <Text style={[styles.bgPickerTitle, { color: colors.text }]}>Dashboard Background</Text>
-                <TouchableOpacity onPress={() => setShowBgPicker(false)} activeOpacity={0.7}>
-                  <Ionicons name="close" size={24} color={colors.textSecondary} />
-                </TouchableOpacity>
-              </View>
-
-              <View style={styles.bgGrid}>
-                {(Object.keys(DASHBOARD_BACKGROUNDS) as DashboardBgKey[]).map((key) => {
-                  const isSelected = dashboardBg === key;
-                  return (
-                    <TouchableOpacity key={key} style={[styles.bgOption, isSelected && styles.bgOptionActive]} onPress={() => handleSelectBg(key)} activeOpacity={0.8}>
-                      <Image source={DASHBOARD_BACKGROUNDS[key].image} style={styles.bgOptionImg} resizeMode="cover" />
-                      <Text style={[styles.bgOptionLabel, { color: colors.text }]}>{DASHBOARD_BACKGROUNDS[key].label}</Text>
-                      {isSelected && (
-                        <View style={styles.bgOptionCheck}>
-                          <Ionicons name="checkmark" size={12} color="#fff" />
-                        </View>
-                      )}
-                    </TouchableOpacity>
-                  );
-                })}
-
-                <TouchableOpacity style={styles.bgOption} onPress={handleUploadBg} activeOpacity={0.8}>
-                  <View style={[styles.bgOptionImg, { backgroundColor: 'rgba(255,255,255,0.1)', justifyContent: 'center', alignItems: 'center' }]}>
-                    <Upload size={24} color="#fff" />
+      {/* ── Background Picker ── */}
+      <AppSheet visible={showBgPicker} onClose={() => setShowBgPicker(false)} title="Dashboard Background">
+        <View style={styles.bgGrid}>
+          {(Object.keys(DASHBOARD_BACKGROUNDS) as DashboardBgKey[]).map((key) => {
+            const isSelected = dashboardBg === key;
+            return (
+              <TouchableOpacity key={key} style={[styles.bgOption, { borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)' }, isSelected && styles.bgOptionActive]} onPress={() => handleSelectBg(key)} activeOpacity={0.8}>
+                <ExpoImage source={DASHBOARD_BACKGROUNDS[key].image} style={styles.bgOptionImg} contentFit="cover" />
+                <Text style={[styles.bgOptionLabel, { color: colors.text }]}>{DASHBOARD_BACKGROUNDS[key].label}</Text>
+                {isSelected && (
+                  <View style={styles.bgOptionCheck}>
+                    <Ionicons name="checkmark" size={12} color="#fff" />
                   </View>
-                  <Text style={[styles.bgOptionLabel, { color: colors.text }]}>Upload Photo</Text>
-                </TouchableOpacity>
-              </View>
-
-              <TouchableOpacity style={styles.resetBtn} onPress={clearBgOverride} activeOpacity={0.7}>
-                <Text style={styles.resetText}>Reset to Default</Text>
+                )}
               </TouchableOpacity>
-            </SafeBlurView>
-          </View>
-        </Modal>
-      )}
+            );
+          })}
+
+          <TouchableOpacity style={[styles.bgOption, { borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)' }]} onPress={handleUploadBg} activeOpacity={0.8}>
+            <View style={[styles.bgOptionImg, { backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)', justifyContent: 'center', alignItems: 'center' }]}>
+              <Upload size={24} color={colors.textSecondary} />
+            </View>
+            <Text style={[styles.bgOptionLabel, { color: colors.text }]}>Upload Photo</Text>
+          </TouchableOpacity>
+        </View>
+
+        <TouchableOpacity
+          style={[styles.resetBtn, { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)', borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }]}
+          onPress={clearBgOverride}
+          activeOpacity={0.7}
+        >
+          <Text style={[styles.resetText, { color: colors.textSecondary }]}>Reset to Default</Text>
+        </TouchableOpacity>
+      </AppSheet>
 
       {/* Edit Property (managers) */}
       {property && canManageProperty && (
@@ -686,49 +699,38 @@ export default function SettingsScreen() {
         />
       )}
 
-      {/* ── Security Modal ── */}
-      {showSecurityModal && (
-        <Modal visible transparent animationType="slide" onRequestClose={() => setShowSecurityModal(false)}>
-          <View style={[styles.modalOverlay, { backgroundColor: 'rgba(0,0,0,0.65)' }]}>
-            <TouchableOpacity style={StyleSheet.absoluteFillObject} onPress={() => setShowSecurityModal(false)} activeOpacity={1} />
-            <SafeBlurView intensity={70} tint="dark" style={styles.bgPickerSheet}>
-              <LinearGradient colors={['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.25)']} style={StyleSheet.absoluteFillObject} />
-
-              <View style={styles.bgPickerHeader}>
-                <Text style={[styles.bgPickerTitle, { color: colors.text }]}>Security</Text>
-                <TouchableOpacity onPress={() => setShowSecurityModal(false)} activeOpacity={0.7}>
-                  <Ionicons name="close" size={24} color={colors.textSecondary} />
-                </TouchableOpacity>
-              </View>
-
-              <View style={styles.securityCard}>
-                <View style={styles.securityIconWrap}>
-                  <Lock size={28} color="#708F96" />
-                </View>
-                <Text style={[styles.securityTitle, { color: colors.text }]}>Change Password</Text>
-                <Text style={[styles.securityDesc, { color: colors.textSecondary }]}>
-                  We will send a password reset email to{'\n'}
-                  <Text style={{ color: colors.text, fontFamily: 'Poppins-Bold' }}>{userProfile?.email || user?.email}</Text>
-                </Text>
-                <TouchableOpacity style={styles.securityActionBtn} onPress={handleChangePassword} activeOpacity={0.8}>
-                  <Mail size={18} color="#fff" />
-                  <Text style={styles.securityActionText}>Send Reset Email</Text>
-                </TouchableOpacity>
-              </View>
-
-              <View style={[styles.securityCard, { marginTop: 12 }]}>
-                <View style={styles.securityIconWrap}>
-                  <Shield size={28} color="#708F96" />
-                </View>
-                <Text style={[styles.securityTitle, { color: colors.text }]}>Account Protection</Text>
-                <Text style={[styles.securityDesc, { color: colors.textSecondary }]}>
-                  Your account is secured with Supabase Auth. Password reset links expire after 1 hour for your safety.
-                </Text>
-              </View>
-            </SafeBlurView>
+      {/* ── Security ── */}
+      <AppSheet visible={showSecurityModal} onClose={() => setShowSecurityModal(false)} title="Security">
+        <View style={[styles.securityCard, securityCardTheme]}>
+          <View style={styles.securityIconWrap}>
+            <Lock size={28} color="#708F96" />
           </View>
-        </Modal>
-      )}
+          <Text style={[styles.securityTitle, { color: colors.text }]}>Change Password</Text>
+          <Text style={[styles.securityDesc, { color: colors.textSecondary }]}>
+            We will send a password reset email to{'\n'}
+            <Text style={{ color: colors.text, fontFamily: 'Poppins-Bold' }}>{userProfile?.email || user?.email}</Text>
+          </Text>
+          <TouchableOpacity
+            style={[styles.securityActionBtn, sendingReset && { opacity: 0.7 }]}
+            onPress={handleChangePassword}
+            activeOpacity={0.8}
+            disabled={sendingReset}
+          >
+            {sendingReset ? <ActivityIndicator size="small" color="#fff" /> : <Mail size={18} color="#fff" />}
+            <Text style={styles.securityActionText}>{sendingReset ? 'Sending…' : 'Send Reset Email'}</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={[styles.securityCard, securityCardTheme, { marginTop: 12 }]}>
+          <View style={styles.securityIconWrap}>
+            <Shield size={28} color="#708F96" />
+          </View>
+          <Text style={[styles.securityTitle, { color: colors.text }]}>Account Protection</Text>
+          <Text style={[styles.securityDesc, { color: colors.textSecondary }]}>
+            Your account is secured with Supabase Auth. Password reset links expire after 1 hour for your safety.
+          </Text>
+        </View>
+      </AppSheet>
     </View>
   );
 }

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { toast } from '@/lib/toast';
 import { Settings2 } from 'lucide-react-native';
 import { useTheme } from '@/context';
 import { Colors } from '@/constants/Colors';
@@ -58,7 +59,7 @@ export default function PropertyFeaturesCard({ propertyId }: { propertyId: strin
       flash('success', 'Settings updated');
     } catch (e) {
       console.error('[PropertyFeaturesCard] toggle error:', e);
-      flash('error', 'Update failed');
+      toast.fromError(e, "Couldn't update the setting.");
     } finally {
       setSavingKey(null);
     }

@@ -10,9 +10,14 @@ import {
   ActivityIndicator,
   StatusBar,
   TextInput,
-  Alert,
   Modal,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
+import AppSheet from '@/components/ui/AppSheet';
+import IconButton from '@/components/ui/IconButton';
+import Skeleton from '@/components/ui/Skeleton';
+import { toast } from '@/lib/toast';
 import { Image as ExpoImage } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useGlobalSearchParams, useRouter } from 'expo-router';
@@ -61,6 +66,10 @@ export default function ProfileScreen() {
   const queryClient = useQueryClient();
 
   const [isSaving, setIsSaving] = useState(false);
+  const savingRef = useRef(false);
+  // Photo upload busy state: blocks a second pick/upload while one is in flight.
+  const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+  const uploadingRef = useRef(false);
   const [showFullPhoto, setShowFullPhoto] = useState(false);
   const [showPhotoMenu, setShowPhotoMenu] = useState(false);
 
@@ -130,11 +139,12 @@ export default function ProfileScreen() {
 
   // ─── Save profile ──────────────────────────────────────────────────────────
   const handleSave = async () => {
-    if (!profile) return;
+    if (!profile || savingRef.current) return;
     if (!editName.trim()) {
-      Alert.alert('Error', 'Full name is required');
+      toast.warning('Full name is required');
       return;
     }
+    savingRef.current = true;
     setIsSaving(true);
     try {
       await updateMyProfile(profile.id, {
@@ -153,18 +163,20 @@ export default function ProfileScreen() {
       queryClient.invalidateQueries({ queryKey: queryKeys.property.settings(propertyId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.user.profile(profile.id) });
 
-      Alert.alert('Success', 'Profile updated successfully');
+      toast.success('Profile updated');
       refetch();
     } catch (error) {
       console.error('Error saving profile:', error);
-      Alert.alert('Error', 'Failed to update profile');
+      toast.fromError(error, "Couldn't update your profile.");
     } finally {
+      savingRef.current = false;
       setIsSaving(false);
     }
   };
 
   // ─── Photo upload ──────────────────────────────────────────────────────────
   const handlePhotoCapture = async () => {
+    if (uploadingRef.current) return;
     const isGranted = await requestCameraPermissionWithSettings();
     if (!isGranted) return;
 
@@ -183,6 +195,7 @@ export default function ProfileScreen() {
   };
 
   const handlePhotoPick = async () => {
+    if (uploadingRef.current) return;
     const isGranted = await requestMediaLibraryPermissionWithSettings();
     if (!isGranted) return;
 
@@ -200,9 +213,12 @@ export default function ProfileScreen() {
   };
 
   const uploadPhoto = async (uri: string) => {
+    if (uploadingRef.current) return;
+    uploadingRef.current = true;
+    setIsUploadingPhoto(true);
     try {
       if (!user?.id || !profile) {
-        Alert.alert('Error', 'Not authenticated');
+        toast.error('Please sign in again to change your photo.');
         return;
       }
 
@@ -231,10 +247,14 @@ export default function ProfileScreen() {
       }
 
       queryClient.invalidateQueries({ queryKey: queryKeys.property.settings(propertyId) });
-      refetch();
+      await refetch();
+      toast.success('Photo updated');
     } catch (error) {
       console.error('Error uploading photo:', error);
-      Alert.alert('Error', 'Failed to upload photo');
+      toast.fromError(error, "Couldn't upload the photo.");
+    } finally {
+      uploadingRef.current = false;
+      setIsUploadingPhoto(false);
     }
   };
 
@@ -261,12 +281,34 @@ export default function ProfileScreen() {
 
 
 
-  if (isLoading) {
+  if (isLoading && !profile) {
+    // Skeleton in the shape of the screen (avatar, name, form card) instead of a spinner.
     return (
-      <View style={[s.container, { paddingTop: insets.top }]}>
-        <LinearGradient colors={isDark ? ['#0B1120', '#0f172a', '#1e1b4b'] : ['#eef2f6', '#f8fafc']} style={StyleSheet.absoluteFillObject} />
-        <View style={s.loadingBox}>
-          <ActivityIndicator size="large" color="#708F96" />
+      <View style={[s.container, { paddingTop: insets.top, backgroundColor: colors.background }]}>
+        <View style={[s.headerWrap, { backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : '#fff', borderBottomColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)', borderBottomWidth: 1 }]}>
+          <View style={s.headerTop}>
+            <TouchableOpacity style={[s.backOrb, { backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)' }]} onPress={() => router.back()} activeOpacity={0.7} accessibilityLabel="Back">
+              <ArrowLeft size={22} color={colors.text} />
+            </TouchableOpacity>
+            <Text style={[s.headerTitle, { color: colors.text }]}>Profile</Text>
+            <View style={{ width: 40 }} />
+          </View>
+        </View>
+        <View style={s.scroll} accessibilityLabel="Loading" accessibilityRole="progressbar">
+          <View style={s.avatarSection}>
+            <Skeleton width={100} height={100} borderRadius={50} style={{ marginBottom: 14 }} />
+            <Skeleton width={160} height={20} />
+            <Skeleton width={200} height={14} style={{ marginTop: 8 }} />
+          </View>
+          <WidgetCard isDark={isDark}>
+            {[0, 1, 2].map((i) => (
+              <View key={i} style={{ marginBottom: 16 }}>
+                <Skeleton width={90} height={10} />
+                <Skeleton height={44} borderRadius={12} style={{ marginTop: 8 }} />
+              </View>
+            ))}
+            <Skeleton height={46} borderRadius={14} />
+          </WidgetCard>
         </View>
       </View>
     );
@@ -287,9 +329,12 @@ export default function ProfileScreen() {
         </View>
       </View>
 
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView
         style={s.scroll}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         refreshControl={<RefreshControl refreshing={pullRefreshing} onRefresh={onPullRefresh} tintColor="#708F96" />}
         contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}
       >
@@ -305,7 +350,19 @@ export default function ProfileScreen() {
                 </View>
               )}
             </TouchableOpacity>
-            <TouchableOpacity style={s.cameraBtn} onPress={() => setShowPhotoMenu(true)} activeOpacity={0.8}>
+            {isUploadingPhoto && (
+              <View style={s.avatarBusy} pointerEvents="none">
+                <ActivityIndicator color="#fff" />
+              </View>
+            )}
+            <TouchableOpacity
+              style={[s.cameraBtn, isUploadingPhoto && { opacity: 0.6 }]}
+              onPress={() => setShowPhotoMenu(true)}
+              activeOpacity={0.8}
+              disabled={isUploadingPhoto}
+              accessibilityLabel="Change profile photo"
+              hitSlop={8}
+            >
               <Camera size={16} color="#fff" />
             </TouchableOpacity>
           </View>
@@ -391,7 +448,7 @@ export default function ProfileScreen() {
           )}
 
           {/* Save Button */}
-          <TouchableOpacity style={s.actionBtn} onPress={handleSave} activeOpacity={0.8} disabled={isSaving}>
+          <TouchableOpacity style={[s.actionBtn, isSaving && { opacity: 0.7 }]} onPress={handleSave} activeOpacity={0.8} disabled={isSaving}>
             {isSaving ? (
               <ActivityIndicator size="small" color="#fff" />
             ) : (
@@ -421,52 +478,46 @@ export default function ProfileScreen() {
 
         <View style={{ height: 40 }} />
       </ScrollView>
+      </KeyboardAvoidingView>
 
       {/* ── Photo Options Modal (Standard) ── */}
-      <Modal visible={showPhotoMenu} transparent animationType="slide" onRequestClose={() => setShowPhotoMenu(false)}>
-        <TouchableOpacity style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' }} activeOpacity={1} onPress={() => setShowPhotoMenu(false)}>
-          <TouchableOpacity activeOpacity={1} style={[s.sheetContent, { backgroundColor: isDark ? '#1e293b' : '#ffffff', borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: insets.bottom > 0 ? insets.bottom : 24 }]}>
-            <View style={s.modalHeader}>
-              <Text style={[s.modalTitle, { color: colors.text }]}>Profile picture</Text>
-              <TouchableOpacity onPress={() => setShowPhotoMenu(false)}>
-                <X size={24} color={colors.textSecondary} />
-              </TouchableOpacity>
+      <AppSheet visible={showPhotoMenu} onClose={() => setShowPhotoMenu(false)} title="Profile picture">
+        <View style={[s.sheetOptionsRow, isUploadingPhoto && { opacity: 0.5 }]}>
+          <TouchableOpacity style={s.sheetOptionIconBtn} onPress={handlePhotoCapture} activeOpacity={0.7} disabled={isUploadingPhoto}>
+            <View style={s.sheetIconCircle}>
+              <Camera size={24} color={colors.text} />
             </View>
-            
-            <View style={s.sheetOptionsRow}>
-              <TouchableOpacity style={s.sheetOptionIconBtn} onPress={handlePhotoCapture} activeOpacity={0.7}>
-                <View style={s.sheetIconCircle}>
-                  <Camera size={24} color={colors.text} />
-                </View>
-                <Text style={[s.sheetOptionText, { color: colors.textSecondary }]}>Camera</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity style={s.sheetOptionIconBtn} onPress={handlePhotoPick} activeOpacity={0.7}>
-                <View style={s.sheetIconCircle}>
-                  <ImageIcon size={24} color={colors.text} />
-                </View>
-                <Text style={[s.sheetOptionText, { color: colors.textSecondary }]}>Gallery</Text>
-              </TouchableOpacity>
-
-              {profile?.user_photo_url && (
-                <TouchableOpacity style={s.sheetOptionIconBtn} onPress={() => { setShowPhotoMenu(false); setShowFullPhoto(true); }} activeOpacity={0.7}>
-                  <View style={s.sheetIconCircle}>
-                    <ImageIcon size={24} color={colors.text} />
-                  </View>
-                  <Text style={[s.sheetOptionText, { color: colors.textSecondary }]}>View Photo</Text>
-                </TouchableOpacity>
-              )}
-            </View>
+            <Text style={[s.sheetOptionText, { color: colors.textSecondary }]}>Camera</Text>
           </TouchableOpacity>
-        </TouchableOpacity>
-      </Modal>
+
+          <TouchableOpacity style={s.sheetOptionIconBtn} onPress={handlePhotoPick} activeOpacity={0.7} disabled={isUploadingPhoto}>
+            <View style={s.sheetIconCircle}>
+              <ImageIcon size={24} color={colors.text} />
+            </View>
+            <Text style={[s.sheetOptionText, { color: colors.textSecondary }]}>Gallery</Text>
+          </TouchableOpacity>
+
+          {profile?.user_photo_url && (
+            <TouchableOpacity style={s.sheetOptionIconBtn} onPress={() => { setShowPhotoMenu(false); setShowFullPhoto(true); }} activeOpacity={0.7}>
+              <View style={s.sheetIconCircle}>
+                <ImageIcon size={24} color={colors.text} />
+              </View>
+              <Text style={[s.sheetOptionText, { color: colors.textSecondary }]}>View Photo</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      </AppSheet>
 
       {/* ── View Full Photo Modal ── */}
       <Modal visible={showFullPhoto} transparent animationType="fade" onRequestClose={() => setShowFullPhoto(false)}>
         <View style={[s.modalOverlay, { backgroundColor: 'rgba(0,0,0,0.95)' }]}>
-          <TouchableOpacity style={s.fullPhotoClose} onPress={() => setShowFullPhoto(false)}>
-            <X size={30} color="#fff" />
-          </TouchableOpacity>
+          <IconButton
+            accessibilityLabel="Close photo"
+            onPress={() => setShowFullPhoto(false)}
+            size={30}
+            color="#fff"
+            style={[s.fullPhotoClose, { top: insets.top + 8 }]}
+          />
           {profile?.user_photo_url && (
              <ExpoImage source={{ uri: profile.user_photo_url }} style={{ width: '100%', height: '80%' }} contentFit="contain" cachePolicy="memory-disk" transition={150} />
           )}
@@ -735,8 +786,14 @@ const s = StyleSheet.create({
   fullPhotoClose: {
     position: 'absolute',
     top: 50,
-    right: 20,
+    right: 16,
     zIndex: 10,
-    padding: 10,
+  },
+  avatarBusy: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 50,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'center',
+    alignItems: 'center',
   }
 });

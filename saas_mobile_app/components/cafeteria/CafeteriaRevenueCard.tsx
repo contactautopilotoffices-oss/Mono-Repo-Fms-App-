@@ -1,9 +1,11 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Save, Store, Clock, ChevronDown, AlertTriangle } from 'lucide-react-native';
 import { Colors } from '@/constants/Colors';
 import { CafeteriaVendor, CafeteriaRevenue } from '@/services/cafeteriaService';
 import { CustomDatePicker } from '@/components/shared/CustomDatePicker';
+import { toast } from '@/lib/toast';
+import * as haptics from '@/lib/haptics';
 
 // Short, human text for a failed save. Adds the server's own `error` string only when it is readable
 // (never a raw status line, JSON body, or JS exception text).
@@ -58,6 +60,7 @@ export function CafeteriaRevenueCard({
   const [showDatePickerDropdown, setShowDatePickerDropdown] = useState(false);
   const [showCustomDatePicker, setShowCustomDatePicker] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [amount, setAmount] = useState('');
   // Inline error for a failed save; cleared on edit or retry
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -99,7 +102,8 @@ export function CafeteriaRevenueCard({
   const hasValidAmount = !isNaN(nAmount) && nAmount > 0;
 
   const handleSaveEntry = async () => {
-    if (!hasValidAmount) return;
+    if (!hasValidAmount || submittingRef.current) return;
+    submittingRef.current = true;
     setIsSubmitting(true);
     setSaveError(null);
     try {
@@ -109,6 +113,7 @@ export function CafeteriaRevenueCard({
         revenue_amount: nAmount,
       });
       setAmount('');
+      toast.success('Revenue saved');
       // Next calendar day (pure date arithmetic, so it really moves on in IST),
       // never past today — the old local-midnight + toISOString gave the same day
       // back on IST devices, so the next save overwrote this one.
@@ -118,7 +123,9 @@ export function CafeteriaRevenueCard({
       // Keep the typed amount and date so the user can retry
       console.error(e);
       setSaveError(saveErrorText(e));
+      haptics.error();
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };

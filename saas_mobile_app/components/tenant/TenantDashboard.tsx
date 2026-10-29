@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -9,13 +9,18 @@ import {
   ScrollView,
   Platform,
   Modal,
-  Image,
   Pressable,
+  LayoutChangeEvent,
 } from 'react-native';
+import { Image } from 'expo-image';
+import IconButton from '@/components/ui/IconButton';
+import PageTransition from '@/components/ui/PageTransition';
+import * as haptics from '@/lib/haptics';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import Animated, { FadeInUp } from 'react-native-reanimated';
+import Animated, { FadeInUp, useAnimatedStyle, useSharedValue, withTiming, Easing } from 'react-native-reanimated';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
 import { useWeather } from '@/hooks/useWeather';
@@ -60,6 +65,74 @@ const FONT_BODY = Platform.select({
 });
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+type TabDef = { key: DashboardTab; label: string; Icon: any };
+const SUPER_TENANT_TABS: TabDef[] = [
+  { key: 'overview', label: 'Overview', Icon: LayoutGrid },
+  { key: 'requests', label: 'Requests', Icon: Ticket },
+  { key: 'visitors', label: 'Visitors', Icon: Users },
+  { key: 'rooms', label: 'Rooms', Icon: Calendar },
+];
+
+/** Segmented tab row with a highlight that slides to the active tab (UI thread). */
+function SuperTenantTabBar({ active, onChange }: { active: DashboardTab; onChange: (t: DashboardTab) => void }) {
+  const layouts = useRef<Record<string, { x: number; width: number }>>({});
+  const x = useSharedValue(0);
+  const w = useSharedValue(0);
+  const [ready, setReady] = useState(false);
+
+  const moveTo = useCallback((key: string, animate: boolean) => {
+    const l = layouts.current[key];
+    if (!l) return;
+    const cfg = { duration: 240, easing: Easing.out(Easing.cubic) };
+    x.value = animate ? withTiming(l.x, cfg) : l.x;
+    w.value = animate ? withTiming(l.width, cfg) : l.width;
+  }, [x, w]);
+
+  useEffect(() => {
+    moveTo(active, true);
+  }, [active, moveTo]);
+
+  const onTabLayout = (key: string) => (e: LayoutChangeEvent) => {
+    const { x: lx, width } = e.nativeEvent.layout;
+    layouts.current[key] = { x: lx, width };
+    if (key === active) {
+      moveTo(key, false);
+      setReady(true);
+    }
+  };
+
+  const indicatorStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: x.value }],
+    width: w.value,
+  }));
+
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabBarContent}>
+      <Animated.View pointerEvents="none" style={[styles.tabIndicator, { opacity: ready ? 1 : 0 }, indicatorStyle]} />
+      {SUPER_TENANT_TABS.map(({ key, label, Icon }) => {
+        const isActive = active === key;
+        return (
+          <TouchableOpacity
+            key={key}
+            onLayout={onTabLayout(key)}
+            style={styles.tabItem}
+            onPress={() => {
+              if (key !== active) haptics.select();
+              onChange(key);
+            }}
+            activeOpacity={0.8}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: isActive }}
+          >
+            <Icon size={16} color={isActive ? '#5A8A8F' : 'rgba(255,255,255,0.5)'} />
+            <Text style={[styles.tabLabel, isActive && styles.tabLabelActive]}>{label}</Text>
+          </TouchableOpacity>
+        );
+      })}
+    </ScrollView>
+  );
+}
 
 function formatDashboardRemainingHours(hours: number): string {
   const num = typeof hours === 'string' ? parseFloat(hours) : hours;
@@ -130,9 +203,8 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
     return { open, completed, total: tickets.length };
   }, [tickets]);
 
-  const onRefresh = useCallback(async () => {
-    await refetchTickets();
-  }, [refetchTickets]);
+  // Spinner only for a user pull, not for background refetches.
+  const { refreshing, onRefresh } = usePullToRefresh(refetchTickets);
 
   const fullName = user?.user_metadata?.full_name || 'Client';
   const firstName = fullName.split(' ')[0];
@@ -143,10 +215,10 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
     refetchTickets();
   };
 
-  // Show skeleton on first load
-  if (ticketsLoading) {
+  // Show skeleton on first load only (cached tickets stay on screen while refetching)
+  if (ticketsLoading && tickets.length === 0) {
     return (
-      <View style={styles.container}>
+      <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <StatusBar barStyle="light-content" />
         <SkeletonLoader />
       </View>
@@ -177,9 +249,12 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
 
             <View style={[styles.avatarCircle, user?.user_metadata?.avatar_url && { backgroundColor: 'transparent' }]}>
               {user?.user_metadata?.avatar_url ? (
-                <Image 
-                  source={{ uri: user.user_metadata.avatar_url }} 
-                  style={{ width: '100%', height: '100%', borderRadius: 100 }} 
+                <Image
+                  source={{ uri: user.user_metadata.avatar_url }}
+                  style={{ width: '100%', height: '100%', borderRadius: 100 }}
+                  contentFit="cover"
+                  cachePolicy="memory-disk"
+                  transition={150}
                 />
               ) : (
                 <Text style={styles.avatarText}>{initials}</Text>
@@ -215,7 +290,7 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
         style={styles.scroll}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl refreshing={ticketsLoading} onRefresh={onRefresh} tintColor="rgba(255,255,255,0.6)" />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="rgba(255,255,255,0.6)" />
         }
         contentContainerStyle={{ paddingBottom: insets.bottom + 140 }}
       >
@@ -242,27 +317,11 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
         {/* Super Tenant Tab Bar */}
         {isSuperTenant && (
           <Animated.View entering={FadeInUp.delay(130).duration(400)} style={styles.tabBarContainer}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabBarContent}>
-              {[
-                { key: 'overview', label: 'Overview', icon: <LayoutGrid size={16} color={activeTab === 'overview' ? '#5A8A8F' : 'rgba(255,255,255,0.5)'} /> },
-                { key: 'requests', label: 'Requests', icon: <Ticket size={16} color={activeTab === 'requests' ? '#5A8A8F' : 'rgba(255,255,255,0.5)'} /> },
-                { key: 'visitors', label: 'Visitors', icon: <Users size={16} color={activeTab === 'visitors' ? '#5A8A8F' : 'rgba(255,255,255,0.5)'} /> },
-                { key: 'rooms', label: 'Rooms', icon: <Calendar size={16} color={activeTab === 'rooms' ? '#5A8A8F' : 'rgba(255,255,255,0.5)'} /> },
-              ].map((tab) => (
-                <TouchableOpacity
-                  key={tab.key}
-                  style={[styles.tabItem, activeTab === tab.key && styles.tabItemActive]}
-                  onPress={() => setActiveTab(tab.key as DashboardTab)}
-                  activeOpacity={0.8}
-                >
-                  {tab.icon}
-                  <Text style={[styles.tabLabel, activeTab === tab.key && styles.tabLabelActive]}>{tab.label}</Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
+            <SuperTenantTabBar active={activeTab} onChange={setActiveTab} />
           </Animated.View>
         )}
 
+        <PageTransition key={isSuperTenant ? activeTab : 'overview'} disabled={!isSuperTenant}>
         {/* Super Tenant Quick Stats */}
         {isSuperTenant && activeTab === 'overview' && (
           <Animated.View entering={FadeInUp.delay(150).duration(500)} style={styles.superTenantStats}>
@@ -395,6 +454,7 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
             />
           </View>
         )}
+        </PageTransition>
       </ScrollView>
 
       {/* Modals */}
@@ -425,9 +485,7 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
               <View style={styles.drawerLogoContainer}>
                 <AutopilotLogo size={54} variant="light" />
               </View>
-              <TouchableOpacity onPress={() => setShowDrawer(false)} style={styles.drawerCloseBtn}>
-                <Ionicons name="close" size={24} color="#FFFFFF" />
-              </TouchableOpacity>
+              <IconButton accessibilityLabel="Close menu" onPress={() => setShowDrawer(false)} size={24} color="#FFFFFF" style={styles.drawerCloseBtn} />
             </View>
             <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1 }}>
               <Text style={styles.drawerSectionLabel}>MENU</Text>
@@ -630,6 +688,16 @@ const styles = StyleSheet.create({
   },
   tabItemActive: {
     backgroundColor: 'rgba(90,138,143,0.2)',
+    borderColor: '#5A8A8F',
+  },
+  tabIndicator: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    borderRadius: 12,
+    backgroundColor: 'rgba(90,138,143,0.2)',
+    borderWidth: 1,
     borderColor: '#5A8A8F',
   },
   tabIcon: {

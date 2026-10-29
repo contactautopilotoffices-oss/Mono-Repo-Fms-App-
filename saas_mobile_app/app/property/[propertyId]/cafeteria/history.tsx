@@ -20,7 +20,9 @@ import { queryKeys } from '@/utils/queryKeys';
 import { Ionicons } from '@expo/vector-icons';
 import { FlashList } from '@shopify/flash-list';
 import { Trash2, ChevronDown, UtensilsCrossed } from 'lucide-react-native';
-import SkeletonLoader from '@/components/ui/SkeletonLoader';
+import { LoadingState, ErrorState, EmptyState } from '@/components/ui/StateViews';
+import { toast } from '@/lib/toast';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 
 export default function CafeteriaHistoryScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
@@ -67,6 +69,8 @@ export default function CafeteriaHistoryScreen() {
     data: revenues,
     isLoading: revenuesLoading,
     isFetching: revenuesFetching,
+    isError: revenuesIsError,
+    error: revenuesError,
     refetch: refetchRevenues,
   } = useServerQuery(
     [...queryKeys.property.cafeteriaHistory(propertyId), selectedVendorId],
@@ -79,6 +83,8 @@ export default function CafeteriaHistoryScreen() {
     },
     { staleTime: 1000 * 60 * 2, refetchOnMount: true }
   );
+
+  const { refreshing, onRefresh } = usePullToRefresh(refetchRevenues);
 
   const filteredRevenues = useMemo(() => {
     return (revenues ?? []).slice().sort((a, b) =>
@@ -97,7 +103,7 @@ export default function CafeteriaHistoryScreen() {
           style: 'destructive',
           onPress: async () => {
             const res = await cafeteriaService.deleteRevenue(revenue.id);
-            if (!res.success) Alert.alert('Error', String(res.error));
+            if (!res.success) toast.fromError(res.error, "Couldn't delete the entry.");
             refetchRevenues();
             // The deletion also changes the logger totals and analytics.
             queryClient.invalidateQueries({ queryKey: queryKeys.property.cafeteria(propertyId) });
@@ -179,10 +185,15 @@ export default function CafeteriaHistoryScreen() {
         )}
       </View>
 
-      {vendorsLoading || revenuesLoading ? (
-        <View style={{ flex: 1, padding: 16 }}>
-          <SkeletonLoader type="list" count={5} />
-        </View>
+      {(vendorsLoading && !vendorsData) || (revenuesLoading && !revenues) ? (
+        <LoadingState variant="list" count={6} />
+      ) : revenuesIsError && !revenues ? (
+        <ErrorState
+          error={revenuesError}
+          fallback="We couldn't load revenue history. Please try again."
+          onRetry={() => refetchRevenues()}
+          retrying={revenuesFetching}
+        />
       ) : (
         <FlashList
           data={filteredRevenues}
@@ -192,16 +203,17 @@ export default function CafeteriaHistoryScreen() {
           estimatedItemSize={80}
           refreshControl={
             <RefreshControl
-              refreshing={revenuesFetching && !revenuesLoading}
-              onRefresh={() => refetchRevenues()}
+              refreshing={refreshing}
+              onRefresh={onRefresh}
               tintColor={colors.primary}
             />
           }
           ListEmptyComponent={
-            <View style={styles.empty}>
-              <UtensilsCrossed size={40} color={colors.textTertiary} />
-              <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No revenue entries found.</Text>
-            </View>
+            <EmptyState
+              icon={<UtensilsCrossed size={40} color={colors.textTertiary} />}
+              title="No revenue entries found"
+              compact
+            />
           }
         />
       )}

@@ -28,6 +28,9 @@ import SafeBlurView from '@/components/ui/SafeBlurView';
 import { vmsService, DateFilter, VisitorLog, ApprovalStatus } from '@/services/vmsService';
 import { ApproveRejectButtons, StatusPill, getTenantStatusDisplay, loggedByLabel, APPROVAL_COLORS } from '@/components/vms/mobile/approval';
 import { toast } from '@/lib/toast';
+import { rowEntering } from '@/components/ui/FadeInView';
+import { ErrorState, LoadingState } from '@/components/ui/StateViews';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { SPACING } from '@/constants/designSystem';
 import { Colors } from '@/constants/Colors';
 import { useTheme } from '@/context/ThemeContext';
@@ -511,7 +514,7 @@ export default function TenantVisitorsPage() {
 
   // Fetch visitors hosted by this tenant — host filtering is server-side, like web
   // TenantVisitorManagement (host_id / whom_to_meet_uid / whom_to_meet name).
-  const { data: rawVisitors, isLoading: isLoadingVisitors, refetch, isRefetching } = useQuery({
+  const { data: rawVisitors, isLoading: isLoadingVisitors, refetch, isFetching: isFetchingVisitors, error: visitorsError } = useQuery({
     queryKey: ['tenant_visitors', propertyId, user?.id, hostName, dateFilter, dateFilter === 'custom_date' ? customDateStr : ''],
     queryFn: async () => {
       // Map filter to server params
@@ -543,6 +546,9 @@ export default function TenantVisitorsPage() {
     // Web polls every 15s so new gate entries show up for approval
     refetchInterval: 15000,
   });
+
+  // The list polls every 15 s: only show the pull spinner for a user pull.
+  const { refreshing, onRefresh } = usePullToRefresh(refetch);
 
   // Web handleApprovalAction (TenantVisitorManagement.tsx:94-125)
   const handleApprovalAction = useCallback(
@@ -608,7 +614,7 @@ export default function TenantVisitorsPage() {
   }, [rawVisitors, approvalTab, statusFilter, categoryFilter, searchQuery]);
 
   const handleSubmit = useCallback(async () => {
-    Alert.alert('Coming Soon', 'Visitor pre-registration will be available soon.');
+    toast.info('Coming soon', 'Visitor pre-registration will be available soon.');
   }, []);
 
   const todayFormatted = format(new Date(), 'EEEE, dd MMM yyyy');
@@ -628,8 +634,8 @@ export default function TenantVisitorsPage() {
         contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}
         refreshControl={
           <RefreshControl
-            refreshing={isRefetching}
-            onRefresh={() => refetch()}
+            refreshing={refreshing}
+            onRefresh={onRefresh}
             tintColor="#708F96"
             colors={['#708F96']}
           />
@@ -774,8 +780,16 @@ export default function TenantVisitorsPage() {
             {filteredVisitors.length > 0 ? ` (${filteredVisitors.length})` : ''}
           </Text>
 
-          {isLoadingVisitors ? (
-            <ActivityIndicator size="small" color={c.primary} style={{ marginVertical: 20 }} />
+          {isLoadingVisitors && !rawVisitors ? (
+            <LoadingState variant="list" count={4} style={{ paddingHorizontal: 0 }} />
+          ) : visitorsError && !rawVisitors ? (
+            <ErrorState
+              error={visitorsError}
+              fallback="We couldn't load your visitors. Please try again."
+              onRetry={() => refetch()}
+              retrying={isFetchingVisitors}
+              compact
+            />
           ) : filteredVisitors.length === 0 ? (
             <View style={styles.emptyState}>
               <Ionicons name="people-circle-outline" size={48} color={c.textTertiary} />
@@ -815,7 +829,7 @@ export default function TenantVisitorsPage() {
               return (
                 <Animated.View
                   key={visitor.id}
-                  entering={FadeInUp.delay(300 + index * 40).duration(400)}
+                  entering={rowEntering(index)}
                 >
                   <View style={[styles.visitorCard, { backgroundColor: c.cardBg, borderColor: c.cardBorder }]}>
                     {/* Left: Avatar */}
@@ -1051,7 +1065,8 @@ export default function TenantVisitorsPage() {
 // Styles
 // ---------------------------------------------------------------------------
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#000000' },
+  // Background comes from the theme at render time (c.bg).
+  container: { flex: 1 },
 
   // Approval tabs / row
   approvalTabs: { paddingHorizontal: SPACING.xl, gap: 8, marginBottom: 12 },

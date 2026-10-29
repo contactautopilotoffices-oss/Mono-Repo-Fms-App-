@@ -1,9 +1,11 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Trash2, AlertTriangle, Save, Pencil, Clock, ChevronDown, Droplets } from 'lucide-react-native';
 import { Colors } from '@/constants/Colors';
 import { WaterSource, WaterReading, WaterTariff, computeReadingCost, toDateStr, istToday, addDaysToDateStr } from '@/services/waterService';
 import { CustomDatePicker } from '@/components/shared/CustomDatePicker';
+import { toast } from '@/lib/toast';
+import * as haptics from '@/lib/haptics';
 
 // Short, human text for a failed save. Adds the server's own `error` string only when it is readable
 // (never a raw status line, JSON body, or JS exception text).
@@ -57,6 +59,7 @@ export function WaterLoggerCard({
   const [showDatePickerDropdown, setShowDatePickerDropdown] = useState(false);
   const [showCustomDatePicker, setShowCustomDatePicker] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [quantity, setQuantity] = useState('');
   // Inline error for a failed save; cleared on edit or retry
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -108,7 +111,8 @@ export function WaterLoggerCard({
   const hasValidReading = !isNaN(nQuantity) && nQuantity >= 0;
 
   const handleSaveEntry = async () => {
-    if (!hasValidReading) return;
+    if (!hasValidReading || submittingRef.current) return;
+    submittingRef.current = true;
     setIsSubmitting(true);
     setSaveError(null);
     try {
@@ -118,6 +122,7 @@ export function WaterLoggerCard({
         quantity: nQuantity,
       });
       setQuantity('');
+      toast.success('Water entry saved');
       // Move on to the next calendar day, but never past today (IST).
       const nextDate = addDaysToDateStr(readingDateStr, 1);
       setReadingDateStr(nextDate > todayStr ? todayStr : nextDate);
@@ -125,7 +130,9 @@ export function WaterLoggerCard({
       // Keep the typed quantity and date so the user can retry
       console.error(e);
       setSaveError(saveErrorText(e));
+      haptics.error();
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };

@@ -11,7 +11,10 @@ export default function TenantLayout() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <Tabs screenOptions={{ headerShown: false }} tabBar={() => null}>
+      <Tabs
+        screenOptions={{ headerShown: false, animation: 'fade', sceneStyle: { backgroundColor: colors.background } }}
+        tabBar={() => null}
+      >
         <Tabs.Screen name="index" />
         <Tabs.Screen name="requests" />
         <Tabs.Screen name="rooms" />

@@ -1,5 +1,5 @@
 // @ts-nocheck
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -12,9 +12,17 @@ import {
   Modal,
   TextInput,
   Alert,
-  Image,
   ScrollView,
+  KeyboardAvoidingView,
+  ActivityIndicator,
 } from 'react-native';
+import { Image } from 'expo-image';
+import IconButton from '@/components/ui/IconButton';
+import AppToast from '@/components/ui/AppToast';
+import { toast } from '@/lib/toast';
+import { friendlyError } from '@/lib/errors';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
+import { Colors } from '@/constants/Colors';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -106,6 +114,11 @@ export default function TenantRoomsPage() {
   const [bookingStartTime, setBookingStartTime] = useState('');
   const [bookingEndTime, setBookingEndTime] = useState('');
   const [bookingAttendees, setBookingAttendees] = useState('');
+  const [isBooking, setIsBooking] = useState(false);
+  const bookingRef = useRef(false);
+  // Keep the room name in the sheet header while it slides out (the form resets on close).
+  const lastRoomName = useRef('');
+  if (selectedRoom?.name) lastRoomName.current = selectedRoom.name;
 
   // Fetch rooms
   const fetchRooms = useCallback(async () => {
@@ -151,16 +164,21 @@ export default function TenantRoomsPage() {
 
   const rooms = roomsData?.rooms ?? [];
   const myBookings = myBookingsData?.bookings ?? [];
+  const { refreshing: bookingsRefreshing, onRefresh: onRefreshBookings } = usePullToRefresh(refetchMyBookings);
 
   const handleBookRoom = async () => {
+    if (bookingRef.current) return;
     if (!selectedRoom || !bookingTitle || !bookingDate || !bookingStartTime || !bookingEndTime) {
-      Alert.alert('Missing Info', 'Please fill in all required fields.');
+      toast.warning('Missing info', 'Please fill in all required fields.');
       return;
     }
     if (bookingEndTime <= bookingStartTime) {
-      Alert.alert('Invalid Time', 'End time must be after start time.');
+      toast.warning('Invalid time', 'End time must be after start time.');
       return;
     }
+    // One booking at a time: a double tap must not book the room twice.
+    bookingRef.current = true;
+    setIsBooking(true);
     try {
       // The bookings table has no title column; like web, free text goes in the comment.
       const res = await createMeetingRoomBooking({
@@ -174,16 +192,19 @@ export default function TenantRoomsPage() {
       });
 
       if (res.success) {
-        Alert.alert('Success', 'Room booked successfully!');
+        toast.success('Room booked');
         setShowBookingModal(false);
         resetBookingForm();
         await refetchMyBookings();
         setActiveTab('myBookings');
       } else {
-        Alert.alert('Error', res.error || 'Could not book room. Please try again.');
+        toast.error(friendlyError(new Error(String(res.error || '')), "Couldn't book the room. Please try again."));
       }
     } catch (err) {
-      Alert.alert('Error', 'Something went wrong.');
+      toast.fromError(err, "Couldn't book the room. Please try again.");
+    } finally {
+      bookingRef.current = false;
+      setIsBooking(false);
     }
   };
 
@@ -194,7 +215,8 @@ export default function TenantRoomsPage() {
         text: 'Yes',
         onPress: async () => {
           const res = await cancelMeetingRoomBookingApi(bookingId);
-          if (res.error) Alert.alert('Error', res.error);
+          if (res.error) toast.fromError(new Error(String(res.error)), "Couldn't cancel the booking.");
+          else toast.success('Booking cancelled');
           refetchMyBookings();
         },
       },
@@ -225,9 +247,9 @@ export default function TenantRoomsPage() {
     const isAvailable = item.status === 'active';
 
     return (
-      <TouchableOpacity 
-        style={styles.cardWrapper} 
-        onPress={() => isAvailable ? openBookingModal(item) : Alert.alert('Unavailable', 'This room is not currently available.')} 
+      <TouchableOpacity
+        style={styles.cardWrapper}
+        onPress={() => isAvailable ? openBookingModal(item) : toast.info('Unavailable', 'This room is not currently available.')}
         activeOpacity={0.75}
       >
         <SafeBlurView intensity={60} style={styles.roomCard} tint="dark">
@@ -237,7 +259,7 @@ export default function TenantRoomsPage() {
           />
           {/* Photo */}
           {item.photo_url ? (
-            <Image source={{ uri: item.photo_url }} style={styles.cardImage} />
+            <Image source={{ uri: item.photo_url }} style={styles.cardImage} contentFit="cover" cachePolicy="memory-disk" transition={150} />
           ) : (
             <View style={[styles.cardImage, styles.cardImagePlaceholder]}>
               <Armchair size={32} color="rgba(255,255,255,0.3)" />
@@ -256,7 +278,7 @@ export default function TenantRoomsPage() {
             <Text style={styles.roomName} numberOfLines={1}>
               {item.name || 'Unnamed Room'}
             </Text>
-            
+
             <View style={styles.cardMetaRow}>
               <View style={styles.cardMetaItem}>
                 <MapPin size={12} color="#708F96" />
@@ -286,7 +308,7 @@ export default function TenantRoomsPage() {
                 )}
               </View>
             )}
-            
+
             <TouchableOpacity
               style={[styles.bookBtn, !isAvailable && styles.bookBtnDisabled]}
               onPress={() => openBookingModal(item)}
@@ -340,9 +362,9 @@ export default function TenantRoomsPage() {
   );
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: Colors.dark.background }]}>
       <StatusBar barStyle="light-content" />
-      <LinearGradient colors={['#1a1a1a', '#121212', '#0a0a0a']} style={StyleSheet.absoluteFillObject} />
+      <LinearGradient colors={['#1a1a1a', Colors.dark.background, '#0a0a0a']} style={StyleSheet.absoluteFillObject} />
       {weatherHook.weather && <WeatherBackground condition={weatherHook.weather.condition} />}
 
       <View style={[styles.header, { paddingTop: insets.top + 16 }]}>
@@ -377,7 +399,7 @@ export default function TenantRoomsPage() {
         <FlatList
           data={myBookings}
           keyExtractor={(item) => item.id}
-          refreshControl={<RefreshControl refreshing={isLoadingMyBookings} onRefresh={refetchMyBookings} tintColor="rgba(255,255,255,0.6)" />}
+          refreshControl={<RefreshControl refreshing={bookingsRefreshing} onRefresh={onRefreshBookings} tintColor="rgba(255,255,255,0.6)" />}
           contentContainerStyle={{ paddingHorizontal: SPACING.xl, paddingBottom: insets.bottom + 100 }}
           showsVerticalScrollIndicator={false}
           renderItem={renderBookingCard}
@@ -391,21 +413,19 @@ export default function TenantRoomsPage() {
         />
       )}
 
-      
+
 
       {/* Booking Modal */}
-      <Modal visible={showBookingModal} transparent animationType="slide" onRequestClose={() => setShowBookingModal(false)}>
-        <View style={styles.modalOverlay}>
-          <SafeBlurView intensity={60} style={styles.modalSheet} tint="dark">
+      <Modal visible={showBookingModal} transparent animationType="slide" onRequestClose={() => { if (!isBooking) setShowBookingModal(false); }}>
+        <KeyboardAvoidingView style={styles.modalOverlay} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+          <SafeBlurView intensity={60} style={[styles.modalSheet, { paddingBottom: Math.max(insets.bottom, 16) + 24 }]} tint="dark">
             <LinearGradient
               colors={['rgba(255,255,255,0.1)', 'rgba(255,255,255,0.02)']}
               style={StyleSheet.absoluteFillObject}
             />
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Book {selectedRoom?.name}</Text>
-              <TouchableOpacity onPress={() => setShowBookingModal(false)}>
-                <Ionicons name="close" size={24} color="#FFFFFF" />
-              </TouchableOpacity>
+              <Text style={[styles.modalTitle, { flex: 1 }]} numberOfLines={1}>Book {selectedRoom?.name || lastRoomName.current}</Text>
+              <IconButton accessibilityLabel="Close" onPress={() => setShowBookingModal(false)} size={24} color="#FFFFFF" disabled={isBooking} style={{ marginRight: -10 }} />
             </View>
 
             <Text style={styles.inputLabel}>Meeting Title *</Text>
@@ -467,18 +487,24 @@ export default function TenantRoomsPage() {
               autoCorrect={false}
             />
 
-            <TouchableOpacity style={styles.submitBtn} onPress={handleBookRoom} activeOpacity={0.8}>
-              <Text style={styles.submitBtnText}>Confirm Booking</Text>
+            <TouchableOpacity
+              style={[styles.submitBtn, isBooking && { opacity: 0.7 }]}
+              onPress={handleBookRoom}
+              activeOpacity={0.8}
+              disabled={isBooking}
+            >
+              {isBooking ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Text style={styles.submitBtnText}>Confirm Booking</Text>}
             </TouchableOpacity>
           </SafeBlurView>
-        </View>
+        </KeyboardAvoidingView>
+        {Platform.OS === 'android' && <AppToast />}
       </Modal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#121212' },
+  container: { flex: 1 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',

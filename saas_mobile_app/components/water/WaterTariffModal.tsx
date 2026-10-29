@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -11,8 +11,11 @@ import {
   ScrollView,
   ActivityIndicator,
 } from 'react-native';
-import { X, ChevronDown, Trash2 } from 'lucide-react-native';
+import { ChevronDown, Trash2 } from 'lucide-react-native';
 import { Alert } from 'react-native';
+import IconButton from '@/components/ui/IconButton';
+import AppToast from '@/components/ui/AppToast';
+import { toast } from '@/lib/toast';
 import { Colors } from '@/constants/Colors';
 import { WaterSource, istToday, toDateStr } from '@/services/waterService';
 import { CustomDatePicker } from '@/components/shared/CustomDatePicker';
@@ -36,6 +39,7 @@ export function WaterTariffModal({ visible, onClose, propertyId, sources, onSave
   const [showSourcePicker, setShowSourcePicker] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [deletingTariffId, setDeletingTariffId] = useState<string | null>(null);
 
   // Reset the form when the sheet opens; keep the chosen source across refetches
@@ -54,7 +58,8 @@ export function WaterTariffModal({ visible, onClose, propertyId, sources, onSave
   }, [visible, sources, selectedSourceId]);
 
   const handleSave = async () => {
-    if (!selectedSourceId || !rate) return;
+    if (!selectedSourceId || !rate || submittingRef.current) return;
+    submittingRef.current = true;
     setIsSubmitting(true);
     try {
       await onSave({
@@ -65,9 +70,11 @@ export function WaterTariffModal({ visible, onClose, propertyId, sources, onSave
       });
       // Web keeps the sheet open so the new rate shows up in the price history.
       setRate('');
+      toast.success('New rate saved');
     } catch (e: any) {
-      Alert.alert('Error', e?.message || 'Failed to save tariff');
+      toast.fromError(e, "Couldn't save the rate.");
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -84,7 +91,7 @@ export function WaterTariffModal({ visible, onClose, propertyId, sources, onSave
           try {
             await onDelete(tariffId);
           } catch (e: any) {
-            Alert.alert('Error', e?.message || 'Failed to delete tariff');
+            toast.fromError(e, "Couldn't delete the rate.");
           } finally {
             setDeletingTariffId(null);
           }
@@ -113,18 +120,16 @@ export function WaterTariffModal({ visible, onClose, propertyId, sources, onSave
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.modalOverlay}>
         <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
           style={{ flex: 1, justifyContent: "flex-end" }}
         >
           <View style={[styles.sheetContent, { backgroundColor: colors.card }]}>
             <View style={[styles.sheetHeaderRow, { borderBottomColor: colors.border }]}>
               <Text style={[styles.sheetTitle, { color: colors.text }]}>Water Costs (Tariff)</Text>
-              <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                <X size={22} color={colors.textSecondary} />
-              </TouchableOpacity>
+              <IconButton accessibilityLabel="Close" onPress={onClose} color={colors.textSecondary} style={{ marginRight: -10 }} />
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 40 }}>
               <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Source</Text>
               <TouchableOpacity
                 style={[styles.picker, { backgroundColor: colors.background, borderColor: colors.border }]}
@@ -255,6 +260,7 @@ export function WaterTariffModal({ visible, onClose, propertyId, sources, onSave
           </View>
         </KeyboardAvoidingView>
       </View>
+      {Platform.OS === 'android' && <AppToast />}
     </Modal>
   );
 }

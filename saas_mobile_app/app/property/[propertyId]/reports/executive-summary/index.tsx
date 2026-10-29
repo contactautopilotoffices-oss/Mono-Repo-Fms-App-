@@ -3,6 +3,8 @@ import { View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity, S
 import { useGlobalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft, ChevronLeft, ChevronRight, FileDown } from 'lucide-react-native';
+import { toast } from '@/lib/toast';
+import { ErrorState, LoadingState } from '@/components/ui/StateViews';
 import { useTheme } from '@/context';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
@@ -98,9 +100,9 @@ export default function ExecutiveSummaryScreen() {
     try {
       const name = `Executive_Impact_${data.property?.name || 'Report'}_${data.range.label.replace(/ /g, '_')}.pdf`;
       const kind = await shareHtmlAsPdf(executiveSummaryHtml(data), name);
-      if (kind === 'html') Alert.alert('Saved as web page', 'PDF export is not available in this build, so the report was shared as an HTML page you can print to PDF.');
+      if (kind === 'html') toast.info('Saved as web page', 'PDF export is not available in this build; print the page to PDF.');
     } catch (e) {
-      Alert.alert('Export failed', reportErrorMessage(e, 'Could not create the PDF.'));
+      toast.fromError(e, "Couldn't create the PDF.");
     } finally {
       setExporting(false);
     }
@@ -170,9 +172,9 @@ export default function ExecutiveSummaryScreen() {
         </View>
 
         {isLoading && !data ? (
-          <View style={styles.loadingWrap}><ActivityIndicator color={R.brand} /><Text style={[styles.muted, { color: c.muted }]}>Loading executive summary…</Text></View>
+          <LoadingState variant="cards" count={4} style={{ paddingHorizontal: 0 }} />
         ) : error && !data ? (
-          <View style={styles.loadingWrap}><Text style={styles.errorText}>{reportErrorMessage(error, 'Could not load dashboard')}</Text></View>
+          <ErrorState error={error} fallback="We couldn't load the summary. Please try again." onRetry={() => refetch()} retrying={isFetching} />
         ) : r ? (
           <View style={{ opacity: isFetching ? 0.6 : 1 }}>
             <View style={styles.kpiGrid}>

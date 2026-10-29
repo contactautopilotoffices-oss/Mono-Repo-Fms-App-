@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -11,7 +11,9 @@ import {
   ScrollView,
   ActivityIndicator,
 } from 'react-native';
-import { X, Store, Mail, Lock, Percent } from 'lucide-react-native';
+import { Store, Mail, Lock, Percent } from 'lucide-react-native';
+import IconButton from '@/components/ui/IconButton';
+import { friendlyError } from '@/lib/errors';
 import { Colors } from '@/constants/Colors';
 import { cafeteriaService, CafeteriaVendor } from '@/services/cafeteriaService';
 
@@ -48,6 +50,7 @@ export function VendorFormModal({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -85,6 +88,8 @@ export function VendorFormModal({
       }
     }
 
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setIsLoading(true);
     try {
       if (isEditing && vendorToEdit) {
@@ -108,8 +113,9 @@ export function VendorFormModal({
       }
       onClose();
     } catch (e: any) {
-      setError(e?.message || 'An unexpected error occurred');
+      setError(friendlyError(e, "Couldn't save the vendor. Please try again."));
     } finally {
+      submittingRef.current = false;
       setIsLoading(false);
     }
   };
@@ -125,16 +131,14 @@ export function VendorFormModal({
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.overlay}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, justifyContent: 'flex-end' }}>
           <View style={[styles.sheet, { backgroundColor: colors.card }]}>
             <View style={[styles.headerRow, { borderBottomColor: colors.border }]}>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
                 <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{subtitle}</Text>
               </View>
-              <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                <X size={22} color={colors.textSecondary} />
-              </TouchableOpacity>
+              <IconButton accessibilityLabel="Close" onPress={onClose} size={22} color={colors.textSecondary} />
             </View>
 
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }} keyboardShouldPersistTaps="handled">

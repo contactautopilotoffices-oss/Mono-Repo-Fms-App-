@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
+import { toast } from '@/lib/toast';
 import { ChevronDown, ChevronUp, Layers, Tags } from 'lucide-react-native';
 import { useTheme } from '@/context';
 import { Colors } from '@/constants/Colors';
@@ -53,16 +54,20 @@ export default function TicketConfigCard({ propertyId }: { propertyId: string })
     return map;
   }, [config]);
 
+  const seedingRef = useRef(false);
   const runSeed = async () => {
+    if (seedingRef.current) return;
+    seedingRef.current = true;
     setSeeding(true);
     try {
       await seedTicketConfig(propertyId);
       await queryClient.invalidateQueries({ queryKey: configKey });
-      Alert.alert('Done', 'Default skill groups and issue categories are set up.');
+      toast.success('Default categories set up', 'Skill groups and issue categories are ready.');
     } catch (e: any) {
       console.error('[TicketConfigCard] seed error:', e);
-      Alert.alert('Error', 'Failed to set up the default categories.');
+      toast.fromError(e, "Couldn't set up the default categories.");
     } finally {
+      seedingRef.current = false;
       setSeeding(false);
     }
   };

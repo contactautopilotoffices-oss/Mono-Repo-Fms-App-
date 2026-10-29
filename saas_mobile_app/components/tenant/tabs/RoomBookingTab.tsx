@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl, ScrollView, Platform, Alert, Modal, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeInDown } from 'react-native-reanimated';
+import { rowEntering } from '@/components/ui/FadeInView';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { useMeetingRoomStore } from '@/stores/meetingRoomStore';
 import { MeetingRoomCard, Room } from './MeetingRoomCard';
@@ -18,6 +19,8 @@ import {
 } from '@/services/meetingRoomService';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
+import { toast } from '@/lib/toast';
+import { friendlyError } from '@/lib/errors';
 
 const NO_SLOTS: MeetingRoomSlot[] = [];
 
@@ -52,12 +55,6 @@ export function RoomBookingTab({ propertyId, userId, refreshing, onRefresh }: Ro
   const queryClient = useQueryClient();
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [selectedCapacity, setSelectedCapacity] = useState<number | null>(null);
-  const [modalConfig, setModalConfig] = useState<{ visible: boolean; type: 'error' | 'success'; title: string; message: string }>({ 
-    visible: false, 
-    type: 'error', 
-    title: '', 
-    message: '' 
-  });
 
   // Generate next 14 days
   const days = Array.from({ length: 14 }, (_, i) => {
@@ -147,27 +144,17 @@ export function RoomBookingTab({ propertyId, userId, refreshing, onRefresh }: Ro
                 if (parsed.error) cleanError = parsed.error;
             }
         } catch (e) {}
-        
-        setModalConfig({
-          visible: true,
-          type: 'error',
-          title: 'Booking Failed',
-          message: cleanError
-        });
+
+        toast.error('Booking failed', friendlyError(new Error(cleanError), "Couldn't book the room. Please try again."));
     } else {
         // Invalidate this date so it refetches immediately
         await queryClient.invalidateQueries({ queryKey: availabilityKey(propertyId, dateStr) });
-        
+
         if (onRefresh) {
             onRefresh();
         }
-        
-        setModalConfig({
-          visible: true,
-          type: 'success',
-          title: 'Booking Confirmed',
-          message: `Successfully booked ${room.name} for ${startTime} - ${endTime}`
-        });
+
+        toast.success('Booking confirmed', `${room.name}, ${startTime.slice(0, 5)} - ${endTime.slice(0, 5)}`);
     }
   };
 
@@ -234,12 +221,12 @@ export function RoomBookingTab({ propertyId, userId, refreshing, onRefresh }: Ro
         data={roomsWithBookings}
         keyExtractor={(item) => item.id}
         renderItem={({ item, index }) => (
-          <Animated.View entering={FadeInDown.delay(index * 60).springify()}>
-            <MeetingRoomCard 
-                room={item} 
-                slots={slots} 
-                selectedDate={selectedDate.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} 
-                onBook={handleBookRoom} 
+          <Animated.View entering={rowEntering(index)}>
+            <MeetingRoomCard
+                room={item}
+                slots={slots}
+                selectedDate={selectedDate.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+                onBook={handleBookRoom}
             />
           </Animated.View>
         )}
@@ -268,59 +255,13 @@ export function RoomBookingTab({ propertyId, userId, refreshing, onRefresh }: Ro
               {loading
                 ? ''
                 : availabilityError
-                  ? `${availabilityError.message}. Pull down to retry.`
+                  ? `${friendlyError(availabilityError, "We couldn't load rooms.")} Pull down to retry.`
                   : 'Try adjusting your capacity filter or selecting a different date.'}
             </Text>
           </Animated.View>
         }
       />
-      
-      {/* ── Custom Status Modal ────────────────────────────────── */}
-      <Modal
-        visible={modalConfig.visible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setModalConfig(prev => ({ ...prev, visible: false }))}
-      >
-        <Pressable 
-          style={styles.modalOverlay} 
-          onPress={() => setModalConfig(prev => ({ ...prev, visible: false }))}
-        >
-          <Animated.View 
-            entering={FadeInDown.duration(300).springify().damping(20).stiffness(200)}
-            style={styles.modalContainer}
-            onStartShouldSetResponder={() => true}
-          >
-            <View style={[
-              styles.modalIconBox, 
-              { backgroundColor: modalConfig.type === 'error' ? 'rgba(255, 59, 48, 0.15)' : 'rgba(16, 185, 129, 0.15)' }
-            ]}>
-              <Ionicons 
-                name={modalConfig.type === 'error' ? 'alert-circle' : 'checkmark-circle'} 
-                size={36} 
-                color={modalConfig.type === 'error' ? '#FF3B30' : '#10B981'} 
-              />
-            </View>
-            <Text style={styles.modalTitle}>{modalConfig.title}</Text>
-            <Text style={styles.modalMessage}>{modalConfig.message}</Text>
-            <TouchableOpacity 
-              style={[
-                styles.modalBtn, 
-                { backgroundColor: modalConfig.type === 'error' ? 'rgba(255, 59, 48, 0.15)' : 'rgba(16, 185, 129, 0.15)' }
-              ]} 
-              onPress={() => setModalConfig(prev => ({ ...prev, visible: false }))}
-              activeOpacity={0.7}
-            >
-              <Text style={[
-                styles.modalBtnText, 
-                { color: modalConfig.type === 'error' ? '#FF3B30' : '#10B981' }
-              ]}>
-                {modalConfig.type === 'error' ? 'Understood' : 'Great'}
-              </Text>
-            </TouchableOpacity>
-          </Animated.View>
-        </Pressable>
-      </Modal>
+
     </View>
   );
 }

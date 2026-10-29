@@ -8,7 +8,8 @@ import {
   TouchableOpacity,
   RefreshControl,
 } from 'react-native';
-import SkeletonLoader from '@/components/ui/SkeletonLoader';
+import { LoadingState, ErrorState } from '@/components/ui/StateViews';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { useGlobalSearchParams, useRouter, Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/context';
@@ -56,6 +57,8 @@ export default function CafeteriaAnalyticsScreen() {
     data,
     isLoading,
     isFetching,
+    isError,
+    error,
     refetch,
   } = useServerQuery(
     // The range is part of the key so a custom range actually refetches.
@@ -71,6 +74,7 @@ export default function CafeteriaAnalyticsScreen() {
     },
     { staleTime: 1000 * 60 * 2, refetchOnMount: true }
   );
+  const { refreshing, onRefresh } = usePullToRefresh(refetch);
 
   const totalRevenue = data?.total_revenue ?? 0;
   const totalCommission = data?.total_commission ?? 0;
@@ -123,13 +127,18 @@ export default function CafeteriaAnalyticsScreen() {
         style={styles.content}
         contentContainerStyle={{ padding: 16, paddingBottom: 120 }}
         refreshControl={
-          <RefreshControl refreshing={isFetching && !isLoading} onRefresh={refetch} tintColor={colors.primary} />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
         }
       >
-        {isLoading ? (
-          <View style={{ flex: 1, padding: 16 }}>
-            <SkeletonLoader type="grid" count={4} />
-          </View>
+        {isLoading && !data ? (
+          <LoadingState variant="cards" count={4} style={{ paddingHorizontal: 0 }} />
+        ) : isError && !data ? (
+          <ErrorState
+            error={error}
+            fallback="We couldn't load cafeteria analytics. Please try again."
+            onRetry={() => refetch()}
+            retrying={isFetching}
+          />
         ) : (
           <>
             {/* Summary Tiles */}

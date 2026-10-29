@@ -1,5 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Modal, ActivityIndicator, Alert, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Modal, ActivityIndicator, ScrollView, Platform } from 'react-native';
+import IconButton from '@/components/ui/IconButton';
+import AppToast from '@/components/ui/AppToast';
+import { toast } from '@/lib/toast';
 import { X, FileSpreadsheet, FileText } from 'lucide-react-native';
 import { Colors } from '@/constants/Colors';
 import { cafeteriaService, istTodayStr } from '@/services/cafeteriaService';
@@ -67,7 +70,7 @@ export function VendorExportModal({ visible, onClose, propertyId, vendorId, colo
       await downloadServerFile(endpoint, `${vendorId ? 'revenue_export' : 'vendor_revenue_export'}_${start || 'all'}.${format}`, format === 'csv' ? 'text/csv' : XLSX_MIME);
       onClose();
     } catch (e: any) {
-      Alert.alert('Export failed', e?.message || 'Export failed. Please try again.');
+      toast.fromError(e, "Couldn't export. Please try again.");
     } finally {
       setIsExporting(false);
     }
@@ -82,9 +85,7 @@ export function VendorExportModal({ visible, onClose, propertyId, vendorId, colo
         <View style={[styles.sheet, { backgroundColor: colors.card }]}>
           <View style={[styles.headerRow, { borderBottomColor: colors.border }]}>
             <Text style={[styles.title, { color: colors.text }]}>Export Revenue</Text>
-            <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-              <X size={22} color={colors.textSecondary} />
-            </TouchableOpacity>
+            <IconButton accessibilityLabel="Close" onPress={onClose} size={22} color={colors.textSecondary} />
           </View>
 
           <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
@@ -160,6 +161,7 @@ export function VendorExportModal({ visible, onClose, propertyId, vendorId, colo
           </ScrollView>
         </View>
       </View>
+      {Platform.OS === 'android' && <AppToast />}
     </Modal>
   );
 }

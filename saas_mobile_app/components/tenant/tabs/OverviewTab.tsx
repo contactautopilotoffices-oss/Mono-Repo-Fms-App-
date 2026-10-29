@@ -8,6 +8,7 @@ import Animated, {
   withSpring,
   FadeInDown,
 } from 'react-native-reanimated';
+import { rowEntering } from '@/components/ui/FadeInView';
 import { TenantGlassHeader } from '../TenantGlassHeader';
 import { TenantStatsCard } from '../TenantStatsCard';
 import TicketCard from '@/components/shared/TicketCard';
@@ -134,7 +135,7 @@ function ShortcutCard({ shortcut, index, onPress }: ShortcutCardProps) {
 
   return (
     <AnimatedTouchable
-      entering={FadeInDown.delay(index * 80).springify()}
+      entering={rowEntering(index)}
       style={[styles.shortcutCard, animatedStyle]}
       onPress={onPress}
       onPressIn={handlePressIn}
@@ -271,7 +272,7 @@ export function OverviewTab({
           recentTickets.slice(0, 3).map((ticket, i) => (
             <Animated.View
               key={ticket.id}
-              entering={FadeInDown.delay(i * 100 + 100).springify()}
+              entering={rowEntering(i + 1)}
               style={styles.ticketWrapper}
             >
               <TicketCard

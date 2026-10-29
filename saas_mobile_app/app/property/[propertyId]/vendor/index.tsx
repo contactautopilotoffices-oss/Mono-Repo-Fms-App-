@@ -14,6 +14,9 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import SkeletonLoader from '@/components/ui/SkeletonLoader';
+import AppSheet from '@/components/ui/AppSheet';
+import { ErrorState, EmptyState, LoadingState } from '@/components/ui/StateViews';
+import { toast } from '@/lib/toast';
 import { useGlobalSearchParams, useRouter, Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/context';
@@ -278,12 +281,12 @@ export default function VendorRevenueScreen() {
           onPress: async () => {
             const res = await cafeteriaService.deleteVendor(propertyId, vendor.id);
             if (!res.success) {
-              Alert.alert('Error', String(res.error || 'Failed to delete vendor'));
+              toast.fromError(new Error(String(res.error || '')), "Couldn't delete the vendor.");
               return;
             }
             if (selectedVendor?.id === vendor.id) setSelectedVendor(null);
             invalidateCafeteria();
-            Alert.alert('Deleted', `Vendor "${vendor.shop_name}" deleted successfully!`);
+            toast.success('Vendor deleted', `"${vendor.shop_name}" was removed.`);
           },
         },
       ]
@@ -304,9 +307,10 @@ export default function VendorRevenueScreen() {
             const res = await cafeteriaService.setCycleStatus(selectedVendor.id, cycle.id, 'paid');
             setUpdatingCycleId(null);
             if (!res.success) {
-              Alert.alert('Error', String(res.error || 'Failed to update cycle'));
+              toast.fromError(new Error(String(res.error || '')), "Couldn't update the cycle.");
               return;
             }
+            toast.success(`Cycle ${cycle.cycle_number} marked as paid`);
             fetchVendorData(selectedVendor.id);
           },
         },
@@ -457,12 +461,18 @@ export default function VendorRevenueScreen() {
         contentContainerStyle={styles.listContent}
         ListHeaderComponent={listHeader}
         ListEmptyComponent={
-          <View style={styles.emptyState}>
-            <Store size={48} color={colors.textTertiary} />
-            <Text style={[styles.emptyTitle, { color: colors.text }]}>
-              {vendorsError ? `Could not load vendors: ${vendorsError.message}` : 'No vendors found for this property.'}
-            </Text>
-          </View>
+          vendorsError ? (
+            <ErrorState
+              error={vendorsError}
+              fallback="We couldn't load vendors. Please try again."
+              onRetry={() => refetch()}
+            />
+          ) : (
+            <EmptyState
+              icon={<Store size={48} color={colors.textTertiary} />}
+              title="No vendors found for this property."
+            />
+          )
         }
         renderItem={({ item: vendor }) => {
           const r = vendorRange(vendor);
@@ -478,8 +488,8 @@ export default function VendorRevenueScreen() {
                   <Store size={20} color={colors.primary} />
                 </View>
                 <View style={styles.vendorInfo}>
-                  <Text style={[styles.vendorName, { color: colors.text }]}>{vendor.shop_name}</Text>
-                  <Text style={[styles.vendorType, { color: colors.textSecondary }]}>
+                  <Text style={[styles.vendorName, { color: colors.text }]} numberOfLines={1}>{vendor.shop_name}</Text>
+                  <Text style={[styles.vendorType, { color: colors.textSecondary }]} numberOfLines={1}>
                     {vendor.owner_name || vendor.vendor_name || 'Vendor'} · {vendor.commission_rate || 0}% · {vendor.status || '-'}
                   </Text>
                 </View>
@@ -518,114 +528,106 @@ export default function VendorRevenueScreen() {
         }}
       />
 
-      <Modal visible={!!selectedVendor} animationType="slide" transparent onRequestClose={() => setSelectedVendor(null)}>
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalSheet, { backgroundColor: colors.background, paddingBottom: insets.bottom }]}>
-            <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.modalTitle, { color: colors.text }]}>{selectedVendor?.shop_name}</Text>
-                <Text style={[styles.modalSubtitle, { color: colors.textSecondary }]}>Revenue Dashboard</Text>
-              </View>
-              <TouchableOpacity style={[styles.closeBtn, { backgroundColor: colors.surface }]} onPress={() => setSelectedVendor(null)}>
-                <X size={20} color={colors.text} />
-              </TouchableOpacity>
-            </View>
+      {/* Vendor details: AppSheet keeps the last vendor on screen while it slides out. */}
+      <AppSheet
+        visible={!!selectedVendor}
+        onClose={() => setSelectedVendor(null)}
+        title={selectedVendor?.shop_name}
+        subtitle="Revenue Dashboard"
+        height="88%"
+        contentContainerStyle={styles.modalScroll}
+      >
+        {isVendorLoading ? (
+          <LoadingState variant="list" count={3} style={{ padding: 0 }} />
+        ) : (
+          <>
+            {currentCycle ? (
+              <View style={[styles.activeCycleCard, { backgroundColor: colors.primary + '10', borderColor: colors.primary + '30' }]}>
+                <View style={styles.cycleHeaderRow}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <TrendingUp size={16} color={colors.primary} />
+                    <Text style={[styles.cycleCardTitle, { color: colors.primary }]}>Current Cycle (C{currentCycle.cycle_number})</Text>
+                  </View>
+                  <View style={[styles.statusBadge, { backgroundColor: getStatusColor(currentCycle.status) + '20' }]}>
+                    <Text style={[styles.statusText, { color: getStatusColor(currentCycle.status) }]}>{getStatusLabel(currentCycle.status)}</Text>
+                  </View>
+                </View>
+                <View style={styles.cycleDates}>
+                  <Calendar size={14} color={colors.textSecondary} />
+                  <Text style={[styles.cycleDateText, { color: colors.textSecondary }]}>
+                    {format(new Date(currentCycle.cycle_start), 'MMM d, yyyy')} - {format(new Date(currentCycle.cycle_end), 'MMM d, yyyy')}
+                  </Text>
+                </View>
 
-            {isVendorLoading ? (
-              <View style={{ padding: 16 }}>
-                <SkeletonLoader type="list" count={3} />
+                <View style={styles.cycleMoneyRow}>
+                  <View style={styles.moneyBox}>
+                    <Text style={[styles.moneyLabel, { color: colors.textSecondary }]}>TOTAL REVENUE</Text>
+                    <Text style={[styles.moneyValue, { color: colors.text }]}>{formatCurrency(currentCycle.total_revenue || 0)}</Text>
+                  </View>
+                  <View style={[styles.moneyDivider, { backgroundColor: colors.border }]} />
+                  <View style={styles.moneyBox}>
+                    <Text style={[styles.moneyLabel, { color: colors.textSecondary }]}>OUR COMMISSION ({currentCycle.commission_rate}%)</Text>
+                    <Text style={[styles.moneyValue, { color: colors.primary }]}>{formatCurrency(cycleCommission(currentCycle))}</Text>
+                  </View>
+                </View>
+                {renderCycleActions(currentCycle)}
               </View>
             ) : (
-              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.modalScroll}>
-                {currentCycle ? (
-                  <View style={[styles.activeCycleCard, { backgroundColor: colors.primary + '10', borderColor: colors.primary + '30' }]}>
-                    <View style={styles.cycleHeaderRow}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <TrendingUp size={16} color={colors.primary} />
-                        <Text style={[styles.cycleCardTitle, { color: colors.primary }]}>Current Cycle (C{currentCycle.cycle_number})</Text>
-                      </View>
-                      <View style={[styles.statusBadge, { backgroundColor: getStatusColor(currentCycle.status) + '20' }]}>
-                        <Text style={[styles.statusText, { color: getStatusColor(currentCycle.status) }]}>{getStatusLabel(currentCycle.status)}</Text>
-                      </View>
-                    </View>
-                    <View style={styles.cycleDates}>
-                      <Calendar size={14} color={colors.textSecondary} />
-                      <Text style={[styles.cycleDateText, { color: colors.textSecondary }]}>
-                        {format(new Date(currentCycle.cycle_start), 'MMM d, yyyy')} - {format(new Date(currentCycle.cycle_end), 'MMM d, yyyy')}
-                      </Text>
-                    </View>
-
-                    <View style={styles.cycleMoneyRow}>
-                      <View style={styles.moneyBox}>
-                        <Text style={[styles.moneyLabel, { color: colors.textSecondary }]}>TOTAL REVENUE</Text>
-                        <Text style={[styles.moneyValue, { color: colors.text }]}>{formatCurrency(currentCycle.total_revenue || 0)}</Text>
-                      </View>
-                      <View style={[styles.moneyDivider, { backgroundColor: colors.border }]} />
-                      <View style={styles.moneyBox}>
-                        <Text style={[styles.moneyLabel, { color: colors.textSecondary }]}>OUR COMMISSION ({currentCycle.commission_rate}%)</Text>
-                        <Text style={[styles.moneyValue, { color: colors.primary }]}>{formatCurrency(cycleCommission(currentCycle))}</Text>
-                      </View>
-                    </View>
-                    {renderCycleActions(currentCycle)}
-                  </View>
-                ) : (
-                  <View style={[styles.noCycleCard, { backgroundColor: colors.surface }]}>
-                    <Text style={[styles.noCycleText, { color: colors.textSecondary }]}>No active commission cycle</Text>
-                  </View>
-                )}
-
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>
-                  Daily Logs ({shortDate(startDate)} – {shortDate(endDate)})
-                </Text>
-                {selectedEntries.length === 0 ? (
-                  <Text style={[styles.emptyText, { color: colors.textTertiary, marginBottom: 20 }]}>
-                    No daily revenue entries recorded for this selected date range.
-                  </Text>
-                ) : (
-                  <View style={[styles.logTable, { borderColor: colors.border }]}>
-                    {selectedEntries.map((e, i) => (
-                      <View key={e.id} style={[styles.logRow, i > 0 && { borderTopWidth: 1, borderTopColor: colors.border }]}>
-                        <Text style={[styles.logDate, { color: colors.text }]}>
-                          {new Date(e.revenue_date + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
-                        </Text>
-                        <Text style={[styles.logAmount, { color: colors.text }]}>₹{Number(e.revenue_amount).toLocaleString('en-IN')}</Text>
-                        <Text style={[styles.logCommission, { color: colors.textSecondary }]}>
-                          C: ₹{((Number(e.revenue_amount) * (Number(selectedVendor?.commission_rate) || 0)) / 100).toLocaleString('en-IN')}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                )}
-
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>Cycle History</Text>
-                {vendorCycles.filter(c => c.id !== currentCycle?.id).length > 0 ? (
-                  vendorCycles.filter(c => c.id !== currentCycle?.id).map((cycle) => (
-                    <View key={cycle.id} style={[styles.historyCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                      <View style={styles.historyTop}>
-                        <Text style={[styles.historyCycleNum, { color: colors.text }]}>Cycle {cycle.cycle_number}</Text>
-                        <View style={[styles.statusBadge, { backgroundColor: getStatusColor(cycle.status) + '20' }]}>
-                          <Text style={[styles.statusText, { color: getStatusColor(cycle.status) }]}>{getStatusLabel(cycle.status)}</Text>
-                        </View>
-                      </View>
-                      <Text style={[styles.historyDates, { color: colors.textSecondary }]}>
-                        {format(new Date(cycle.cycle_start), 'MMM d')} - {format(new Date(cycle.cycle_end), 'MMM d, yyyy')}
-                        {cycle.paid_at ? ` · paid ${format(new Date(cycle.paid_at), 'MMM d, yyyy')}` : ''}
-                      </Text>
-                      <View style={styles.historyMoneyRow}>
-                        <Text style={[styles.historyRevenue, { color: colors.textSecondary }]}>Rev: {formatCurrency(cycle.total_revenue || 0)}</Text>
-                        <Text style={[styles.historyCommission, { color: colors.text }]}>Fee: {formatCurrency(cycleCommission(cycle))}</Text>
-                      </View>
-                      {renderCycleActions(cycle)}
-                    </View>
-                  ))
-                ) : (
-                  <Text style={[styles.emptyText, { color: colors.textTertiary }]}>No previous cycles found.</Text>
-                )}
-              </ScrollView>
+              <View style={[styles.noCycleCard, { backgroundColor: colors.surface }]}>
+                <Text style={[styles.noCycleText, { color: colors.textSecondary }]}>No active commission cycle</Text>
+              </View>
             )}
-          </View>
-        </View>
-      </Modal>
+
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>
+              Daily Logs ({shortDate(startDate)} – {shortDate(endDate)})
+            </Text>
+            {selectedEntries.length === 0 ? (
+              <Text style={[styles.emptyText, { color: colors.textTertiary, marginBottom: 20 }]}>
+                No daily revenue entries recorded for this selected date range.
+              </Text>
+            ) : (
+              <View style={[styles.logTable, { borderColor: colors.border }]}>
+                {selectedEntries.map((e, i) => (
+                  <View key={e.id} style={[styles.logRow, i > 0 && { borderTopWidth: 1, borderTopColor: colors.border }]}>
+                    <Text style={[styles.logDate, { color: colors.text }]}>
+                      {new Date(e.revenue_date + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                    </Text>
+                    <Text style={[styles.logAmount, { color: colors.text }]}>₹{Number(e.revenue_amount).toLocaleString('en-IN')}</Text>
+                    <Text style={[styles.logCommission, { color: colors.textSecondary }]}>
+                      C: ₹{((Number(e.revenue_amount) * (Number(selectedVendor?.commission_rate) || 0)) / 100).toLocaleString('en-IN')}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            )}
+
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>Cycle History</Text>
+            {vendorCycles.filter(c => c.id !== currentCycle?.id).length > 0 ? (
+              vendorCycles.filter(c => c.id !== currentCycle?.id).map((cycle) => (
+                <View key={cycle.id} style={[styles.historyCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                  <View style={styles.historyTop}>
+                    <Text style={[styles.historyCycleNum, { color: colors.text }]}>Cycle {cycle.cycle_number}</Text>
+                    <View style={[styles.statusBadge, { backgroundColor: getStatusColor(cycle.status) + '20' }]}>
+                      <Text style={[styles.statusText, { color: getStatusColor(cycle.status) }]}>{getStatusLabel(cycle.status)}</Text>
+                    </View>
+                  </View>
+                  <Text style={[styles.historyDates, { color: colors.textSecondary }]}>
+                    {format(new Date(cycle.cycle_start), 'MMM d')} - {format(new Date(cycle.cycle_end), 'MMM d, yyyy')}
+                    {cycle.paid_at ? ` · paid ${format(new Date(cycle.paid_at), 'MMM d, yyyy')}` : ''}
+                  </Text>
+                  <View style={styles.historyMoneyRow}>
+                    <Text style={[styles.historyRevenue, { color: colors.textSecondary }]}>Rev: {formatCurrency(cycle.total_revenue || 0)}</Text>
+                    <Text style={[styles.historyCommission, { color: colors.text }]}>Fee: {formatCurrency(cycleCommission(cycle))}</Text>
+                  </View>
+                  {renderCycleActions(cycle)}
+                </View>
+              ))
+            ) : (
+              <Text style={[styles.emptyText, { color: colors.textTertiary }]}>No previous cycles found.</Text>
+            )}
+          </>
+        )}
+      </AppSheet>
 
       <VendorFormModal
         visible={showForm}
@@ -635,7 +637,9 @@ export default function VendorRevenueScreen() {
         onSuccess={({ loginCreated, created }) => {
           invalidateCafeteria();
           if (created) {
-            Alert.alert('Vendor added', loginCreated ? 'The shop and its login account were created.' : 'The shop was created without a login.');
+            toast.success('Vendor added', loginCreated ? 'The shop and its login account were created.' : 'The shop was created without a login.');
+          } else {
+            toast.success('Vendor updated');
           }
         }}
         colors={colors}
@@ -680,7 +684,7 @@ const styles = StyleSheet.create({
   vendorCard: { borderRadius: 16, borderWidth: 1, padding: 16, marginBottom: 12 },
   vendorHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   vendorIconWrap: { width: 44, height: 44, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  vendorInfo: { flex: 1 },
+  vendorInfo: { flex: 1, minWidth: 0 },
   vendorName: { fontSize: 16, fontFamily: 'Poppins-Bold' },
   vendorType: { fontSize: 12, fontFamily: 'Urbanist-Medium', textTransform: 'capitalize' },
   iconBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },

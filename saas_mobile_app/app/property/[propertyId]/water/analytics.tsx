@@ -7,9 +7,10 @@ import {
   ScrollView,
   TouchableOpacity,
   RefreshControl,
-  Modal,
 } from 'react-native';
-import SkeletonLoader from '@/components/ui/SkeletonLoader';
+import { LoadingState, ErrorState } from '@/components/ui/StateViews';
+import AppSheet from '@/components/ui/AppSheet';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 
 import { useGlobalSearchParams, useRouter, Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -19,7 +20,7 @@ import { waterService, WaterReading, WaterSource, WaterTariff, computeReadingCos
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { queryKeys } from '@/utils/queryKeys';
 import { Ionicons } from '@expo/vector-icons';
-import { Droplets, IndianRupee, Calendar, ChevronDown, TrendingUp, Activity, Plus, X } from 'lucide-react-native';
+import { Droplets, IndianRupee, Calendar, ChevronDown, TrendingUp, Activity, Plus } from 'lucide-react-native';
 import { CustomDatePicker } from '@/components/shared/CustomDatePicker';
 import { WaterLoggerCard } from '@/components/water/WaterLoggerCard';
 import { useQueryClient } from '@tanstack/react-query';
@@ -55,6 +56,8 @@ export default function WaterAnalyticsScreen() {
     data,
     isLoading,
     isFetching,
+    isError,
+    error,
     refetch,
   } = useServerQuery(
     // The range is part of the key so picking a custom range actually refetches.
@@ -70,6 +73,7 @@ export default function WaterAnalyticsScreen() {
     },
     { staleTime: 1000 * 60 * 2, refetchOnMount: true }
   );
+  const { refreshing, onRefresh } = usePullToRefresh(refetch);
 
   const sources = data?.sources ?? [];
   const tariffs = useMemo<WaterTariff[]>(() => {
@@ -195,7 +199,7 @@ export default function WaterAnalyticsScreen() {
         style={styles.content}
         contentContainerStyle={{ padding: 16, paddingBottom: 120 }}
         refreshControl={
-          <RefreshControl refreshing={isFetching && !isLoading} onRefresh={refetch} tintColor={colors.primary} />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
         }
       >
         {/* Scope Toggle */}
@@ -248,10 +252,15 @@ export default function WaterAnalyticsScreen() {
         )}
 
         {/* Summary Tiles */}
-        {isLoading ? (
-          <View style={{ flex: 1, padding: 16 }}>
-            <SkeletonLoader type="grid" count={4} />
-          </View>
+        {isLoading && !data ? (
+          <LoadingState variant="cards" count={4} style={{ paddingHorizontal: 0 }} />
+        ) : isError && !data ? (
+          <ErrorState
+            error={error}
+            fallback="We couldn't load water analytics. Please try again."
+            onRetry={() => refetch()}
+            retrying={isFetching}
+          />
         ) : (
           <>
             <View style={styles.tilesRow}>
@@ -381,35 +390,29 @@ export default function WaterAnalyticsScreen() {
       </ScrollView>
 
       {/* Log Entry (web: "Log Water Data" modal over the analytics) */}
-      <Modal visible={showLogModal} animationType="slide" transparent onRequestClose={() => setShowLogModal(false)}>
-        <View style={styles.logOverlay}>
-          <View style={[styles.logSheet, { backgroundColor: colors.background, paddingBottom: insets.bottom + 12 }]}>
-            <View style={[styles.logHeader, { borderBottomColor: colors.border }]}>
-              <Text style={[styles.cardTitle, { color: colors.text, fontSize: 18 }]}>Log Water Data</Text>
-              <TouchableOpacity onPress={() => setShowLogModal(false)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                <X size={22} color={colors.textSecondary} />
-              </TouchableOpacity>
-            </View>
-            <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
-              {sources.length === 0 ? (
-                <Text style={[styles.emptyChart, { color: colors.textTertiary }]}>No water sources configured.</Text>
-              ) : (
-                sources.map((source) => (
-                  <WaterLoggerCard
-                    key={source.id}
-                    source={source}
-                    readings={rawReadings.month}
-                    tariffs={tariffs}
-                    onSaveReading={handleSaveReading}
-                    colors={colors}
-                    isDark={isDark}
-                  />
-                ))
-              )}
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+      <AppSheet
+        visible={showLogModal}
+        onClose={() => setShowLogModal(false)}
+        title="Log Water Data"
+        height="88%"
+        contentContainerStyle={{ paddingHorizontal: 16 }}
+      >
+        {sources.length === 0 ? (
+          <Text style={[styles.emptyChart, { color: colors.textTertiary }]}>No water sources configured.</Text>
+        ) : (
+          sources.map((source) => (
+            <WaterLoggerCard
+              key={source.id}
+              source={source}
+              readings={rawReadings.month}
+              tariffs={tariffs}
+              onSaveReading={handleSaveReading}
+              colors={colors}
+              isDark={isDark}
+            />
+          ))
+        )}
+      </AppSheet>
 
       <CustomDatePicker
         visible={showFromPicker}

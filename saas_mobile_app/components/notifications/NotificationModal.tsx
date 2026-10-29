@@ -8,16 +8,19 @@ import {
   TouchableOpacity,
   FlatList,
   Modal,
-  ActivityIndicator,
-  Platform,
+  RefreshControl,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { BlurView } from 'expo-blur';
+import { useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/utils/api/mobileApi';
 import { useAuth } from '@/hooks/useAuth';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import SkeletonLoader from '@/components/ui/SkeletonLoader';
+import { useTheme } from '@/context';
+import { markNotificationRead } from '@/services/notificationService';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
+import IconButton from '@/components/ui/IconButton';
+import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews';
 
 interface Props {
   visible: boolean;
@@ -35,6 +38,8 @@ export default function NotificationModal({ visible, onClose, propertyId, role }
   const [activeTab, setActiveTab] = useState<TabKey>('notifications');
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { colors, isDark } = useTheme();
+  const queryClient = useQueryClient();
 
   const isChecklistNotif = (n: any) => {
     const typeStr = String(n.type || n.notification_type || n.entity_type || '').toLowerCase();
@@ -52,8 +57,9 @@ export default function NotificationModal({ visible, onClose, propertyId, role }
 
   // The endpoint scopes by the signed-in user and the optional role; propertyId
   // is only used for navigation, so it stays out of the key.
-  const { data: notifications = NO_NOTIFICATIONS, isLoading, error } = useServerQuery<any[]>(
-    ['notifications', user?.id ?? '', role ?? 'all'],
+  const notificationsKey = ['notifications', user?.id ?? '', role ?? 'all'];
+  const { data, isLoading, isFetching, error, refetch } = useServerQuery<any[]>(
+    notificationsKey,
     async () => {
       const url = role ? `/api/users/notifications?role=${encodeURIComponent(role)}` : '/api/users/notifications';
       const response = await apiFetch<{ success: boolean; data: any[] }>(url);
@@ -68,6 +74,8 @@ export default function NotificationModal({ visible, onClose, propertyId, role }
     // revalidating on every open, but cached rows now paint immediately.
     { enabled: visible && !!user, staleTime: 0 }
   );
+  const notifications = data ?? NO_NOTIFICATIONS;
+  const { refreshing, onRefresh } = usePullToRefresh(refetch);
 
   const getIconName = (type?: string) => {
     switch (type) {
@@ -106,23 +114,36 @@ export default function NotificationModal({ visible, onClose, propertyId, role }
     return date.toLocaleDateString();
   };
 
+  // Mark one row read: update the cached list right away (dot disappears), then tell the server.
+  const markRead = (item: any) => {
+    if (!item?.id || item.is_read) return;
+    queryClient.setQueryData(notificationsKey, (prev: any[] | undefined) =>
+      prev ? prev.map((n) => (n.id === item.id ? { ...n, is_read: true } : n)) : prev
+    );
+    markNotificationRead(String(item.id)).catch(() => {});
+  };
+
   const handleNotificationPress = (item: any) => {
+    markRead(item);
     if (item.ticket_id) {
       router.push(`/property/${propertyId}/tickets/${item.ticket_id}`);
       onClose();
     }
+    // No linked ticket: stay on the list; the row is now marked read.
   };
 
   const renderItem = ({ item }: { item: any }) => (
     <TouchableOpacity
-      style={styles.notificationItem}
+      style={[styles.notificationItem, { backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : colors.surface, borderColor: colors.border }]}
       onPress={() => handleNotificationPress(item)}
       activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityHint={item.ticket_id ? 'Opens the ticket' : undefined}
     >
       {item.photo_url ? (
         <Image
           source={{ uri: item.photo_url }}
-          style={[styles.iconContainer, styles.imagePlaceholder]}
+          style={[styles.iconContainer, styles.imagePlaceholder, { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)' }]}
           contentFit="cover"
           cachePolicy="memory-disk"
           transition={150}
@@ -135,71 +156,71 @@ export default function NotificationModal({ visible, onClose, propertyId, role }
       )}
       <View style={styles.notificationContent}>
         <View style={styles.notificationHeader}>
-          <Text style={styles.notificationTitle} numberOfLines={1}>{item.title}</Text>
+          <Text style={[styles.notificationTitle, { color: colors.textPrimary }, item.is_read && { fontWeight: '500' }]} numberOfLines={1}>{item.title}</Text>
           {!item.is_read && <View style={styles.unreadDot} />}
         </View>
-        <Text style={styles.notificationBody} numberOfLines={2}>{item.body || item.message}</Text>
-        <Text style={styles.notificationTime}>{formatNotificationTime(item.created_at)}</Text>
+        <Text style={[styles.notificationBody, { color: colors.textSecondary }]} numberOfLines={2}>{item.body || item.message}</Text>
+        <Text style={[styles.notificationTime, { color: colors.textTertiary }]}>{formatNotificationTime(item.created_at)}</Text>
       </View>
     </TouchableOpacity>
   );
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.container}>
-        <BlurView intensity={Platform.OS === 'ios' ? 20 : 15} tint="dark" style={styles.blurView}>
-          <View style={[styles.modalContent, { paddingTop: insets.top + 10 }]}>
-            <View style={styles.header}>
-              <Text style={styles.headerTitle}>Notifications</Text>
-              <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-                <Ionicons name="close" size={24} color="#fff" />
-              </TouchableOpacity>
-            </View>
-
-            {isLoading ? (
-              <SkeletonLoader type="notification" count={5} />
-            ) : (
-              <FlatList
-                data={notifications}
-                keyExtractor={(item) => item.id}
-                renderItem={renderItem}
-                contentContainerStyle={styles.listContent}
-                showsVerticalScrollIndicator={false}
-                ListEmptyComponent={
-                  <View style={styles.emptyState}>
-                    <Ionicons name="notifications-outline" size={48} color="rgba(255,255,255,0.2)" />
-                    <Text style={styles.emptyText}>
-                      {error ? "Couldn't load notifications" : 'No notifications yet'}
-                    </Text>
-                  </View>
-                }
-              />
-            )}
+      <View style={[styles.container, { backgroundColor: colors.background }]}>
+        <View style={[styles.modalContent, { paddingTop: insets.top + 10 }]}>
+          <View style={styles.header}>
+            <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>Notifications</Text>
+            <IconButton accessibilityLabel="Close notifications" onPress={onClose} size={24} />
           </View>
-        </BlurView>
+
+          {isLoading && !data ? (
+            <LoadingState variant="list" count={6} style={{ paddingHorizontal: 0 }} />
+          ) : error && !data ? (
+            <ErrorState
+              error={error}
+              fallback="We couldn't load your notifications. Please try again."
+              onRetry={() => refetch()}
+              retrying={isFetching}
+            />
+          ) : (
+            <FlatList
+              data={notifications}
+              keyExtractor={(item) => String(item.id)}
+              renderItem={renderItem}
+              contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 40 }]}
+              showsVerticalScrollIndicator={false}
+              refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
+              ListEmptyComponent={
+                <EmptyState
+                  icon="notifications-outline"
+                  title="No notifications yet"
+                  message="Updates about your tickets and visitors show up here."
+                />
+              }
+            />
+          )}
+        </View>
       </View>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0a0a0a' },
-  blurView: { flex: 1 },
-  modalContent: { flex: 1, padding: 20 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-  headerTitle: { fontSize: 24, fontWeight: '700', color: '#fff' },
+  container: { flex: 1 },
+  modalContent: { flex: 1, padding: 20, paddingBottom: 0 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, marginRight: -10 },
+  headerTitle: { fontSize: 24, fontWeight: '700' },
   closeButton: { padding: 8 },
   loader: { flex: 1, justifyContent: 'center' },
   listContent: { paddingBottom: 100 },
-  notificationItem: { flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 12, padding: 14, marginBottom: 10 },
+  notificationItem: { flexDirection: 'row', borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, padding: 14, marginBottom: 10 },
   iconContainer: { width: 44, height: 44, borderRadius: 12, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
-  imagePlaceholder: { backgroundColor: 'rgba(255,255,255,0.08)', overflow: 'hidden' },
+  imagePlaceholder: { overflow: 'hidden' },
   notificationContent: { flex: 1 },
   notificationHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 4 },
-  notificationTitle: { fontSize: 15, fontWeight: '600', color: '#fff', flex: 1 },
+  notificationTitle: { fontSize: 15, fontWeight: '600', flex: 1 },
   unreadDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#3B82F6', marginLeft: 8 },
-  notificationBody: { fontSize: 13, color: 'rgba(255,255,255,0.6)', lineHeight: 18, marginBottom: 6 },
-  notificationTime: { fontSize: 11, color: 'rgba(255,255,255,0.4)' },
-  emptyState: { alignItems: 'center', justifyContent: 'center', paddingTop: 100 },
-  emptyText: { fontSize: 16, color: 'rgba(255,255,255,0.3)', marginTop: 12 },
+  notificationBody: { fontSize: 13, lineHeight: 18, marginBottom: 6 },
+  notificationTime: { fontSize: 11 },
 });

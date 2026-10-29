@@ -3,8 +3,13 @@
  * Org super admins / master admins only; the server enforces the same rule.
  * Every module is scored against its own rhythm, so adoption % compares fairly.
  */
-import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity, ActivityIndicator, Alert, Modal } from 'react-native';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity } from 'react-native';
+import AppSheet from '@/components/ui/AppSheet';
+import IconButton from '@/components/ui/IconButton';
+import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews';
+import { toast } from '@/lib/toast';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { useGlobalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -114,6 +119,8 @@ export default function AppUsageScreen() {
   });
   const data = report.data as AppUsageReportData | undefined;
 
+  const refreshAll = useCallback(() => Promise.all([caps.refetch(), report.refetch()]), [caps.refetch, report.refetch]);
+  const { refreshing, onRefresh } = usePullToRefresh(refreshAll);
   const [view, setView] = useState<'pct' | 'count'>('pct');
   const [focusProp, setFocusProp] = useState('');
   const [userProp, setUserProp] = useState('all');
@@ -121,6 +128,7 @@ export default function AppUsageScreen() {
   const [spocEdit, setSpocEdit] = useState<{ pid: string; mod: string } | null>(null);
   const [spocChoice, setSpocChoice] = useState('');
   const [spocSaving, setSpocSaving] = useState(false);
+  const spocSavingRef = useRef(false);
   const [exporting, setExporting] = useState(false);
 
   const focus = data && data.properties.some(p => p.id === focusProp) ? focusProp : data?.properties[0]?.id || '';
@@ -194,7 +202,8 @@ export default function AppUsageScreen() {
     setSpocEdit({ pid, mod });
   };
   const saveSpoc = async () => {
-    if (!spocEdit || !orgId) return;
+    if (!spocEdit || !orgId || spocSavingRef.current) return;
+    spocSavingRef.current = true;
     setSpocSaving(true);
     try {
       const res = await assignAppUsageSpoc(orgId, spocEdit.pid, spocEdit.mod, spocChoice || null);
@@ -204,9 +213,11 @@ export default function AppUsageScreen() {
         ? { ...prev, cells: { ...prev.cells, [pid]: { ...prev.cells[pid], [mod]: { ...prev.cells[pid][mod], spoc: res.spoc } } } }
         : prev));
       setSpocEdit(null);
+      toast.success('SPOC saved');
     } catch (e) {
-      Alert.alert('Could not save the SPOC', reportErrorMessage(e, 'Could not save the SPOC'));
+      toast.fromError(e, "Couldn't save the SPOC.");
     } finally {
+      spocSavingRef.current = false;
       setSpocSaving(false);
     }
   };
@@ -231,7 +242,7 @@ export default function AppUsageScreen() {
         toCsv(['Property', 'Module', 'Cadence', 'Adoption %', 'Working', 'Actions', 'SPOC', 'Last entry by', 'Last entry at'], rows),
       );
     } catch (e) {
-      Alert.alert('Export failed', reportErrorMessage(e, 'Could not create the CSV.'));
+      toast.fromError(e, "Couldn't create the CSV.");
     } finally {
       setExporting(false);
     }
@@ -240,9 +251,9 @@ export default function AppUsageScreen() {
   const header = (
     <>
       <View style={styles.headerRow}>
-        <TouchableOpacity onPress={() => router.back()} hitSlop={10}>
+        <IconButton accessibilityLabel="Back" onPress={() => router.back()} style={{ marginLeft: -12 }}>
           <ArrowLeft size={20} color={c.text} strokeWidth={2} />
-        </TouchableOpacity>
+        </IconButton>
         <View style={{ flex: 1 }}>
           <Text style={[styles.title, { color: c.text }]}>App usage</Text>
           <Text style={[styles.subtitle, { color: c.sub }]}>
@@ -268,11 +279,17 @@ export default function AppUsageScreen() {
   );
 
   const body = () => {
-    if (caps.isLoading) return <ActivityIndicator style={{ marginTop: 40 }} color={R.brand} />;
-    if (caps.error) return <Text style={styles.errorText}>{reportErrorMessage(caps.error, 'Could not check access')}</Text>;
-    if (!caps.data?.canViewAppUsage) return <Text style={styles.errorText}>The App Usage Report is for org super admins.</Text>;
-    if (report.isLoading && !data) return <ActivityIndicator style={{ marginTop: 40 }} color={R.brand} />;
-    if (report.error && !data) return <Text style={styles.errorText}>{reportErrorMessage(report.error, 'Could not load the report')}</Text>;
+    if (caps.isLoading && !caps.data) return <LoadingState variant="cards" count={4} style={{ paddingHorizontal: 0 }} />;
+    if (caps.error && !caps.data) {
+      return <ErrorState error={caps.error} fallback="We couldn't check your access. Please try again." onRetry={() => caps.refetch()} retrying={caps.isFetching} />;
+    }
+    if (!caps.data?.canViewAppUsage) {
+      return <EmptyState icon="lock-closed-outline" title="Org super admins only" message="The App Usage Report is for org super admins." />;
+    }
+    if (report.isLoading && !data) return <LoadingState variant="cards" count={4} style={{ paddingHorizontal: 0 }} />;
+    if (report.error && !data) {
+      return <ErrorState error={report.error} fallback="We couldn't load the report. Please try again." onRetry={() => report.refetch()} retrying={report.isFetching} />;
+    }
     if (!data || !derived) return null;
 
     const focusRows = data.modules
@@ -493,38 +510,37 @@ export default function AppUsageScreen() {
       <ScrollView
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={report.isRefetching} onRefresh={() => { caps.refetch(); report.refetch(); }} tintColor={R.brand} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={R.brand} />}
       >
         {header}
         {body()}
       </ScrollView>
 
-      <Modal visible={!!spocEdit} transparent animationType="slide" onRequestClose={() => setSpocEdit(null)}>
-        <View style={styles.overlay}>
-          <View style={[styles.sheet, { backgroundColor: c.card }]}>
-            <Text style={[styles.cardTitle, { color: c.text }]}>
-              SPOC · {spocEdit ? `${propName(spocEdit.pid)} · ${moduleLabel(spocEdit.mod)}` : ''}
-            </Text>
-            <Text style={[styles.hint, { color: c.muted }]}>Pick someone on this property's team.</Text>
-            <ScrollView style={{ maxHeight: 360 }}>
-              {[{ userId: '', name: 'No SPOC', role: '' }, ...spocMembers].map(m => (
-                <TouchableOpacity key={m.userId || 'none'} style={[styles.memberRow, { borderBottomColor: c.border }]} onPress={() => setSpocChoice(m.userId)}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.alertLabel, { color: c.text }]}>{m.name}</Text>
-                    {m.role ? <Text style={[styles.modDetail, { color: c.muted }]}>{fmtRole(m.role)}</Text> : null}
-                  </View>
-                  {spocChoice === m.userId && <Check size={16} color={R.blue} />}
-                </TouchableOpacity>
-              ))}
-              {spocMembers.length === 0 && <Text style={[styles.hint, { color: c.muted }]}>No team members found for this property.</Text>}
-            </ScrollView>
-            <View style={[styles.actions, { marginTop: 12 }]}>
-              <ActionButton label="Cancel" onPress={() => setSpocEdit(null)} variant="outline" disabled={spocSaving} />
-              <ActionButton label="Save SPOC" onPress={saveSpoc} busy={spocSaving} color={R.blue} />
-            </View>
+      <AppSheet
+        visible={!!spocEdit}
+        onClose={() => setSpocEdit(null)}
+        title={`SPOC · ${spocEdit ? `${propName(spocEdit.pid)} · ${moduleLabel(spocEdit.mod)}` : ''}`}
+        subtitle="Pick someone on this property's team."
+        dismissible={!spocSaving}
+        maxHeight="80%"
+        footer={
+          <View style={styles.actions}>
+            <ActionButton label="Cancel" onPress={() => setSpocEdit(null)} variant="outline" disabled={spocSaving} />
+            <ActionButton label="Save SPOC" onPress={saveSpoc} busy={spocSaving} disabled={spocSaving} color={R.blue} />
           </View>
-        </View>
-      </Modal>
+        }
+      >
+        {[{ userId: '', name: 'No SPOC', role: '' }, ...spocMembers].map(m => (
+          <TouchableOpacity key={m.userId || 'none'} style={[styles.memberRow, { borderBottomColor: c.border }]} onPress={() => setSpocChoice(m.userId)}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.alertLabel, { color: c.text }]}>{m.name}</Text>
+              {m.role ? <Text style={[styles.modDetail, { color: c.muted }]}>{fmtRole(m.role)}</Text> : null}
+            </View>
+            {spocChoice === m.userId && <Check size={16} color={R.blue} />}
+          </TouchableOpacity>
+        ))}
+        {spocMembers.length === 0 && <Text style={[styles.hint, { color: c.muted }]}>No team members found for this property.</Text>}
+      </AppSheet>
     </View>
   );
 }

@@ -10,7 +10,9 @@ import {
   Alert,
   ActivityIndicator,
 } from 'react-native';
-import SkeletonLoader from '@/components/ui/SkeletonLoader';
+import { LoadingState, ErrorState } from '@/components/ui/StateViews';
+import { toast } from '@/lib/toast';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { useGlobalSearchParams, useRouter, Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/context';
@@ -53,6 +55,8 @@ export default function WaterLoggerScreen() {
     data,
     isLoading,
     isFetching,
+    isError,
+    error,
     refetch,
   } = useServerQuery(
     [...queryKeys.property.water(propertyId), month],
@@ -63,6 +67,7 @@ export default function WaterLoggerScreen() {
     },
     { staleTime: 1000 * 60 * 2, refetchOnMount: true }
   );
+  const { refreshing, onRefresh } = usePullToRefresh(refetch);
 
   // Extract tariffs from sources (embedded) + flatten
   const sources = data?.sources ?? [];
@@ -110,6 +115,7 @@ export default function WaterLoggerScreen() {
     if (editingSource) {
       const res = await waterService.updateSource(editingSource.id, sourcePayload);
       if (!res.success) throw new Error(String(res.error));
+      toast.success('Source updated');
     } else {
       const res = await waterService.createSource({ ...sourcePayload, property_id: propertyId });
       if (!res.success) throw new Error(String(res.error));
@@ -121,8 +127,12 @@ export default function WaterLoggerScreen() {
           rate_per_unit: initial_rate,
         });
         if (!tariffRes.success) {
-          Alert.alert('Source added', `The initial rate could not be saved: ${tariffRes.error}. Add it in Water Costs.`);
+          toast.warning('Source added', "The initial rate couldn't be saved. Add it in Water Costs.");
+        } else {
+          toast.success('Source added');
         }
+      } else {
+        toast.success('Source added');
       }
     }
     setEditingSource(null);
@@ -142,7 +152,7 @@ export default function WaterLoggerScreen() {
           style: 'destructive',
           onPress: async () => {
             const res = await waterService.deleteSource(sourceId);
-            if (!res.success) Alert.alert('Error', String(res.error));
+            if (!res.success) toast.fromError(res.error, "Couldn't delete the source.");
             refetch();
             queryClient.invalidateQueries({ queryKey: queryKeys.property.waterAnalytics(propertyId) });
           }
@@ -173,14 +183,14 @@ export default function WaterLoggerScreen() {
       setFileBusy('import');
       const result = await uploadServerFile('/api/water/import', file, { propertyId });
       const skipped = Number(result?.skippedRows) || 0;
-      Alert.alert(
+      toast.success(
         'Import complete',
-        `Successfully imported ${result?.count ?? 0} records${skipped ? `. ${skipped} row(s) skipped (unreadable date).` : '.'}`
+        `Imported ${result?.count ?? 0} records${skipped ? `. ${skipped} row(s) skipped (unreadable date).` : '.'}`
       );
       queryClient.invalidateQueries({ queryKey: queryKeys.property.water(propertyId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.property.waterAnalytics(propertyId) });
     } catch (e: any) {
-      Alert.alert('Import failed', e?.message || 'Failed to import file');
+      toast.fromError(e, "Couldn't import the file.");
     } finally {
       setFileBusy(null);
     }
@@ -191,7 +201,7 @@ export default function WaterLoggerScreen() {
     try {
       await downloadServerFile(`/api/water/import-template?propertyId=${propertyId}`, 'Water_Import_Template.xlsx', XLSX_MIME);
     } catch (e: any) {
-      Alert.alert('Template', e?.message || 'Failed to download template');
+      toast.fromError(e, "Couldn't download the template.");
     } finally {
       setFileBusy(null);
     }
@@ -202,7 +212,7 @@ export default function WaterLoggerScreen() {
     try {
       await downloadServerFile(`/api/water/export?propertyId=${propertyId}&month=${month}`, `Water_Export_${month}.xlsx`, XLSX_MIME);
     } catch (e: any) {
-      Alert.alert('Export failed', e?.message || 'Failed to export data');
+      toast.fromError(e, "Couldn't export the data.");
     } finally {
       setFileBusy(null);
     }
@@ -286,7 +296,7 @@ export default function WaterLoggerScreen() {
         style={styles.content}
         contentContainerStyle={{ padding: 16, paddingBottom: 120 }}
         refreshControl={
-          <RefreshControl refreshing={isFetching && !isLoading} onRefresh={refetch} tintColor={colors.primary} />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
         }
       >
         {/* Expense Widget */}
@@ -356,10 +366,15 @@ export default function WaterLoggerScreen() {
         </View>
 
         {/* Loading / Empty */}
-        {isLoading ? (
-          <View style={{ flex: 1, padding: 16 }}>
-            <SkeletonLoader type="list" count={4} />
-          </View>
+        {isLoading && !data ? (
+          <LoadingState variant="cards" count={3} style={{ paddingHorizontal: 0 }} />
+        ) : isError && !data ? (
+          <ErrorState
+            error={error}
+            fallback="We couldn't load water data. Please try again."
+            onRetry={() => refetch()}
+            retrying={isFetching}
+          />
         ) : sources.length === 0 ? (
           <View style={[styles.emptyState, { borderColor: colors.border }]}>
             <Droplets size={40} color={colors.textTertiary} />
