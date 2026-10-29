@@ -1,6 +1,6 @@
 // @ts-nocheck
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -17,11 +17,19 @@ import {
   Modal,
   StatusBar,
   Share,
+  RefreshControl,
+  Keyboard,
 } from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useGlobalSearchParams, useRouter, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import Toast from 'react-native-toast-message';
+import { toast } from '@/lib/toast';
+import { haptics } from '@/lib/haptics';
+import { friendlyError } from '@/lib/errors';
+import AppSheet from '@/components/ui/AppSheet';
+import PageTransition from '@/components/ui/PageTransition';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 
 import { Video, ResizeMode } from 'expo-av';
 import { serverApi } from '@/lib/serverApi';
@@ -262,6 +270,26 @@ export default function TicketDetailScreen() {
   const [sendingComment, setSendingComment] = useState(false);
   const [showMediaModal, setShowMediaModal] = useState(false);
   const [activeTab, setActiveTab] = useState<'details' | 'timeline' | 'chat'>('details');
+  const savingContentRef = useRef(false);
+  // Chat: scroll to the newest message when the tab opens / a message is sent,
+  // until the user drags the list themselves.
+  const scrollRef = useRef<ScrollView>(null);
+  const stickToBottomRef = useRef(false);
+  const [keyboardUp, setKeyboardUp] = useState(false);
+  useEffect(() => {
+    const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const s1 = Keyboard.addListener(showEvt, () => {
+      setKeyboardUp(true);
+      if (stickToBottomRef.current || activeTabRef.current === 'chat') {
+        setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 50);
+      }
+    });
+    const s2 = Keyboard.addListener(hideEvt, () => setKeyboardUp(false));
+    return () => { s1.remove(); s2.remove(); };
+  }, []);
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
   const [mediaUploadType, setMediaUploadType] = useState<'before' | 'after' | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
@@ -406,7 +434,7 @@ export default function TicketDetailScreen() {
 
     } catch (err) {
       console.error('[fetchTicket] Unexpected error:', err);
-      Alert.alert('Refresh Failed', `Could not reload ticket data. Please try again.`);
+      toast.fromError(err, "Couldn't reload this request. Pull down to try again.");
       return null;
     }
   }, [propertyId, id, session]);
@@ -424,6 +452,9 @@ export default function TicketDetailScreen() {
       refetchOnMount: true,
     }
   );
+
+  // Pull-to-refresh: spinner only for a user pull, not background refetches.
+  const { refreshing, onRefresh } = usePullToRefresh(refetch);
 
   useEffect(() => {
     if (data?.ticket) {
@@ -471,7 +502,8 @@ export default function TicketDetailScreen() {
       }
     };
 
-    // Optimistic UI update
+    // Optimistic UI update; keep the newest message in view
+    stickToBottomRef.current = true;
     setComments(prev => [...prev, optimisticComment]);
     if (activeTab !== 'chat') useUnreadStore.getState().incrementTicketChat();
 
@@ -488,11 +520,7 @@ export default function TicketDetailScreen() {
         // Rollback
         setComments(originalComments);
         setNewComment(commentText); // Restore drafted text
-        Toast.show({
-          type: 'error',
-          text1: 'Failed to send comment',
-          text2: 'Please check your connection and try again.',
-        });
+        toast.fromError(err, "Couldn't send your message. Please try again.");
       });
   };
 
@@ -500,6 +528,7 @@ export default function TicketDetailScreen() {
 
   const handleUpdateStatus = (newStatus: string) => {
     if (!id || !ticket) return;
+    haptics.select();
 
     // Optimistic update: immediately update local state so UI reflects change
     const originalTicket = ticket;
@@ -547,22 +576,14 @@ export default function TicketDetailScreen() {
       }
       refetch();
 
-      Toast.show({
-        type: 'success',
-        text1: 'Status Updated',
-        text2: `Ticket marked as ${STATUS_LABELS[newStatus] ?? newStatus}.`,
-      });
+      toast.success('Status updated', `Ticket marked as ${STATUS_LABELS[newStatus] ?? newStatus}.`);
     }).catch((err) => {
       console.error('[handleUpdateStatus] Background sync failed:', err);
       // Roll back local state AND every cache entry we patched.
       setTicket(originalTicket);
       rollbackTicketPatch(snapshot);
 
-      Toast.show({
-        type: 'error',
-        text1: 'Update Failed',
-        text2: err instanceof Error ? err.message : 'Status update failed.',
-      });
+      toast.error('Update failed', friendlyError(serverErrorText(err, ''), "Couldn't update the status."));
     });
   };
 
@@ -579,6 +600,7 @@ export default function TicketDetailScreen() {
     optimisticStatus: string,
   ): Promise<boolean> => {
     if (!id || !ticket || updatingStatus) return false;
+    haptics.select();
     const originalTicket = ticket;
     setUpdatingStatus(true);
     setTicket({ ...ticket, status: optimisticStatus });
@@ -598,11 +620,7 @@ export default function TicketDetailScreen() {
       patchTicketEverywhere(propertyId, id, { ...saved, status: finalStatus });
       patchTicketStatusCounts(propertyId, originalTicket.status, finalStatus);
 
-      Toast.show({
-        type: 'success',
-        text1: 'Ticket Updated',
-        text2: res.data?.message ?? `Ticket marked as ${STATUS_LABELS[finalStatus] ?? finalStatus}.`,
-      });
+      toast.success('Ticket updated', res.data?.message ?? `Ticket marked as ${STATUS_LABELS[finalStatus] ?? finalStatus}.`);
       // Pull the new activity entries and validation fields.
       refetch();
       return true;
@@ -610,11 +628,7 @@ export default function TicketDetailScreen() {
       console.error(`[runTicketAction:${endpoint}] failed:`, err);
       setTicket(originalTicket);
       rollbackTicketPatch(snapshot);
-      Toast.show({
-        type: 'error',
-        text1: 'Update Failed',
-        text2: serverErrorText(err, 'Could not update the ticket.'),
-      });
+      toast.error('Update failed', friendlyError(serverErrorText(err, ''), "Couldn't update the ticket."));
       return false;
     } finally {
       setUpdatingStatus(false);
@@ -642,6 +656,7 @@ export default function TicketDetailScreen() {
 
   const handleReassign = (mstId: string) => {
     if (!id || !ticket) return;
+    haptics.select();
     setShowAssigneePicker(false);
 
     let newStatus = ticket.status;
@@ -706,22 +721,14 @@ export default function TicketDetailScreen() {
       // Pick up the auto-assigned resolver (on unassign) and the new activity entry.
       refetch();
 
-      Toast.show({
-        type: 'success',
-        text1: 'Success',
-        text2: mstId ? 'Ticket assigned successfully.' : 'Ticket unassigned.',
-      });
+      toast.success(mstId ? 'Ticket assigned' : 'Ticket unassigned');
     }).catch((err) => {
       console.error('[handleReassign] Error:', err);
       // Roll back local state AND every cache entry we patched.
       setTicket(originalTicket);
       rollbackTicketPatch(snapshot);
       
-      Toast.show({
-        type: 'error',
-        text1: 'Reassign Failed',
-        text2: 'Could not reassign the ticket. Reverting...',
-      });
+      toast.fromError(err, "Couldn't reassign the ticket.");
     });
   };
 
@@ -745,14 +752,10 @@ export default function TicketDetailScreen() {
               await deleteTicket(id as string);
               queryClient.removeQueries({ queryKey: queryKeys.property.ticketDetail(id as string) });
               queryClient.invalidateQueries({ queryKey: ['tickets'] });
-              Toast.show({ type: 'success', text1: 'Request Deleted Successfully' });
+              toast.success('Request deleted');
               router.back();
             } catch (err) {
-              Toast.show({
-                type: 'error',
-                text1: 'Delete Failed',
-                text2: err instanceof Error ? err.message : 'Failed to delete request',
-              });
+              toast.fromError(err, "Couldn't delete this request.");
               setIsDeleting(false);
             }
           },
@@ -773,14 +776,10 @@ export default function TicketDetailScreen() {
         patchTicketEverywhere(propertyId, id, saved);
         patchTicketStatusCounts(propertyId, ticket.status, saved.status ?? 'assigned');
       }
-      Toast.show({ type: 'success', text1: 'Request Claimed' });
+      toast.success('Request claimed');
       refetch();
     } catch (err) {
-      Toast.show({
-        type: 'error',
-        text1: 'Claim Failed',
-        text2: err instanceof Error ? err.message : 'Failed to claim request',
-      });
+      toast.fromError(err, "Couldn't claim this request.");
     } finally {
       setClaiming(false);
     }
@@ -822,7 +821,7 @@ export default function TicketDetailScreen() {
 
   const handleMediaDownload = async (url: string, mediaType: 'before' | 'after', fileType: 'photo' | 'video') => {
     if (!url) {
-      Alert.alert('Error', 'No media URL available.');
+      toast.error('No file to download');
       return;
     }
 
@@ -849,7 +848,7 @@ export default function TicketDetailScreen() {
       if (status === 'granted') {
         try {
           await MediaLibrary.saveToLibraryAsync(downloadedFile.uri);
-          Alert.alert('Success', `${fileType === 'photo' ? 'Photo' : 'Video'} saved to your library!`);
+          toast.success(`${fileType === 'photo' ? 'Photo' : 'Video'} saved to your library`);
           return;
         } catch (saveErr) {
           console.warn('[handleMediaDownload] MediaLibrary save failed, falling back to Sharing:', saveErr);
@@ -861,17 +860,17 @@ export default function TicketDetailScreen() {
       if (canShare) {
         await Sharing.shareAsync(downloadedFile.uri);
       } else {
-        Alert.alert('Error', 'Unable to save or share this file.');
+        toast.error("Couldn't save or share this file.");
       }
     } catch (err: any) {
       console.error('[handleMediaDownload] Error:', err);
       const errorMessage = err?.message || String(err);
       if (errorMessage.includes('network') || errorMessage.includes('ENOTFOUND') || errorMessage.includes('UnableToDownload')) {
-        Alert.alert('Network Error', 'Could not reach the server. Please check your connection and try again.');
+        toast.error('Download failed', "Can't reach the server. Check your connection and try again.");
       } else if (errorMessage.includes('403') || errorMessage.includes('401') || errorMessage.includes('permission')) {
-        Alert.alert('Access Denied', 'The file may no longer be publicly accessible.');
+        toast.error('Download failed', 'The file may no longer be publicly accessible.');
       } else {
-        Alert.alert('Download Failed', `Could not download the photo. ${errorMessage}`);
+        toast.error('Download failed', friendlyError(err, `Couldn't download the ${fileType}.`));
       }
     }
   };
@@ -909,7 +908,7 @@ export default function TicketDetailScreen() {
       console.error('[handleMediaUpload] Error:', err);
       // Revert optimistic state on error
       setOptimisticMedia(prev => { const n = {...prev}; delete n[currentType]; return n; });
-      Alert.alert('Upload Failed', 'There was an error storing your media. Please try again.');
+      toast.fromError(err, "Couldn't upload the media. Please try again.");
     } finally {
       setOptimisticUploading(prev => ({ ...prev, [currentType]: false }));
     }
@@ -939,7 +938,7 @@ export default function TicketDetailScreen() {
           } catch (err) {
             console.error('Failed to remove media:', err);
             setTicket(originalTicket);
-            Alert.alert('Error', 'Could not remove media.');
+            toast.fromError(err, "Couldn't remove the media.");
           }
         }
       }
@@ -1054,7 +1053,7 @@ export default function TicketDetailScreen() {
   const pickDeliveryPhotos = async (requestId: string) => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert('Permission needed', 'Allow photo access to attach received-item photos.');
+      toast.warning('Permission needed', 'Allow photo access to attach received-item photos.');
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, quality: 0.7 });
@@ -1067,10 +1066,10 @@ export default function TicketDetailScreen() {
     try {
       await markMaterialRequestDelivered(requestId, deliveryPhotos[requestId] ?? []);
       setDeliveryPhotos(prev => ({ ...prev, [requestId]: [] }));
-      Toast.show({ type: 'success', text1: 'Order delivered', text2: 'Marked as delivered / received.' });
+      toast.success('Order delivered', 'Marked as delivered / received.');
       refetch();
     } catch (err) {
-      Toast.show({ type: 'error', text1: 'Failed to update order', text2: err instanceof Error ? err.message : 'Please try again.' });
+      toast.fromError(err, "Couldn't update the order.");
     } finally {
       setDeliveringReqId(null);
     }
@@ -1080,6 +1079,9 @@ export default function TicketDetailScreen() {
   const textPrimary = isDark ? '#F0F4F8' : '#1A2332';
   const textSecondary = isDark ? '#A0AEC0' : '#64748B';
   const borderColor = isDark ? 'rgba(80,100,130,0.30)' : '#E2E8F0';
+  // Glass cards / blur follow the in-app theme (were hard-coded dark).
+  const blurTint = isDark ? 'dark' : 'light';
+  const glassCardBg = isDark ? 'rgba(15,23,42,0.65)' : 'rgba(255,255,255,0.85)';
   const { colors } = useTheme();
   const primary = colors.primary;
   const textTertiary = colors.textTertiary;
@@ -1099,7 +1101,7 @@ export default function TicketDetailScreen() {
               {!isMe && (
                 <View style={[styles.chatAvatar, { backgroundColor: isDark ? '#2D3748' : '#E2E8F0' }]}>
                   {event.user?.user_photo_url ? (
-                    <Image source={{ uri: event.user.user_photo_url }} style={styles.chatAvatarImg} />
+                    <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: event.user.user_photo_url }} style={styles.chatAvatarImg} />
                   ) : (
                     <Text style={[styles.chatAvatarText, { color: isDark ? '#A0AEC0' : '#64748B' }]}>
                       {event.user?.full_name?.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase() ?? '?'}
@@ -1230,9 +1232,9 @@ export default function TicketDetailScreen() {
       <StatusBar barStyle={isDark ? "light-content" : "dark-content"} />
 
       {/* Top Navigation */}
-      <SafeBlurView intensity={80} tint="dark" style={[styles.topNav, {
+      <SafeBlurView intensity={80} tint={blurTint} style={[styles.topNav, {
         backgroundColor: 'transparent',
-        borderBottomColor: 'rgba(255,255,255,0.1)',
+        borderBottomColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.08)',
         paddingTop: Math.max(insets.top, 16)
       }]}>
         <TouchableOpacity onPress={() => router.back()} activeOpacity={0.7} style={{ padding: 4 }}>
@@ -1314,15 +1316,19 @@ export default function TicketDetailScreen() {
 
       <KeyboardAvoidingView
         style={{ flex: 1, paddingBottom: 0 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        // Edge-to-edge is on, so Android needs a behavior too (the window no longer resizes).
+        behavior="padding"
       >
         {/* Sub-section tabs */}
-        <View style={[styles.tabContainer, { backgroundColor: 'transparent', borderBottomColor: 'rgba(255,255,255,0.1)' }]}>
+        <View style={[styles.tabContainer, { backgroundColor: 'transparent', borderBottomColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.08)' }]}>
           {(['details', 'timeline', 'chat'] as const).map(tab => (
             <TouchableOpacity
               key={tab}
               style={[styles.tabBtn, activeTab === tab && styles.tabBtnActive]}
               onPress={() => {
+                if (tab === activeTab) return;
+                haptics.select();
+                if (tab === 'chat') stickToBottomRef.current = true;
                 setActiveTab(tab);
                 if (tab === 'chat') useUnreadStore.getState().clearTicketChat();
               }}
@@ -1339,17 +1345,33 @@ export default function TicketDetailScreen() {
         </View>
 
         <ScrollView
+          ref={scrollRef}
           style={{ flex: 1, backgroundColor: activeTab === 'chat' ? (isDark ? 'rgba(11,20,26,0.5)' : 'rgba(239,234,226,0.5)') : 'transparent' }}
           contentContainerStyle={[
             styles.scrollContent,
             activeTab === 'chat' && styles.chatScrollContent
           ]}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          onContentSizeChange={() => {
+            // Chat opens (and stays, after a send) on the newest message.
+            if (activeTab === 'chat' && stickToBottomRef.current) {
+              scrollRef.current?.scrollToEnd({ animated: false });
+            }
+          }}
+          onScrollBeginDrag={() => { stickToBottomRef.current = false; }}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={primary} colors={[primary]} />
+          }
         >
+          <PageTransition
+            key={activeTab}
+            style={activeTab === 'chat' ? { flex: 1 } : { flex: 0, gap: 12 }}
+          >
           {activeTab === 'details' && (
             <>
               {/* Title + Badges */}
-          <SafeBlurView intensity={60} tint="dark" style={[styles.card, { borderColor }]}>
+          <SafeBlurView intensity={60} tint={blurTint} style={[styles.card, { borderColor, backgroundColor: glassCardBg }]}>
             <Text style={[styles.ticketNumberLabel, { color: textSecondary }]}>
               {ticket.ticket_number ?? ticket.id.slice(0, 8).toUpperCase()}
             </Text>
@@ -1373,7 +1395,7 @@ export default function TicketDetailScreen() {
 
           {/* Actions Section — Accessible to all roles for reassignment/management */}
           {(showWorkActions || canClaim || canForceClose || canLogAssetWork) && (
-            <SafeBlurView intensity={60} tint="dark" style={[styles.card, { borderColor }]}>
+            <SafeBlurView intensity={60} tint={blurTint} style={[styles.card, { borderColor, backgroundColor: glassCardBg }]}>
               <Text style={[styles.sectionTitle, { color: textPrimary }]}>Ticket Actions</Text>
 
               {/* Claim Request — web: staff, open/waitlist, unassigned (server checks skill + manual-assign) */}
@@ -1551,7 +1573,7 @@ export default function TicketDetailScreen() {
           )}
 
           {/* Description */}
-          <SafeBlurView intensity={60} tint="dark" style={[styles.card, { borderColor }]}>
+          <SafeBlurView intensity={60} tint={blurTint} style={[styles.card, { borderColor, backgroundColor: glassCardBg }]}>
             <Text style={[styles.sectionTitle, { color: textPrimary }]}>Description</Text>
             <Text style={[styles.description, { color: textSecondary }]}>{ticket.description}</Text>
             <View style={[styles.divider, { backgroundColor: borderColor }]} />
@@ -1590,7 +1612,7 @@ export default function TicketDetailScreen() {
           />
 
           {/* Ticket Information */}
-          <SafeBlurView intensity={60} tint="dark" style={[styles.card, { borderColor }]}>
+          <SafeBlurView intensity={60} tint={blurTint} style={[styles.card, { borderColor, backgroundColor: glassCardBg }]}>
             <Text style={[styles.sectionTitle, { color: textPrimary }]}>Ticket Information</Text>
             
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 16 }}>
@@ -2127,7 +2149,7 @@ export default function TicketDetailScreen() {
                                 <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : '#FFFFFF', padding: 10, borderRadius: 10 }}>
                                   <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : '#F1F5F9', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }}>
                                     {item.photo_url ? (
-                                      <Image source={{ uri: item.photo_url }} style={{ width: 36, height: 36 }} />
+                                      <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: item.photo_url }} style={{ width: 36, height: 36 }} />
                                     ) : (
                                       <Text style={{ fontSize: 14, fontWeight: '700', color: textSecondary }}>{(item.name || 'I')[0].toUpperCase()}</Text>
                                     )}
@@ -2190,7 +2212,7 @@ export default function TicketDetailScreen() {
                 >
                   {optimisticMedia.before ? (
                     optimisticMedia.before.type === 'image' ? (
-                      <Image source={{ uri: optimisticMedia.before.uri }} style={styles.mediaImage} />
+                      <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: optimisticMedia.before.uri }} style={styles.mediaImage} />
                     ) : (
                       <View style={{ position: 'relative', width: '100%', height: '100%' }}>
                         <Video source={{ uri: optimisticMedia.before.uri }} style={[styles.mediaImage, { width: '100%', height: '100%' }]} resizeMode={ResizeMode.COVER} isMuted shouldPlay isLooping />
@@ -2201,7 +2223,7 @@ export default function TicketDetailScreen() {
                     )
                   ) : ticket.photo_before_url ? (
                     <View style={{ position: 'relative', width: '100%', height: '100%' }}>
-                      <Image source={{ uri: ticket.photo_before_url }} style={[styles.mediaImage, { width: '100%', height: '100%' }]} />
+                      <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: ticket.photo_before_url }} style={[styles.mediaImage, { width: '100%', height: '100%' }]} />
                       <View style={{ position: 'absolute', bottom: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
                         <Text style={{ color: '#FFF', fontSize: 9, fontWeight: '700' }}>
                           {ticket.created_at ? new Date(ticket.created_at).toLocaleString() : ''}
@@ -2260,7 +2282,7 @@ export default function TicketDetailScreen() {
                 >
                   {optimisticMedia.after ? (
                     optimisticMedia.after.type === 'image' ? (
-                      <Image source={{ uri: optimisticMedia.after.uri }} style={styles.mediaImage} />
+                      <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: optimisticMedia.after.uri }} style={styles.mediaImage} />
                     ) : (
                       <View style={{ position: 'relative', width: '100%', height: '100%' }}>
                         <Video source={{ uri: optimisticMedia.after.uri }} style={[styles.mediaImage, { width: '100%', height: '100%' }]} resizeMode={ResizeMode.COVER} isMuted shouldPlay isLooping />
@@ -2271,7 +2293,7 @@ export default function TicketDetailScreen() {
                     )
                   ) : ticket.photo_after_url ? (
                     <View style={{ position: 'relative', width: '100%', height: '100%' }}>
-                      <Image source={{ uri: ticket.photo_after_url }} style={[styles.mediaImage, { width: '100%', height: '100%' }]} />
+                      <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: ticket.photo_after_url }} style={[styles.mediaImage, { width: '100%', height: '100%' }]} />
                       <View style={{ position: 'absolute', bottom: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
                         <Text style={{ color: '#FFF', fontSize: 9, fontWeight: '700' }}>
                           {(ticket.resolved_at || ticket.updated_at) ? new Date(ticket.resolved_at || ticket.updated_at).toLocaleString() : ''}
@@ -2323,7 +2345,7 @@ export default function TicketDetailScreen() {
               <View style={styles.assigneeRow}>
                 <View style={[styles.assigneeAvatar, { backgroundColor: 'rgba(59,130,246,0.15)' }]}>
                   {ticket.assignee.user_photo_url ? (
-                    <Image source={{ uri: ticket.assignee.user_photo_url }} style={styles.assigneeAvatarImg} />
+                    <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: ticket.assignee.user_photo_url }} style={styles.assigneeAvatarImg} />
                   ) : (
                     <Text style={styles.assigneeInitials}>
                       {ticket.assignee.full_name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()}
@@ -2377,6 +2399,8 @@ export default function TicketDetailScreen() {
             </View>
           )}
 
+          </PageTransition>
+
           {/* Bottom padding for comment input */}
           <View style={{ height: activeTab === 'chat' ? 0 : 100 }} />
         </ScrollView>
@@ -2397,7 +2421,9 @@ export default function TicketDetailScreen() {
         {activeTab === 'chat' && (
           <View style={[
             styles.whatsappInputBar,
-            { backgroundColor: isDark ? '#1F2C34' : '#F0F2F5', marginBottom: Math.max(insets.bottom, 8) + 70 },
+            // +70 clears the bottom nav; while the keyboard is up the nav is covered,
+            // so the composer sits right on the keyboard instead of 70 px above it.
+            { backgroundColor: isDark ? '#1F2C34' : '#F0F2F5', marginBottom: keyboardUp ? 8 : Math.max(insets.bottom, 8) + 70 },
           ]}>
             <TouchableOpacity 
               style={{ marginRight: 8, padding: 8 }} 
@@ -2425,7 +2451,7 @@ export default function TicketDetailScreen() {
                   styles.whatsappSendBtn,
                   !newComment.trim() && styles.sendBtnDisabled,
                 ]}
-                onPress={handleSendComment}
+                onPress={() => { haptics.tap(); handleSendComment(); }}
                 disabled={!newComment.trim() || sendingComment}
               >
                 {sendingComment ? (
@@ -2442,22 +2468,13 @@ export default function TicketDetailScreen() {
 
 
       {/* Reject validation: the client says what is still wrong */}
-      <Modal visible={showRejectModal} transparent animationType="fade" onRequestClose={() => setShowRejectModal(false)}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalOverlay}>
-          <View style={[styles.pickerCard, { backgroundColor: isDark ? '#1E2633' : '#FFF', borderColor }]}>
-            <Text style={[styles.pickerTitle, { color: textPrimary }]}>Not Resolved?</Text>
-            <Text style={[styles.validationSubtext, { color: textSecondary }]}>
-              Tell the team what still needs fixing. The request will be reopened.
-            </Text>
-            <TextInput
-              value={rejectNote}
-              onChangeText={setRejectNote}
-              placeholder="e.g. The AC is still not cooling"
-              placeholderTextColor={textSecondary}
-              multiline
-              style={[styles.rejectNoteInput, { color: textPrimary, borderColor }]}
-            />
-            <View style={styles.validationActions}>
+      <AppSheet
+        visible={showRejectModal}
+        onClose={() => { setShowRejectModal(false); setRejectNote(''); }}
+        title="Not Resolved?"
+        dismissible={!updatingStatus}
+        footer={
+            <View style={[styles.validationActions, { marginTop: 0 }]}>
               <TouchableOpacity
                 style={[styles.rejectBtn, { flex: 1 }]}
                 onPress={() => { setShowRejectModal(false); setRejectNote(''); }}
@@ -2478,9 +2495,20 @@ export default function TicketDetailScreen() {
                 <Text style={styles.validateBtnText}>Reopen Request</Text>
               </TouchableOpacity>
             </View>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+        }
+      >
+            <Text style={[styles.validationSubtext, { color: textSecondary }]}>
+              Tell the team what still needs fixing. The request will be reopened.
+            </Text>
+            <TextInput
+              value={rejectNote}
+              onChangeText={setRejectNote}
+              placeholder="e.g. The AC is still not cooling"
+              placeholderTextColor={textSecondary}
+              multiline
+              style={[styles.rejectNoteInput, { color: textPrimary, borderColor }]}
+            />
+      </AppSheet>
 
       {/* Log Asset Work — web LogAssetWorkModal (scan asset QR + note) */}
       <LogAssetWorkModal
@@ -2506,20 +2534,24 @@ export default function TicketDetailScreen() {
       />
 
       {/* Existing Material Requests Modal */}
-      <Modal visible={showMaterialRequestsModal} transparent animationType="slide" onRequestClose={() => setShowMaterialRequestsModal(false)}>
-        <View style={[styles.modalOverlay, { justifyContent: 'flex-end' }]}>
-          <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={() => setShowMaterialRequestsModal(false)} />
-          <View style={[styles.materialRequestsSheet, { backgroundColor: isDark ? '#1E2633' : '#FFF' }]}>
-            <View style={styles.sheetHandleRow}>
-              <View style={styles.sheetHandle} />
-            </View>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <Text style={[styles.sheetTitle, { color: textPrimary }]}>Material Requests</Text>
-              <TouchableOpacity onPress={() => setShowMaterialRequestsModal(false)} style={{ padding: 4 }}>
-                <Ionicons name="close" size={24} color={textSecondary} />
-              </TouchableOpacity>
-            </View>
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
+      <AppSheet
+        visible={showMaterialRequestsModal}
+        onClose={() => setShowMaterialRequestsModal(false)}
+        title="Material Requests"
+        maxHeight="85%"
+        footer={
+            <TouchableOpacity
+              style={{ backgroundColor: '#3B82F6', paddingVertical: 14, borderRadius: 12, alignItems: 'center' }}
+              onPress={() => {
+                setShowMaterialRequestsModal(false);
+                // iOS can't present a modal while the sheet is still sliding out.
+                setTimeout(() => setShowMaterialModal(true), Platform.OS === 'ios' ? 300 : 0);
+              }}
+            >
+              <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 15 }}>+ Add More Materials</Text>
+            </TouchableOpacity>
+        }
+      >
               {(procurementRequests?.length ?? 0) === 0 ? (
                 <View style={{ alignItems: 'center', paddingVertical: 40 }}>
                   <Ionicons name="cart-outline" size={48} color={textTertiary} />
@@ -2528,7 +2560,8 @@ export default function TicketDetailScreen() {
                     style={{ marginTop: 16, backgroundColor: '#3B82F6', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 10 }}
                     onPress={() => {
                       setShowMaterialRequestsModal(false);
-                      setShowMaterialModal(true);
+                      // iOS can't present a modal while the sheet is still sliding out.
+                      setTimeout(() => setShowMaterialModal(true), Platform.OS === 'ios' ? 300 : 0);
                     }}
                   >
                     <Text style={{ color: '#FFF', fontWeight: '700' }}>Add Materials</Text>
@@ -2584,7 +2617,7 @@ export default function TicketDetailScreen() {
                               <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#FFFFFF', padding: 10, borderRadius: 10 }}>
                                 <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : '#F1F5F9', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }}>
                                   {item.photo_url ? (
-                                    <Image source={{ uri: item.photo_url }} style={{ width: 40, height: 40 }} />
+                                    <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: item.photo_url }} style={{ width: 40, height: 40 }} />
                                   ) : (
                                     <Text style={{ fontSize: 16, fontWeight: '700', color: textSecondary }}>{(item.name || 'I')[0].toUpperCase()}</Text>
                                   )}
@@ -2631,34 +2664,15 @@ export default function TicketDetailScreen() {
                   );
                 })
               )}
-            </ScrollView>
-            <TouchableOpacity
-              style={{ backgroundColor: '#3B82F6', paddingVertical: 14, borderRadius: 12, alignItems: 'center', marginTop: 8 }}
-              onPress={() => {
-                setShowMaterialRequestsModal(false);
-                setShowMaterialModal(true);
-              }}
-            >
-              <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 15 }}>+ Add More Materials</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
+      </AppSheet>
 
       {/* Assignee Picker Modal */}
-      <Modal visible={showAssigneePicker} transparent animationType="fade" onRequestClose={() => setShowAssigneePicker(false)}>
-        <TouchableOpacity
-          style={styles.modalOverlay}
-          activeOpacity={1}
-          onPress={() => setShowAssigneePicker(false)}
-        >
-          <View style={[styles.pickerCard, { backgroundColor: isDark ? '#1E2633' : '#FFF', borderColor }]}>
-            <Text style={[styles.pickerTitle, { color: textPrimary }]}>Reassign To</Text>
-            <ScrollView 
-              style={{ maxHeight: 400 }} 
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={{ paddingBottom: 8 }}
-            >
+      <AppSheet
+        visible={showAssigneePicker}
+        onClose={() => setShowAssigneePicker(false)}
+        title="Reassign To"
+        maxHeight="75%"
+      >
               {(availableMSTs?.length ?? 0) === 0 ? (
                 <Text style={[styles.noMSTText, { color: textSecondary }]}>
                   No technicians available
@@ -2676,16 +2690,13 @@ export default function TicketDetailScreen() {
                   </TouchableOpacity>
                 ))
               )}
-            </ScrollView>
             <TouchableOpacity
               style={[styles.pickerItem, { borderColor, borderTopWidth: 1, marginTop: 8 }]}
               onPress={() => setShowAssigneePicker(false)}
             >
               <Text style={[styles.pickerItemText, { color: textSecondary }]}>Cancel</Text>
             </TouchableOpacity>
-          </View>
-        </TouchableOpacity>
-      </Modal>
+      </AppSheet>
 
       <MediaCaptureModal
         isOpen={showMediaModal}
@@ -2695,27 +2706,11 @@ export default function TicketDetailScreen() {
       />
 
       {/* Loggers Modal */}
-      <Modal visible={showLoggersMenu} transparent animationType="slide" onRequestClose={() => setShowLoggersMenu(false)}>
-        <TouchableOpacity 
-          style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' }} 
-          activeOpacity={1} 
-          onPress={() => setShowLoggersMenu(false)}
-        >
-          <View style={{ 
-            backgroundColor: cardBg, 
-            borderTopLeftRadius: 32, 
-            borderTopRightRadius: 32, 
-            padding: 24, 
-            paddingBottom: Math.max(insets.bottom, 40),
-            width: '100%',
-            shadowColor: '#000',
-            shadowOffset: { width: 0, height: -4 },
-            shadowOpacity: 0.1,
-            shadowRadius: 12,
-            elevation: 20
-          }}>
-            <View style={{ width: 40, height: 4, backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)', borderRadius: 2, alignSelf: 'center', marginBottom: 20 }} />
-            <Text style={{ fontSize: 20, fontWeight: '800', color: textPrimary, marginBottom: 20 }}>Utility Loggers</Text>
+      <AppSheet
+        visible={showLoggersMenu}
+        onClose={() => setShowLoggersMenu(false)}
+        title="Utility Loggers"
+      >
             
             <TouchableOpacity 
               style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 18, gap: 14, borderBottomWidth: 1, borderBottomColor: borderColor }} 
@@ -2744,9 +2739,7 @@ export default function TicketDetailScreen() {
               </View>
               <Ionicons name="chevron-forward" size={18} color={textTertiary} />
             </TouchableOpacity>
-          </View>
-        </TouchableOpacity>
-      </Modal>
+      </AppSheet>
 
       {/* Media Actions Sheet — shown when tapping an existing photo/video */}
       {(() => {
@@ -2812,20 +2805,62 @@ export default function TicketDetailScreen() {
       />
 
       {/* Edit Ticket Modal */}
-      <Modal visible={isEditing} transparent animationType="fade" onRequestClose={() => setIsEditing(false)}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.modalOverlay}
-        >
-          <View style={[styles.pickerCard, { backgroundColor: isDark ? '#1E2633' : '#FFF', borderColor, width: '92%', padding: 20, borderRadius: 24, maxHeight: '85%' }]}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-              <Text style={{ color: textPrimary, fontSize: 18, fontWeight: '800' }}>Edit Request</Text>
-              <TouchableOpacity onPress={() => setIsEditing(false)}>
-                <Ionicons name="close" size={22} color="#94A3B8" />
+      <AppSheet
+        visible={isEditing}
+        onClose={() => setIsEditing(false)}
+        title="Edit Request"
+        dismissible={!isUpdatingContent}
+        showClose={!isUpdatingContent}
+        footer={
+            <View style={{ flexDirection: 'row', gap: 12 }}>
+              <TouchableOpacity
+                style={{ flex: 1, paddingVertical: 14, alignItems: 'center', backgroundColor: isDark ? '#2D3748' : '#F1F5F9', borderRadius: 14 }}
+                onPress={() => setIsEditing(false)}
+                disabled={isUpdatingContent}
+              >
+                <Text style={{ color: '#64748B', fontWeight: '700', fontSize: 14 }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={{ flex: 1.5, paddingVertical: 14, alignItems: 'center', backgroundColor: '#3B82F6', borderRadius: 14, opacity: isUpdatingContent || !editTitle.trim() ? 0.6 : 1 }}
+                onPress={async () => {
+                  if (savingContentRef.current) return;
+                  if (!editTitle.trim()) {
+                    toast.warning('Title is required');
+                    return;
+                  }
+                  savingContentRef.current = true;
+                  setIsUpdatingContent(true);
+                  try {
+                    // Server PATCH checks edit permission and logs 'ticket_edited', like web
+                    const updateRes = await serverApi.patch(`/api/tickets/${id}`, {
+                      title: editTitle.trim(),
+                      description: editDescription.trim(),
+                    });
+                    if (updateRes.error) {
+                      throw new Error(updateRes.error.message ?? 'Update failed');
+                    }
+                    setIsEditing(false);
+                    await refetch();
+                    toast.success('Request updated');
+                  } catch (err: any) {
+                    console.error('Edit error:', err);
+                    toast.fromError(err, "Couldn't update this request.");
+                  } finally {
+                    savingContentRef.current = false;
+                    setIsUpdatingContent(false);
+                  }
+                }}
+                disabled={isUpdatingContent || !editTitle.trim()}
+              >
+                {isUpdatingContent ? (
+                  <ActivityIndicator size="small" color="#FFF" />
+                ) : (
+                  <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 14 }}>Save Changes</Text>
+                )}
               </TouchableOpacity>
             </View>
-
-            <ScrollView showsVerticalScrollIndicator={false}>
+        }
+      >
               <View style={{ marginBottom: 16 }}>
                 <Text style={{ fontSize: 11, fontWeight: '700', color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 }}>Title</Text>
                 <TextInput
@@ -2857,54 +2892,7 @@ export default function TicketDetailScreen() {
                   multiline
                 />
               </View>
-            </ScrollView>
-
-            <View style={{ flexDirection: 'row', gap: 12, marginTop: 8 }}>
-              <TouchableOpacity
-                style={{ flex: 1, paddingVertical: 14, alignItems: 'center', backgroundColor: isDark ? '#2D3748' : '#F1F5F9', borderRadius: 14 }}
-                onPress={() => setIsEditing(false)}
-              >
-                <Text style={{ color: '#64748B', fontWeight: '700', fontSize: 14 }}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={{ flex: 1.5, paddingVertical: 14, alignItems: 'center', backgroundColor: '#3B82F6', borderRadius: 14 }}
-                onPress={async () => {
-                  if (!editTitle.trim()) {
-                    Alert.alert('Error', 'Title is required');
-                    return;
-                  }
-                  setIsUpdatingContent(true);
-                  try {
-                    // Server PATCH checks edit permission and logs 'ticket_edited', like web
-                    const updateRes = await serverApi.patch(`/api/tickets/${id}`, {
-                      title: editTitle.trim(),
-                      description: editDescription.trim(),
-                    });
-                    if (updateRes.error) {
-                      throw new Error(updateRes.error.message ?? 'Update failed');
-                    }
-                    setIsEditing(false);
-                    await refetch();
-                    Alert.alert('Success', 'Request updated successfully.');
-                  } catch (err: any) {
-                    console.error('Edit error:', err);
-                    Alert.alert('Update Failed', err.message ?? 'Could not update request.');
-                  } finally {
-                    setIsUpdatingContent(false);
-                  }
-                }}
-                disabled={isUpdatingContent || !editTitle.trim()}
-              >
-                {isUpdatingContent ? (
-                  <ActivityIndicator size="small" color="#FFF" />
-                ) : (
-                  <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 14 }}>Save Changes</Text>
-                )}
-              </TouchableOpacity>
-            </View>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+      </AppSheet>
 
     </View>
   );
@@ -2993,7 +2981,7 @@ const styles = StyleSheet.create({
   chatScrollContent: {
     padding: 0,
     gap: 0,
-    paddingBottom: 200,
+    paddingBottom: 16,
   },
   card: {
     backgroundColor: 'rgba(15,23,42,0.65)',
@@ -3553,7 +3541,7 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingHorizontal: 16,
     paddingTop: 16,
-    paddingBottom: 140,
+    paddingBottom: 16,
   },
   whatsappChatContainer: {
     display: 'flex',

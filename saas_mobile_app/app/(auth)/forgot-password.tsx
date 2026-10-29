@@ -21,6 +21,8 @@ import { z } from 'zod';
 import { useAuth } from '@/hooks/useAuth';
 import { Colors } from '@/constants/Colors';
 import { AutopilotLogo } from '@/components/ui/AutopilotLogo';
+import IconButton from '@/components/ui/IconButton';
+import { friendlyError } from '@/lib/errors';
 
 // ─── Zod schema ───────────────────────────────────────────────────────────────
 const forgotSchema = z.object({
@@ -69,7 +71,7 @@ export default function ForgotPasswordScreen() {
         setShowSuccess(true);
         setTimeout(() => setShowSuccess(false), 10000);
       } else {
-        setApiError(err.message || 'Something went wrong. Please try again.');
+        setApiError(friendlyError(err, 'Something went wrong. Please try again.'));
       }
     }
   };
@@ -101,9 +103,7 @@ export default function ForgotPasswordScreen() {
                 Check your inbox and spam folder.
               </Text>
             </View>
-            <TouchableOpacity onPress={() => setShowSuccess(false)}>
-              <Ionicons name="close" size={18} color={theme.textTertiary} />
-            </TouchableOpacity>
+            <IconButton accessibilityLabel="Dismiss" onPress={() => setShowSuccess(false)} size={18} color={theme.textTertiary} />
           </View>
         )}
 

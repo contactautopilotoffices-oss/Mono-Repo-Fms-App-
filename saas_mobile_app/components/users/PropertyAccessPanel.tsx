@@ -4,7 +4,8 @@
 //    (list / add one with a role / remove). Server rules decide; this panel only hides what would 403.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
-import Toast from 'react-native-toast-message';
+import { toast } from '@/lib/toast';
+import { friendlyError } from '@/lib/errors';
 import { Building2, Plus, X, Key } from 'lucide-react-native';
 import {
   ASSIGN_PROPERTY_ROLE_OPTIONS,
@@ -90,11 +91,11 @@ export default function PropertyAccessPanel({
       : await assignUserProperty({ userId, propertyId, organizationId, action: 'remove' });
     setBusy(false);
     if (!res.success) {
-      Toast.show({ type: 'error', text1: res.error || 'Failed to remove property' });
+      toast.error(friendlyError(res.error, "Couldn't remove the property."));
       return;
     }
     setAssigned((prev) => (prev ?? []).filter((p) => p.property_id !== propertyId));
-    Toast.show({ type: 'success', text1: 'Property removed' });
+    toast.success('Property removed');
   }
 
   async function handleAdd() {
@@ -108,7 +109,7 @@ export default function PropertyAccessPanel({
           ...(prev ?? []),
           ...selected.map((id) => ({ property_id: id, name: orgProperties.find((p) => p.id === id)?.name || id })),
         ]);
-        Toast.show({ type: 'success', text1: 'Properties updated successfully' });
+        toast.success('Properties updated');
       } else {
         const propertyId = selected[0];
         const res = await assignUserProperty({ userId, propertyId, organizationId, role, action: 'add' });
@@ -120,12 +121,12 @@ export default function PropertyAccessPanel({
             ? list.map((p) => (p.property_id === propertyId ? { ...p, role } : p))
             : [...list, { property_id: propertyId, name, role }];
         });
-        Toast.show({ type: 'success', text1: 'Property assigned successfully' });
+        toast.success('Property assigned');
       }
       setAdding(false);
       setSelected([]);
     } catch (err: any) {
-      Toast.show({ type: 'error', text1: err?.message || 'Failed to assign' });
+      toast.fromError(err, "Couldn't assign the property.");
     } finally {
       setBusy(false);
     }

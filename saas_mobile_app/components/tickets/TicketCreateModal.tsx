@@ -31,6 +31,10 @@ import {
   ClassificationResult,
 } from '@/utils/ticketing/classifyTicket';
 import { RotatingBorder } from '../shared/RotatingBorder';
+import { toast } from '@/lib/toast';
+import { friendlyError } from '@/lib/errors';
+import IconButton from '@/components/ui/IconButton';
+import { AppToast } from '@/components/ui/AppToast';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -231,6 +235,7 @@ export function TicketCreateModal({
       // Instant optimistic UI callback
       onSuccess?.(result.ticket);
       setSuccess(true);
+      toast.success('Request submitted'); // fires the success haptic
 
       // Upload media concurrently without blocking modal dismissal
       if (media && result.ticket?.id) {
@@ -249,9 +254,9 @@ export function TicketCreateModal({
             console.error('Failed to upload media for ticket:', uploadError);
             // The modal has usually closed by now, so its inline error banner
             // would never be seen. A native alert is shown regardless.
-            Alert.alert(
+            toast.warning(
               'Attachment not uploaded',
-              `Your ticket was created, but the attached ${currentMedia.type === 'video' ? 'video' : 'photo'} could not be uploaded. You can add it from the ticket's details.`,
+              `Your request was created, but the ${currentMedia.type === 'video' ? 'video' : 'photo'} could not be uploaded. Add it from the request's details.`,
             );
           }
         })();
@@ -267,7 +272,7 @@ export function TicketCreateModal({
         setIsSubmitting(false);
       }, 350);
     } catch (err: any) {
-      setError(err.message || 'Failed to create ticket');
+      setError(friendlyError(err, "Couldn't create the request. Please try again."));
       submittingRef.current = false;
       setIsSubmitting(false);
     }
@@ -333,20 +338,35 @@ export function TicketCreateModal({
   const hasContent = description.trim().length >= 5;
 
   return (
-    <Modal visible={isOpen} animationType="slide" transparent={false} onRequestClose={onClose}>
+    <Modal
+      visible={isOpen}
+      animationType="slide"
+      transparent={false}
+      // Edge-to-edge like AppSheet, so the keyboard padding below is measured
+      // against the full window on Android too.
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={() => { if (!submittingRef.current) onClose(); }}
+    >
       {/* Full-screen black backdrop */}
       <View style={styles.backdrop}>
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          behavior="padding"
           style={{ flex: 1 }}
           keyboardVerticalOffset={0}
         >
           {/* Header */}
           <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-            <TouchableOpacity style={styles.closeBtn} onPress={onClose} activeOpacity={0.7}>
+            <View style={styles.closeBtn}>
               <BlurView intensity={20} tint="dark" style={StyleSheet.absoluteFill} />
-              <Ionicons name="close" size={18} color="rgba(255,255,255,0.8)" />
-            </TouchableOpacity>
+              <IconButton
+                accessibilityLabel="Close"
+                onPress={onClose}
+                disabled={isSubmitting}
+                size={18}
+                color="rgba(255,255,255,0.8)"
+              />
+            </View>
 
             <View style={styles.headerCenter}>
               <Text style={styles.headerTitle}>Raise Request</Text>
@@ -689,6 +709,7 @@ export function TicketCreateModal({
         onCapture={setMedia}
         title="Capture Evidence (Before Photo)"
       />
+      {Platform.OS === 'android' && <AppToast />}
     </Modal>
   );
 }

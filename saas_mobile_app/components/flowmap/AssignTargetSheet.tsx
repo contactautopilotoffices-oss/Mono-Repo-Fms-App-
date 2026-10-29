@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/context';
@@ -20,8 +20,12 @@ interface Props {
  * the Waitlist lane. MSTs are grouped by the same team lanes, with shift / online
  * state and current load.
  */
-export function AssignTargetSheet({ visible, ticket, mstGroups, onClose, onSelect }: Props) {
+export function AssignTargetSheet({ visible, ticket: ticketProp, mstGroups, onClose, onSelect }: Props) {
   const { colors } = useTheme();
+  // Keep the last ticket so the sheet can slide out with its content.
+  const lastTicket = useRef(ticketProp);
+  if (ticketProp) lastTicket.current = ticketProp;
+  const ticket = ticketProp ?? lastTicket.current;
 
   const lanes = useMemo(
     () =>

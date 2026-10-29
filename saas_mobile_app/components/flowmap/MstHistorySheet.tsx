@@ -1,5 +1,6 @@
-import React from 'react';
-import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useRef } from 'react';
+import { Image } from 'expo-image';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/context';
 import type { FlowMst, FlowTicket } from '@/services/flowMapService';
@@ -20,8 +21,13 @@ interface Props {
  * Done counts, and that MST's tickets for the selected day. Web shows a random
  * "Processed in" figure; this shows the real assigned → resolved time when known.
  */
-export function MstHistorySheet({ visible, mst, tickets, dateLabel, onClose, onTicketPress }: Props) {
+export function MstHistorySheet({ visible, mst: mstProp, tickets: ticketsProp, dateLabel, onClose, onTicketPress }: Props) {
   const { colors } = useTheme();
+  // Keep the last MST so the sheet can slide out with its content.
+  const last = useRef({ mst: mstProp, tickets: ticketsProp });
+  if (mstProp) last.current = { mst: mstProp, tickets: ticketsProp };
+  const mst = mstProp ?? last.current.mst;
+  const tickets = mstProp ? ticketsProp : last.current.tickets;
   if (!mst) return null;
 
   const done = tickets.filter((t) => zoneOf(t.status) === 'C');
@@ -38,7 +44,7 @@ export function MstHistorySheet({ visible, mst, tickets, dateLabel, onClose, onT
       <View style={styles.profile}>
         <View>
           {mst.user_photo_url ? (
-            <Image source={{ uri: mst.user_photo_url }} style={styles.avatar} />
+            <Image source={{ uri: mst.user_photo_url }} style={styles.avatar} cachePolicy="memory-disk" transition={150} />
           ) : (
             <View style={[styles.avatar, styles.avatarFallback, { backgroundColor: colors.primary + '22' }]}>
               <Ionicons name="person" size={32} color={colors.primary} />

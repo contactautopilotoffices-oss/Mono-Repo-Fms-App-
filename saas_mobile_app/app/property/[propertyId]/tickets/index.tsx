@@ -14,12 +14,17 @@ import {
   TextInput,
   Image,
   Alert,
+  Pressable,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useGlobalSearchParams, useRouter, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { FlashList } from '@shopify/flash-list';
-import Toast from 'react-native-toast-message';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import { toast } from '@/lib/toast';
+import { haptics } from '@/lib/haptics';
+import { friendlyError } from '@/lib/errors';
+import AppSheet from '@/components/ui/AppSheet';
 import { serverApi } from '@/lib/serverApi';
 
 import { useAuth } from '@/hooks/useAuth';
@@ -264,6 +269,8 @@ export default function TicketsScreen() {
   const [materialFilter, setMaterialFilter] = useState<MaterialFilter>('all');
   const [ticketTypeFilter, setTicketTypeFilter] = useState<TicketTypeFilter>('all');
   const [showTypeFilter, setShowTypeFilter] = useState(false);
+  // Dropdowns hang from the bottom of the date/type filter row (measured), not a fixed offset.
+  const [dropdownTop, setDropdownTop] = useState(180);
   // Custom date range (web dateFrom / dateTo), YYYY-MM-DD; used when dateRange === 'custom'
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
@@ -578,7 +585,7 @@ const listKey = [
     ticketTypeFilter,
     ticketTypeFilter === 'client_raised' ? tenantUserIds.join(',') : '',
   ];
-const { data, isLoading, isFetching, isError, refetch } = useServerQuery(
+const { data, isLoading, isFetching, isError, isPlaceholderData, refetch } = useServerQuery(
   listKey,
   fetchTickets,
   {
@@ -781,6 +788,9 @@ const onRefresh = useCallback(async () => {
   }
 }, [refetch]);
 
+// A new filter is loading while the previous filter's rows stay on screen.
+const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !loadingMore;
+
   // Users for Raised By / Assigned To filters. A cached query keyed only on the
   // property (it depends on nothing else), so revisiting the list costs nothing.
   const { data: filterUsersData } = useServerQuery<{ id: string; full_name: string }[]>(
@@ -838,14 +848,17 @@ const onRefresh = useCallback(async () => {
     );
   }, [propertyId]);
 
+  const savingEditRef = useRef(false);
   const handleEditSave = useCallback(async (title: string, description: string) => {
-    if (!editingTicket) return;
+    if (!editingTicket || savingEditRef.current) return;
+    savingEditRef.current = true;
     setSavingEdit(true);
     setEditError(null);
     const res = await ticketService.updateTicket(editingTicket.id, { title, description });
+    savingEditRef.current = false;
     setSavingEdit(false);
     if (res.error) {
-      setEditError(res.error instanceof Error ? res.error.message : String(res.error));
+      setEditError(friendlyError(res.error, "Couldn't save your changes."));
       return;
     }
     const id = editingTicket.id;
@@ -857,7 +870,7 @@ const onRefresh = useCallback(async () => {
     setEditingTicket(null);
     // Revalidate every ticket list (other properties / "all" included)
     queryClient.invalidateQueries({ queryKey: ['tickets'] });
-    Toast.show({ type: 'success', text1: 'Request updated' });
+    toast.success('Request updated');
   }, [editingTicket, updateCachedLists]);
 
   const confirmDelete = useCallback((ticket: Ticket) => {
@@ -872,14 +885,14 @@ const onRefresh = useCallback(async () => {
           onPress: async () => {
             const res = await ticketService.deleteTicket(ticket.id);
             if (res.error) {
-              Alert.alert('Could not delete', res.error instanceof Error ? res.error.message : String(res.error));
+              toast.fromError(res.error, "Couldn't delete this request.");
               return;
             }
             updateCachedLists((rows) => rows.filter((t) => t.id !== ticket.id));
             queryClient.removeQueries({ queryKey: queryKeys.property.ticketDetail(ticket.id) });
             // Lists and status counts
             queryClient.invalidateQueries({ queryKey: ['tickets'] });
-            Toast.show({ type: 'success', text1: 'Request deleted' });
+            toast.success('Request deleted');
           },
         },
       ]
@@ -1041,10 +1054,13 @@ const onRefresh = useCallback(async () => {
         </SafeBlurView>
 
         {/* Date & Type Range Filters */}
-        <View style={[styles.dateFilterRow, { borderBottomColor: borderColor }]}>
+        <View
+          style={[styles.dateFilterRow, { borderBottomColor: borderColor }]}
+          onLayout={(e) => setDropdownTop(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}
+        >
           <TouchableOpacity
             style={styles.dateFilterBtn}
-            onPress={() => { setShowDateFilter(!showDateFilter); setShowTypeFilter(false); }}
+            onPress={() => { haptics.select(); setShowDateFilter(!showDateFilter); setShowTypeFilter(false); }}
             activeOpacity={0.7}
           >
             <Ionicons name="calendar-outline" size={15} color={dateRange === 'custom' ? '#7CB9A8' : textSecondary} />
@@ -1062,7 +1078,7 @@ const onRefresh = useCallback(async () => {
 
           <TouchableOpacity
             style={styles.dateFilterBtn}
-            onPress={() => { setShowTypeFilter(!showTypeFilter); setShowDateFilter(false); }}
+            onPress={() => { haptics.select(); setShowTypeFilter(!showTypeFilter); setShowDateFilter(false); }}
             activeOpacity={0.7}
           >
             <Ionicons name="filter-outline" size={15} color={textSecondary} />
@@ -1077,9 +1093,22 @@ const onRefresh = useCallback(async () => {
           </TouchableOpacity>
         </View>
 
+        {/* Tap outside an open dropdown closes it */}
+        {(showDateFilter || showTypeFilter) && (
+          <Pressable
+            style={[StyleSheet.absoluteFill, { zIndex: 90 }]}
+            onPress={() => { setShowDateFilter(false); setShowTypeFilter(false); }}
+            accessibilityLabel="Close filter menu"
+          />
+        )}
+
         {/* Date Range Dropdown */}
         {showDateFilter && (
-          <View style={[styles.dateFilterDropdown, { backgroundColor: cardBg, borderColor }]}>
+          <Animated.View
+            entering={FadeIn.duration(150)}
+            exiting={FadeOut.duration(120)}
+            style={[styles.dateFilterDropdown, { top: dropdownTop, backgroundColor: cardBg, borderColor }]}
+          >
             {DATE_RANGES.map(opt => (
               <TouchableOpacity
                 key={opt.key}
@@ -1107,12 +1136,16 @@ const onRefresh = useCallback(async () => {
                 )}
               </TouchableOpacity>
             ))}
-          </View>
+          </Animated.View>
         )}
 
       {/* Type Filter Dropdown */}
       {showTypeFilter && (
-        <View style={[styles.dateFilterDropdown, { backgroundColor: cardBg, borderColor, left: 'auto', right: 20, width: 220 }]}>
+        <Animated.View
+          entering={FadeIn.duration(150)}
+          exiting={FadeOut.duration(120)}
+          style={[styles.dateFilterDropdown, { top: dropdownTop, backgroundColor: cardBg, borderColor, left: 'auto', right: 20, width: 220 }]}
+        >
           {TYPE_FILTERS.map(type => (
             <TouchableOpacity
               key={type.key}
@@ -1133,7 +1166,7 @@ const onRefresh = useCallback(async () => {
               )}
             </TouchableOpacity>
           ))}
-        </View>
+        </Animated.View>
       )}
 
         {/* Ticket List */}
@@ -1174,8 +1207,20 @@ const onRefresh = useCallback(async () => {
           </View>
         ) : (
           <View style={{ flex: 1, width: '100%' }}>
+          {showUpdating && (
+            <Animated.View
+              entering={FadeIn.duration(150)}
+              exiting={FadeOut.duration(150)}
+              pointerEvents="none"
+              style={[styles.updatingPill, { backgroundColor: cardBg, borderColor }]}
+            >
+              <ActivityIndicator size="small" color="#7CB9A8" />
+              <Text style={[styles.updatingText, { color: textSecondary }]}>Updating…</Text>
+            </Animated.View>
+          )}
           <FlashList
             data={displayedTickets}
+            style={showUpdating ? { opacity: 0.6 } : undefined}
             renderItem={renderTicket}
             keyExtractor={(item) => item.id}
             showsVerticalScrollIndicator={false}
@@ -1205,7 +1250,6 @@ const onRefresh = useCallback(async () => {
                 </TouchableOpacity>
               ) : null
             }
-            estimatedItemSize={120}
           />
           </View>
         )}
@@ -1222,38 +1266,40 @@ const onRefresh = useCallback(async () => {
           onSuccess={() => refetch()}
         />
 
-        {/* Filter Modal */}
-        <Modal
+        {/* Filter sheet */}
+        <AppSheet
           visible={showFilterModal}
-          transparent
-          animationType="slide"
-          onRequestClose={() => setShowFilterModal(false)}
-        >
-          <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-            style={{ flex: 1 }}
-          >
-            <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' }}>
-              <TouchableOpacity
-                style={{ flex: 1 }}
-                activeOpacity={1}
-                onPress={() => setShowFilterModal(false)}
-              />
-              <View style={[
-                styles.filterModalContent,
-                { backgroundColor: isDark ? '#1E2633' : '#FFF' }
-              ]}>
-                {/* Handle */}
-                <View style={{ width: 40, height: 4, backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)', borderRadius: 2, alignSelf: 'center', marginBottom: 16 }} />
-
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-                  <Text style={{ fontSize: 18, fontWeight: '800', color: textPrimary }}>Filters</Text>
-                  <TouchableOpacity onPress={() => setShowFilterModal(false)}>
-                    <Ionicons name="close" size={22} color={textSecondary} />
+          onClose={() => setShowFilterModal(false)}
+          title="Filters"
+          maxHeight="85%"
+          footer={
+                <View style={{ flexDirection: 'row', gap: 12 }}>
+                  <TouchableOpacity
+                    style={{ flex: 1, paddingVertical: 12, alignItems: 'center', backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9', borderRadius: 12 }}
+                    onPress={() => {
+                      setSearchQuery('');
+                      setCategoryFilter('all');
+                      setSortBy('newest');
+                      setRaisedByFilter('all');
+                      setAssignedToFilter('all');
+                      setMaterialFilter('all');
+                      setFloorFilter('all');
+                    }}
+                  >
+                    <Text style={{ color: '#64748B', fontWeight: '700', fontSize: 14 }}>Clear All</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={{ flex: 1.5, paddingVertical: 12, alignItems: 'center', backgroundColor: '#7CB9A8', borderRadius: 12 }}
+                    onPress={() => {
+                      setShowFilterModal(false);
+                      refetch();
+                    }}
+                  >
+                    <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 14 }}>Apply Filters</Text>
                   </TouchableOpacity>
                 </View>
-
-                <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: '70%' }}>
+          }
+        >
                   {/* Search */}
                   <View style={{ marginBottom: 16 }}>
                     <Text style={[styles.filterLabel, { color: textSecondary }]}>Search</Text>
@@ -1486,38 +1532,7 @@ const onRefresh = useCallback(async () => {
                       </ScrollView>
                     </View>
                   )}
-                </ScrollView>
-
-                {/* Action Buttons */}
-                <View style={{ flexDirection: 'row', gap: 12, marginTop: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: isDark ? 'rgba(255,255,255,0.08)' : '#F1F5F9' }}>
-                  <TouchableOpacity
-                    style={{ flex: 1, paddingVertical: 12, alignItems: 'center', backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9', borderRadius: 12 }}
-                    onPress={() => {
-                      setSearchQuery('');
-                      setCategoryFilter('all');
-                      setSortBy('newest');
-                      setRaisedByFilter('all');
-                      setAssignedToFilter('all');
-                      setMaterialFilter('all');
-                      setFloorFilter('all');
-                    }}
-                  >
-                    <Text style={{ color: '#64748B', fontWeight: '700', fontSize: 14 }}>Clear All</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={{ flex: 1.5, paddingVertical: 12, alignItems: 'center', backgroundColor: '#7CB9A8', borderRadius: 12 }}
-                    onPress={() => {
-                      setShowFilterModal(false);
-                      refetch();
-                    }}
-                  >
-                    <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 14 }}>Apply Filters</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            </View>
-          </KeyboardAvoidingView>
-        </Modal>
+        </AppSheet>
 
         {/* Custom date range (web dateFrom / dateTo) */}
         <DateRangeSheet
@@ -1671,6 +1686,21 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
+  updatingPill: {
+    position: 'absolute',
+    top: 8,
+    alignSelf: 'center',
+    zIndex: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    elevation: 3,
+  },
+  updatingText: { fontSize: 12, fontWeight: '600' },
   dateFilterDropdown: {
     position: 'absolute',
     top: 180,

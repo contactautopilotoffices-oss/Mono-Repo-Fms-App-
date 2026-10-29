@@ -1,5 +1,5 @@
 // @ts-nocheck
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
@@ -13,9 +13,13 @@ import {
   Keyboard,
   ScrollView,
   Modal,
+  BackHandler,
+  Platform,
 } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
-import Toast from 'react-native-toast-message';
+import { toast } from '@/lib/toast';
+import { friendlyError } from '@/lib/errors';
+import { AppToast } from '@/components/ui/AppToast';
 import { useGlobalSearchParams, useRouter, Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/context';
@@ -68,7 +72,32 @@ import SkeletonLoader from '@/components/ui/SkeletonLoader';
 import {
   BottomSheetModal,
   BottomSheetScrollView,
+  BottomSheetBackdrop,
+  BottomSheetTextInput,
+  type BottomSheetBackdropProps,
 } from '@gorhom/bottom-sheet';
+
+/** Dimmed backdrop for the gorhom sheets: fades with the sheet, tap outside closes. */
+function SheetBackdrop(props: BottomSheetBackdropProps) {
+  return <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} opacity={0.55} pressBehavior="close" />;
+}
+
+/**
+ * Android back closes an open gorhom BottomSheetModal (it doesn't by itself).
+ * Pass the returned onChange to the sheet.
+ */
+function useSheetBackHandler(ref: React.RefObject<BottomSheetModal | null>) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open || Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      ref.current?.dismiss();
+      return true;
+    });
+    return () => sub.remove();
+  }, [open, ref]);
+  return useCallback((index: number) => setOpen(index >= 0), []);
+}
 import {
   Search,
   UserPlus,
@@ -503,7 +532,10 @@ function UserDetailSheet({
 
   const skillChoices = SKILL_EDIT_ROLES.includes(selectedRole) ? SKILL_OPTIONS[selectedRole] ?? [] : [];
 
+  const savingRef = useRef(false);
   async function handleUpdateRole() {
+    if (savingRef.current) return;
+    savingRef.current = true;
     setIsLoading(true);
     try {
       // Web: org view sends the user's property + the organization; property view sends the property,
@@ -517,13 +549,14 @@ function UserDetailSheet({
         skills: SKILL_EDIT_ROLES.includes(selectedRole) ? editingSkills : [],
       });
       if (!response.success) throw new Error(response.error || 'Failed to update role');
-      Toast.show({ type: 'success', text1: 'Role updated successfully' });
+      toast.success('Role updated');
       setShowRolePicker(false);
       onUpdate();
       bottomSheetRef.current?.dismiss();
     } catch (err: any) {
-      Alert.alert('Error', 'Failed to update role: ' + (err.message || 'Unknown error'));
+      toast.fromError(err, "Couldn't update the role.");
     } finally {
+      savingRef.current = false;
       setIsLoading(false);
     }
   }
@@ -534,10 +567,11 @@ function UserDetailSheet({
       // Deactivation only (soft, audited server-side); activation is the approval flow on web.
       const response = await deactivatePropertyMember(user.id, propertyId);
       if (!response.success) throw new Error(response.error);
+      toast.success('Member deactivated');
       onUpdate();
       bottomSheetRef.current?.dismiss();
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Failed to update status');
+      toast.fromError(err, "Couldn't update the member's status.");
     } finally {
       setIsLoading(false);
     }
@@ -546,7 +580,7 @@ function UserDetailSheet({
   // Web handleResetPassword: confirm, then POST /api/users/reset-password { email }.
   function handleResetPassword() {
     if (!user.email) {
-      Alert.alert('Error', 'This user has no email address.');
+      toast.warning('This user has no email address.');
       return;
     }
     Alert.alert('Reset Password', `Send password reset email to ${user.email}?`, [
@@ -555,8 +589,8 @@ function UserDetailSheet({
         text: 'Send',
         onPress: async () => {
           const res = await sendPasswordReset(user.email);
-          if (res.success) Toast.show({ type: 'success', text1: 'Password reset email sent!' });
-          else Toast.show({ type: 'error', text1: res.error || 'Failed to send reset email' });
+          if (res.success) toast.success('Password reset email sent');
+          else toast.error(friendlyError(res.error, "Couldn't send the reset email."));
         },
       },
     ]);
@@ -571,10 +605,11 @@ function UserDetailSheet({
         ? await removeOrganizationMember(user.id, organizationId)
         : await removePropertyMember(user.id, propertyId);
       if (!response.success) throw new Error(response.error);
+      toast.success('Member removed');
       onUpdate();
       bottomSheetRef.current?.dismiss();
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Failed to remove member');
+      toast.fromError(err, "Couldn't remove this member.");
     } finally {
       setIsLoading(false);
     }
@@ -591,12 +626,15 @@ function UserDetailSheet({
 
   const roleBadge = getRoleBadgeColor(displayRole(user) || 'staff');
   const status = getStatusDisplay(user);
+  const onSheetChange = useSheetBackHandler(bottomSheetRef);
 
   return (
     <BottomSheetModal
       ref={bottomSheetRef}
       snapPoints={snapPoints}
       enablePanDownToClose
+      backdropComponent={SheetBackdrop}
+      onChange={onSheetChange}
       backgroundStyle={{ backgroundColor: '#0a0f1e' }}
       handleIndicatorStyle={{ backgroundColor: 'rgba(255,255,255,0.25)', width: 40 }}
     >
@@ -995,7 +1033,7 @@ function InviteMemberSheet({
         onSuccess();
       }, 2000);
     } catch (err: any) {
-      setError(err.message || 'Failed to create member');
+      setError(friendlyError(err, "Couldn't add the member. Please try again."));
     } finally {
       setIsLoading(false);
     }
@@ -1005,12 +1043,19 @@ function InviteMemberSheet({
     backgroundColor: 'rgba(255,255,255,0.03)',
     borderColor: 'rgba(255,255,255,0.08)',
   };
+  const onSheetChange = useSheetBackHandler(bottomSheetRef);
 
   return (
     <BottomSheetModal
       ref={bottomSheetRef}
       snapPoints={snapPoints}
       enablePanDownToClose
+      backdropComponent={SheetBackdrop}
+      onChange={onSheetChange}
+      // Inputs are BottomSheetTextInput, so the sheet itself moves above the keyboard.
+      keyboardBehavior="interactive"
+      keyboardBlurBehavior="restore"
+      android_keyboardInputMode="adjustResize"
       backgroundStyle={{ backgroundColor: '#0B0F1A' }}
       handleIndicatorStyle={{ backgroundColor: 'rgba(255,255,255,0.2)', width: 40 }}
     >
@@ -1072,7 +1117,7 @@ function InviteMemberSheet({
             <View style={styles.glassInputIcon}>
               <Mail size={16} color="rgba(255,255,255,0.4)" />
             </View>
-            <TextInput
+            <BottomSheetTextInput
               style={styles.glassInput}
               placeholder="Email Address"
               placeholderTextColor="rgba(255,255,255,0.3)"
@@ -1090,7 +1135,7 @@ function InviteMemberSheet({
               <View style={styles.glassInputIcon}>
                 <User size={16} color="rgba(255,255,255,0.4)" />
               </View>
-              <TextInput
+              <BottomSheetTextInput
                 style={styles.glassInput}
                 placeholder="Full Name"
                 placeholderTextColor="rgba(255,255,255,0.3)"
@@ -1106,7 +1151,7 @@ function InviteMemberSheet({
               <View style={styles.glassInputIcon}>
                 <Key size={16} color="rgba(255,255,255,0.4)" />
               </View>
-              <TextInput
+              <BottomSheetTextInput
                 style={[styles.glassInput, { flex: 1, paddingRight: 40 }]}
                 placeholder="Password (min 6 characters)"
                 placeholderTextColor="rgba(255,255,255,0.3)"
@@ -1133,7 +1178,7 @@ function InviteMemberSheet({
             <View style={styles.glassInputIcon}>
               <Phone size={16} color="rgba(255,255,255,0.4)" />
             </View>
-            <TextInput
+            <BottomSheetTextInput
               style={styles.glassInput}
               placeholder="Phone Number (optional)"
               placeholderTextColor="rgba(255,255,255,0.3)"
@@ -1284,9 +1329,10 @@ function InviteMemberSheet({
         {/* Actions */}
         <View style={styles.inviteActions}>
           <TouchableOpacity
-            style={[styles.submitBtn, isLoading && { opacity: 0.6 }]}
+            style={[styles.submitBtn, (isLoading || !!success) && { opacity: 0.6 }]}
             onPress={handleSubmit}
-            disabled={isLoading}
+            // Stays disabled while the success message shows (the sheet closes 2 s later).
+            disabled={isLoading || !!success}
             activeOpacity={0.8}
           >
             <LinearGradient
@@ -1364,6 +1410,7 @@ function RejectReasonModal({
           </View>
         </View>
       </View>
+      {Platform.OS === 'android' && <AppToast />}
     </Modal>
   );
 }
@@ -1544,10 +1591,10 @@ export default function UsersScreen() {
         organizationId: organizationId || target.organizationId,
       });
       if (!res.success) throw new Error(res.error || 'Failed to approve user');
-      Toast.show({ type: 'success', text1: `User ${target.full_name} approved! Access unlocked.` });
+      toast.success(`${target.full_name} approved`, 'Access unlocked.');
       await refetch();
     } catch (err: any) {
-      Toast.show({ type: 'error', text1: err?.message || 'Error approving user' });
+      toast.fromError(err, "Couldn't approve this user.");
     } finally {
       setActingUserId(null);
     }
@@ -1565,19 +1612,27 @@ export default function UsersScreen() {
         reason,
       });
       if (!res.success) throw new Error(res.error || 'Failed to reject user');
-      Toast.show({ type: 'success', text1: `User ${target.full_name} application rejected` });
+      toast.success(`${target.full_name}'s application rejected`);
       await refetch();
     } catch (err: any) {
-      Toast.show({ type: 'error', text1: err?.message || 'Error rejecting user' });
+      toast.fromError(err, "Couldn't reject this user.");
     } finally {
       setActingUserId(null);
     }
   }
 
+  // The sheet mounts with the first selected user, so present() runs after that
+  // render (calling it in the same tick hit a null ref: first tap did nothing).
+  const [detailRequest, setDetailRequest] = useState(0);
   function handleUserPress(user: UserWithMembership) {
     setSelectedUser(user);
-    userDetailSheetRef.current?.present();
+    setDetailRequest((n) => n + 1);
   }
+  useEffect(() => {
+    if (detailRequest === 0) return;
+    const frame = requestAnimationFrame(() => userDetailSheetRef.current?.present());
+    return () => cancelAnimationFrame(frame);
+  }, [detailRequest]);
 
   function handleAddMember() {
     inviteSheetRef.current?.present();

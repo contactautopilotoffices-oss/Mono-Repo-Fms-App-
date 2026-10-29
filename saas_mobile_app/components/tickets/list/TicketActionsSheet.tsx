@@ -1,6 +1,7 @@
 import React from 'react';
-import { Modal, View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import AppSheet from '@/components/ui/AppSheet';
 
 interface TicketActionsSheetProps {
   visible: boolean;
@@ -39,41 +40,27 @@ export default function TicketActionsSheet({
   );
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPress={onClose} />
-        <View style={[styles.sheet, { backgroundColor: isDark ? '#1E2633' : '#FFF' }]}>
-          <View style={[styles.handle, { backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)' }]} />
-          {!!ticketNumber && <Text style={[styles.ticketNumber, { color: textSecondary }]}>{ticketNumber}</Text>}
-          {!!title && <Text style={[styles.title, { color: textPrimary }]} numberOfLines={2}>{title}</Text>}
+    <AppSheet visible={visible} onClose={onClose} showClose={false}>
+      {!!ticketNumber && <Text style={[styles.ticketNumber, { color: textSecondary }]}>{ticketNumber}</Text>}
+      {!!title && <Text style={[styles.title, { color: textPrimary }]} numberOfLines={2}>{title}</Text>}
 
-          <View style={{ marginTop: 12 }}>
-            <Row icon="open-outline" label="View details" color="#7CB9A8" onPress={onView} />
-            {canEdit && <Row icon="create-outline" label="Edit request" color="#3B82F6" onPress={onEdit} />}
-            {canDelete && <Row icon="trash-outline" label="Delete request" color="#EF4444" onPress={onDelete} />}
-          </View>
-
-          <TouchableOpacity
-            style={[styles.cancelBtn, { backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9' }]}
-            onPress={onClose}
-          >
-            <Text style={styles.cancelText}>Cancel</Text>
-          </TouchableOpacity>
-        </View>
+      <View style={{ marginTop: 12 }}>
+        <Row icon="open-outline" label="View details" color="#7CB9A8" onPress={onView} />
+        {canEdit && <Row icon="create-outline" label="Edit request" color="#3B82F6" onPress={onEdit} />}
+        {canDelete && <Row icon="trash-outline" label="Delete request" color="#EF4444" onPress={onDelete} />}
       </View>
-    </Modal>
+
+      <TouchableOpacity
+        style={[styles.cancelBtn, { backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9' }]}
+        onPress={onClose}
+      >
+        <Text style={styles.cancelText}>Cancel</Text>
+      </TouchableOpacity>
+    </AppSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  sheet: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 20,
-    paddingBottom: 34,
-  },
-  handle: { width: 40, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
   ticketNumber: { fontSize: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5 },
   title: { fontSize: 16, fontWeight: '800', marginTop: 4 },
   row: {

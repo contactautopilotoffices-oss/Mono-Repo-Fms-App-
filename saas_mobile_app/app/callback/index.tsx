@@ -17,6 +17,7 @@ import { createClient } from '@/utils/supabase/client';
 import { serverApi } from '@/lib/serverApi';
 import { fetchApprovalStatus } from '@/services/userService';
 import { isAwaitingApproval } from '@/types/membership';
+import { friendlyError } from '@/lib/errors';
 
 // Configure WebBrowser to complete the OAuth session
 WebBrowser.maybeCompleteAuthSession();
@@ -269,7 +270,7 @@ export default function OAuthCallback() {
       } catch (err: any) {
         console.error('[OAuth Callback] Error:', err);
         if (isMounted) {
-          setError(err.message || 'An unexpected error occurred');
+          setError(friendlyError(err, "Couldn't finish signing in. Taking you back to login."));
           setStatus('Redirecting...');
         }
         setTimeout(() => router.replace('/(auth)/login'), 3000);

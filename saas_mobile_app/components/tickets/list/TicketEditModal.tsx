@@ -1,16 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Modal,
   View,
   Text,
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
   ActivityIndicator,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import AppSheet from '@/components/ui/AppSheet';
 
 interface TicketEditModalProps {
   visible: boolean;
@@ -49,19 +46,35 @@ export default function TicketEditModal({
   const canSave = title.trim().length > 0 && !saving;
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <View style={styles.overlay}>
-          <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPress={saving ? undefined : onClose} />
-          <View style={[styles.sheet, { backgroundColor: isDark ? '#1E2633' : '#FFF' }]}>
-            <View style={[styles.handle, { backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)' }]} />
-            <View style={styles.headerRow}>
-              <Text style={[styles.heading, { color: textPrimary }]}>Edit Request</Text>
-              <TouchableOpacity onPress={onClose} disabled={saving}>
-                <Ionicons name="close" size={22} color={textSecondary} />
+    <AppSheet
+      visible={visible}
+      onClose={onClose}
+      title="Edit Request"
+      dismissible={!saving}
+      showClose={!saving}
+      footer={
+            <View style={styles.actions}>
+              <TouchableOpacity
+                style={[styles.btn, { flex: 1, backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9' }]}
+                onPress={onClose}
+                disabled={saving}
+              >
+                <Text style={{ color: '#64748B', fontWeight: '700', fontSize: 14 }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.btn, { flex: 1.5, backgroundColor: '#7CB9A8', opacity: canSave ? 1 : 0.5 }]}
+                onPress={() => canSave && onSave(title.trim(), description.trim())}
+                disabled={!canSave}
+              >
+                {saving ? (
+                  <ActivityIndicator size="small" color="#FFF" />
+                ) : (
+                  <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 14 }}>Save Changes</Text>
+                )}
               </TouchableOpacity>
             </View>
-
+      }
+    >
             <Text style={[styles.label, { color: textSecondary }]}>Title</Text>
             <TextInput
               style={[styles.input, inputStyle]}
@@ -85,44 +98,11 @@ export default function TicketEditModal({
 
             {!!error && <Text style={styles.error}>{error}</Text>}
 
-            <View style={[styles.actions, { borderTopColor: isDark ? 'rgba(255,255,255,0.08)' : '#F1F5F9' }]}>
-              <TouchableOpacity
-                style={[styles.btn, { flex: 1, backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9' }]}
-                onPress={onClose}
-                disabled={saving}
-              >
-                <Text style={{ color: '#64748B', fontWeight: '700', fontSize: 14 }}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.btn, { flex: 1.5, backgroundColor: '#7CB9A8', opacity: canSave ? 1 : 0.5 }]}
-                onPress={() => canSave && onSave(title.trim(), description.trim())}
-                disabled={!canSave}
-              >
-                {saving ? (
-                  <ActivityIndicator size="small" color="#FFF" />
-                ) : (
-                  <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 14 }}>Save Changes</Text>
-                )}
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+    </AppSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  sheet: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 20,
-    paddingBottom: 34,
-  },
-  handle: { width: 40, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
-  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 },
-  heading: { fontSize: 18, fontWeight: '800' },
   label: {
     fontSize: 11,
     fontWeight: '800',
@@ -133,6 +113,6 @@ const styles = StyleSheet.create({
   input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 },
   textArea: { height: 120, textAlignVertical: 'top' },
   error: { color: '#EF4444', fontSize: 12, fontWeight: '700', marginTop: 12 },
-  actions: { flexDirection: 'row', gap: 12, marginTop: 16, paddingTop: 12, borderTopWidth: 1 },
+  actions: { flexDirection: 'row', gap: 12 },
   btn: { paddingVertical: 12, alignItems: 'center', justifyContent: 'center', borderRadius: 12 },
 });

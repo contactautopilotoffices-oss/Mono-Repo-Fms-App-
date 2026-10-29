@@ -44,6 +44,9 @@ import { isAwaitingApproval } from '@/types/membership';
 import { supabase } from '@/utils/supabase/client';
 import { Colors } from '@/constants/Colors';
 import { AutopilotLogo, AutopilotIcon } from '@/components/ui/AutopilotLogo';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { haptics } from '@/lib/haptics';
+import { friendlyError } from '@/lib/errors';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -202,7 +205,11 @@ const AnimatedInput = ({
   );
 };
 
-const AnimatedToggle = ({ authMode, setAuthMode, onToggle, isDark }: any) => {
+/**
+ * Sign In / Sign Up segmented control with a sliding pill (UI thread).
+ * Equal-width tabs so the pill can slide by exactly one tab width.
+ */
+const AnimatedToggle = ({ authMode, setAuthMode, onToggle, isDark, theme, disabled }: any) => {
   const [containerWidth, setContainerWidth] = useState(0);
   const positionAnim = useSharedValue(authMode === 'signin' ? 0 : 1);
 
@@ -210,32 +217,61 @@ const AnimatedToggle = ({ authMode, setAuthMode, onToggle, isDark }: any) => {
     positionAnim.value = withTiming(authMode === 'signin' ? 0 : 1, { duration: 250, easing: Easing.inOut(Easing.ease) });
   }, [authMode]);
 
+  const activeBg = isDark ? 'rgba(255,255,255,0.12)' : '#FFFFFF';
+  const activeText = theme.primary;
+  const idleText = theme.textTertiary;
+
   const animatedBgStyle = useAnimatedStyle(() => {
     const tabWidth = (containerWidth - 8) / 2;
     return {
       width: tabWidth,
-      backgroundColor: isDark ? '#2A2A2A' : '#FFFFFF',
-      borderRadius: 8,
-      transform: [{ translateX: positionAnim.value * tabWidth }]
+      transform: [{ translateX: positionAnim.value * tabWidth }],
     };
   });
 
   const signInTextStyle = useAnimatedStyle(() => ({
-    color: positionAnim.value < 0.5 ? (isDark ? '#FFFFFF' : '#111111') : (isDark ? 'rgba(255,255,255,0.5)' : '#888888'),
+    color: interpolateColor(positionAnim.value, [0, 1], [activeText, idleText]),
   }));
 
   const signUpTextStyle = useAnimatedStyle(() => ({
-    color: positionAnim.value < 0.5 ? (isDark ? 'rgba(255,255,255,0.5)' : '#888888') : (isDark ? '#FFFFFF' : '#111111'),
+    color: interpolateColor(positionAnim.value, [0, 1], [idleText, activeText]),
   }));
 
+  const select = (mode: AuthMode) => {
+    if (disabled || mode === authMode) return;
+    haptics.select();
+    setAuthMode(mode);
+    onToggle?.();
+  };
+
   return (
-    <View style={styles.tabContainer} onLayout={(e) => setContainerWidth(e.nativeEvent.layout.width)}>
-      {containerWidth > 0 && <Animated.View style={[styles.activeTab, animatedBgStyle, { position: 'absolute', top: 4, bottom: 4, left: 4 }]} />}
-      <TouchableOpacity style={styles.tab} onPress={() => { setAuthMode('signin'); onToggle(); }} activeOpacity={1}>
-        <Animated.Text style={[styles.tabText, signInTextStyle, { fontWeight: authMode === 'signin' ? '700' : '500' }]}>Sign In</Animated.Text>
+    <View
+      style={[styles.tabContainer, { width: 280, backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)' }]}
+      onLayout={(e) => setContainerWidth(e.nativeEvent.layout.width)}
+      accessibilityRole="tablist"
+    >
+      {containerWidth > 0 && (
+        <Animated.View
+          style={[styles.activeTab, animatedBgStyle, { position: 'absolute', top: 4, bottom: 4, left: 4, borderRadius: 10, backgroundColor: activeBg }]}
+        />
+      )}
+      <TouchableOpacity
+        style={[styles.tab, styles.toggleTab]}
+        onPress={() => select('signin')}
+        activeOpacity={0.8}
+        accessibilityRole="tab"
+        accessibilityState={{ selected: authMode === 'signin' }}
+      >
+        <Animated.Text style={[styles.tabText, signInTextStyle]}>Sign In</Animated.Text>
       </TouchableOpacity>
-      <TouchableOpacity style={styles.tab} onPress={() => { setAuthMode('signup'); onToggle(); }} activeOpacity={1}>
-        <Animated.Text style={[styles.tabText, signUpTextStyle, { fontWeight: authMode === 'signup' ? '700' : '500' }]}>Sign Up</Animated.Text>
+      <TouchableOpacity
+        style={[styles.tab, styles.toggleTab]}
+        onPress={() => select('signup')}
+        activeOpacity={0.8}
+        accessibilityRole="tab"
+        accessibilityState={{ selected: authMode === 'signup' }}
+      >
+        <Animated.Text style={[styles.tabText, signUpTextStyle]}>Sign Up</Animated.Text>
       </TouchableOpacity>
     </View>
   );
@@ -272,6 +308,10 @@ export default function LoginScreen() {
 
   const isSignInLoading = signInForm.formState.isSubmitting;
   const isSignUpLoading = signUpForm.formState.isSubmitting;
+  // Google / Zoho: the browser round-trip is in flight (buttons disabled, no double launch).
+  const [socialBusy, setSocialBusy] = useState<null | 'google' | 'zoho'>(null);
+  const isBusy = isSignInLoading || isSignUpLoading || !!socialBusy;
+  const insets = useSafeAreaInsets();
 
   // ─── Floating shapes config (theme-aware) ────────────────────────────────────
   const shapes = useMemo(
@@ -394,7 +434,9 @@ export default function LoginScreen() {
 
   // ─── Handle Zoho Sign In ──────────────────────────────────────────────────
   const handleZohoSignIn = async () => {
+    if (isBusy) return;
     setApiError('');
+    setSocialBusy('zoho');
     try {
       const apiUrl = process.env.EXPO_PUBLIC_MOBILE_SERVER_URL || 'http://localhost:3000';
       // MUST match the app/callback/index.tsx route so Expo Router catches it globally
@@ -410,7 +452,9 @@ export default function LoginScreen() {
       
       // Success case is handled by app/callback/index.tsx which receives the deep link automatically
     } catch (err: any) {
-      setApiError(err.message || 'Zoho Login Failed');
+      setApiError(friendlyError(err, 'Zoho sign-in failed. Please try again.'));
+    } finally {
+      setSocialBusy(null);
     }
   };
 
@@ -434,7 +478,7 @@ export default function LoginScreen() {
       } else if (msg.includes('network')) {
         setApiError('Network error. Please check your internet connection and try again.');
       } else {
-        setApiError(err.message || 'Something went wrong. Please try again.');
+        setApiError(friendlyError(err, 'Something went wrong. Please try again.'));
       }
     }
   };
@@ -460,14 +504,16 @@ export default function LoginScreen() {
       } else if (msg.includes('too many requests')) {
         setApiError('Too many signup attempts. Please wait a few minutes before trying again.');
       } else {
-        setApiError(err.message || 'Something went wrong. Please try again.');
+        setApiError(friendlyError(err, 'Something went wrong. Please try again.'));
       }
     }
   };
 
   // ─── Handle Google OAuth ────────────────────────────────────────────────────
   const handleGoogleAuth = async () => {
+    if (isBusy) return;
     setApiError('');
+    setSocialBusy('google');
     try {
       const res = await authService.signInWithGoogle();
       if (res.error) throw new Error(res.error as any);
@@ -479,8 +525,10 @@ export default function LoginScreen() {
       if (msg.includes('network')) {
         setApiError('Network error. Please check your internet connection and try again.');
       } else {
-        setApiError(err.message || 'Google sign-in failed.');
+        setApiError(friendlyError(err, 'Google sign-in failed.'));
       }
+    } finally {
+      setSocialBusy(null);
     }
   };
 
@@ -496,7 +544,7 @@ export default function LoginScreen() {
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         
         {/* 2. Top Section (Logo Only) */}
-        <View style={styles.topSection}>
+        <View style={[styles.topSection, { paddingTop: insets.top + 20 }]}>
           <View style={styles.logoWrap}>
             <AutopilotLogo size={40} variant="light" />
           </View>
@@ -525,26 +573,14 @@ export default function LoginScreen() {
             </Text>
 
             {/* Tab Switcher */}
-            <View style={[styles.tabContainer, { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)' }]}>
-              <TouchableOpacity
-                style={[styles.tab, authMode === 'signin' && [styles.activeTab, { backgroundColor: isDark ? 'rgba(255,255,255,0.12)' : '#FFFFFF' }]]}
-                onPress={() => { setAuthMode('signin'); setApiError(''); setApiSuccess(''); }}
-                activeOpacity={0.8}
-              >
-                <Text style={[styles.tabText, { color: authMode === 'signin' ? theme.primary : theme.textTertiary }]}>
-                  Sign In
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.tab, authMode === 'signup' && [styles.activeTab, { backgroundColor: isDark ? 'rgba(255,255,255,0.12)' : '#FFFFFF' }]]}
-                onPress={() => { setAuthMode('signup'); setApiError(''); setApiSuccess(''); }}
-                activeOpacity={0.8}
-              >
-                <Text style={[styles.tabText, { color: authMode === 'signup' ? theme.primary : theme.textTertiary }]}>
-                  Sign Up
-                </Text>
-              </TouchableOpacity>
-            </View>
+            <AnimatedToggle
+              authMode={authMode}
+              setAuthMode={setAuthMode}
+              onToggle={() => { setApiError(''); setApiSuccess(''); }}
+              isDark={isDark}
+              theme={theme}
+              disabled={isBusy}
+            />
 
             {/* Form */}
             <View style={styles.form}>
@@ -729,9 +765,9 @@ export default function LoginScreen() {
 
               {/* Auth Buttons */}
               <TouchableOpacity
-                style={[styles.solidButton, { backgroundColor: theme.primary, opacity: isSignInLoading || isSignUpLoading ? 0.7 : 1 }]}
+                style={[styles.solidButton, { backgroundColor: theme.primary, opacity: isBusy ? 0.7 : 1 }]}
                 onPress={authMode === 'signin' ? signInForm.handleSubmit(handleSignIn) : signUpForm.handleSubmit(handleSignUp)}
-                disabled={isSignInLoading || isSignUpLoading}
+                disabled={isBusy}
               >
                 {isSignInLoading || isSignUpLoading ? (
                   <ActivityIndicator size="small" color="#FFFFFF" />
@@ -752,11 +788,31 @@ export default function LoginScreen() {
 
               {/* Social Logins */}
               <View style={styles.socialRow}>
-                <TouchableOpacity style={[styles.socialButton, { backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.03)', borderColor: 'transparent' }]} onPress={handleGoogleAuth}>
-                  <Image source={{ uri: 'https://img.icons8.com/color/48/000000/google-logo.png' }} style={styles.socialIcon} />
+                <TouchableOpacity
+                  style={[styles.socialButton, { backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.03)', borderColor: 'transparent', opacity: isBusy && socialBusy !== 'google' ? 0.5 : 1 }]}
+                  onPress={handleGoogleAuth}
+                  disabled={isBusy}
+                  accessibilityLabel="Continue with Google"
+                  accessibilityState={{ disabled: isBusy, busy: socialBusy === 'google' }}
+                >
+                  {socialBusy === 'google' ? (
+                    <ActivityIndicator size="small" color={theme.primary} />
+                  ) : (
+                    <Image source={{ uri: 'https://img.icons8.com/color/48/000000/google-logo.png' }} style={styles.socialIcon} />
+                  )}
                 </TouchableOpacity>
-                <TouchableOpacity style={[styles.socialButton, { backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.03)', borderColor: 'transparent' }]} onPress={handleZohoSignIn}>
-                  <Image source={require('../../assets/images/zoho-logo-540x540-1.png')} style={styles.socialIcon} />
+                <TouchableOpacity
+                  style={[styles.socialButton, { backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.03)', borderColor: 'transparent', opacity: isBusy && socialBusy !== 'zoho' ? 0.5 : 1 }]}
+                  onPress={handleZohoSignIn}
+                  disabled={isBusy}
+                  accessibilityLabel="Continue with Zoho"
+                  accessibilityState={{ disabled: isBusy, busy: socialBusy === 'zoho' }}
+                >
+                  {socialBusy === 'zoho' ? (
+                    <ActivityIndicator size="small" color={theme.primary} />
+                  ) : (
+                    <Image source={require('../../assets/images/zoho-logo-540x540-1.png')} style={styles.socialIcon} />
+                  )}
                 </TouchableOpacity>
               </View>
 
@@ -779,7 +835,6 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   topSection: {
-    paddingTop: Platform.OS === 'ios' ? 60 : 40,
     paddingBottom: 40,
     flex: 1,
   },
@@ -884,6 +939,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 32,
     paddingVertical: 12,
     borderRadius: 10,
+  },
+  toggleTab: {
+    flex: 1,
+    paddingHorizontal: 0,
+    alignItems: 'center',
   },
   activeTab: {
     shadowColor: '#000',

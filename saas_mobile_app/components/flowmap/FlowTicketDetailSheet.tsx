@@ -1,5 +1,6 @@
-import React from 'react';
-import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useRef } from 'react';
+import { Image } from 'expo-image';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/context';
 import type { FlowTicket } from '@/services/flowMapService';
@@ -21,8 +22,12 @@ interface Props {
  * ownership and the Created / Assigned / Accepted / Resolved timeline. Adds a link to
  * the full ticket screen and, for assigners, the move action.
  */
-export function FlowTicketDetailSheet({ visible, ticket, onClose, onOpenFull, onMove, isSaving }: Props) {
+export function FlowTicketDetailSheet({ visible, ticket: ticketProp, onClose, onOpenFull, onMove, isSaving }: Props) {
   const { colors } = useTheme();
+  // Keep the last ticket so the sheet can slide out with its content.
+  const lastTicket = useRef(ticketProp);
+  if (ticketProp) lastTicket.current = ticketProp;
+  const ticket = ticketProp ?? lastTicket.current;
   if (!ticket) return null;
 
   const timeline: { label: string; time?: string | null; icon: keyof typeof Ionicons.glyphMap; color: string }[] = [
@@ -90,7 +95,7 @@ export function FlowTicketDetailSheet({ visible, ticket, onClose, onOpenFull, on
           <Text style={[styles.section, { color: colors.textPrimary }]}>Ownership</Text>
           <View style={[styles.panel, styles.owner, { borderColor: colors.border, backgroundColor: colors.surfaceElevated }]}>
             {ticket.mst.user_photo_url ? (
-              <Image source={{ uri: ticket.mst.user_photo_url }} style={styles.ownerAvatar} />
+              <Image source={{ uri: ticket.mst.user_photo_url }} style={styles.ownerAvatar} cachePolicy="memory-disk" transition={150} />
             ) : (
               <View style={[styles.ownerAvatar, styles.ownerFallback, { backgroundColor: colors.primary + '22' }]}>
                 <Ionicons name="person" size={20} color={colors.primary} />

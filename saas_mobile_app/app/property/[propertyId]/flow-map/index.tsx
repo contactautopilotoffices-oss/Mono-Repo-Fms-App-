@@ -1,5 +1,5 @@
 // @ts-nocheck
-import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -9,12 +9,16 @@ import {
   RefreshControl,
   ActivityIndicator,
   Dimensions,
-  Platform
+  Platform,
+  useWindowDimensions,
 } from 'react-native';
 import { useGlobalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Toast from 'react-native-toast-message';
+import { toast } from '@/lib/toast';
+import { haptics } from '@/lib/haptics';
+import { friendlyError } from '@/lib/errors';
+import { ErrorState, LoadingState } from '@/components/ui/StateViews';
 import { serverApi } from '@/lib/serverApi';
 import { useTheme } from '@/context';
 import TicketCard from '@/components/shared/TicketCard';
@@ -178,28 +182,328 @@ function planMove(
   }
 }
 
-import { 
-  Gesture, 
-  GestureDetector, 
-  GestureHandlerRootView 
-} from 'react-native-gesture-handler';
-import Animated, { 
-  useSharedValue, 
-  useAnimatedStyle, 
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
   useDerivedValue,
-  withSpring, 
+  withSpring,
+  withTiming,
   runOnJS,
   interpolate,
-  Extrapolate
+  Extrapolate,
+  FadeIn,
+  FadeOut,
+  type SharedValue,
 } from 'react-native-reanimated';
+
+/** Status a card shows the moment it is dropped, before the server answers. */
+const OPTIMISTIC_STATUS: Record<StageKey, string> = {
+  assigned: 'assigned',
+  in_progress: 'in_progress',
+  validation: 'pending_validation',
+  completed: 'closed',
+};
+
+/**
+ * Everything the (module-level) stack/card components need from the screen.
+ * The components used to be defined inside the screen's render, so every state
+ * change (drop-zone highlight, isDragging) created a NEW component type and React
+ * remounted the dragged card mid-gesture. Hoisted + context = stable identity.
+ */
+interface FlowBoardContextValue {
+  sectionLayouts: SharedValue<Record<string, { y: number; height: number }>>;
+  scrollY: SharedValue<number>;
+  scrollTop: SharedValue<number>;
+  activeZone: SharedValue<string | null>;
+  dragging: SharedValue<boolean>;
+  setActiveDropZone: (zone: string | null) => void;
+  setDraggingTicketId: (id: string | null) => void;
+  canDrag: boolean;
+  /** Returns true when the move was accepted (card moves optimistically). */
+  onDrop: (ticketId: string, zone: StageKey) => boolean;
+  onOpen: (ticketId: string) => void;
+  isDark: boolean;
+  primary: string;
+  swipeWidth: number;
+}
+
+const FlowBoardContext = React.createContext<FlowBoardContextValue | null>(null);
+/** Changes during a drag; only the badge reads it, so cards don't re-render per zone. */
+const FlowDragStateContext = React.createContext<{ activeDropZone: string | null; draggingTicketId: string | null }>({
+  activeDropZone: null,
+  draggingTicketId: null,
+});
+
+const hapticSelect = () => haptics.select();
+const hapticTap = () => haptics.tap();
+
+const FlowShuffleStack = React.memo(function FlowShuffleStack({ tickets, stageKey }: { tickets: Ticket[]; stageKey: StageKey }) {
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const translateX = useSharedValue(0);
+
+  const displayTickets = useMemo(() => {
+    const total = tickets.length;
+    if (total === 0) return [];
+    const result: Ticket[] = [];
+    for (let i = 0; i < Math.min(total, 5); i++) {
+      result.push(tickets[(currentIndex + i) % total]);
+    }
+    return result;
+  }, [tickets, currentIndex]);
+
+  const handleSwipe = useCallback(() => {
+    translateX.value = 0;
+    setCurrentIndex((prev) => (prev + 1) % Math.max(1, tickets.length));
+  }, [tickets.length]);
+
+  if (tickets.length === 0) {
+    return (
+      <View style={styles.emptyStage}>
+        <Text style={styles.emptyText}>No requests here</Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.stackWrapper}>
+      {displayTickets.map((ticket, i) => (
+        <FlowDraggableCard
+          key={ticket.id}
+          ticket={ticket}
+          index={i}
+          total={displayTickets.length}
+          stageKey={stageKey}
+          translateX={translateX}
+          onSwipe={handleSwipe}
+        />
+      )).reverse()}
+    </View>
+  );
+});
+
+function DropBadge({ ticketId, stageKey }: { ticketId: string; stageKey: StageKey }) {
+  const { activeDropZone, draggingTicketId } = React.useContext(FlowDragStateContext);
+  const { primary } = React.useContext(FlowBoardContext)!;
+  if (draggingTicketId !== ticketId || !activeDropZone || activeDropZone === stageKey) return null;
+  const stage = STAGES.find((s) => s.key === activeDropZone);
+  return (
+    <Animated.View
+      entering={FadeIn.duration(120)}
+      exiting={FadeOut.duration(120)}
+      style={[styles.actionBadge, { transform: [{ translateY: -60 }], backgroundColor: stage?.color || primary }]}
+    >
+      <Ionicons name="arrow-down-circle" size={16} color="#FFF" style={{ marginRight: 6 }} />
+      <Text style={styles.actionBadgeText}>Move to {stage?.label}</Text>
+    </Animated.View>
+  );
+}
+
+const FlowDraggableCard = React.memo(function FlowDraggableCard({
+  ticket, index, total, stageKey, translateX, onSwipe,
+}: {
+  ticket: Ticket; index: number; total: number; stageKey: StageKey; translateX: SharedValue<number>; onSwipe: () => void;
+}) {
+  const ctx = React.useContext(FlowBoardContext)!;
+  const {
+    sectionLayouts, scrollY, scrollTop, activeZone, dragging,
+    setActiveDropZone, setDraggingTicketId, canDrag, onDrop, onOpen, isDark, swipeWidth,
+  } = ctx;
+  const isTop = index === 0;
+  const dragY = useSharedValue(0);
+  const dragXAdjust = useSharedValue(0);
+  const scale = useSharedValue(1);
+  const dropped = useSharedValue(0);
+
+  const derivedIndex = useDerivedValue(() => withSpring(index, { damping: 25, stiffness: 150 }));
+
+  const resetCard = useCallback(() => {
+    dragXAdjust.value = withSpring(0);
+    dragY.value = withSpring(0);
+    scale.value = withSpring(1);
+    dropped.value = withTiming(0, { duration: 120 });
+  }, []);
+
+  // Runs on JS after a drop on another stage. Accepted → the card stays where it
+  // was let go (faded) and re-renders in its new stage from the optimistic cache
+  // write; refused (blocked move) → it springs back.
+  const handleDrop = useCallback((zone: StageKey) => {
+    const accepted = onDrop(ticket.id, zone);
+    if (!accepted) resetCard();
+  }, [onDrop, ticket.id, resetCard]);
+
+  const gesture = useMemo(() => {
+    // Content-space Y of the finger: window Y → ScrollView Y (+ scroll offset).
+    const zoneAt = (absoluteY: number) => {
+      'worklet';
+      const y = absoluteY - scrollTop.value + scrollY.value;
+      const layouts = sectionLayouts.value;
+      for (const key in layouts) {
+        const zone = layouts[key];
+        if (y >= zone.y && y <= zone.y + zone.height) return key;
+      }
+      return null;
+    };
+    const updateZone = (absoluteY: number) => {
+      'worklet';
+      const found = zoneAt(absoluteY);
+      if (found !== activeZone.value) {
+        activeZone.value = found;
+        runOnJS(setActiveDropZone)(found);
+        if (found && found !== stageKey) runOnJS(hapticSelect)();
+      }
+      return found;
+    };
+
+    const shufflePan = Gesture.Pan()
+      .enabled(isTop)
+      .onUpdate((e) => {
+        if (dragging.value) return;
+        translateX.value = e.translationX;
+      })
+      .onEnd((e) => {
+        if (dragging.value) return;
+        if (Math.abs(e.translationX) > 120) {
+          translateX.value = withSpring(e.translationX > 0 ? swipeWidth : -swipeWidth, {}, () => {
+            runOnJS(onSwipe)();
+          });
+        } else {
+          translateX.value = withSpring(0);
+        }
+      });
+
+    // Requester roles get no drag; while a move is saving, no new drag starts.
+    const dropPan = Gesture.Pan()
+      .enabled(isTop && canDrag)
+      .activateAfterLongPress(250)
+      .onStart(() => {
+        dragging.value = true;
+        runOnJS(setDraggingTicketId)(ticket.id);
+        runOnJS(hapticSelect)();
+        scale.value = withSpring(1.08, { damping: 15 });
+      })
+      .onUpdate((e) => {
+        dragXAdjust.value = e.translationX;
+        dragY.value = e.translationY;
+        updateZone(e.absoluteY);
+      })
+      .onEnd((e) => {
+        const finalZone = zoneAt(e.absoluteY);
+        if (finalZone && finalZone !== stageKey) {
+          dropped.value = withTiming(1, { duration: 120 });
+          runOnJS(hapticTap)();
+          runOnJS(handleDrop)(finalZone as StageKey);
+        } else {
+          dragXAdjust.value = withSpring(0);
+          dragY.value = withSpring(0);
+          scale.value = withSpring(1);
+        }
+      })
+      .onFinalize(() => {
+        dragging.value = false;
+        activeZone.value = null;
+        runOnJS(setDraggingTicketId)(null);
+        runOnJS(setActiveDropZone)(null);
+      });
+
+    return Gesture.Simultaneous(shufflePan, dropPan);
+  }, [isTop, canDrag, stageKey, swipeWidth, ticket.id, onSwipe, handleDrop]);
+
+  const animatedStyle = useAnimatedStyle(() => {
+    if (isTop) {
+      return {
+        transform: [
+          { translateX: translateX.value + dragXAdjust.value },
+          { translateY: dragY.value },
+          { scale: scale.value },
+          { rotate: `${interpolate(translateX.value, [-swipeWidth, 0, swipeWidth], [-8, 0, 8], Extrapolate.CLAMP)}deg` },
+        ],
+        zIndex: 1000,
+        elevation: 10,
+        opacity: 1 - dropped.value * 0.6,
+        shadowOpacity: interpolate(scale.value, [1, 1.05], [0, 0.4], Extrapolate.CLAMP),
+      };
+    }
+
+    const stackScale = interpolate(Math.abs(translateX.value), [0, 150], [1 - (derivedIndex.value * 0.05), 1 - ((derivedIndex.value - 1) * 0.05)], Extrapolate.CLAMP);
+    const stackTranslateY = interpolate(Math.abs(translateX.value), [0, 150], [derivedIndex.value * -15, (derivedIndex.value - 1) * -15], Extrapolate.CLAMP);
+
+    return {
+      transform: [
+        { scale: withSpring(stackScale) },
+        { translateY: withSpring(stackTranslateY) },
+      ],
+      zIndex: total - index,
+      opacity: interpolate(derivedIndex.value, [0, 4, 5], [1, 0.8, 0], Extrapolate.CLAMP),
+    };
+  });
+
+  const escalationChain = useMemo(() => {
+    const logs = ticket.ticket_escalation_logs;
+    if (!logs || logs.length === 0) return undefined;
+    const sorted = [...logs].sort((a, b) => new Date(a.escalated_at).getTime() - new Date(b.escalated_at).getTime());
+    const chain: { name: string; avatar?: string }[] = [];
+    sorted.forEach((log, i) => {
+      if (i === 0 && log.from_employee?.full_name) chain.push({ name: log.from_employee.full_name, avatar: log.from_employee.user_photo_url });
+      if (log.to_employee?.full_name) chain.push({ name: log.to_employee.full_name, avatar: log.to_employee.user_photo_url });
+    });
+    return chain.length > 0 ? chain : undefined;
+  }, [ticket.ticket_escalation_logs]);
+
+  return (
+    <GestureDetector gesture={gesture}>
+      <Animated.View
+        style={[styles.shuffledCard, animatedStyle]}
+        pointerEvents={isTop ? 'auto' : 'none'}
+      >
+        {isTop && <DropBadge ticketId={ticket.id} stageKey={stageKey} />}
+
+        <TicketCard
+          id={ticket.id}
+          title={ticket.title}
+          priority={(ticket.priority?.toUpperCase() as any) || 'MEDIUM'}
+          status={
+            stageOf(ticket.status) === 'completed' ? 'COMPLETED' :
+            stageOf(ticket.status) === 'validation' ? 'PENDING_VALIDATION' :
+            stageOf(ticket.status) === 'in_progress' ? 'IN_PROGRESS' :
+            ticket.assigned_to ? 'ASSIGNED' : 'OPEN'
+          }
+          ticketNumber={ticket.ticket_number}
+          createdAt={ticket.created_at}
+          resolvedAt={ticket.resolved_at}
+          assignedTo={ticket.assignee?.full_name || 'Unassigned'}
+          assigneePhotoUrl={ticket.assignee?.user_photo_url}
+          photoUrl={ticket.photo_before_url}
+          raisedByName={ticket.creator?.full_name || 'Anonymous'}
+          escalationChain={escalationChain}
+          onClick={() => { if (!dragging.value) onOpen(ticket.id); }}
+          compact={true}
+          glass={true}
+        />
+        {!isTop && (
+          <View
+            style={[
+              StyleSheet.absoluteFill,
+              { backgroundColor: isDark ? 'rgba(0,0,0,0.4)' : 'rgba(255,255,255,0.4)' },
+            ]}
+          />
+        )}
+      </Animated.View>
+    </GestureDetector>
+  );
+});
 
 export default function LiveFlowMap() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { width: windowWidth } = useWindowDimensions();
+  // Board column follows the window (phones: full width minus gutters; tablets: capped).
+  const boardWidth = Math.min(windowWidth - 32, 560);
 
   const [isDragging, setIsDragging] = useState(false);
+  const [draggingTicketId, setDraggingTicketIdState] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>('lanes');
   const [lanesPropertyName, setLanesPropertyName] = useState<string | null>(null);
 
@@ -209,10 +513,21 @@ export default function LiveFlowMap() {
     queryClient.invalidateQueries({ queryKey: ['flow-lanes', propertyId] });
     queryClient.invalidateQueries({ queryKey: queryKeys.property.flowMap(propertyId) });
   });
-  
-  // Layout tracking for drop zones
+
+  // Layout tracking for drop zones (content-space Y of each stage section)
   const sectionLayouts = useSharedValue<Record<string, { y: number, height: number }>>({});
+  const scrollY = useSharedValue(0);
+  const scrollTop = useSharedValue(0);
+  const activeZone = useSharedValue<string | null>(null);
+  const dragging = useSharedValue(false);
+  // Wrapper around the board ScrollView: its window Y converts finger Y to content Y.
+  const boardRef = useRef<View>(null);
   const [activeDropZone, setActiveDropZone] = useState<string | null>(null);
+
+  const setDraggingTicketId = useCallback((id: string | null) => {
+    setDraggingTicketIdState(id);
+    setIsDragging(!!id);
+  }, []);
 
   // Server: active tickets + tickets finished today (IST), like web's /api/tickets/flow.
   const fetchFlowData = async (): Promise<FlowMapData> => {
@@ -226,7 +541,7 @@ export default function LiveFlowMap() {
     return { ...EMPTY_FLOW, ...res.data };
   };
 
-  const { data, isLoading, isFetching, refetch } = useServerQuery<FlowMapData>(
+  const { data, isLoading, isError, error, isFetching, refetch } = useServerQuery<FlowMapData>(
     queryKeys.property.flowMap(propertyId),
     fetchFlowData,
     // Only the board view loads this; the lanes view has its own query.
@@ -246,6 +561,7 @@ export default function LiveFlowMap() {
   const canMove = data?.canMove ?? false;
 
   const [movingTicketId, setMovingTicketId] = useState<string | null>(null);
+  const movingRef = useRef(false);
 
   const onRefresh = useCallback(() => {
     refetch();
@@ -274,276 +590,98 @@ export default function LiveFlowMap() {
     if (Object.keys(pruned).length !== Object.keys(current).length) sectionLayouts.value = pruned;
   }, [activeStages]);
 
-  const moveTicket = async (ticketId: string, targetStage: StageKey) => {
-    if (!canMove || movingTicketId) return;
-    const ticket = tickets.find(t => t.id === ticketId);
-    if (!ticket || stageOf(ticket.status) === targetStage) return;
+  // Latest values for the stable drop handler below.
+  const latest = useRef({ tickets, canMove, viewerId, validationEnabled, propertyId, refetch });
+  latest.current = { tickets, canMove, viewerId, validationEnabled, propertyId, refetch };
 
-    const plan = planMove(ticket, targetStage, viewerId, validationEnabled);
+  /**
+   * Drop handler. Moves the card in the cache right away (optimistic), then calls
+   * the same server route as before; on failure the cache is rolled back and a
+   * toast explains why. Returns false when the move is refused up front.
+   */
+  const moveTicket = useCallback((ticketId: string, targetStage: StageKey): boolean => {
+    const { tickets: list, canMove: allowed, viewerId: viewer, validationEnabled: validation, propertyId: pid, refetch: refresh } = latest.current;
+    if (!allowed || movingRef.current || !pid) return false;
+    const ticket = list.find(t => t.id === ticketId);
+    if (!ticket || stageOf(ticket.status) === targetStage) return false;
+
+    const plan = planMove(ticket, targetStage, viewer, validation);
     if (plan.kind === 'blocked') {
-      Toast.show({ type: 'info', text1: "Can't move this request", text2: plan.reason });
-      return;
+      toast.info("Can't move this request", plan.reason);
+      return false;
     }
 
+    movingRef.current = true;
     setMovingTicketId(ticketId);
-    try {
-      const res = plan.kind === 'post'
-        ? await serverApi.post<{ message?: string; ticket?: { status?: string } }>(plan.endpoint, plan.body)
-        : await serverApi.patch<{ status?: string }>(plan.endpoint, plan.body);
-      if (res.error) throw new Error(serverErrorText(res.error.message, 'Could not move the request.'));
 
-      const payload: any = res.data ?? {};
-      const finalStatus: string | undefined = payload.ticket?.status ?? payload.status;
-      const landed = STAGES.find(s => s.key === stageOf(finalStatus));
-      Toast.show({
-        type: 'success',
-        text1: 'Request updated',
-        text2: payload.message ?? (landed ? `Moved to ${landed.label}.` : 'Status updated.'),
-      });
+    const key = queryKeys.property.flowMap(pid);
+    const previous = queryClient.getQueryData<FlowMapData>(key);
+    const patchStatus = (status: string) =>
+      queryClient.setQueryData<FlowMapData>(key, (old) =>
+        old ? { ...old, tickets: old.tickets.map(t => (t.id === ticketId ? { ...t, status } : t)) } : old
+      );
+    void queryClient.cancelQueries({ queryKey: key });
+    patchStatus(OPTIMISTIC_STATUS[targetStage]);
 
-      // Other screens hold this ticket too.
-      if (propertyId) queryClient.invalidateQueries({ queryKey: queryKeys.property.tickets(propertyId) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.property.ticketDetail(ticketId) });
-    } catch (error) {
-      console.error('Error moving ticket:', error);
-      Toast.show({
-        type: 'error',
-        text1: 'Move failed',
-        text2: error instanceof Error ? error.message : 'Could not move the request.',
-      });
-    } finally {
-      setMovingTicketId(null);
-      refetch();
-    }
-  };
+    (async () => {
+      try {
+        const res = plan.kind === 'post'
+          ? await serverApi.post<{ message?: string; ticket?: { status?: string } }>(plan.endpoint, plan.body)
+          : await serverApi.patch<{ status?: string }>(plan.endpoint, plan.body);
+        if (res.error) throw new Error(serverErrorText(res.error.message, 'Could not move the request.'));
 
-  const FlowShuffleStack = ({ tickets, stageKey }: { tickets: Ticket[], stageKey: string }) => {
-    const [currentIndex, setCurrentIndex] = useState(0);
-    const translateX = useSharedValue(0);
+        const payload: any = res.data ?? {};
+        const finalStatus: string | undefined = payload.ticket?.status ?? payload.status;
+        if (finalStatus) patchStatus(finalStatus);
+        const landed = STAGES.find(s => s.key === stageOf(finalStatus));
+        toast.success('Request updated', payload.message ?? (landed ? `Moved to ${landed.label}.` : 'Status updated.'));
 
-    const displayTickets = useMemo(() => {
-        const total = tickets.length;
-        if (total === 0) return [];
-        const result = [];
-        for (let i = 0; i < Math.min(total, 5); i++) {
-          result.push(tickets[(currentIndex + i) % total]);
-        }
-        return result;
-    }, [tickets, currentIndex]);
+        // Other screens hold this ticket too.
+        queryClient.invalidateQueries({ queryKey: queryKeys.property.tickets(pid) });
+        queryClient.invalidateQueries({ queryKey: queryKeys.property.ticketDetail(ticketId) });
+      } catch (err) {
+        console.error('Error moving ticket:', err);
+        if (previous) queryClient.setQueryData(key, previous);
+        toast.error('Move failed', friendlyError(err, "Couldn't move the request. It was put back."));
+      } finally {
+        movingRef.current = false;
+        setMovingTicketId(null);
+        refresh();
+      }
+    })();
+    return true;
+  }, []);
 
-    const handleSwipe = () => {
-        translateX.value = 0;
-        setCurrentIndex(prev => (prev + 1) % Math.max(1, tickets.length));
-    };
+  const openTicket = useCallback((ticketId: string) => {
+    router.push(`/property/${latest.current.propertyId}/tickets/${ticketId}` as any);
+  }, [router]);
 
-    if (tickets.length === 0) {
-        return (
-            <View style={styles.emptyStage}>
-                <Text style={styles.emptyText}>No requests here</Text>
-            </View>
-        );
-    }
+  const boardCtx = useMemo<FlowBoardContextValue>(() => ({
+    sectionLayouts,
+    scrollY,
+    scrollTop,
+    activeZone,
+    dragging,
+    setActiveDropZone,
+    setDraggingTicketId,
+    canDrag: canMove && !movingTicketId,
+    onDrop: moveTicket,
+    onOpen: openTicket,
+    isDark,
+    primary: colors.primary,
+    swipeWidth: windowWidth,
+  }), [canMove, movingTicketId, moveTicket, openTicket, isDark, colors.primary, windowWidth, setDraggingTicketId]);
 
-    return (
-        <View style={styles.stackWrapper}>
-            {displayTickets.map((ticket, i) => (
-                <FlowDraggableCard 
-                    key={ticket.id}
-                    ticket={ticket}
-                    index={i}
-                    total={displayTickets.length}
-                    stageKey={stageKey}
-                    translateX={translateX}
-                    onSwipe={handleSwipe}
-                />
-            )).reverse()}
-        </View>
-    );
-  };
+  const dragState = useMemo(() => ({ activeDropZone, draggingTicketId }), [activeDropZone, draggingTicketId]);
 
-  function FlowDraggableCard({ 
-    ticket, index, total, stageKey, translateX, onSwipe 
-  }: { 
-    ticket: Ticket; index: number; total: number; stageKey: string; translateX: any; onSwipe: () => void;
-  }) {
-    const isTop = index === 0;
-    const dragY = useSharedValue(0);
-    const dragXAdjust = useSharedValue(0);
-    const scale = useSharedValue(1);
-    const isInteracting = useSharedValue(false);
-
-    const derivedIndex = useDerivedValue(() => {
-        return withSpring(index, { damping: 25, stiffness: 150 });
+  const measureScrollTop = useCallback(() => {
+    boardRef.current?.measureInWindow((_x: number, y: number) => {
+      scrollTop.value = y;
     });
-
-    const checkDropZone = (y: number) => {
-        'worklet';
-        let foundZone = null;
-        const layouts = sectionLayouts.value;
-        for (const key in layouts) {
-            const zone = layouts[key];
-            if (y >= zone.y && y <= zone.y + zone.height) {
-                foundZone = key;
-                break;
-            }
-        }
-        if (foundZone !== activeDropZone) {
-            runOnJS(setActiveDropZone)(foundZone);
-        }
-        return foundZone;
-    };
-
-    const shufflePan = Gesture.Pan()
-        .onUpdate((e) => {
-            if (!isTop || isDragging) return;
-            translateX.value = e.translationX;
-        })
-        .onEnd((e) => {
-            if (!isTop || isDragging) return;
-            if (Math.abs(e.translationX) > 120) {
-                translateX.value = withSpring(e.translationX > 0 ? FLOWMAP_WIDTH : -FLOWMAP_WIDTH, {}, () => {
-                    runOnJS(onSwipe)();
-                });
-            } else {
-                translateX.value = withSpring(0);
-            }
-        });
-
-    // Requester roles get no drag; while a move is saving, no new drag starts.
-    const dropPan = Gesture.Pan()
-        .enabled(canMove && !movingTicketId)
-        .activateAfterLongPress(250)
-        .onStart(() => {
-            if (!isTop) return;
-            runOnJS(setIsDragging)(true);
-            isInteracting.value = true;
-            scale.value = withSpring(1.08, { damping: 15 });
-        })
-        .onUpdate((e) => {
-            if (!isTop) return;
-            dragXAdjust.value = e.translationX;
-            dragY.value = e.translationY;
-            checkDropZone(e.absoluteY - 140);
-        })
-        .onEnd((e) => {
-            if (!isTop) return;
-            const finalZone = checkDropZone(e.absoluteY - 140);
-            if (finalZone && finalZone !== stageKey) {
-                runOnJS(moveTicket)(ticket.id, finalZone);
-            }
-            
-            dragXAdjust.value = withSpring(0);
-            dragY.value = withSpring(0);
-            scale.value = withSpring(1);
-            runOnJS(setIsDragging)(false);
-            runOnJS(setActiveDropZone)(null);
-            isInteracting.value = false;
-        });
-
-    const combinedGesture = Gesture.Simultaneous(shufflePan, dropPan);
-
-    const animatedStyle = useAnimatedStyle(() => {
-        if (isTop) {
-            return {
-                transform: [
-                    { translateX: translateX.value + dragXAdjust.value },
-                    { translateY: dragY.value },
-                    { scale: scale.value },
-                    { rotate: `${interpolate(translateX.value, [-FLOWMAP_WIDTH, 0, FLOWMAP_WIDTH], [-8, 0, 8], Extrapolate.CLAMP)}deg` }
-                ],
-                zIndex: 1000,
-                elevation: 10,
-                shadowOpacity: interpolate(scale.value, [1, 1.05], [0, 0.4], Extrapolate.CLAMP),
-            };
-        }
-
-        const stackScale = interpolate(Math.abs(translateX.value), [0, 150], [1 - (derivedIndex.value * 0.05), 1 - ((derivedIndex.value - 1) * 0.05)], Extrapolate.CLAMP);
-        const stackTranslateY = interpolate(Math.abs(translateX.value), [0, 150], [derivedIndex.value * -15, (derivedIndex.value - 1) * -15], Extrapolate.CLAMP);
-
-        return {
-            transform: [
-                { scale: withSpring(stackScale) }, 
-                { translateY: withSpring(stackTranslateY) }
-            ],
-            zIndex: total - index,
-            opacity: interpolate(derivedIndex.value, [0, 4, 5], [1, 0.8, 0], Extrapolate.CLAMP),
-        };
-    });
-
-    const badgeStyle = useAnimatedStyle(() => {
-        const stage = STAGES.find(s => s.key === activeDropZone);
-        return {
-            opacity: withSpring(activeDropZone && activeDropZone !== stageKey ? 1 : 0),
-            transform: [
-                { translateY: -60 },
-                { scale: withSpring(activeDropZone ? 1 : 0.8) }
-            ]
-        };
-    });
-
-    const logs = ticket.ticket_escalation_logs;
-    let escalationChain = undefined;
-    if (logs && logs.length > 0) {
-      const sorted = [...logs].sort((a, b) => new Date(a.escalated_at).getTime() - new Date(b.escalated_at).getTime());
-      const chain: { name: string; avatar?: string }[] = [];
-      sorted.forEach((log, i) => {
-        if (i === 0 && log.from_employee?.full_name) chain.push({ name: log.from_employee.full_name, avatar: log.from_employee.user_photo_url });
-        if (log.to_employee?.full_name) chain.push({ name: log.to_employee.full_name, avatar: log.to_employee.user_photo_url });
-      });
-      if (chain.length > 0) escalationChain = chain;
-    }
-
-    return (
-      <GestureDetector gesture={combinedGesture}>
-        <Animated.View 
-            style={[styles.shuffledCard, animatedStyle]}
-            pointerEvents={isTop ? 'auto' : 'none'}
-        >
-          {/* Action Badge */}
-          {isTop && activeDropZone && activeDropZone !== stageKey && (
-            <Animated.View style={[styles.actionBadge, badgeStyle, { backgroundColor: STAGES.find(s => s.key === activeDropZone)?.color || colors.primary }]}>
-                <Ionicons name="arrow-down-circle" size={16} color="#FFF" style={{ marginRight: 6 }} />
-                <Text style={styles.actionBadgeText}>Move to {STAGES.find(s => s.key === activeDropZone)?.label}</Text>
-            </Animated.View>
-          )}
-
-          <TicketCard
-            id={ticket.id}
-            title={ticket.title}
-            priority={(ticket.priority?.toUpperCase() as any) || 'MEDIUM'}
-            status={
-              stageOf(ticket.status) === 'completed' ? 'COMPLETED' :
-              stageOf(ticket.status) === 'validation' ? 'PENDING_VALIDATION' :
-              stageOf(ticket.status) === 'in_progress' ? 'IN_PROGRESS' :
-              ticket.assigned_to ? 'ASSIGNED' : 'OPEN'
-            }
-            ticketNumber={ticket.ticket_number}
-            createdAt={ticket.created_at}
-            resolvedAt={ticket.resolved_at}
-            assignedTo={ticket.assignee?.full_name || 'Unassigned'}
-            assigneePhotoUrl={ticket.assignee?.user_photo_url}
-            photoUrl={ticket.photo_before_url}
-            raisedByName={ticket.creator?.full_name || 'Anonymous'}
-            escalationChain={escalationChain}
-            onClick={() => !isDragging && router.push(`/property/${propertyId}/tickets/${ticket.id}` as any)}
-            compact={true}
-            glass={true}
-          />
-          {!isTop && (
-            <View 
-                style={[
-                    StyleSheet.absoluteFill, 
-                    { backgroundColor: isDark ? 'rgba(0,0,0,0.4)' : 'rgba(255,255,255,0.4)' }
-                ]} 
-            />
-          )}
-        </Animated.View>
-      </GestureDetector>
-    );
-  }
+  }, []);
 
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    <View style={{ flex: 1 }}>
       <View style={[styles.container, { backgroundColor: colors.background }]}>
         <LinearGradient
           colors={isDark ? ['#1e293b', '#0f172a'] : ['#ffffff', '#f1f5f9']}
@@ -554,8 +692,8 @@ export default function LiveFlowMap() {
               <Ionicons name="chevron-back" size={28} color={colors.textPrimary} />
             </TouchableOpacity>
             <View style={styles.headerTitleContainer}>
-              <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>Live Flow Map</Text>
-              <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>{propertyName.toUpperCase()}</Text>
+              <Text style={[styles.headerTitle, { color: colors.textPrimary }]} numberOfLines={1}>Live Flow Map</Text>
+              <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>{propertyName.toUpperCase()}</Text>
             </View>
             <TouchableOpacity
               onPress={() => {
@@ -580,7 +718,7 @@ export default function LiveFlowMap() {
               return (
                 <TouchableOpacity
                   key={opt.key}
-                  onPress={() => setViewMode(opt.key)}
+                  onPress={() => { if (!active) haptics.select(); setViewMode(opt.key); }}
                   style={[styles.viewToggleBtn, active && { backgroundColor: colors.primary }]}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: active }}
@@ -597,35 +735,46 @@ export default function LiveFlowMap() {
 
         {viewMode === 'lanes' && propertyId ? (
           <MstLanesView propertyId={propertyId} onPropertyName={setLanesPropertyName} />
-        ) : isLoading ? (
-          <View style={{ flex: 1, justifyContent: 'center' }}>
-            <ActivityIndicator size="large" color={colors.primary} />
-          </View>
+        ) : isLoading && !data ? (
+          <LoadingState variant="cards" count={3} style={{ padding: 16 }} />
+        ) : isError && !data ? (
+          <ErrorState
+            error={error}
+            fallback="Couldn't load the flow map."
+            onRetry={() => refetch()}
+            retrying={isFetching}
+          />
         ) : (
+        <FlowBoardContext.Provider value={boardCtx}>
+        <FlowDragStateContext.Provider value={dragState}>
+        <View ref={boardRef} collapsable={false} style={{ flex: 1 }} onLayout={measureScrollTop}>
         <ScrollView
           style={styles.content}
           scrollEnabled={!isDragging}
-          contentContainerStyle={{ paddingBottom: 100 }}
+          contentContainerStyle={{ paddingTop: 10, paddingBottom: 100 }}
+          onScroll={(e) => { scrollY.value = e.nativeEvent.contentOffset.y; }}
+          scrollEventThrottle={32}
           refreshControl={<RefreshControl refreshing={pullRefreshing} onRefresh={onPullRefresh} />}
         >
           {activeStages.map((stage) => {
             const stageTickets = groupedTickets[stage.key] || [];
             const isTarget = activeDropZone === stage.key;
-            
+
             return (
-              <View 
-                key={stage.key} 
+              <View
+                key={stage.key}
                 style={[styles.stageSection, isTarget && styles.stageSectionActive]}
                 onLayout={(e) => {
                     const { y, height } = e.nativeEvent.layout;
                     const newLayouts = { ...sectionLayouts.value };
                     newLayouts[stage.key] = { y, height };
                     sectionLayouts.value = newLayouts;
+                    measureScrollTop();
                 }}
               >
                 <View style={[
-                    styles.stageHeader, 
-                    { 
+                    styles.stageHeader,
+                    {
                       backgroundColor: isDark ? 'rgba(30, 41, 59, 0.7)' : 'rgba(255, 255, 255, 0.9)',
                       borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)'
                     },
@@ -640,16 +789,20 @@ export default function LiveFlowMap() {
                 </View>
 
                 <View style={[styles.stageContent, { height: stageTickets.length > 0 ? 300 : 80 }]}>
-                   <FlowShuffleStack tickets={stageTickets} stageKey={stage.key} />
+                  <View style={{ width: boardWidth, alignItems: 'center' }}>
+                    <FlowShuffleStack tickets={stageTickets} stageKey={stage.key} />
+                  </View>
                 </View>
               </View>
             );
           })}
         </ScrollView>
+        </View>
+        </FlowDragStateContext.Provider>
+        </FlowBoardContext.Provider>
         )}
       </View>
-
-    </GestureHandlerRootView>
+    </View>
   );
 }
 
@@ -718,7 +871,6 @@ const styles = StyleSheet.create({
   },
   content: {
     flex: 1,
-    paddingTop: 10,
   },
   stageSection: {
     marginBottom: 10,

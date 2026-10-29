@@ -17,6 +17,11 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import ScannerView from '@/components/shared/ScannerView';
+import IconButton from '@/components/ui/IconButton';
+import { AppToast } from '@/components/ui/AppToast';
+import { toast } from '@/lib/toast';
+import { haptics } from '@/lib/haptics';
+import { friendlyError } from '@/lib/errors';
 import { logAssetWork, previewScannedAsset, type AssetPreview } from '@/services/ticketDetailService';
 
 type Step = 'scan' | 'note' | 'saving' | 'done';
@@ -62,7 +67,7 @@ export default function LogAssetWorkModal({
       setError(null);
       setStep('note');
     } catch (err) {
-      Alert.alert('Not an asset tag', err instanceof Error ? err.message : 'Scan the asset label near the equipment.');
+      toast.error('Not an asset tag', friendlyError(err, 'Scan the asset label near the equipment.'));
     } finally {
       setResolving(false);
     }
@@ -76,9 +81,10 @@ export default function LogAssetWorkModal({
       const saved = await logAssetWork(ticketId, scannedToken, note);
       setAssetPreview((prev) => ({ ...(prev ?? {}), ...saved }));
       setStep('done');
+      haptics.success();
       onLogged(saved);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to log asset work');
+      setError(friendlyError(err, "Couldn't log the asset work. Please try again."));
       setStep('note');
     }
   };
@@ -102,6 +108,7 @@ export default function LogAssetWorkModal({
           onClose={onClose}
           isLoading={resolving}
         />
+        {Platform.OS === 'android' && <AppToast />}
       </Modal>
     );
   }
@@ -110,9 +117,9 @@ export default function LogAssetWorkModal({
   const isDone = step === 'done';
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
         style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: 24 }}
       >
         <View style={{ width: '100%', borderRadius: 24, padding: 20, borderWidth: 1, borderColor, backgroundColor: sheetBg }}>
@@ -130,9 +137,7 @@ export default function LogAssetWorkModal({
                 {isDone ? 'Logged' : 'What was fixed?'}
               </Text>
             </View>
-            <TouchableOpacity onPress={onClose} style={{ padding: 4 }}>
-              <Ionicons name="close" size={22} color="#94A3B8" />
-            </TouchableOpacity>
+            <IconButton accessibilityLabel="Close" onPress={onClose} color="#94A3B8" disabled={step === 'saving'} />
           </View>
 
           {assetPreview && (

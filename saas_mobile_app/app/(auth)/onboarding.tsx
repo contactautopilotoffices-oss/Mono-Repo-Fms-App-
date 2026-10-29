@@ -13,6 +13,8 @@ import {
   Animated,
   Platform,
   TextInput,
+  KeyboardAvoidingView,
+  BackHandler,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -23,6 +25,8 @@ import { apiFetch } from '@/utils/api/mobileApi';
 import { Colors, DesignTokens } from '@/constants/Colors';
 import { useOnboardingStore } from '@/store/onboardingStore';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Skeleton from '@/components/ui/Skeleton';
+import { friendlyError } from '@/lib/errors';
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface Property {
   id: string;
@@ -323,6 +327,19 @@ export default function OnboardingScreen() {
     }
   };
 
+  // Android back goes to the previous step instead of leaving onboarding.
+  const goBackRef = useRef(goBack);
+  goBackRef.current = goBack;
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (step === 0 || submitting) return submitting; // step 0: default back; while saving: swallow
+      goBackRef.current();
+      return true;
+    });
+    return () => sub.remove();
+  }, [step, submitting]);
+
   // ─── Completion ─────────────────────────────────────────────────────────────
   const handleComplete = async () => {
     if (!user || !selectedProperty || !selectedRole) return;
@@ -389,7 +406,7 @@ export default function OnboardingScreen() {
       router.replace('/waiting-approval' as any);
     } catch (err: any) {
       console.error('Onboarding complete error:', err);
-      setError(err.message || 'Failed to complete setup.');
+      setError(friendlyError(err, 'Failed to complete setup.'));
       setSubmitting(false);
     }
   };
@@ -421,19 +438,45 @@ export default function OnboardingScreen() {
 
   // ─── Render ─────────────────────────────────────────────────────────────────
   if (loading && step === 0) {
+    // Skeleton of the welcome step (progress + card + buttons) rather than a spinner.
     return (
-      <View style={[styles.loadingContainer, { backgroundColor: theme.background }]}>
-        <ActivityIndicator size="large" color={theme.primary} />
-        <Text style={[styles.loadingText, { color: theme.textSecondary }]}>Loading your workspace...</Text>
+      <View
+        style={[styles.container, { backgroundColor: theme.background, padding: 24, paddingTop: insets.top + 16 }]}
+        accessibilityLabel="Loading your workspace"
+        accessibilityRole="progressbar"
+      >
+        <View style={{ flexDirection: 'row', gap: 6, marginBottom: 8 }}>
+          {[0, 1, 2, 3, 4].map((i) => (
+            <View key={i} style={{ flex: 1 }}><Skeleton height={4} borderRadius={2} /></View>
+          ))}
+        </View>
+        <Skeleton height={12} width={90} style={{ marginBottom: 28 }} />
+        <View style={[styles.loadingCard, { backgroundColor: theme.card }]}>
+          <Skeleton width={80} height={80} borderRadius={40} style={{ alignSelf: 'center', marginBottom: 20 }} />
+          <Skeleton height={26} width="70%" style={{ alignSelf: 'center' }} />
+          <Skeleton height={16} width="55%" style={{ alignSelf: 'center', marginTop: 12 }} />
+          <Skeleton height={14} width="90%" style={{ alignSelf: 'center', marginTop: 20 }} />
+          <Skeleton height={14} width="80%" style={{ alignSelf: 'center', marginTop: 8 }} />
+        </View>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 24 }}>
+          <Skeleton height={44} width={120} borderRadius={12} />
+          <Skeleton height={44} width={140} borderRadius={12} />
+        </View>
+        <Text style={[styles.loadingText, { color: theme.textSecondary, textAlign: 'center' }]}>Loading your workspace...</Text>
       </View>
     );
   }
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.background }]}>
+    <KeyboardAvoidingView
+      style={[styles.container, { backgroundColor: theme.background }]}
+      behavior="padding"
+    >
       <ScrollView
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom + 24, 40) }]}
+        contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + 16, paddingBottom: Math.max(insets.bottom + 24, 40) }]}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        automaticallyAdjustKeyboardInsets={false}
         showsVerticalScrollIndicator={false}
       >
         {/* Progress */}
@@ -509,7 +552,9 @@ export default function OnboardingScreen() {
               </Text>
 
               {loading ? (
-                <ActivityIndicator size="small" color={theme.primary} style={{ marginTop: 20 }} />
+                <View style={{ marginTop: 20, gap: 10 }}>
+                  {[0, 1, 2].map((i) => <Skeleton key={i} height={64} borderRadius={14} />)}
+                </View>
               ) : (
                 <View style={styles.propertyList}>
                   {properties.length === 0 ? (
@@ -739,7 +784,7 @@ export default function OnboardingScreen() {
           </TouchableOpacity>
         )}
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -749,7 +794,10 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     padding: 24,
-    paddingTop: Platform.OS === 'ios' ? 60 : 40,
+  },
+  loadingCard: {
+    borderRadius: 20,
+    padding: 24,
   },
   loadingContainer: {
     flex: 1,

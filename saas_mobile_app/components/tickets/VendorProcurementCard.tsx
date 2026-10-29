@@ -8,17 +8,14 @@ import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  ScrollView,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import Toast from 'react-native-toast-message';
+import AppSheet from '@/components/ui/AppSheet';
+import { toast } from '@/lib/toast';
 import { getProcurementUsers, removeTicketVendorTag, tagTicketVendor } from '@/utils/api/mobileApi';
 
 interface Props {
@@ -74,17 +71,20 @@ export default function VendorProcurementCard({
     setShowModal(true);
   };
 
+  const submittingRef = React.useRef(false);
   const submit = async () => {
-    if (!note.trim()) return;
+    if (!note.trim() || submittingRef.current) return;
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       await tagTicketVendor(ticket.id, note.trim(), procurementUserId);
       setShowModal(false);
-      Toast.show({ type: 'success', text1: isTagged ? 'Vendor request updated' : 'Tagged Procurement for vendor' });
+      toast.success(isTagged ? 'Vendor request updated' : 'Tagged Procurement for vendor');
       onChanged();
     } catch (err: any) {
-      Toast.show({ type: 'error', text1: 'Failed', text2: err?.message ?? 'Could not tag procurement' });
+      toast.fromError(err, "Couldn't tag procurement.");
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -100,10 +100,10 @@ export default function VendorProcurementCard({
           try {
             await removeTicketVendorTag(ticket.id);
             setShowModal(false);
-            Toast.show({ type: 'success', text1: 'Vendor procurement request removed' });
+            toast.success('Vendor procurement request removed');
             onChanged();
           } catch (err: any) {
-            Toast.show({ type: 'error', text1: 'Failed', text2: err?.message ?? 'Could not remove vendor request' });
+            toast.fromError(err, "Couldn't remove the vendor request.");
           } finally {
             setSubmitting(false);
           }
@@ -170,16 +170,36 @@ export default function VendorProcurementCard({
         </TouchableOpacity>
       )}
 
-      <Modal visible={showModal} transparent animationType="slide" onRequestClose={() => setShowModal(false)}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.5)' }}>
-          <View style={{ backgroundColor: cardBg, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: '85%', borderColor, borderWidth: 1 }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <Text style={{ fontSize: 17, fontWeight: '800', color: textPrimary }}>Tag Procurement for Vendor</Text>
-              <TouchableOpacity onPress={() => setShowModal(false)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                <Ionicons name="close" size={22} color={textSecondary} />
+      <AppSheet
+        visible={showModal}
+        onClose={() => setShowModal(false)}
+        title="Tag Procurement for Vendor"
+        dismissible={!submitting}
+        footer={
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              {isTagged && (
+                <TouchableOpacity
+                  onPress={remove}
+                  disabled={submitting}
+                  style={{ flex: 1, paddingVertical: 14, alignItems: 'center', borderRadius: 14, borderWidth: 1, borderColor: 'rgba(239,68,68,0.4)' }}
+                >
+                  <Text style={{ color: '#EF4444', fontWeight: '800', fontSize: 14 }}>Remove</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity
+                onPress={submit}
+                disabled={submitting || !note.trim()}
+                style={{ flex: 1.5, paddingVertical: 14, alignItems: 'center', borderRadius: 14, backgroundColor: '#F59E0B', opacity: submitting || !note.trim() ? 0.6 : 1 }}
+              >
+                {submitting ? (
+                  <ActivityIndicator size="small" color="#FFF" />
+                ) : (
+                  <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 14 }}>{isTagged ? 'Update Request' : 'Tag Procurement'}</Text>
+                )}
               </TouchableOpacity>
             </View>
-            <ScrollView keyboardShouldPersistTaps="handled">
+        }
+      >
               <Text style={{ fontSize: 12, fontWeight: '700', color: textSecondary, marginBottom: 6 }}>What vendor or service is needed? *</Text>
               <TextInput
                 value={note}
@@ -230,33 +250,7 @@ export default function VendorProcurementCard({
                   })}
                 </View>
               )}
-            </ScrollView>
-
-            <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
-              {isTagged && (
-                <TouchableOpacity
-                  onPress={remove}
-                  disabled={submitting}
-                  style={{ flex: 1, paddingVertical: 14, alignItems: 'center', borderRadius: 14, borderWidth: 1, borderColor: 'rgba(239,68,68,0.4)' }}
-                >
-                  <Text style={{ color: '#EF4444', fontWeight: '800', fontSize: 14 }}>Remove</Text>
-                </TouchableOpacity>
-              )}
-              <TouchableOpacity
-                onPress={submit}
-                disabled={submitting || !note.trim()}
-                style={{ flex: 1.5, paddingVertical: 14, alignItems: 'center', borderRadius: 14, backgroundColor: '#F59E0B', opacity: submitting || !note.trim() ? 0.6 : 1 }}
-              >
-                {submitting ? (
-                  <ActivityIndicator size="small" color="#FFF" />
-                ) : (
-                  <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 14 }}>{isTagged ? 'Update Request' : 'Tag Procurement'}</Text>
-                )}
-              </TouchableOpacity>
-            </View>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+      </AppSheet>
     </View>
   );
 }

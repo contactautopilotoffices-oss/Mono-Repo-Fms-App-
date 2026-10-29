@@ -11,9 +11,15 @@ import {
   ScrollView,
   TextInput,
   ActivityIndicator,
-  Alert,
   Share,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
+import IconButton from '@/components/ui/IconButton';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AppToast } from '@/components/ui/AppToast';
+import { toast } from '@/lib/toast';
+import { friendlyError } from '@/lib/errors';
 import Svg, { Path, Rect } from 'react-native-svg';
 import * as Sharing from 'expo-sharing';
 import { File, Paths } from 'expo-file-system';
@@ -75,6 +81,7 @@ export default function InviteLinkGeneratorModal({ visible, onClose, organizatio
   const [expiryDays, setExpiryDays] = useState('7');
   const [maxUses, setMaxUses] = useState('1');
   const [generating, setGenerating] = useState(false);
+  const insets = useSafeAreaInsets();
   const [generated, setGenerated] = useState<InviteLink | null>(null);
   const [recent, setRecent] = useState<InviteLink[]>([]);
   const [sharingQr, setSharingQr] = useState(false);
@@ -90,17 +97,18 @@ export default function InviteLinkGeneratorModal({ visible, onClose, organizatio
   }, [visible, organizationId, defaultPropertyId]);
 
   async function handleGenerate() {
-    if (!organizationId || !propertyId) return;
+    if (!organizationId || !propertyId || generating) return;
     const days = Math.min(Math.max(parseInt(expiryDays, 10) || 1, 1), 365);
     const uses = Math.min(Math.max(parseInt(maxUses, 10) || 1, 1), 1000);
     setGenerating(true);
     const res = await generateInviteLink({ organizationId, propertyId, role, expiryDays: days, maxUses: uses });
     setGenerating(false);
     if (!res.success || !res.link) {
-      Alert.alert('Error', res.error || 'Failed to generate link');
+      toast.error(friendlyError(res.error, "Couldn't generate the link."));
       return;
     }
     setGenerated(res.link);
+    toast.success('Invite link generated');
     listInviteLinks({ organizationId }).then((links) => setRecent(links.slice(0, 10)));
   }
 
@@ -108,7 +116,7 @@ export default function InviteLinkGeneratorModal({ visible, onClose, organizatio
     try {
       await Share.share({ message: link.invite_url, url: link.invite_url });
     } catch (err: any) {
-      Alert.alert('Share Failed', err?.message || 'Could not share the link.');
+      toast.fromError(err, "Couldn't share the link.");
     }
   }
 
@@ -140,12 +148,12 @@ export default function InviteLinkGeneratorModal({ visible, onClose, organizatio
     try {
       const uri = await writePng();
       if (!(await Sharing.isAvailableAsync())) {
-        Alert.alert('Sharing unavailable', 'Sharing is not available on this device.');
+        toast.warning('Sharing unavailable', 'Sharing is not available on this device.');
         return;
       }
       await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: 'Invite QR', UTI: 'public.png' });
     } catch (err: any) {
-      Alert.alert('Share Failed', err?.message || 'Could not share the QR code.');
+      toast.fromError(err, "Couldn't share the QR code.");
     } finally {
       setSharingQr(false);
     }
@@ -157,20 +165,19 @@ export default function InviteLinkGeneratorModal({ visible, onClose, organizatio
   }
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={handleClose}>
-      <View style={styles.overlay}>
+    <Modal visible={visible} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={handleClose}>
+      {/* Edge-to-edge: the expiry / max-uses inputs need keyboard avoidance on Android too. */}
+      <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
         <View style={styles.card}>
           <View style={styles.header}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
               <LinkIcon size={18} color="#708F96" />
               <Text style={styles.title}>Generate Invite Link</Text>
             </View>
-            <TouchableOpacity onPress={handleClose} hitSlop={10}>
-              <X size={20} color="#94A3B8" />
-            </TouchableOpacity>
+            <IconButton accessibilityLabel="Close" onPress={handleClose} size={20} color="#94A3B8" />
           </View>
 
-          <ScrollView contentContainerStyle={{ paddingBottom: 24 }} showsVerticalScrollIndicator={false}>
+          <ScrollView contentContainerStyle={{ paddingBottom: 24 + insets.bottom }} showsVerticalScrollIndicator={false}>
             <Text style={styles.label}>Property</Text>
             <View style={styles.chips}>
               {properties.map((p) => {
@@ -265,7 +272,8 @@ export default function InviteLinkGeneratorModal({ visible, onClose, organizatio
             })}
           </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
+      {Platform.OS === 'android' && <AppToast />}
     </Modal>
   );
 }

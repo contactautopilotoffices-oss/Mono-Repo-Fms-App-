@@ -4,9 +4,10 @@ import {
   Text,
   TouchableOpacity,
   StyleSheet,
-  Image,
   ScrollView,
 } from 'react-native';
+import { Image } from 'expo-image';
+import { useTheme } from '@/context';
 import { Ionicons } from '@expo/vector-icons';
 import StatusBadge from './StatusBadge';
 import { useSharedTicker } from '@/hooks/useSharedTicker';
@@ -85,6 +86,11 @@ function TicketListItem({
   slaDeadline, slaBreached, raisedByTenant, propertyName, onPress, onMorePress,
 }: TicketListItemProps) {
   const isClosed = ['resolved', 'closed', 'completed'].includes(status?.toLowerCase() || '');
+  const { isDark } = useTheme();
+  // Card palette follows the in-app theme (was always dark).
+  const t = isDark
+    ? { card: 'rgba(15,23,42,0.65)', border: 'rgba(255,255,255,0.1)', title: '#FFFFFF', muted: '#94A3B8', label: 'rgba(255,255,255,0.45)', name: 'rgba(255,255,255,0.65)', divider: 'rgba(255,255,255,0.06)', chevron: 'rgba(255,255,255,0.4)', shadow: 0.2 }
+    : { card: '#FFFFFF', border: 'rgba(15,23,42,0.08)', title: '#0F172A', muted: '#64748B', label: '#64748B', name: '#334155', divider: 'rgba(15,23,42,0.06)', chevron: 'rgba(15,23,42,0.35)', shadow: 0.08 };
 
   const dateObj = React.useMemo(() => new Date(createdAt), [createdAt]);
   const resolvedObj = React.useMemo(() => resolvedAt ? new Date(resolvedAt) : null, [resolvedAt]);
@@ -144,7 +150,7 @@ function TicketListItem({
 
   return (
     <TouchableOpacity
-      style={styles.cardWrapper}
+      style={[styles.cardWrapper, { shadowOpacity: t.shadow }]}
       onPress={onPress}
       onLongPress={onMorePress}
       delayLongPress={350}
@@ -153,6 +159,7 @@ function TicketListItem({
       <View
         style={[
           styles.card,
+          { backgroundColor: t.card, borderColor: t.border },
           // As on web: critical wins, otherwise a client-raised ticket gets the amber border
           isCritical ? styles.criticalCard : raisedByTenant ? styles.clientCard : null,
         ]}
@@ -163,9 +170,9 @@ function TicketListItem({
         <View style={styles.content}>
           {/* Top row: ticket number + time */}
           <View style={styles.topRow}>
-            <Text style={styles.ticketNumber}>{ticketNumber}</Text>
+            <Text style={[styles.ticketNumber, { color: t.muted }]}>{ticketNumber}</Text>
             <View style={styles.topRowRight}>
-              <Text style={styles.timeAgo}>{timeAgo}</Text>
+              <Text style={[styles.timeAgo, { color: t.muted }]}>{timeAgo}</Text>
               {onMorePress && (
                 <TouchableOpacity
                   onPress={onMorePress}
@@ -181,7 +188,7 @@ function TicketListItem({
           </View>
 
           {/* Title */}
-          <Text style={styles.title} numberOfLines={2}>{title}</Text>
+          <Text style={[styles.title, { color: t.title }]} numberOfLines={2}>{title}</Text>
 
           {/* Badges row */}
           <View style={styles.badgesRow}>
@@ -236,15 +243,15 @@ function TicketListItem({
           {/* Raised by (web TicketCard) */}
           {!!raisedBy && (
             <View style={styles.assigneeRow}>
-              <Text style={styles.rowLabel}>Raised by</Text>
+              <Text style={[styles.rowLabel, { color: t.label }]}>Raised by</Text>
               {raisedByPhotoUrl ? (
-                <Image source={{ uri: raisedByPhotoUrl }} style={styles.assigneeAvatar} />
+                <Image source={{ uri: raisedByPhotoUrl }} style={styles.assigneeAvatar} cachePolicy="memory-disk" transition={150} />
               ) : (
                 <View style={[styles.assigneeInitials, styles.raisedByInitials]}>
                   <Text style={[styles.assigneeInitialsText, { color: '#A5B4FC' }]}>{initialsOf(raisedBy)}</Text>
                 </View>
               )}
-              <Text style={[styles.assigneeName, { flexShrink: 1 }]} numberOfLines={1}>{raisedBy}</Text>
+              <Text style={[styles.assigneeName, { flexShrink: 1, color: t.name }]} numberOfLines={1}>{raisedBy}</Text>
             </View>
           )}
 
@@ -252,7 +259,7 @@ function TicketListItem({
           {assignedTo && (
             <View style={styles.assigneeRow}>
               {assigneePhotoUrl ? (
-                <Image source={{ uri: assigneePhotoUrl }} style={styles.assigneeAvatar} />
+                <Image source={{ uri: assigneePhotoUrl }} style={styles.assigneeAvatar} cachePolicy="memory-disk" transition={150} />
               ) : (
                 <View style={styles.assigneeInitials}>
                   <Text style={styles.assigneeInitialsText}>
@@ -260,13 +267,13 @@ function TicketListItem({
                   </Text>
                 </View>
               )}
-              <Text style={styles.assigneeName} numberOfLines={1}>{assignedTo}</Text>
+              <Text style={[styles.assigneeName, { color: t.name }]} numberOfLines={1}>{assignedTo}</Text>
             </View>
           )}
 
           {/* Escalation chain */}
           {escalationChain && escalationChain.length > 0 && (
-            <View style={styles.escalationWrap}>
+            <View style={[styles.escalationWrap, { borderTopColor: t.divider }]}>
               <Text style={styles.escalatedLabel}>Escalated to:</Text>
               <ScrollView 
                 horizontal 
@@ -279,7 +286,7 @@ function TicketListItem({
                     <React.Fragment key={i}>
                       <View style={[styles.escAvatar, { borderColor: isLast ? '#FCA5A5' : '#E2E8F0' }]}>
                         {person.avatar ? (
-                          <Image source={{ uri: person.avatar }} style={styles.escAvatarImg} />
+                          <Image source={{ uri: person.avatar }} style={styles.escAvatarImg} cachePolicy="memory-disk" transition={150} />
                         ) : (
                           <View style={[styles.escInitials, { backgroundColor: isLast ? '#FEE2E2' : '#F1F5F9' }]}>
                             <Text style={[styles.escInitialsText, { color: isLast ? '#DC2626' : '#64748B' }]}>
@@ -301,9 +308,9 @@ function TicketListItem({
         <View style={styles.rightSide}>
           <View style={styles.rightSideTop}>
             {photoUrl && (
-              <Image source={{ uri: photoUrl }} style={styles.ticketPhoto} />
+              <Image source={{ uri: photoUrl }} style={[styles.ticketPhoto, { borderColor: t.border }]} contentFit="cover" cachePolicy="memory-disk" transition={150} />
             )}
-            <Ionicons name="chevron-forward" size={16} color="rgba(255,255,255,0.4)" style={{ alignSelf: 'center' }} />
+            <Ionicons name="chevron-forward" size={16} color={t.chevron} style={{ alignSelf: 'center' }} />
           </View>
           <View style={{ flex: 1 }} />
           <View style={[styles.timerPill, isClosed ? styles.timerPillClosed : styles.timerPillOpen]}>

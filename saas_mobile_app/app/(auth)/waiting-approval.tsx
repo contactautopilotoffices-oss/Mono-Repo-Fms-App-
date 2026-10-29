@@ -11,6 +11,8 @@ import {
   ActivityIndicator,
   Animated,
   AppState,
+  BackHandler,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -33,6 +35,8 @@ import {
   User as UserIcon,
 } from 'lucide-react-native';
 import type { RealtimeChannel } from '@supabase/supabase-js';
+import Skeleton from '@/components/ui/Skeleton';
+import { haptics } from '@/lib/haptics';
 
 import { useAuth } from '@/hooks/useAuth';
 import { createClient } from '@/utils/supabase/client';
@@ -78,6 +82,7 @@ export default function WaitingApprovalScreen() {
   const markApproved = useCallback(() => {
     if (celebratingRef.current) return;
     celebratingRef.current = true;
+    haptics.success(); // approval just arrived
     setApprovalStatus('approved');
     setIsCelebrating(true);
     refreshMembership().catch(() => {});
@@ -172,6 +177,21 @@ export default function WaitingApprovalScreen() {
     return () => clearInterval(retry);
   }, [isCelebrating, membership, refreshMembership, router]);
 
+  // Android back: return to the previous screen when there is one (never exit mid
+  // "Launching workspace"); otherwise the system default applies.
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (celebratingRef.current) return true;
+      if (router.canGoBack()) {
+        router.back();
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [router]);
+
   // Gentle pulse for the status icon.
   const pulse = useRef(new Animated.Value(1)).current;
   useEffect(() => {
@@ -195,10 +215,27 @@ export default function WaitingApprovalScreen() {
   };
 
   if (authLoading) {
+    // Skeleton of the status card (this screen is always dark) instead of a spinner.
     return (
-      <View style={[styles.container, styles.center]}>
-        <ActivityIndicator size="large" color="#F59E0B" />
-        <Text style={styles.loadingText}>Verifying credentials...</Text>
+      <View style={styles.container}>
+        <Stack.Screen options={{ headerShown: false, gestureEnabled: false }} />
+        <LinearGradient colors={['#0f172a', '#020617']} style={StyleSheet.absoluteFillObject} />
+        <View
+          style={[styles.scroll, { flex: 1, paddingTop: insets.top + 32, paddingBottom: Math.max(insets.bottom + 24, 40) }]}
+          accessibilityLabel="Verifying credentials"
+          accessibilityRole="progressbar"
+        >
+          <View style={[styles.card, { alignItems: 'center' }]}>
+            <Skeleton isDark width={72} height={72} borderRadius={20} />
+            <Skeleton isDark width={160} height={22} borderRadius={11} style={{ marginTop: 18 }} />
+            <Skeleton isDark width="75%" height={26} style={{ marginTop: 16 }} />
+            <Skeleton isDark width="90%" height={14} style={{ marginTop: 14 }} />
+            <Skeleton isDark width="80%" height={14} style={{ marginTop: 8 }} />
+            <Skeleton isDark height={120} borderRadius={18} style={{ marginTop: 24 }} />
+            <Skeleton isDark height={48} borderRadius={14} style={{ marginTop: 20 }} />
+          </View>
+          <Text style={[styles.loadingText, { textAlign: 'center' }]}>Verifying credentials...</Text>
+        </View>
       </View>
     );
   }

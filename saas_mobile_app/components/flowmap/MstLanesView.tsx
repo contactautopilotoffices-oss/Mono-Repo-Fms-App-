@@ -12,9 +12,12 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import Toast from 'react-native-toast-message';
+import { toast } from '@/lib/toast';
+import { haptics } from '@/lib/haptics';
+import { ErrorState, LoadingState } from '@/components/ui/StateViews';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/context';
+import { friendlyError } from '@/lib/errors';
 import { Colors } from '@/constants/Colors';
 import { CustomDatePicker } from '@/components/shared/CustomDatePicker';
 import { useServerQuery } from '@/hooks/useServerQuery';
@@ -155,7 +158,7 @@ export function MstLanesView({ propertyId, onPropertyName }: Props) {
   };
 
   const openDetail = useCallback((t: FlowTicket) => setDetailTicketId(t.id), []);
-  const openMove = useCallback((t: FlowTicket) => setMoveTicketId(t.id), []);
+  const openMove = useCallback((t: FlowTicket) => { haptics.select(); setMoveTicketId(t.id); }, []);
   const openHistory = useCallback((mstId: string) => setHistoryMstId(mstId), []);
 
   const assign = useCallback(
@@ -184,11 +187,10 @@ export function MstLanesView({ propertyId, onPropertyName }: Props) {
       try {
         await flowMapService.assign(ticketId, mstId);
         const mstName = mstId ? data?.mstGroups.find((g) => g.mst.id === mstId)?.mst.full_name : null;
-        Toast.show({
-          type: 'success',
-          text1: mstId ? 'Ticket assigned' : 'Moved to waitlist',
-          text2: mstId ? `Assigned to ${mstName || 'MST'}.` : 'The ticket is back in the incoming feed.',
-        });
+        toast.success(
+          mstId ? 'Ticket assigned' : 'Moved to waitlist',
+          mstId ? `Assigned to ${mstName || 'MST'}.` : 'The ticket is back in the incoming feed.',
+        );
         // Keep the optimistic position until the fresh board lands.
         await refetch();
         clear();
@@ -197,35 +199,24 @@ export function MstLanesView({ propertyId, onPropertyName }: Props) {
         queryClient.invalidateQueries({ queryKey: queryKeys.property.ticketDetail(ticketId) });
       } catch (err) {
         clear();
-        Toast.show({
-          type: 'error',
-          text1: 'Failed to save assignment',
-          text2: err instanceof Error ? err.message : 'Reverted.',
-        });
+        toast.error('Failed to save assignment', friendlyError(err, 'The ticket was moved back.'));
       }
     },
     [canAssign, data, refetch, propertyId]
   );
 
   if (isLoading && !data) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
-    );
+    return <LoadingState variant="cards" count={4} style={{ padding: 16 }} />;
   }
 
   if (error && !data) {
-    const message = error.message || 'Could not load the flow map.';
     return (
-      <View style={styles.center}>
-        <Ionicons name="alert-circle-outline" size={40} color={colors.error} />
-        <Text style={[styles.errorText, { color: colors.textSecondary }]}>{message}</Text>
-        <TouchableOpacity style={[styles.retry, { backgroundColor: colors.primary }]} onPress={() => refetch()}>
-          <Ionicons name="refresh" size={16} color={colors.textInverse} />
-          <Text style={[styles.retryText, { color: colors.textInverse }]}>Try again</Text>
-        </TouchableOpacity>
-      </View>
+      <ErrorState
+        error={error}
+        fallback="Couldn't load the flow map."
+        onRetry={() => refetch()}
+        retrying={isFetching}
+      />
     );
   }
 
