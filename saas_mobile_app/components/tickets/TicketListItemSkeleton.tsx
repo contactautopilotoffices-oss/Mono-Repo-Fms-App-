@@ -6,12 +6,11 @@ import { useTheme } from '@/context';
 import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 export default function TicketListItemSkeleton() {
   const styles = useStyles();
-  const { theme } = useTheme();
-  const isDark = theme === 'dark';
+  const { colors, isDark } = useTheme();
 
   return (
     <View style={styles.cardWrapper}>
-      <View style={[styles.card, { backgroundColor: isDark ? '#343538' : 'rgba(255,255,255,0.65)' }]}>
+      <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
         <View style={styles.priorityBar} />
         <View style={styles.content}>
           <View style={styles.topRow}>

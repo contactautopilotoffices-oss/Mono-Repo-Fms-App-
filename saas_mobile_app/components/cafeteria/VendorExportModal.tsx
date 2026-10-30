@@ -93,13 +93,14 @@ export function VendorExportModal({ visible, onClose, propertyId, vendorId, colo
             <View style={styles.grid}>
               {PERIODS.map((p) => {
                 const active = period === p.value;
+                const activeColor = colors.primary || '#708F96';
                 return (
                   <TouchableOpacity
                     key={p.value}
                     onPress={() => setPeriod(p.value)}
-                    style={[styles.option, { borderColor: active ? '#6366F1' : colors.border, backgroundColor: active ? 'rgba(99,102,241,0.1)' : colors.background }]}
+                    style={[styles.option, { borderColor: active ? activeColor : colors.border, backgroundColor: active ? 'rgba(112,143,150,0.12)' : colors.background }]}
                   >
-                    <Text style={[styles.optionText, { color: active ? '#6366F1' : colors.text }]}>{p.label}</Text>
+                    <Text style={[styles.optionText, { color: active ? activeColor : colors.text }]}>{p.label}</Text>
                   </TouchableOpacity>
                 );
               })}
@@ -137,22 +138,23 @@ export function VendorExportModal({ visible, onClose, propertyId, vendorId, colo
             <View style={styles.formatRow}>
               {(['xlsx', 'csv'] as const).map((f) => {
                 const active = format === f;
+                const activeColor = colors.primary || '#708F96';
                 const Icon = f === 'xlsx' ? FileSpreadsheet : FileText;
                 return (
                   <TouchableOpacity
                     key={f}
                     onPress={() => setFormat(f)}
-                    style={[styles.formatBtn, { borderColor: active ? '#6366F1' : colors.border, backgroundColor: active ? 'rgba(99,102,241,0.1)' : colors.background }]}
+                    style={[styles.formatBtn, { borderColor: active ? activeColor : colors.border, backgroundColor: active ? 'rgba(112,143,150,0.12)' : colors.background }]}
                   >
-                    <Icon size={16} color={active ? '#6366F1' : colors.textSecondary} />
-                    <Text style={[styles.optionText, { color: active ? '#6366F1' : colors.text }]}>{f === 'xlsx' ? 'Excel' : 'CSV'}</Text>
+                    <Icon size={16} color={active ? activeColor : colors.textSecondary} />
+                    <Text style={[styles.optionText, { color: active ? activeColor : colors.text }]}>{f === 'xlsx' ? 'Excel' : 'CSV'}</Text>
                   </TouchableOpacity>
                 );
               })}
             </View>
 
             <TouchableOpacity
-              style={[styles.submitBtn, { backgroundColor: disabled ? colors.border : '#6366F1' }]}
+              style={[styles.submitBtn, { backgroundColor: disabled ? colors.border : '#4F6E75' }]}
               onPress={handleExport}
               disabled={disabled}
             >

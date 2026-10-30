@@ -163,6 +163,7 @@ export default function GlobalNavigationDrawer({ visible, onClose, propertyId }:
             { label: 'Electricity Logger', route: 'electricity', icon: 'flash-outline' },
             { label: 'Water Logger', route: 'water', icon: 'water-outline' },
             { label: 'Checklists', route: 'checklist', icon: 'clipboard-outline' },
+            { label: 'Asset Register', route: 'assets', icon: 'hardware-chip-outline' },
             { label: 'Gamification Info', route: 'gamification', icon: 'star-outline' },
           ],
         },
@@ -201,6 +202,7 @@ export default function GlobalNavigationDrawer({ visible, onClose, propertyId }:
             { label: 'Stock', route: 'stock', icon: 'cube-outline' },
             { label: 'Procurement', route: 'procurement', icon: 'cart-outline' },
             { label: 'Checklists', route: 'checklist', icon: 'clipboard-outline' },
+            { label: 'Asset Register', route: 'assets', icon: 'hardware-chip-outline' },
             { label: 'PPM', route: 'ppm', icon: 'calendar-clear-outline' },
             { label: 'Escalation', route: 'escalation', icon: 'git-branch-outline' },
           ],
@@ -291,6 +293,7 @@ export default function GlobalNavigationDrawer({ visible, onClose, propertyId }:
             { label: 'Cafeteria', route: 'cafeteria', icon: 'fast-food-outline' },
             { label: 'Stock', route: 'stock', icon: 'cube-outline' },
             { label: 'Procurement', route: 'procurement', icon: 'cart-outline' },
+            { label: 'Asset Register', route: 'assets', icon: 'hardware-chip-outline' },
             { label: 'Escalation', route: 'escalation', icon: 'git-branch-outline' },
           ],
         },
@@ -318,16 +321,34 @@ export default function GlobalNavigationDrawer({ visible, onClose, propertyId }:
     ];
   }, [userRole]);
 
-  // Task Manager: one "Tasks" item for anyone GET /api/task-manager/me finds an employee profile for (same org-wide
-  // tasks whichever property is open).
+  // Task Manager & HR: inject org-wide items
   const showTasks = useShowTasksEntry();
   const withTasks = useMemo((): MenuSection[] => {
-    if (!showTasks || menuSections.length === 0) return menuSections;
+    if (menuSections.length === 0) return menuSections;
     const [first, ...rest] = menuSections;
-    if (first.items.some((i) => i.route === '/tasks')) return menuSections;
-    const at = first.items.findIndex((i) => i.route === 'tickets' || i.route === 'tenant/requests');
     const items = [...first.items];
-    items.splice(at === -1 ? Math.min(1, items.length) : at + 1, 0, { label: 'Tasks', route: '/tasks', icon: 'checkbox-outline' });
+    const at = items.findIndex((i) => i.route === 'tickets' || i.route === 'tenant/requests');
+    let injectIndex = at === -1 ? Math.min(1, items.length) : at + 1;
+
+    if (showTasks && !items.some((i) => i.route === '/tasks')) {
+      items.splice(injectIndex, 0, { label: 'Tasks', route: '/tasks', icon: 'checkbox-outline' });
+      injectIndex += 1;
+    }
+
+    if (!items.some((i) => i.route === '/hr')) {
+      items.splice(injectIndex, 0, { label: 'HR & Grievance', route: '/hr', icon: 'shield-checkmark-outline' });
+      injectIndex += 1;
+    }
+
+    if (!items.some((i) => i.route === '/meetings')) {
+      items.splice(injectIndex, 0, { label: 'Meeting Assistant', route: '/meetings', icon: 'mic-outline' });
+      injectIndex += 1;
+    }
+
+    if (!items.some((i) => i.route === '/petty-cash')) {
+      items.splice(injectIndex, 0, { label: 'Petty Cash Wallet', route: '/petty-cash', icon: 'wallet-outline' });
+    }
+
     return [{ ...first, items }, ...rest];
   }, [menuSections, showTasks]);
 

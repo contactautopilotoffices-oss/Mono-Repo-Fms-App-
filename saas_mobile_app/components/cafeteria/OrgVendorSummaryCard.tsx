@@ -47,7 +47,7 @@ export default function OrgVendorSummaryCard({ orgId }: { orgId: string }) {
     { label: 'Total Revenue', value: inr(data?.total_revenue), Icon: IndianRupee, color: '#10B981' },
     { label: 'Total Commission', value: inr(data?.total_commission), Icon: PieChart, color: '#3B82F6' },
     { label: 'Active Vendors', value: String(data?.total_vendors || 0), Icon: Store, color: '#F59E0B' },
-    { label: 'Properties', value: String(data?.properties?.length || 0), Icon: Building2, color: '#6366F1' },
+    { label: 'Properties', value: String(data?.properties?.length || 0), Icon: Building2, color: '#708F96' },
   ];
 
   return (

@@ -77,6 +77,9 @@ const PERSISTED_QUERY_ROOTS = new Set<string>([
   'profile',                     // queryKeys.user.profile
   'property-access',             // property layout access gate (authorized only)
   'tickets',                     // default first page only, see isDefaultTicketsEntry
+  'petty-cash',                  // petty cash wallet balances and claims
+  'meetings',                    // meeting assistant notes and transcripts
+  'assets',                      // fixed assets register and equipment health
 ]);
 
 /** Values the ticket list uses for "no filter" (tickets/index.tsx defaults). */

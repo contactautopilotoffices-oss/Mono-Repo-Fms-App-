@@ -432,9 +432,9 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     alignItems: 'center',
     gap: 3,
     maxWidth: 160,
-    backgroundColor: 'rgba(99,102,241,0.15)',
+    backgroundColor: tp.isDark ? 'rgba(112,143,150,0.18)' : 'rgba(112,143,150,0.10)',
     borderWidth: 1,
-    borderColor: 'rgba(99,102,241,0.3)',
+    borderColor: 'rgba(112,143,150,0.25)',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 999,
@@ -442,7 +442,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   propertyText: {
     fontSize: 9,
     fontWeight: '700',
-    color: tp.accent('#A5B4FC'),
+    color: tp.accent('#708F96'),
     flexShrink: 1,
   },
   rowLabel: {
@@ -451,7 +451,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     color: tp.ink(0.45),
   },
   raisedByInitials: {
-    backgroundColor: 'rgba(99,102,241,0.15)',
+    backgroundColor: 'rgba(112,143,150,0.15)',
   },
   title: {
     fontSize: 15,
@@ -502,7 +502,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: '#8B5CF6',
+    backgroundColor: '#4F6E75',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 999,

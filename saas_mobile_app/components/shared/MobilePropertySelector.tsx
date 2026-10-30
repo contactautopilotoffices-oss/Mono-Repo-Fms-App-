@@ -4,11 +4,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/hooks/useAuth';
 import { useRouter, usePathname } from 'expo-router';
 import { queryClient } from '@/utils/queryClient';
+import { useTheme } from '@/context';
 
 export default function MobilePropertySelector({ currentPropertyId }: { currentPropertyId: string }) {
   const { membership } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
+  const { colors, isDark } = useTheme();
   const [isOpen, setIsOpen] = useState(false);
 
   // Use membership properties, filtering out any missing names
@@ -77,37 +79,59 @@ export default function MobilePropertySelector({ currentPropertyId }: { currentP
               initialNumToRender={10}
               maxToRenderPerBatch={10}
               windowSize={5}
-              renderItem={({ item: prop }) => (
-                <TouchableOpacity
-                  style={[
-                    styles.propertyRow,
-                    prop.id === currentPropertyId && styles.propertyRowActive,
-                  ]}
-                  onPress={() => handleSelect(prop.id)}
-                >
-                  <View style={styles.iconContainer}>
-                    <Ionicons 
-                      name="business-outline" 
-                      size={20} 
-                      color={prop.id === currentPropertyId ? '#8B5CF6' : '#94A3B8'} 
-                    />
-                  </View>
-                  <View style={styles.propertyInfo}>
-                    <Text 
+              renderItem={({ item: prop }) => {
+                const isSelected = prop.id === currentPropertyId;
+                const activeColor = colors.primary || '#708F96';
+                return (
+                  <TouchableOpacity
+                    style={[
+                      styles.propertyRow,
+                      {
+                        backgroundColor: isSelected
+                          ? (isDark ? 'rgba(112,143,150,0.18)' : 'rgba(112,143,150,0.10)')
+                          : (isDark ? 'rgba(255,255,255,0.04)' : '#F8FAFC'),
+                        borderColor: isSelected
+                          ? activeColor
+                          : (isDark ? 'rgba(255,255,255,0.08)' : '#F1F5F9'),
+                      },
+                    ]}
+                    onPress={() => handleSelect(prop.id)}
+                  >
+                    <View
                       style={[
-                        styles.propertyName,
-                        prop.id === currentPropertyId && styles.propertyNameActive
+                        styles.iconContainer,
+                        {
+                          backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : '#FFFFFF',
+                          borderColor: isSelected
+                            ? activeColor
+                            : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
+                        },
                       ]}
                     >
-                      {prop.name}
-                    </Text>
-                    <Text style={styles.propertyRole}>{prop.role}</Text>
-                  </View>
-                  {prop.id === currentPropertyId && (
-                    <Ionicons name="checkmark-circle" size={22} color="#8B5CF6" />
-                  )}
-                </TouchableOpacity>
-              )}
+                      <Ionicons 
+                        name="business-outline" 
+                        size={20} 
+                        color={isSelected ? activeColor : (isDark ? '#64748B' : '#94A3B8')} 
+                      />
+                    </View>
+                    <View style={styles.propertyInfo}>
+                      <Text 
+                        style={[
+                          styles.propertyName,
+                          { color: isSelected ? activeColor : colors.textPrimary },
+                          isSelected && styles.propertyNameActive,
+                        ]}
+                      >
+                        {prop.name}
+                      </Text>
+                      <Text style={[styles.propertyRole, { color: colors.textSecondary }]}>{prop.role}</Text>
+                    </View>
+                    {isSelected && (
+                      <Ionicons name="checkmark-circle" size={22} color={activeColor} />
+                    )}
+                  </TouchableOpacity>
+                );
+              }}
             />
           </View>
         </TouchableOpacity>
@@ -174,8 +198,8 @@ const styles = StyleSheet.create({
     borderColor: '#F1F5F9',
   },
   propertyRowActive: {
-    backgroundColor: '#F5F3FF',
-    borderColor: '#DDD6FE',
+    backgroundColor: 'rgba(112,143,150,0.12)',
+    borderColor: '#708F96',
   },
   iconContainer: {
     width: 40,
@@ -198,7 +222,7 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   propertyNameActive: {
-    color: '#8B5CF6',
+    color: '#708F96',
   },
   propertyRole: {
     fontSize: 12,

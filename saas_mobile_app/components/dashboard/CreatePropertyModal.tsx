@@ -72,7 +72,7 @@ export default function CreatePropertyModal({ organizationId, isOpen, onClose, o
             <View style={styles.header}>
               <View style={styles.headerLeft}>
                 <View style={styles.headerIcon}>
-                  <Ionicons name="business-outline" size={24} color="#6366F1" />
+                  <Ionicons name="business-outline" size={24} color="#708F96" />
                 </View>
                 <View>
                   <Text style={styles.headerTitle}>Create New Property</Text>
@@ -156,7 +156,7 @@ const styles = StyleSheet.create({
   modal: { backgroundColor: '#FFF', borderRadius: 24, padding: 24, maxHeight: '90%' },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 },
   headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
-  headerIcon: { width: 48, height: 48, borderRadius: 16, backgroundColor: 'rgba(99,102,241,0.08)', justifyContent: 'center', alignItems: 'center' },
+  headerIcon: { width: 48, height: 48, borderRadius: 16, backgroundColor: 'rgba(112,143,150,0.12)', justifyContent: 'center', alignItems: 'center' },
   headerTitle: { fontSize: 20, fontWeight: '900', color: '#1A2332' },
   headerSub: { fontSize: 13, color: '#94A3B8' },
   closeBtn: { padding: 8, borderRadius: 8 },
@@ -165,7 +165,7 @@ const styles = StyleSheet.create({
   input: { height: 48, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', paddingHorizontal: 16, fontSize: 14, fontWeight: '500', color: '#1A2332' },
   chipRow: { flexDirection: 'row', gap: 8, paddingVertical: 4 },
   chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0' },
-  chipActive: { backgroundColor: '#6366F1', borderColor: '#6366F1' },
+  chipActive: { backgroundColor: '#4F6E75', borderColor: '#4F6E75' },
   chipText: { fontSize: 13, fontWeight: '600', color: '#64748B' },
   chipTextActive: { color: '#FFF' },
   toggleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, backgroundColor: '#F8FAFC', borderRadius: 12, marginBottom: 16 },

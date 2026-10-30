@@ -177,25 +177,25 @@ const TicketCard = memo(function TicketCard({
             <TouchableOpacity 
               style={[
                 styles.topIconBtn, 
-                { backgroundColor: isDark ? 'rgba(99, 102, 241, 0.15)' : 'rgba(99, 102, 241, 0.08)' }, 
+                { backgroundColor: isDark ? 'rgba(112, 143, 150, 0.20)' : 'rgba(112, 143, 150, 0.12)' }, 
                 compact && { width: 28, height: 28 }
               ]} 
               onPress={onEdit} 
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <Ionicons name="create-outline" size={compact ? 14 : 16} color="#6366F1" />
+              <Ionicons name="create-outline" size={compact ? 14 : 16} color={colors.primary || '#708F96'} />
             </TouchableOpacity>
           )}
           <TouchableOpacity 
             style={[
               styles.topIconBtn, 
-              { backgroundColor: isDark ? 'rgba(99, 102, 241, 0.15)' : 'rgba(99, 102, 241, 0.08)' }, 
+              { backgroundColor: isDark ? 'rgba(112, 143, 150, 0.20)' : 'rgba(112, 143, 150, 0.12)' }, 
               compact && { width: 28, height: 28 }
             ]} 
             onPress={handleShare} 
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            <Ionicons name="share-outline" size={compact ? 14 : 16} color="#6366F1" />
+            <Ionicons name="share-outline" size={compact ? 14 : 16} color={colors.primary || '#708F96'} />
           </TouchableOpacity>
         </View>
       </View>
@@ -223,9 +223,9 @@ const TicketCard = memo(function TicketCard({
           </View>
         )}
         {propertyName && (
-          <View style={[styles.badge, { backgroundColor: 'rgba(99,102,241,0.06)', borderColor: 'rgba(99,102,241,0.2)' }]}>
-            <Ionicons name="business-outline" size={10} color="#6366F1" />
-            <Text style={[styles.badgeText, { color: '#6366F1' }]}>{propertyName}</Text>
+          <View style={[styles.badge, { backgroundColor: isDark ? 'rgba(112,143,150,0.15)' : 'rgba(112,143,150,0.08)', borderColor: 'rgba(112,143,150,0.25)' }]}>
+            <Ionicons name="business-outline" size={10} color={colors.primary || '#708F96'} />
+            <Text style={[styles.badgeText, { color: colors.primary || '#708F96' }]}>{propertyName}</Text>
           </View>
         )}
       </View>

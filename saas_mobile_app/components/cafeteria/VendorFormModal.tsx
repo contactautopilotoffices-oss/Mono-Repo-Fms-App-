@@ -216,7 +216,7 @@ export function VendorFormModal({
               )}
 
               <TouchableOpacity
-                style={[styles.submitBtn, { backgroundColor: shopName.trim() ? '#6366F1' : colors.border }]}
+                style={[styles.submitBtn, { backgroundColor: shopName.trim() ? '#4F6E75' : colors.border }]}
                 disabled={!shopName.trim() || isLoading}
                 onPress={handleSubmit}
               >

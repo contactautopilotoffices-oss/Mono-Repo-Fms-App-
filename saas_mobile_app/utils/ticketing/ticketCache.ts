@@ -53,17 +53,17 @@ export function patchTicketEverywhere(
   const detailKey = queryKeys.property.ticketDetail(ticketId);
 
   // Snapshot every matching list variant before mutating any of them.
-  const lists = queryClient
-    .getQueriesData<CachedTicketList>({ queryKey: listPrefix })
+  const lists = ((queryClient as any)
+    .getQueriesData({ queryKey: listPrefix }) as [readonly unknown[], unknown][])
     .map(([key, data]) => [key, data] as [readonly unknown[], unknown]);
 
   const detailBefore = queryClient.getQueryData(detailKey);
 
   // Prefix match, so every filter/date-range/page variant updates together.
-  queryClient.setQueriesData<CachedTicketList>({ queryKey: listPrefix }, (old) => {
+  (queryClient as any).setQueriesData({ queryKey: listPrefix }, (old: any) => {
     if (!old?.tickets) return old;
     let changed = false;
-    const tickets = old.tickets.map((t) => {
+    const tickets = old.tickets.map((t: any) => {
       if (t?.id !== ticketId) return t;
       changed = true;
       return { ...t, ...patch };
@@ -73,7 +73,7 @@ export function patchTicketEverywhere(
     return changed ? { ...old, tickets } : old;
   });
 
-  queryClient.setQueryData<CachedTicketDetail>(detailKey, (old) => {
+  (queryClient as any).setQueryData(detailKey, (old: any) => {
     if (!old) return old;
     if (old.ticket) return { ...old, ticket: { ...old.ticket, ...patch } };
     // Legacy cache entries stored the raw ticket at the top level.
@@ -135,7 +135,7 @@ export function patchTicketStatusCounts(
   // Counts live in their own cache entry (keyed `[..., 'status-counts', ...]`) so
   // that paginating the list does not recompute them. Prefix-matching the ticket
   // key reaches both that entry and any list entry that still embeds counts.
-  queryClient.setQueriesData<any>({ queryKey: queryKeys.property.tickets(propertyId) }, (old) => {
+  (queryClient as any).setQueriesData({ queryKey: queryKeys.property.tickets(propertyId) }, (old: any) => {
     if (!old) return old;
     // The dedicated counts entry: a flat { all, mine, open, closed } map.
     if (typeof old.all === 'number' || typeof old.open === 'number') {

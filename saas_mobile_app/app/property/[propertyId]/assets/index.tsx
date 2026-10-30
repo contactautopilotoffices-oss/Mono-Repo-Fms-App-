@@ -1,0 +1,804 @@
+import React, { useState, useMemo } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  FlatList,
+  TextInput,
+  RefreshControl,
+  TouchableOpacity,
+  ScrollView,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter, useLocalSearchParams } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { useQueryClient } from '@tanstack/react-query';
+import { useTheme } from '@/context';
+import { useServerQuery } from '@/hooks/useServerQuery';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
+import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews';
+import PressableScale from '@/components/ui/PressableScale';
+import QRScannerModal from '@/components/shared/QRScannerModal';
+import { haptics } from '@/lib/haptics';
+import {
+  assetService,
+  EnrichedAsset,
+  AssetCategory,
+  AssetGrade,
+  GRADE_META,
+  STATUS_META,
+  formatINR,
+} from '@/services/assetService';
+
+const GRADE_FILTERS: Array<{ key: AssetGrade | 'ALL'; label: string; icon: keyof typeof Ionicons.glyphMap; color: string }> = [
+  { key: 'ALL', label: 'All Assets', icon: 'hardware-chip-outline', color: '#3B82F6' },
+  { key: 'P1', label: 'P1 Healthy', icon: 'checkmark-circle-outline', color: '#10B981' },
+  { key: 'P2', label: 'P2 Attention', icon: 'alert-circle-outline', color: '#F59E0B' },
+  { key: 'P3', label: 'P3 At Risk', icon: 'warning-outline', color: '#EF4444' },
+];
+
+export default function AssetRegisterScreen() {
+  const { colors, isDark } = useTheme();
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const params = useLocalSearchParams<{ propertyId: string }>();
+  const propertyId = params.propertyId as string;
+
+  const [activeGrade, setActiveGrade] = useState<AssetGrade | 'ALL'>('ALL');
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [scannerOpen, setScannerOpen] = useState(false);
+
+  // 1. Fetch categories
+  const categoriesKey = ['assets', 'categories'] as const;
+  const { data: catData } = useServerQuery(categoriesKey, () => assetService.getCategories());
+  const categories: AssetCategory[] = catData?.categories || [];
+
+  // 2. Fetch assets list (instant cache hydration from MMKV)
+  const assetsKey = ['assets', 'list', propertyId, activeGrade, selectedCategoryId || 'all'] as const;
+  const {
+    data: assetData,
+    isLoading,
+    isError,
+    error,
+    refetch,
+    isFetching,
+  } = useServerQuery(assetsKey, () =>
+    assetService.list({
+      property_id: propertyId,
+      category_id: selectedCategoryId || undefined,
+      grade: activeGrade === 'ALL' ? undefined : activeGrade,
+      page_size: 150,
+    })
+  );
+
+  const assets = assetData?.assets || [];
+
+  const handleRefresh = async () => {
+    await queryClient.invalidateQueries({ queryKey: ['assets'] });
+    await refetch();
+  };
+
+  const { refreshing, onRefresh } = usePullToRefresh(handleRefresh);
+
+  // Filtered by local search query
+  const filteredAssets = useMemo(() => {
+    if (!searchQuery.trim()) return assets;
+    const q = searchQuery.toLowerCase().trim();
+    return assets.filter(
+      (a) =>
+        a.name.toLowerCase().includes(q) ||
+        a.asset_code.toLowerCase().includes(q) ||
+        (a.serial_number && a.serial_number.toLowerCase().includes(q)) ||
+        (a.model && a.model.toLowerCase().includes(q)) ||
+        (a.floor && a.floor.toLowerCase().includes(q)) ||
+        (a.location && a.location.toLowerCase().includes(q)) ||
+        (a.category?.name && a.category.name.toLowerCase().includes(q))
+    );
+  }, [assets, searchQuery]);
+
+  // Overall metric counts
+  const metrics = useMemo(() => {
+    const total = assets.length;
+    let p1 = 0;
+    let p2 = 0;
+    let p3 = 0;
+    let amc = 0;
+    for (const a of assets) {
+      if (a.health.grade === 'P1') p1++;
+      else if (a.health.grade === 'P2') p2++;
+      else if (a.health.grade === 'P3') p3++;
+      if (a.amc_contract_id) amc++;
+    }
+    return { total, p1, p2, p3, amc };
+  }, [assets]);
+
+  const handleScanResult = (scannedToken: string) => {
+    setScannerOpen(false);
+    haptics.success();
+    // Navigate to asset detail screen with scanned token
+    router.push({
+      pathname: '/property/[propertyId]/assets/[id]',
+      params: { propertyId, id: scannedToken.trim() },
+    } as any);
+  };
+
+  const renderItem = ({ item }: { item: EnrichedAsset }) => {
+    const gradeMeta = GRADE_META[item.health.grade] || GRADE_META.P2;
+    const statusMeta = STATUS_META[item.status] || {
+      label: item.status,
+      color: '#6B7280',
+      bg: 'rgba(107, 114, 128, 0.15)',
+    };
+
+    return (
+      <PressableScale
+        onPress={() => {
+          haptics.select();
+          router.push({
+            pathname: '/property/[propertyId]/assets/[id]',
+            params: { propertyId, id: item.id },
+          } as any);
+        }}
+        style={[
+          styles.card,
+          {
+            backgroundColor: isDark ? colors.surface : '#FFFFFF',
+            borderColor: isDark ? colors.border : '#E5E7EB',
+          },
+        ]}
+      >
+        <View style={styles.cardHeader}>
+          <View style={styles.codeRow}>
+            <Text style={[styles.assetCode, { color: colors.primary }]}>{item.asset_code}</Text>
+            {item.category && (
+              <View
+                style={[
+                  styles.categoryBadge,
+                  { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : '#F3F4F6' },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.colorDot,
+                    { backgroundColor: item.category.color || colors.primary },
+                  ]}
+                />
+                <Text style={[styles.categoryName, { color: colors.textSecondary }]}>
+                  {item.category.name}
+                </Text>
+              </View>
+            )}
+          </View>
+          <View style={[styles.gradeBadge, { backgroundColor: gradeMeta.bg }]}>
+            <Text style={[styles.gradeText, { color: gradeMeta.color }]}>{item.health.grade}</Text>
+          </View>
+        </View>
+
+        <Text style={[styles.assetName, { color: colors.textPrimary }]} numberOfLines={1}>
+          {item.name}
+        </Text>
+
+        {(item.make || item.model) && (
+          <Text style={[styles.specText, { color: colors.textSecondary }]} numberOfLines={1}>
+            {[item.make, item.model].filter(Boolean).join(' • ')}
+          </Text>
+        )}
+
+        <View style={styles.indicatorsRow}>
+          {/* Coverage Status */}
+          <View
+            style={[
+              styles.indicatorPill,
+              {
+                backgroundColor:
+                  item.health.coverage === 'amc' || item.health.coverage === 'warranty'
+                    ? 'rgba(16, 185, 129, 0.1)'
+                    : item.health.coverage === 'expired'
+                    ? 'rgba(239, 68, 68, 0.1)'
+                    : 'rgba(107, 114, 128, 0.1)',
+              },
+            ]}
+          >
+            <Ionicons
+              name={
+                item.health.coverage === 'amc'
+                  ? 'shield-checkmark-outline'
+                  : item.health.coverage === 'warranty'
+                  ? 'checkmark-outline'
+                  : 'shield-outline'
+              }
+              size={12}
+              color={
+                item.health.coverage === 'amc' || item.health.coverage === 'warranty'
+                  ? '#10B981'
+                  : item.health.coverage === 'expired'
+                  ? '#EF4444'
+                  : '#6B7280'
+              }
+            />
+            <Text
+              style={[
+                styles.indicatorText,
+                {
+                  color:
+                    item.health.coverage === 'amc' || item.health.coverage === 'warranty'
+                      ? '#10B981'
+                      : item.health.coverage === 'expired'
+                      ? '#EF4444'
+                      : '#6B7280',
+                },
+              ]}
+            >
+              {item.health.coverage === 'amc'
+                ? 'AMC Active'
+                : item.health.coverage === 'warranty'
+                ? 'Under Warranty'
+                : item.health.coverage === 'expired'
+                ? 'Coverage Expired'
+                : 'No AMC'}
+            </Text>
+          </View>
+
+          {/* Open Tickets Warning */}
+          {item.open_tickets > 0 && (
+            <View style={[styles.indicatorPill, { backgroundColor: 'rgba(245, 158, 11, 0.12)' }]}>
+              <Ionicons name="ticket-outline" size={12} color="#F59E0B" />
+              <Text style={[styles.indicatorText, { color: '#F59E0B' }]}>
+                {item.open_tickets} Issue{item.open_tickets > 1 ? 's' : ''}
+              </Text>
+            </View>
+          )}
+
+          {/* Overdue PPM Warning */}
+          {item.overdue_ppm > 0 && (
+            <View style={[styles.indicatorPill, { backgroundColor: 'rgba(239, 68, 68, 0.12)' }]}>
+              <Ionicons name="time-outline" size={12} color="#EF4444" />
+              <Text style={[styles.indicatorText, { color: '#EF4444' }]}>
+                {item.overdue_ppm} Overdue PPM
+              </Text>
+            </View>
+          )}
+        </View>
+
+        <View style={styles.cardFooter}>
+          <View style={styles.footerItem}>
+            <Ionicons name="location-outline" size={13} color={colors.textSecondary} />
+            <Text style={[styles.footerText, { color: colors.textSecondary }]}>
+              {[item.floor, item.location].filter(Boolean).join(', ') || 'General Facility'}
+            </Text>
+          </View>
+          {item.health.life_consumed_pct !== null && (
+            <View style={styles.footerItem}>
+              <Ionicons name="hourglass-outline" size={13} color={colors.textSecondary} />
+              <Text style={[styles.footerText, { color: colors.textSecondary }]}>
+                {item.health.life_consumed_pct}% Life
+              </Text>
+            </View>
+          )}
+        </View>
+      </PressableScale>
+    );
+  };
+
+  return (
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: colors.background }]}
+      edges={['top', 'left', 'right']}
+    >
+      {/* Top Header */}
+      <View style={styles.header}>
+        <TouchableOpacity
+          onPress={() => router.back()}
+          style={[
+            styles.iconButton,
+            { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)' },
+          ]}
+        >
+          <Ionicons name="arrow-back" size={20} color={colors.textPrimary} />
+        </TouchableOpacity>
+        <View style={styles.headerTextWrapper}>
+          <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>Asset Register</Text>
+          <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>
+            Fixed assets & maintenance health
+          </Text>
+        </View>
+        <View style={styles.headerActions}>
+          <TouchableOpacity
+            onPress={() => {
+              haptics.select();
+              setScannerOpen(true);
+            }}
+            style={[
+              styles.iconButton,
+              { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)' },
+            ]}
+          >
+            <Ionicons name="qr-code-outline" size={20} color={colors.primary} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => {
+              haptics.select();
+              router.push({
+                pathname: '/property/[propertyId]/assets/new',
+                params: { propertyId },
+              } as any);
+            }}
+            style={[styles.newButton, { backgroundColor: colors.primary }]}
+          >
+            <Ionicons name="add" size={18} color="#FFFFFF" />
+            <Text style={styles.newButtonText}>Add</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* Metrics Card */}
+      <View style={styles.metricsWrapper}>
+        <View
+          style={[
+            styles.metricsCard,
+            {
+              backgroundColor: isDark ? colors.surface : '#1E293B',
+              borderColor: isDark ? colors.border : '#334155',
+            },
+          ]}
+        >
+          <View style={styles.metricCol}>
+            <Text style={styles.metricNum}>{metrics.total}</Text>
+            <Text style={styles.metricLabel}>Total Assets</Text>
+          </View>
+          <View style={styles.metricDivider} />
+          <View style={styles.metricCol}>
+            <Text style={[styles.metricNum, { color: '#10B981' }]}>{metrics.p1}</Text>
+            <Text style={styles.metricLabel}>P1 Healthy</Text>
+          </View>
+          <View style={styles.metricDivider} />
+          <View style={styles.metricCol}>
+            <Text style={[styles.metricNum, { color: '#F59E0B' }]}>{metrics.p2}</Text>
+            <Text style={styles.metricLabel}>P2 Attention</Text>
+          </View>
+          <View style={styles.metricDivider} />
+          <View style={styles.metricCol}>
+            <Text style={[styles.metricNum, { color: '#EF4444' }]}>{metrics.p3}</Text>
+            <Text style={styles.metricLabel}>P3 At Risk</Text>
+          </View>
+        </View>
+      </View>
+
+      {/* Grade Selector Tabs */}
+      <View style={styles.gradeTabsRow}>
+        {GRADE_FILTERS.map((tab) => {
+          const isSelected = activeGrade === tab.key;
+          return (
+            <TouchableOpacity
+              key={tab.key}
+              onPress={() => {
+                haptics.select();
+                setActiveGrade(tab.key);
+              }}
+              style={[
+                styles.gradeTabPill,
+                isSelected
+                  ? { backgroundColor: tab.color }
+                  : {
+                      backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#F3F4F6',
+                      borderColor: isDark ? colors.border : '#E5E7EB',
+                      borderWidth: 1,
+                    },
+              ]}
+            >
+              <Ionicons
+                name={tab.icon}
+                size={13}
+                color={isSelected ? '#FFFFFF' : colors.textSecondary}
+              />
+              <Text
+                style={[
+                  styles.gradeTabText,
+                  { color: isSelected ? '#FFFFFF' : colors.textPrimary },
+                ]}
+              >
+                {tab.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
+      {/* Category Pills Bar */}
+      {categories.length > 0 && (
+        <View style={styles.categoryBarWrap}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.categoryScroll}
+          >
+            <TouchableOpacity
+              onPress={() => {
+                haptics.select();
+                setSelectedCategoryId(null);
+              }}
+              style={[
+                styles.categoryChip,
+                !selectedCategoryId
+                  ? { backgroundColor: colors.primary, borderColor: colors.primary }
+                  : {
+                      backgroundColor: isDark ? colors.surface : '#FFFFFF',
+                      borderColor: isDark ? colors.border : '#E5E7EB',
+                    },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.categoryChipText,
+                  { color: !selectedCategoryId ? '#FFFFFF' : colors.textPrimary },
+                ]}
+              >
+                All Categories
+              </Text>
+            </TouchableOpacity>
+
+            {categories.map((c) => {
+              const active = selectedCategoryId === c.id;
+              return (
+                <TouchableOpacity
+                  key={c.id}
+                  onPress={() => {
+                    haptics.select();
+                    setSelectedCategoryId(active ? null : c.id);
+                  }}
+                  style={[
+                    styles.categoryChip,
+                    active
+                      ? { backgroundColor: colors.primary, borderColor: colors.primary }
+                      : {
+                          backgroundColor: isDark ? colors.surface : '#FFFFFF',
+                          borderColor: isDark ? colors.border : '#E5E7EB',
+                        },
+                  ]}
+                >
+                  {c.color && (
+                    <View
+                      style={[
+                        styles.chipDot,
+                        { backgroundColor: active ? '#FFFFFF' : c.color },
+                      ]}
+                    />
+                  )}
+                  <Text
+                    style={[
+                      styles.categoryChipText,
+                      { color: active ? '#FFFFFF' : colors.textPrimary },
+                    ]}
+                  >
+                    {c.name}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
+
+      {/* Search Input */}
+      <View style={styles.searchContainer}>
+        <View
+          style={[
+            styles.searchBox,
+            {
+              backgroundColor: isDark ? colors.surface : '#FFFFFF',
+              borderColor: isDark ? colors.border : '#E5E7EB',
+            },
+          ]}
+        >
+          <Ionicons name="search-outline" size={17} color={colors.textSecondary} />
+          <TextInput
+            placeholder="Search asset code, name, serial or floor..."
+            placeholderTextColor={colors.textSecondary}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            style={[styles.searchInput, { color: colors.textPrimary }]}
+          />
+          {searchQuery.length > 0 && (
+            <TouchableOpacity onPress={() => setSearchQuery('')}>
+              <Ionicons name="close-circle" size={16} color={colors.textSecondary} />
+            </TouchableOpacity>
+          )}
+        </View>
+      </View>
+
+      {/* Asset Content List */}
+      {isLoading && assets.length === 0 ? (
+        <LoadingState variant="list" />
+      ) : isError && assets.length === 0 ? (
+        <ErrorState
+          error={error instanceof Error ? error.message : 'Could not load asset register'}
+          onRetry={handleRefresh}
+        />
+      ) : filteredAssets.length === 0 ? (
+        <EmptyState
+          icon="hardware-chip-outline"
+          title="No Assets Found"
+          message={
+            searchQuery
+              ? 'No assets match your search keyword'
+              : activeGrade !== 'ALL'
+              ? `No assets currently evaluated as ${activeGrade}`
+              : 'No fixed assets registered in this property yet'
+          }
+          actionLabel="Register Equipment"
+          onAction={() =>
+            router.push({
+              pathname: '/property/[propertyId]/assets/new',
+              params: { propertyId },
+            } as any)
+          }
+        />
+      ) : (
+        <FlatList
+          data={filteredAssets}
+          keyExtractor={(item) => item.id}
+          renderItem={renderItem}
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing || isFetching}
+              onRefresh={onRefresh}
+              tintColor={colors.primary}
+            />
+          }
+        />
+      )}
+
+      {/* QR Scanner Modal */}
+      <QRScannerModal
+        isOpen={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        onScan={handleScanResult}
+        title="Scan Asset QR Tag"
+        instruction="Align the equipment QR code label within the frame"
+      />
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  iconButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerTextWrapper: {
+    flex: 1,
+    marginLeft: 12,
+  },
+  headerTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    letterSpacing: -0.3,
+  },
+  headerSubtitle: {
+    fontSize: 12,
+    marginTop: 1,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  newButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 18,
+  },
+  newButtonText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  metricsWrapper: {
+    paddingHorizontal: 16,
+    marginBottom: 10,
+  },
+  metricsCard: {
+    flexDirection: 'row',
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    justifyContent: 'space-around',
+    alignItems: 'center',
+  },
+  metricCol: {
+    alignItems: 'center',
+    flex: 1,
+  },
+  metricNum: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  metricLabel: {
+    fontSize: 10,
+    fontWeight: '500',
+    color: '#94A3B8',
+    marginTop: 2,
+  },
+  metricDivider: {
+    width: 1,
+    height: 24,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+  },
+  gradeTabsRow: {
+    flexDirection: 'row',
+    paddingHorizontal: 16,
+    gap: 8,
+    marginBottom: 8,
+  },
+  gradeTabPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 7,
+    borderRadius: 10,
+    gap: 4,
+  },
+  gradeTabText: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  categoryBarWrap: {
+    marginBottom: 8,
+  },
+  categoryScroll: {
+    paddingHorizontal: 16,
+    gap: 8,
+  },
+  categoryChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    gap: 5,
+  },
+  chipDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+  },
+  categoryChipText: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  searchContainer: {
+    paddingHorizontal: 16,
+    marginBottom: 8,
+  },
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    height: 42,
+    gap: 8,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
+    padding: 0,
+  },
+  listContent: {
+    paddingHorizontal: 16,
+    paddingBottom: 40,
+    gap: 12,
+  },
+  card: {
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 14,
+    gap: 8,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  codeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 1,
+  },
+  assetCode: {
+    fontSize: 13,
+    fontWeight: '700',
+    letterSpacing: 0.2,
+  },
+  categoryBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    gap: 5,
+  },
+  colorDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  categoryName: {
+    fontSize: 11,
+    fontWeight: '500',
+  },
+  gradeBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  gradeText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  assetName: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  specText: {
+    fontSize: 12,
+  },
+  indicatorsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 2,
+  },
+  indicatorPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    gap: 4,
+  },
+  indicatorText: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  cardFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(150, 150, 150, 0.1)',
+    paddingTop: 8,
+    marginTop: 4,
+  },
+  footerItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  footerText: {
+    fontSize: 12,
+  },
+});

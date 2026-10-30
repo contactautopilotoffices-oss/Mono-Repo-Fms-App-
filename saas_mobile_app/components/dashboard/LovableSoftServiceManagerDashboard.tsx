@@ -1049,7 +1049,7 @@ export default function LovableSoftServiceManagerDashboard({ propertyId }: Props
           <View style={styles.headerCenter}>
             <TouchableOpacity style={styles.profileRow} activeOpacity={0.7} onPress={() => setActiveTab('profile')}>
               <LinearGradient
-                colors={['#8B5CF6', '#6366F1']}
+                colors={['#708F96', '#4F6E75']}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={styles.headerAvatar}
@@ -1907,7 +1907,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: '#8B5CF6',
+    backgroundColor: '#4F6E75',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -1966,12 +1966,12 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   ticketViewBtn: {
     flex: 1,
     borderRadius: 999,
-    backgroundColor: '#8B5CF6',
+    backgroundColor: '#4F6E75',
     paddingVertical: 12,
     alignItems: 'center',
-    shadowColor: '#8B5CF6',
+    shadowColor: '#4F6E75',
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.4,
+    shadowOpacity: 0.35,
     shadowRadius: 24,
     elevation: 12,
   },

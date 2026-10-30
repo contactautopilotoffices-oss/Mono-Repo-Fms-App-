@@ -1492,7 +1492,7 @@ export default function TicketDetailScreen() {
                 {/* Complete / Send for Validation — Only for the assigned technician */}
                 {showWorkActions && isAssignee && ticket.status === 'in_progress' && (
                   <TouchableOpacity
-                    style={[styles.primaryBlockBtn, { backgroundColor: validationEnabled && !ticket.internal ? '#8B5CF6' : '#10B981', flex: 1 }]}
+                    style={[styles.primaryBlockBtn, { backgroundColor: validationEnabled && !ticket.internal ? '#4F6E75' : '#10B981', flex: 1 }]}
                     onPress={handleCompleteWork}
                     disabled={updatingStatus}
                   >
@@ -1547,10 +1547,10 @@ export default function TicketDetailScreen() {
           {/* Tenant Validation — shown when ticket is pending client approval */}
           {/* Awaiting-approval notice for the service team */}
           {!isTenant && ticket.status === 'pending_validation' && (
-            <View style={[styles.card, { backgroundColor: 'rgba(139,92,246,0.08)', borderColor: 'rgba(139,92,246,0.3)' }]}>
+            <View style={[styles.card, { backgroundColor: 'rgba(255,159,10,0.08)', borderColor: 'rgba(255,159,10,0.3)' }]}>
               <View style={styles.validationHeader}>
-                <Ionicons name="hourglass-outline" size={22} color="#8B5CF6" />
-                <Text style={[styles.sectionTitle, { color: '#8B5CF6' }]}>Waiting for Client Approval</Text>
+                <Ionicons name="hourglass-outline" size={22} color="#FF9F0A" />
+                <Text style={[styles.sectionTitle, { color: '#FF9F0A' }]}>Waiting for Client Approval</Text>
               </View>
               <Text style={[styles.validationSubtext, { color: textSecondary }]}>
                 Work is marked complete. The client will confirm or send it back.
@@ -1582,10 +1582,10 @@ export default function TicketDetailScreen() {
           />
 
           {canValidate && ticket.status === 'pending_validation' && (
-            <View style={[styles.card, { backgroundColor: 'rgba(139,92,246,0.08)', borderColor: 'rgba(139,92,246,0.3)' }]}>
+            <View style={[styles.card, { backgroundColor: 'rgba(255,159,10,0.08)', borderColor: 'rgba(255,159,10,0.3)' }]}>
               <View style={styles.validationHeader}>
-                <Ionicons name="shield-checkmark" size={22} color="#8B5CF6" />
-                <Text style={[styles.sectionTitle, { color: '#8B5CF6' }]}>Awaiting Your Approval</Text>
+                <Ionicons name="shield-checkmark" size={22} color="#FF9F0A" />
+                <Text style={[styles.sectionTitle, { color: '#FF9F0A' }]}>Awaiting Your Approval</Text>
               </View>
               <Text style={[styles.validationSubtext, { color: textSecondary }]}>
                 The service team has completed the work. Please review and approve or request changes.
@@ -2019,7 +2019,7 @@ export default function TicketDetailScreen() {
                   let dotColor = '#3B82F6';
                   if (log.action === 'approved') { iconName = 'checkmark-circle'; dotColor = '#10B981'; }
                   else if (log.action === 'rejected' || log.action === 'cancelled') { iconName = 'close-circle'; dotColor = '#EF4444'; }
-                  else if (log.action === 'ordered') { iconName = 'cube'; dotColor = '#8B5CF6'; }
+                  else if (log.action === 'ordered') { iconName = 'cube'; dotColor = '#708F96'; }
                   else if (log.action === 'delivered') { iconName = 'checkmark-done-circle'; dotColor = '#10B981'; }
                   else if (log.action === 'quoted') { iconName = 'document-text'; dotColor = '#F59E0B'; }
 
@@ -2085,7 +2085,7 @@ export default function TicketDetailScreen() {
                     { title: 'Created', time: ticket.created_at, icon: 'add-circle', color: '#10B981' },
                     { title: 'Assigned', time: ticket.assigned_at, icon: 'person-add', color: '#3B82F6' },
                     { title: 'Work Started', time: ticket.work_started_at, icon: 'play', color: '#F59E0B' },
-                    { title: 'Resolved/Closed', time: ticket.resolved_at, icon: 'checkmark-circle', color: '#8B5CF6' }
+                    { title: 'Resolved/Closed', time: ticket.resolved_at, icon: 'checkmark-circle', color: '#10B981' }
                   ].map((step, idx, arr) => (
                     <View key={step.title} style={{ flexDirection: 'row' }}>
                       <View style={{ alignItems: 'center', width: 32 }}>

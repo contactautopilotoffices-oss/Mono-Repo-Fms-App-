@@ -83,8 +83,8 @@ export function VendorPaymentModal({ visible, onClose, amountDue, vendorName, on
                       onPress={() => setMethod(value)}
                       style={[styles.method, active && styles.methodActive]}
                     >
-                      <View style={[styles.methodIcon, active && { backgroundColor: '#6366F1' }]}>
-                        <Icon size={18} color={active ? '#fff' : '#6366F1'} />
+                      <View style={[styles.methodIcon, active && { backgroundColor: '#4F6E75' }]}>
+                        <Icon size={18} color={active ? '#fff' : '#708F96'} />
                       </View>
                       <View style={{ flex: 1 }}>
                         <Text style={styles.methodLabel}>{label}</Text>
@@ -105,7 +105,7 @@ export function VendorPaymentModal({ visible, onClose, amountDue, vendorName, on
 
             {step === 'processing' && (
               <View style={styles.center}>
-                <ActivityIndicator size="large" color="#6366F1" />
+                <ActivityIndicator size="large" color="#708F96" />
                 <Text style={styles.centerTitle}>Processing payment…</Text>
               </View>
             )}
@@ -130,7 +130,7 @@ export function VendorPaymentModal({ visible, onClose, amountDue, vendorName, on
 const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 20 },
   card: { backgroundColor: '#fff', borderRadius: 24, overflow: 'hidden' },
-  header: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#4F46E5', padding: 18 },
+  header: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#4F6E75', padding: 18 },
   headerLabel: { color: 'rgba(255,255,255,0.7)', fontSize: 12, fontWeight: '700', textTransform: 'uppercase' },
   headerTitle: { color: '#fff', fontSize: 18, fontWeight: '800', marginTop: 2 },
   body: { padding: 18 },
@@ -138,11 +138,11 @@ const styles = StyleSheet.create({
   amount: { color: '#0f172a', fontSize: 30, fontWeight: '900', marginBottom: 14 },
   error: { color: '#b91c1c', fontSize: 13, fontWeight: '600', marginBottom: 10 },
   method: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 14, borderWidth: 2, borderColor: '#e2e8f0', marginBottom: 10 },
-  methodActive: { borderColor: '#6366F1', backgroundColor: '#eef2ff' },
-  methodIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: '#eef2ff', alignItems: 'center', justifyContent: 'center' },
+  methodActive: { borderColor: '#708F96', backgroundColor: 'rgba(112,143,150,0.12)' },
+  methodIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: 'rgba(112,143,150,0.12)', alignItems: 'center', justifyContent: 'center' },
   methodLabel: { color: '#0f172a', fontSize: 14, fontWeight: '800' },
   methodHint: { color: '#64748b', fontSize: 12 },
-  payBtn: { backgroundColor: '#4F46E5', borderRadius: 16, padding: 16, alignItems: 'center', marginTop: 8 },
+  payBtn: { backgroundColor: '#4F6E75', borderRadius: 16, padding: 16, alignItems: 'center', marginTop: 8 },
   payText: { color: '#fff', fontSize: 15, fontWeight: '800' },
   center: { alignItems: 'center', paddingVertical: 24, gap: 10 },
   centerTitle: { color: '#0f172a', fontSize: 18, fontWeight: '800' },

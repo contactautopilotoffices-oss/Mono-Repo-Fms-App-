@@ -255,7 +255,7 @@ export default function CafeteriaRevenueScreen() {
               style={[styles.actionBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
               onPress={() => router.push(`/property/${propertyId}/vendor` as never)}
             >
-              <Store size={16} color="#6366F1" />
+              <Store size={16} color={colors.primary || '#708F96'} />
               <Text style={[styles.actionBtnText, { color: colors.text }]}>Vendors</Text>
             </TouchableOpacity>
           )}
@@ -483,7 +483,7 @@ const styles = StyleSheet.create({
   },
   manageBtn: {
     marginTop: 16,
-    backgroundColor: '#6366F1',
+    backgroundColor: '#4F6E75',
     paddingHorizontal: 20,
     paddingVertical: 12,
     borderRadius: 14,

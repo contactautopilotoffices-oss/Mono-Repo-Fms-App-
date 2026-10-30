@@ -249,6 +249,8 @@ function Sidebar({
     const at = operationsItems.findIndex((i) => i.route === 'tickets');
     operationsItems.splice(at === -1 ? 1 : at + 1, 0, { label: 'Tasks', route: '/tasks', icon: ListChecks });
   }
+  const hrAt = operationsItems.findIndex((i) => i.route === '/tasks' || i.route === 'tickets');
+  operationsItems.splice(hrAt === -1 ? 1 : hrAt + 1, 0, { label: 'HR & Grievance', route: '/hr', icon: UserCheck });
   const utilitiesItems = filteredItems.filter((i) => NAV_SECTIONS[1].routes.includes(i.route));
 
   const renderNavItem = (item: NavItem) => {

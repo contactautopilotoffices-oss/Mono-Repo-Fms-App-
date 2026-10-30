@@ -28,6 +28,7 @@ const BUCKET_RULES: Record<string, BucketRule> = {
   ticket_photos: { segments: [{ literal: "before-photos" }, "property", "user"], upsert: false },
   "meeting-rooms": { segments: ["user"], upsert: false },
   "procurement-items": { segments: ["property", "user"], upsert: false },
+  "hr-ticket-attachments": { segments: ["user"], upsert: true },
 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

@@ -95,7 +95,7 @@ export const KNOWN_MODULE_SEGMENTS: readonly string[] = [
   'tickets', 'flow-map', 'users', 'visitors', 'security', 'rooms',
   'diesel', 'electricity', 'water', 'cafeteria', 'vendor',
   'stock', 'procurement', 'checklist', 'ppm', 'escalation',
-  'reports', 'snags', 'tenant', 'lovable-mst',
+  'reports', 'snags', 'tenant', 'lovable-mst', 'assets',
 ];
 
 type RoleGroup =
@@ -104,9 +104,9 @@ type RoleGroup =
 
 /** Group → modules on top of ALWAYS_ALLOWED_SEGMENTS. Evidence in the header comment. */
 export const ROLE_GROUP_MODULES: Record<RoleGroup, readonly string[]> = {
-  staff:        ['flow-map', 'visitors', 'rooms', 'diesel', 'electricity', 'water', 'stock', 'checklist', 'lovable-mst'],
+  staff:        ['flow-map', 'visitors', 'rooms', 'diesel', 'electricity', 'water', 'stock', 'checklist', 'lovable-mst', 'assets'],
   // stock: web MstDashboard's universal scanner opens /stock/scan for stock QR / barcodes (MstDashboard.tsx:1104-1107)
-  mst:          ['flow-map', 'visitors', 'diesel', 'electricity', 'water', 'checklist', 'stock', 'lovable-mst'],
+  mst:          ['flow-map', 'visitors', 'diesel', 'electricity', 'water', 'checklist', 'stock', 'lovable-mst', 'assets'],
   security:     ['security', 'visitors', 'rooms', 'diesel', 'water', 'checklist'],
   soft_service: ['stock', 'checklist'],
   tenant:       ['tenant', 'visitors', 'rooms', 'ppm'],
