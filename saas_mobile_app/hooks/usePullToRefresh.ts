@@ -1,24 +1,33 @@
 import { useCallback, useRef, useState } from 'react';
+import { useTheme } from '@/context';
+
+export interface PullToRefreshResult {
+  refreshing: boolean;
+  onRefresh: () => void;
+  /** iOS spinner tint */
+  tintColor: string;
+  /** Android spinner color array */
+  colors: string[];
+  /** Android circular spinner background */
+  progressBackgroundColor: string;
+}
 
 /**
- * Drives a RefreshControl from an explicit user gesture.
- *
- * Screens were binding `refreshing={isFetching}`, which is true for ANY fetch,
- * including background revalidation that React Query performs on mount or after
- * a cache invalidation. The result: a full pull-to-refresh spinner appeared over
- * a screen that already had data on it, so ordinary navigation looked like
- * loading. That reads as slowness even when nothing is actually slow.
+ * Drives a RefreshControl from an explicit user gesture with automatic
+ * Android & iOS dark-mode theme support.
  *
  * Usage:
- *   const { refreshing, onRefresh } = usePullToRefresh(refetch);
- *   <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+ *   const pull = usePullToRefresh(refetch);
+ *   <RefreshControl {...pull} />
  */
 export function usePullToRefresh(
   refresh: () => unknown | Promise<unknown>
-): { refreshing: boolean; onRefresh: () => void } {
+): PullToRefreshResult {
   const [refreshing, setRefreshing] = useState(false);
-  // Guards against a second gesture landing while the first is still in flight.
   const inFlight = useRef(false);
+  const { colors } = useTheme();
+  const primary = colors.primary || '#708F96';
+  const surface = colors.surface || '#1E1E1E';
 
   const onRefresh = useCallback(() => {
     if (inFlight.current) return;
@@ -38,7 +47,13 @@ export function usePullToRefresh(
     })();
   }, [refresh]);
 
-  return { refreshing, onRefresh };
+  return {
+    refreshing,
+    onRefresh,
+    tintColor: primary,
+    colors: [primary],
+    progressBackgroundColor: surface,
+  };
 }
 
 export default usePullToRefresh;

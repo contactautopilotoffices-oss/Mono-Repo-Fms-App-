@@ -121,7 +121,7 @@ export default function LogAssetWorkModal({
   return (
     <Modal visible transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
       <KeyboardAvoidingView
-        behavior="padding"
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: 24 }}
       >
         <View style={{ width: '100%', borderRadius: 24, padding: 20, borderWidth: 1, borderColor, backgroundColor: sheetBg }}>

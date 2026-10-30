@@ -1378,8 +1378,7 @@ export default function TicketDetailScreen() {
 
       <KeyboardAvoidingView
         style={{ flex: 1, paddingBottom: 0 }}
-        // Edge-to-edge is on, so Android needs a behavior too (the window no longer resizes).
-        behavior="padding"
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         {/* Sub-section tabs */}
         <View style={[styles.tabContainer, { backgroundColor: 'transparent', borderBottomColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.08)' }]}>
@@ -1423,7 +1422,13 @@ export default function TicketDetailScreen() {
           }}
           onScrollBeginDrag={() => { stickToBottomRef.current = false; }}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={primary} colors={[primary]} />
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={primary}
+              colors={[primary]}
+              progressBackgroundColor={isDark ? '#1E293B' : '#FFFFFF'}
+            />
           }
         >
           <PageTransition

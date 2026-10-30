@@ -975,7 +975,7 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
         {/* Modern Header */}
         <SafeBlurView intensity={80} tint={isDark ? 'dark' : 'light'} style={[styles.header, { paddingTop: insets.top + 10 }]}>
           <View style={styles.headerTop}>
-            <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+            <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} hitSlop={8} accessibilityRole="button" accessibilityLabel="Go back">
               <Ionicons name="chevron-back" size={24} color={textPrimary} />
             </TouchableOpacity>
             <Text style={[styles.headerTitleMain, { color: textPrimary }]}>
@@ -986,13 +986,14 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                 <TouchableOpacity
                   onPress={() => router.push(`/property/${propertyId}/flow-map`)}
                   style={styles.headerAddBtn}
+                  hitSlop={8}
                   accessibilityRole="button"
                   accessibilityLabel="Live Flow Map"
                 >
                   <Ionicons name="pulse-outline" size={22} color="#7CB9A8" />
                 </TouchableOpacity>
               )}
-              <TouchableOpacity onPress={() => setShowFilterModal(true)} style={styles.headerAddBtn}>
+              <TouchableOpacity onPress={() => setShowFilterModal(true)} style={styles.headerAddBtn} hitSlop={8} accessibilityRole="button" accessibilityLabel="Filter requests">
                 <Ionicons name="options-outline" size={22} color={textPrimary} />
                 {hasActiveFilters && (
                   <View style={{
@@ -1238,6 +1239,7 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                 onRefresh={onRefresh}
                 tintColor="#7CB9A8"
                 colors={['#7CB9A8']}
+                progressBackgroundColor={isDark ? '#1E2633' : '#FFFFFF'}
               />
             }
             onEndReached={loadMore}

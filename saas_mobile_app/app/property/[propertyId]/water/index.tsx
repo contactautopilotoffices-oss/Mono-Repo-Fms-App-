@@ -296,7 +296,13 @@ export default function WaterLoggerScreen() {
         style={styles.content}
         contentContainerStyle={{ padding: 16, paddingBottom: 120 }}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+            progressBackgroundColor={colors.card}
+          />
         }
       >
         {/* Expense Widget */}

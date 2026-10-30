@@ -577,7 +577,7 @@ export default function StockScannerModal({ isOpen, onClose, propertyId, userId 
           <DirectionToggle t={t} value={direction} onChange={setDirection} compact={compact} />
         </View>
 
-        <KeyboardAvoidingView behavior="padding" style={styles.fill}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
           <View style={styles.fill} onLayout={onBodyLayout}>
             {/* Scan screen */}
             <Animated.View

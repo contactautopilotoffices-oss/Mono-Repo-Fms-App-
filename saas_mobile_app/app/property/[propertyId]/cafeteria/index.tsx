@@ -8,7 +8,7 @@ import {
   TouchableOpacity,
   RefreshControl,
 } from 'react-native';
-import { LoadingState, ErrorState } from '@/components/ui/StateViews';
+import { LoadingState, ErrorState, EmptyState } from '@/components/ui/StateViews';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { useGlobalSearchParams, useRouter, Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -190,7 +190,13 @@ export default function CafeteriaRevenueScreen() {
         style={styles.content}
         contentContainerStyle={{ padding: 16, paddingBottom: 120 }}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+            progressBackgroundColor={colors.card}
+          />
         }
       >
         {canViewOrg && (
@@ -271,27 +277,19 @@ export default function CafeteriaRevenueScreen() {
             retrying={isFetching}
           />
         ) : !isVendor ? (
-          <View style={[styles.emptyState, { borderColor: colors.border }]}>
-            <TrendingUp size={40} color={colors.textTertiary} />
-            <Text style={[styles.emptyTitle, { color: colors.text }]}>Cafeteria Analytics</Text>
-            <Text style={[styles.emptySub, { color: colors.textSecondary }]}>
-              Use the Analytics and History buttons above to view cafeteria insights.
-            </Text>
-            <TouchableOpacity
-              style={[styles.manageBtn]}
-              onPress={() => router.push(`/property/${propertyId}/vendor` as never)}
-            >
-              <Text style={styles.manageBtnText}>Manage Vendors & Revenue</Text>
-            </TouchableOpacity>
-          </View>
+          <EmptyState
+            icon={<TrendingUp size={40} color={colors.textTertiary} />}
+            title="Cafeteria Analytics"
+            message="Use the Analytics and History buttons above to view cafeteria insights."
+            actionLabel="Manage Vendors & Revenue"
+            onAction={() => router.push(`/property/${propertyId}/vendor` as never)}
+          />
         ) : visibleVendors.length === 0 ? (
-          <View style={[styles.emptyState, { borderColor: colors.border }]}>
-            <UtensilsCrossed size={40} color={colors.textTertiary} />
-            <Text style={[styles.emptyTitle, { color: colors.text }]}>No shop assigned to you</Text>
-            <Text style={[styles.emptySub, { color: colors.textSecondary }]}>
-              Contact your property admin to link your vendor account.
-            </Text>
-          </View>
+          <EmptyState
+            icon={<UtensilsCrossed size={40} color={colors.textTertiary} />}
+            title="No shop assigned to you"
+            message="Contact your property admin to link your vendor account."
+          />
         ) : (
           visibleVendors.map((vendor) => (
             <CafeteriaRevenueCard

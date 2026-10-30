@@ -354,9 +354,9 @@ export function TicketCreateModal({
       {/* Full-screen black backdrop */}
       <View style={styles.backdrop}>
         <KeyboardAvoidingView
-          behavior="padding"
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={{ flex: 1 }}
-          keyboardVerticalOffset={0}
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
         >
           {/* Header */}
           <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
@@ -763,8 +763,8 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(99,102,241,0.4)',
-    backgroundColor: 'rgba(99,102,241,0.2)',
+    borderColor: tp.accent('#708F96'),
+    backgroundColor: tp.fill(0.12),
   },
   scrollContent: {
     paddingHorizontal: 16,

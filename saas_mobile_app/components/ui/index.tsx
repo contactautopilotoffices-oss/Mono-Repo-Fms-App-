@@ -16,3 +16,4 @@ export * from './PermissionPromptProvider';
 export * from './SignOutModal';
 export * from './web-compat';
 export * from './SLATimer';
+export * from './ThemedRefreshControl';

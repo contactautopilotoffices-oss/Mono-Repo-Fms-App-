@@ -16,6 +16,7 @@ import { useTheme } from '@/context';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews';
+import ThemedRefreshControl from '@/components/ui/ThemedRefreshControl';
 import PressableScale from '@/components/ui/PressableScale';
 import { haptics } from '@/lib/haptics';
 import { hrService, HRTicket, HREmployee } from '@/services/hrService';
@@ -445,7 +446,7 @@ export default function HRHomeScreen() {
               keyExtractor={(item) => item.id}
               renderItem={renderTicketItem}
               contentContainerStyle={styles.listContainer}
-              refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+              refreshControl={<ThemedRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
               ListEmptyComponent={
                 <EmptyState
                   icon="chatbox-ellipses-outline"
@@ -500,7 +501,7 @@ export default function HRHomeScreen() {
               keyExtractor={(item) => item.id}
               renderItem={renderEmployeeItem}
               contentContainerStyle={styles.listContainer}
-              refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+              refreshControl={<ThemedRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
               ListEmptyComponent={
                 <EmptyState
                   icon="people-outline"

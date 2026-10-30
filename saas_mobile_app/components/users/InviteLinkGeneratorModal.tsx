@@ -170,8 +170,8 @@ export default function InviteLinkGeneratorModal({ visible, onClose, organizatio
 
   return (
     <Modal visible={visible} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={handleClose}>
-      {/* Edge-to-edge: the expiry / max-uses inputs need keyboard avoidance on Android too. */}
-      <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
+      {/* Edge-to-edge: the expiry / max-uses inputs need keyboard avoidance on iOS; Android adjustResize handles it natively. */}
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.overlay}>
         <View style={styles.card}>
           <View style={styles.header}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>

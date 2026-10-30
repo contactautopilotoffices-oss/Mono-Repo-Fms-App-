@@ -16,6 +16,7 @@ import { useTheme } from '@/context';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews';
+import ThemedRefreshControl from '@/components/ui/ThemedRefreshControl';
 import PressableScale from '@/components/ui/PressableScale';
 import { haptics } from '@/lib/haptics';
 import {
@@ -315,10 +316,9 @@ export default function MeetingsHomeScreen() {
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
           refreshControl={
-            <RefreshControl
+            <ThemedRefreshControl
               refreshing={refreshing || isFetching}
               onRefresh={onRefresh}
-              tintColor={colors.primary}
             />
           }
         />

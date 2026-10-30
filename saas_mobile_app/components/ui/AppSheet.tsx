@@ -53,6 +53,7 @@ import {
   DimensionValue,
   KeyboardAvoidingView,
   Keyboard,
+  BackHandler,
   Platform,
   useWindowDimensions,
   LayoutChangeEvent,
@@ -175,6 +176,18 @@ export function AppSheet(props: AppSheetProps) {
     };
   }, [mounted]);
 
+  useEffect(() => {
+    if (!mounted || !visible) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (dismissible) {
+        onClose();
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [mounted, visible, dismissible, onClose]);
+
   const onSheetLayout = (e: LayoutChangeEvent) => {
     sheetH.value = e.nativeEvent.layout.height;
     if (needsOpen.current) {
@@ -250,7 +263,7 @@ export function AppSheet(props: AppSheetProps) {
         </Animated.View>
 
         <KeyboardAvoidingView
-          behavior="padding"
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={[styles.kav, { paddingTop: insets.top + 8 }]}
           pointerEvents="box-none"
         >
