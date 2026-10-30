@@ -1145,7 +1145,9 @@ export default function StockScreen() {
           <RefreshControl
             refreshing={pullRefreshing}
             onRefresh={onPullRefresh}
-            tintColor="#3B82F6"
+            tintColor={colors.primary || "#3B82F6"}
+            colors={[colors.primary || "#3B82F6"]}
+            progressBackgroundColor={theme === 'dark' ? '#1E2633' : '#FFFFFF'}
           />
         }
         contentContainerStyle={styles.listContent}

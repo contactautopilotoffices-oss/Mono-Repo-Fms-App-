@@ -1105,6 +1105,8 @@ export default function PPMScreen() {
               refreshing={isRefreshing}
               onRefresh={handleRefresh}
               tintColor={colors.primary}
+              colors={[colors.primary]}
+              progressBackgroundColor={isDark ? '#1E2633' : '#FFFFFF'}
             />
           }
           contentContainerStyle={styles.calendarContent}
@@ -1112,13 +1114,13 @@ export default function PPMScreen() {
         >
           {/* Month navigator */}
           <View style={styles.monthNav}>
-            <TouchableOpacity onPress={prevMonth} style={[styles.monthNavBtn, !isDark && { backgroundColor: "rgba(15,23,42,0.05)" }]}>
+            <TouchableOpacity onPress={prevMonth} hitSlop={8} accessibilityLabel="Previous month" style={[styles.monthNavBtn, !isDark && { backgroundColor: "rgba(15,23,42,0.05)" }]}>
               <ChevronLeft size={20} color={colors.text} />
             </TouchableOpacity>
             <Text style={[styles.monthNavTitle, { color: colors.text }]}>
               {MONTH_NAMES[calMonth]} {calYear}
             </Text>
-            <TouchableOpacity onPress={nextMonth} style={[styles.monthNavBtn, !isDark && { backgroundColor: "rgba(15,23,42,0.05)" }]}>
+            <TouchableOpacity onPress={nextMonth} hitSlop={8} accessibilityLabel="Next month" style={[styles.monthNavBtn, !isDark && { backgroundColor: "rgba(15,23,42,0.05)" }]}>
               <ChevronRight size={20} color={colors.text} />
             </TouchableOpacity>
           </View>
@@ -1322,6 +1324,8 @@ export default function PPMScreen() {
               refreshing={isRefreshing}
               onRefresh={handleRefresh}
               tintColor={colors.primary}
+              colors={[colors.primary]}
+              progressBackgroundColor={isDark ? '#1E2633' : '#FFFFFF'}
             />
           }
           contentContainerStyle={styles.listContent}

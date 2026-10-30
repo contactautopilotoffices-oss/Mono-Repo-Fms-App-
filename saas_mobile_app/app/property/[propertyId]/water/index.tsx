@@ -350,7 +350,7 @@ export default function WaterLoggerScreen() {
             onPress={handleImport}
             disabled={!!fileBusy}
           >
-            {fileBusy === 'import' ? <ActivityIndicator size="small" color="#6366F1" /> : <Upload size={16} color="#6366F1" />}
+            {fileBusy === 'import' ? <ActivityIndicator size="small" color={colors.primary} /> : <Upload size={16} color={colors.primary} />}
             <Text style={[styles.actionBtnText, { color: colors.text }]}>Import</Text>
           </TouchableOpacity>
           <TouchableOpacity

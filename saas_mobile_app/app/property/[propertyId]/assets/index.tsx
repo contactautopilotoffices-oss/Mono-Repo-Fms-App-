@@ -546,6 +546,8 @@ export default function AssetRegisterScreen() {
               refreshing={refreshing || isFetching}
               onRefresh={onRefresh}
               tintColor={colors.primary}
+              colors={[colors.primary]}
+              progressBackgroundColor={isDark ? colors.surface : '#FFFFFF'}
             />
           }
         />

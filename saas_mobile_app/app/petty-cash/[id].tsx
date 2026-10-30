@@ -203,6 +203,8 @@ export default function PettyCashDetailScreen() {
               await refetch();
             }}
             tintColor={colors.primary}
+            colors={[colors.primary]}
+            progressBackgroundColor={isDark ? colors.surface : '#FFFFFF'}
           />
         }
       >

@@ -1761,7 +1761,7 @@ export default function TicketDetailScreen() {
 
                   // Determine icon, color, and label for this action
                   let iconName: keyof typeof Ionicons.glyphMap = 'ellipse';
-                  let dotColor = '#6366F1';
+                  let dotColor = '#708F96';
                   let actionLabel = act.action?.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase()) ?? 'Event';
 
                   if (isReassign) {

@@ -892,7 +892,7 @@ const styles = StyleSheet.create({
   processingBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#6366F1',
+    backgroundColor: '#708F96',
     marginHorizontal: 16,
     marginBottom: 8,
     padding: 12,
