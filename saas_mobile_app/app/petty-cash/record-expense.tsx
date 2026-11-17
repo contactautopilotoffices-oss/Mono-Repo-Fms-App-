@@ -1,929 +1,415 @@
-import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TextInput,
-  TouchableOpacity,
-  ScrollView,
-  ActivityIndicator,
-  Alert,
-  Image,
-} from 'react-native';
+/**
+ * Record / correct an expense — mobile counterpart of web components/pettyCash/ExpenseForm.tsx.
+ *
+ * Params: requestId (required), correctionId (optional: replace the proof of a rejected expense).
+ * Same rules as web: amount ≤ request balance (paise-exact), bill mandatory above the property's
+ * petty_cash_proof_threshold (default ₹500), otherwise a no-bill reason (≥10 chars) when nothing is attached,
+ * bill date not before the request date, description ≥ 3 chars, Vision AI OCR prefill, Fraud Guard
+ * (exact UTR reuse in this request blocks; same amount/date/vendor only warns), one idempotency key per form.
+ * Saves with POST /api/petty-cash/[id]/expenses, or PATCH /expenses/[expenseId] { action: 'correct' }.
+ */
+import React, { useMemo, useRef, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, useLocalSearchParams } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import * as ImagePicker from 'expo-image-picker';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
+import * as Crypto from 'expo-crypto';
 import { useTheme } from '@/context';
-import { haptics } from '@/lib/haptics';
-import PressableScale from '@/components/ui/PressableScale';
+import { useServerQuery } from '@/hooks/useServerQuery';
+import { toast } from '@/lib/toast';
+import { friendlyError } from '@/lib/errors';
+import IconButton from '@/components/ui/IconButton';
+import { ErrorState, LoadingState } from '@/components/ui/StateViews';
+import { ChipRow, PcButton, PcCard, PcField, PcLabel, PcNotice } from '@/components/petty-cash/PcBits';
+import ProofPicker from '@/components/petty-cash/ProofPicker';
+import { PC_KEYS, usePettyCashContext } from '@/components/petty-cash/usePettyCash';
 import {
   pettyCashService,
+  formatINR,
+  pettyCashToday,
+  requestDateIst,
   PC_CATEGORIES,
   PC_PAYMENT_MODES,
-  formatINR,
+  type PettyCashExpense,
+  type PettyCashOcrData,
+  type PettyCashUpload,
 } from '@/services/pettyCashService';
 
-type SpendMode = 'Operation' | 'Client';
+// Exact UTR reuse blocks; a same amount/date/vendor match only warns (two auto rides can cost the same). (web)
+function findClientDuplicates(
+  existingExpenses: PettyCashExpense[] | undefined,
+  correction: PettyCashExpense | undefined,
+  paymentRef: string,
+  paymentMode: string,
+  amount: string,
+  vendor: string,
+  expenseDate: string
+): { clientDuplicate: string | null; clientSimilar: string | null } {
+  const normRef = paymentRef.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+  const isNonCash = paymentMode !== 'Cash';
+  let similar: string | null = null;
+  for (const exp of existingExpenses || []) {
+    if (correction && exp.id === correction.id) continue;
+    if (exp.review_status === 'rejected' || exp.review_status === 'withdrawn') continue;
+    const expNorm = (exp.payment_ref || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+    if (isNonCash && exp.payment_mode !== 'Cash' && normRef && expNorm && normRef === expNorm) {
+      return { clientDuplicate: `UTR '${paymentRef}' is already claimed in this request for ₹${exp.amount} (${exp.vendor}).`, clientSimilar: null };
+    }
+    if (!similar && amount && Number(amount) === Number(exp.amount) && expenseDate === exp.expense_date?.slice(0, 10)) {
+      const normVendor = vendor.trim().toLowerCase();
+      const expVendor = (exp.vendor || '').trim().toLowerCase();
+      if (normVendor && expVendor && (normVendor === expVendor || normVendor.includes(expVendor) || expVendor.includes(normVendor))) {
+        similar = `An expense of ₹${amount} for '${exp.vendor}' on ${expenseDate} is already recorded in this request. Save only if this is a separate purchase.`;
+      }
+    }
+  }
+  return { clientDuplicate: null, clientSimilar: similar };
+}
 
 export default function RecordExpenseScreen() {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const params = useLocalSearchParams<{
-    requestId: string;
-    propertyId?: string;
-    requestNo?: string;
-    remainingBalance?: string;
-  }>();
+  const params = useLocalSearchParams<{ requestId: string; correctionId?: string }>();
+  const requestId = String(params.requestId || '');
+  const ctxQ = usePettyCashContext();
+  const context = ctxQ.data;
+  const org = context?.organization_id || '';
+  const q = useServerQuery(PC_KEYS.detail(org, requestId), () => pettyCashService.getRequest(requestId, org), {
+    enabled: !!org && !!requestId,
+  });
+  const detail = q.data;
+  const correction = params.correctionId ? detail?.expenses.find((e) => e.id === params.correctionId) : undefined;
 
-  const requestId = params.requestId as string;
-  const requestNo = params.requestNo || 'Claim';
-  const availableBalance = params.remainingBalance ? parseFloat(params.remainingBalance) : 0;
-
-  // Form State
-  const [spendMode, setSpendMode] = useState<SpendMode>('Operation');
-  const [amount, setAmount] = useState('');
-  const [vendor, setVendor] = useState('');
-  const [category, setCategory] = useState(PC_CATEGORIES[0]);
-  const [isCustomCategory, setIsCustomCategory] = useState(false);
-  const [customCategory, setCustomCategory] = useState('');
-  const [paymentMode, setPaymentMode] = useState(PC_PAYMENT_MODES[0]);
-  const [paymentRef, setPaymentRef] = useState('');
-  const [remarks, setRemarks] = useState('');
-  const [noBillReason, setNoBillReason] = useState('');
-  const [expenseDate, setExpenseDate] = useState(
-    new Date().toISOString().split('T')[0]
+  if ((ctxQ.isLoading && !context) || (q.isLoading && !detail)) {
+    return (
+      <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+        <LoadingState variant="detail" />
+      </SafeAreaView>
+    );
+  }
+  if (!context || !detail || (params.correctionId && !correction)) {
+    return (
+      <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+        <ErrorState error={q.error || ctxQ.error} fallback="Could not load this request" onRetry={() => q.refetch()} />
+      </SafeAreaView>
+    );
+  }
+  const threshold = context.properties.find((p) => p.id === detail.request.property_id)?.petty_cash_proof_threshold ?? 500;
+  return (
+    <ExpenseForm
+      key={correction?.id || 'new'}
+      org={org}
+      requestId={requestId}
+      requestNo={detail.request.request_no}
+      balance={detail.balance}
+      correction={correction}
+      existingExpenses={detail.expenses}
+      proofThreshold={threshold}
+      requestDate={requestDateIst(detail.request.created_at)}
+      onSaved={async () => {
+        await queryClient.invalidateQueries({ queryKey: PC_KEYS.all });
+        router.back();
+      }}
+      onClose={() => router.back()}
+    />
   );
-  const [receiptUri, setReceiptUri] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [uploadStatus, setUploadStatus] = useState('');
+}
 
-  const numAmount = parseFloat(amount.trim()) || 0;
-  const proofThreshold = 500;
-  const requiresProof = numAmount > proofThreshold;
-  const remainingAfterSpend = availableBalance > 0 ? availableBalance - numAmount : 0;
+function ExpenseForm({
+  org,
+  requestId,
+  requestNo,
+  balance,
+  correction,
+  existingExpenses,
+  proofThreshold,
+  requestDate,
+  onSaved,
+  onClose,
+}: {
+  org: string;
+  requestId: string;
+  requestNo: string;
+  balance: number;
+  correction?: PettyCashExpense;
+  existingExpenses?: PettyCashExpense[];
+  proofThreshold: number;
+  requestDate?: string;
+  onSaved: () => void;
+  onClose: () => void;
+}) {
+  const { colors } = useTheme();
+  const [proofs, setProofs] = useState<PettyCashUpload[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const saving = useRef(false);
+  const [error, setError] = useState('');
+  const [key] = useState(() => Crypto.randomUUID());
+  const [amount, setAmount] = useState('');
+  const [spendMode, setSpendMode] = useState<'Operation' | 'Client'>(correction?.spend_mode || 'Operation');
+  const [selectedCategory, setSelectedCategory] = useState(correction?.category || PC_CATEGORIES[0] || 'Travel');
+  const [customCategory, setCustomCategory] = useState('');
+  const [vendor, setVendor] = useState(correction?.vendor || '');
+  const [expenseDate, setExpenseDate] = useState(correction?.expense_date?.slice(0, 10) || pettyCashToday());
+  const [paymentMode, setPaymentMode] = useState(correction?.payment_mode || PC_PAYMENT_MODES[0] || 'Cash');
+  const [paymentRef, setPaymentRef] = useState(correction?.payment_ref || '');
+  const [description, setDescription] = useState(correction?.description || '');
+  const [noBillReason, setNoBillReason] = useState('');
+  const [ocrData, setOcrData] = useState<PettyCashOcrData | null>(null);
 
-  const pickImage = async (fromCamera: boolean) => {
-    try {
-      const perm = fromCamera
-        ? await ImagePicker.requestCameraPermissionsAsync()
-        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+  const effectiveThreshold = proofThreshold ?? 500;
+  const spendAmount = Number(amount) || 0;
+  const requiresProof = !correction && spendAmount > effectiveThreshold;
+  const missingProof = requiresProof && proofs.length === 0;
+  const needsNoBillReason = !correction && !requiresProof && proofs.length === 0;
+  const missingNoBillReason = needsNoBillReason && noBillReason.trim().length < 10;
+  const billBeforeRequest = !correction && !!requestDate && !!expenseDate && expenseDate < requestDate;
+  const badDate = !correction && (!/^\d{4}-\d{2}-\d{2}$/.test(expenseDate) || expenseDate > pettyCashToday());
+  const spendCents = Math.round(Number(amount) * 100);
+  const validAmount = !!amount && Number.isFinite(spendCents) && Number(amount) === spendCents / 100 && spendCents > 0 && spendCents <= Math.round(balance * 100);
+  const remaining = (Math.round(balance * 100) - spendCents) / 100;
+  const { clientDuplicate, clientSimilar } = useMemo(
+    () => findClientDuplicates(existingExpenses, correction, paymentRef, paymentMode, amount, vendor, expenseDate),
+    [existingExpenses, correction, paymentRef, paymentMode, amount, vendor, expenseDate]
+  );
+  const isBlockedDuplicate = Boolean(ocrData?.is_duplicate_ref || clientDuplicate);
+  const duplicateMessage = ocrData?.is_duplicate_ref ? ocrData.duplicate_warning : clientDuplicate;
+  const similarWarning = !isBlockedDuplicate ? ocrData?.duplicate_warning || clientSimilar : null;
 
-      if (!perm.granted) {
-        Alert.alert(
-          'Permission Required',
-          `Please grant ${fromCamera ? 'camera' : 'photo library'} access to attach receipts.`
-        );
-        return;
-      }
-
-      haptics.tap();
-      const result = fromCamera
-        ? await ImagePicker.launchCameraAsync({
-            mediaTypes: ['images'],
-            quality: 0.8,
-            allowsEditing: false,
-          })
-        : await ImagePicker.launchImageLibraryAsync({
-            mediaTypes: ['images'],
-            quality: 0.8,
-            allowsEditing: false,
-          });
-
-      if (!result.canceled && result.assets && result.assets.length > 0) {
-        setReceiptUri(result.assets[0].uri);
-        haptics.tap();
-      }
-    } catch {
-      Alert.alert('Error', 'Could not open camera or gallery');
+  const handleOcrExtracted = (ocr: PettyCashOcrData) => {
+    setOcrData(ocr);
+    setError('');
+    if (ocr.amount !== null && ocr.amount > 0) setAmount(String(ocr.amount));
+    if (ocr.vendor) setVendor(ocr.vendor);
+    if (ocr.payment_mode) setPaymentMode(ocr.payment_mode);
+    if (ocr.payment_ref) setPaymentRef(ocr.payment_ref);
+    if (ocr.date) setExpenseDate(ocr.date);
+    if (ocr.category_hint) {
+      const matched = PC_CATEGORIES.find((c) => c.toLowerCase() === ocr.category_hint?.toLowerCase());
+      if (matched) setSelectedCategory(matched);
     }
+    if (ocr.summary) setDescription(ocr.summary);
   };
 
-  const handleSave = async () => {
-    if (isNaN(numAmount) || numAmount <= 0) {
-      Alert.alert('Invalid Amount', 'Please enter a valid bill amount.');
-      return;
-    }
+  const disabled =
+    busy ||
+    uploading ||
+    (!!correction && !proofs.length) ||
+    (!correction && !validAmount) ||
+    missingProof ||
+    missingNoBillReason ||
+    billBeforeRequest ||
+    badDate ||
+    description.trim().length < 3 ||
+    isBlockedDuplicate ||
+    (!correction && !vendor.trim()) ||
+    (selectedCategory === 'custom' && !customCategory.trim());
 
-    if (!vendor.trim()) {
-      Alert.alert('Missing Vendor', 'Please enter the vendor, shop, or payee name.');
-      return;
-    }
-
-    if (paymentMode !== 'Cash' && !paymentRef.trim()) {
-      Alert.alert(
-        'Missing Reference',
-        `Please enter the transaction reference / UTR number for ${paymentMode} payment.`
-      );
-      return;
-    }
-
-    if (requiresProof && !receiptUri) {
-      Alert.alert(
-        'Receipt Required',
-        `Expenses over ₹${proofThreshold} require a valid bill/receipt upload.`
-      );
-      return;
-    }
-
-    if (!receiptUri && (!noBillReason.trim() || noBillReason.trim().length < 5)) {
-      Alert.alert(
-        'Missing Reason',
-        'Please provide a brief reason why no bill was provided (e.g. Local auto rickshaw fare).'
-      );
-      return;
-    }
-
-    const finalCategory = isCustomCategory
-      ? customCategory.trim() || 'Miscellaneous'
-      : category;
-
+  const save = async () => {
+    if (disabled || saving.current) return;
+    saving.current = true;
+    setBusy(true);
+    setError('');
+    const custom = customCategory.trim();
+    const category =
+      (selectedCategory === 'custom' || selectedCategory === 'Other') && custom ? custom : selectedCategory === 'custom' ? 'Other' : selectedCategory || 'General';
     try {
-      setSubmitting(true);
-      haptics.tap();
-
-      const documents: { upload_id: string; file_name: string; file_url?: string }[] = [];
-
-      // 1. Upload receipt if attached
-      if (receiptUri) {
-        setUploadStatus('Uploading bill receipt...');
-        const uploadRes = await pettyCashService.uploadReceipt(
-          receiptUri,
-          `receipt_${Date.now()}.jpg`,
-          'image/jpeg'
-        );
-        documents.push({
-          upload_id: uploadRes.upload_id,
-          file_name: uploadRes.file_name,
-          file_url: uploadRes.file_url,
+      if (correction) {
+        await pettyCashService.updateExpense(correction.id, { organization_id: org, action: 'correct', documents: proofs, remark: description });
+        toast.success('Corrected proof submitted');
+      } else {
+        const res = await pettyCashService.recordExpense(requestId, {
+          organization_id: org,
+          amount,
+          description,
+          category,
+          vendor,
+          expense_date: expenseDate,
+          payment_mode: paymentMode,
+          payment_ref: paymentRef,
+          spend_mode: spendMode,
+          documents: proofs,
+          ...(proofs.length === 0 ? { no_bill_reason: noBillReason.trim() } : {}),
+          idempotency_key: key,
         });
+        if (res.warning) toast.warning('Saved with a Fraud Guard note', res.warning);
+        else toast.success(`₹${amount} logged against ${requestNo}`);
       }
-
-      // 2. Record the expense with duplicate/fraud check
-      setUploadStatus('Verifying & saving expense...');
-      await pettyCashService.recordExpense(requestId, {
-        amount: numAmount,
-        vendor: vendor.trim(),
-        category: finalCategory,
-        expense_date: expenseDate,
-        payment_mode: paymentMode,
-        payment_ref: paymentRef.trim() || undefined,
-        spend_mode: spendMode,
-        no_bill_reason: !receiptUri ? noBillReason.trim() : undefined,
-        remarks: remarks.trim() || undefined,
-        documents: documents.length > 0 ? documents : undefined,
-      });
-
-      await queryClient.invalidateQueries({ queryKey: ['petty-cash'] });
-
-      haptics.success();
-      Alert.alert('Expense Logged', `₹${numAmount} logged against ${requestNo}.`, [
-        {
-          text: 'Done',
-          onPress: () => router.back(),
-        },
-      ]);
-    } catch (err) {
-      Alert.alert('Error', err instanceof Error ? err.message : 'Could not log expense');
+      onSaved();
+    } catch (e) {
+      setError(friendlyError(e, 'Expense failed'));
     } finally {
-      setSubmitting(false);
-      setUploadStatus('');
+      saving.current = false;
+      setBusy(false);
     }
   };
+
+  const ocrMatches = ocrData?.amount !== null && ocrData?.amount !== undefined && Number(amount) === ocrData.amount;
 
   return (
-    <SafeAreaView
-      style={[styles.safeArea, { backgroundColor: colors.background }]}
-      edges={['top', 'bottom', 'left', 'right']}
-    >
-      {/* Header */}
-      <View style={[styles.header, { borderBottomColor: colors.border, backgroundColor: colors.surface }]}>
-        <TouchableOpacity
-          onPress={() => router.back()}
-          style={[
-            styles.iconButton,
-            { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)' },
-          ]}
-        >
-          <Ionicons name="arrow-back" size={20} color={colors.textPrimary} />
-        </TouchableOpacity>
-        <View style={styles.headerTitleCol}>
-          <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>
-            Record Spend / Bill
-          </Text>
-          <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>
-            Log settlement expense for {requestNo}
+    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom', 'left', 'right']}>
+      <View style={styles.header}>
+        <IconButton icon="close" accessibilityLabel="Close" onPress={onClose} />
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.title, { color: colors.textPrimary }]}>{correction ? 'Correct rejected proof' : 'Record expense'}</Text>
+          <Text style={[styles.sub, { color: colors.textSecondary }]}>
+            {requestNo} • Available: {formatINR(balance)}
           </Text>
         </View>
-        <View style={{ width: 36 }} />
       </View>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+          {correction ? (
+            <PcNotice text={`₹${correction.amount}: ${correction.description || correction.vendor}. Replacing proof does not deduct cash again.`} />
+          ) : (
+            <>
+              <PcField label="Amount (₹)" required value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0.00" />
+              <PcField
+                label="Date (YYYY-MM-DD)"
+                required
+                value={expenseDate}
+                onChangeText={setExpenseDate}
+                maxLength={10}
+                hint={requestDate ? `Between ${requestDate} and ${pettyCashToday()}` : `Not after ${pettyCashToday()}`}
+              />
+              {validAmount ? <Text style={[styles.remaining, { color: colors.success }]}>Remaining after this expense: {formatINR(remaining)}</Text> : null}
+              <PcLabel required>Spend Mode / Type</PcLabel>
+              <ChipRow<'Operation' | 'Client'>
+                options={['Operation', 'Client']}
+                labels={{ Operation: 'Operational Spend', Client: 'Client Spend' }}
+                value={spendMode}
+                onChange={setSpendMode}
+              />
+              <View style={{ height: 12 }} />
 
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        {/* 1. Spend Mode Selector: Operation vs Client (Web Parity) */}
-        <Text style={[styles.sectionLabel, { color: colors.textPrimary }]}>
-          SPEND MODE / TYPE *
-        </Text>
-        <View style={styles.spendModeGrid}>
-          <PressableScale
-            onPress={() => {
-              haptics.select();
-              setSpendMode('Operation');
-            }}
-            style={[
-              styles.spendModeBtn,
-              {
-                backgroundColor:
-                  spendMode === 'Operation'
-                    ? colors.primaryFill
-                    : colors.surface,
-                borderColor:
-                  spendMode === 'Operation' ? colors.primaryFill : colors.border,
-              },
-            ]}
-          >
-            <Ionicons
-              name="business-outline"
-              size={16}
-              color={spendMode === 'Operation' ? '#FFFFFF' : colors.textPrimary}
-            />
-            <Text
-              style={[
-                styles.spendModeBtnText,
-                { color: spendMode === 'Operation' ? '#FFFFFF' : colors.textPrimary },
-              ]}
-            >
-              Operational Spend
-            </Text>
-          </PressableScale>
-
-          <PressableScale
-            onPress={() => {
-              haptics.select();
-              setSpendMode('Client');
-            }}
-            style={[
-              styles.spendModeBtn,
-              {
-                backgroundColor:
-                  spendMode === 'Client'
-                    ? colors.primaryFill
-                    : colors.surface,
-                borderColor:
-                  spendMode === 'Client' ? colors.primaryFill : colors.border,
-              },
-            ]}
-          >
-            <Ionicons
-              name="people-outline"
-              size={16}
-              color={spendMode === 'Client' ? '#FFFFFF' : colors.textPrimary}
-            />
-            <Text
-              style={[
-                styles.spendModeBtnText,
-                { color: spendMode === 'Client' ? '#FFFFFF' : colors.textPrimary },
-              ]}
-            >
-              Client Spend
-            </Text>
-          </PressableScale>
-        </View>
-
-        {/* 2. Amount Input & Dynamic Remaining Indicator */}
-        <Text style={[styles.sectionLabel, { color: colors.textPrimary, marginTop: 18 }]}>
-          EXPENSE AMOUNT (₹) *
-        </Text>
-        <View
-          style={[
-            styles.amountInputRow,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
-            },
-          ]}
-        >
-          <Text style={[styles.rupeeSymbol, { color: colors.primary }]}>₹</Text>
-          <TextInput
-            placeholder="0.00"
-            placeholderTextColor={colors.textTertiary}
-            value={amount}
-            onChangeText={setAmount}
-            keyboardType="numeric"
-            style={[styles.amountInput, { color: colors.textPrimary }]}
-          />
-        </View>
-
-        {availableBalance > 0 && numAmount > 0 && (
-          <Text
-            style={[
-              styles.remainingText,
-              {
-                color: remainingAfterSpend >= 0 ? '#10B981' : colors.error,
-              },
-            ]}
-          >
-            Remaining balance after this expense: {formatINR(remainingAfterSpend)}
-          </Text>
-        )}
-
-        {/* 3. Vendor / Payee */}
-        <Text style={[styles.sectionLabel, { color: colors.textPrimary, marginTop: 18 }]}>
-          VENDOR / PAYEE *
-        </Text>
-        <TextInput
-          placeholder="e.g. Stationery Mart, Uber, Local Hardware Shop, Tea Stall"
-          placeholderTextColor={colors.textTertiary}
-          value={vendor}
-          onChangeText={setVendor}
-          style={[
-            styles.input,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
-              color: colors.textPrimary,
-            },
-          ]}
-        />
-
-        {/* 4. Category Selector (with custom category support) */}
-        <View style={styles.catHeaderRow}>
-          <Text style={[styles.sectionLabel, { color: colors.textPrimary, marginTop: 18, marginBottom: 0 }]}>
-            EXPENSE CATEGORY *
-          </Text>
-          {isCustomCategory && (
-            <TouchableOpacity
-              onPress={() => {
-                setIsCustomCategory(false);
-                setCategory(PC_CATEGORIES[0]);
-              }}
-              style={{ marginTop: 18 }}
-            >
-              <Text style={[styles.linkText, { color: colors.primary }]}>Select from list</Text>
-            </TouchableOpacity>
-          )}
-        </View>
-
-        {!isCustomCategory ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsScroll}>
-            {PC_CATEGORIES.map((cat) => {
-              const isSelected = category === cat;
-              return (
-                <TouchableOpacity
-                  key={cat}
-                  onPress={() => {
-                    haptics.select();
-                    setCategory(cat);
-                  }}
-                  style={[
-                    styles.categoryChip,
-                    isSelected
-                      ? { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill }
-                      : {
-                          backgroundColor: colors.surface,
-                          borderColor: colors.border,
-                        },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.chipText,
-                      { color: isSelected ? '#FFFFFF' : colors.textPrimary },
-                    ]}
-                  >
-                    {cat}
+              {ocrData ? (
+                <PcCard style={{ borderColor: ocrData.status === 'FAILED' ? colors.error : ocrMatches ? colors.success : colors.warning }}>
+                  <Text style={[styles.ocrTitle, { color: colors.textPrimary }]}>
+                    Vision AI Receipt Extraction ({ocrData.confidence}% confidence) • {ocrData.payment_mode || 'Receipt'}
                   </Text>
-                </TouchableOpacity>
-              );
-            })}
-            <TouchableOpacity
-              onPress={() => {
-                haptics.select();
-                setIsCustomCategory(true);
-              }}
-              style={[
-                styles.categoryChip,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                },
-              ]}
-            >
-              <Text style={[styles.chipText, { color: colors.primary }]}>+ Other / Custom</Text>
-            </TouchableOpacity>
-          </ScrollView>
-        ) : (
-          <TextInput
-            placeholder="Type custom category name (e.g. Courier, Legal Stamp)..."
-            placeholderTextColor={colors.textTertiary}
-            value={customCategory}
-            onChangeText={setCustomCategory}
-            autoFocus
-            style={[
-              styles.input,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.primary,
-                color: colors.textPrimary,
-                marginTop: 8,
-              },
-            ]}
+                  <Text style={[styles.meta, { color: colors.textSecondary }]}>{ocrData.summary}</Text>
+                  {ocrData.amount !== null ? (
+                    <View style={styles.ocrRow}>
+                      <Text style={[styles.meta, { color: colors.textPrimary, flex: 1 }]}>
+                        Receipt Value: ₹{ocrData.amount} — {ocrMatches ? 'Matches entered amount' : `Entered: ₹${amount || 0}`}
+                      </Text>
+                      {!ocrMatches ? <PcButton compact tone="secondary" label={`Apply ₹${ocrData.amount}`} onPress={() => setAmount(String(ocrData.amount))} /> : null}
+                    </View>
+                  ) : null}
+                  {ocrData.status === 'FAILED' ? (
+                    <Text style={[styles.meta, { color: colors.error }]}>Warning: This payment screenshot appears to be marked as FAILED or DECLINED.</Text>
+                  ) : null}
+                  {ocrData.amount !== null && ocrData.amount > balance ? (
+                    <Text style={[styles.meta, { color: colors.error }]}>
+                      Warning: Receipt amount (₹{ocrData.amount}) exceeds remaining balance (₹{balance}).
+                    </Text>
+                  ) : null}
+                </PcCard>
+              ) : null}
+
+              <PcField label="Vendor / payee" required value={vendor} onChangeText={setVendor} maxLength={200} placeholder="e.g. Stationery Mart, Uber, Local Hardware" />
+              <PcLabel>Category</PcLabel>
+              <ChipRow options={[...PC_CATEGORIES, 'custom']} labels={{ custom: 'Other / Custom…' }} value={selectedCategory} onChange={setSelectedCategory} />
+              <View style={{ height: 12 }} />
+              {selectedCategory === 'custom' ? (
+                <PcField label="Custom category" required value={customCategory} onChangeText={setCustomCategory} placeholder="Type custom category name…" />
+              ) : null}
+              <PcLabel>Payment mode</PcLabel>
+              <ChipRow options={PC_PAYMENT_MODES} value={paymentMode} onChange={setPaymentMode} />
+              <View style={{ height: 12 }} />
+              <PcField label="Payment reference (required except cash)" value={paymentRef} onChangeText={setPaymentRef} placeholder="UPI Ref / UTR / Txn ID" />
+            </>
+          )}
+
+          <PcField
+            label={correction ? 'Correction note' : 'Description / purpose'}
+            required
+            value={description}
+            onChangeText={setDescription}
+            multiline
+            maxLength={2000}
+            placeholder="Brief explanation of the expense..."
           />
-        )}
 
-        {/* 5. Payment Mode & Reference */}
-        <Text style={[styles.sectionLabel, { color: colors.textPrimary, marginTop: 18 }]}>
-          PAYMENT MODE *
-        </Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsScroll}>
-          {PC_PAYMENT_MODES.map((mode) => {
-            const isSelected = paymentMode === mode;
-            return (
-              <TouchableOpacity
-                key={mode}
-                onPress={() => {
-                  haptics.select();
-                  setPaymentMode(mode);
-                }}
-                style={[
-                  styles.categoryChip,
-                  isSelected
-                    ? { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill }
-                    : {
-                        backgroundColor: colors.surface,
-                        borderColor: colors.border,
-                      },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.chipText,
-                    { color: isSelected ? '#FFFFFF' : colors.textPrimary },
-                  ]}
-                >
-                  {mode}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-
-        {paymentMode !== 'Cash' && (
-          <>
-            <Text style={[styles.sectionLabel, { color: colors.textPrimary, marginTop: 14 }]}>
-              TRANSACTION REFERENCE / UTR *
-            </Text>
-            <TextInput
-              placeholder="Enter UPI reference, bank UTR, or txn ID"
-              placeholderTextColor={colors.textTertiary}
-              value={paymentRef}
-              onChangeText={setPaymentRef}
-              style={[
-                styles.input,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                  color: colors.textPrimary,
-                },
-              ]}
+          {!correction && spendAmount > 0 ? (
+            <PcNotice
+              tone={requiresProof ? 'warning' : 'success'}
+              text={
+                requiresProof
+                  ? `Bill / Proof Mandatory (Amount > ₹${effectiveThreshold}). Property rule requires a valid bill/receipt upload for expenses over ₹${effectiveThreshold}.`
+                  : `No Bill Required (Amount ≤ ₹${effectiveThreshold}). Property allows bill-free recording up to ₹${effectiveThreshold}. If you have no bill, give the reason below.`
+              }
             />
-          </>
-        )}
+          ) : null}
 
-        {/* 6. Expense Date */}
-        <Text style={[styles.sectionLabel, { color: colors.textPrimary, marginTop: 18 }]}>
-          EXPENSE DATE
-        </Text>
-        <TextInput
-          placeholder="YYYY-MM-DD"
-          placeholderTextColor={colors.textTertiary}
-          value={expenseDate}
-          onChangeText={setExpenseDate}
-          style={[
-            styles.input,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
-              color: colors.textPrimary,
-            },
-          ]}
-        />
+          <ProofPicker
+            org={org}
+            requestId={requestId}
+            value={proofs}
+            onChange={(next) => {
+              setProofs(next);
+              if (next.length === 0) {
+                setOcrData(null);
+                setError('');
+              }
+            }}
+            disabled={busy}
+            onBusyChange={setUploading}
+            onOcrExtracted={handleOcrExtracted}
+            label={
+              correction
+                ? 'Replacement bills / receipts'
+                : requiresProof
+                  ? 'Bills / receipts / payment screenshots (Required)'
+                  : 'Bills / receipts / payment screenshots (Optional)'
+            }
+          />
 
-        {/* 7. Proof Rule Dynamic Badge (Web Parity) */}
-        {numAmount > 0 && (
-          <View
-            style={[
-              styles.proofRuleCard,
-              {
-                backgroundColor: requiresProof
-                  ? isDark
-                    ? 'rgba(255, 159, 10, 0.12)'
-                    : '#FFFBEB'
-                  : isDark
-                  ? 'rgba(52, 199, 89, 0.1)'
-                  : '#F0FDF4',
-                borderColor: requiresProof
-                  ? isDark
-                    ? 'rgba(255, 159, 10, 0.3)'
-                    : '#FDE68A'
-                  : isDark
-                  ? 'rgba(52, 199, 89, 0.25)'
-                  : '#BBF7D0',
-              },
-            ]}
-          >
-            <Ionicons
-              name={requiresProof ? 'warning-outline' : 'checkmark-circle-outline'}
-              size={18}
-              color={requiresProof ? colors.warning : '#10B981'}
-            />
-            <View style={{ flex: 1 }}>
-              <Text
-                style={[
-                  styles.proofRuleTitle,
-                  { color: requiresProof ? (isDark ? '#FCD34D' : '#92400E') : isDark ? '#86EFAC' : '#166534' },
-                ]}
-              >
-                {requiresProof
-                  ? `Bill / Proof Mandatory (Amount > ₹${proofThreshold})`
-                  : `No Bill Required (Amount ≤ ₹${proofThreshold})`}
-              </Text>
-              <Text
-                style={[
-                  styles.proofRuleDesc,
-                  { color: requiresProof ? (isDark ? '#FDE68A' : '#B45309') : isDark ? '#BBF7D0' : '#15803D' },
-                ]}
-              >
-                {requiresProof
-                  ? `Property rule requires a valid bill/receipt upload for expenses over ₹${proofThreshold}.`
-                  : `Property allows bill-free recording up to ₹${proofThreshold}. If you have no bill, provide the reason below.`}
-              </Text>
-            </View>
-          </View>
-        )}
-
-        {/* 8. Receipt / Bill Photo Upload */}
-        <Text style={[styles.sectionLabel, { color: colors.textPrimary, marginTop: 18 }]}>
-          BILL / RECEIPT PHOTO {requiresProof ? '*' : '(OPTIONAL)'}
-        </Text>
-        {receiptUri ? (
-          <View
-            style={[
-              styles.receiptPreviewCard,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-              },
-            ]}
-          >
-            <Image source={{ uri: receiptUri }} style={styles.receiptPreviewImage} />
-            <View style={styles.receiptActionsCol}>
-              <Text style={[styles.receiptSuccessText, { color: '#10B981' }]}>
-                Receipt attached
-              </Text>
-              <View style={styles.receiptBtnRow}>
-                <TouchableOpacity
-                  onPress={() => pickImage(true)}
-                  style={[styles.smallActionBtn, { borderColor: colors.border }]}
-                >
-                  <Text style={[styles.smallActionBtnText, { color: colors.textPrimary }]}>Retake</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() => setReceiptUri(null)}
-                  style={[styles.smallActionBtn, { borderColor: colors.error }]}
-                >
-                  <Text style={[styles.smallActionBtnText, { color: colors.error }]}>Remove</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </View>
-        ) : (
-          <View style={styles.photoPickerRow}>
-            <TouchableOpacity
-              onPress={() => pickImage(true)}
-              style={[
-                styles.photoPickerBtn,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                },
-              ]}
-            >
-              <Ionicons name="camera-outline" size={20} color={colors.primary} />
-              <Text style={[styles.photoPickerText, { color: colors.textPrimary }]}>Take Photo</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={() => pickImage(false)}
-              style={[
-                styles.photoPickerBtn,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                },
-              ]}
-            >
-              <Ionicons name="images-outline" size={20} color={colors.primary} />
-              <Text style={[styles.photoPickerText, { color: colors.textPrimary }]}>From Gallery</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {/* 9. Reason There Is No Bill (Web Parity) */}
-        {!receiptUri && (
-          <>
-            <Text style={[styles.sectionLabel, { color: colors.textPrimary, marginTop: 18 }]}>
-              REASON FOR NO BILL / RECEIPT *
-            </Text>
-            <TextInput
-              placeholder="e.g. Auto rickshaw fare, driver gives no receipt, or local roadside tea stall..."
-              placeholderTextColor={colors.textTertiary}
+          {needsNoBillReason ? (
+            <PcField
+              label="Reason there is no bill"
+              required
               value={noBillReason}
               onChangeText={setNoBillReason}
               multiline
-              numberOfLines={2}
-              style={[
-                styles.textArea,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                  color: colors.textPrimary,
-                },
-              ]}
+              maxLength={500}
+              placeholder="e.g. Auto rickshaw fare, driver gives no receipt"
+              hint="At least 10 characters"
             />
-          </>
-        )}
+          ) : null}
+          {billBeforeRequest ? <PcNotice tone="error" text={`Bill date cannot be before the request date (${requestDate}).`} /> : null}
+          {similarWarning ? <PcNotice tone="warning" text={`Possible duplicate: ${similarWarning} Accounts will see this note.`} /> : null}
+          {isBlockedDuplicate ? (
+            <PcNotice
+              tone="error"
+              text={`Fraud Guard: Duplicate Claim Blocked. ${duplicateMessage || ''} Submitting identical or already processed transactions is prohibited.`}
+            />
+          ) : null}
+          {missingProof ? <PcNotice tone="error" text={`Please attach bill/receipt proof before submitting (amount exceeds ₹${effectiveThreshold}).`} /> : null}
+          {error ? <PcNotice tone="error" text={error} /> : null}
 
-        {/* 10. Description / Purpose */}
-        <Text style={[styles.sectionLabel, { color: colors.textPrimary, marginTop: 18 }]}>
-          DESCRIPTION / NOTES
-        </Text>
-        <TextInput
-          placeholder="Brief explanation of the expense..."
-          placeholderTextColor={colors.textTertiary}
-          value={remarks}
-          onChangeText={setRemarks}
-          multiline
-          numberOfLines={2}
-          style={[
-            styles.textArea,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
-              color: colors.textPrimary,
-            },
-          ]}
-        />
-      </ScrollView>
-
-      {/* Save Button Footer */}
-      <View
-        style={[
-          styles.footer,
-          {
-            backgroundColor: colors.surface,
-            borderTopColor: colors.border,
-          },
-        ]}
-      >
-        <PressableScale
-          onPress={handleSave}
-          disabled={submitting}
-          style={[
-            styles.saveButton,
-            { backgroundColor: colors.primaryFill },
-            submitting && { opacity: 0.7 },
-          ]}
-        >
-          {submitting ? (
-            <View style={styles.savingRow}>
-              <ActivityIndicator size="small" color="#FFFFFF" />
-              <Text style={styles.saveButtonText}>{uploadStatus || 'Saving...'}</Text>
-            </View>
-          ) : (
-            <>
-              <Ionicons name="checkmark-circle-outline" size={18} color="#FFFFFF" />
-              <Text style={styles.saveButtonText}>Record Expense</Text>
-            </>
-          )}
-        </PressableScale>
-      </View>
+          <PcButton
+            label={busy ? 'Saving…' : correction ? 'Submit corrected proof' : 'Save expense'}
+            busy={busy}
+            disabled={disabled}
+            onPress={save}
+            style={{ marginTop: 4, marginBottom: 32 }}
+          />
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1 },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-  },
-  iconButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerTitleCol: { flex: 1, alignItems: 'center' },
-  headerTitle: { fontSize: 16, fontWeight: '700' },
-  headerSubtitle: { fontSize: 11, marginTop: 2 },
-  scrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 40,
-  },
-  sectionLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.3,
-    marginBottom: 8,
-  },
-  spendModeGrid: {
-    flexDirection: 'row',
-    gap: 10,
-    marginBottom: 4,
-  },
-  spendModeBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  spendModeBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  amountInputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    height: 52,
-  },
-  rupeeSymbol: {
-    fontSize: 22,
-    fontWeight: '700',
-    marginRight: 8,
-  },
-  amountInput: {
-    flex: 1,
-    fontSize: 20,
-    fontWeight: '700',
-    paddingVertical: 0,
-  },
-  remainingText: {
-    fontSize: 12,
-    fontWeight: '600',
-    marginTop: 6,
-    marginLeft: 2,
-  },
-  input: {
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
-    fontSize: 14,
-  },
-  textArea: {
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 12,
-    fontSize: 14,
-    lineHeight: 20,
-    height: 76,
-    textAlignVertical: 'top',
-  },
-  catHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  linkText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  chipsScroll: {
-    flexDirection: 'row',
-    marginBottom: 4,
-  },
-  categoryChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 10,
-    borderWidth: 1,
-    marginRight: 8,
-  },
-  chipText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  proofRuleCard: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-    padding: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    marginTop: 18,
-  },
-  proofRuleTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  proofRuleDesc: {
-    fontSize: 11,
-    lineHeight: 16,
-    marginTop: 2,
-  },
-  photoPickerRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  photoPickerBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-  },
-  photoPickerText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  receiptPreviewCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-    gap: 12,
-  },
-  receiptPreviewImage: {
-    width: 64,
-    height: 64,
-    borderRadius: 8,
-  },
-  receiptActionsCol: {
-    flex: 1,
-  },
-  receiptSuccessText: {
-    fontSize: 12,
-    fontWeight: '700',
-    marginBottom: 6,
-  },
-  receiptBtnRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  smallActionBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 6,
-    borderWidth: 1,
-  },
-  smallActionBtnText: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  footer: {
-    padding: 16,
-    borderTopWidth: 1,
-  },
-  saveButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 14,
-    borderRadius: 12,
-    gap: 8,
-  },
-  savingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  saveButtonText: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-    fontSize: 15,
-  },
+  safe: { flex: 1 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8 },
+  title: { fontSize: 19, fontWeight: '800' },
+  sub: { fontSize: 12, marginTop: 2 },
+  scroll: { paddingHorizontal: 16, paddingBottom: 40 },
+  remaining: { fontSize: 12, fontWeight: '700', marginTop: -4, marginBottom: 12 },
+  meta: { fontSize: 12, marginTop: 4, lineHeight: 17 },
+  ocrTitle: { fontSize: 13, fontWeight: '800' },
+  ocrRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
 });

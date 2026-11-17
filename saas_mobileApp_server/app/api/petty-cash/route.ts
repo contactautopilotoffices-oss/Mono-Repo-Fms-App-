@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
       query = query.eq('assigned_allocator_id', access.user.id).eq('status', 'submitted');
       break;
     case 'approvals':
-      query = query.eq('assigned_approver_id', access.user.id).eq('status', 'pending_approval');
+      query = query.eq('assigned_approver_id', access.user.id).eq('workflow_version', 2).eq('status', 'pending_approval');
       break;
     case 'disbursements':
       if (!access.canDisburse) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });

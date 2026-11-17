@@ -82,6 +82,52 @@ export async function POST(
     body,
   });
 
+  if (!error && data) {
+    // Web: link this request's recent Vision OCR file hashes (and any Fraud Guard warning) to the saved
+    // expense's activity row, so a re-used receipt is caught by the file-hash check next time.
+    try {
+      const { data: recentScans } = await admin
+        .from('petty_cash_activity')
+        .select('metadata')
+        .eq('request_id', id)
+        .eq('action', 'vision_ocr_scan')
+        .order('created_at', { ascending: false })
+        .limit(5);
+
+      const fileHashes = (recentScans || []).map((s) => (s.metadata as any)?.file_hash).filter(Boolean);
+
+      if (fileHashes.length > 0 || dupCheck.warning) {
+        const { data: lastAct } = await admin
+          .from('petty_cash_activity')
+          .select('id, remark, metadata')
+          .eq('request_id', id)
+          .eq('action', 'expense_recorded')
+          .eq('metadata->>expense_id', (data as { id: string }).id)
+          .limit(1)
+          .maybeSingle();
+
+        if (lastAct) {
+          // A fuzzy fraud match is saved, not blocked; the remark shows it on the timeline accounts reviews.
+          await admin
+            .from('petty_cash_activity')
+            .update({
+              ...(dupCheck.warning ? { remark: `${lastAct.remark || ''} [Fraud Guard: ${dupCheck.warning}]`.trim() } : {}),
+              metadata: {
+                ...((lastAct.metadata as any) || {}),
+                ...(fileHashes.length > 0 ? { file_hashes: fileHashes } : {}),
+                ...(dupCheck.warning ? { fraud_warning: dupCheck.warning } : {}),
+              },
+            })
+            .eq('id', lastAct.id);
+        }
+      }
+    } catch (e) {
+      console.warn('Metadata linking warning:', e);
+    }
+  }
   if (error) return pcError(error);
-  return NextResponse.json({ expense: data }, { status: 201 });
+  return NextResponse.json(
+    { expense: data, ...(dupCheck.warning ? { warning: dupCheck.warning } : {}) },
+    { status: 201 }
+  );
 }
