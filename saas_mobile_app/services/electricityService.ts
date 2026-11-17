@@ -388,6 +388,19 @@ export const electricityService = {
     };
   },
 
+  // ── Spreadsheet logger readings (web properties/[id]/facility-readings) ──
+  /** The month's rows for one sheet plus the latest pre-month row per meter (carry-forward seed). */
+  async fetchFacilityReadings(propertyId: string, month: string, categoryId: string) {
+    const res = await serverApi.get<{ readings: any[] }>('/api/electricity/facility-readings', { propertyId, month, categoryId });
+    return { success: !res.error, data: Array.isArray(res.data?.readings) ? res.data!.readings : [], error: res.error };
+  },
+
+  /** Web handleSave: bulk upsert on (meter_id, reading_date) + the legacy electricity_readings dual-write. */
+  async saveFacilityReadings(propertyId: string, readings: any[]) {
+    const res = await serverApi.post<{ success: boolean; count: number }>('/api/electricity/facility-readings', { propertyId, readings });
+    return { success: !res.error, data: res.data ?? null, error: res.error };
+  },
+
   // ── Save Multiplier (edit in place via updateExistingId, else new version) ─
   async createMultiplier(payload: MultiplierSavePayload) {
     const res = await serverApi.post<MeterMultiplier>('/api/electricity/meter-multipliers', payload);

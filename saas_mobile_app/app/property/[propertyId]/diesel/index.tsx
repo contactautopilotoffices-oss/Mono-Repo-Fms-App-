@@ -1534,6 +1534,15 @@ export default function DieselScreen() {
                   <Ionicons name="grid-outline" size={15} color={colors.primary} />
                   <Text style={[styles.quickActionText, { color: colors.text }]}>Register</Text>
                 </TouchableOpacity>
+                {/* Web DieselStaffDashboard "Spreadsheet" view, phone layout */}
+                <TouchableOpacity
+                  style={[styles.quickAction, { borderColor: colors.border, backgroundColor: colors.card }]}
+                  onPress={() => router.push(`/property/${propertyId}/diesel/spreadsheet` as any)}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name="create-outline" size={15} color={colors.primary} />
+                  <Text style={[styles.quickActionText, { color: colors.text }]}>Spreadsheet</Text>
+                </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.quickAction, { borderColor: colors.border, backgroundColor: colors.card }]}
                   onPress={() => router.push(`/property/${propertyId}/diesel/scan` as any)}

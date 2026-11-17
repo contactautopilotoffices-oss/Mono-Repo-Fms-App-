@@ -54,6 +54,7 @@ import { MobileElectricityLoggerCard } from "@/components/electricity/MobileElec
 import { MeterEditModal } from "@/components/electricity/MeterEditModal";
 import ElectricityImportModal from "@/components/electricity/ElectricityImportModal";
 import ElectricityBatchLogModal from "@/components/electricity/ElectricityBatchLogModal";
+import { canSeeElectricityBills } from "@/components/electricity/billAccess";
 import { downloadServerFile, cleanServerError } from "@/components/water/serverFile";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -2569,6 +2570,17 @@ const totalUnits = filteredReadings.reduce(
                   <TouchableOpacity style={[styles.toolChip, { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill }]} onPress={() => setShowBatchModal(true)}>
                     <Ionicons name="checkmark-done-outline" size={15} color="#FFFFFF" />
                     <Text style={[styles.toolChipText, { color: '#FFFFFF' }]}>Log All Meters</Text>
+                  </TouchableOpacity>
+                )}
+                {/* Web ElectricityStaffDashboard "Spreadsheet" view (facility sheets), phone layout */}
+                <TouchableOpacity style={[styles.toolChip, { backgroundColor: colors.card, borderColor: colors.border }]} onPress={() => router.push(`/property/${propertyId}/electricity/spreadsheet` as any)}>
+                  <Ionicons name="grid-outline" size={15} color={colors.text} />
+                  <Text style={[styles.toolChipText, { color: colors.text }]}>Spreadsheet</Text>
+                </TouchableOpacity>
+                {canSeeElectricityBills(membership) && (
+                  <TouchableOpacity style={[styles.toolChip, { backgroundColor: colors.card, borderColor: colors.border }]} onPress={() => router.push(`/property/${propertyId}/electricity/bills` as any)}>
+                    <Ionicons name="receipt-outline" size={15} color={colors.text} />
+                    <Text style={[styles.toolChipText, { color: colors.text }]}>Bills</Text>
                   </TouchableOpacity>
                 )}
                 <TouchableOpacity style={[styles.toolChip, { backgroundColor: colors.card, borderColor: colors.border }]} onPress={() => setShowImportModal(true)}>

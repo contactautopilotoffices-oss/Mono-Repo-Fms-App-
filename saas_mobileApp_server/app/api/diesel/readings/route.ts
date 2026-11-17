@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
 import { canManageDiesel } from "../_lib/access";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { checkReadings } from "@/lib/utilities/readingRules";
 import { buildDieselReading, propertyGeneratorIds, saveDieselReading, type DieselReadingRow } from "../_lib/readings";
 
 export async function GET(request: NextRequest) {
@@ -82,6 +83,12 @@ export async function POST(request: NextRequest) {
     const access = await getPropertyAccess(auth.user.id, propertyId);
     if (!access.authorized) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    // Web runs the shared reading rules on every diesel POST (single and batch) before saving.
+    {
+      const invalid = checkReadings("diesel", isBatch ? body.readings : [body]);
+      if (invalid) return NextResponse.json({ error: invalid }, { status: 400 });
     }
 
     const admin = createAdminClient();
