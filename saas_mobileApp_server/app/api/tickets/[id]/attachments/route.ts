@@ -4,8 +4,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
-export const MAX_TICKET_FILES = 5;
-export const MAX_TICKET_FILE_BYTES = 10 * 1024 * 1024;
+// Not exported: a Next.js route file may only export route handlers and route config.
+const MAX_TICKET_FILES = 5;
+const MAX_TICKET_FILE_BYTES = 10 * 1024 * 1024;
 const ALLOWED_EXTENSIONS = ["pdf", "docx", "xlsx", "png", "jpg", "jpeg", "webp"];
 
 export async function GET(
