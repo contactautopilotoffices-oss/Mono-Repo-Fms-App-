@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { deleteCache } from "@/lib/cache";
-import { notifyAfterTicketUpdate } from "@/lib/ticketing/notifications";
 import { isTicketStaff, loadTicketCaller, type TicketCaller } from "@/lib/ticketing/staffAccess";
 
 export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
@@ -183,8 +182,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     // Invalidate dashboard cache for this property
     await deleteCache(`dashboard:${ticket.property_id}:${auth.user.id}`);
 
-    // Push + in-app, same rules as web; WhatsApp/email go out via the tickets outbox trigger
-    await notifyAfterTicketUpdate(id, { assigned_to: updates.assigned_to, status: updates.status });
+    // Ticket push/in-app now come from the DB outbox (web b762d246; Settings -> Notifications -> Tickets matrix), not from this route.
 
     return NextResponse.json({ success: true, ticket: data, data });
   } catch (error) {

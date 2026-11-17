@@ -1,4 +1,11 @@
 /**
+ * NOT CALLED ANY MORE (2026-11-17, matching web commit b762d246):
+ * ticket push / in-app now go out from the DB outbox: trg_tickets_outbox →
+ * event_outbox → web /api/webhooks/process-event → EventProcessor.dispatchTicketPush,
+ * with recipients from Settings → Notifications → Tickets (the Omnichannel matrix).
+ * Calling these too would send every alert twice. Web keeps its afterTicket*
+ * methods for the same reason; kept here so the logic can be compared or restored.
+ *
  * Ticket push + in-app notifications, ported from the web app's
  * backend/services/NotificationService.ts (afterTicket* methods) so a change made
  * from mobile notifies the same people with the same text as the same change on web.

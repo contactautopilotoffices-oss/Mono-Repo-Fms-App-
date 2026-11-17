@@ -3,7 +3,6 @@ import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
 import { createAnonClient } from "@/lib/supabase/client";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { recordTicketResolution } from "@/lib/gamification/scoring";
-import { notifyAfterTicketUpdate } from "@/lib/ticketing/notifications";
 
 /**
  * POST /api/tickets/[id]/resolve
@@ -134,9 +133,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       slaMet,
     });
 
-    // Push + in-app, same rules as web (pending_validation → tenant; closed → team).
-    // WhatsApp/email go out via the tickets outbox trigger.
-    await notifyAfterTicketUpdate(ticketId, { status: finalStatus });
+    // Ticket push/in-app now come from the DB outbox (web b762d246; Settings -> Notifications -> Tickets matrix), not from this route.
 
     return NextResponse.json({
       success: true,

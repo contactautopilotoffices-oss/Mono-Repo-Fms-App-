@@ -5,7 +5,6 @@ import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
 import { classifyTicketEnhanced, logClassification, resolveClassification } from "@/lib/ticketing";
 import { deleteCache } from "@/lib/cache";
 import { processIntelligentAssignment } from "@/lib/ticketing/assignment";
-import { afterCriticalTicketCreated, afterTicketCreated } from "@/lib/ticketing/notifications";
 import { generateNextTicketNumber } from "@/lib/ticketing/ticketNumber";
 import { cannotCreateInternalTicket, isTicketStaff, loadTicketCaller } from "@/lib/ticketing/staffAccess";
 
@@ -376,9 +375,7 @@ export async function POST(request: NextRequest) {
 
   await logClassification(ticket.id, resolution);
 
-  // 3. Push + in-app, same as web (WhatsApp/email go via the tickets outbox trigger)
-  await afterTicketCreated(finalTicket.id);
-  if (finalTicket.priority === "critical") await afterCriticalTicketCreated(finalTicket.id);
+  // 3. Ticket push/in-app now come from the DB outbox (web b762d246; Settings -> Notifications -> Tickets matrix), not from this route.
 
   // Invalidate cache for dashboard
   await deleteCache(`dashboard:${propertyId}:${auth.user.id}`);

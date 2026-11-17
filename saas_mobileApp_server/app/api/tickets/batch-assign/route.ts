@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { deleteCache } from "@/lib/cache";
-import { afterTicketAssigned } from "@/lib/ticketing/notifications";
 
 /**
  * POST /api/tickets/batch-assign
@@ -15,7 +14,7 @@ import { afterTicketAssigned } from "@/lib/ticketing/notifications";
  *  - assigned_to null → back to the waitlist: status 'open', assigned_to/assigned_at null
  *  - one ticket_activity_log row each: action 'assigned' | 'unassigned',
  *    new_value = assignee id or 'waitlist'
- *  - afterTicketAssigned (push + in-app) when assigned, like web NotificationService
+ *  - notifications: sent by the DB outbox trigger (web b762d246), not here
  *  - a ticket that fails is skipped; the response reports updated_count
  *
  * Checks web gets from RLS, made explicit because this server uses the admin client:
@@ -59,7 +58,6 @@ export async function POST(request: NextRequest) {
     const results: any[] = [];
     const failures: { ticket_id: string; error: string }[] = [];
     const auditLogs: Record<string, unknown>[] = [];
-    const notifyIds: string[] = [];
     const touchedProperties = new Set<string>();
     const canAssignByProperty = new Map<string, boolean>();
 
@@ -170,7 +168,6 @@ export async function POST(request: NextRequest) {
         new_value: assignedTo || "waitlist",
       });
 
-      if (assignedTo) notifyIds.push(ticketId);
     }
 
     if (auditLogs.length > 0) {
@@ -178,10 +175,7 @@ export async function POST(request: NextRequest) {
       if (logError) console.error("[tickets/batch-assign] activity log error:", logError);
     }
 
-    // 4. Notify the assignee + property team, like web NotificationService.afterTicketAssigned
-    for (const id of notifyIds) {
-      await afterTicketAssigned(id);
-    }
+    // 4. Ticket push/in-app now come from the DB outbox (web b762d246; Settings -> Notifications -> Tickets matrix), not from this route.
 
     for (const propertyId of touchedProperties) {
       await deleteCache(`dashboard:${propertyId}:${userId}`);

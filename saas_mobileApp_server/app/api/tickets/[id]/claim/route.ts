@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { deleteCache } from "@/lib/cache";
-import { afterTicketAssigned } from "@/lib/ticketing/notifications";
 
 /**
  * Property roles web treats as "staff" on the ticket detail page
@@ -22,7 +21,7 @@ const STAFF_ROLES = ["staff", "technician", "fe", "se", "bms_operator", "securit
  *   3. the ticket's skill group is not manual / vendor-coordinated (is_manual_assign)
  *   4. the caller has an available resolver_stats row for that skill group at this property
  * Then: assigned_to = self, assigned_at, status 'assigned', SLA clock started from
- * sla_hours (default 24), 'assigned' activity row, afterTicketAssigned notifications —
+ * sla_hours (default 24), 'assigned' activity row (notifications via the DB outbox, web b762d246) —
  * exactly the web PATCH assigned_to branch.
  */
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
@@ -130,7 +129,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     });
 
     await deleteCache(`dashboard:${ticket.property_id}:${userId}`);
-    await afterTicketAssigned(ticketId);
+    // Ticket push/in-app now come from the DB outbox (web b762d246; Settings -> Notifications -> Tickets matrix), not from this route.
 
     return NextResponse.json({ success: true, ticket: updated, message: "Request Claimed" });
   } catch (error) {

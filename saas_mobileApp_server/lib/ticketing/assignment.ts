@@ -4,7 +4,6 @@
  * unassigning from mobile re-routes the ticket exactly like web does:
  * skill pool → checked-in first → @mention → persistent round-robin → any active MST/staff.
  */
-import { afterTicketAssigned } from '@/lib/ticketing/notifications';
 
 interface AssignmentResult {
   ticketId: string;
@@ -165,7 +164,7 @@ export async function processIntelligentAssignment(
           .update({ last_assigned_at: new Date().toISOString() })
           .eq('user_id', assignedTo)
           .eq('property_id', propertyId);
-        await afterTicketAssigned(ticket.id, true);
+        // Ticket push/in-app now come from the DB outbox (web b762d246; Settings -> Notifications -> Tickets matrix), not from this route.
       }
 
       results.push({ ticketId: ticket.id, assignedTo, status: assignedTo ? 'assigned' : 'open' });

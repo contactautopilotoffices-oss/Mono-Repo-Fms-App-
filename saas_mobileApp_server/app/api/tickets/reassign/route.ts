@@ -3,7 +3,6 @@ import { getAuthenticatedUser } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { deleteCache } from "@/lib/cache";
 import { processIntelligentAssignment } from "@/lib/ticketing/assignment";
-import { afterTicketReassigned } from "@/lib/ticketing/notifications";
 import { getPropertyOrgId, isTicketStaff, loadTicketCaller } from "@/lib/ticketing/staffAccess";
 
 /**
@@ -127,7 +126,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    await afterTicketReassigned(ticketId);
+    // Ticket push/in-app now come from the DB outbox (web b762d246; Settings -> Notifications -> Tickets matrix), not from this route.
     await deleteCache(`dashboard:${ticket.property_id}:${auth.user.id}`);
 
     return NextResponse.json({ success: true, ticket: data, warning: skillMismatchWarning });

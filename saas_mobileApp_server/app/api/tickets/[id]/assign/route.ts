@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
 import { createAnonClient } from "@/lib/supabase/client";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { afterTicketAssigned } from "@/lib/ticketing/notifications";
 
 /**
  * POST /api/tickets/[id]/assign
@@ -126,8 +125,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       new_value: assigned_to,
     });
 
-    // Push + in-app to the assignee and property team, same as web afterTicketAssigned.
-    await afterTicketAssigned(ticketId);
+    // Ticket push/in-app now come from the DB outbox (web b762d246; Settings -> Notifications -> Tickets matrix), not from this route.
     return NextResponse.json({
       success: true,
       ticket: updatedTicket,
