@@ -46,7 +46,7 @@ type DeptTab = 'board' | 'team' | 'assigned' | 'notifications' | 'send';
 type SuperTab = 'my' | 'assign' | 'alerts';
 
 export default function TasksHome() {
-  const params = useLocalSearchParams<{ tab?: string }>();
+  const params = useLocalSearchParams<{ tab?: string; department?: string }>();
   const access = useTaskAccess();
   const me = access.data;
 
@@ -71,6 +71,9 @@ export default function TasksHome() {
       </Screen>
     );
   }
+  // `?department=Procurement` = the web Procurement module's Tasks tab (ProcurementTasksTab departmentName):
+  // the department board for that department, for superusers too (web shows the board there, not the console).
+  if (params.department) return <DepartmentHome initialTab={params.tab} department={String(params.department)} />;
   if (me.taskRole === 'superuser') return <SuperuserHome initialTab={params.tab} />;
   return <DepartmentHome initialTab={params.tab} />;
 }
@@ -147,10 +150,10 @@ function SuperuserHome({ initialTab }: { initialTab?: string }) {
 // Department view (everyone else)
 // ---------------------------------------------------------------------------------------------------------------
 
-function DepartmentHome({ initialTab }: { initialTab?: string }) {
+function DepartmentHome({ initialTab, department = '' }: { initialTab?: string; department?: string }) {
   const t = useTaskTheme();
   const [range, setRange] = useState<DateRange>(todayRange);
-  const q = useWorkspaceQuery(range);
+  const q = useWorkspaceQuery(range, department);
   const collab = useCollabQuery();
   const ws = q.data;
   const { refreshing, onRefresh } = usePullToRefresh(q.refetch);

@@ -4,9 +4,12 @@
  * Procurement module — mirrors web ProcurementModule.tsx (tabs + role checks) and the
  * procurement-role ProcurementDashboard (Vendor Requests, all-property overview).
  *
- * Not built here (by decision / out of scope): PO Generator, PO schedule / approval,
- * Payment Tracker, Invoice Control (finance); Vendor Discovery (AI agent), Meetings,
- * Mailbox; the Tasks tab (shared task-manager module, no mobile routes); the legacy
+ * Finance tabs (web ProcurementModule): Tasks (opens the Task Manager board for the Procurement
+ * department, = web ProcurementTasksTab departmentName="Procurement"), Payment Tracker (FinanceOverview
+ * + AccountsDashboard), Invoice Control and PO Generator (Beta), with web's visibility rules
+ * (canViewPaymentTracker / canManageCatalogAndPricing || org_admin).
+ *
+ * Not built here (out of scope): Vendor Discovery (AI agent), Meetings, Mailbox; the legacy
  * Property Budgets / Site Pricing tabs (hidden on web: SHOW_LEGACY_PER_PROPERTY_CONTROLS).
  */
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
@@ -33,6 +36,10 @@ import RequisitionsTab from '@/components/procurement/RequisitionsTab';
 import CatalogManagerTab from '@/components/procurement/CatalogManagerTab';
 import FeedbackTab from '@/components/procurement/FeedbackTab';
 import ProcurementSettingsTab from '@/components/procurement/ProcurementSettingsTab';
+import PaymentTrackerTab from '@/components/procurement/finance/tracker/PaymentTrackerTab';
+import InvoiceControl from '@/components/procurement/finance/invoices/InvoiceControl';
+import PoGeneratorTab from '@/components/procurement/finance/poGenerator/PoGeneratorTab';
+import { Btn } from '@/components/procurement/CatalogUi';
 
 // Statuses still waiting on procurement / approval (everything before ordered/delivered,
 // and not rejected/cancelled).
@@ -41,7 +48,9 @@ const PENDING_STATUSES = new Set(['pending', 'pending_quotation', 'pending_appro
 const EMPTY_REQUESTS: MaterialRequest[] = [];
 const EMPTY_LOGS: ProcurementActivityLog[] = [];
 
-type Tab = 'overview' | 'orders' | 'vendor' | 'requisitions' | 'feedback' | 'items' | 'history' | 'settings';
+type Tab =
+  | 'overview' | 'orders' | 'tasks' | 'payment-tracker' | 'invoices' | 'vendor' | 'requisitions'
+  | 'feedback' | 'items' | 'po-generator' | 'history' | 'settings';
 
 export default function ProcurementDashboard() {
   const { propertyId, tab: tabParam } = useGlobalSearchParams<{ propertyId: string; tab?: string }>();
@@ -66,6 +75,11 @@ export default function ProcurementDashboard() {
     const isProcurementUser =
       isSuperAdmin || userRole.includes('procurement') || userRole === 'org_admin' || propRole.includes('procurement');
     const canManageCatalogAndPricing = isSuperAdmin || isProcurementUser;
+    // Web ProcurementModule: the unified Payment Tracker + Invoice Control (accounts, procurement,
+    // ops_super_admin view-only); PO Generator for catalog managers and org_admin. The server
+    // enforces the real access (lib/accounts/access.ts) regardless.
+    const canViewPaymentTracker = isProcurementUser || userRole === 'ops_super_admin' || userRole === 'accounts';
+    const canUsePoGenerator = canManageCatalogAndPricing || userRole === 'org_admin';
 
     // Server rules for the order workflow (requests/[id] DELETE, comparatives POST).
     const isOrgSuperAdmin = isMasterAdmin || ['org_super_admin', 'master_admin'].includes(orgRole);
@@ -94,6 +108,8 @@ export default function ProcurementDashboard() {
       isSuperAdmin,
       isProcurementUser,
       canManageCatalogAndPricing,
+      canViewPaymentTracker,
+      canUsePoGenerator,
       // HO view (web GET HO path): org_super_admin / master_admin / procurement
       canSeeAllProperties: isHOAdmin,
       orders: { isProcurementUser, isSuperAdmin: isOrgSuperAdmin, isHOAdmin, canMarkDelivered },
@@ -216,6 +232,11 @@ export default function ProcurementDashboard() {
       'manage-items': 'items',
       vendor_tickets: 'vendor',
       settings: 'settings',
+      tasks: 'tasks',
+      'payment-tracker': 'payment-tracker',
+      'urgency-tracker': 'payment-tracker',
+      invoices: 'invoices',
+      'po-generator': 'po-generator',
     };
     if (map[t]) setActiveTab(map[t]);
   }, [tabParam]);
@@ -225,10 +246,14 @@ export default function ProcurementDashboard() {
       [
         { id: 'overview', label: 'Overview', show: true },
         { id: 'orders', label: 'All Orders', show: true, count: requests.length },
+        { id: 'tasks', label: 'Tasks', show: true },
+        { id: 'payment-tracker', label: 'Payment Tracker', show: roles.canViewPaymentTracker },
+        { id: 'invoices', label: 'Invoice Control', show: roles.canViewPaymentTracker },
         { id: 'vendor', label: 'Vendor Requests', show: roles.isProcurementUser },
         { id: 'requisitions', label: 'Monthly Requisitions', show: true },
         { id: 'feedback', label: 'Monthly Feedback', show: true },
         { id: 'items', label: 'Manage Items', show: roles.canManageCatalogAndPricing },
+        { id: 'po-generator', label: 'PO Generator', show: roles.canUsePoGenerator, beta: true },
         { id: 'history', label: 'History', show: true },
         { id: 'settings', label: 'Settings', show: roles.isSuperAdmin },
       ].filter(t => t.show),
@@ -316,6 +341,7 @@ export default function ProcurementDashboard() {
               <Text style={[styles.tabText, { color: activeTab === tab.id ? toneText('#7CB9A8', isDark) : subtextColor }]}>
                 {tab.label.toUpperCase()}
                 {tab.count ? ` (${tab.count})` : ''}
+                {tab.beta ? ' · BETA' : ''}
               </Text>
             </TouchableOpacity>
           ))}
@@ -393,6 +419,41 @@ export default function ProcurementDashboard() {
             isDark={isDark}
             showProperty={scope === 'all'}
           />
+        </View>
+      )}
+
+      {isVisited('tasks') && (
+        <View style={pane('tasks')}>
+          <View style={styles.contentContainer}>
+            <Text style={[styles.sectionTitle, { color: textColor }]}>Procurement tasks</Text>
+            <Text style={{ color: subtextColor, fontSize: 13, lineHeight: 19, marginBottom: 14 }}>
+              The Procurement board of the Task Manager: your tasks, your team, tasks you assigned, notifications and
+              requests to other departments. Who sees and does what is decided by the Task Manager.
+            </Text>
+            <Btn
+              label="Open Procurement tasks"
+              icon="checkbox-outline"
+              onPress={() => router.push({ pathname: '/tasks', params: { department: 'Procurement' } } as never)}
+            />
+          </View>
+        </View>
+      )}
+
+      {isVisited('payment-tracker') && roles.canViewPaymentTracker && !!organizationId && (
+        <View style={pane('payment-tracker')}>
+          <PaymentTrackerTab organizationId={organizationId} />
+        </View>
+      )}
+
+      {isVisited('invoices') && roles.canViewPaymentTracker && !!organizationId && (
+        <View style={pane('invoices')}>
+          <InvoiceControl orgId={organizationId} mode="procurement" />
+        </View>
+      )}
+
+      {isVisited('po-generator') && roles.canUsePoGenerator && (
+        <View style={pane('po-generator')}>
+          <PoGeneratorTab organizationId={organizationId} />
         </View>
       )}
 

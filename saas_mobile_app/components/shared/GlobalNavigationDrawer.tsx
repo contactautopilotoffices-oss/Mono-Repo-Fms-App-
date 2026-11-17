@@ -398,6 +398,10 @@ export default function GlobalNavigationDrawer({ visible, onClose, propertyId, c
             { label: 'Cafeteria', route: 'cafeteria', icon: 'fast-food-outline' },
             { label: 'Stock', route: 'stock', icon: 'cube-outline' },
             { label: 'Procurement', route: 'procurement', icon: 'cart-outline' },
+            // Web OrgAdminDashboard: the PO Approvals tab is for the org super admin only (org role, not property role).
+            ...(String(membership?.org_role || '').toLowerCase().includes('org_super_admin')
+              ? [{ label: 'PO Approvals', route: '/po-approvals', icon: 'checkmark-done-outline' }]
+              : []),
             { label: 'Checklists', route: 'checklist', icon: 'clipboard-outline' },
             { label: 'Asset Register', route: 'assets', icon: 'hardware-chip-outline' },
             { label: 'PPM', route: 'ppm', icon: 'calendar-clear-outline' },
