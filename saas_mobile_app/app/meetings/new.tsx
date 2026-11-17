@@ -20,20 +20,19 @@ import {
   meetingAssistantService,
   MeetingSpace,
   MeetingPerson,
+  MEETING_SPACES,
+  isMeetingSpace,
 } from '@/services/meetingAssistantService';
 
-const SPACES: Array<{ key: MeetingSpace; label: string }> = [
-  { key: 'tech', label: 'Tech Space' },
-  { key: 'hr', label: 'HR Space' },
-  { key: 'admin', label: 'Management Space' },
-];
+// Web 2026-11-04: six spaces (the server checks the role for each)
+const SPACES: Array<{ key: MeetingSpace; label: string }> = MEETING_SPACES.map((s) => ({ key: s.key, label: `${s.label} Space` }));
 
 export default function NewMeetingScreen() {
   const { colors, isDark } = useTheme();
   const router = useRouter();
   const params = useLocalSearchParams<{ space?: string }>();
 
-  const [space, setSpace] = useState<MeetingSpace>((params.space as MeetingSpace) || 'tech');
+  const [space, setSpace] = useState<MeetingSpace>(isMeetingSpace(params.space) ? params.space : 'tech');
   const [title, setTitle] = useState('');
   const [confidential, setConfidential] = useState(false);
   const [selectedAttendeeIds, setSelectedAttendeeIds] = useState<string[]>([]);
@@ -309,7 +308,11 @@ export default function NewMeetingScreen() {
                   ]}
                 >
                   <View style={styles.personInfo}>
-                    <Text style={[styles.personName, { color: colors.textPrimary }]}>{person.name}</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Text style={[styles.personName, { color: colors.textPrimary }]}>{person.name}</Text>
+                      {/* LiveVoice ID: this person set up their voice, so the notes can name them */}
+                      {person.voiceReady && <Ionicons name="mic" size={12} color={colors.primary} accessibilityLabel="Voice set up" />}
+                    </View>
                     {person.department && (
                       <Text style={[styles.personDept, { color: colors.textSecondary }]}>
                         {person.department}
@@ -390,6 +393,7 @@ const styles = StyleSheet.create({
   },
   spaceRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
   },
   spacePill: {

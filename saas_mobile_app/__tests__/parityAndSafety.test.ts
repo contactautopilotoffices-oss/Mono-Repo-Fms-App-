@@ -181,7 +181,11 @@ describe('Parity & Safety Test Suite', () => {
       const target = path.resolve(__dirname, '../app/meetings/record.tsx');
       const content = fs.readFileSync(target, 'utf8');
       expect(content).not.toContain('your-supabase.supabase.co');
-      expect(content).toContain('EXPO_PUBLIC_SUPABASE_URL');
+      // Parity 2026-11-17: the recorder uploads through the signed links the server returns (lib/meetings/uploader.ts),
+      // so neither file may carry a Supabase project URL of its own.
+      const uploader = fs.readFileSync(path.resolve(__dirname, '../lib/meetings/uploader.ts'), 'utf8');
+      for (const src of [content, uploader]) expect(src).not.toMatch(/https:\/\/[a-z0-9]+\.supabase\.co/);
+      expect(content).toContain("from '@/lib/meetings/uploader'");
     });
 
     it('verifies HR ticket creation constraints in mobile server', () => {

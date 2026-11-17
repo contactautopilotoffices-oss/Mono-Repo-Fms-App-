@@ -23,13 +23,13 @@ import {
   MeetingDetailResponse,
   MeetingSpace,
   MeetingTask,
-  MeetingStatus,
   TranscriptLine,
+  PROCESSING_STATUSES,
+  isMeetingSpace,
 } from '@/services/meetingAssistantService';
+import MeetingStatusPanel from '@/components/meetings/MeetingStatusPanel';
 
 type ActiveTab = 'summary' | 'tasks' | 'transcript';
-
-const PROCESSING_STATUSES: MeetingStatus[] = ['uploaded', 'transcribing', 'extracting'];
 
 function formatClock(seconds: number | null): string {
   if (!seconds) return '00:00';
@@ -49,7 +49,7 @@ export default function MeetingDetailScreen() {
   const params = useLocalSearchParams<{ id: string; space?: string }>();
 
   const meetingId = params.id as string;
-  const space = (params.space as MeetingSpace) || 'tech';
+  const space: MeetingSpace = isMeetingSpace(params.space) ? params.space : 'tech';
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('summary');
   const [selectedTaskIds, setSelectedTaskIds] = useState<string[]>([]);
@@ -326,8 +326,10 @@ export default function MeetingDetailScreen() {
           <ActivityIndicator size="small" color="#FFFFFF" />
           <View style={{ flex: 1 }}>
             <Text style={styles.processingTitle}>
-              {meeting.status === 'transcribing'
+              {meeting.status === 'transcribing' || meeting.status === 'uploaded'
                 ? 'Turning speech into text with Sarvam / Whisper AI...'
+                : meeting.status === 'identifying'
+                ? 'Recognising who spoke from the voices people set up...'
                 : 'Writing notes & draft action items with Claude AI...'}
             </Text>
             <Text style={styles.processingSubtitle}>Live updating automatically</Text>
@@ -376,6 +378,9 @@ export default function MeetingDetailScreen() {
       <ScrollView contentContainerStyle={styles.contentWrap} showsVerticalScrollIndicator={false}>
         {activeTab === 'summary' && (
           <>
+            {/* Parity 2026-11-17 (web #209): continue recording, retry, recording gaps, speakers, people, download */}
+            {data && <MeetingStatusPanel data={data} space={space} onChanged={refetch} />}
+
             {/* Quick Actions Bar */}
             <View style={styles.actionPillsRow}>
               <TouchableOpacity
@@ -611,6 +616,15 @@ export default function MeetingDetailScreen() {
                       </Text>
                     )}
 
+                    {/* LiveVoice ID: who asked for it, when the voice was recognised; Sent tab: who it went out as */}
+                    {(!!task.askedByName || (isSent && !!task.sentAs)) && (
+                      <Text style={[styles.taskNote, { color: colors.textSecondary }]}>
+                        {task.askedByName ? `Asked by ${task.askedByName}` : ''}
+                        {task.askedByName && isSent && task.sentAs ? ' · ' : ''}
+                        {isSent && task.sentAs ? `Sent as ${task.sentAs}` : ''}
+                      </Text>
+                    )}
+
                     {/* Proof Quote */}
                     {task.quote && (
                       <View style={styles.quoteBox}>
@@ -705,7 +719,10 @@ export default function MeetingDetailScreen() {
                   ]}
                 >
                   <View style={styles.transcriptMeta}>
-                    <Text style={styles.speakerTag}>{line.speaker || 'Speaker'}</Text>
+                    <Text style={styles.speakerTag}>
+                      {line.speaker || 'Speaker'}
+                      {line.speakerUserId ? ' ✓' : ''}
+                    </Text>
                     <Text style={[styles.timeTag, { color: colors.textSecondary }]}>
                       {formatClock(line.start)}
                     </Text>

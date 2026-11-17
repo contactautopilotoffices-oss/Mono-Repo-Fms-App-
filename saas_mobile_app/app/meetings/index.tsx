@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -7,9 +7,11 @@ import {
   TextInput,
   RefreshControl,
   TouchableOpacity,
+  ScrollView,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTheme } from '@/context';
@@ -19,20 +21,81 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews
 import ThemedRefreshControl from '@/components/ui/ThemedRefreshControl';
 import PressableScale from '@/components/ui/PressableScale';
 import { haptics } from '@/lib/haptics';
+import { toast } from '@/lib/toast';
 import {
   meetingAssistantService,
   MeetingListItem,
   MeetingSpace,
   MeetingStatus,
+  MEETING_SPACES,
 } from '@/services/meetingAssistantService';
+import { meetingsWithPieces } from '@/lib/meetings/pieceStore';
+import { getUploader, type UploadProgress } from '@/lib/meetings/uploader';
+import { shareNotesPdf, shareNotesWord } from '@/components/meetings/exportNotes';
 
 const EMPTY_MEETINGS: MeetingListItem[] = [];
 
-const SPACES: Array<{ key: MeetingSpace; label: string; icon: keyof typeof Ionicons.glyphMap }> = [
-  { key: 'tech', label: 'Tech', icon: 'code-slash-outline' },
-  { key: 'hr', label: 'HR', icon: 'people-outline' },
-  { key: 'admin', label: 'Management', icon: 'shield-outline' },
-];
+// Web 2026-11-04: six spaces. The server decides who may open each (403 for a role without it).
+const SPACES = MEETING_SPACES as Array<{ key: MeetingSpace; label: string; icon: keyof typeof Ionicons.glyphMap }>;
+/** The server takes at most this many meetings per bulk download (web BULK_MAX). */
+const BULK_MAX = 50;
+
+/**
+ * Owner 2026-11-13 (web PendingUploads): audio still on THIS phone from a recording that was left or cut off. Uploads
+ * it in the background; shown until every piece has gone up.
+ */
+function PendingUploadsBanner() {
+  const { colors } = useTheme();
+  const router = useRouter();
+  const [rows, setRows] = useState<Array<{ meetingId: string; space: MeetingSpace; title: string; pieces: number }>>([]);
+  const [progress, setProgress] = useState<Record<string, UploadProgress>>({});
+
+  const load = useCallback(() => {
+    void meetingsWithPieces().then((list) => {
+      setRows(list);
+      for (const r of list) getUploader(r.meetingId, r.space).kick();
+    });
+  }, []);
+  useFocusEffect(load);
+
+  useEffect(() => {
+    const offs = rows.map((r) =>
+      getUploader(r.meetingId, r.space).subscribe((p) => {
+        setProgress((prev) => ({ ...prev, [r.meetingId]: p }));
+        if (p.state === 'done' || p.state === 'closed') load();
+      })
+    );
+    return () => offs.forEach((off) => off());
+  }, [rows, load]);
+
+  if (!rows.length) return null;
+  return (
+    <View style={{ paddingHorizontal: 16, paddingBottom: 10, gap: 6 }}>
+      {rows.map((r) => {
+        const p = progress[r.meetingId];
+        const pending = p ? p.pending : r.pieces;
+        return (
+          <TouchableOpacity
+            key={r.meetingId}
+            onPress={() => router.push({ pathname: '/meetings/[id]', params: { id: r.meetingId, space: r.space } } as any)}
+            style={[styles.pendingBanner, { borderColor: '#F59E0B', backgroundColor: colors.surface }]}
+          >
+            <Ionicons name={p?.state === 'offline' ? 'cloud-offline-outline' : 'cloud-upload-outline'} size={18} color="#F59E0B" />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.pendingTitle, { color: colors.textPrimary }]} numberOfLines={1}>
+                {r.title}: {pending} recording piece{pending === 1 ? '' : 's'} still on this phone
+              </Text>
+              <Text style={[styles.pendingSub, { color: colors.textSecondary }]}>
+                {p?.state === 'offline' ? 'Waiting for signal. ' : p?.state === 'retrying' ? 'Retrying. ' : 'Uploading. '}
+                Keep the app open; then open the meeting to finish it.
+              </Text>
+            </View>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+}
 
 function formatDuration(seconds: number | null): string {
   if (!seconds) return '0:00';
@@ -61,6 +124,8 @@ function getStatusBadge(status: MeetingStatus) {
     case 'uploaded':
     case 'transcribing':
       return { text: 'Transcribing', color: '#8B5CF6', bg: 'rgba(139, 92, 246, 0.15)' };
+    case 'identifying':
+      return { text: 'Naming Speakers', color: '#8B5CF6', bg: 'rgba(139, 92, 246, 0.15)' };
     case 'extracting':
       return { text: 'Writing Notes', color: '#3B82F6', bg: 'rgba(59, 130, 246, 0.15)' };
     case 'failed':
@@ -81,6 +146,10 @@ export default function MeetingsHomeScreen() {
     SPACES.some((s) => s.key === spaceParam) ? (spaceParam as MeetingSpace) : 'tech'
   );
   const [searchQuery, setSearchQuery] = useState('');
+  /** Owner 2026-11-13: "Select" mode for the bulk download (null = off) */
+  const [picked, setPicked] = useState<Set<string> | null>(null);
+  const [exporting, setExporting] = useState<'pdf' | 'word' | null>(null);
+  const [withTranscript, setWithTranscript] = useState(false);
 
   const meetingsKey = ['meetings', 'list', activeSpace] as const;
   const {
@@ -110,11 +179,50 @@ export default function MeetingsHomeScreen() {
     );
   }, [meetings, searchQuery]);
 
+  const togglePick = (id: string) => {
+    haptics.select();
+    setPicked((prev) => {
+      const next = new Set(prev ?? []);
+      if (next.has(id)) next.delete(id);
+      else if (next.size < BULK_MAX) next.add(id);
+      return next;
+    });
+  };
+
+  /** One combined PDF / Word file of the ticked meetings (web downloadPicked). Only ready meetings have notes. */
+  const downloadPicked = async (kind: 'pdf' | 'word') => {
+    const ids = [...(picked ?? [])];
+    if (!ids.length || exporting) return;
+    setExporting(kind);
+    try {
+      const { items } = await meetingAssistantService.bulk(activeSpace, ids);
+      if (!items.length) {
+        toast.info('Nothing to download', 'Only meetings with ready notes can be downloaded.');
+        return;
+      }
+      const input = items.map((it) => ({ ...it, includeTranscript: withTranscript }));
+      if (kind === 'pdf') await shareNotesPdf(input);
+      else await shareNotesWord(input);
+      if (items.length < ids.length) toast.info(`${ids.length - items.length} meeting(s) left out`, 'Their notes are not ready.');
+      setPicked(null);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not download the notes.');
+    } finally {
+      setExporting(null);
+    }
+  };
+
   const renderItem = ({ item }: { item: MeetingListItem }) => {
     const badge = getStatusBadge(item.status);
+    const selecting = picked !== null;
+    const isPicked = !!picked?.has(item.id);
     return (
       <PressableScale
         onPress={() => {
+          if (selecting) {
+            if (item.status === 'ready') togglePick(item.id);
+            return;
+          }
           haptics.select();
           router.push({
             pathname: '/meetings/[id]',
@@ -130,6 +238,14 @@ export default function MeetingsHomeScreen() {
         ]}
       >
         <View style={styles.cardHeader}>
+          {selecting && (
+            <Ionicons
+              name={isPicked ? 'checkbox' : 'square-outline'}
+              size={20}
+              color={item.status === 'ready' ? colors.primary : colors.border}
+              style={{ marginRight: 8, marginTop: 2 }}
+            />
+          )}
           <View style={styles.titleWrapper}>
             <Text style={[styles.title, { color: colors.textPrimary }]} numberOfLines={2}>
               {item.title}
@@ -206,6 +322,20 @@ export default function MeetingsHomeScreen() {
           </Text>
         </View>
         <TouchableOpacity
+          onPress={() => router.push('/meetings/voice' as any)}
+          style={[styles.iconButton, { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)' }]}
+          accessibilityLabel="My voice"
+        >
+          <Ionicons name="mic-circle-outline" size={20} color={colors.textPrimary} />
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => router.push('/meetings/live' as any)}
+          style={[styles.iconButton, { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)' }]}
+          accessibilityLabel="PO review meetings with Ira"
+        >
+          <Ionicons name="radio-outline" size={20} color={colors.textPrimary} />
+        </TouchableOpacity>
+        <TouchableOpacity
           onPress={() => {
             haptics.select();
             router.push({
@@ -221,7 +351,7 @@ export default function MeetingsHomeScreen() {
       </View>
 
       {/* Space Selector Pills */}
-      <View style={styles.spaceRow}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.spaceRow}>
         {SPACES.map((space) => {
           const isSelected = activeSpace === space.key;
           return (
@@ -258,6 +388,50 @@ export default function MeetingsHomeScreen() {
             </TouchableOpacity>
           );
         })}
+      </ScrollView>
+
+      <PendingUploadsBanner />
+
+      {/* Owner 2026-11-13: tick several ready meetings and download their notes as ONE file */}
+      <View style={styles.selectBar}>
+        {picked === null ? (
+          <TouchableOpacity onPress={() => setPicked(new Set())} accessibilityLabel="Select meetings to download">
+            <Text style={[styles.selectLink, { color: colors.primary }]}>Select to download notes</Text>
+          </TouchableOpacity>
+        ) : (
+          <>
+            <Text style={[styles.selectCount, { color: colors.textPrimary }]}>{picked.size} selected</Text>
+            <TouchableOpacity onPress={() => setWithTranscript((v) => !v)} style={styles.selectToggle}>
+              <Ionicons name={withTranscript ? 'checkbox' : 'square-outline'} size={16} color={colors.primary} />
+              <Text style={[styles.selectSmall, { color: colors.textSecondary }]}>Transcript</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              disabled={!picked.size || !!exporting}
+              onPress={() => void downloadPicked('pdf')}
+              style={[styles.selectBtn, { borderColor: colors.border, opacity: picked.size ? 1 : 0.4 }]}
+            >
+              {exporting === 'pdf' ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : (
+                <Text style={[styles.selectBtnText, { color: colors.textPrimary }]}>PDF</Text>
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity
+              disabled={!picked.size || !!exporting}
+              onPress={() => void downloadPicked('word')}
+              style={[styles.selectBtn, { borderColor: colors.border, opacity: picked.size ? 1 : 0.4 }]}
+            >
+              {exporting === 'word' ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : (
+                <Text style={[styles.selectBtnText, { color: colors.textPrimary }]}>Word</Text>
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setPicked(null)} accessibilityLabel="Stop selecting">
+              <Ionicons name="close" size={20} color={colors.textSecondary} />
+            </TouchableOpacity>
+          </>
+        )}
       </View>
 
       {/* Search Input */}
@@ -381,6 +555,16 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
     gap: 8,
   },
+  pendingBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 12, padding: 12 },
+  pendingTitle: { fontSize: 13, fontWeight: '700' },
+  pendingSub: { fontSize: 12, marginTop: 2 },
+  selectBar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingBottom: 8, minHeight: 32 },
+  selectLink: { fontSize: 13, fontWeight: '700' },
+  selectCount: { fontSize: 13, fontWeight: '700', marginRight: 'auto' },
+  selectToggle: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  selectSmall: { fontSize: 12 },
+  selectBtn: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, height: 32, alignItems: 'center', justifyContent: 'center' },
+  selectBtnText: { fontSize: 13, fontWeight: '700' },
   spacePill: {
     flexDirection: 'row',
     alignItems: 'center',

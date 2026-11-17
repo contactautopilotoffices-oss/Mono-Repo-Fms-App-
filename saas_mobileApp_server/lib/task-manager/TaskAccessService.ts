@@ -450,6 +450,25 @@ export class TaskAccessService {
         });
     }
 
+    // ── Owner 2026-11-02: "Recognise speakers by voice" (LiveVoice ID, 20261103000001_voice_id.sql) — read only, as web ──
+    // Team only (no personal exception). FAIL-CLOSED: OFF for everyone when the column cannot be read.
+    //   ON  = Meeting Assistant meetings started by someone in the department name who spoke, from voices people set up.
+    //   OFF = meetings keep "Speaker 1", "Speaker 2" as before. Anyone can still set up their voice.
+    static async getVoiceIdDepartments(): Promise<{ departments: Set<string>; columnMissing: boolean }> {
+        try {
+            const { data, error } = await supabaseAdmin.from('task_manager_department_settings').select('department_id, voice_id');
+            if (error) return { departments: new Set(), columnMissing: true };
+            return { departments: new Set((data || []).filter(r => (r as Record<string, unknown>).voice_id === true).map(r => r.department_id as string)), columnMissing: false };
+        } catch {
+            return { departments: new Set(), columnMissing: true };
+        }
+    }
+
+    static async isVoiceIdEnabled(departmentId: string | null | undefined): Promise<boolean> {
+        if (!departmentId) return false;
+        return (await this.getVoiceIdDepartments()).departments.has(departmentId);
+    }
+
     static async isDueDatesEnabled(departmentId: string | null | undefined): Promise<boolean> {
         if (!departmentId) return false;
         return (await this.getDueDatesDepartments()).departments.has(departmentId);

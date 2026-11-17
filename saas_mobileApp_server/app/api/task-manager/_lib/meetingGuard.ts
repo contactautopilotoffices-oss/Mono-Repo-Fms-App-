@@ -26,7 +26,9 @@ export async function requireMeetingSpace(request: NextRequest): Promise<Meeting
     if (propRoles.has('hr')) allowed.add('hr');
     if (propRoles.has('admin')) allowed.add('admin');
     if (propRoles.has('tech')) allowed.add('tech');
-    
+    // Web (2026-11-04): Procurement roles also count when held on a property; Design / Operations are organisation roles only
+    if (propRoles.has('procurement')) allowed.add('procurement');
+
     // Admins have access to all meeting spaces
     if (allowed.has('admin')) {
         allowed.add('tech');
