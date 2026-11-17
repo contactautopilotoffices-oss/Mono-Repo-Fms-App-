@@ -5,7 +5,8 @@ import {
 } from 'react-native';
 import { Stack, useGlobalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CalendarDays, ChevronLeft, ChevronRight, Save, AlertTriangle } from 'lucide-react-native';
+import { CalendarDays, ChevronLeft, ChevronRight, Save, AlertTriangle, Download } from 'lucide-react-native';
+import { shareCsv } from '@/components/procurement/finance/tracker/TrackerUi';
 import { useTheme } from '@/context';
 import { Colors } from '@/constants/Colors';
 import { toast } from '@/lib/toast';
@@ -17,7 +18,7 @@ import { CustomDatePicker } from '@/components/shared/CustomDatePicker';
 import { LoadingState, EmptyState, ErrorState } from '@/components/ui/StateViews';
 import DieselScreenHeader from '@/components/diesel/DieselScreenHeader';
 import {
-  applyDieselValues, buildDieselMonth, daysOfMonth, derived, dieselSavePayload, previousWindow,
+  applyDieselValues, buildDieselMonth, daysOfMonth, derived, dieselMonthCsv, dieselSavePayload, previousWindow,
   type DieselField, type DieselMonthState, type GridDieselReading,
 } from '@/components/diesel/spreadsheetGrid';
 
@@ -124,6 +125,17 @@ export default function DieselSpreadsheetScreen() {
     } finally {
       savingRef.current = false;
       setSaving(false);
+    }
+  };
+
+  // Web "Export CSV": the month as shown (Diesel_Log_<month>.csv), shared from the phone.
+  const onExport = async () => {
+    try {
+      const rates: Record<string, number> = {};
+      generators.forEach((g) => { rates[g.id] = Number((activeTariffs as any)[g.id]?.cost_per_litre) || 0; });
+      await shareCsv(dieselMonthCsv(month, generators, state, rates), `Diesel_Log_${month}.csv`);
+    } catch (e: any) {
+      toast.error(e?.message || 'Could not export the CSV');
     }
   };
 
@@ -249,7 +261,16 @@ export default function DieselSpreadsheetScreen() {
   return (
     <KeyboardAvoidingView style={s.container} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <Stack.Screen options={{ headerShown: false }} />
-      <DieselScreenHeader title="Spreadsheet Logger" subtitle="Diesel · all generators for one date" colors={colors} />
+      <DieselScreenHeader
+        title="Spreadsheet Logger"
+        subtitle="Diesel · all generators for one date"
+        colors={colors}
+        right={data && generators.length > 0 ? (
+          <TouchableOpacity accessibilityLabel="Export CSV" onPress={onExport} style={s.headerBtn}>
+            <Download size={18} color={colors.text} />
+          </TouchableOpacity>
+        ) : undefined}
+      />
       {body}
       {data && generators.length > 0 ? (
         <View style={[s.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
@@ -295,6 +316,7 @@ function Derived({ label, value, s }: { label: string; value: string; s: any }) 
 function makeStyles(colors: typeof Colors.light, isDark: boolean) {
   return StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
+    headerBtn: { width: 38, height: 38, borderRadius: 12, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
     dateRow: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 6, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
     dayBtn: { width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
     dateCenter: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },

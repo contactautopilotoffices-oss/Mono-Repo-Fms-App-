@@ -2,8 +2,9 @@ import {
   buildMonthState, applyValue, clearMeterColumn, savePayload, type GridMeter, type GridReading,
 } from '../components/electricity/spreadsheetGrid';
 import {
-  buildDieselMonth, applyDieselValues, derived, dieselSavePayload, previousWindow, type GridGenerator,
+  buildDieselMonth, applyDieselValues, derived, dieselSavePayload, previousWindow, dieselMonthCsv, type GridGenerator,
 } from '../components/diesel/spreadsheetGrid';
+import { applyMeterConstant } from '../components/electricity/spreadsheetGrid';
 
 /** Behaviour pinned to web ElectricitySpreadsheetLogger / DieselSpreadsheetLogger. */
 describe('Electricity spreadsheet grid (web ElectricitySpreadsheetLogger)', () => {
@@ -79,5 +80,26 @@ describe('Diesel spreadsheet grid (web DieselSpreadsheetLogger)', () => {
 
   it('reads prior history from the 1st of the previous month', () => {
     expect(previousWindow('2026-01')).toEqual({ from: '2025-12-01', to: '2026-01-01' });
+  });
+});
+
+describe('Spreadsheet extras (web parity)', () => {
+  it('a new meter constant recomputes consumption on loaded rows', () => {
+    const meters: GridMeter[] = [{ id: 'm1', name: 'Main', meter_constant: 1, groupName: 'G' }];
+    let st = buildMonthState([], '2026-11', meters);
+    st = applyValue(st, '2026-11-02', 'm1', 'initial_reading', '100', 1);
+    st = applyValue(st, '2026-11-02', 'm1', 'final_reading', '110', 1);
+    st = applyMeterConstant(st, 'm1', 3);
+    expect(st['2026-11-02'].m1).toMatchObject({ meter_constant_used: 3, consumption: 30 });
+  });
+
+  it('diesel CSV has web columns and cost = litres x rate', () => {
+    const gens: GridGenerator[] = [{ id: 'g1', name: 'DG 1', initial_diesel_level: 100 }];
+    let st = buildDieselMonth('2026-02', gens, [], []);
+    st = applyDieselValues(st, '2026-02', gens, [{ dateStr: '2026-02-01', genId: 'g1', field: 'closing_diesel_level', value: '90' }]);
+    const lines = dieselMonthCsv('2026-02', gens, st, { g1: 95 }).trim().split('\n');
+    expect(lines).toHaveLength(1 + 28);
+    expect(lines[0].startsWith('Date,Day,Generator Name')).toBe(true);
+    expect(lines[1]).toBe('2026-02-01,Sun,"DG 1",0,0,0,0,0,0,100,0,90,10,95,950.00,""');
   });
 });

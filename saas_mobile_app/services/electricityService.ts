@@ -401,6 +401,41 @@ export const electricityService = {
     return { success: !res.error, data: res.data ?? null, error: res.error };
   },
 
+  // ── Spreadsheet layout management (web facility-meters POST / PUT / DELETE) ──
+  /** add_sheet { sheetName } · add_location { categoryId, locationName } · add_meter { groupId, meterName, meterConstant } */
+  async addFacilityEntity(propertyId: string, body: Record<string, unknown>) {
+    try {
+      const data = await serverApi.request('/api/electricity/facility-meters', 'POST', { propertyId, ...body });
+      return { success: true, data, error: null as null | { message: string } };
+    } catch (err: any) {
+      return { success: false, data: null, error: { message: err?.message || 'Request failed' } };
+    }
+  },
+
+  /** rename_sheet / rename_group / rename_meter { targetId, newName }, or { meterId, meterConstant }. */
+  async updateFacilityEntity(propertyId: string, body: Record<string, unknown>) {
+    try {
+      const data = await serverApi.request('/api/electricity/facility-meters', 'PUT', { propertyId, ...body });
+      return { success: true, data, error: null as null | { message: string } };
+    } catch (err: any) {
+      return { success: false, data: null, error: { message: err?.message || 'Request failed' } };
+    }
+  },
+
+  /** delete_sheet / delete_location / delete_meter (web DELETE ?action=&id=). */
+  async deleteFacilityEntity(propertyId: string, action: 'delete_sheet' | 'delete_location' | 'delete_meter', id: string) {
+    const q = `propertyId=${encodeURIComponent(propertyId)}&action=${action}&id=${encodeURIComponent(id)}`;
+    const res = await serverApi.delete(`/api/electricity/facility-meters?${q}`);
+    return { success: !res.error, data: null, error: res.error };
+  },
+
+  /** Web empty-state "Migrate Old Data" (facility-meters/migrate-legacy). */
+  async migrateLegacyMeters(propertyId: string) {
+    const res = await serverApi.post<{ success: boolean; count?: number; readingCount?: number; message?: string }>(
+      '/api/electricity/facility-meters/migrate-legacy', { propertyId });
+    return { success: !res.error, data: res.data ?? null, error: res.error };
+  },
+
   // ── Save Multiplier (edit in place via updateExistingId, else new version) ─
   async createMultiplier(payload: MultiplierSavePayload) {
     const res = await serverApi.post<MeterMultiplier>('/api/electricity/meter-multipliers', payload);

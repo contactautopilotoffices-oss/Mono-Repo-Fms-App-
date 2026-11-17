@@ -11,6 +11,7 @@ export interface GridMeter {
   unit?: string | null;
   meter_constant: number;
   groupName: string;
+  groupId?: string;
 }
 
 export interface GridReading {
@@ -214,4 +215,26 @@ export function savePayload(state: MonthState): GridReading[] {
     });
   });
   return out;
+}
+
+/** Web "Update Constant": every loaded row of the meter takes the new constant, consumption recomputed. */
+export function applyMeterConstant(prev: MonthState, meterId: string, constant: number): MonthState {
+  const state: MonthState = {};
+  Object.keys(prev).forEach((dateStr) => {
+    state[dateStr] = { ...prev[dateStr] };
+    const r = state[dateStr][meterId];
+    if (!r) return;
+    const reading = { ...r, meter_constant_used: constant };
+    if (reading.initial_reading !== null && reading.final_reading !== null) {
+      const diff = Number(reading.final_reading) - Number(reading.initial_reading);
+      if (diff >= 0) {
+        reading.consumption = Number((diff * constant).toFixed(2));
+        reading.is_rollover = false;
+      } else {
+        reading.is_rollover = true;
+      }
+    }
+    state[dateStr][meterId] = reading;
+  });
+  return state;
 }

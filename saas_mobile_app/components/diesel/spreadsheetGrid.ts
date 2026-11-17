@@ -224,3 +224,36 @@ export function dieselSavePayload(state: DieselMonthState, edited: Set<string>) 
   });
   return out;
 }
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** Web handleExportCSV: one line per generator per day of the month, same columns and maths. */
+export function dieselMonthCsv(
+  month: string,
+  generators: { id: string; name: string }[],
+  state: DieselMonthState,
+  rates: Record<string, number>,
+): string {
+  let csv = 'Date,Day,Generator Name,Opening Hours,Closing Hours,Run Hours,Opening kWh,Closing kWh,kWh Consumed,Opening Tank Level (L),Added Today (L),Closing Level (L),Consumed Litres (L),Tariff Rate (Rs/L),Computed Cost (Rs),Notes\n';
+  daysOfMonth(month).forEach((dateStr) => {
+    const dayName = WEEKDAYS[new Date(`${dateStr}T00:00:00Z`).getUTCDay()];
+    generators.forEach((gen) => {
+      const r = state[dateStr]?.[gen.id];
+      if (!r) return;
+      const openH = Number(r.opening_hours) || 0;
+      const closeH = r.closing_hours !== '' && r.closing_hours !== null ? Number(r.closing_hours) : openH;
+      const runH = Math.max(0, closeH - openH);
+      const openK = Number(r.opening_kwh) || 0;
+      const closeK = r.closing_kwh !== '' && r.closing_kwh !== null ? Number(r.closing_kwh) : openK;
+      const runK = Math.max(0, closeK - openK);
+      const openD = Number(r.opening_diesel_level) || 0;
+      const addedD = Number(r.diesel_added_litres) || 0;
+      const closeD = r.closing_diesel_level !== '' && r.closing_diesel_level !== null ? Number(r.closing_diesel_level) : openD;
+      const consD = Math.max(0, (openD + addedD) - closeD);
+      const rate = rates[gen.id] || 0;
+      const cost = consD * rate;
+      csv += `${dateStr},${dayName},"${gen.name}",${openH},${closeH},${runH},${openK},${closeK},${runK},${openD},${addedD},${closeD},${consD},${rate},${cost.toFixed(2)},"${r.notes || ''}"\n`;
+    });
+  });
+  return csv;
+}

@@ -73,6 +73,11 @@ export class WhatsAppService {
         return res.success;
     }
 
+    /** web WhatsAppService.sendAsync — used by the queue's immediate dispatch (lib/electricity/whatsappQueue). */
+    static async sendAsync(phone: string, options: WhatsAppOptions): Promise<boolean> {
+        return WhatsAppService._send(phone, options);
+    }
+
     static async sendToUser(userId: string, options: WhatsAppOptions): Promise<'SENT' | 'SKIPPED' | 'FAILED'> {
         const phone = await this.getPhone(userId);
         if (!phone) return 'SKIPPED';

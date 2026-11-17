@@ -13,6 +13,7 @@ import { LoadingState, ErrorState, EmptyState } from '@/components/ui/StateViews
 import { CustomDatePicker } from '@/components/shared/CustomDatePicker';
 import { shareLocalFile } from '@/components/procurement/finance/tracker/TrackerUi';
 import { istToday } from '@/services/electricityService';
+import { CycleView, InboxView, ValidationView, DisputesView, ExplainButton } from '@/components/electricity/ElectricityBillPipeline';
 import {
   electricityTrackerService, inr, monthLabel, dmy, URGENCY_META, STATUS_META, PAYMENT_STATUSES,
   type TrackerPayload, type BillRow, type AccountLite, type DeadlineBucketRow, type Deadlines,
@@ -22,7 +23,8 @@ import {
 
 /**
  * Electricity bill tracker — mobile port of the bill tabs of web ElectricityAnalyticsDashboard /
- * procurement ElectricityTrackerTab that render from GET /api/electricity/tracker:
+ * procurement ElectricityTrackerTab. Cycle & target, Inbox, Validation, Disputes and the AI explain
+ * button live in ElectricityBillPipeline.tsx; the tabs that render from GET /api/electricity/tracker:
  *   Deadlines (ElectricityBillDeadlines), Register (ElectricityBillRegister, incl. the inline
  *   payment-status / paid-on edit and the source-PDF paperclip), Discount
  *   (ElectricityDiscountPerformance) and Reconciliation (ElectricityReconciliation).
@@ -30,11 +32,16 @@ import {
  * refreshed quietly, as web does.
  */
 
-type Tab = 'deadlines' | 'register' | 'payments' | 'discount' | 'reconciliation';
-// Web order (the money's path): deadlines, register, ..., payments, discount, reconciliation.
+type Tab = 'cycle' | 'deadlines' | 'register' | 'inbox' | 'validation' | 'disputes' | 'payments' | 'discount' | 'reconciliation';
+// Web order (the money's path): the clock on the early-payment discount, then bills as they
+// arrive, get checked, get argued over, get paid.
 const TABS: { key: Tab; label: string }[] = [
+  { key: 'cycle', label: 'Cycle & target' },
   { key: 'deadlines', label: 'Deadlines' },
   { key: 'register', label: 'Register' },
+  { key: 'inbox', label: 'Inbox' },
+  { key: 'validation', label: 'Validation' },
+  { key: 'disputes', label: 'Disputes' },
   { key: 'payments', label: 'Payments' },
   { key: 'discount', label: 'Discount' },
   { key: 'reconciliation', label: 'Reconciliation' },
@@ -52,7 +59,12 @@ export default function ElectricityBillTracker({ orgId }: { orgId: string }) {
   const { theme } = useTheme();
   const colors = Colors[theme];
   const s = useMemo(() => makeStyles(colors), [colors]);
-  const [tab, setTab] = useState<Tab>('deadlines');
+  const [tab, setTab] = useState<Tab>('cycle');
+  // Pull-to-refresh also remounts the self-fetching tabs (cycle, validation, disputes, payments).
+  const [refreshKey, setRefreshKey] = useState(0);
+  const { membership } = useAuth();
+  // Web canSetTarget: mirrors the server check in POST /api/electricity/targets.
+  const canSetTarget = !!membership?.is_master_admin || ['org_super_admin', 'master_admin'].includes(String(membership?.org_role || ''));
   const [tracker, setTracker] = useState<TrackerPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -76,13 +88,18 @@ export default function ElectricityBillTracker({ orgId }: { orgId: string }) {
   const flaggedMonths = tracker?.reconciliation?.rows?.filter((r) => r.flagged).length || 0;
 
   const renderTab = () => {
-    // Payments fetches its own data and carries its own guards (web renders it the same way).
-    if (tab === 'payments') return <PaymentsView orgId={orgId} />;
+    // These fetch their own data and carry their own guards (web renders them the same way).
+    if (tab === 'cycle') return <CycleView key={`c${refreshKey}`} orgId={orgId} canSetTarget={canSetTarget} />;
+    if (tab === 'validation') return <ValidationView key={`v${refreshKey}`} orgId={orgId} />;
+    if (tab === 'disputes') return <DisputesView key={`d${refreshKey}`} orgId={orgId} />;
+    if (tab === 'payments') return <PaymentsView key={`p${refreshKey}`} orgId={orgId} />;
     if (loading && !tracker) return <LoadingState />;
     if (error && !tracker) return <ErrorState message={error} onRetry={() => void load()} />;
     if (!tracker?.provisioned) {
       return <Notice title="The electricity bill tracker is not set up yet" detail={tracker?.reason || 'Apply the electricity bill migrations, then import the bill workbook to populate it.'} />;
     }
+    // Inbox sits above the empty-bills guard on purpose (web): zero bills is the state it explains.
+    if (tab === 'inbox') return <InboxView key={`i${refreshKey}`} orgId={orgId} accounts={tracker.accounts || []} />;
     if (!tracker.months?.length) {
       return <Notice title="No bills imported yet" detail="The tables exist but hold no bills. Import the electricity bill workbook, or let the mailbox pipeline deliver the first PDF." />;
     }
@@ -100,7 +117,7 @@ export default function ElectricityBillTracker({ orgId }: { orgId: string }) {
           : <Notice title="Discount performance is unavailable" detail={INCOMPLETE_PAYLOAD} />;
       case 'reconciliation':
         return Array.isArray(tracker.reconciliation?.rows)
-          ? <ReconciliationView reconciliation={tracker.reconciliation} bills={registerRows || []} />
+          ? <ReconciliationView orgId={orgId} reconciliation={tracker.reconciliation} bills={registerRows || []} />
           : <Notice title="Reconciliation is unavailable" detail={INCOMPLETE_PAYLOAD} />;
       default:
         return null;
@@ -128,7 +145,7 @@ export default function ElectricityBillTracker({ orgId }: { orgId: string }) {
       </ScrollView>
       <ScrollView
         contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} tintColor={colors.primary} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshKey((k) => k + 1); void load(true); }} tintColor={colors.primary} />}
         keyboardShouldPersistTaps="handled"
       >
         {renderTab()}
@@ -488,6 +505,10 @@ function BillSheet({ orgId, bill, onClose, onCommitted }: {
             </TouchableOpacity>
           ) : null}
 
+          <View style={{ marginTop: 12 }}>
+            <ExplainButton orgId={orgId} billId={bill.id} label="Explain this bill" />
+          </View>
+
           <Text style={s.sectionLabel}>History</Text>
           {trail === null && !trailLoading && !trailError ? (
             <TouchableOpacity style={s.dateBtn} onPress={loadTrail}><Text style={s.rowTitle}>Show who checked and approved</Text></TouchableOpacity>
@@ -612,7 +633,8 @@ function DiscountView({ performance }: { performance: DiscountPerformance }) {
 // Reconciliation — web ElectricityReconciliation
 // ---------------------------------------------------------------------------------------------
 
-function ReconciliationView({ reconciliation, bills }: {
+function ReconciliationView({ orgId, reconciliation, bills }: {
+  orgId: string;
   reconciliation: { rows: ReconciliationRow[]; aop_provisioned: boolean; aop_line_item_found: boolean };
   bills: BillRow[];
 }) {
@@ -648,6 +670,7 @@ function ReconciliationView({ reconciliation, bills }: {
               <Text style={s.rowTitle}>{monthLabel(r.month)}</Text>
               {r.flagged ? <AlertTriangle size={13} color={colors.error} />
                 : (r.billed_total !== null && r.aop_actual !== null) ? <CheckCircle2 size={13} color={colors.success} /> : null}
+              {(r.billed_total !== null || r.aop_actual !== null) ? <ExplainButton orgId={orgId} reconciliationMonth={r.month.slice(0, 7)} label="" /> : null}
             </View>
             <View style={{ flex: 1 }}>
               <Text style={s.miniLabel}>Billed</Text>
