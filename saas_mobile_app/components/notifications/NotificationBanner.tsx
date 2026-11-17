@@ -13,6 +13,7 @@ import { useRouter } from 'expo-router';
 import { useTheme } from '@/context';
 import { addBannerListener, hideBanner, type ForegroundNotification } from '@/hooks/usePushNotifications';
 import { taskRouteFromPushData } from '@/components/tasks/taskLinks';
+import { hrRouteFromPushData } from '@/components/hr/hrLinks';
 
 const BANNER_HEIGHT = 90;
 const AUTO_DISMISS_MS = 5000;
@@ -45,6 +46,8 @@ function extractRoute(data: Record<string, any>): string | null {
   // Task Manager pushes (TASK_* / /tasks links / web ?tab=tasks links) open the tasks screens.
   const taskRoute = taskRouteFromPushData(data);
   if (taskRoute) return taskRoute;
+  const hrRoute = hrRouteFromPushData(data);
+  if (hrRoute) return hrRoute;
   if (data?.ticket_id) {
     return `/property/${data.property_id || 'all'}/tickets/${data.ticket_id}`;
   }

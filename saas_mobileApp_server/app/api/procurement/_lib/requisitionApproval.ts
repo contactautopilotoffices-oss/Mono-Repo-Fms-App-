@@ -27,8 +27,19 @@ export const SUBMITTER_ROLES = [
 /** Org roles that can be picked as a requisition approver (web approvers route). */
 export const APPROVER_ROLES = ["org_super_admin", "ops_super_admin"];
 
-/** Requisition statuses procurement may (re)send for approval (web PATCH + bulk-approval). */
-export const ELIGIBLE_FOR_APPROVAL = ["submitted", "uploaded", "acknowledged", "pending_approval", "rejected"];
+/**
+ * Statuses a single requisition may be sent for approval from (web [id] PATCH, PR #174).
+ * A quote already sent (pending / rejected / approved) is replaced through the re-approval
+ * route instead, which flags the change for the approver.
+ */
+export const ELIGIBLE_FOR_APPROVAL = ["submitted", "uploaded", "acknowledged"];
+
+/**
+ * Statuses a multi-site upload may include (web bulk-approval eligibleStatuses, PR #174).
+ * Sites already pending are corrected with "Replace Comparison File", so a second upload can
+ * never silently overwrite the file the approver is reviewing.
+ */
+export const BULK_ELIGIBLE_FOR_APPROVAL = ["submitted", "uploaded", "acknowledged", "rejected"];
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function isValidUuid(value: unknown): value is string {
@@ -106,6 +117,15 @@ export function approvalBatchSummary(records: AnyRecord[]) {
   return { entries, total, month: periodMonths.join(", "), year: periodYears.join(", ") };
 }
 
+/**
+ * Site / creator notes shown with a requisition (web list + detail GET, PR #155):
+ * notes JSON site_notes, else creator_notes, else plain-text (non-JSON) notes.
+ */
+export function siteNotesOf(parsedData: AnyRecord, req: AnyRecord): string {
+  const plain = typeof req?.notes === "string" && !req.notes.trim().startsWith("{") ? req.notes : "";
+  return parsedData?.site_notes || parsedData?.creator_notes || plain || "";
+}
+
 /** Web list GET enrichment: notes JSON flattened onto the row. */
 export function enrichRequisition(req: AnyRecord): AnyRecord {
   let parsedData: AnyRecord = {};
@@ -128,7 +148,7 @@ export function enrichRequisition(req: AnyRecord): AnyRecord {
     categories: parsedData.categories || [],
     total_estimated_amount: parsedData.total_estimated_amount || req.total_estimated_amount || 0,
     total_items_count: parsedData.items?.length || 0,
-    site_notes: parsedData.site_notes || req.notes || "",
+    site_notes: siteNotesOf(parsedData, req),
     vendor_quotation: siteVendorQuotation({ ...req, vendor_quotation: parsedData.vendor_quotation }),
     approver_info: parsedData.approver_info || null,
     is_over_budget: Boolean(isOverBudget),
@@ -136,6 +156,106 @@ export function enrichRequisition(req: AnyRecord): AnyRecord {
     over_budget_amount: Number(overBudgetAmount) || 0,
     budget_breakdown: parsedData.budget_breakdown || null,
   };
+}
+
+// ── Re-approval (web requisition-approval.mjs, PR #174) ──────────────────────
+// Procurement replaces the comparison file after sending it. The batch keeps its id;
+// only the file revision goes up. Earlier files stay listed in
+// vendor_quotation.previous_files so the approver can still open them.
+
+/** Statuses whose comparison file procurement may replace. */
+export const REPLACEABLE_STATUSES = ["pending_approval", "rejected", "approved"];
+
+function currentQuote(record: AnyRecord | null | undefined): AnyRecord | null {
+  return record?.vendor_quotation ?? requisitionNotes(record).vendor_quotation ?? null;
+}
+
+/** File revision of the quote now attached; 1 for anything uploaded before re-approval existed. */
+export function fileRevision(record: AnyRecord | null | undefined): number {
+  const revision = Number(currentQuote(record)?.revision);
+  return Number.isInteger(revision) && revision > 0 ? revision : 1;
+}
+
+/** Batch the current quote was uploaded in, or null for a single-site upload. */
+export function quoteBatchId(record: AnyRecord | null | undefined): string | null {
+  return currentQuote(record)?.batch_id || null;
+}
+
+/** Why this site cannot take a replaced file, or "" when it can. */
+export function replacementBlock(record: AnyRecord, hasConfirmedDelivery: boolean): string {
+  if (record?.status === "ordered" || record?.status === "po_issued") return "PO already issued";
+  if (record?.status === "approved" && hasConfirmedDelivery) return "Delivery already received";
+  if (!REPLACEABLE_STATUSES.includes(record?.status)) return "Not sent for approval yet";
+  return "";
+}
+
+export interface FileReplacement {
+  file_url: string;
+  file_name: string;
+  note?: string;
+  revision: number;
+  revision_id: string;
+  approver_info: AnyRecord;
+  actor_id: string;
+  actor_name: string;
+  timestamp: string;
+}
+
+/**
+ * Notes for one site after its comparison file is replaced. The site goes back to
+ * pending_approval; an earlier approval or rejection is kept as previous_decision.
+ */
+export function prepareFileReplacement(record: AnyRecord, change: FileReplacement): AnyRecord {
+  const notes = requisitionNotes(record);
+  const quote = siteVendorQuotation(record) || {};
+  const earlier = Array.isArray(quote.previous_files) ? quote.previous_files : [];
+  const previous_files = quote.file_url
+    ? [...earlier, {
+        revision: fileRevision(record), file_url: quote.file_url, file_name: quote.file_name || "",
+        uploaded_at: quote.replaced_at || quote.uploaded_at || null,
+      }]
+    : earlier;
+  const decided = record.status === "approved" || record.status === "rejected";
+  const note = String(change.note || "").trim();
+  const vendor_quotation = {
+    ...quote,
+    total_quoted_amount: quote.total_quoted_amount ?? siteEstimatedAmount(record),
+    file_url: change.file_url,
+    file_name: change.file_name,
+    revision: change.revision,
+    revision_id: change.revision_id,
+    is_reapproval: true,
+    reapproval_note: note,
+    replaced_at: change.timestamp,
+    replaced_by_id: change.actor_id,
+    replaced_by_name: change.actor_name,
+    previous_files,
+    previous_decision: decided ? {
+      status: record.status,
+      by_name: notes.approver_info?.name || "Approver",
+      remarks: notes.approver_info?.remarks || "",
+      at: notes.approver_info?.action_at || null,
+    } : null,
+    // One summary per replacement; the per-site outbox handler stays quiet.
+    approval_notification_mode: "batch_summary",
+  };
+  return {
+    ...notes,
+    vendor_quotation,
+    approver_info: change.approver_info,
+    updated_at: change.timestamp,
+    status_history: [...(Array.isArray(notes.status_history) ? notes.status_history : []), {
+      status: "pending_approval", type: "file_replaced", previous_status: record.status,
+      revision: change.revision, by_id: change.actor_id, by_name: change.actor_name,
+      remarks: "Comparison file replaced (Rev " + change.revision + ")" + (note ? ": " + note : ""),
+      timestamp: change.timestamp,
+    }],
+  };
+}
+
+/** True when this site had been approved before its file was replaced. */
+export function wasApprovedBeforeReplacement(record: AnyRecord): boolean {
+  return currentQuote(record)?.previous_decision?.status === "approved";
 }
 
 // ── Actor / role checks ───────────────────────────────────────────────────────

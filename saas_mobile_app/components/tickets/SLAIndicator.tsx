@@ -66,12 +66,6 @@ export default function SLAIndicator({
               <Text style={styles.statLabel}>Delayed</Text>
             </View>
           )}
-          {totalPausedMins > 0 && (
-            <View style={styles.statPill}>
-              <Text style={styles.statValueAmber}>{formatDuration(totalPausedMins * 60000)}</Text>
-              <Text style={styles.statLabel}>Paused</Text>
-            </View>
-          )}
         </View>
       </View>
 
@@ -92,14 +86,6 @@ export default function SLAIndicator({
             subLabel="Assigned" 
             time={new Date(assignedAt).toLocaleString()} 
             color="#3B82F6" 
-          />
-        )}
-
-        {totalPausedMins > 0 && (
-          <TimelineNode 
-            label="SLA Paused" 
-            time={`+${formatDuration(totalPausedMins * 60000)} added`} 
-            color="#F59E0B" 
           />
         )}
 

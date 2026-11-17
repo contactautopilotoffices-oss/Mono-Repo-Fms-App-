@@ -16,7 +16,8 @@ import { Image } from "expo-image";
 import AppSheet from "@/components/ui/AppSheet";
 import IconButton from "@/components/ui/IconButton";
 import PageTransition from "@/components/ui/PageTransition";
-import { LoadingState } from "@/components/ui/StateViews";
+import { LoadingState, EmptyState, CachedDataBadge } from "@/components/ui/StateViews";
+import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { toast } from "@/lib/toast";
 import * as haptics from "@/lib/haptics";
 import { FlashList } from "@shopify/flash-list";
@@ -68,6 +69,7 @@ import CompletionProofDocs from "@/components/ppm/mobile/CompletionProofDocs";
 import VerificationPanel from "@/components/ppm/mobile/VerificationPanel";
 import { useServerQuery } from "@/hooks/useServerQuery";
 import { queryKeys } from '@/utils/queryKeys';
+import { resolveStorageUrl } from '@/lib/storageUrl';
 
 // ─── Types (saas_one schema) ─────────────────────────────────────────────────
 
@@ -451,6 +453,7 @@ export default function PPMScreen() {
   const { user, membership } = useAuth();
   const colors = Colors[theme];
   const insets = useSafeAreaInsets();
+  const { isOffline } = useNetworkStatus();
 
   // ── State ──────────────────────────────────────────────────────────────────
   const [activeTab, setActiveTab] = useState<PPMTab>("calendar");
@@ -919,7 +922,7 @@ export default function PPMScreen() {
       >
         <View
           style={[
-            StyleSheet.absoluteFillObject,
+            StyleSheet.absoluteFill,
             {
               backgroundColor: isDark
                 ? "rgba(22, 27, 40, 0.65)"
@@ -1095,6 +1098,7 @@ export default function PPMScreen() {
           ))}
         </ScrollView>
       </SafeBlurView>
+      {isOffline && <CachedDataBadge style={{ marginHorizontal: 20, marginVertical: 8 }} />}
 
       <PageTransition key={activeTab}>
       {/* Calendar Tab */}
@@ -1177,25 +1181,13 @@ export default function PPMScreen() {
                 )}
               </Text>
               {selectedDaySchedules.length === 0 ? (
-                <View
-                  style={[
-                    styles.emptyDay,
-                    {
-                      backgroundColor: colors.card,
-                      borderColor: colors.border,
-                    },
-                  ]}
-                >
-                  <CheckCircle2 size={24} color={colors.textTertiary} />
-                  <Text
-                    style={[
-                      styles.emptyDayText,
-                      { color: colors.textTertiary },
-                    ]}
-                  >
-                    No schedules for this day
-                  </Text>
-                </View>
+                <EmptyState
+                  icon="calendar-outline"
+                  title="No Tasks Scheduled"
+                  message="No preventive maintenance tasks are planned for this date."
+                  compact
+                  style={{ marginVertical: 12 }}
+                />
               ) : (
                 selectedDaySchedules.map((s) => (
                   <TouchableOpacity
@@ -1349,25 +1341,14 @@ export default function PPMScreen() {
             ) : null
           }
           ListEmptyComponent={
-            <View style={styles.emptyState}>
-              <Wrench size={48} color={colors.textTertiary} />
-              <Text
-                style={[styles.emptyTitle, { color: colors.textSecondary }]}
-              >
-                No schedules yet
-              </Text>
-              {canWrite && (
-                <TouchableOpacity
-                  style={[
-                    styles.createBtn,
-                    { backgroundColor: colors.primaryFill },
-                  ]}
-                  onPress={() => setShowAdd(true)}
-                >
-                  <Text style={styles.createBtnText}>Add Schedule</Text>
-                </TouchableOpacity>
-              )}
-            </View>
+            <EmptyState
+              icon="calendar-outline"
+              title="No Maintenance Scheduled"
+              message="All preventive maintenance tasks are completed or none are scheduled for this property."
+              actionLabel={canWrite ? "Add PPM Schedule" : undefined}
+              onAction={canWrite ? () => setShowAdd(true) : undefined}
+              style={{ marginTop: 32 }}
+            />
           }
           renderItem={({ item: s }) => (
             <ScheduleCard
@@ -1900,7 +1881,7 @@ export default function PPMScreen() {
                         {selectedPhotos.map((url, idx) => (
                           <View key={`${url}-${idx}`} style={styles.photoThumbWrap}>
                             <Image
-                              source={{ uri: url }}
+                              source={{ uri: resolveStorageUrl(url) }}
                               style={styles.photoThumb}
                               contentFit="cover"
                               cachePolicy="memory-disk"
@@ -2341,7 +2322,7 @@ export default function PPMScreen() {
                 ? ["#0f172a", "#1e1b4b", "#0f172a"]
                 : ["#eef2f6", "#f8fafc", "#ffffff"]
             }
-            style={StyleSheet.absoluteFillObject}
+            style={StyleSheet.absoluteFill}
           />
 
           <SafeBlurView
@@ -2543,7 +2524,7 @@ export default function PPMScreen() {
                         }}
                       >
                         <Image
-                          source={{ uri: url }}
+                          source={{ uri: resolveStorageUrl(url) }}
                           style={{ width: 120, height: 120 }}
                           contentFit="cover"
                           cachePolicy="memory-disk"
@@ -2604,9 +2585,9 @@ export default function PPMScreen() {
                           onPress={async () => {
                             try {
                               const WebBrowser = require('expo-web-browser');
-                              await WebBrowser.openBrowserAsync(doc.url as string);
+                              await WebBrowser.openBrowserAsync(resolveStorageUrl(doc.url as string));
                             } catch (e) {
-                              Linking.openURL(doc.url as string);
+                              Linking.openURL(resolveStorageUrl(doc.url as string));
                             }
                           }}
                         >

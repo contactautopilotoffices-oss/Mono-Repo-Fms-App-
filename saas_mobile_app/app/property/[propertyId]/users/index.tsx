@@ -234,7 +234,7 @@ function SegmentedControl({
       >
         <LinearGradient
           colors={tp.isDark ? ['rgba(255,255,255,0.1)', 'rgba(255,255,255,0.04)', 'rgba(0,0,0,0.05)'] : ['rgba(255,255,255,0.5)', 'rgba(255,255,255,0.2)', 'rgba(255,255,255,0)']}
-          style={StyleSheet.absoluteFillObject}
+          style={StyleSheet.absoluteFill}
         />
         {tabs.map((tab) => {
           const isSelected = selected === tab.key;
@@ -312,7 +312,7 @@ function UserCard({
       >
         <LinearGradient
           colors={tp.isDark ? ['rgba(255,255,255,0.1)', 'rgba(255,255,255,0.04)', 'rgba(0,0,0,0.05)'] : ['rgba(255,255,255,0.5)', 'rgba(255,255,255,0.2)', 'rgba(255,255,255,0)']}
-          style={StyleSheet.absoluteFillObject}
+          style={StyleSheet.absoluteFill}
         />
         {/* Avatar */}
         <View
@@ -461,7 +461,7 @@ function EmptyState({ colors }: { colors: typeof Colors.light }) {
       >
         <LinearGradient
           colors={tp.isDark ? ['rgba(255,255,255,0.12)', 'rgba(255,255,255,0.05)', 'rgba(0,0,0,0.05)'] : ['rgba(255,255,255,0.6)', 'rgba(255,255,255,0.25)', 'rgba(255,255,255,0)']}
-          style={StyleSheet.absoluteFillObject}
+          style={StyleSheet.absoluteFill}
         />
         <Search size={32} color={colors.primary} />
       </SafeBlurView>
@@ -1803,7 +1803,7 @@ export default function UsersScreen() {
         >
           <LinearGradient
             colors={tp.isDark ? ['rgba(255,255,255,0.1)', 'rgba(255,255,255,0.04)', 'rgba(0,0,0,0.05)'] : ['rgba(255,255,255,0.5)', 'rgba(255,255,255,0.2)', 'rgba(255,255,255,0)']}
-            style={StyleSheet.absoluteFillObject}
+            style={StyleSheet.absoluteFill}
           />
           <TouchableOpacity
             onPress={() => Keyboard.dismiss()}

@@ -113,7 +113,7 @@ function GlassCard({ children, style, intensity = 40 }: { children: React.ReactN
     <SafeBlurView intensity={intensity} tint={P.tint} style={[styles.glassCard, { borderColor: colors.glassBorder }, style]}>
       <LinearGradient
         colors={P.mode === 'dark' ? ['rgba(255,255,255,0.08)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.08)'] : P.glassGrad}
-        style={StyleSheet.absoluteFillObject}
+        style={StyleSheet.absoluteFill}
       />
       <View style={styles.glassCardInner}>{children}</View>
     </SafeBlurView>
@@ -200,7 +200,7 @@ function TrendChart({
                   {fillGradient && (
                     <LinearGradient
                       colors={fillGradient as readonly [string, string, ...string[]]}
-                      style={[StyleSheet.absoluteFillObject, { opacity: 0.25, borderRadius: 4 }]}
+                      style={[StyleSheet.absoluteFill, { opacity: 0.25, borderRadius: 4 }]}
                     />
                   )}
                 </View>
@@ -525,13 +525,13 @@ export default function DieselAnalyticsScreen() {
   return (
     <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       {/* Gradient Background */}
-      <LinearGradient colors={P.mode === 'dark' ? ['#0f172a', '#1e1b4b', '#0f172a'] : P.bg} style={StyleSheet.absoluteFillObject} />
+      <LinearGradient colors={P.mode === 'dark' ? ['#0f172a', '#1e1b4b', '#0f172a'] : P.bg} style={StyleSheet.absoluteFill} />
 
       {/* Header */}
       <GlassCard intensity={60} style={styles.headerCard}>
         <LinearGradient
           colors={P.headerGrad}
-          style={StyleSheet.absoluteFillObject}
+          style={StyleSheet.absoluteFill}
         />
         <View style={styles.headerTop}>
           <IconButton accessibilityLabel="Back" style={styles.backBtn} onPress={() => router.back()}>

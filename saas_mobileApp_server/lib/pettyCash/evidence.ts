@@ -5,7 +5,8 @@ export function evidenceType(bytes: Uint8Array): string | null {
   const ascii = (start: number, end: number) => String.fromCharCode(...bytes.slice(start, end));
   if (ascii(0, 5) === '%PDF-' && bytes.length > 20 && ascii(Math.max(0, bytes.length - 1024), bytes.length).includes('%%EOF')) return 'application/pdf';
   if ([137, 80, 78, 71, 13, 10, 26, 10].every((n, i) => bytes[i] === n)) return 'image/png';
-  if (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255 && bytes[bytes.length - 2] === 255 && bytes[bytes.length - 1] === 217) return 'image/jpeg';
+  // Web: phones (e.g. Samsung) append data after the JPEG end marker, so only the start marker is checked.
+  if (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) return 'image/jpeg';
   if (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP') return 'image/webp';
   return null;
 }
@@ -16,8 +17,11 @@ export async function validateEvidence(bytes: Uint8Array, type: string): Promise
     if (type === 'application/pdf') {
       return bytes.length > 50;
     }
-    // Basic image buffer size validation
-    return bytes.length > 100;
+    // Web: decode the image with sharp (already a server dependency). The JPEG check above no
+    // longer requires the end marker, so decoding is what rejects a truncated or fake image.
+    const sharp = (await import('sharp')).default;
+    const metadata = await sharp(bytes, { limitInputPixels: 25000000, failOn: 'error' }).metadata();
+    return Boolean(metadata.width && metadata.height);
   } catch {
     return false;
   }

@@ -71,9 +71,9 @@ export default function ScannerView({
   if (!permission?.granted) {
     return (
       <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-        <LinearGradient colors={['#0f172a', '#1e1b4b', '#0f172a']} style={StyleSheet.absoluteFillObject} />
+        <LinearGradient colors={['#0f172a', '#1e1b4b', '#0f172a']} style={StyleSheet.absoluteFill} />
         <SafeBlurView intensity={60} tint="dark" style={[styles.permissionCard, { borderColor: 'rgba(255,255,255,0.08)' }]}>
-          <LinearGradient colors={['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.1)']} style={StyleSheet.absoluteFillObject} />
+          <LinearGradient colors={['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.1)']} style={StyleSheet.absoluteFill} />
           <View style={styles.permissionInner}>
             <CameraIcon size={48} color="#708F96" />
             <Text style={styles.permissionTitle}>Camera Access Needed</Text>
@@ -97,7 +97,7 @@ export default function ScannerView({
       {/* Camera Background */}
       {scanMode === 'camera' && (
         <CameraView
-          style={StyleSheet.absoluteFillObject}
+          style={StyleSheet.absoluteFill}
           facing="back"
           enableTorch={torchOn}
           onBarcodeScanned={handleBarCodeScanned}
@@ -109,7 +109,7 @@ export default function ScannerView({
 
       {/* Dark overlay with scan window cutout */}
       {scanMode === 'camera' && (
-        <View style={StyleSheet.absoluteFillObject} pointerEvents="box-none">
+        <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
           {/* Top */}
           <View style={[styles.overlay, { height: (SCREEN_H - SCAN_SIZE) / 2 - insets.top / 2 }]} />
           {/* Middle row */}
@@ -138,12 +138,12 @@ export default function ScannerView({
 
       {/* Manual entry background */}
       {scanMode === 'manual' && (
-        <LinearGradient colors={['#0f172a', '#1e1b4b', '#0f172a']} style={StyleSheet.absoluteFillObject} />
+        <LinearGradient colors={['#0f172a', '#1e1b4b', '#0f172a']} style={StyleSheet.absoluteFill} />
       )}
 
       {/* Header */}
       <SafeBlurView intensity={40} tint="dark" style={[styles.header, { borderColor: 'rgba(255,255,255,0.08)' }]}>
-        <LinearGradient colors={['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.1)']} style={StyleSheet.absoluteFillObject} />
+        <LinearGradient colors={['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.1)']} style={StyleSheet.absoluteFill} />
         <TouchableOpacity style={styles.headerBtn} onPress={onClose}>
           <X size={22} color="#E6EBEE" />
         </TouchableOpacity>
@@ -156,7 +156,7 @@ export default function ScannerView({
 
       {/* Mode toggle */}
       <SafeBlurView intensity={40} tint="dark" style={[styles.modeToggle, { borderColor: 'rgba(255,255,255,0.08)' }]}>
-        <LinearGradient colors={['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.1)']} style={StyleSheet.absoluteFillObject} />
+        <LinearGradient colors={['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.1)']} style={StyleSheet.absoluteFill} />
         <TouchableOpacity
           style={[styles.modeBtn, scanMode === 'camera' && styles.modeBtnActive]}
           onPress={() => setScanMode('camera')}
@@ -234,7 +234,7 @@ const styles = StyleSheet.create({
   cornerTR: { top: 0, right: 0, borderTopWidth: 3, borderRightWidth: 3 },
   cornerBL: { bottom: 0, left: 0, borderBottomWidth: 3, borderLeftWidth: 3 },
   cornerBR: { bottom: 0, right: 0, borderBottomWidth: 3, borderRightWidth: 3 },
-  scanningIndicator: { ...StyleSheet.absoluteFillObject, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.4)', borderRadius: 8 },
+  scanningIndicator: { ...StyleSheet.absoluteFill, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.4)', borderRadius: 8 },
   scanningText: { marginTop: 8, fontSize: 12,  color: '#E6EBEE' },
 
   // Mode toggle

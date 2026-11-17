@@ -5,6 +5,7 @@ import React, { useMemo } from 'react';
 import { Redirect, Stack } from 'expo-router';
 import { useTheme } from '@/context';
 import { useAuth } from '@/hooks/useAuth';
+import OrgDrawerHost from '@/components/hr/nav/OrgDrawerHost';
 
 export default function TasksLayout() {
   const { colors } = useTheme();
@@ -23,5 +24,10 @@ export default function TasksLayout() {
 
   if (!isLoading && !user) return <Redirect href="/login" />;
 
-  return <Stack screenOptions={screenOptions} />;
+  // Org navigation drawer; its floating menu button shows only for HR org roles (components/hr/nav/OrgDrawerHost).
+  return (
+    <OrgDrawerHost>
+      <Stack id={undefined} screenOptions={screenOptions} />
+    </OrgDrawerHost>
+  );
 }

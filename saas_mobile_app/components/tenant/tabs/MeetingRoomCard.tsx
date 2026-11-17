@@ -15,6 +15,7 @@ export interface Room {
   status: string;
   photo_url?: string | null;
   amenities?: string[];
+  hourly_rate?: number | null;
   bookings?: any[]; // Local bookings array passed from parent
 }
 
@@ -304,6 +305,14 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
              <Text style={styles.metaText}>{room.capacity} People</Text>
              <Text style={styles.metaDot}>•</Text>
              <Text style={[styles.metaText, { flexShrink: 1 }]} numberOfLines={2}>{room.location || 'General'}</Text>
+             {room.hourly_rate != null && (
+               <>
+                 <Text style={styles.metaDot}>•</Text>
+                 <Text style={[styles.metaText, { fontWeight: '700', color: g.accent }]}>
+                   {Number(room.hourly_rate) > 0 ? `₹${Number(room.hourly_rate).toLocaleString('en-IN')}/hr` : 'Free'}
+                 </Text>
+               </>
+             )}
           </View>
         </View>
       </View>
@@ -532,6 +541,18 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
                       <>
                         <Text style={styles.modalDesc}>{room.name} on {selectedDate}</Text>
                         <Text style={styles.modalTime}>{formatTimeForDisplay(shownPending.start)} - {formatTimeForDisplay(shownPending.end)}</Text>
+                        {room.hourly_rate != null && (
+                          <View style={{ backgroundColor: g.recess(0.2), padding: 8, borderRadius: 8, marginBottom: 12 }}>
+                            <Text style={{ fontSize: 11, color: g.ink(0.7) }}>
+                              Rate: {Number(room.hourly_rate) > 0 ? `₹${Number(room.hourly_rate).toLocaleString('en-IN')}/hr` : 'Free'} • Duration: {((timeToMins(shownPending.end) - timeToMins(shownPending.start)) / 60).toFixed(1)} hrs
+                            </Text>
+                            {Number(room.hourly_rate) > 0 && (
+                              <Text style={{ fontSize: 13, color: g.accent, fontWeight: '700', marginTop: 2 }}>
+                                Estimated: ₹{Math.round(((timeToMins(shownPending.end) - timeToMins(shownPending.start)) / 60) * Number(room.hourly_rate)).toLocaleString('en-IN')}
+                              </Text>
+                            )}
+                          </View>
+                        )}
                         <TextInput
                           style={[styles.commentInput, { marginBottom: 20 }]}
                           placeholder="Add comment (optional)"

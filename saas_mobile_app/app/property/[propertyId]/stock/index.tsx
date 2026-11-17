@@ -19,6 +19,7 @@ import { useGlobalSearchParams, useRouter, Stack } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/context";
 import { useAuth } from "@/hooks/useAuth";
+import { useQueryClient } from "@tanstack/react-query";
 import { Colors } from "@/constants/Colors";
 import { stockService } from "@/services/stockService";
 import { LinearGradient } from "expo-linear-gradient";
@@ -26,6 +27,9 @@ import { FlashList } from "@shopify/flash-list";
 import Animated, { FadeInUp } from "react-native-reanimated";
 import SkeletonLoader from '@/components/ui/SkeletonLoader';
 import SafeBlurView from "@/components/ui/SafeBlurView";
+import { EmptyState, NoSearchResults, CachedDataBadge } from "@/components/ui/StateViews";
+import SwipeableCard, { SwipeAction } from "@/components/ui/SwipeableCard";
+import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import BulkImportModal from "@/components/stock/BulkImportModal";
 import StockScannerModal from "@/components/stock/StockScannerModal";
 import { StockHistoryModal } from "@/components/stock/StockHistoryModal";
@@ -202,6 +206,7 @@ function getStockStatus(item: StockItem): StatusType {
 export default function StockScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { theme } = useTheme();
   const { user } = useAuth();
   const colors = Colors[theme];
@@ -209,6 +214,7 @@ export default function StockScreen() {
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const isCompact = windowWidth < 380;
+  const { isOffline } = useNetworkStatus();
 
   // ── State ────────────────────────────────────────────────────────────────────
 
@@ -520,19 +526,166 @@ export default function StockScreen() {
     }
   }, [stockSettings?.propertyName, stockSettings?.propertyCode]);
 
+  const updateStockItemQty = useCallback(
+    (itemId: string, delta: number) => {
+      const baseKey = queryKeys.property.stock(propertyId);
+      queryClient.setQueryData(baseKey, (old: any) => {
+        if (!old?.items) return old;
+        return {
+          ...old,
+          items: old.items.map((it: StockItem) =>
+            it.id === itemId
+              ? { ...it, quantity: Math.max(0, Number(it.quantity || 0) + delta) }
+              : it
+          ),
+        };
+      });
+
+      if (serverFilterActive) {
+        const filterKey = [...queryKeys.property.stock(propertyId), "filtered", debouncedSearch, selectedCategory];
+        queryClient.setQueryData(filterKey, (old: StockItem[] | undefined) => {
+          if (!old) return old;
+          return old.map((it: StockItem) =>
+            it.id === itemId
+              ? { ...it, quantity: Math.max(0, Number(it.quantity || 0) + delta) }
+              : it
+          );
+        });
+      }
+    },
+    [queryClient, propertyId, serverFilterActive, debouncedSearch, selectedCategory]
+  );
+
+  const handleQuickAdd = useCallback(
+    async (item: StockItem) => {
+      haptics.tap();
+      const prevBase = queryClient.getQueryData(queryKeys.property.stock(propertyId));
+      const newQty = (item.quantity || 0) + 1;
+      updateStockItemQty(item.id, 1);
+      toast.success(`${item.name}: +1 added`);
+
+      try {
+        const res = await stockService.recordMovement({
+          propertyId: propertyId as string,
+          itemId: item.id,
+          action: "add",
+          quantityChange: 1,
+          quantityBefore: item.quantity,
+          quantityAfter: newQty,
+          notes: "Quick Add (+1)",
+          userId: user?.id || undefined,
+        });
+        if (!res.success) throw new Error(String(res.error || "Failed to add stock"));
+        refetch();
+      } catch (err: any) {
+        if (prevBase) queryClient.setQueryData(queryKeys.property.stock(propertyId), prevBase);
+        toast.fromError(err, "Couldn't add stock");
+      }
+    },
+    [propertyId, user?.id, queryClient, updateStockItemQty, refetch]
+  );
+
+  const handleQuickConsume = useCallback(
+    async (item: StockItem) => {
+      if (item.quantity <= 0) {
+        haptics.notificationError();
+        toast.warning(`${item.name} is already out of stock`);
+        return;
+      }
+      haptics.tap();
+      const prevBase = queryClient.getQueryData(queryKeys.property.stock(propertyId));
+      const newQty = Math.max(0, (item.quantity || 0) - 1);
+      updateStockItemQty(item.id, -1);
+      toast.info(`${item.name}: -1 consumed`);
+
+      try {
+        const res = await stockService.recordMovement({
+          propertyId: propertyId as string,
+          itemId: item.id,
+          action: "remove",
+          quantityChange: -1,
+          quantityBefore: item.quantity,
+          quantityAfter: newQty,
+          notes: "Quick Consume (-1)",
+          userId: user?.id || undefined,
+        });
+        if (!res.success) throw new Error(String(res.error || "Failed to consume stock"));
+        refetch();
+      } catch (err: any) {
+        if (prevBase) queryClient.setQueryData(queryKeys.property.stock(propertyId), prevBase);
+        toast.fromError(err, "Couldn't record stock consumption");
+      }
+    },
+    [propertyId, user?.id, queryClient, updateStockItemQty, refetch]
+  );
+
   const renderStockItem = useCallback(
-    ({ item }: { item: StockItem }) => (
-      <StockItemCard
-        item={item}
-        onPress={selectionMode ? toggleSelect : handleItemPress}
-        onLongPress={canSelectItems ? toggleSelect : undefined}
-        selectionMode={selectionMode}
-        selected={selectedIds.has(item.id)}
-        onDownloadQr={handleDownloadQr}
-        qrBusy={qrBusyId === item.id}
-      />
-    ),
-    [handleItemPress, toggleSelect, handleDownloadQr, selectionMode, canSelectItems, selectedIds, qrBusyId],
+    ({ item }: { item: StockItem }) => {
+      const isRequisition = isRequisitionList || activeTab === "old";
+
+      const leftActions: SwipeAction[] = !isRequisition
+        ? [
+            {
+              id: "quick-add",
+              label: "+1 Add",
+              icon: "add-circle",
+              backgroundColor: "#10B981",
+              onPress: () => handleQuickAdd(item),
+            },
+          ]
+        : [];
+
+      const rightActions: SwipeAction[] = !isRequisition
+        ? [
+            {
+              id: "quick-consume",
+              label: "Consume",
+              icon: "remove-circle",
+              backgroundColor: "#EF4444",
+              onPress: () => handleQuickConsume(item),
+            },
+            {
+              id: "move",
+              label: "Move",
+              icon: "swap-horizontal",
+              backgroundColor: "#3B82F6",
+              onPress: () => openMovementSheet(item, "remove"),
+            },
+          ]
+        : [];
+
+      return (
+        <SwipeableCard
+          leftActions={leftActions.length > 0 && !selectionMode ? leftActions : undefined}
+          rightActions={rightActions.length > 0 && !selectionMode ? rightActions : undefined}
+          containerStyle={{ marginHorizontal: 16, marginBottom: 10, borderRadius: 18 }}
+        >
+          <StockItemCard
+            item={item}
+            onPress={selectionMode ? toggleSelect : handleItemPress}
+            onLongPress={canSelectItems ? toggleSelect : undefined}
+            selectionMode={selectionMode}
+            selected={selectedIds.has(item.id)}
+            onDownloadQr={handleDownloadQr}
+            qrBusy={qrBusyId === item.id}
+            style={{ marginHorizontal: 0, marginBottom: 0 }}
+          />
+        </SwipeableCard>
+      );
+    },
+    [
+      selectionMode,
+      toggleSelect,
+      handleItemPress,
+      canSelectItems,
+      selectedIds,
+      handleDownloadQr,
+      qrBusyId,
+      isRequisitionList,
+      activeTab,
+      handleQuickAdd,
+      handleQuickConsume,
+    ]
   );
 
   // Guards against a double tap landing before the disabled state renders.
@@ -1116,7 +1269,7 @@ export default function StockScreen() {
           ) : null}
         </Animated.View>
         )}
-  
+        {isOffline && <CachedDataBadge style={{ marginHorizontal: 16, marginBottom: 8 }} />}
             </>
   );
 
@@ -1158,18 +1311,30 @@ export default function StockScreen() {
             <View style={{ paddingTop: 8 }}>
               <SkeletonLoader type="list" count={4} />
             </View>
+          ) : (searchQuery.trim().length > 0 || selectedCategory) ? (
+            <NoSearchResults
+              query={searchQuery || selectedCategory}
+              onClear={() => {
+                setSearchQuery("");
+                setSelectedCategory("");
+              }}
+              style={{ marginTop: 24, marginHorizontal: 16 }}
+            />
           ) : (
-          <View style={styles.emptyState}>
-            <Package size={48} color={TOKENS.text.tertiary} />
-            <Text style={styles.emptyTitle}>{activeTab === "old" ? "No old items" : "No items found"}</Text>
-            <Text style={styles.emptySubtitle}>
-              {searchQuery || selectedCategory
-                ? "Try adjusting your filters"
-                : activeTab === "old" || isRequisitionList
-                  ? ""
-                  : "Tap + to add your first item"}
-            </Text>
-          </View>
+            <EmptyState
+              icon="cube-outline"
+              title={activeTab === "old" ? "No Archived Stock" : "Your inventory is waiting to be added"}
+              message={
+                activeTab === "old"
+                  ? "Items removed or consumed will appear in the archive log."
+                  : isRequisitionList
+                  ? "No requisitions have been requested for this property."
+                  : "Add consumables, spare parts, and tools to track stock levels accurately."
+              }
+              actionLabel={!isRequisitionList && activeTab !== "old" ? "Add Stock Item" : undefined}
+              onAction={!isRequisitionList && activeTab !== "old" ? () => setShowAddModal(true) : undefined}
+              style={{ marginTop: 24, marginHorizontal: 16 }}
+            />
           )
         }
         ListFooterComponent={
@@ -1799,6 +1964,7 @@ interface StockItemCardProps {
   /** Per-row "Download QR" (web: shown when the item has a barcode). */
   onDownloadQr?: (item: StockItem) => void;
   qrBusy?: boolean;
+  style?: any;
 }
 
 const StockItemCard = React.memo(function StockItemCard({
@@ -1809,6 +1975,7 @@ const StockItemCard = React.memo(function StockItemCard({
   selected,
   onDownloadQr,
   qrBusy,
+  style,
 }: StockItemCardProps) {
   const { TOKENS, styles } = useStockStyles();
   const status = getStockStatus(item);
@@ -1820,6 +1987,7 @@ const StockItemCard = React.memo(function StockItemCard({
         styles.itemCard,
         { borderLeftColor: palette.bg },
         selected && { borderColor: "#3B82F6", borderWidth: 2 },
+        style,
       ]}
       onPress={() => onPress(item)}
       onLongPress={onLongPress ? () => onLongPress(item) : undefined}
@@ -1905,7 +2073,7 @@ function TintedGlassCard({
       <View style={[styles.tintedCard, TOKENS.shadow.card]}>
         <SafeBlurView
           intensity={40}
-          style={StyleSheet.absoluteFillObject}
+          style={StyleSheet.absoluteFill}
           tint={TOKENS.isDark ? "dark" : "light"}
         />
         <LinearGradient
@@ -1916,7 +2084,7 @@ function TintedGlassCard({
             TOKENS.isDark ? "rgba(0,0,0,0.15)" : "rgba(15,23,42,0.03)",
           ]}
           locations={[0, 0.3, 0.7, 1]}
-          style={StyleSheet.absoluteFillObject}
+          style={StyleSheet.absoluteFill}
         />
         <View style={styles.tintedCardInner}>
           {/* Top: icon + label */}

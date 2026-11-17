@@ -39,6 +39,32 @@ export interface TicketFilters {
   category?: string;
 }
 
+export interface TicketAttachment {
+  id: string;
+  fileName: string;
+  fileType: string;
+  fileSize: number;
+  uploadedByName: string;
+  createdAt: string;
+  url: string | null;
+  canDelete: boolean;
+}
+
+export function formatTicketNumber(ticket: {
+  ticket_number?: string | null;
+  property_sequence_number?: number | null;
+  legacy_ticket_number?: string | null;
+  id: string;
+}): string {
+  if (ticket.ticket_number) return ticket.ticket_number;
+  if (ticket.legacy_ticket_number) return ticket.legacy_ticket_number;
+  if (ticket.property_sequence_number) {
+    const pad = Math.max(3, String(ticket.property_sequence_number).length);
+    return `TKT-${String(ticket.property_sequence_number).padStart(pad, '0')}`;
+  }
+  return ticket.id.slice(0, 8).toUpperCase();
+}
+
 export interface ApiResponse<T> {
   data: T | null;
   error: Error | string | null;
@@ -357,6 +383,56 @@ export const ticketService = {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'tickets' }, callback)
       .subscribe();
   },
+
+  // ── Ticket Attachments ───────────────────────────────────────────────────
+  async getAttachments(ticketId: string): Promise<ApiResponse<TicketAttachment[]>> {
+    try {
+      const res = await serverApi.get<{ attachments: TicketAttachment[] }>(`/api/tickets/${ticketId}/attachments`);
+      if (res.error) throw new Error(res.error.message ?? 'Failed to load attachments');
+      return { data: res.data?.attachments ?? [], error: null, status: 200 };
+    } catch (error) {
+      return { data: null, error: await mapError(error, 'Failed to load attachments'), status: 500 };
+    }
+  },
+
+  async uploadAttachment(
+    ticketId: string,
+    file: { uri: string; name: string; type: string }
+  ): Promise<ApiResponse<TicketAttachment>> {
+    try {
+      const form = new FormData();
+      form.append('file', {
+        uri: file.uri,
+        name: file.name,
+        type: file.type || 'application/octet-stream',
+      } as any);
+
+      const res = await serverApi.upload<{ attachment: TicketAttachment }>(
+        `/api/tickets/${ticketId}/attachments`,
+        form
+      );
+      if (res.error) throw new Error(res.error.message ?? 'Failed to upload attachment');
+      return { data: res.data?.attachment ?? null, error: null, status: 200 };
+    } catch (error) {
+      return { data: null, error: await mapError(error, 'Failed to upload attachment'), status: 500 };
+    }
+  },
+
+  async deleteAttachment(
+    ticketId: string,
+    attachmentId: string
+  ): Promise<ApiResponse<{ success: boolean }>> {
+    try {
+      const res = await serverApi.delete<{ success: boolean }>(
+        `/api/tickets/${ticketId}/attachments?attachmentId=${encodeURIComponent(attachmentId)}`
+      );
+      if (res.error) throw new Error(res.error.message ?? 'Failed to delete attachment');
+      return { data: { success: true }, error: null, status: 200 };
+    } catch (error) {
+      return { data: null, error: await mapError(error, 'Failed to delete attachment'), status: 500 };
+    }
+  },
+
 };
 
 export default ticketService;

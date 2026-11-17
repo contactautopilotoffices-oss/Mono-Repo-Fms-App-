@@ -353,7 +353,7 @@ export default function DetailModal({ detail, onClose }: DetailModalProps) {
 
 const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: MODAL_TOKENS.backdropColor,
   },
   sheetContainer: {

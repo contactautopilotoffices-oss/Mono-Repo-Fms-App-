@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
 import * as MediaLibrary from 'expo-media-library';
+import { resolveStorageUrl } from '@/lib/storageUrl';
 
 interface MediaViewerModalProps {
   visible: boolean;
@@ -27,12 +28,14 @@ interface MediaViewerModalProps {
 
 export default function MediaViewerModal({
   visible,
-  uri,
+  uri: rawUri,
   type,
   timestamp,
   title,
   onClose,
 }: MediaViewerModalProps) {
+  // Web uploads are stored as relative `/api/storage/...` links; map them to the public object URL.
+  const uri = resolveStorageUrl(rawUri);
   const insets = useSafeAreaInsets();
   const [downloading, setDownloading] = useState(false);
 
@@ -148,7 +151,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   content: {
     width: '100%',

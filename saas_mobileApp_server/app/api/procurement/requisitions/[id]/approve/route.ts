@@ -2,13 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { sendPushNotification } from "@/lib/notificationService";
-import { MONTH_NAMES, getRequisitionActor, isValidUuid, requisitionNotes, siteVendorQuotation } from "../../../_lib/requisitionApproval";
+import { MONTH_NAMES, fileRevision, getRequisitionActor, isValidUuid, requisitionNotes, siteVendorQuotation } from "../../../_lib/requisitionApproval";
 
 /**
  * PATCH /api/procurement/requisitions/[id]/approve — mirror of web.
- * Body { action: 'approve' | 'reject', remarks }. Only the designated approver
+ * Body { action: 'approve' | 'reject', remarks, file_revision? }. Only the designated approver
  * (an active org member) or a master admin / org super admin may decide; the row
- * must still be pending_approval and unchanged since it was read.
+ * must still be pending_approval and unchanged since it was read. When file_revision
+ * (the comparison file revision the approver reviewed) is sent and procurement has
+ * replaced the file since, the decision is refused with 409 (web PR #174).
  */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -20,6 +22,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const body = await request.json().catch(() => ({}));
     const action = body?.action;
     const remarks = typeof body?.remarks === "string" ? body.remarks.trim() : "";
+    // The file revision the approver was looking at; older clients send none.
+    const reviewedRevision = body?.file_revision === undefined || body?.file_revision === null ? null : Number(body.file_revision);
     const approverId = auth.user.id;
     if (!isValidUuid(id) || !["approve", "reject"].includes(action)) {
       return NextResponse.json({ error: "Choose approve or reject for a single requisition." }, { status: 400 });
@@ -40,6 +44,14 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (existing.status !== "pending_approval") {
       return NextResponse.json({ error: "This requisition is no longer awaiting approval. Refresh to see its current status." }, { status: 409 });
     }
+    const currentRevision = fileRevision(existing);
+    if (reviewedRevision !== null && reviewedRevision !== currentRevision) {
+      return NextResponse.json({
+        error: `The comparison file was updated (Rev ${currentRevision}). Please review the new file before deciding.`,
+        file_revision: currentRevision,
+      }, { status: 409 });
+    }
+    const revisionLabel = currentRevision > 1 ? ` · Rev ${currentRevision}` : "";
 
     const actor = await getRequisitionActor(admin, approverId, existing.organization_id);
     if (actor.deleted) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -73,7 +85,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       approver_info: updatedApproverInfo,
       status_history: [
         ...(Array.isArray(existingNotesObj.status_history) ? existingNotesObj.status_history : []),
-        { status: newStatus, by_id: approverId, by_name: approverName || "Approver", remarks: remarks || "", timestamp: now },
+        { status: newStatus, by_id: approverId, by_name: approverName || "Approver", remarks: remarks || "", revision: currentRevision, timestamp: now },
       ],
     });
 
@@ -109,7 +121,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
           propertyId: existing.property_id,
           organizationId: existing.organization_id,
           type: "requisition_status_updated",
-          title: `Requisition ${isApproval ? "Approved" : "Rejected"}`,
+          title: `Requisition ${isApproval ? "Approved" : "Rejected"}${revisionLabel}`,
           message: `${propertyName} (${monthName} ${existing.requisition_year}) — ₹${Number(totalAmount).toLocaleString("en-IN")} was ${newStatus} by ${approverName}.${remarks ? ` Remarks: ${remarks}` : ""}`,
           deepLink: `/property/${existing.property_id}/procurement`,
           priority: "NORMAL",

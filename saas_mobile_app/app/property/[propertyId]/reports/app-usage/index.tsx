@@ -17,6 +17,7 @@ import { ArrowLeft, Download, UserCheck, AlertTriangle, Check } from 'lucide-rea
 import { useTheme } from '@/context';
 import { BarChart, KPICard } from '@/components/shared/ReportCharts';
 import { ActionButton, Chip, ChipRow, R, ReportDateField, useReportColors } from '@/components/reports/ReportUi';
+import DropdownPicker from '@/components/ui/DropdownPicker';
 import {
   AppUsageReportData, Cadence, UsageCell, assignAppUsageSpoc, getAppUsageReport, getReportCapabilities,
   reportErrorMessage, shareCsv, toCsv,
@@ -343,10 +344,17 @@ export default function AppUsageScreen() {
             <Chip label="Adoption %" active={view === 'pct'} onPress={() => setView('pct')} isDark={isDark} />
             <Chip label="Action count" active={view === 'count'} onPress={() => setView('count')} isDark={isDark} />
           </ChipRow>
-          <View style={{ height: 8 }} />
-          <ChipRow>
-            {data.properties.map(p => <Chip key={p.id} label={p.name} active={focus === p.id} onPress={() => setFocusProp(p.id)} color={R.blue} isDark={isDark} />)}
-          </ChipRow>
+          <DropdownPicker
+            label="Selected Property"
+            value={focus}
+            options={data.properties.map((p) => ({ id: p.id, name: p.name, icon: 'business-outline' as const }))}
+            onSelect={setFocusProp}
+            placeholder="Choose Property..."
+            modalTitle="Select Property for Module Adoption"
+            compact
+            accentColor={R.blue}
+            containerStyle={{ marginVertical: 8 }}
+          />
           {focusRows.map(({ m, cell }) => {
             const unavailable = data.unavailable.includes(m.key);
             const used = isUsed(cell) && !unavailable;
@@ -454,12 +462,22 @@ export default function AppUsageScreen() {
         {/* Most active users */}
         <View style={[styles.card, { backgroundColor: c.card }]}>
           <Text style={[styles.cardTitle, { color: c.text }]}>Most active users</Text>
-          <ChipRow>
-            <Chip label="All properties" active={userProp === 'all'} onPress={() => setUserProp('all')} isDark={isDark} />
-            {data.properties.map(p => <Chip key={p.id} label={p.name} active={userProp === p.id} onPress={() => setUserProp(p.id)} isDark={isDark} />)}
-            <Chip label="Org-wide" active={userProp === ORG_WIDE} onPress={() => setUserProp(ORG_WIDE)} isDark={isDark} />
-          </ChipRow>
-          <View style={{ height: 8 }} />
+          <DropdownPicker
+            label="Filter by Property"
+            value={userProp}
+            options={[
+              ...data.properties.map((p) => ({ id: p.id, name: p.name, icon: 'business-outline' as const })),
+              { id: ORG_WIDE, name: 'Org-wide', icon: 'globe-outline' as const },
+            ]}
+            onSelect={setUserProp}
+            allOptionLabel="All Properties"
+            allOptionValue="all"
+            placeholder="Select Property..."
+            modalTitle="Filter Users by Property"
+            compact
+            accentColor={R.blue}
+            containerStyle={{ marginVertical: 8 }}
+          />
           <ChipRow>
             <Chip label="All modules" active={userModule === 'all'} onPress={() => setUserModule('all')} color={R.blue} isDark={isDark} />
             {chipModules.map(m => <Chip key={m.key} label={m.label} active={userModule === m.key} onPress={() => setUserModule(m.key)} color={R.blue} isDark={isDark} />)}

@@ -100,7 +100,7 @@ export default function ReportsScreen() {
     <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <LinearGradient 
         colors={isDark ? ['#0F1521', '#121824', '#090d16'] : ['#F8FAFC', '#F1F5F9', '#EEF2F6']} 
-        style={StyleSheet.absoluteFillObject} 
+        style={StyleSheet.absoluteFill} 
       />
       <ScrollView
         contentContainerStyle={styles.scrollContent}

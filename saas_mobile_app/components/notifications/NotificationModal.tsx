@@ -22,6 +22,8 @@ import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import IconButton from '@/components/ui/IconButton';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews';
 import { isTaskType, taskRouteFor } from '@/components/tasks/taskLinks';
+import { hrRouteFor } from '@/components/hr/hrLinks';
+import { resolveStorageUrl } from '@/lib/storageUrl';
 
 interface Props {
   visible: boolean;
@@ -135,6 +137,13 @@ export default function NotificationModal({ visible, onClose, propertyId, role }
       router.push(taskRoute as never);
       return;
     }
+    // HR ticket rows (web /hr-tickets links with id= or ticketId=, HR_TICKET_* types) open the HR screens.
+    const hrRoute = hrRouteFor({ type: item.type ?? item.notification_type, link: item.deep_link });
+    if (hrRoute) {
+      onClose();
+      router.push(hrRoute as never);
+      return;
+    }
     if (item.ticket_id) {
       router.push(`/property/${propertyId}/tickets/${item.ticket_id}`);
       onClose();
@@ -152,7 +161,7 @@ export default function NotificationModal({ visible, onClose, propertyId, role }
     >
       {item.photo_url ? (
         <Image
-          source={{ uri: item.photo_url }}
+          source={{ uri: resolveStorageUrl(item.photo_url) }}
           style={[styles.iconContainer, styles.imagePlaceholder, { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)' }]}
           contentFit="cover"
           cachePolicy="memory-disk"

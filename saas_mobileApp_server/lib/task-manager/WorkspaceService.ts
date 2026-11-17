@@ -9,7 +9,7 @@ import { personLabel, sendTaskAssigned, sendTaskDependency, sendTaskHandover, se
 import { shortList, taskBell } from './taskBell';
 import { notifyGiversOfCompletion } from './completionNotice';
 import { Employee, TaskAssignment, TaskStatus } from './types';
-import { NO_EXTRAS, linkTasks, loadTaskExtras } from './TaskLinks';
+import { NO_EXTRAS, linkTasks, loadTaskExtras, zohoDeleteDetail } from './TaskLinks';
 import { similarOpenTasks } from './taskSimilarity';
 import { aiDuplicateEnabled, aiSameTask, liveDuplicateLlm } from './aiDuplicate';
 import { TaskDue, checkDue, dueLabel, shortTime } from './dueDates';
@@ -591,7 +591,7 @@ export class WorkspaceService {
         // sent in Pretend Mode. notify:false = the caller sends ONE grouped alert for several tasks (alertAssigned).
         if (input.notify !== false && target.id !== actor.id) {
             void taskBell({ userId: target.id, kind: 'TASK_ASSIGNED', title: `New task from ${actor.name}`, message: `${actor.name} gave you: ${withNoteLabel(task.title, note)}${dueSaved ? ` (due ${dueLabel(dueSaved)})` : ''}`, departmentName: target.department_name, taskId: task.id });
-            void sendTaskAssigned(target.phone_number, { titles: [withNoteLabel(task.title, note)], fromLabel: personLabel(actor.name, actor.department_name), date: task.assigned_date, departmentId: target.department_id || undefined });
+            void sendTaskAssigned(target.phone_number, { titles: [task.title], notes: [note || (input.description || '').trim() || null], dues: [dueSaved], fromLabel: personLabel(actor.name, actor.department_name), date: task.assigned_date, departmentId: target.department_id || undefined });
         }
 
         return task;
@@ -865,7 +865,7 @@ export class WorkspaceService {
             actorId: actor.id,
             targetEmployeeId: row.employee_id,
             taskId: row.id,
-            details: { title: row.title, assignedDate: row.assigned_date, status: row.status, via: input.via ?? 'mobile_tasks_tab' },
+            details: { title: row.title, assignedDate: row.assigned_date, status: row.status, via: input.via ?? 'mobile_tasks_tab', ...zohoDeleteDetail(row) },
         });
 
         const { error: delError } = await supabaseAdmin.from('task_assignments').delete().eq('id', row.id);

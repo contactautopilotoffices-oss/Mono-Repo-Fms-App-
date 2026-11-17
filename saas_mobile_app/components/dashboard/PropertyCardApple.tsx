@@ -25,6 +25,7 @@ import {
 import { useRouter } from 'expo-router';
 import Svg, { Path, Circle, Polygon } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
+import { resolveStorageUrl } from '@/lib/storageUrl';
 
 type HealthStatus = 'good' | 'warning' | 'critical';
 
@@ -238,7 +239,7 @@ const PropertyCardApple = React.memo(function PropertyCardApple({ property, orgI
     return badgeSets[badgeSetIndex];
   }, [property.name]);
 
-  const imageUrl = property.image_url;
+  const imageUrl = resolveStorageUrl(property.image_url);
   const hasValidImage = !!imageUrl && !imgError;
 
   return (
@@ -362,7 +363,7 @@ const styles = StyleSheet.create({
     borderRadius: T.radiusXl,
   },
   gradient: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     borderRadius: T.radiusXl,
   },
 

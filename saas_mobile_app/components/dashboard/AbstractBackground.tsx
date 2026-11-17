@@ -100,7 +100,7 @@ export default function AbstractBackground() {
 
 const styles = StyleSheet.create({
   blobsContainer: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     overflow: 'hidden',
   },
   blob: {

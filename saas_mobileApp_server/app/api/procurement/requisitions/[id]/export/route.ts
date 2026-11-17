@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
-import { MONTH_NAMES, isValidUuid } from "../../../_lib/requisitionApproval";
+import { MONTH_NAMES, isValidUuid, siteNotesOf } from "../../../_lib/requisitionApproval";
 import { generateRequisitionExcelWorkbook, type RequisitionItemData } from "../../../_lib/requisitionExcel";
 import { normalizeText, verifiedPriceMap } from "../../../_lib/requisitionPricing";
 
@@ -41,7 +41,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       if (req.notes && typeof req.notes === "string" && req.notes.trim().startsWith("{")) {
         const parsed = JSON.parse(req.notes);
         if (Array.isArray(parsed.items)) parsedItems = parsed.items;
-        siteNotes = parsed.site_notes || siteNotes;
+        siteNotes = siteNotesOf(parsed, req); // web: site_notes, else creator_notes
         requesterPhone = parsed.requester_phone || requesterPhone;
       } else if (req.notes && typeof req.notes === "object" && Array.isArray(req.notes.items)) {
         parsedItems = req.notes.items;

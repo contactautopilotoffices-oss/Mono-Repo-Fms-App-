@@ -40,7 +40,7 @@ export function BiometricGate({ children }: { children: React.ReactNode }) {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: '#0B0F1A',
     alignItems: 'center',
     justifyContent: 'center',

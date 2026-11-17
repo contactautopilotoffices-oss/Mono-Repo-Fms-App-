@@ -14,6 +14,7 @@ import {
 } from '@/utils/supabase/mobile-auth';
 import { fetchWithRetry, type FetchRetryOptions } from '@/utils/api/fetchWithRetry';
 import { showNetworkErrorToast } from '@/utils/networkToast';
+import { useSessionGuardStore } from '@/hooks/useSessionGuard';
 
 // ---------------------------------------------------------------------------
 // Configuration
@@ -245,6 +246,9 @@ function handleApiError(err: unknown): ServerApiResponse<any> {
     return { data: null, error: { message: 'Network connection is slow or unavailable. Please check your internet.', code: 'NETWORK_ERROR' } };
   }
   if (err instanceof ServerApiError) {
+    if (err.statusCode === 401) {
+      useSessionGuardStore.getState().triggerSessionExpired();
+    }
     return { data: null, error: { message: err.message, code: String(err.statusCode) } };
   }
   return { data: null, error: { message: err instanceof Error ? err.message : 'Unknown error' } };
@@ -321,6 +325,47 @@ export const serverApi = {
   async delete<T = unknown>(endpoint: string, body?: unknown): Promise<ServerApiResponse<T>> {
     try {
       const result = (await this.request(endpoint, 'DELETE', body)) as { success?: boolean; data?: T } | T;
+      if (result && typeof result === 'object' && 'data' in result) {
+        return { data: (result as { data: T }).data ?? null, error: null };
+      }
+      return { data: result as T, error: null };
+    } catch (err) {
+      return handleApiError(err);
+    }
+  },
+
+  async upload<T = unknown>(endpoint: string, formData: FormData): Promise<ServerApiResponse<T>> {
+    try {
+      const doFetch = async (tokens: AuthTokens | null) =>
+        fetchWithRetry(
+          `${MOBILE_SERVER_URL}${endpoint}`,
+          {
+            method: 'POST',
+            headers: buildAuthHeaders(tokens),
+            body: formData,
+          },
+          { maxRetries: 1 }
+        );
+
+      let tokens = await getAuthTokens();
+      let response = await doFetch(tokens);
+
+      if (shouldRefreshAndRetry(response)) {
+        clearAuthTokenCache();
+        tokens = await getAuthTokens(true);
+        if (tokens) {
+          response = await doFetch(tokens);
+        }
+      }
+
+      if (!response.ok) {
+        const text = await response.text().catch(() => '');
+        throw new ServerApiError(
+          `Server error ${response.status}: ${text || response.statusText}`,
+          response.status
+        );
+      }
+      const result = await response.json();
       if (result && typeof result === 'object' && 'data' in result) {
         return { data: (result as { data: T }).data ?? null, error: null };
       }

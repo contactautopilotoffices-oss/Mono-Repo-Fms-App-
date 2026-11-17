@@ -790,7 +790,7 @@ const s = StyleSheet.create({
     zIndex: 10,
   },
   avatarBusy: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     borderRadius: 50,
     backgroundColor: 'rgba(0,0,0,0.45)',
     justifyContent: 'center',

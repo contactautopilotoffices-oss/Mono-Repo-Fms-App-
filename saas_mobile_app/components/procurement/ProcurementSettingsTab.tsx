@@ -23,6 +23,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { Chip, Btn, Banner, usePalette, ui, ACCENT, SUCCESS, WARN, DANGER } from './CatalogUi';
+import DropdownPicker from '@/components/ui/DropdownPicker';
 import {
   fetchOrgProperties,
   fetchAllVisibility,
@@ -267,12 +268,22 @@ export default function ProcurementSettingsTab({ organizationId, propertyId }: P
     );
   }
 
-  const PropertyChips = ({ value, onChange }) => (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
-      {properties.map((pr) => (
-        <Chip key={pr.id} small label={pr.name} icon="business-outline" active={value === pr.id} onPress={() => onChange(pr.id)} />
-      ))}
-    </ScrollView>
+  const propertyOptions = useMemo(
+    () => properties.map((pr) => ({ id: pr.id, name: pr.name, icon: 'business-outline' as const })),
+    [properties]
+  );
+
+  const PropertyDropdown = ({ value, onChange, label, title }: { value: string; onChange: (id: string) => void; label?: string; title?: string }) => (
+    <DropdownPicker
+      label={label}
+      modalTitle={title || 'Select Property'}
+      value={value}
+      options={propertyOptions}
+      onSelect={onChange}
+      placeholder="Select property..."
+      accentColor={ACCENT}
+      containerStyle={{ marginBottom: 12 }}
+    />
   );
 
   const currentRoles = visibility[visibilityPropertyId]?.roles || [];
@@ -334,7 +345,7 @@ export default function ProcurementSettingsTab({ organizationId, propertyId }: P
           {/* Money accounts */}
           <View style={[ui.card, { backgroundColor: p.card, borderColor: p.border }]}>
             <Text style={[ui.sectionTitle, { color: p.text, marginBottom: 8 }]}>Money Accounts</Text>
-            <PropertyChips value={selectedPropertyId} onChange={setSelectedPropertyId} />
+            <PropertyDropdown value={selectedPropertyId} onChange={setSelectedPropertyId} label="Selected Property" title="Choose Property for Accounts" />
             {(['rnm', 'general'] as const).map((type) => {
               const b = budgets.find((x) => x.budget_type === type);
               const total = Number(b?.total_amount || 0);
@@ -387,7 +398,7 @@ export default function ProcurementSettingsTab({ organizationId, propertyId }: P
               <Text style={[ui.sectionTitle, { color: p.text, flex: 1 }]}>Price Visibility</Text>
               {savingVisibility && <ActivityIndicator size="small" color={ACCENT} />}
             </View>
-            <PropertyChips value={visibilityPropertyId} onChange={setVisibilityPropertyId} />
+            <PropertyDropdown value={visibilityPropertyId} onChange={setVisibilityPropertyId} label="Selected Property" title="Choose Property for Visibility" />
             <Text style={[ui.label, { color: p.subtext }]}>Roles that can see prices at {propName(visibilityPropertyId)}</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 8 }}>
               {ROLES.map((role) => {

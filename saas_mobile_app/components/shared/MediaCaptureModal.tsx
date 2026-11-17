@@ -9,6 +9,7 @@ import {
   StyleSheet,
   SafeAreaView,
   ActivityIndicator,
+  Linking,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -210,9 +211,29 @@ export default function MediaCaptureModal({ isOpen, onClose, onCapture, title = 
           ) : (
             <View style={styles.cameraContainer}>
               {!cameraPermission?.granted ? (
-                <TouchableOpacity onPress={requestCameraPermission} style={styles.permissionBtn}>
-                  <Text style={styles.permissionText}>Grant Camera Permission</Text>
-                </TouchableOpacity>
+                <View style={{ alignItems: 'center', paddingHorizontal: 32 }}>
+                  <Ionicons name="camera-outline" size={48} color="#94A3B8" style={{ marginBottom: 12 }} />
+                  <Text style={{ color: '#FFF', fontSize: 17, fontWeight: '700', marginBottom: 6 }}>
+                    Camera Access Needed
+                  </Text>
+                  <Text style={{ color: '#94A3B8', fontSize: 13, textAlign: 'center', marginBottom: 20 }}>
+                    We need camera access so you can attach before/after photos and videos to tickets and inspections.
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() => {
+                      if (cameraPermission?.canAskAgain) {
+                        requestCameraPermission();
+                      } else {
+                        Linking.openSettings();
+                      }
+                    }}
+                    style={styles.permissionBtn}
+                  >
+                    <Text style={styles.permissionText}>
+                      {cameraPermission?.canAskAgain ? 'Grant Camera Permission' : 'Open Device Settings'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
               ) : isCameraReady ? (
                 <CameraView
                   ref={cameraRef}

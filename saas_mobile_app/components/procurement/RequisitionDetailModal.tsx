@@ -4,18 +4,35 @@
  * Shows status, approver, budget audit, vendor quotation, delivery progress and the
  * item lines. The designated approver / org super admin can approve or reject with
  * remarks (PATCH /requisitions/[id]/approve; rejection needs remarks).
+ *
+ * Re-approval (web PR #174): when procurement replaced the comparison file, a banner shows
+ * the revision, who replaced it, the earlier decision, the note and the previous files.
+ * Approve / reject send the file revision on screen; if the file was replaced meanwhile the
+ * server answers 409, the requisition is re-read and the new version is shown for review.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, TextInput, ScrollView, TouchableOpacity, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { openDocumentUrl } from '@/components/ppm/mobile/pickDocument';
-import { MONTH_NAMES, decideRequisition } from '@/services/procurementRequisitionsService';
+import { resolveStorageUrl } from '@/lib/storageUrl';
+import {
+  MONTH_NAMES,
+  decideRequisition,
+  fileRevision,
+  getRequisition,
+  requisitionSiteNotes,
+} from '@/services/procurementRequisitionsService';
 import { ACCENT, Btn, Chip, SheetModal, StatusBadge, formatINR, siteEstimate, ui } from './RequisitionUi';
 import { toast } from '@/lib/toast';
 import { friendlyError } from '@/lib/errors';
 import { toneText } from './CatalogUi';
 
-export default function RequisitionDetailModal({ visible, requisition: requisitionProp, canApprove, palette, onClose, onChanged, onExport, exporting }) {
+const AMBER = '#F59E0B';
+
+/** Open a stored file; relative /api/storage/... links are mapped to the public object URL. */
+const openStoredFile = (url) => openDocumentUrl(resolveStorageUrl(url));
+
+export default function RequisitionDetailModal({ visible, requisition: requisitionProp, canApprove, palette, onClose, onChanged, onRefetched, onExport, exporting }) {
   const [remarks, setRemarks] = useState('');
   const [busy, setBusy] = useState<'approve' | 'reject' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -26,6 +43,7 @@ export default function RequisitionDetailModal({ visible, requisition: requisiti
   if (requisitionProp) lastRequisition.current = requisitionProp;
   const requisition = requisitionProp || lastRequisition.current;
   const busyRef = useRef(false);
+  const scrollRef = useRef(null);
 
   useEffect(() => {
     if (visible) {
@@ -54,6 +72,29 @@ export default function RequisitionDetailModal({ visible, requisition: requisiti
   const approver = requisition.approver_info;
   const floor = requisition.floor_tag && requisition.floor_tag !== 'All Floors' ? ` (${requisition.floor_tag})` : '';
 
+  const revision = fileRevision(requisition);
+  const siteNotes = requisitionSiteNotes(requisition);
+
+  /** 409: the requisition or its comparison file changed since this screen loaded. Show the new version. */
+  const reloadAfterConflict = async (e, seenRevision: number) => {
+    let message = friendlyError(e, 'This requisition changed. Review it again before deciding.');
+    try {
+      const fresh = await getRequisition(requisition.id);
+      // The detail GET has no delivery / budget summary; keep what the list gave us.
+      const merged = { ...requisition, ...fresh, delivery: requisition.delivery ?? null };
+      const newRevision = fileRevision(merged);
+      if (newRevision !== seenRevision) {
+        message = `The comparison file was replaced (Rev ${newRevision}). Review the new version before deciding.`;
+      }
+      onRefetched?.(merged);
+    } catch {
+      // keep the server's message; the list refresh below still picks up the change
+    }
+    onChanged?.();
+    setError(message);
+    scrollRef.current?.scrollTo?.({ y: 0, animated: true });
+  };
+
   const decide = async (action: 'approve' | 'reject') => {
     setError(null);
     if (action === 'reject' && !remarks.trim()) {
@@ -64,13 +105,16 @@ export default function RequisitionDetailModal({ visible, requisition: requisiti
       if (busyRef.current) return;
       busyRef.current = true;
       setBusy(action);
+      // The revision the approver is looking at; the server refuses the decision if it changed.
+      const seenRevision = revision;
       try {
-        await decideRequisition(requisition.id, action, remarks);
+        await decideRequisition(requisition.id, action, remarks, seenRevision);
         toast.success('Done', `Requisition for ${requisition.property?.name || 'Property'} ${action === 'approve' ? 'approved' : 'rejected'}.`);
         onChanged?.();
         onClose();
       } catch (e) {
-        setError(friendlyError(e, 'Something went wrong.'));
+        if (e?.status === 409) await reloadAfterConflict(e, seenRevision);
+        else setError(friendlyError(e, 'Something went wrong.'));
       } finally {
         busyRef.current = false;
         setBusy(null);
@@ -78,7 +122,7 @@ export default function RequisitionDetailModal({ visible, requisition: requisiti
     };
     Alert.alert(
       action === 'approve' ? 'Approve requisition?' : 'Reject requisition?',
-      `${requisition.property?.name || 'Property'}${floor} · ${monthName} ${requisition.year || requisition.requisition_year} · ${formatINR(siteEstimate(requisition))}`,
+      `${requisition.property?.name || 'Property'}${floor} · ${monthName} ${requisition.year || requisition.requisition_year} · ${formatINR(siteEstimate(requisition))}${revision > 1 ? ` · Rev ${revision}` : ''}`,
       [{ text: 'Cancel', style: 'cancel' }, { text: action === 'approve' ? 'Approve' : 'Reject', style: action === 'reject' ? 'destructive' : 'default', onPress: go }]
     );
   };
@@ -104,7 +148,7 @@ export default function RequisitionDetailModal({ visible, requisition: requisiti
         </>
       ) : null}
     >
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scrollRef} contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
         {error ? <View style={ui.errorBox}><Text style={[ui.errorText, palette?.isDark === false && ui.errorTextLight]}>{error}</Text></View> : null}
 
         <View style={[ui.card, { borderColor: palette.border, backgroundColor: palette.card }]}>
@@ -128,8 +172,8 @@ export default function RequisitionDetailModal({ visible, requisition: requisiti
                 : `Partly delivered · ${requisition.delivery.items_complete} of ${requisition.delivery.items_ordered} items`}
             />
           ) : null}
-          {requisition.site_notes && typeof requisition.site_notes === 'string' && !requisition.site_notes.trim().startsWith('{') ? (
-            <Text style={{ color: palette.subtext, fontSize: 12, marginTop: 8 }}>Site notes: {requisition.site_notes}</Text>
+          {siteNotes ? (
+            <Text style={{ color: palette.subtext, fontSize: 12, marginTop: 8 }}>Site notes: {siteNotes}</Text>
           ) : null}
         </View>
 
@@ -148,13 +192,69 @@ export default function RequisitionDetailModal({ visible, requisition: requisiti
           </Text>
         </View>
 
+        {/* Re-approval: procurement replaced the comparison file after sending it */}
+        {quote?.is_reapproval ? (
+          <View
+            accessibilityRole="summary"
+            style={[ui.card, { borderColor: AMBER + '66', backgroundColor: AMBER + (palette.isDark ? '1F' : '14') }]}
+          >
+            <View style={ui.row}>
+              <Ionicons name="alert-circle" size={18} color={toneText(AMBER, palette.isDark)} />
+              <Text style={{ color: toneText(AMBER, palette.isDark), fontWeight: '800', marginLeft: 6 }}>Re-approval request · Rev {revision}</Text>
+            </View>
+            <Text style={{ color: palette.text, fontSize: 12, marginTop: 6 }}>
+              The comparison file was updated
+              {quote.replaced_by_name ? <Text style={{ fontWeight: '700' }}> by {quote.replaced_by_name}</Text> : null}
+              {quote.replaced_at ? <Text style={{ fontWeight: '700' }}> on {new Date(quote.replaced_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</Text> : null}
+              . Please review the new file before deciding.
+            </Text>
+            {quote.previous_decision?.status === 'approved' ? (
+              <Text style={{ color: palette.text, fontSize: 12, marginTop: 6, fontWeight: '700' }}>
+                This site was approved earlier by {quote.previous_decision.by_name || 'the approver'} on the old file and needs approval again.
+              </Text>
+            ) : null}
+            {quote.previous_decision?.status === 'rejected' ? (
+              <Text style={{ color: palette.text, fontSize: 12, marginTop: 6 }}>
+                Rejected earlier by {quote.previous_decision.by_name || 'the approver'}
+                {quote.previous_decision.remarks ? `: "${quote.previous_decision.remarks}"` : '.'}
+              </Text>
+            ) : null}
+            {quote.reapproval_note ? (
+              <Text style={{ color: palette.text, fontSize: 12, marginTop: 6 }}>
+                <Text style={{ fontWeight: '700' }}>What was corrected: </Text>{quote.reapproval_note}
+              </Text>
+            ) : null}
+            {Array.isArray(quote.previous_files) && quote.previous_files.some((f) => f?.file_url) ? (
+              <View style={{ marginTop: 8 }}>
+                <Text style={{ color: palette.subtext, fontSize: 11, fontWeight: '700' }}>Previous files</Text>
+                {quote.previous_files.map((previous, idx) => previous?.file_url ? (
+                  <TouchableOpacity
+                    key={`${previous.revision}-${idx}`}
+                    onPress={() => openStoredFile(previous.file_url)}
+                    accessibilityRole="link"
+                    style={[ui.row, { marginTop: 6 }]}
+                  >
+                    <Ionicons name="download-outline" size={14} color={toneText(AMBER, palette.isDark)} />
+                    <Text style={{ color: toneText(AMBER, palette.isDark), fontSize: 12, fontWeight: '700', marginLeft: 6, flex: 1, textDecorationLine: 'underline' }} numberOfLines={1}>
+                      Rev {previous.revision || idx + 1}{previous.file_name ? `: ${previous.file_name}` : ''}
+                    </Text>
+                  </TouchableOpacity>
+                ) : null)}
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
         {quote ? (
           <View style={[ui.card, { borderColor: palette.border, backgroundColor: palette.card }]}>
-            <Text style={{ color: palette.text, fontWeight: '800' }}>Vendor Quotation</Text>
+            <View style={[ui.row, { justifyContent: 'space-between' }]}>
+              <Text style={{ color: palette.text, fontWeight: '800' }}>Vendor Quotation</Text>
+              {revision > 1 ? <Text style={{ color: toneText(AMBER, palette.isDark), fontSize: 11, fontWeight: '800' }}>Rev {revision}</Text> : null}
+            </View>
             <InfoRow label="Reference" value={quote.vendor_name || 'Vendor Quote'} />
             <InfoRow label={quote.amount_source === 'site_estimate' ? 'Site amount (estimated)' : 'Site quoted amount'} value={formatINR(quote.total_quoted_amount)} />
             {quote.file_url ? (
-              <TouchableOpacity onPress={() => openDocumentUrl(quote.file_url)} style={[ui.row, { marginTop: 8 }]}>
+              <TouchableOpacity onPress={() => openStoredFile(quote.file_url)} style={[ui.row, { marginTop: 8 }]} accessibilityRole="link">
                 <Ionicons name="document-attach-outline" size={16} color={ACCENT} />
                 <Text style={{ color: toneText(ACCENT, palette.isDark), fontWeight: '700', marginLeft: 6 }} numberOfLines={1}>{quote.file_name || 'View quotation document'}</Text>
               </TouchableOpacity>

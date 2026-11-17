@@ -18,11 +18,13 @@ config.serializer.customSerializer = (...args) => {
   return code;
 };
 
-// Optional: cap Metro workers on memory-constrained machines.
-// Set METRO_MAX_WORKERS=2 locally if you have <16GB RAM; leave unset for CI / other devs.
-if (process.env.METRO_MAX_WORKERS) {
-  config.maxWorkers = parseInt(process.env.METRO_MAX_WORKERS, 10);
-}
+// Disable worker_threads: Node.js v24 has semi-space allocation bugs in worker_threads.
+// Using child_process workers (unstable_workerThreads: false) gives each worker its own full Node process & 8GB heap.
+config.transformer = {
+  ...config.transformer,
+  unstable_workerThreads: false,
+};
+config.maxWorkers = process.env.METRO_MAX_WORKERS ? parseInt(process.env.METRO_MAX_WORKERS, 10) : 2;
 
 // Web support
 config.resolver.sourceExts.push('mjs');

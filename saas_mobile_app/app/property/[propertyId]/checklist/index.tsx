@@ -34,6 +34,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/context";
 import { useAuth } from "@/hooks/useAuth";
 import { Colors } from "@/constants/Colors";
+import SwipeableCard, { SwipeAction } from "@/components/ui/SwipeableCard";
 
 import { LoggersMenu } from "@/components/shared/LoggersMenu";
 import { checklistService } from "@/services/checklistService";
@@ -111,6 +112,7 @@ import { AppToast } from "@/components/ui/AppToast";
 import ChecklistSkeleton from "@/components/checklist/ChecklistSkeleton";
 import { useServerQuery } from "@/hooks/useServerQuery";
 import { queryKeys } from "@/utils/queryKeys";
+import { resolveStorageUrl } from '@/lib/storageUrl';
 
 const { width: SCREEN_W } = Dimensions.get("window");
 
@@ -879,7 +881,7 @@ export default function ChecklistScreen() {
       const mimeType = type === "video" ? "video/mp4" : "image/jpeg";
       const fileName = `autopilot_${type}_${Date.now()}.${ext}`;
       const destFile = Paths.cache.createFile(fileName, mimeType);
-      await File.downloadFileAsync(uri, destFile, { idempotent: true });
+      await File.downloadFileAsync(resolveStorageUrl(uri), destFile, { idempotent: true });
       await MediaLibrary.saveToLibraryAsync(destFile.uri);
       toast.success(`${type === "video" ? "Video" : "Photo"} saved to gallery`);
     } catch (err: any) {
@@ -3174,7 +3176,7 @@ export default function ChecklistScreen() {
                                     onPress={() => ref.url && setMediaViewer({ uri: ref.url, type: "photo", title: ref.label || "Reference Benchmark" })}
                                     style={{ width: 96, borderRadius: 10, overflow: "hidden", borderWidth: 1, borderColor: done ? colors.success : colors.border, backgroundColor: colors.card }}
                                   >
-                                    <ExpoImage source={{ uri: ref.url }} style={{ width: "100%", height: 64 }} contentFit="cover" cachePolicy="memory-disk" transition={150} />
+                                    <ExpoImage source={{ uri: resolveStorageUrl(ref.url) }} style={{ width: "100%", height: 64 }} contentFit="cover" cachePolicy="memory-disk" transition={150} />
                                     <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, paddingVertical: 4 }}>
                                       <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: done ? colors.success : colors.textTertiary }} />
                                       <Text style={{ flex: 1, fontSize: 9, fontFamily: "Urbanist-Bold", color: done ? colors.success : colors.textSecondary }} numberOfLines={1}>
@@ -3199,7 +3201,7 @@ export default function ChecklistScreen() {
                               onPress={() => setMediaViewer({ uri: photo.url, type: "photo", timestamp: photo.captured_at, title: checkItem.title })}
                               style={{ width: 100, height: 75, borderRadius: 12, overflow: "hidden", backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}
                             >
-                              <ExpoImage source={{ uri: photo.url }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" transition={150} />
+                              <ExpoImage source={{ uri: resolveStorageUrl(photo.url) }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" transition={150} />
                               <View style={{ position: "absolute", bottom: 4, left: 4, paddingHorizontal: 4, paddingVertical: 2, backgroundColor: "rgba(0,0,0,0.6)", borderRadius: 4 }}>
                                 <Text style={{ color: "white", fontSize: 7, fontWeight: "bold" }}>
                                   {(state.photos?.length ?? 0) > 1 ? `PHOTO ${pIdx + 1}` : "PHOTO"}
@@ -3659,7 +3661,7 @@ export default function ChecklistScreen() {
                         onPress={() => setMediaViewer({ uri: photo.url, type: 'photo', timestamp: photo.captured_at || itemTimestamp, title: 'Photo Proof' })}
                       >
                         <View style={{ borderRadius: 12, overflow: 'hidden', height: 180 }}>
-                          <ExpoImage source={{ uri: photo.url }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" transition={150} />
+                          <ExpoImage source={{ uri: resolveStorageUrl(photo.url) }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" transition={150} />
                           <View style={{ position: "absolute", bottom: 8, left: 8, backgroundColor: "rgba(0,0,0,0.6)", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                             <Camera size={10} color="#FFF" />
                             <Text style={{ color: "#FFF", fontSize: 10, fontFamily: "Urbanist-Bold" }}>Photo</Text>
@@ -3722,7 +3724,7 @@ export default function ChecklistScreen() {
                       >
                         <View style={{ borderRadius: 12, overflow: 'hidden', height: 180, backgroundColor: colors.surface, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: colors.border }}>
                           <ExpoAV.Video
-                            source={{ uri: compItem.video_url }}
+                            source={{ uri: resolveStorageUrl(compItem.video_url) }}
                             style={{ position: "absolute", width: "100%", height: "100%" }}
                             resizeMode={ExpoAV.ResizeMode.COVER}
                             shouldPlay={false}
@@ -4157,9 +4159,43 @@ export default function ChecklistScreen() {
             const inProgress = template.completions.find(
               (c) => c.status === "in_progress",
             );
+
+            const leftActions: SwipeAction[] = [
+              {
+                id: `start-${template.id}`,
+                label: inProgress ? "Resume" : "Start",
+                icon: inProgress ? "play-forward" : "play",
+                backgroundColor: "#10B981",
+                onPress: () => handleStartChecklist(template, inProgress),
+              },
+            ];
+
+            const rightActions: SwipeAction[] = [
+              {
+                id: `issue-${template.id}`,
+                label: "Flag Issue",
+                icon: "alert-circle",
+                backgroundColor: "#EF4444",
+                onPress: () => {
+                  router.push(`/property/${propertyId}/tickets`);
+                },
+              },
+              {
+                id: `qr-${template.id}`,
+                label: "QR Code",
+                icon: "qr-code",
+                backgroundColor: "#3B82F6",
+                onPress: () => setQrTemplate(template),
+              },
+            ];
+
             return (
-              <View style={{ marginBottom: 12 }}>
-                <View style={[styles.historyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <SwipeableCard
+                leftActions={leftActions}
+                rightActions={rightActions}
+                containerStyle={{ marginBottom: 12, borderRadius: 14 }}
+              >
+                <View style={[styles.historyCard, { backgroundColor: colors.card, borderColor: colors.border, marginBottom: 0 }]}>
                   <View style={styles.historyCardRow}>
                     <View style={styles.historyCardContent}>
                       <Text style={[styles.historyTitle, { color: colors.text }]}>{template.title}</Text>
@@ -4213,7 +4249,7 @@ export default function ChecklistScreen() {
                     </View>
                   </View>
                 </View>
-              </View>
+              </SwipeableCard>
             );
           }}
         />
@@ -4918,7 +4954,7 @@ export default function ChecklistScreen() {
                                 key={ref.id || rIdx}
                                 style={{ width: 90, borderRadius: 10, overflow: "hidden", borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}
                               >
-                                <ExpoImage source={{ uri: ref.url }} style={{ width: "100%", height: 60 }} contentFit="cover" cachePolicy="memory-disk" transition={150} />
+                                <ExpoImage source={{ uri: resolveStorageUrl(ref.url) }} style={{ width: "100%", height: 60 }} contentFit="cover" cachePolicy="memory-disk" transition={150} />
                                 <Text style={{ fontSize: 9, fontFamily: "Urbanist-Bold", color: colors.textSecondary, paddingHorizontal: 6, paddingVertical: 4 }} numberOfLines={1}>
                                   {ref.label || `Benchmark #${rIdx + 1}`}
                                 </Text>

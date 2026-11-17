@@ -9,6 +9,8 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Modal,
+  FlatList,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -50,6 +52,14 @@ export default function NewPettyCashRequestScreen() {
 
   const properties = propRes?.data || [];
   const selectedProperty = properties.find((p) => p.id === selectedPropertyId);
+  const [propertyPickerOpen, setPropertyPickerOpen] = useState(false);
+  const [propertySearchQuery, setPropertySearchQuery] = useState('');
+
+  const filteredProperties = properties.filter((p) => {
+    if (!propertySearchQuery) return true;
+    const q = propertySearchQuery.toLowerCase();
+    return (p.name || '').toLowerCase().includes(q) || (p.code || '').toLowerCase().includes(q);
+  });
 
   useEffect(() => {
     if (properties.length > 0 && !selectedPropertyId) {
@@ -197,43 +207,134 @@ export default function NewPettyCashRequestScreen() {
             No active properties assigned. An active property assignment is needed to request cash.
           </Text>
         ) : (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsScroll}>
-            {properties.map((p) => {
-              const isSelected = selectedPropertyId === p.id;
-              return (
-                <TouchableOpacity
-                  key={p.id}
-                  onPress={() => {
-                    haptics.select();
-                    setSelectedPropertyId(p.id);
-                  }}
-                  style={[
-                    styles.propertyChip,
-                    isSelected
-                      ? { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill }
-                      : {
-                          backgroundColor: colors.surface,
-                          borderColor: colors.border,
-                        },
-                  ]}
-                >
-                  <Ionicons
-                    name="business-outline"
-                    size={14}
-                    color={isSelected ? '#FFFFFF' : colors.textSecondary}
-                  />
-                  <Text
-                    style={[
-                      styles.chipText,
-                      { color: isSelected ? '#FFFFFF' : colors.textPrimary },
-                    ]}
-                  >
-                    {p.name}
+          <View style={{ marginBottom: 16 }}>
+            {/* Dropdown Trigger */}
+            <TouchableOpacity
+              style={[
+                styles.propertyDropdownTrigger,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                },
+              ]}
+              onPress={() => setPropertyPickerOpen(true)}
+              activeOpacity={0.7}
+            >
+              <View style={[styles.propertyDropdownIconWrap, { backgroundColor: `${colors.primaryFill}15` }]}>
+                <Ionicons name="business" size={18} color={colors.primaryFill} />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={[styles.propertyDropdownName, { color: colors.textPrimary }]} numberOfLines={1}>
+                  {selectedProperty ? selectedProperty.name : 'Select a property...'}
+                </Text>
+                {selectedProperty && selectedProperty.code ? (
+                  <Text style={[styles.propertyDropdownSub, { color: colors.textSecondary }]}>
+                    Location Code: {selectedProperty.code}
                   </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
+                ) : (
+                  <Text style={[styles.propertyDropdownSub, { color: colors.textSecondary }]}>
+                    Tap to choose from {properties.length} properties
+                  </Text>
+                )}
+              </View>
+              <Ionicons name="chevron-down" size={18} color={colors.textSecondary} />
+            </TouchableOpacity>
+
+            {/* Property Picker Modal */}
+            <Modal
+              visible={propertyPickerOpen}
+              transparent
+              animationType="slide"
+              onRequestClose={() => setPropertyPickerOpen(false)}
+            >
+              <View style={styles.modalOverlay}>
+                <TouchableOpacity
+                  style={styles.modalBackdrop}
+                  activeOpacity={1}
+                  onPress={() => setPropertyPickerOpen(false)}
+                />
+                <View style={[styles.modalSheet, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                  <View style={styles.modalHandle} />
+                  <View style={styles.modalHeader}>
+                    <View>
+                      <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Select Property</Text>
+                      <Text style={[styles.modalSubtitle, { color: colors.textSecondary }]}>
+                        {properties.length} properties available
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => setPropertyPickerOpen(false)}
+                      style={[styles.modalCloseBtn, { backgroundColor: colors.border + '40' }]}
+                    >
+                      <Ionicons name="close" size={20} color={colors.textPrimary} />
+                    </TouchableOpacity>
+                  </View>
+
+                  {/* Search inside Dropdown */}
+                  {properties.length > 3 && (
+                    <View style={[styles.modalSearchBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                      <Ionicons name="search" size={16} color={colors.textSecondary} />
+                      <TextInput
+                        style={[styles.modalSearchInput, { color: colors.textPrimary }]}
+                        placeholder="Search property name or code..."
+                        placeholderTextColor={colors.textSecondary}
+                        value={propertySearchQuery}
+                        onChangeText={setPropertySearchQuery}
+                        clearButtonMode="while-editing"
+                      />
+                    </View>
+                  )}
+
+                  <FlatList
+                    data={filteredProperties}
+                    keyExtractor={(p) => p.id}
+                    showsVerticalScrollIndicator={false}
+                    contentContainerStyle={{ gap: 8, paddingBottom: 16 }}
+                    renderItem={({ item: p }) => {
+                      const isSelected = selectedPropertyId === p.id;
+                      return (
+                        <TouchableOpacity
+                          key={p.id}
+                          style={[
+                            styles.modalPropertyItem,
+                            {
+                              borderColor: isSelected ? colors.primaryFill : colors.border,
+                              backgroundColor: isSelected ? `${colors.primaryFill}12` : 'transparent',
+                            },
+                          ]}
+                          onPress={() => {
+                            haptics.select();
+                            setSelectedPropertyId(p.id);
+                            setPropertyPickerOpen(false);
+                            setPropertySearchQuery('');
+                          }}
+                          activeOpacity={0.7}
+                        >
+                          <View style={[
+                            styles.propertyDropdownIconWrap,
+                            { backgroundColor: isSelected ? colors.primaryFill : colors.surface },
+                          ]}>
+                            <Ionicons
+                              name="business"
+                              size={18}
+                              color={isSelected ? '#FFFFFF' : colors.textSecondary}
+                            />
+                          </View>
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text style={[styles.modalPropertyName, { color: colors.textPrimary }]}>{p.name}</Text>
+                            {p.code && <Text style={[styles.modalPropertyCode, { color: colors.textSecondary }]}>{p.code}</Text>}
+                          </View>
+                          {isSelected && (
+                            <Ionicons name="checkmark-circle" size={20} color={colors.primaryFill} />
+                          )}
+                        </TouchableOpacity>
+                      );
+                    }}
+                  />
+                </View>
+              </View>
+            </Modal>
+          </View>
         )}
 
         {/* Property Routing Details Card */}
@@ -700,5 +801,102 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: '700',
     fontSize: 15,
+  },
+  propertyDropdownTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderRadius: 14,
+    padding: 12,
+  },
+  propertyDropdownIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+  propertyDropdownName: {
+    fontSize: 14,
+    fontWeight: '700',
+    marginBottom: 2,
+  },
+  propertyDropdownSub: {
+    fontSize: 11,
+  },
+  modalOverlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+  },
+  modalBackdrop: {
+    ...StyleSheet.absoluteFill,
+  },
+  modalSheet: {
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderTopWidth: 1,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 32,
+    maxHeight: '75%',
+  },
+  modalHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#94a3b8',
+    alignSelf: 'center',
+    marginBottom: 16,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  modalTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+  },
+  modalSubtitle: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  modalCloseBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalSearchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    height: 40,
+    gap: 8,
+    marginBottom: 12,
+  },
+  modalSearchInput: {
+    flex: 1,
+    fontSize: 13,
+  },
+  modalPropertyItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderRadius: 12,
+    padding: 10,
+  },
+  modalPropertyName: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  modalPropertyCode: {
+    fontSize: 11,
   },
 });

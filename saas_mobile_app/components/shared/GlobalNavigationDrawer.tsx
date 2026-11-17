@@ -12,7 +12,7 @@ import {
   Pressable,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/hooks/useAuth';
 import SignOutModal from '../ui/SignOutModal';
@@ -29,13 +29,32 @@ import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-g
 import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
 import { useShowTasksEntry } from '@/components/tasks/TasksEntryButton';
 import { isCreditFreeBookingRole } from '@/services/meetingRoomService';
-import { isRouteAllowedForRole } from '@/utils/roleNavFilter';
+import {
+  isRouteAllowedForRole,
+  isHrNavRole,
+  hasHrNavRole,
+  isHrMenuLevelPath,
+  HR_WORKSPACE_ROUTES,
+  isTechRole,
+  isItRole,
+  isDesignRole,
+} from '@/utils/roleNavFilter';
 const DRAWER_WIDTH = 288;
 
 interface GlobalNavigationDrawerProps {
   visible: boolean;
   onClose: () => void;
-  propertyId: string;
+  /**
+   * The open property. Omit on top-level (org-wide) screens such as /hr, /tasks, /meetings, /book-room
+   * (components/hr/nav/OrgDrawerHost): relative property items then use the user's first property, and are
+   * hidden when the user has none.
+   */
+  propertyId?: string;
+  /**
+   * Asked before Sign Out; resolve false to stay (e.g. the user has unsaved edits and chose "Keep editing").
+   * OrgDrawerHost passes one backed by useOrgDrawerUnsavedChanges().
+   */
+  confirmLeave?: () => Promise<boolean>;
 }
 
 interface MenuItem {
@@ -52,10 +71,11 @@ interface MenuSection {
   color?: string;
 }
 
-export default function GlobalNavigationDrawer({ visible, onClose, propertyId }: GlobalNavigationDrawerProps) {
+export default function GlobalNavigationDrawer({ visible, onClose, propertyId, confirmLeave }: GlobalNavigationDrawerProps) {
   const tp = useThemedPalette();
   const styles = useStyles();
   const router = useRouter();
+  const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const { signOut, membership } = useAuth();
   const [showSignOut, setShowSignOut] = useState(false);
@@ -111,22 +131,199 @@ export default function GlobalNavigationDrawer({ visible, onClose, propertyId }:
     opacity: backdropOpacity.value,
   }));
 
+  // Property that relative routes resolve against: the open one, else the user's first (top-level screens).
+  const hereProperty = propertyId ? membership?.properties?.find((p: any) => p.id === propertyId) : undefined;
+  const targetPropertyId: string | undefined = propertyId || membership?.properties?.[0]?.id;
+
   // Get user role from membership
   const userRole = useMemo(() => {
     // Role at the open property (falls back to the first property / org role), same order as the layout guard.
-    const here = membership?.properties?.find((p: any) => p.id === propertyId);
-    const role = here?.role || membership?.properties?.[0]?.role || membership?.org_role || 'tenant';
+    const role = hereProperty?.role || membership?.properties?.[0]?.role || membership?.org_role || 'tenant';
     return role.toLowerCase();
-  }, [membership, propertyId]);
+  }, [membership, hereProperty]);
+
+  // HR OPERATIONS menu (web DashboardSidebar.tsx:83-97) only for an HR ORGANIZATION role (hasHrNavRole): the HR
+  // server grants HR authority from organization memberships only, so a property-level HR role must not get a menu
+  // of screens that answer 403. Inside a property where the user holds a different (non-HR) role they keep that
+  // property's menu (plus the injected "HR & Grievance" item).
+  const isHrMenu =
+    hasHrNavRole(membership) && (!hereProperty || !hereProperty.role || isHrNavRole(hereProperty.role));
+  const hasProperties = (membership?.properties?.length ?? 0) > 0;
 
   const navigateTo = (route: string) => {
     closeDrawer();
     // Absolute routes (e.g. the org-wide /tasks) are not under the property.
-    setTimeout(() => router.push((route.startsWith('/') ? route : `/property/${propertyId}/${route}`) as any), 250);
+    const href = route.startsWith('/') ? route : `/property/${targetPropertyId}/${route}`;
+    const destPath = href.split('?')[0];
+    setTimeout(() => {
+      // Already there (and no params to apply): just close.
+      if (href === destPath && destPath === pathname) return;
+      // Top-level HR destinations from the org drawer (no open property): don't grow the stack on every menu tap.
+      // dismissTo pops back to the destination when it is already in history, else replaces the current screen;
+      // either way the leaving screen's own beforeRemove guard (e.g. HR Admin Config unsaved edits) still runs.
+      if (!propertyId && isHrMenuLevelPath(destPath)) {
+        router.dismissTo(href as any);
+        return;
+      }
+      // Property screens / other modules (Properties, Petty Cash) keep history so Back returns here.
+      router.push(href as any);
+    }, 250);
+  };
+
+  // Sign Out: unsaved-changes guard first (OrgDrawerHost), then the usual confirm modal.
+  const requestSignOut = async () => {
+    if (confirmLeave && !(await confirmLeave())) return;
+    setShowSignOut(true);
   };
 
   // Define menu sections based on role - matching web app
   const menuSections = useMemo((): MenuSection[] => {
+    // HR (hr, hr_head, hr_manager, hr_ops): web DashboardSidebar.tsx "HR OPERATIONS" (:83-97 items; :202 + :444
+    // Petty Cash & Book Meeting Room appended for HR roles), then "SYSTEM & PERSONAL" (:519-600: no "My
+    // Grievances" for HR; Settings, Profile). Web shows every item to all four roles: no per-item gate, and
+    // CapabilityWrapper is skipped for HR roles (:430). Each item is web's /{org}/hr-tickets?tab=<tab> page.
+    // Left out: "Assessments" (tab=assessments, ProctorHub): there is no mobile screen for it.
+    if (isHrMenu) {
+      const personal: MenuItem[] = [];
+      // Users who also hold properties can still switch into one (property selection lists them).
+      if (hasProperties) {
+        const props = (membership?.properties ?? []).map((p: any) => ({ id: p.id, role: p.role }));
+        personal.push({
+          label: 'Properties',
+          // from=hr: property selection otherwise sends HR users straight back to /hr
+          route: `/(auth)/property-selection?from=hr&properties=${encodeURIComponent(JSON.stringify(props))}`,
+          icon: 'business-outline',
+        });
+        // Settings / Profile only exist under a property on mobile; without one they are left out.
+        personal.push({ label: 'Settings', route: 'settings', icon: 'settings-outline' });
+        personal.push({ label: 'Profile', route: 'profile', icon: 'person-outline' });
+      }
+      const sections: MenuSection[] = [
+        {
+          title: 'HR OPERATIONS',
+          badge: { text: 'HR', color: '#AA895F' },
+          items: [
+            { label: 'Requests & Grievances', route: HR_WORKSPACE_ROUTES.requests, icon: 'ticket-outline' },
+            { label: 'Notes Tracker', route: HR_WORKSPACE_ROUTES.notes, icon: 'document-text-outline' },
+            { label: 'Org Reporting Tree', route: HR_WORKSPACE_ROUTES.orgTree, icon: 'git-network-outline' },
+            { label: 'Employee Directory', route: HR_WORKSPACE_ROUTES.directory, icon: 'people-outline' },
+            { label: 'Identity Reconciliation', route: HR_WORKSPACE_ROUTES.reconciliation, icon: 'person-circle-outline' },
+            { label: 'Admin Config', route: HR_WORKSPACE_ROUTES.admin, icon: 'settings-outline' },
+            { label: 'Analytics', route: HR_WORKSPACE_ROUTES.analytics, icon: 'bar-chart-outline' },
+            { label: 'Task Manager', route: HR_WORKSPACE_ROUTES.tasks, icon: 'clipboard-outline' },
+            // Web tab=meeting_assistant = the HR team's own space (HRTicketsContent.tsx:112)
+            { label: 'Meeting Assistant', route: HR_WORKSPACE_ROUTES.meetings, icon: 'mic-outline' },
+            // Web PettyCashNavLink (server gate pettyCashCaps); this drawer already shows it to every role.
+            { label: 'Petty Cash', route: '/petty-cash', icon: 'wallet-outline' },
+            // HR roles are always credit-free bookers (web creditFreeRoles.ts HR_BOOKING_ROLES)
+            { label: 'Book Meeting Room', route: HR_WORKSPACE_ROUTES.bookRoom, icon: 'calendar-outline' },
+          ],
+        },
+      ];
+      if (personal.length > 0) sections.push({ title: 'SYSTEM & PERSONAL', items: personal });
+      return sections;
+    }
+
+    // TECH - matches TechDashboard.tsx
+    if (isTechRole(userRole)) {
+      return [
+        {
+          title: 'CORE OPERATIONS',
+          badge: { text: 'TECH', color: '#06B6D4' },
+          items: [
+            { label: 'Tech Dashboard', route: 'dashboard', icon: 'grid-outline' },
+            { label: 'Requests', route: 'tickets', icon: 'ticket-outline' },
+          ],
+        },
+        {
+          title: 'TECH OPERATIONS',
+          items: [
+            { label: 'Task Manager', route: '/tasks', icon: 'clipboard-outline' },
+            { label: 'Meeting Assistant', route: '/meetings', icon: 'mic-outline' },
+            { label: 'Asset Register', route: 'assets', icon: 'hardware-chip-outline' },
+          ],
+        },
+        {
+          title: 'UTILITIES & MAINTENANCE',
+          items: [
+            { label: 'Water Logger', route: 'water', icon: 'water-outline' },
+            { label: 'Diesel Logger', route: 'diesel', icon: 'flame-outline' },
+            { label: 'Electricity', route: 'electricity', icon: 'flash-outline' },
+            { label: 'PPM', route: 'ppm', icon: 'calendar-clear-outline' },
+            { label: 'Checklists', route: 'checklist', icon: 'clipboard-outline' },
+            { label: 'Visitors', route: 'visitors', icon: 'people-outline' },
+          ],
+        },
+        {
+          title: 'SYSTEM',
+          items: [
+            { label: 'Settings', route: 'settings', icon: 'settings-outline' },
+            { label: 'Profile', route: 'profile', icon: 'person-outline' },
+          ],
+        },
+      ];
+    }
+
+    // IT - matches DepartmentConsole.tsx for IT
+    if (isItRole(userRole)) {
+      return [
+        {
+          title: 'IT OPERATIONS',
+          badge: { text: 'IT', color: '#3B82F6' },
+          items: [
+            { label: 'IT Console', route: 'dashboard', icon: 'grid-outline' },
+            { label: 'Asset Management', route: 'assets', icon: 'hardware-chip-outline' },
+            { label: 'Requests & Support', route: 'tickets', icon: 'ticket-outline' },
+          ],
+        },
+        {
+          title: 'COLLABORATION',
+          items: [
+            { label: 'Book Meeting Room', route: '/book-room', icon: 'calendar-outline' },
+            { label: 'Task Manager', route: '/tasks', icon: 'clipboard-outline' },
+            { label: 'Grievances & HR', route: '/hr', icon: 'shield-checkmark-outline' },
+          ],
+        },
+        {
+          title: 'SYSTEM',
+          items: [
+            { label: 'Settings', route: 'settings', icon: 'settings-outline' },
+            { label: 'Profile', route: 'profile', icon: 'person-outline' },
+          ],
+        },
+      ];
+    }
+
+    // DESIGN - matches DepartmentConsole.tsx for Design
+    if (isDesignRole(userRole)) {
+      return [
+        {
+          title: 'DESIGN CONSOLE',
+          badge: { text: 'DESIGN', color: '#EC4899' },
+          items: [
+            { label: 'Design Console', route: 'dashboard', icon: 'grid-outline' },
+            { label: 'Book Meeting Room', route: '/book-room', icon: 'calendar-outline' },
+            { label: 'Requests', route: 'tickets', icon: 'ticket-outline' },
+          ],
+        },
+        {
+          title: 'CREATIVE & OPS',
+          items: [
+            { label: 'Meeting Assistant', route: '/meetings', icon: 'mic-outline' },
+            { label: 'Task Manager', route: '/tasks', icon: 'clipboard-outline' },
+            { label: 'Grievances & HR', route: '/hr', icon: 'shield-checkmark-outline' },
+          ],
+        },
+        {
+          title: 'SYSTEM',
+          items: [
+            { label: 'Settings', route: 'settings', icon: 'settings-outline' },
+            { label: 'Profile', route: 'profile', icon: 'person-outline' },
+          ],
+        },
+      ];
+    }
+
     // TENANT - matches TenantDashboard.tsx
     if (userRole === 'tenant') {
       return [
@@ -319,12 +516,13 @@ export default function GlobalNavigationDrawer({ visible, onClose, propertyId }:
         ],
       },
     ];
-  }, [userRole]);
+  }, [userRole, isHrMenu, hasProperties, membership]);
 
   // Task Manager & HR: inject org-wide items
   const showTasks = useShowTasksEntry();
   const withTasks = useMemo((): MenuSection[] => {
-    if (menuSections.length === 0) return menuSections;
+    // The HR menu already lists its org-wide items in web's order.
+    if (menuSections.length === 0 || isHrMenu) return menuSections;
     const [first, ...rest] = menuSections;
     const items = [...first.items];
     const at = items.findIndex((i) => i.route === 'tickets' || i.route === 'tenant/requests');
@@ -350,7 +548,7 @@ export default function GlobalNavigationDrawer({ visible, onClose, propertyId }:
     }
 
     return [{ ...first, items }, ...rest];
-  }, [menuSections, showTasks]);
+  }, [menuSections, showTasks, isHrMenu]);
 
   // HR and CRM teams book meeting rooms across the org's properties, without credits (web DashboardSidebar
   // "Book Meeting Room": same role test on the user's role or org role). Goes in the last (system) section.
@@ -363,11 +561,17 @@ export default function GlobalNavigationDrawer({ visible, onClose, propertyId }:
       const items = [{ label: 'Book Meeting Room', route: '/book-room', icon: 'calendar-outline' }, ...last.items];
       base = [...base.slice(0, lastIndex), { ...last, items }];
     }
-    // Hide screens the property layout guard would bounce for this role (utils/roleNavFilter).
+    // Hide screens the property layout guard would bounce for this role (utils/roleNavFilter), and
+    // property screens when there is no property to open them in (top-level screens, no membership).
     return base
-      .map((s) => ({ ...s, items: s.items.filter((i) => isRouteAllowedForRole(i.route, userRole)) }))
+      .map((s) => ({
+        ...s,
+        items: s.items.filter((i) =>
+          i.route.startsWith('/') ? true : !!targetPropertyId && isRouteAllowedForRole(i.route, userRole),
+        ),
+      }))
       .filter((s) => s.items.length > 0);
-  }, [withTasks, showBookRoom, userRole]);
+  }, [withTasks, showBookRoom, userRole, targetPropertyId]);
 
   if (!visible) return null;
 
@@ -377,8 +581,8 @@ export default function GlobalNavigationDrawer({ visible, onClose, propertyId }:
         <GestureHandlerRootView style={{ flex: 1 }}>
           <View style={styles.container}>
             {/* Backdrop - tap to close */}
-            <Animated.View style={[StyleSheet.absoluteFillObject, { backgroundColor: '#000' }, backdropStyle]}>
-              <Pressable style={StyleSheet.absoluteFillObject} onPress={closeDrawer} />
+            <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: '#000' }, backdropStyle]}>
+              <Pressable style={StyleSheet.absoluteFill} onPress={closeDrawer} />
             </Animated.View>
 
             {/* Drawer Panel with swipe gesture */}
@@ -437,7 +641,7 @@ export default function GlobalNavigationDrawer({ visible, onClose, propertyId }:
                   {/* Sign Out */}
                   <TouchableOpacity
                     style={styles.signOutBtn}
-                    onPress={() => setShowSignOut(true)}
+                    onPress={requestSignOut}
                   >
                     <Ionicons name="log-out-outline" size={20} color="#EF4444" />
                     <Text style={styles.signOutText}>Sign Out</Text>
@@ -455,7 +659,12 @@ export default function GlobalNavigationDrawer({ visible, onClose, propertyId }:
         onSignOut={async () => {
           setShowSignOut(false);
           onClose();
-          await signOut();
+          // Same flow as Settings (app/property/[propertyId]/settings handleSignOut) and the property sidebar.
+          try {
+            await signOut();
+          } finally {
+            router.replace('/login' as any);
+          }
         }}
       />
     </>

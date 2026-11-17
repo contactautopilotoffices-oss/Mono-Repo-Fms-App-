@@ -12,6 +12,7 @@ import IconButton from '@/components/ui/IconButton';
 import { entryUnitLabel, formatQty, getUnitConversion } from '../stockUnits';
 import type { MoveStockTokens } from './moveStockTheme';
 import { stockLabel, stockLevel, type Direction, type QueuedItem } from './moveStockTypes';
+import { resolveStorageUrl } from '@/lib/storageUrl';
 
 interface Props {
   t: MoveStockTokens;
@@ -40,7 +41,7 @@ function ScannedItemRowImpl({ t, item, direction, onChange, onRemove, onQtyFocus
     <View style={[styles.row, !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.divider }]}>
       <View style={[styles.thumb, { backgroundColor: t.thumbBg, borderColor: t.border }]}>
         {imageUrl ? (
-          <Image source={{ uri: imageUrl }} style={styles.thumbImg} contentFit="cover" cachePolicy="memory-disk" transition={150} />
+          <Image source={{ uri: resolveStorageUrl(imageUrl) }} style={styles.thumbImg} contentFit="cover" cachePolicy="memory-disk" transition={150} />
         ) : (
           <Ionicons name="cube-outline" size={26} color={t.accent} />
         )}

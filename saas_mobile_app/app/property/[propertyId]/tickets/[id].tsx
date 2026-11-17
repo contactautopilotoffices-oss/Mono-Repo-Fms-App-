@@ -37,6 +37,7 @@ import { serverApi } from '@/lib/serverApi';
 import { useTheme, useAuth } from '@/context';
 import { useUnreadStore } from '@/stores/unreadStore';
 import StatusBadge from '@/components/tickets/StatusBadge';
+import TicketAttachmentsView from '@/components/tickets/TicketAttachmentsView';
 import SafeBlurView from '@/components/ui/SafeBlurView';
 
 
@@ -47,7 +48,8 @@ import VideoPreviewModal from '@/components/shared/VideoPreviewModal';
 import ProcurementCatalogModal from '@/components/procurement/ProcurementCatalogModal';
 import VendorProcurementCard from '@/components/tickets/VendorProcurementCard';
 import { compressImage, getStoragePath, getStoragePathForSlot, readFileAsArrayBuffer } from '@/utils/mediaUtils';
-import { MOBILE_API_BASE, uploadTicketMedia, deleteTicketMedia, markMaterialRequestDelivered, deleteMaterialRequest } from '@/utils/api/mobileApi';
+import { MOBILE_API_BASE, uploadTicketMedia, deleteTicketMedia, markMaterialRequestDelivered, deleteMaterialRequest, fetchUsersList } from '@/utils/api/mobileApi';
+import { isTicketStaffMember, isInternalTicket, isInternalTicketRole, NON_ASSIGNABLE_ROLES, formatTicketNumber } from '@/components/tickets/ticketAccess';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system';
 import { File, Paths } from 'expo-file-system';
@@ -79,6 +81,7 @@ import {
 } from '@/services/ticketDetailService';
 
 import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
+import { resolveStorageUrl } from '@/lib/storageUrl';
 interface Ticket {
   id: string;
   title: string;
@@ -312,6 +315,9 @@ export default function TicketDetailScreen() {
 
   const [showAssigneePicker, setShowAssigneePicker] = useState(false);
   const [availableMSTs, setAvailableMSTs] = useState<{ id: string; full_name: string }[]>([]);
+  // Org-only internal members (no property membership): the server reassign route accepts
+  // them (active org member, not tenant/client), but /details only lists property members.
+  const [orgAssignees, setOrgAssignees] = useState<{ id: string; full_name: string }[] | null>(null);
   const [showMaterialModal, setShowMaterialModal] = useState(false);
   const [showMaterialRequestsModal, setShowMaterialRequestsModal] = useState(false);
   const [expandedMaterialRequests, setExpandedMaterialRequests] = useState<Set<string>>(new Set());
@@ -589,7 +595,8 @@ export default function TicketDetailScreen() {
       setTicket(originalTicket);
       rollbackTicketPatch(snapshot);
 
-      toast.error('Update failed', friendlyError(serverErrorText(err, ''), "Couldn't update the status."));
+      // Shows the server's own reason (e.g. the staff-only 403) when it is readable.
+      toast.fromError(serverErrorText(err, ''), "Couldn't update the status.");
     });
   };
 
@@ -634,7 +641,7 @@ export default function TicketDetailScreen() {
       console.error(`[runTicketAction:${endpoint}] failed:`, err);
       setTicket(originalTicket);
       rollbackTicketPatch(snapshot);
-      toast.error('Update failed', friendlyError(serverErrorText(err, ''), "Couldn't update the ticket."));
+      toast.fromError(serverErrorText(err, ''), "Couldn't update the ticket.");
       return false;
     } finally {
       setUpdatingStatus(false);
@@ -736,7 +743,7 @@ export default function TicketDetailScreen() {
       setTicket(originalTicket);
       rollbackTicketPatch(snapshot);
       
-      toast.fromError(err, "Couldn't reassign the ticket.");
+      toast.fromError(serverErrorText(err, ''), "Couldn't reassign the ticket.");
     });
   };
 
@@ -835,7 +842,7 @@ export default function TicketDetailScreen() {
 
     try {
       // ── Step 1: Strip Supabase transform params from URL ────────────────────
-      const cleanUrl = url.split('?')[0];
+      const cleanUrl = resolveStorageUrl(url).split('?')[0];
       console.log('[handleMediaDownload] URL:', cleanUrl);
 
       // ── Step 2: Determine file extension ───────────────────────────────────
@@ -1037,20 +1044,56 @@ export default function TicketDetailScreen() {
     allPropertyRoles: (membership?.properties ?? []).map((p: any) => p.role),
   });
   const canManage = webRole === 'admin';
+  // Server staff test (staffAccess.isTicketStaff): only staff change status / assignee /
+  // priority or reassign. Tenants, clients and vendors keep notes, photos, rating and the
+  // creator's own title/description edit; the assignee keeps Start Work (its own route).
+  const isStaff = isTicketStaffMember(membership, propertyId as string, ticket?.organization_id ?? null, userProfile?.is_master_admin);
   const isOwner = Boolean(authUser?.id && (ticket?.raised_by ?? ticket?.creator?.id) === authUser.id);
   // Web: canDelete = (isOwner && (mst || staff)) || canManage
   const canDelete = (isOwner && (webRole === 'mst' || webRole === 'staff')) || canManage;
   // Web: Claim Request for staff on an open/waitlist ticket nobody holds yet
-  const canClaim = webRole === 'staff' && ['open', 'waitlist'].includes(ticket?.status ?? '') && !ticket?.assigned_to;
+  const canClaim = isStaff && webRole === 'staff' && ['open', 'waitlist'].includes(ticket?.status ?? '') && !ticket?.assigned_to;
   // Web: Force Close for admins while the ticket is not closed
-  const canForceClose = canManage && !!ticket && ticket.status !== 'closed';
+  const canForceClose = isStaff && canManage && !!ticket && ticket.status !== 'closed';
   // Web: Log Asset Work uses the same gate as Complete Task (assigned to me + in progress)
   const canLogAssetWork = isAssignee && ticket?.status === 'in_progress';
   // Existing mobile work-action block (start / complete)
   const showWorkActions = canOperateOnTicket && !isTenant && !['resolved', 'pending_validation'].includes(ticket?.status ?? '');
   // Web action bar: Reassign for MST / staff and for admins (canManage), at any status
   // (closed included — web has no separate Reopen there; reassigning reopens on the server).
-  const canReassign = !!ticket && (webRole === 'mst' || webRole === 'staff' || canManage);
+  const canReassign = !!ticket && isStaff && (webRole === 'mst' || webRole === 'staff' || canManage);
+
+  // Reassign picker: /details lists active property members minus requester roles. Add the
+  // organisation's active internal members (org-only staff, as web / the server allow) and
+  // drop tenants / clients, the roles the server refuses as assignees.
+  const ticketOrgId = ticket?.organization_id ?? null;
+  useEffect(() => {
+    if (!showAssigneePicker || !canReassign || !ticketOrgId || orgAssignees !== null) return;
+    let cancelled = false;
+    fetchUsersList(ticketOrgId)
+      .then((res) => {
+        if (cancelled) return;
+        setOrgAssignees(
+          (res?.users ?? [])
+            .filter((u) => u.id && u.full_name && u.is_active !== false)
+            .filter((u) => isInternalTicketRole(u.orgRole) && !NON_ASSIGNABLE_ROLES.includes(String(u.orgRole ?? '').toLowerCase()))
+            .map((u) => ({ id: u.id, full_name: u.full_name })),
+        );
+      })
+      .catch(() => { if (!cancelled) setOrgAssignees([]); });
+    return () => { cancelled = true; };
+  }, [showAssigneePicker, canReassign, ticketOrgId, orgAssignees]);
+
+  const assigneeOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const out: { id: string; full_name: string }[] = [];
+    for (const u of [...(availableMSTs ?? []), ...(orgAssignees ?? [])]) {
+      if (!u?.id || !u.full_name || seen.has(u.id)) continue;
+      seen.add(u.id);
+      out.push(u);
+    }
+    return out.sort((a, b) => a.full_name.localeCompare(b.full_name));
+  }, [availableMSTs, orgAssignees]);
 
   // Same rule as web: admins, procurement users and the requester can mark an
   // approved/ordered request as delivered (received).
@@ -1310,7 +1353,7 @@ export default function TicketDetailScreen() {
             onPress={async () => {
               try {
                 const shareUrl = `${MOBILE_API_BASE}/tickets/${id}`;
-                const shareText = `Ticket ${ticket.ticket_number ?? ticket.id.slice(0, 8).toUpperCase()}: ${ticket.title}`;
+                const shareText = `Ticket ${formatTicketNumber(ticket)}: ${ticket.title}`;
                 await Share.share({
                   message: `${shareText}\n${shareUrl}`,
                   url: shareUrl,
@@ -1440,7 +1483,7 @@ export default function TicketDetailScreen() {
               {/* Title + Badges */}
           <SafeBlurView intensity={60} tint={blurTint} style={[styles.card, { borderColor, backgroundColor: glassCardBg }]}>
             <Text style={[styles.ticketNumberLabel, { color: textSecondary }]}>
-              {ticket.ticket_number ?? ticket.id.slice(0, 8).toUpperCase()}
+              {formatTicketNumber(ticket)}
             </Text>
             <Text style={[styles.ticketTitle, { color: textPrimary }]}>{ticket.title}</Text>
             <View style={styles.badgeRow}>
@@ -1448,6 +1491,13 @@ export default function TicketDetailScreen() {
               <View style={[styles.priorityBadge, { backgroundColor: pCfg.bg }]}>
                 <Text style={[styles.priorityText, { color: pCfg.text }]}>{pCfg.label}</Text>
               </View>
+              {/* Web #203: Internal badge (tenants never get internal tickets) */}
+              {isInternalTicket(ticket) && (
+                <View style={[styles.priorityBadge, { backgroundColor: '#1E293B', flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
+                  <Ionicons name="lock-closed" size={11} color="#FFFFFF" />
+                  <Text style={[styles.priorityText, { color: '#FFFFFF' }]}>Internal</Text>
+                </View>
+              )}
               <TicketEscalationBadge ticketId={ticket.id} />
             </View>
           </SafeBlurView>
@@ -2204,7 +2254,7 @@ export default function TicketDetailScreen() {
                                 <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : '#FFFFFF', padding: 10, borderRadius: 10 }}>
                                   <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : '#F1F5F9', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }}>
                                     {item.photo_url ? (
-                                      <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: item.photo_url }} style={{ width: 36, height: 36 }} />
+                                      <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: resolveStorageUrl(item.photo_url) }} style={{ width: 36, height: 36 }} />
                                     ) : (
                                       <Text style={{ fontSize: 14, fontWeight: '700', color: textSecondary }}>{(item.name || 'I')[0].toUpperCase()}</Text>
                                     )}
@@ -2278,7 +2328,7 @@ export default function TicketDetailScreen() {
                     )
                   ) : ticket.photo_before_url ? (
                     <View style={{ position: 'relative', width: '100%', height: '100%' }}>
-                      <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: ticket.photo_before_url }} style={[styles.mediaImage, { width: '100%', height: '100%' }]} />
+                      <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: resolveStorageUrl(ticket.photo_before_url) }} style={[styles.mediaImage, { width: '100%', height: '100%' }]} />
                       <View style={{ position: 'absolute', bottom: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
                         <Text style={{ color: '#FFF', fontSize: 9, fontWeight: '700' }}>
                           {ticket.created_at ? new Date(ticket.created_at).toLocaleString() : ''}
@@ -2288,7 +2338,7 @@ export default function TicketDetailScreen() {
                   ) : ticket.video_before_url ? (
                     <View style={{ position: 'relative', width: '100%', height: '100%' }}>
                       <Video
-                        source={{ uri: ticket.video_before_url }}
+                        source={{ uri: resolveStorageUrl(ticket.video_before_url) }}
                         style={[styles.mediaImage, { width: '100%', height: '100%' }]}
                         resizeMode={ResizeMode.COVER}
                         isMuted
@@ -2348,7 +2398,7 @@ export default function TicketDetailScreen() {
                     )
                   ) : ticket.photo_after_url ? (
                     <View style={{ position: 'relative', width: '100%', height: '100%' }}>
-                      <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: ticket.photo_after_url }} style={[styles.mediaImage, { width: '100%', height: '100%' }]} />
+                      <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: resolveStorageUrl(ticket.photo_after_url) }} style={[styles.mediaImage, { width: '100%', height: '100%' }]} />
                       <View style={{ position: 'absolute', bottom: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
                         <Text style={{ color: '#FFF', fontSize: 9, fontWeight: '700' }}>
                           {(ticket.resolved_at || ticket.updated_at) ? new Date(ticket.resolved_at || ticket.updated_at).toLocaleString() : ''}
@@ -2358,7 +2408,7 @@ export default function TicketDetailScreen() {
                   ) : ticket.video_after_url ? (
                     <View style={{ position: 'relative', width: '100%', height: '100%' }}>
                       <Video
-                        source={{ uri: ticket.video_after_url }}
+                        source={{ uri: resolveStorageUrl(ticket.video_after_url) }}
                         style={[styles.mediaImage, { width: '100%', height: '100%' }]}
                         resizeMode={ResizeMode.COVER}
                         isMuted
@@ -2391,6 +2441,9 @@ export default function TicketDetailScreen() {
             </View>
           </View>
 
+          {/* Ticket Document & File Attachments */}
+          <TicketAttachmentsView ticketId={ticket.id} />
+
           {/* Assignee */}
           <View style={[styles.card, { backgroundColor: cardBg, borderColor }]}>
             <Text style={[styles.sectionTitle, { color: textPrimary }]}>
@@ -2417,6 +2470,7 @@ export default function TicketDetailScreen() {
                     </Text>
                   )}
                 </View>
+                {canReassign && (
                 <TouchableOpacity
                   style={styles.reassignBtn}
                   onPress={() => setShowAssigneePicker(true)}
@@ -2424,6 +2478,7 @@ export default function TicketDetailScreen() {
                   <Ionicons name="swap-horizontal" size={16} color="#3B82F6" />
                   <Text style={styles.reassignBtnText}>Reassign</Text>
                 </TouchableOpacity>
+                )}
               </View>
             ) : (
               <View style={styles.noAssignee}>
@@ -2431,12 +2486,14 @@ export default function TicketDetailScreen() {
                 <Text style={[styles.noAssigneeText, { color: textSecondary }]}>
                   No technician assigned yet
                 </Text>
+                {canReassign && (
                 <TouchableOpacity
                   style={styles.assignNowBtn}
                   onPress={() => setShowAssigneePicker(true)}
                 >
                   <Text style={styles.assignNowBtnText}>Assign Now</Text>
                 </TouchableOpacity>
+                )}
               </View>
             )}
           </View>
@@ -2675,7 +2732,7 @@ export default function TicketDetailScreen() {
                               <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#FFFFFF', padding: 10, borderRadius: 10 }}>
                                 <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : '#F1F5F9', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }}>
                                   {item.photo_url ? (
-                                    <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: item.photo_url }} style={{ width: 40, height: 40 }} />
+                                    <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: resolveStorageUrl(item.photo_url) }} style={{ width: 40, height: 40 }} />
                                   ) : (
                                     <Text style={{ fontSize: 16, fontWeight: '700', color: textSecondary }}>{(item.name || 'I')[0].toUpperCase()}</Text>
                                   )}
@@ -2731,12 +2788,12 @@ export default function TicketDetailScreen() {
         title="Reassign To"
         maxHeight="75%"
       >
-              {(availableMSTs?.length ?? 0) === 0 ? (
+              {assigneeOptions.length === 0 ? (
                 <Text style={[styles.noMSTText, { color: textSecondary }]}>
                   No technicians available
                 </Text>
               ) : (
-                (availableMSTs ?? []).map(mst => (
+                assigneeOptions.map(mst => (
                   <TouchableOpacity
                     key={mst.id}
                     style={[styles.pickerItem, { borderColor }]}
@@ -4059,7 +4116,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     letterSpacing: 0.5,
   },
   optimisticOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.4)',
     justifyContent: 'center',
     alignItems: 'center',

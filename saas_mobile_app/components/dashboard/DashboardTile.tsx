@@ -110,7 +110,7 @@ export default function DashboardTile({
       <SafeBlurView intensity={40} style={styles.blurLayer} tint="dark">
         <LinearGradient
           colors={VARIANT_GRADIENTS[variant]}
-          style={StyleSheet.absoluteFillObject}
+          style={StyleSheet.absoluteFill}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
         />

@@ -77,19 +77,19 @@ export default function AppleWeatherBackground({
 // ---- Styles ----
 const styles = StyleSheet.create({
   // Sky gradient
-  skyLayer: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
+  skyLayer: { ...StyleSheet.absoluteFill, overflow: 'hidden' },
   skyTop: { position: 'absolute', top: 0, left: 0, right: 0, height: '45%' },
   skyMid: { position: 'absolute', top: '28%', left: 0, right: 0, height: '42%', opacity: 0.85 },
   skyBottom: { position: 'absolute', bottom: 0, left: 0, right: 0, height: '48%', opacity: 0.75 },
 
   // Photo base
-  photoLayer: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
-  photo: { ...StyleSheet.absoluteFillObject, width: '100%', height: '100%' },
-  photoOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: '#000' },
+  photoLayer: { ...StyleSheet.absoluteFill, overflow: 'hidden' },
+  photo: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' },
+  photoOverlay: { ...StyleSheet.absoluteFill, backgroundColor: '#000' },
 
   // Vignette
   vignette: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     borderWidth: 1,
     borderColor: 'rgba(0,0,0,0.10)',
   },

@@ -60,8 +60,12 @@ const WS_URL = BASE_URL.replace(/^http/, 'ws');
 
 function getAudioModule() {
   if (Platform.OS === 'web') return null;
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  return require('expo-av') as typeof import('expo-av');
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    return require('expo-av') as typeof import('expo-av');
+  } catch {
+    return null;
+  }
 }
 
 function getFileSystem() {

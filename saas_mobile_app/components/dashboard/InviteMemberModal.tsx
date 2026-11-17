@@ -12,6 +12,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import DropdownPicker from '@/components/ui/DropdownPicker';
 import { createClient } from '@/utils/supabase/client';
 
 interface AddMemberModalProps {
@@ -161,14 +162,15 @@ export default function InviteMemberModal({ isOpen, onClose, orgId, orgName, pro
             {/* Property */}
             {!fixedPropertyId && (
               <View style={styles.field}>
-                <Text style={styles.label}>Target Property</Text>
-                {properties.map(p => (
-                  <TouchableOpacity key={p.id} style={[styles.propItem, selectedPropertyId === p.id && styles.propItemActive]} onPress={() => setSelectedPropertyId(p.id)}>
-                    <Ionicons name="business-outline" size={16} color={selectedPropertyId === p.id ? '#708F96' : '#94A3B8'} />
-                    <Text style={[styles.propText, selectedPropertyId === p.id && { color: '#708F96', fontWeight: '700' }]}>{p.name}</Text>
-                    {selectedPropertyId === p.id && <Ionicons name="checkmark-circle" size={18} color="#708F96" />}
-                  </TouchableOpacity>
-                ))}
+                <DropdownPicker
+                  label="Target Property"
+                  value={selectedPropertyId}
+                  options={properties.map((p) => ({ id: p.id, name: p.name, icon: 'business-outline' as const }))}
+                  onSelect={setSelectedPropertyId}
+                  placeholder="Select Target Property..."
+                  modalTitle="Select Target Property"
+                  accentColor="#708F96"
+                />
               </View>
             )}
 

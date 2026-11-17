@@ -22,6 +22,8 @@ import '@/utils/fontScaling';
 import { showNetworkErrorToast } from '@/utils/networkToast';
 import { useNetworkMonitor } from '@/hooks/useNetworkMonitor';
 import { useOfflineMediaSync } from '@/hooks/useOfflineMediaSync';
+import OfflineBanner from '@/components/ui/OfflineBanner';
+import SessionExpiredModal from '@/components/ui/SessionExpiredModal';
 
 // Initialize Sentry crash reporting before anything else
 initSentry();
@@ -267,9 +269,11 @@ function AppContent({
 
   return (
     <>
+      <OfflineBanner />
       <NotificationBanner />
       <Stack screenOptions={{ headerShown: false, animation: 'fade' }} />
       <StatusBar style={isDark ? 'light' : 'dark'} />
+      <SessionExpiredModal />
       {/* Themed toast host; on iOS it sits in a FullWindowOverlay above native modals.
           AppSheet mounts its own host on Android (modals are separate windows there). */}
       <AppToast overlay />

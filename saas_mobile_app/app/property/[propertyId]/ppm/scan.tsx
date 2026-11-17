@@ -115,11 +115,11 @@ export default function PPMScanScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-      <LinearGradient colors={g.isDark ? ['#0f172a', '#1e1b4b', '#0f172a'] : ['#eef2f6', '#f8fafc', '#ffffff']} style={StyleSheet.absoluteFillObject} />
+      <LinearGradient colors={g.isDark ? ['#0f172a', '#1e1b4b', '#0f172a'] : ['#eef2f6', '#f8fafc', '#ffffff']} style={StyleSheet.absoluteFill} />
 
       {/* Header */}
       <SafeBlurView intensity={40} tint={g.blurTint} style={[styles.header, { borderColor: g.line(0.08) }]}>
-        <LinearGradient colors={g.isDark ? ['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.1)'] : ['rgba(255,255,255,0.7)', 'rgba(255,255,255,0.5)', 'rgba(15,23,42,0.02)']} style={StyleSheet.absoluteFillObject} />
+        <LinearGradient colors={g.isDark ? ['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.1)'] : ['rgba(255,255,255,0.7)', 'rgba(255,255,255,0.5)', 'rgba(15,23,42,0.02)']} style={StyleSheet.absoluteFill} />
         <TouchableOpacity style={styles.headerBtn} onPress={() => router.back()}>
           <Text style={{ color: g.pick('#E6EBEE', '#1D1D1F'), fontSize: 22 }}>✕</Text>
         </TouchableOpacity>
@@ -154,7 +154,7 @@ export default function PPMScanScreen() {
             >
               <LinearGradient
                 colors={g.isDark ? ['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.08)'] : ['rgba(255,255,255,0.9)', 'rgba(255,255,255,0.75)', 'rgba(15,23,42,0.02)']}
-                style={StyleSheet.absoluteFillObject}
+                style={StyleSheet.absoluteFill}
               />
               <View style={styles.scheduleInner}>
                 <View style={styles.scheduleTop}>

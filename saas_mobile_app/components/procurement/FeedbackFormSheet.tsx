@@ -8,6 +8,7 @@ import { View, Text } from 'react-native';
 import { friendlyError } from '@/lib/errors';
 import { Sheet, Chip, Field, Btn, Banner, usePalette, ui, ACCENT, SUCCESS, WARN, DANGER, toneText } from './CatalogUi';
 import { submitFeedback } from '@/services/procurementCatalogService';
+import DropdownPicker from '@/components/ui/DropdownPicker';
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -124,17 +125,24 @@ export default function FeedbackFormSheet({ visible, onClose, onSuccess, propert
       <Banner text={error} onClose={() => setError('')} />
       <Banner text={success} kind="success" />
 
-      <Text style={[ui.label, { color: p.subtext }]}>Property</Text>
       {properties.length > 1 ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 6 }}>
-          {properties.map((pr) => (
-            <Chip key={pr.id} small label={pr.name} active={propertyId === pr.id} onPress={() => setPropertyId(pr.id)} />
-          ))}
-        </View>
+        <DropdownPicker
+          label="Property"
+          value={propertyId}
+          options={properties.map((pr) => ({ id: pr.id, name: pr.name, icon: 'business-outline' as const }))}
+          onSelect={setPropertyId}
+          placeholder="Select Property..."
+          modalTitle="Select Feedback Property"
+          accentColor={ACCENT}
+          containerStyle={{ marginBottom: 12 }}
+        />
       ) : (
-        <Text style={{ color: p.text, fontWeight: '700', marginBottom: 12 }}>
-          {properties.find((x) => x.id === propertyId)?.name || 'Assigned Property'}
-        </Text>
+        <View style={{ marginBottom: 12 }}>
+          <Text style={[ui.label, { color: p.subtext }]}>Property</Text>
+          <Text style={{ color: p.text, fontWeight: '700' }}>
+            {properties.find((x) => x.id === propertyId)?.name || 'Assigned Property'}
+          </Text>
+        </View>
       )}
 
       <Text style={[ui.label, { color: p.subtext }]}>Evaluation month</Text>

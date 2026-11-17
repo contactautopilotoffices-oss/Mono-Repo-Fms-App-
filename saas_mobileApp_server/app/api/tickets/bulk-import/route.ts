@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { deleteCache } from "@/lib/cache";
 import { classifyTicket } from "@/lib/ticketing";
 import { processIntelligentAssignment } from "@/lib/ticketing/assignment";
+import { formatTicketNumber, getTicketNumberBase } from "@/lib/ticketing/ticketNumber";
 import {
   extractFloorNumber,
   extractLocation,
@@ -170,15 +171,17 @@ export async function POST(request: NextRequest) {
     const categoryMap = new Map<string, any>((allCategories || []).map((c: any) => [c.code, c]));
     const skillGroupMap = new Map<string, string>((allSkillGroups || []).map((sg: any) => [sg.code, sg.id]));
 
-    const issueDateByNumber = new Map<string, string>();
+    // Sequential ORG-PROP-NNN numbers, same as web bulk import (lib/ticketing/ticketNumber.ts).
+    // Web's bulk import derives property initials from the bare name (fallback 'PRP').
+    const { orgInit, propInit, maxSeq } = await getTicketNumberBase(admin, propertyId, organizationId, null);
+
     const ticketsToInsert = validRows.map((row, index) => {
       const { issue_code, skill_group, confidence } = classifyTicket(row.issue_description);
       const cat = issue_code ? categoryMap.get(issue_code) : null;
       const skillGroupId = cat?.skill_group_id || skillGroupMap.get(skill_group);
       const floorNumber = extractFloorNumber(row.issue_description);
       const location = extractLocation(row.issue_description);
-      const ticketNumber = `TKT-${Date.now()}-${index}-${Math.random().toString(36).substring(2, 7)}`.toUpperCase();
-      issueDateByNumber.set(ticketNumber, row.issue_date);
+      const ticketNumber = formatTicketNumber(orgInit, propInit, maxSeq + index + 1);
 
       return {
         property_id: propertyId,
@@ -199,6 +202,7 @@ export async function POST(request: NextRequest) {
         sla_hours: cat?.sla_hours || 24,
         floor_number: floorNumber,
         location,
+        internal: false,
         is_internal: false,
       };
     });
@@ -206,7 +210,7 @@ export async function POST(request: NextRequest) {
     const { data: insertedTickets, error: insertError } = await supabase
       .from("tickets")
       .insert(ticketsToInsert)
-      .select("id, status, title");
+      .select("id, status, title, ticket_number");
 
     if (insertError || !insertedTickets) {
       if (importBatchId) {
@@ -224,6 +228,19 @@ export async function POST(request: NextRequest) {
     }
 
     const insertedIds = insertedTickets.map((t: any) => t.id);
+
+    // issue_date per inserted ticket, keyed by ticket id. A multi-row insert returns rows in
+    // insert order; the number we generated confirms the pairing, and is the fallback key.
+    const issueDateByNumber = new Map<string, string>(
+      ticketsToInsert.map((t, i) => [t.ticket_number, validRows[i].issue_date])
+    );
+    const issueDateById = new Map<string, string>();
+    insertedTickets.forEach((t: any, i: number) => {
+      const date =
+        (t.ticket_number && issueDateByNumber.get(t.ticket_number)) ||
+        (insertedTickets.length === validRows.length ? validRows[i].issue_date : undefined);
+      if (date) issueDateById.set(t.id, date);
+    });
 
     // Automatic assignment (rule-based + round robin) for tickets still open
     let assignmentSummary: any = null;
@@ -258,7 +275,7 @@ export async function POST(request: NextRequest) {
         skill_group_code: t?.skill_group_code ?? null,
         assigned_to: t?.assigned_to ?? null,
         assignee_name: t?.assignee?.full_name ?? null,
-        issue_date: (t?.ticket_number && issueDateByNumber.get(t.ticket_number)) || null,
+        issue_date: issueDateById.get(id) || null,
       };
     });
 

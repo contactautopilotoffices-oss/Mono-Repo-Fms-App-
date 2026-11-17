@@ -11,6 +11,7 @@ export function requestWalletTotals(entries: { kind: string; amount: string | nu
     const amount = Math.round(Number(entry.amount) * 100);
     if (entry.kind === 'credit') cents.received += amount;
     if (entry.kind === 'debit') cents.spent += amount;
+    if (entry.kind === 'reversal') cents.spent -= amount; // a withdrawn expense (web migration 20261030000001)
     if (entry.kind === 'return') cents.returned += amount;
   }
   return {

@@ -11,7 +11,8 @@
  */
 
 import { useEffect, useRef, useState, useMemo } from 'react';
-import { InteractionManager } from 'react-native';
+// Replaced removed RN 0.88 InteractionManager with safe deferred timeout
+const runAfterInteractions = (cb: () => void) => { setTimeout(cb, 50); };
 import { queryClient } from '@/utils/queryClient';
 import { queryKeys } from '@/utils/queryKeys';
 
@@ -108,7 +109,7 @@ export const prefetchImportantQueries = async (
 ): Promise<void> => {
   if (!queryClient || queries.length === 0) return;
   await new Promise<void>((resolve) => {
-    InteractionManager.runAfterInteractions(() => resolve());
+    runAfterInteractions(() => resolve());
   });
   await Promise.all(
     queries.map((q) =>

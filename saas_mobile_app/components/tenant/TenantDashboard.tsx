@@ -33,6 +33,7 @@ import WeatherBackground from '@/components/dashboard/WeatherBackground';
 import SafeBlurView from '@/components/ui/SafeBlurView';
 import { TicketCreateModal } from '../tickets/TicketCreateModal';
 import { AutopilotLogo } from '@/components/ui/AutopilotLogo';
+import DropdownPicker from '@/components/ui/DropdownPicker';
 import { getMeetingRoomCredits } from '@/services/meetingRoomService';
 import { GlassModuleCard } from './GlassModuleCard';
 import SkeletonLoader from '../dashboard/lovable/SkeletonLoader';
@@ -250,7 +251,7 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
       {/* The weather backdrop is a dark gradient; light mode gets a soft light gradient instead. */}
       {g.isDark
         ? weather && <WeatherBackground condition={weather.condition} />
-        : <LinearGradient colors={['#EAF0F2', '#F8FAFC', '#F1F5F9']} style={StyleSheet.absoluteFillObject} />}
+        : <LinearGradient colors={['#EAF0F2', '#F8FAFC', '#F1F5F9']} style={StyleSheet.absoluteFill} />}
 
       <Animated.View entering={FadeInUp.duration(500)} style={[styles.header, { paddingTop: insets.top + 16 }]}>
           <View style={styles.headerLeft}>
@@ -307,21 +308,23 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
       >
         {/* Super Tenant Property Picker */}
         {isSuperTenant && superTenantProperties && superTenantProperties.length > 1 && (
-          <Animated.View entering={FadeInUp.delay(100).duration(500)} style={styles.propertyPicker}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.propertyChips}>
-              {superTenantProperties.map((prop) => (
-                <TouchableOpacity
-                  key={prop.id}
-                  style={[styles.propertyChip, selectedPropertyId === prop.property_id && styles.propertyChipActive]}
-                  onPress={() => setSelectedPropertyId(prop.property_id)}
-                  activeOpacity={0.8}
-                >
-                  <Text style={[styles.propertyChipText, selectedPropertyId === prop.property_id && styles.propertyChipTextActive]}>
-                    {prop.name}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
+          <Animated.View entering={FadeInUp.delay(100).duration(500)} style={{ marginHorizontal: 20, marginBottom: 12 }}>
+            <DropdownPicker
+              label="Selected Location"
+              value={selectedPropertyId || ''}
+              options={superTenantProperties.map((prop) => ({
+                id: prop.property_id,
+                name: prop.name,
+                icon: 'business-outline' as const,
+              }))}
+              onSelect={(pid) => {
+                haptics.select();
+                setSelectedPropertyId(pid);
+              }}
+              placeholder="Select Location..."
+              modalTitle="Switch Client Location"
+              accentColor="#0EA5E9"
+            />
           </Animated.View>
         )}
 

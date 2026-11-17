@@ -73,7 +73,7 @@ export default function WeatherBackground({ condition }: WeatherBackgroundProps)
 
   if (overrideCondition === undefined) {
     // Prevent flash of default night image while async storage resolves
-    return <View style={[StyleSheet.absoluteFillObject, { backgroundColor: isDark ? '#0f172a' : LIGHT_GRADIENT[0] }]} />;
+    return <View style={[StyleSheet.absoluteFill, { backgroundColor: isDark ? '#0f172a' : LIGHT_GRADIENT[0] }]} />;
   }
 
   // Handle custom image URIs
@@ -96,18 +96,18 @@ export default function WeatherBackground({ condition }: WeatherBackgroundProps)
 
   if (!isDark) {
     return (
-      <View style={StyleSheet.absoluteFillObject} pointerEvents="none">
+      <View style={StyleSheet.absoluteFill} pointerEvents="none">
         <LinearGradient
           colors={LIGHT_GRADIENT}
-          style={StyleSheet.absoluteFillObject}
+          style={StyleSheet.absoluteFill}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
         />
         {isCustomUri ? (
           <>
-            <Image source={backgroundImage} style={StyleSheet.absoluteFillObject} resizeMode="cover" />
+            <Image source={backgroundImage} style={StyleSheet.absoluteFill} resizeMode="cover" />
             {/* keep dark text readable over the user's own photo */}
-            <View style={[StyleSheet.absoluteFillObject, { backgroundColor: 'rgba(248,250,252,0.72)' }]} />
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(248,250,252,0.72)' }]} />
           </>
         ) : null}
       </View>
@@ -115,19 +115,19 @@ export default function WeatherBackground({ condition }: WeatherBackgroundProps)
   }
 
   return (
-    <View style={StyleSheet.absoluteFillObject} pointerEvents="none">
-      <View key={mappedCondition} style={StyleSheet.absoluteFillObject}>
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      <View key={mappedCondition} style={StyleSheet.absoluteFill}>
         {/* Base Climate-tailored Gradient */}
         <LinearGradient
           colors={gradientColors}
-          style={StyleSheet.absoluteFillObject}
+          style={StyleSheet.absoluteFill}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
         />
         
         <Image
           source={backgroundImage}
-          style={StyleSheet.absoluteFillObject}
+          style={StyleSheet.absoluteFill}
           resizeMode="cover"
         />
       </View>

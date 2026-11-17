@@ -1,7 +1,14 @@
 'use client';
 import { useCallback, useRef, useState } from 'react';
 import { Platform, Alert } from 'react-native';
-import { Audio } from 'expo-av';
+// Safely load expo-av if available in the runtime (unavailable in generic Expo Go)
+let AudioModule: any = null;
+try {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  AudioModule = require('expo-av')?.Audio || null;
+} catch {
+  AudioModule = null;
+}
 import { requestAudioPermissionWithSettings } from '@/utils/permissions';
 
 // ---------------------------------------------------------------------------
@@ -24,16 +31,16 @@ interface UseVoiceRecordingReturn {
 const RECORDING_OPTIONS: Record<string, unknown> = {
   android: {
     extension: '.m4a',
-    outputFormat: Audio.AndroidOutputFormat.MPEG_4,
-    audioEncoder: Audio.AndroidAudioEncoder.AAC,
+    outputFormat: AudioModule?.AndroidOutputFormat?.MPEG_4 ?? 2,
+    audioEncoder: AudioModule?.AndroidAudioEncoder?.AAC ?? 3,
     sampleRate: 44100,
     numberOfChannels: 1,
     bitRate: 128000,
   },
   ios: {
     extension: '.m4a',
-    outputFormat: Audio.IOSOutputFormat.MPEG4AAC,
-    audioQuality: Audio.IOSAudioQuality.HIGH,
+    outputFormat: AudioModule?.IOSOutputFormat?.MPEG4AAC ?? 'aac ',
+    audioQuality: AudioModule?.IOSAudioQuality?.HIGH ?? 0x7f,
     sampleRate: 44100,
     numberOfChannels: 1,
     bitRate: 128000,
@@ -52,7 +59,7 @@ export function useVoiceRecording(): UseVoiceRecordingReturn {
   const streamRef = useRef<MediaStream | null>(null);
 
   // Native ref
-  const recordingRef = useRef<Audio.Recording | null>(null);
+  const recordingRef = useRef<any>(null);
 
   const requestPermission = useCallback(async (): Promise<boolean> => {
     if (Platform.OS === 'web') {
@@ -118,14 +125,20 @@ export function useVoiceRecording(): UseVoiceRecordingReturn {
       return;
     }
 
-    // Native: expo-av
+    // Native: expo-av (start)
+    if (!AudioModule) {
+      const msg = 'Audio recording is not supported in Expo Go. Please use a development build (npm run android).';
+      setError(msg);
+      Alert.alert('Microphone Notice', msg);
+      return;
+    }
     try {
-      await Audio.setAudioModeAsync({
+      await AudioModule.setAudioModeAsync({
         allowsRecordingIOS: true,
         playsInSilentModeIOS: true,
       });
 
-      const { recording } = await Audio.Recording.createAsync(RECORDING_OPTIONS as any);
+      const { recording } = await AudioModule.Recording.createAsync(RECORDING_OPTIONS as any);
       recordingRef.current = recording;
       setIsRecording(true);
       setPermissionGranted(true);
@@ -165,7 +178,11 @@ export function useVoiceRecording(): UseVoiceRecordingReturn {
       });
     }
 
-    // Native: expo-av
+    // Native: expo-av (stop)
+    if (!AudioModule) {
+      setIsRecording(false);
+      return null;
+    }
     try {
       const recording = recordingRef.current;
       if (!recording) {
@@ -175,7 +192,7 @@ export function useVoiceRecording(): UseVoiceRecordingReturn {
 
       recordingRef.current = null;
       await recording.stopAndUnloadAsync();
-      await Audio.setAudioModeAsync({
+      await AudioModule.setAudioModeAsync({
         allowsRecordingIOS: false,
       });
 

@@ -1,45 +1,71 @@
-import React, { useState, useMemo } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  FlatList,
-  TextInput,
-  RefreshControl,
-  Linking,
-  TouchableOpacity,
-} from 'react-native';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { View, Text, StyleSheet, FlatList, TextInput, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/context';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
-import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews';
+import { EmptyState, ErrorState, LoadingState, NoSearchResults, CachedDataBadge } from '@/components/ui/StateViews';
+import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import ThemedRefreshControl from '@/components/ui/ThemedRefreshControl';
 import PressableScale from '@/components/ui/PressableScale';
+import IconButton from '@/components/ui/IconButton';
 import { haptics } from '@/lib/haptics';
-import { hrService, HRTicket, HREmployee } from '@/services/hrService';
+import { hrService, isHrOverdue, hrStatusLabel, type HRTicket } from '@/services/hrService';
+import HRTicketCard from '@/components/hr/HRTicketCard';
+import HRDirectory from '@/components/hr/HRDirectory';
+import { HRStatusChip } from '@/components/hr/hrUi';
+import { useOrgDrawer, useOrgDrawerHeaderMenu } from '@/components/hr/nav/OrgDrawerHost';
 
 type MainTab = 'tickets' | 'directory';
-type ScopeTab = 'my_raised' | 'assigned_to_me' | 'all';
-type StatusFilter = 'all' | 'open' | 'in_progress' | 'resolved' | 'closed';
+type ScopeTab = 'my_raised' | 'assigned' | 'team' | 'all';
+type TypeFilter = 'all' | 'grievance' | 'hr_query' | 'confidential_feedback' | 'anonymous_feedback';
+type StatusFilter = 'all' | 'pending' | 'new' | 'in_progress' | 'escalated' | 'pending_acknowledgement' | 'closed' | 'overdue';
 
 const EMPTY_TICKETS: HRTicket[] = [];
-const EMPTY_EMPLOYEES: HREmployee[] = [];
+
+const STATUS_FILTERS: { id: StatusFilter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'pending', label: 'Pending' },
+  { id: 'new', label: 'New' },
+  { id: 'in_progress', label: 'Acknowledged' },
+  { id: 'escalated', label: 'Escalated' },
+  { id: 'pending_acknowledgement', label: 'Pending Ack' },
+  { id: 'closed', label: 'Closed' },
+  { id: 'overdue', label: 'Overdue' },
+];
+
+function isConfType(t: HRTicket) {
+  return t.ticket_type === 'confidential_feedback' || (t.is_confidential && !t.is_anonymous);
+}
+function isAnonType(t: HRTicket) {
+  return t.ticket_type === 'anonymous_feedback' || t.is_anonymous;
+}
 
 export default function HRHomeScreen() {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const router = useRouter();
+  const { open: openOrgDrawer } = useOrgDrawer();
+  // The header shows its own menu button when there is no history, so hide the floating one then.
+  useOrgDrawerHeaderMenu(!router.canGoBack());
+  const { isOffline } = useNetworkStatus();
 
   const [mainTab, setMainTab] = useState<MainTab>('tickets');
-  const [scope, setScope] = useState<ScopeTab>('my_raised');
+  const [scopeChoice, setScopeChoice] = useState<ScopeTab | null>(null);
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [status, setStatusFilter] = useState<StatusFilter>('all');
-  const [selectedDept, setSelectedDept] = useState('all');
+  /** Server-side property filter (GET /api/hr/tickets?propertyId, web parity); 'all' = no filter. */
+  const [propertyFilter, setPropertyFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [now, setNow] = useState(() => Date.now());
 
-  // ─── React Query: Cached Fast Data Fetching ────────────────────────────────
-  const ticketsKey = ['hr', 'tickets', scope, status] as const;
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(id);
+  }, []);
+
+  // ─── React Query: cached list (server already scopes, masks and tags each ticket) ──
   const {
     data: ticketData,
     isLoading: loadingTickets,
@@ -47,64 +73,123 @@ export default function HRHomeScreen() {
     error: ticketLoadError,
     refetch: refetchTickets,
     isFetching: fetchingTickets,
-  } = useServerQuery(ticketsKey, () =>
-    hrService.getTickets({
-      scope,
-      status: status === 'all' ? undefined : status,
-    })
+  } = useServerQuery(['hr', 'tickets'], () => hrService.getTickets());
+
+  // Property-filtered list: its own cached query (the unfiltered one keeps scopes and property options stable).
+  const propertyQuery = useServerQuery(
+    ['hr', 'tickets', 'property', propertyFilter],
+    () => hrService.getTickets({ propertyId: propertyFilter }),
+    { enabled: propertyFilter !== 'all' }
   );
 
-  const directoryKey = ['hr', 'employees', selectedDept] as const;
-  const {
-    data: rawEmployees = EMPTY_EMPLOYEES,
-    isLoading: loadingEmployees,
-    isError: employeeError,
-    error: empLoadError,
-    refetch: refetchEmployees,
-    isFetching: fetchingEmployees,
-  } = useServerQuery(directoryKey, () => hrService.getEmployees(undefined, selectedDept), {
-    enabled: mainTab === 'directory',
-  });
-
-  const { refreshing, onRefresh } = usePullToRefresh(
-    mainTab === 'tickets' ? refetchTickets : refetchEmployees
-  );
+  const refetchAll = useCallback(async () => {
+    await Promise.all([refetchTickets(), propertyFilter !== 'all' ? propertyQuery.refetch() : Promise.resolve()]);
+  }, [refetchTickets, propertyFilter, propertyQuery]);
+  const { refreshing, onRefresh } = usePullToRefresh(refetchAll);
 
   const tickets = ticketData?.tickets ?? EMPTY_TICKETS;
-  const isHrAdmin = Boolean(ticketData?.isHrAdmin);
+  const propertyActive = propertyFilter !== 'all';
+  const listSource = propertyActive ? propertyQuery.data?.tickets ?? EMPTY_TICKETS : tickets;
+  const listLoading = propertyActive ? propertyQuery.isLoading : loadingTickets;
+  const listError = propertyActive ? propertyQuery.isError : ticketError;
+  const viewer = ticketData?.viewer ?? null;
+  const orgWide = Boolean(viewer?.can_view_org_wide);
+  // Team scope: the viewer has reportees, or the server tagged a ticket as reporting-chain (is_team also covers
+  // tickets the viewer manages).
+  const hasTeam = Boolean(viewer?.has_team) || tickets.some((t) => t.relation?.is_team);
+  // "All" for org-wide viewers, and whenever a listed ticket is outside My raised / Assigned / Team (e.g. only
+  // relation.is_org_wide, or a relation flag this build does not know) — no visible ticket is unreachable.
+  const hasUnscoped = useMemo(
+    () => tickets.some((t) => !t.relation?.is_mine && !t.relation?.is_involved && !(hasTeam && t.relation?.is_team)),
+    [tickets, hasTeam]
+  );
+  const showAll = orgWide || hasUnscoped;
 
-  // ─── Instant Client-Side Search (Zero Extra Network Calls) ──────────────────
+  // Default scope (web C:347-354, 549-562): org-wide viewers → All; others → My raised,
+  // or Assigned when they raised nothing but handle something.
+  const defaultScope: ScopeTab = useMemo(() => {
+    if (orgWide) return 'all';
+    const raised = tickets.some((t) => t.relation?.is_mine);
+    const involved = tickets.some((t) => t.relation?.is_involved);
+    if (!raised && involved) return 'assigned';
+    // Only tickets outside every other scope (see hasUnscoped): open on All so they are not hidden.
+    if (!raised && !tickets.some((t) => hasTeam && t.relation?.is_team) && hasUnscoped) return 'all';
+    return 'my_raised';
+  }, [orgWide, tickets, hasTeam, hasUnscoped]);
+  const scope: ScopeTab = scopeChoice && (scopeChoice !== 'all' || showAll) && (scopeChoice !== 'team' || hasTeam) ? scopeChoice : defaultScope;
+
+  const scopes = useMemo(() => {
+    const list: { id: ScopeTab; label: string }[] = [
+      { id: 'my_raised', label: 'My raised' },
+      { id: 'assigned', label: 'Assigned to me' },
+    ];
+    if (hasTeam) list.push({ id: 'team', label: 'Team' });
+    if (showAll) list.push({ id: 'all', label: 'All' });
+    return list;
+  }, [hasTeam, showAll]);
+
+  const scoped = useMemo(
+    () =>
+      listSource.filter((t) => {
+        if (scope === 'my_raised') return t.relation?.is_mine;
+        if (scope === 'assigned') return t.relation?.is_involved;
+        if (scope === 'team') return t.relation?.is_team;
+        return true;
+      }),
+    [listSource, scope]
+  );
+
+  // Properties seen on the viewer's tickets (frozen property of Grievance / HR Query tickets). Org-wide viewers
+  // with tickets from 2+ properties get the property chips.
+  const propertyOptions = useMemo(() => {
+    const m = new Map<string, string>();
+    tickets.forEach((t) => {
+      const pid = t.employee_snapshot?.property_id;
+      if (pid && !m.has(pid)) m.set(pid, t.employee_snapshot?.property_name || t.employee_snapshot?.location || 'Property');
+    });
+    return [...m.entries()].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label));
+  }, [tickets]);
+  const showPropertyFilter = orgWide && (propertyOptions.length >= 2 || propertyActive);
+
+  const typeFilters = useMemo(() => {
+    const list: { id: TypeFilter; label: string }[] = [
+      { id: 'all', label: 'All types' },
+      { id: 'grievance', label: 'Grievance' },
+      { id: 'hr_query', label: 'HR Query' },
+    ];
+    if (tickets.some(isConfType)) list.push({ id: 'confidential_feedback', label: 'Confidential' });
+    if (tickets.some(isAnonType)) list.push({ id: 'anonymous_feedback', label: 'Anonymous' });
+    return list;
+  }, [tickets]);
+
   const filteredTickets = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
-    if (!q) return tickets;
-    return tickets.filter(
-      (t) =>
+    return scoped.filter((t) => {
+      if (typeFilter === 'confidential_feedback' && !isConfType(t)) return false;
+      if (typeFilter === 'anonymous_feedback' && !isAnonType(t)) return false;
+      if ((typeFilter === 'grievance' || typeFilter === 'hr_query') && t.ticket_type !== typeFilter) return false;
+
+      if (status === 'overdue') {
+        if (!isHrOverdue(t, now)) return false;
+      } else if (status === 'pending') {
+        if (t.status === 'resolved' || t.status === 'closed') return false;
+      } else if (status !== 'all' && t.status !== status) {
+        return false;
+      }
+
+      if (!q) return true;
+      return (
         t.ticket_number?.toLowerCase().includes(q) ||
         t.subject?.toLowerCase().includes(q) ||
-        t.description?.toLowerCase().includes(q) ||
-        t.category?.category_name?.toLowerCase().includes(q)
-    );
-  }, [tickets, searchQuery]);
-
-  const filteredEmployees = useMemo(() => {
-    const q = searchQuery.toLowerCase().trim();
-    if (!q) return rawEmployees;
-    return rawEmployees.filter(
-      (e) =>
-        e.full_name?.toLowerCase().includes(q) ||
-        e.department?.toLowerCase().includes(q) ||
-        e.designation?.toLowerCase().includes(q) ||
-        e.employee_code?.toLowerCase().includes(q)
-    );
-  }, [rawEmployees, searchQuery]);
-
-  const departments = useMemo(() => {
-    const set = new Set<string>();
-    rawEmployees.forEach((e) => {
-      if (e.department) set.add(e.department);
+        t.category?.category_name?.toLowerCase().includes(q) ||
+        t.category?.sub_category_name?.toLowerCase().includes(q)
+      );
     });
-    return ['all', ...Array.from(set)];
-  }, [rawEmployees]);
+  }, [scoped, typeFilter, status, searchQuery, now]);
+
+  const needsAction = useMemo(() => tickets.filter((t) => t.relation?.needs_my_action).slice(0, 10), [tickets]);
+
+  const openTicket = useCallback((id: string) => router.push(`/hr/${id}` as never), [router]);
 
   const handleTabSwitch = (tab: MainTab) => {
     haptics.select();
@@ -112,406 +197,200 @@ export default function HRHomeScreen() {
     setSearchQuery('');
   };
 
-  const handleScopeSwitch = (nextScope: ScopeTab) => {
-    haptics.select();
-    setScope(nextScope);
-  };
+  const chip = (active: boolean, label: string, onPress: () => void, small?: boolean) => (
+    <PressableScale
+      key={label}
+      onPress={() => {
+        haptics.select();
+        onPress();
+      }}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      style={[
+        small ? styles.smallChip : styles.chip,
+        {
+          borderColor: active ? colors.primaryFill : colors.border,
+          backgroundColor: active ? colors.primaryFill : 'transparent',
+        },
+      ]}
+    >
+      <Text style={[small ? styles.smallChipText : styles.chipText, { color: active ? '#FFFFFF' : colors.textSecondary }]}>
+        {label}
+      </Text>
+    </PressableScale>
+  );
 
-  const handleStatusSwitch = (nextStatus: StatusFilter) => {
-    haptics.select();
-    setStatusFilter(nextStatus);
-  };
+  const renderTicketItem = useCallback(
+    ({ item }: { item: HRTicket }) => <HRTicketCard ticket={item} now={now} onPress={() => openTicket(item.id)} />,
+    [now, openTicket]
+  );
 
-  const getPriorityColor = (priority: string) => {
-    switch (priority?.toLowerCase()) {
-      case 'urgent':
-        return '#EF4444';
-      case 'high':
-        return '#F97316';
-      case 'medium':
-        return '#3B82F6';
-      default:
-        return '#64748B';
-    }
-  };
-
-  const getStatusBadge = (s: string) => {
-    switch (s?.toLowerCase()) {
-      case 'open':
-        return { label: 'Open', bg: isDark ? '#1E3A8A' : '#DBEAFE', text: '#3B82F6' };
-      case 'in_progress':
-        return { label: 'In Review', bg: isDark ? '#78350F' : '#FEF3C7', text: '#D97706' };
-      case 'escalated':
-        return { label: 'Escalated', bg: isDark ? '#7F1D1D' : '#FEE2E2', text: '#EF4444' };
-      case 'resolved':
-      case 'closed':
-        return { label: 'Resolved', bg: isDark ? '#064E3B' : '#D1FAE5', text: '#10B981' };
-      default:
-        return { label: s || 'Unknown', bg: isDark ? '#374151' : '#F3F4F6', text: '#9CA3AF' };
-    }
-  };
-
-  const renderTicketItem = ({ item }: { item: HRTicket }) => {
-    const statusInfo = getStatusBadge(item.status);
-    const prioColor = getPriorityColor(item.priority);
-
-    return (
-      <PressableScale
-        onPress={() => router.push(`/hr/${item.id}` as never)}
-        style={[
-          styles.ticketCard,
-          {
-            backgroundColor: isDark ? '#1E293B' : '#FFFFFF',
-            borderColor: isDark ? '#334155' : '#E2E8F0',
-          },
-        ]}
-      >
-        <View style={styles.cardHeader}>
-          <View style={styles.numberRow}>
-            <Text style={[styles.ticketNum, { color: isDark ? '#94A3B8' : '#64748B' }]}>
-              {item.ticket_number}
-            </Text>
-            {item.is_confidential && (
-              <View style={[styles.tag, { backgroundColor: isDark ? 'rgba(112, 143, 150, 0.2)' : 'rgba(90, 122, 129, 0.12)' }]}>
-                <Ionicons name="lock-closed" size={10} color={colors.primary} />
-                <Text style={[styles.tagText, { color: colors.primary }]}>Confidential</Text>
-              </View>
-            )}
-            {item.is_anonymous && (
-              <View style={[styles.tag, { backgroundColor: isDark ? '#374151' : '#F3F4F6' }]}>
-                <Ionicons name="eye-off" size={10} color="#6B7280" />
-                <Text style={[styles.tagText, { color: '#6B7280' }]}>Anonymous</Text>
-              </View>
-            )}
-          </View>
-
-          <View style={[styles.statusBadge, { backgroundColor: statusInfo.bg }]}>
-            <Text style={[styles.statusText, { color: statusInfo.text }]}>{statusInfo.label}</Text>
-          </View>
-        </View>
-
-        <Text style={[styles.ticketSubject, { color: isDark ? '#F1F5F9' : '#0F172A' }]} numberOfLines={2}>
-          {item.subject}
-        </Text>
-
-        <Text style={[styles.ticketDesc, { color: isDark ? '#94A3B8' : '#64748B' }]} numberOfLines={2}>
-          {item.description}
-        </Text>
-
-        <View style={styles.cardFooter}>
-          <View style={styles.metaRow}>
-            <View style={[styles.prioDot, { backgroundColor: prioColor }]} />
-            <Text style={[styles.metaText, { color: prioColor }]}>
-              {item.priority?.toUpperCase()}
-            </Text>
-            {item.category?.category_name && (
-              <>
-                <Text style={styles.metaDot}>•</Text>
-                <Text style={[styles.metaText, { color: isDark ? '#94A3B8' : '#64748B' }]}>
-                  {item.category.category_name}
-                </Text>
-              </>
-            )}
-          </View>
-
-          {item.raised_by?.full_name && !item.is_anonymous && (
-            <Text style={[styles.raisedBy, { color: isDark ? '#64748B' : '#94A3B8' }]}>
-              by {item.raised_by.full_name}
-            </Text>
-          )}
-        </View>
-      </PressableScale>
-    );
-  };
-
-  const renderEmployeeItem = ({ item }: { item: HREmployee }) => {
-    return (
-      <View
-        style={[
-          styles.empCard,
-          {
-            backgroundColor: isDark ? '#1E293B' : '#FFFFFF',
-            borderColor: isDark ? '#334155' : '#E2E8F0',
-          },
-        ]}
-      >
-        <View style={styles.empAvatar}>
-          <Text style={styles.empAvatarText}>
-            {item.full_name ? item.full_name.substring(0, 2).toUpperCase() : 'EM'}
-          </Text>
-        </View>
-
-        <View style={styles.empDetails}>
-          <Text style={[styles.empName, { color: isDark ? '#F1F5F9' : '#0F172A' }]}>
-            {item.full_name}
-          </Text>
-          <Text style={[styles.empDesignation, { color: isDark ? '#94A3B8' : '#64748B' }]}>
-            {item.designation} • {item.department}
-          </Text>
-          {item.reporting_manager_name && (
-            <Text style={[styles.empManager, { color: isDark ? '#64748B' : '#94A3B8' }]}>
-              Reports to: {item.reporting_manager_name}
-            </Text>
-          )}
-        </View>
-
-        <View style={styles.empActions}>
-          {item.phone ? (
-            <PressableScale
-              onPress={() => Linking.openURL(`tel:${item.phone}`)}
-              style={[styles.iconBtn, { backgroundColor: isDark ? '#064E3B' : '#D1FAE5' }]}
-            >
-              <Ionicons name="call" size={16} color="#10B981" />
-            </PressableScale>
-          ) : null}
-          {item.email ? (
-            <PressableScale
-              onPress={() => Linking.openURL(`mailto:${item.email}`)}
-              style={[styles.iconBtn, { backgroundColor: isDark ? '#1E3A8A' : '#DBEAFE' }]}
-            >
-              <Ionicons name="mail" size={16} color="#3B82F6" />
-            </PressableScale>
-          ) : null}
-        </View>
+  const listHeader = needsAction.length ? (
+    <View style={{ marginBottom: 4 }}>
+      <View style={styles.stripHead}>
+        <Ionicons name="flash" size={14} color={colors.warning} />
+        <Text style={[styles.stripTitle, { color: colors.textPrimary }]}>Needs your action</Text>
+        <Text style={[styles.stripCount, { color: colors.textTertiary }]}>{needsAction.length}</Text>
       </View>
-    );
-  };
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+        {needsAction.map((t) => (
+          <PressableScale
+            key={t.id}
+            onPress={() => openTicket(t.id)}
+            accessibilityLabel={`Needs your action: ${t.ticket_number} ${hrStatusLabel(t.status, t.current_level)}`}
+            style={[styles.stripCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          >
+            <Text style={[styles.stripNum, { color: colors.textSecondary }]} numberOfLines={1}>
+              {t.ticket_number}
+            </Text>
+            <Text style={[styles.stripSubject, { color: colors.textPrimary }]} numberOfLines={2}>
+              {t.subject}
+            </Text>
+            <HRStatusChip status={t.status} level={t.current_level} />
+          </PressableScale>
+        ))}
+      </ScrollView>
+    </View>
+  ) : null;
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: isDark ? '#0F172A' : '#F8FAFC' }]}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]} edges={['top', 'left', 'right']}>
       {/* Top Header */}
-      <View style={[styles.header, { borderBottomColor: isDark ? '#1E293B' : '#E2E8F0' }]}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color={isDark ? '#F1F5F9' : '#0F172A'} />
-        </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: isDark ? '#F1F5F9' : '#0F172A' }]}>
-          HR & Grievance
-        </Text>
+      <View style={[styles.header, { borderBottomColor: colors.border }]}>
+        <IconButton
+          icon={router.canGoBack() ? 'arrow-back' : 'menu'}
+          accessibilityLabel={router.canGoBack() ? 'Back' : 'Open menu'}
+          onPress={() => (router.canGoBack() ? router.back() : openOrgDrawer())}
+          color={colors.textPrimary}
+        />
+        <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>HR & Grievance</Text>
         <PressableScale
           onPress={() => {
             haptics.tap();
             router.push('/hr/create' as never);
           }}
+          accessibilityRole="button"
+          accessibilityLabel="Raise a ticket"
           style={[styles.newBtn, { backgroundColor: colors.primaryFill }]}
         >
           <Ionicons name="add" size={18} color="#FFFFFF" />
-          <Text style={styles.newBtnText}>New</Text>
+          <Text style={styles.newBtnText}>Raise</Text>
         </PressableScale>
       </View>
 
-      {/* Main Tab Switcher */}
-      <View style={[styles.mainTabs, { backgroundColor: isDark ? '#1E293B' : '#E2E8F0' }]}>
-        <TouchableOpacity
-          onPress={() => handleTabSwitch('tickets')}
-          style={[
-            styles.mainTabBtn,
-            mainTab === 'tickets' && { backgroundColor: isDark ? '#334155' : '#FFFFFF' },
-          ]}
-        >
-          <Ionicons
-            name="chatbox-ellipses-outline"
-            size={16}
-            color={mainTab === 'tickets' ? colors.primary : isDark ? '#94A3B8' : '#64748B'}
-          />
-          <Text
-            style={[
-              styles.mainTabText,
-              { color: mainTab === 'tickets' ? (isDark ? '#FFFFFF' : '#0F172A') : isDark ? '#94A3B8' : '#64748B' },
-            ]}
-          >
-            Tickets
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          onPress={() => handleTabSwitch('directory')}
-          style={[
-            styles.mainTabBtn,
-            mainTab === 'directory' && { backgroundColor: isDark ? '#334155' : '#FFFFFF' },
-          ]}
-        >
-          <Ionicons
-            name="people-outline"
-            size={16}
-            color={mainTab === 'directory' ? colors.primary : isDark ? '#94A3B8' : '#64748B'}
-          />
-          <Text
-            style={[
-              styles.mainTabText,
-              { color: mainTab === 'directory' ? (isDark ? '#FFFFFF' : '#0F172A') : isDark ? '#94A3B8' : '#64748B' },
-            ]}
-          >
-            Directory
-          </Text>
-        </TouchableOpacity>
-      </View>
+      {/* Main Tab Switcher (directory is HR / org super admin only) */}
+      {orgWide ? (
+        <View style={[styles.mainTabs, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}>
+          {(['tickets', 'directory'] as MainTab[]).map((tab) => {
+            const active = mainTab === tab;
+            return (
+              <TouchableOpacity
+                key={tab}
+                onPress={() => handleTabSwitch(tab)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                style={[styles.mainTabBtn, active && { backgroundColor: colors.surface }]}
+              >
+                <Ionicons
+                  name={tab === 'tickets' ? 'chatbox-ellipses-outline' : 'people-outline'}
+                  size={16}
+                  color={active ? colors.primary : colors.textSecondary}
+                />
+                <Text style={[styles.mainTabText, { color: active ? colors.textPrimary : colors.textSecondary }]}>
+                  {tab === 'tickets' ? 'Tickets' : 'Directory'}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      ) : null}
 
       {/* Instant Search Bar */}
-      <View style={[styles.searchBox, { backgroundColor: isDark ? '#1E293B' : '#FFFFFF', borderColor: isDark ? '#334155' : '#E2E8F0' }]}>
-        <Ionicons name="search" size={18} color={isDark ? '#64748B' : '#94A3B8'} />
+      <View style={[styles.searchBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+        <Ionicons name="search" size={18} color={colors.textTertiary} />
         <TextInput
-          placeholder={mainTab === 'tickets' ? 'Search tickets by subject or number...' : 'Search employee directory...'}
-          placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
+          placeholder={mainTab === 'tickets' ? 'Search by number, subject or category…' : 'Search employee directory…'}
+          placeholderTextColor={colors.textTertiary}
           value={searchQuery}
           onChangeText={setSearchQuery}
-          style={[styles.searchInput, { color: isDark ? '#F1F5F9' : '#0F172A' }]}
+          style={[styles.searchInput, { color: colors.textPrimary }]}
+          accessibilityLabel="Search"
         />
         {searchQuery ? (
-          <TouchableOpacity onPress={() => setSearchQuery('')}>
-            <Ionicons name="close-circle" size={18} color={isDark ? '#64748B' : '#94A3B8'} />
+          <TouchableOpacity onPress={() => setSearchQuery('')} accessibilityLabel="Clear search">
+            <Ionicons name="close-circle" size={18} color={colors.textTertiary} />
           </TouchableOpacity>
         ) : null}
       </View>
+      {isOffline && <CachedDataBadge style={{ marginHorizontal: 16, marginBottom: 8 }} />}
 
-      {mainTab === 'tickets' ? (
+      {mainTab === 'tickets' || !orgWide ? (
         <>
-          {/* Scope Filters */}
-          <View style={styles.filtersScroll}>
-            <PressableScale
-              onPress={() => handleScopeSwitch('my_raised')}
-              style={[
-                styles.chip,
-                scope === 'my_raised' && styles.chipActive,
-                { borderColor: isDark ? '#334155' : '#E2E8F0' },
-              ]}
-            >
-              <Text style={[styles.chipText, scope === 'my_raised' && styles.chipTextActive]}>
-                My Raised
-              </Text>
-            </PressableScale>
+          {/* Scope segment */}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsWrap} contentContainerStyle={styles.chipsRow}>
+            {scopes.map((s) => chip(scope === s.id, s.label, () => setScopeChoice(s.id)))}
+          </ScrollView>
 
-            <PressableScale
-              onPress={() => handleScopeSwitch('assigned_to_me')}
-              style={[
-                styles.chip,
-                scope === 'assigned_to_me' && styles.chipActive,
-                { borderColor: isDark ? '#334155' : '#E2E8F0' },
-              ]}
-            >
-              <Text style={[styles.chipText, scope === 'assigned_to_me' && styles.chipTextActive]}>
-                Assigned to Me
-              </Text>
-            </PressableScale>
+          {/* Type chips */}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsWrap} contentContainerStyle={[styles.chipsRow, { paddingTop: 0 }]}>
+            {typeFilters.map((f) => chip(typeFilter === f.id, f.label, () => setTypeFilter(f.id), true))}
+          </ScrollView>
 
-            {isHrAdmin && (
-              <PressableScale
-                onPress={() => handleScopeSwitch('all')}
-                style={[
-                  styles.chip,
-                  scope === 'all' && styles.chipActive,
-                  { borderColor: isDark ? '#334155' : '#E2E8F0' },
-                ]}
-              >
-                <Text style={[styles.chipText, scope === 'all' && styles.chipTextActive]}>
-                  All HR
-                </Text>
-              </PressableScale>
-            )}
-          </View>
+          {/* Status chips (web HP12 values) */}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsWrap} contentContainerStyle={[styles.chipsRow, { paddingTop: 0 }]}>
+            {STATUS_FILTERS.map((f) => chip(status === f.id, f.label, () => setStatusFilter(f.id), true))}
+          </ScrollView>
 
-          {/* Status Filter Chips */}
-          <View style={[styles.filtersScroll, { paddingTop: 0 }]}>
-            {(['all', 'open', 'in_progress', 'resolved'] as StatusFilter[]).map((st) => (
-              <PressableScale
-                key={st}
-                onPress={() => handleStatusSwitch(st)}
-                style={[
-                  styles.smallChip,
-                  status === st && styles.smallChipActive,
-                  { borderColor: isDark ? '#334155' : '#E2E8F0' },
-                ]}
-              >
-                <Text style={[styles.smallChipText, status === st && styles.smallChipTextActive]}>
-                  {st === 'all' ? 'All Status' : st === 'in_progress' ? 'In Review' : st.charAt(0).toUpperCase() + st.slice(1)}
-                </Text>
-              </PressableScale>
-            ))}
-          </View>
+          {/* Property chips (org-wide viewers; filtered on the server) */}
+          {showPropertyFilter ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsWrap} contentContainerStyle={[styles.chipsRow, { paddingTop: 0 }]}>
+              {chip(!propertyActive, 'All properties', () => setPropertyFilter('all'), true)}
+              {propertyOptions.map((o) => chip(propertyFilter === o.id, o.label, () => setPropertyFilter(o.id), true))}
+            </ScrollView>
+          ) : null}
 
-          {/* List with UI Kit Skeletons & Fast State Views */}
-          {loadingTickets && !tickets.length ? (
+          {listLoading && !listSource.length ? (
             <View style={{ paddingHorizontal: 16, marginTop: 12 }}>
               <LoadingState variant="cards" count={4} />
             </View>
-          ) : ticketError && !tickets.length ? (
+          ) : listError && !listSource.length ? (
             <ErrorState
-              error={ticketLoadError}
+              error={propertyActive ? propertyQuery.error : ticketLoadError}
               fallback="Could not load HR tickets."
-              onRetry={() => refetchTickets()}
-              retrying={fetchingTickets}
+              onRetry={() => (propertyActive ? propertyQuery.refetch() : refetchTickets())}
+              retrying={propertyActive ? propertyQuery.isFetching : fetchingTickets}
             />
           ) : (
             <FlatList
               data={filteredTickets}
               keyExtractor={(item) => item.id}
               renderItem={renderTicketItem}
+              ListHeaderComponent={listHeader}
               contentContainerStyle={styles.listContainer}
+              keyboardShouldPersistTaps="handled"
               refreshControl={<ThemedRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
               ListEmptyComponent={
-                <EmptyState
-                  icon="chatbox-ellipses-outline"
-                  title="No HR tickets found"
-                  message={searchQuery ? 'Try adjusting your search terms.' : 'New grievances or HR queries will appear here.'}
-                  actionLabel="Raise a Ticket"
-                  onAction={() => router.push('/hr/create' as never)}
-                />
+                searchQuery ? (
+                  <NoSearchResults query={searchQuery} onClear={() => setSearchQuery('')} />
+                ) : (
+                  <EmptyState
+                    icon="chatbox-ellipses-outline"
+                    title="No HR tickets found"
+                    message={
+                      status !== 'all' || typeFilter !== 'all' || propertyActive
+                        ? 'No tickets match these filters.'
+                        : 'New grievances or HR queries will appear here.'
+                    }
+                    actionLabel="Raise a Ticket"
+                    onAction={() => router.push('/hr/create' as never)}
+                  />
+                )
               }
             />
           )}
         </>
       ) : (
-        <>
-          {/* Department Filter Chips */}
-          <View style={styles.filtersScroll}>
-            {departments.slice(0, 6).map((d) => (
-              <PressableScale
-                key={d}
-                onPress={() => {
-                  haptics.select();
-                  setSelectedDept(d);
-                }}
-                style={[
-                  styles.chip,
-                  selectedDept === d && styles.chipActive,
-                  { borderColor: isDark ? '#334155' : '#E2E8F0' },
-                ]}
-              >
-                <Text style={[styles.chipText, selectedDept === d && styles.chipTextActive]}>
-                  {d === 'all' ? 'All Departments' : d}
-                </Text>
-              </PressableScale>
-            ))}
-          </View>
-
-          {/* Directory List */}
-          {loadingEmployees && !rawEmployees.length ? (
-            <View style={{ paddingHorizontal: 16, marginTop: 12 }}>
-              <LoadingState variant="list" count={6} />
-            </View>
-          ) : employeeError && !rawEmployees.length ? (
-            <ErrorState
-              error={empLoadError}
-              fallback="Could not load employee directory."
-              onRetry={() => refetchEmployees()}
-              retrying={fetchingEmployees}
-            />
-          ) : (
-            <FlatList
-              data={filteredEmployees}
-              keyExtractor={(item) => item.id}
-              renderItem={renderEmployeeItem}
-              contentContainerStyle={styles.listContainer}
-              refreshControl={<ThemedRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-              ListEmptyComponent={
-                <EmptyState
-                  icon="people-outline"
-                  title="No employees found"
-                  message="Check your search query or department filter."
-                />
-              }
-            />
-          )}
-        </>
+        <HRDirectory searchQuery={searchQuery} onClearSearch={() => setSearchQuery('')} />
       )}
     </SafeAreaView>
   );
@@ -523,27 +402,28 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  backButton: { padding: 4 },
-  headerTitle: { fontSize: 18, fontWeight: '700' },
+  headerTitle: { fontSize: 18, fontWeight: '700', flex: 1, marginLeft: 4 },
   newBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 10,
+    marginRight: 8,
   },
-  newBtnText: { color: '#FFFFFF', fontWeight: '600', fontSize: 13 },
+  newBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
   mainTabs: {
     flexDirection: 'row',
     marginHorizontal: 16,
     marginTop: 12,
     borderRadius: 10,
     padding: 3,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   mainTabBtn: {
     flex: 1,
@@ -551,7 +431,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    paddingVertical: 8,
+    paddingVertical: 9,
     borderRadius: 8,
   },
   mainTabText: { fontSize: 13, fontWeight: '600' },
@@ -561,111 +441,24 @@ const styles = StyleSheet.create({
     gap: 8,
     marginHorizontal: 16,
     marginTop: 10,
+    marginBottom: 4,
     paddingHorizontal: 12,
     borderRadius: 10,
     borderWidth: 1,
-    height: 42,
+    height: 44,
   },
   searchInput: { flex: 1, fontSize: 14 },
-  filtersScroll: {
-    flexDirection: 'row',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    gap: 8,
-  },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-    borderWidth: 1,
-    backgroundColor: 'transparent',
-  },
-  chipActive: {
-    backgroundColor: '#4F6E75',
-    borderColor: '#4F6E75',
-  },
-  chipText: { fontSize: 12, fontWeight: '500', color: '#64748B' },
-  chipTextActive: { color: '#FFFFFF', fontWeight: '700' },
-  smallChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 14,
-    borderWidth: 1,
-    backgroundColor: 'transparent',
-  },
-  smallChipActive: {
-    backgroundColor: '#4F6E75',
-    borderColor: '#4F6E75',
-  },
-  smallChipText: { fontSize: 11, fontWeight: '500', color: '#64748B' },
-  smallChipTextActive: { color: '#FFFFFF', fontWeight: '700' },
-  listContainer: { paddingHorizontal: 16, paddingBottom: 24, gap: 12 },
-  ticketCard: {
-    padding: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  numberRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  ticketNum: { fontSize: 12, fontWeight: '700' },
-  tag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-  },
-  tagText: { fontSize: 10, fontWeight: '600' },
-  statusBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
-  statusText: { fontSize: 11, fontWeight: '700' },
-  ticketSubject: { fontSize: 15, fontWeight: '700', marginBottom: 4 },
-  ticketDesc: { fontSize: 13, lineHeight: 18, marginBottom: 10 },
-  cardFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingTop: 8,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(150,150,150,0.2)',
-  },
-  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  prioDot: { width: 8, height: 8, borderRadius: 4 },
-  metaText: { fontSize: 11, fontWeight: '700' },
-  metaDot: { color: '#94A3B8' },
-  raisedBy: { fontSize: 11, fontStyle: 'italic' },
-  empCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    gap: 12,
-  },
-  empAvatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#4F6E75',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  empAvatarText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15 },
-  empDetails: { flex: 1 },
-  empName: { fontSize: 14, fontWeight: '700' },
-  empDesignation: { fontSize: 12, marginTop: 2 },
-  empManager: { fontSize: 11, marginTop: 2 },
-  empActions: { flexDirection: 'row', gap: 8 },
-  iconBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  chipsWrap: { flexGrow: 0 },
+  chipsRow: { paddingHorizontal: 16, paddingVertical: 6, gap: 8 },
+  chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1 },
+  chipText: { fontSize: 13, fontWeight: '600' },
+  smallChip: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 16, borderWidth: 1 },
+  smallChipText: { fontSize: 12, fontWeight: '600' },
+  listContainer: { paddingHorizontal: 16, paddingTop: 6, paddingBottom: 32, gap: 12, flexGrow: 1 },
+  stripHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
+  stripTitle: { fontSize: 14, fontWeight: '700' },
+  stripCount: { fontSize: 12, fontWeight: '600' },
+  stripCard: { width: 220, borderWidth: 1, borderRadius: 12, padding: 12, gap: 6 },
+  stripNum: { fontSize: 11, fontWeight: '700' },
+  stripSubject: { fontSize: 13, fontWeight: '600' },
 });

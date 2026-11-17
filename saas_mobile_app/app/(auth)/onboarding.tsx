@@ -14,6 +14,8 @@ import {
   TextInput,
   KeyboardAvoidingView,
   BackHandler,
+  Modal,
+  FlatList,
 } from 'react-native';
 import { useTheme } from '@/context';
 import { Ionicons } from '@expo/vector-icons';
@@ -162,6 +164,8 @@ export default function OnboardingScreen() {
   const [phoneNumber, setPhoneNumber] = useState('');
   const [properties, setProperties] = useState<Property[]>([]);
   const [selectedProperty, setSelectedProperty] = useState<Property | null>(null);
+  const [propertyDropdownOpen, setPropertyDropdownOpen] = useState(false);
+  const [propertySearchText, setPropertySearchText] = useState('');
   const [selectedRole, setSelectedRole] = useState<string | null>(null);
   const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
   const [voiceEnrolled, setVoiceEnrolled] = useState(false);
@@ -178,7 +182,7 @@ export default function OnboardingScreen() {
   // ─── Auth guard ─────────────────────────────────────────────────────────────
   useEffect(() => {
     if (!loading && !user) {
-      router.replace('/(auth)/login');
+      router.replace('/login');
     }
   }, [user, loading, router]);
 
@@ -603,27 +607,118 @@ export default function OnboardingScreen() {
                       )}
                     </TouchableOpacity>
                   ) : (
-                    properties.map(prop => (
+                    <View style={{ width: '100%' }}>
+                      {/* Dropdown Selector Trigger */}
                       <TouchableOpacity
-                        key={prop.id}
                         style={[
-                          styles.propertyCard,
-                          { borderColor: selectedProperty?.id === prop.id ? theme.success : theme.border },
-                          selectedProperty?.id === prop.id && { backgroundColor: theme.success + '10' },
+                          styles.propertyDropdownTrigger,
+                          {
+                            borderColor: selectedProperty ? theme.success : theme.border,
+                            backgroundColor: selectedProperty ? theme.success + '10' : theme.surface,
+                          },
                         ]}
-                        onPress={() => setSelectedProperty(prop)}
+                        onPress={() => setPropertyDropdownOpen(true)}
                         activeOpacity={0.7}
                       >
                         <Text style={styles.propertyEmoji}>🏢</Text>
-                        <View style={styles.propertyInfo}>
-                          <Text style={[styles.propertyName, { color: theme.text }]}>{prop.name}</Text>
-                          <Text style={[styles.propertyCode, { color: theme.textTertiary }]}>{prop.code}</Text>
+                        <View style={{ flex: 1, minWidth: 0, paddingHorizontal: 10 }}>
+                          <Text style={[styles.propertyName, { color: theme.text }]} numberOfLines={1}>
+                            {selectedProperty ? selectedProperty.name : 'Select location from dropdown...'}
+                          </Text>
+                          <Text style={[styles.propertyCode, { color: theme.textTertiary }]}>
+                            {selectedProperty ? `Code: ${selectedProperty.code}` : `Tap to choose from ${properties.length} locations`}
+                          </Text>
                         </View>
-                        {selectedProperty?.id === prop.id && (
-                          <Ionicons name="checkmark-circle" size={22} color={theme.success} />
-                        )}
+                        <Ionicons name="chevron-down" size={18} color={theme.textTertiary} />
                       </TouchableOpacity>
-                    ))
+
+                      {/* Dropdown Modal Sheet */}
+                      <Modal
+                        visible={propertyDropdownOpen}
+                        transparent
+                        animationType="slide"
+                        onRequestClose={() => setPropertyDropdownOpen(false)}
+                      >
+                        <View style={styles.modalOverlay}>
+                          <TouchableOpacity
+                            style={styles.modalBackdrop}
+                            activeOpacity={1}
+                            onPress={() => setPropertyDropdownOpen(false)}
+                          />
+                          <View style={[styles.modalSheet, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+                            <View style={styles.modalHandle} />
+                            <View style={styles.modalHeader}>
+                              <View>
+                                <Text style={[styles.modalTitle, { color: theme.text }]}>Choose Location</Text>
+                                <Text style={[styles.modalSubtitle, { color: theme.textTertiary }]}>
+                                  {properties.length} locations available
+                                </Text>
+                              </View>
+                              <TouchableOpacity
+                                onPress={() => setPropertyDropdownOpen(false)}
+                                style={[styles.modalCloseBtn, { backgroundColor: theme.border + '40' }]}
+                              >
+                                <Ionicons name="close" size={20} color={theme.text} />
+                              </TouchableOpacity>
+                            </View>
+
+                            {/* Search inside Dropdown */}
+                            {properties.length > 3 && (
+                              <View style={[styles.modalSearchBox, { backgroundColor: theme.background, borderColor: theme.border }]}>
+                                <Ionicons name="search" size={16} color={theme.textTertiary} />
+                                <TextInput
+                                  style={[styles.modalSearchInput, { color: theme.text }]}
+                                  placeholder="Search location name or code..."
+                                  placeholderTextColor={theme.textTertiary}
+                                  value={propertySearchText}
+                                  onChangeText={setPropertySearchText}
+                                  clearButtonMode="while-editing"
+                                />
+                              </View>
+                            )}
+
+                            <FlatList
+                              data={properties.filter(p => {
+                                if (!propertySearchText) return true;
+                                const q = propertySearchText.toLowerCase();
+                                return (p.name || '').toLowerCase().includes(q) || (p.code || '').toLowerCase().includes(q);
+                              })}
+                              keyExtractor={(p) => p.id}
+                              showsVerticalScrollIndicator={false}
+                              contentContainerStyle={{ gap: 8, paddingBottom: 16 }}
+                              renderItem={({ item: prop }) => {
+                                const isSelected = selectedProperty?.id === prop.id;
+                                return (
+                                  <TouchableOpacity
+                                    key={prop.id}
+                                    style={[
+                                      styles.propertyCard,
+                                      { borderColor: isSelected ? theme.success : theme.border },
+                                      isSelected && { backgroundColor: theme.success + '10' },
+                                    ]}
+                                    onPress={() => {
+                                      setSelectedProperty(prop);
+                                      setPropertyDropdownOpen(false);
+                                      setPropertySearchText('');
+                                    }}
+                                    activeOpacity={0.7}
+                                  >
+                                    <Text style={styles.propertyEmoji}>🏢</Text>
+                                    <View style={styles.propertyInfo}>
+                                      <Text style={[styles.propertyName, { color: theme.text }]}>{prop.name}</Text>
+                                      <Text style={[styles.propertyCode, { color: theme.textTertiary }]}>{prop.code}</Text>
+                                    </View>
+                                    {isSelected && (
+                                      <Ionicons name="checkmark-circle" size={22} color={theme.success} />
+                                    )}
+                                  </TouchableOpacity>
+                                );
+                              }}
+                            />
+                          </View>
+                        </View>
+                      </Modal>
+                    </View>
                   )}
                 </View>
               )}
@@ -703,7 +798,7 @@ export default function OnboardingScreen() {
                 </Text>
                 <TouchableOpacity
                   style={[styles.voiceEnrollButton, { backgroundColor: '#a855f7' }]}
-                  onPress={() => router.push('/(auth)/voice-enrollment' as any)}
+                  onPress={() => router.push('/voice-enrollment' as any)}
                   activeOpacity={0.8}
                 >
                   <Ionicons name="mic" size={18} color="#fff" />
@@ -811,7 +906,7 @@ export default function OnboardingScreen() {
           <TouchableOpacity
             onPress={async () => {
               await supabase.auth.updateUser({ data: { onboarding_completed: true } });
-              router.replace('/(auth)/property-selection');
+              router.replace('/property-selection');
             }}
             style={{ alignSelf: 'center', marginTop: 16, padding: 8 }}
           >
@@ -1109,5 +1204,74 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
     fontFamily: 'Urbanist-Bold',
+  },
+  propertyDropdownTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderRadius: 16,
+    padding: 14,
+    width: '100%',
+  },
+  modalOverlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+  },
+  modalBackdrop: {
+    ...StyleSheet.absoluteFill,
+  },
+  modalSheet: {
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderTopWidth: 1,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 36,
+    maxHeight: '75%',
+  },
+  modalHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#94a3b8',
+    alignSelf: 'center',
+    marginBottom: 16,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold',
+  },
+  modalSubtitle: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  modalCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalSearchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    height: 42,
+    gap: 8,
+    marginBottom: 12,
+  },
+  modalSearchInput: {
+    flex: 1,
+    fontSize: 14,
   },
 });

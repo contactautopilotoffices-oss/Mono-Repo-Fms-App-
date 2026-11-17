@@ -47,6 +47,7 @@ import { AutopilotLogo, AutopilotIcon } from '@/components/ui/AutopilotLogo';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { haptics } from '@/lib/haptics';
 import { friendlyError } from '@/lib/errors';
+import { isHrNavRole } from '@/utils/roleNavFilter';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -354,6 +355,19 @@ export default function LoginScreen() {
     const orgMemRes = await apiFetch<{ success: boolean; data: Array<{ organization_id: string; role: string; is_active: boolean | null }> }>('/api/users/me/organization-memberships');
     const orgRows = orgMemRes.success ? orgMemRes.data ?? [] : [];
 
+    // Landing order (same as app/index.tsx and app/callback): org_super_admin first, then HR org roles → /hr.
+    // Web login/page.tsx:354 ORG_PRIORITY also ranks org_super_admin above hr_head/hr. HR is read from ORGANIZATION
+    // memberships only (web :324,363; the HR server grants HR authority from org roles, not property roles).
+    const activeOrgRows = orgRows.filter((m) => m.is_active === true || m.is_active === null);
+    if (activeOrgRows.some((m) => m.role === 'org_super_admin')) {
+      router.replace('/super-admin' as any);
+      return;
+    }
+    if (activeOrgRows.some((m) => isHrNavRole(m.role))) {
+      router.replace('/hr' as any);
+      return;
+    }
+
     const ORG_LEVEL_ROLES = ['org_super_admin', 'super_tenant', 'owner', 'admin', 'org_admin', 'maintenance_vendor'];
     const activeOrgMemberships = orgRows.filter(
       (m) => ORG_LEVEL_ROLES.includes(m.role) && (m.is_active === true || m.is_active === null)
@@ -390,7 +404,7 @@ export default function LoginScreen() {
         router.replace(`/(auth)/property-selection?properties=${propsParam}`);
         return;
       } else {
-        router.replace('/(auth)/property-selection');
+        router.replace('/property-selection');
         return;
       }
     }
@@ -426,7 +440,7 @@ export default function LoginScreen() {
     }
 
     router.replace({
-      pathname: '/(auth)/property-selection',
+      pathname: '/property-selection',
       params: {
         properties: JSON.stringify(activePropMemberships.map((m) => ({ id: m.property_id, role: m.role }))),
       },
@@ -745,7 +759,7 @@ export default function LoginScreen() {
 
               {/* Forgot Password */}
               {authMode === 'signin' && (
-                <TouchableOpacity onPress={() => router.push('/(auth)/forgot-password')} style={styles.forgotPasswordContainer}>
+                <TouchableOpacity onPress={() => router.push('/forgot-password')} style={styles.forgotPasswordContainer}>
                   <Text style={[styles.forgotPasswordText, { color: theme.primary }]}>Forgot Password?</Text>
                 </TouchableOpacity>
               )}

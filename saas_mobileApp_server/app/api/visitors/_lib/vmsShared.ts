@@ -139,3 +139,61 @@ export async function attachCreators(rows: any[]): Promise<void> {
 
 /** Strip characters that would break a PostgREST `or=(...)` filter string. */
 export const sanitizeOrTerm = (value: string) => value.replace(/[,()]/g, " ").trim();
+
+// ── Who may see a property's visitor log (port of web visitorAccess) ─────────
+
+/** Web callerAccess EXTERNAL_ROLES: clients, tenants and vendors. */
+const EXTERNAL_ROLES = new Set([
+  "tenant", "tenant_user", "tenant_admin", "super_tenant", "client", "resident",
+  "vendor", "maintenance_vendor",
+]);
+
+export type VisitorAccess = "staff" | "host" | "none";
+
+/**
+ * Port of web visitorAccess() (app/api/vms/[propertyId]/route.ts:19-26):
+ *  - 'staff': master admin, an internal (non client/tenant/vendor) member of the property's
+ *    organisation, or an internal member of the property itself — sees the whole log;
+ *  - 'host':  any other member of the property or its organisation (tenants, vendors) —
+ *    sees and approves only visitors coming to see them;
+ *  - 'none':  no membership, or the property does not exist.
+ * Roles come from the database (active memberships only), never from the request.
+ */
+export async function getVisitorAccess(userId: string, propertyId: string): Promise<VisitorAccess> {
+  const admin = createAdminClient();
+  const [propRes, profileRes, orgRes, propMemRes] = await Promise.all([
+    admin.from("properties").select("organization_id").eq("id", propertyId).maybeSingle(),
+    admin.from("users").select("is_master_admin").eq("id", userId).maybeSingle(),
+    admin.from("organization_memberships").select("organization_id, role, is_active").eq("user_id", userId),
+    admin.from("property_memberships").select("property_id, role, is_active").eq("user_id", userId),
+  ]);
+  const orgId = (propRes.data as any)?.organization_id as string | undefined;
+  if (!orgId) return "none";
+  if ((profileRes.data as any)?.is_master_admin) return "staff";
+
+  const role = (r: any) => String(r || "").toLowerCase().trim();
+  const orgMems = ((orgRes.data ?? []) as any[]).filter((m) => m.is_active !== false && m.organization_id === orgId);
+  const propMems = ((propMemRes.data ?? []) as any[]).filter((m) => m.is_active !== false && m.property_id === propertyId);
+
+  if (orgMems.some((m) => !EXTERNAL_ROLES.has(role(m.role)))) return "staff";
+  if (propMems.some((m) => !EXTERNAL_ROLES.has(role(m.role)))) return "staff";
+  return orgMems.length > 0 || propMems.length > 0 ? "host" : "none";
+}
+
+/** Web fullName(): the caller's users.full_name, or null. */
+export async function getUserFullName(userId: string): Promise<string | null> {
+  const { data } = await createAdminClient().from("users").select("full_name").eq("id", userId).maybeSingle();
+  return ((data as any)?.full_name as string | undefined) || null;
+}
+
+/**
+ * Web PATCH host rule (route.ts:368-373): a host may approve only their own visitor —
+ * tagged by host_id / whom_to_meet_uid, or whom_to_meet equal (trimmed, case-insensitive)
+ * to their full name.
+ */
+export function isOwnVisitor(visitor: any, userId: string, fullName: string | null): boolean {
+  if (!visitor) return false;
+  if (visitor.host_id === userId || visitor.whom_to_meet_uid === userId) return true;
+  const myName = String(fullName || "").trim().toLowerCase();
+  return !!myName && String(visitor.whom_to_meet || "").trim().toLowerCase() === myName;
+}

@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { extractActualImageTimestamp, getAllowedInspectionDates } from "@/lib/sop/imageTimestampHelper";
 import { callVisionModel, parseVisionJson } from "@/lib/sop/visionModel";
+import { resolveStorageUrl } from "@/lib/storageUrl";
 
 /**
  * AI cleanliness scoring core. Faithful port of web
@@ -167,7 +168,7 @@ export async function scoreCompletionItem(opts: {
         const area = (template.cad_areas as any[]).find((a: any) => a.id === checklistItem.cad_area_id);
         if (area?.coordinates) {
           try {
-            const cadResponse = await fetch(template.cad_converted_image_url);
+            const cadResponse = await fetch(resolveStorageUrl(template.cad_converted_image_url));
             if (cadResponse.ok) {
               const cadBuffer = Buffer.from(await cadResponse.arrayBuffer());
               const meta = await sharp(cadBuffer).metadata();
@@ -214,7 +215,7 @@ export async function scoreCompletionItem(opts: {
     } else {
       for (const b of rawBenchmarks.slice(0, 5)) {
         try {
-          const res = await fetch(b.url);
+          const res = await fetch(resolveStorageUrl(b.url));
           if (res.ok) {
             const buf = Buffer.from(await res.arrayBuffer());
             const png = await sharp(buf).resize({ width: 640, withoutEnlargement: true }).png().toBuffer();
@@ -242,7 +243,7 @@ export async function scoreCompletionItem(opts: {
     const fieldPhotoItems: Array<{ id: string; url: string; captured_at?: string; base64: string; buffer: Buffer; hash: string }> = [];
     for (const p of rawFieldPhotos.slice(0, 5)) {
       try {
-        const res = await fetch(p.url);
+        const res = await fetch(resolveStorageUrl(p.url));
         if (res.ok) {
           const buf = Buffer.from(await res.arrayBuffer());
           const png = await sharp(buf).resize({ width: 640, withoutEnlargement: true }).png().toBuffer();

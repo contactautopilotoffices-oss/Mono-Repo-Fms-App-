@@ -23,6 +23,7 @@ import { useServerQuery } from '@/hooks/useServerQuery';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { Chip, Btn, Banner, Sheet, usePalette, ui, ACCENT, SUCCESS, WARN, DANGER, INFO, toneText } from './CatalogUi';
 import FeedbackFormSheet from './FeedbackFormSheet';
+import DropdownPicker from '@/components/ui/DropdownPicker';
 import { fetchFeedback, fetchOrgProperties, type FeedbackItem, type FeedbackStats } from '@/services/procurementCatalogService';
 
 interface Props {
@@ -186,15 +187,19 @@ export default function FeedbackTab({ organizationId, propertyId, isPropertyAdmi
       </View>
 
       {!isPropertyAdmin && properties.length > 0 && (
-        <>
-          <Text style={[ui.label, { color: p.subtext }]}>Property</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-            <Chip small label="All Properties" active={!selectedPropertyId} onPress={() => setSelectedPropertyId('')} />
-            {properties.map((pr) => (
-              <Chip key={pr.id} small label={pr.name} active={selectedPropertyId === pr.id} onPress={() => setSelectedPropertyId(pr.id)} />
-            ))}
-          </View>
-        </>
+        <DropdownPicker
+          label="Property Scope"
+          value={selectedPropertyId}
+          options={properties.map((pr) => ({ id: pr.id, name: pr.name, icon: 'business-outline' as const }))}
+          onSelect={setSelectedPropertyId}
+          allOptionLabel="All Properties"
+          allOptionValue=""
+          placeholder="Filter by Property..."
+          modalTitle="Select Feedback Property"
+          compact
+          accentColor={ACCENT}
+          containerStyle={{ marginBottom: 8 }}
+        />
       )}
 
       <Text style={[ui.label, { color: p.subtext }]}>Month</Text>

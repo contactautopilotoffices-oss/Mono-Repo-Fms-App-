@@ -19,7 +19,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiFetch } from '@/utils/api/mobileApi';
 import { createTicket, uploadTicketMedia, fetchUsersList } from '@/utils/api/mobileApi';
 import MediaCaptureModal, { MediaFile } from '../shared/MediaCaptureModal';
-import { useTheme } from '@/context';
+import { useTheme, useAuth } from '@/context';
+import { cannotCreateInternalTicket, canMarkTicketCritical } from './ticketAccess';
 import { enhancePrompt } from '@/utils/ai/promptEnhancer';
 import { startRecording, stopRecording, transcribeAudio } from '@/utils/ai/voiceTranscription';
 import { compressImage, readFileAsArrayBuffer, getStoragePath } from '@/utils/mediaUtils';
@@ -63,8 +64,8 @@ export function TicketCreateModal({
   const tp = useThemedPalette();
   const styles = useStyles();
   const isAdminMode = role === 'super_admin';
-  const showInternalToggle = role !== 'tenant';
   const { colors } = useTheme();
+  const { membership } = useAuth();
   const insets = useSafeAreaInsets();
 
   const [description, setDescription] = useState('');
@@ -85,6 +86,14 @@ export function TicketCreateModal({
   const [selectedOrgId, setSelectedOrgId] = useState(organizationId || '');
   const [selectedPropId, setSelectedPropId] = useState(propertyId || '');
   const [availableProperties, setAvailableProperties] = useState<any[]>(properties || []);
+
+  // Server rule (staffAccess.cannotCreateInternalTicket): tenants, super tenants and clients
+  // can never raise an internal ticket, judged by the caller's role at the target property.
+  const targetPropId = isAdminMode ? selectedPropId : propertyId;
+  const internalBlocked = role === 'tenant' || cannotCreateInternalTicket(membership as any, targetPropId);
+  const showInternalToggle = !internalBlocked;
+  // Web #206: "Mark as Critical" only for ops super admins and org super admins.
+  const showCriticalToggle = canMarkTicketCritical(membership as any);
 
   // Classification
   const [classification, setClassification] = useState<ClassificationResult | null>(null);
@@ -227,10 +236,10 @@ export function TicketCreateModal({
         title,
         propertyId: finalPropId,
         organizationId: finalOrgId,
-        isInternal,
+        isInternal: isInternal && !internalBlocked,
         // Only an explicit "critical" is sent. Anything else lets the server use the
         // category/AI priority, as the web does; a hardcoded 'medium' overrode it.
-        priority: isCritical ? 'critical' : undefined,
+        priority: showCriticalToggle && isCritical ? 'critical' : undefined,
         assignedTo: taggedUser?.id,
       });
       if (result.error) throw new Error(result.error);
@@ -675,6 +684,7 @@ export function TicketCreateModal({
                     </TouchableOpacity>
                   )}
 
+                  {showCriticalToggle && (
                   <TouchableOpacity style={styles.toggleCard} onPress={() => setIsCritical(!isCritical)} activeOpacity={0.8}>
                     <BlurView intensity={18} tint={tp.blurTint} style={StyleSheet.absoluteFill} />
                     <View style={styles.toggleCardLeft}>
@@ -690,6 +700,7 @@ export function TicketCreateModal({
                       <View style={[styles.iosToggleCircle, isCritical && styles.iosToggleCircleOn]} />
                     </View>
                   </TouchableOpacity>
+                  )}
                 </View>
 
                 {/* Error */}

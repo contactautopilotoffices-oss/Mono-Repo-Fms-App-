@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
-import { UUID_RE, canApproveVisitor, getApproverContext } from "../../_lib/vmsShared";
+import { getAuthenticatedUser } from "@/lib/auth";
+import { UUID_RE, canApproveVisitor, getApproverContext, getUserFullName, getVisitorAccess, isOwnVisitor } from "../../_lib/vmsShared";
 
 const APPROVAL_STATUSES = ["pending", "approved", "rejected"];
 
@@ -36,8 +36,9 @@ export async function PATCH(
       return NextResponse.json({ error: "approval_status must be approved, rejected or pending" }, { status: 400 });
     }
 
-    const access = await getPropertyAccess(auth.user.id, propertyId);
-    if (!access.authorized) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    // Web visitorAccess (vms/[propertyId]/route.ts:364-374): staff, or a host for their own visitors
+    const access = await getVisitorAccess(auth.user.id, propertyId);
+    if (access === "none") return NextResponse.json({ error: "Forbidden: no access to this property" }, { status: 403 });
 
     const admin = createAdminClient();
     let findQuery = admin.from("visitor_logs").select("*").eq("property_id", propertyId);
@@ -45,15 +46,23 @@ export async function PATCH(
     const { data: visitor, error: findError } = await findQuery.maybeSingle();
     if (findError || !visitor) return NextResponse.json({ error: "Visitor not found" }, { status: 404 });
 
-    const approver = await getApproverContext(auth.user.id, auth.user.email, {
-      organizationIds: [visitor.organization_id],
-      propertyIds: [propertyId],
-    });
-    if (!canApproveVisitor(visitor, approver)) {
-      return NextResponse.json(
-        { error: "Only the visitor's host, security (general visits) or a property / org admin can approve this entry" },
-        { status: 403 }
-      );
+    if (access === "host") {
+      // Tenant / outside member: exactly web's rule — host_id, whom_to_meet_uid or exact name
+      if (!isOwnVisitor(visitor, auth.user.id, await getUserFullName(auth.user.id))) {
+        return NextResponse.json({ error: "Forbidden: you can only approve your own visitors" }, { status: 403 });
+      }
+    } else {
+      // Staff: web's UI rule (isUserHost), enforced here
+      const approver = await getApproverContext(auth.user.id, auth.user.email, {
+        organizationIds: [visitor.organization_id],
+        propertyIds: [propertyId],
+      });
+      if (!canApproveVisitor(visitor, approver)) {
+        return NextResponse.json(
+          { error: "Only the visitor's host, security (general visits) or a property / org admin can approve this entry" },
+          { status: 403 }
+        );
+      }
     }
 
     const { data: updatedVisitor, error: updateError } = await admin

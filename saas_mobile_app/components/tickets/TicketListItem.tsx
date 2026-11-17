@@ -16,6 +16,7 @@ import { isTicketSlaBreached } from '@/services/ticketService';
 import TicketEscalationBadge from '@/components/escalation/TicketEscalationBadge';
 
 import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
+import { resolveStorageUrl } from '@/lib/storageUrl';
 interface TicketListItemProps {
   id: string;
   title: string;
@@ -37,6 +38,8 @@ interface TicketListItemProps {
   slaBreached?: boolean | null;
   /** Creator is a tenant / super tenant of the ticket's property: amber border + CLIENT badge. */
   raisedByTenant?: boolean;
+  /** Internal ticket (web #203): lock icon + INTERNAL badge. Tenants never receive these rows. */
+  isInternal?: boolean;
   /** Shown when the list spans all properties. */
   propertyName?: string | null;
   onPress: () => void;
@@ -84,7 +87,7 @@ function TicketListItem({
   id, title, status, priority, ticketNumber,
   createdAt, resolvedAt, assignedTo, assigneePhotoUrl, photoUrl,
   escalationChain, hasMaterial, materialCount, raisedBy, raisedByPhotoUrl,
-  slaDeadline, slaBreached, raisedByTenant, propertyName, onPress, onMorePress,
+  slaDeadline, slaBreached, raisedByTenant, isInternal, propertyName, onPress, onMorePress,
 }: TicketListItemProps) {
   const tp = useThemedPalette();
   const styles = useStyles();
@@ -214,6 +217,12 @@ function TicketListItem({
                 <Text style={styles.clientText}>CLIENT</Text>
               </View>
             )}
+            {isInternal && (
+              <View style={styles.internalBadge}>
+                <Ionicons name="lock-closed" size={10} color="#FFFFFF" />
+                <Text style={styles.internalText}>INTERNAL</Text>
+              </View>
+            )}
             <TicketEscalationBadge ticketId={id} variant="list" />
             {!!propertyName && (
               <View style={styles.propertyBadge}>
@@ -311,7 +320,7 @@ function TicketListItem({
         <View style={styles.rightSide}>
           <View style={styles.rightSideTop}>
             {photoUrl && (
-              <Image source={{ uri: photoUrl }} style={[styles.ticketPhoto, { borderColor: t.border }]} contentFit="cover" cachePolicy="memory-disk" transition={150} />
+              <Image source={{ uri: resolveStorageUrl(photoUrl) }} style={[styles.ticketPhoto, { borderColor: t.border }]} contentFit="cover" cachePolicy="memory-disk" transition={150} />
             )}
             <Ionicons name="chevron-forward" size={16} color={t.chevron} style={{ alignSelf: 'center' }} />
           </View>
@@ -425,6 +434,23 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     fontSize: 9,
     fontWeight: '700',
     color: '#F59E0B',
+    letterSpacing: 0.3,
+  },
+  internalBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#1E293B',
+    borderWidth: 1,
+    borderColor: tp.isDark ? 'rgba(255,255,255,0.18)' : '#1E293B',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  internalText: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#FFFFFF',
     letterSpacing: 0.3,
   },
   propertyBadge: {
@@ -668,6 +694,7 @@ export default React.memo(TicketListItem, (prev, next) =>
   prev.slaDeadline === next.slaDeadline &&
   prev.slaBreached === next.slaBreached &&
   prev.raisedByTenant === next.raisedByTenant &&
+  prev.isInternal === next.isInternal &&
   prev.propertyName === next.propertyName &&
   // Only whether actions exist matters: the handler only ever acts on this row's id.
   !!prev.onMorePress === !!next.onMorePress &&

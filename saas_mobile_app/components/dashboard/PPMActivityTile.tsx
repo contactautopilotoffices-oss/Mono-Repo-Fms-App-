@@ -128,7 +128,7 @@ export const PPMActivityTile: React.FC<PPMActivityTileProps> = ({
   if (loading) {
     return (
       <Animated.View  style={styles.container}>
-        <SafeBlurView intensity={20} tint="dark" style={StyleSheet.absoluteFillObject} />
+        <SafeBlurView intensity={20} tint="dark" style={StyleSheet.absoluteFill} />
         <View style={styles.inner}>
           <Text style={styles.loadingText}>Loading PPM activities…</Text>
         </View>
@@ -142,7 +142,7 @@ export const PPMActivityTile: React.FC<PPMActivityTileProps> = ({
   return (
     <Animated.View >
       <TouchableOpacity onPress={handlePress} activeOpacity={0.85} style={styles.container}>
-        <SafeBlurView intensity={20} tint="dark" style={StyleSheet.absoluteFillObject} />
+        <SafeBlurView intensity={20} tint="dark" style={StyleSheet.absoluteFill} />
         <View style={styles.inner}>
           {/* Header */}
           <View style={styles.header}>

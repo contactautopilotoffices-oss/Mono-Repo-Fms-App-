@@ -15,6 +15,7 @@ import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { apiFetch, SnagTicket } from '@/utils/api/mobileApi';
+import { resolveStorageUrl } from '@/lib/storageUrl';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -415,7 +416,9 @@ const VIDEO_RE = /\.(mp4|mov|m4v|webm|3gp)(\?|$)/i;
  * so the PDF does not depend on the renderer fetching remote images. Falls back to
  * the remote URL when it cannot be read; videos are left out like web.
  */
-export async function photoForPdf(url: string | null | undefined): Promise<string | null> {
+export async function photoForPdf(rawUrl: string | null | undefined): Promise<string | null> {
+  // Web uploads are stored as relative `/api/storage/...` links; map them to the public object URL.
+  const url = resolveStorageUrl(rawUrl);
   if (!url) return null;
   if (VIDEO_RE.test(url)) return null;
   try {

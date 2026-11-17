@@ -11,6 +11,7 @@ import {
   getRequisitionActor,
   isRequisitionSubmitter,
   isValidUuid,
+  siteNotesOf,
   siteVendorQuotation,
 } from "../../_lib/requisitionApproval";
 
@@ -19,7 +20,9 @@ import {
  *
  * GET    detail (web: no auth; mobile: property access).
  * PATCH  multipart action=submit_for_approval (procurement attaches quote + notes + approver
- *        → pending_approval). action=issue_po is not available on mobile.
+ *        → pending_approval), only before the requisition was first sent; a quote already sent
+ *        is replaced through /requisitions/reapproval (web PR #174). action=issue_po is not
+ *        available on mobile.
  * DELETE owner, master admin, procurement / admin org role, or property admin / manager.
  */
 
@@ -65,7 +68,7 @@ export async function GET(request: NextRequest, { params }: Params) {
         categories: parsedData.categories || [],
         total_estimated_amount: parsedData.total_estimated_amount || req.total_estimated_amount || 0,
         total_items_count: parsedData.items?.length || 0,
-        site_notes: parsedData.site_notes || (typeof req.notes === "string" ? req.notes : ""),
+        site_notes: siteNotesOf(parsedData, req),
         vendor_quotation: siteVendorQuotation({ ...req, vendor_quotation: parsedData.vendor_quotation }),
         approver_info: parsedData.approver_info || null,
         po_info: parsedData.po_info || null,
@@ -111,8 +114,9 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     if (action !== "submit_for_approval") {
       return NextResponse.json({ error: "Invalid requisition action." }, { status: 400 });
     }
+    // A quote already sent is replaced through the re-approval route, which flags the change for the approver.
     if (!ELIGIBLE_FOR_APPROVAL.includes(existing.status)) {
-      return NextResponse.json({ error: "This requisition is already approved or ordered." }, { status: 409 });
+      return NextResponse.json({ error: "This requisition was already sent for approval. Use Replace Comparison File to upload a corrected file." }, { status: 409 });
     }
 
     const [{ data: propertyObj }, { data: uploaderObj }] = await Promise.all([

@@ -23,6 +23,7 @@ import {
 } from './constants';
 import { Ionicons } from '@expo/vector-icons';
 import PulseDot from './PulseDot';
+import { resolveStorageUrl } from '@/lib/storageUrl';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -75,7 +76,7 @@ const PropertyCard = React.memo(({ property, index, onPress, onEdit }: PropertyC
       >
         {hasImage ? (
           <ImageBackground
-            source={{ uri: property.image_url! }}
+            source={{ uri: resolveStorageUrl(property.image_url!) }}
             style={styles.cardImageBg}
             resizeMode="cover"
           >
@@ -181,11 +182,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between' 
   },
   cardImageBg: { 
-    ...StyleSheet.absoluteFillObject, 
+    ...StyleSheet.absoluteFill, 
     borderRadius: 24 
   },
   cardOverlay: { 
-    ...StyleSheet.absoluteFillObject, 
+    ...StyleSheet.absoluteFill, 
     padding: 18,
     justifyContent: 'space-between'
   },

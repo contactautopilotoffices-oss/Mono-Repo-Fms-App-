@@ -29,6 +29,7 @@ export interface MeetingRoom {
   size?: number;
   amenities?: string[];
   status: string;
+  hourly_rate?: number | null;
   created_by?: string;
   created_at: string;
 }
@@ -42,6 +43,7 @@ export interface MeetingRoomBooking {
   start_time: string;
   end_time: string;
   status: string;
+  hourly_rate?: number | null;
   comment?: string | null;
   attendee_email?: string | null;
   company_id?: string;
@@ -212,6 +214,8 @@ export interface CreateBookingInput {
   endTime: string;
   comment?: string;
   attendeeEmail?: string;
+  /** Admin only: book for this client company (server ignores it for non-admins). */
+  companyId?: string;
 }
 
 export async function createMeetingRoomBooking(input: CreateBookingInput): Promise<{ success?: boolean; booking?: MeetingRoomBooking; error?: string }> {
@@ -227,6 +231,7 @@ export async function createMeetingRoomBooking(input: CreateBookingInput): Promi
       endTime: input.endTime,
       comment: input.comment,
       attendeeEmail: input.attendeeEmail?.trim() || undefined,
+      companyId: input.companyId || undefined,
     });
 
     if (result.error) throw new Error(routeErrorMessage(result.error));
@@ -257,6 +262,8 @@ export interface CreateMeetingRoomInput {
   amenities?: string[];
   photo_url?: string;
   status?: string;
+  /** Price per hour (web meeting_rooms.hourly_rate); null clears it on update. */
+  hourly_rate?: number | null;
 }
 
 export async function createMeetingRoomApi(input: CreateMeetingRoomInput): Promise<{ success?: boolean; room?: MeetingRoom; error?: string }> {
@@ -270,6 +277,8 @@ export async function createMeetingRoomApi(input: CreateMeetingRoomInput): Promi
       amenities: input.amenities ?? [],
       photo_url: input.photo_url ?? null,
       status: input.status ?? 'active',
+      // Web: only sent when set, so creating rooms works before the hourly_rate migration
+      ...(input.hourly_rate !== undefined && input.hourly_rate !== null ? { hourly_rate: input.hourly_rate } : {}),
     });
 
     if (error) throw new Error(routeErrorMessage(error));
@@ -290,6 +299,7 @@ export async function updateMeetingRoomApi(id: string, input: Partial<CreateMeet
     if (input.photo_url !== undefined) updatePayload.photo_url = input.photo_url;
     if (input.status !== undefined) updatePayload.status = input.status;
     if (input.propertyId !== undefined) updatePayload.propertyId = input.propertyId;
+    if (input.hourly_rate !== undefined) updatePayload.hourly_rate = input.hourly_rate;
 
     const { data, error } = await serverApi.patch<{ room?: MeetingRoom }>(`/api/meeting-rooms/${id}`, updatePayload);
 
@@ -444,6 +454,7 @@ export interface RefillRequest {
   reason: string | null;
   admin_note: string | null;
   status: string;
+  hourly_rate?: number | null;
   created_at: string;
   reviewed_at: string | null;
   tenant?: { id: string; full_name: string; email: string } | null;
@@ -467,7 +478,7 @@ export interface BookableProperty {
 }
 
 /** HR and CRM org roles book rooms for free across the org's properties (web creditFreeRoles.ts). */
-export const CREDIT_FREE_BOOKING_ROLES = ['hr', 'hr_head', 'hr_manager', 'hr_ops', 'bd_rep', 'bd_admin', 'bd_super_admin'];
+export const CREDIT_FREE_BOOKING_ROLES = ['hr', 'hr_head', 'hr_manager', 'hr_ops', 'bd_rep', 'bd_admin', 'bd_super_admin', 'it', 'design'];
 
 export function isCreditFreeBookingRole(role?: string | null): boolean {
   return !!role && CREDIT_FREE_BOOKING_ROLES.includes(String(role).toLowerCase());
@@ -567,6 +578,84 @@ export async function getBookablePropertiesApi(orgId: string): Promise<{ propert
       throw new Error(routeErrorMessage(error));
     }
     return { properties: data?.properties ?? [] };
+  } catch (err: any) {
+    return { error: err.message };
+  }
+}
+
+
+/** One row of the web revenue report (server app/api/meeting-rooms/_lib/revenue.ts). */
+export interface MeetingRoomRevenueRoom {
+  roomId: string;
+  roomName: string;
+  hourlyRate: number;
+  rateSet: boolean;
+  bookingCount: number;
+  bookedHours: number;
+  creditHours: number;
+  exceededHours: number;
+  internalHours: number;
+  creditValue: number;
+  exceededRevenue: number;
+  totalValue: number;
+}
+
+export interface MeetingRoomRevenueClient {
+  key: string;
+  category: 'client' | 'internal';
+  type: 'company' | 'individual';
+  name: string;
+  hasCreditPlan: boolean;
+  monthlyCreditHours: number;
+  bookingCount: number;
+  bookedHours: number;
+  creditHours: number;
+  exceededHours: number;
+  internalHours: number;
+  unusedCreditHours: number;
+  creditValue: number;
+  exceededRevenue: number;
+  totalValue: number;
+}
+
+/**
+ * GET /api/meeting-rooms/revenue — port of web buildRevenueReport: credit (free) hours from
+ * the client's monthly credits first, then billable exceeded hours at each room's rate;
+ * internal bookings are never revenue.
+ */
+export interface MeetingRoomRevenueSummary {
+  propertyId: string;
+  month: string;
+  view: 'clients' | 'internal' | 'all';
+  rateColumnMissing?: boolean;
+  summary: {
+    totalBookings: number;
+    totalHours: number;
+    creditHours: number;
+    exceededHours: number;
+    internalHours: number;
+    billableRevenue: number;
+    creditValue: number;
+    totalValue: number;
+    roomsCount: number;
+  };
+  clients: MeetingRoomRevenueClient[];
+  rooms: MeetingRoomRevenueRoom[];
+  roomsWithoutRate: string[];
+}
+
+export async function getMeetingRoomRevenueApi(
+  propertyId: string,
+  month?: string
+): Promise<{ data?: MeetingRoomRevenueSummary; error?: string }> {
+  try {
+    const qs = new URLSearchParams({ propertyId });
+    if (month) qs.set('month', month);
+    const { data, error } = await serverApi.get<MeetingRoomRevenueSummary>(
+      `/api/meeting-rooms/revenue?${qs.toString()}`
+    );
+    if (error) throw new Error(routeErrorMessage(error));
+    return { data: (data as any)?.data || data };
   } catch (err: any) {
     return { error: err.message };
   }

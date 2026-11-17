@@ -73,6 +73,7 @@ import {
 import type { ChatSession } from '@/lib/cassandra';
 import { apiFetch } from '@/utils/api/mobileApi';
 import { serverApi } from '@/lib/serverApi';
+import { resolveStorageUrl } from '@/lib/storageUrl';
 
 // ─── Icons ─────────────────────────────────────────────────────────────────
 const SendIcon = ({ size = 20, color = '#fff' }: { size?: number; color?: string }) => (
@@ -148,7 +149,7 @@ const ChatBubble = ({
           </View>
           {/* FIX C0-16: Before photo thumbnail — left tile of the card */}
           {message.toolData.photoUrl && (
-            <Image source={{ uri: message.toolData.photoUrl }} style={styles.toolCallPhoto} />
+            <Image source={{ uri: resolveStorageUrl(message.toolData.photoUrl) }} style={styles.toolCallPhoto} />
           )}
           {message.toolData.ticketNumber && (
             <Text style={styles.toolCallId}>#{message.toolData.ticketNumber}</Text>
@@ -1589,7 +1590,7 @@ const makeStyles = (Colors: CassandraColors, isDark: boolean) => {
     lineHeight: 18,
   },
   attachmentUploadingOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.5)',
     borderRadius: Radius.lg,
     alignItems: 'center',

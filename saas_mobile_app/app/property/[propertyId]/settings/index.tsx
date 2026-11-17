@@ -69,6 +69,7 @@ import {
   type PropertyDetails,
   type MyProfile,
 } from '@/services/settingsService';
+import { resolveStorageUrl } from '@/lib/storageUrl';
 
 // ─── Permission helpers (lazy so web doesn't crash) ──────────────────────────
 let CameraModule: any = null;
@@ -379,7 +380,7 @@ export default function SettingsScreen() {
 
   const handleSignOut = async () => {
     await signOut();
-    router.replace('/(auth)/login');
+    router.replace('/login');
   };
 
   const getRoleDisplay = () => {
@@ -511,7 +512,7 @@ export default function SettingsScreen() {
             <Text style={[styles.sectionLabel, sectionLabelColor]}>PROPERTY</Text>
             <View style={styles.propertyRow}>
               {property.image_url ? (
-                <ExpoImage source={{ uri: property.image_url }} style={[styles.propertyThumb, { backgroundColor: 'rgba(148,163,184,0.15)' }]} contentFit="cover" cachePolicy="memory-disk" transition={150} />
+                <ExpoImage source={{ uri: resolveStorageUrl(property.image_url) }} style={[styles.propertyThumb, { backgroundColor: 'rgba(148,163,184,0.15)' }]} contentFit="cover" cachePolicy="memory-disk" transition={150} />
               ) : (
                 <View style={styles.widgetIconWrap}>
                   <Building2 size={20} color="#708F96" />

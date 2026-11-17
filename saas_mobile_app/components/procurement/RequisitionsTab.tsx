@@ -12,6 +12,8 @@
  * Gated like web:
  *  - Create requisition: anyone shown this tab for the property (web canCreateRequisition).
  *  - Upload Quote & Approver / Multi-Site quote: procurement role (status 'submitted' for single).
+ *  - Replace File (re-approval, web PR #174): procurement role, once a quote was sent and the
+ *    site is pending / rejected / approved (approved only until a delivery challan arrives).
  *  - Review & Approve: designated approver or org super admin / master admin, while pending_approval.
  *  - Delivery Challan: property admin or ops super admin, once approved / ordered.
  *  - Delete: owner, super admin or procurement.
@@ -19,7 +21,7 @@
  * Issue PO is not on mobile. Site Prices / Budgets admin / Export Master stay hidden
  * (web SHOW_LEGACY_PER_PROPERTY_CONTROLS = false).
  */
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, TextInput, FlatList, TouchableOpacity, RefreshControl, Alert, ScrollView, StyleSheet } from 'react-native';
 import { toast } from '@/lib/toast';
 import { friendlyError } from '@/lib/errors';
@@ -33,19 +35,25 @@ import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { fetchOrgProperties } from '@/services/procurementCatalogService';
 import {
   MONTH_NAMES,
+  REPLACEABLE_STATUSES,
   deleteRequisition,
   downloadRequisitionExcel,
   fetchRequisitionApprovers,
+  fileRevision,
   listRequisitions,
+  quoteBatchId,
   type MonthlyRequisition,
+  type ReplaceableUpload,
   type RequisitionApprover,
 } from '@/services/procurementRequisitionsService';
 import { ACCENT, Btn, Chip, StatusBadge, XLSX_MIME, formatINR, shareFile, siteEstimate, ui, usePalette } from './RequisitionUi';
 import RequisitionSheet from './RequisitionSheet';
 import RequisitionDetailModal from './RequisitionDetailModal';
 import RequisitionQuoteModal from './RequisitionQuoteModal';
+import RequisitionReapprovalModal from './RequisitionReapprovalModal';
 import DeliveryChallanModal from './DeliveryChallanModal';
 import { toneText } from './CatalogUi';
+import DropdownPicker from '@/components/ui/DropdownPicker';
 
 export interface RequisitionsTabProps {
   propertyId: string;
@@ -88,6 +96,9 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
   const [quoteReq, setQuoteReq] = useState<MonthlyRequisition | null>(null);
   const [showBulk, setShowBulk] = useState(false);
   const [challanReq, setChallanReq] = useState<MonthlyRequisition | null>(null);
+  // Replace Comparison File: opened from a row (target set) or from the toolbar (picker).
+  const [showReplace, setShowReplace] = useState(false);
+  const [replaceTarget, setReplaceTarget] = useState<ReplaceableUpload | null>(null);
   const [exportingId, setExportingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
@@ -204,6 +215,66 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
     Boolean(userId && (userId === r.uploaded_by || userId === r.uploader?.id)) || Boolean(isSuperAdmin) || Boolean(isProcurementRole);
   const canChallan = (r: MonthlyRequisition) => (isPropertyAdmin || isOpsSuperAdmin) && (r.status === 'approved' || r.status === 'ordered');
 
+  // Web canReplaceFile: a sent comparison file can be replaced until a PO is issued or an
+  // approved site receives a delivery (the server re-checks every site).
+  const canReplaceFile = (r: MonthlyRequisition) =>
+    canQuote && REPLACEABLE_STATUSES.includes(r.status) && Boolean(r.vendor_quotation) &&
+    !(r.status === 'approved' && (r.delivery?.challans || 0) > 0);
+
+  // Web replaceableUploads: one entry per multi-site batch or single-site quote, newest first.
+  const replaceableUploads = useMemo<ReplaceableUpload[]>(() => {
+    const groups = new Map<string, { upload: ReplaceableUpload; sortKey: string; months: Set<string> }>();
+    for (const r of requisitions) {
+      if (!canReplaceFile(r)) continue;
+      const quote: any = r.vendor_quotation || {};
+      const batchId = quoteBatchId(r);
+      const key = batchId || r.id;
+      const month = `${MONTH_NAMES[(r.requisition_month || 1) - 1]} ${r.requisition_year}`;
+      const existing = groups.get(key);
+      if (existing) {
+        existing.upload.siteCount += 1;
+        existing.months.add(month);
+        existing.upload.revision = Math.max(existing.upload.revision, fileRevision(r));
+        continue;
+      }
+      groups.set(key, {
+        sortKey: String(quote.replaced_at || quote.uploaded_at || r.created_at || ''),
+        months: new Set([month]),
+        upload: {
+          key, batchId: batchId || undefined, requisitionId: batchId ? undefined : r.id,
+          label: batchId ? '' : `${r.property?.name || 'Property'} · ${month}`,
+          fileName: quote.file_name || '', siteCount: 1, revision: fileRevision(r),
+        },
+      });
+    }
+    return [...groups.values()]
+      .sort((a, b) => b.sortKey.localeCompare(a.sortKey))
+      .map(({ upload, months }) => (upload.batchId ? { ...upload, label: `Multi-site upload · ${[...months].join(', ')}` } : upload));
+    // canReplaceFile only reads canQuote besides the row.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requisitions, canQuote]);
+
+  // Keep an open detail sheet on the latest server copy (e.g. after a 409 on approve, or a
+  // replaced comparison file), so the approver always reviews the current revision.
+  useEffect(() => {
+    if (!detailReq) return;
+    const latest = requisitions.find((r) => r.id === detailReq.id);
+    if (latest && latest !== detailReq && String(latest.updated_at || '') > String(detailReq.updated_at || '')) {
+      setDetailReq(latest);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requisitions]);
+
+  const openReplaceForRow = (r: MonthlyRequisition) => {
+    const batchId = quoteBatchId(r);
+    setReplaceTarget(replaceableUploads.find((upload) => upload.key === (batchId || r.id)) || {
+      key: batchId || r.id, batchId: batchId || undefined, requisitionId: batchId ? undefined : r.id,
+      label: r.property?.name || 'Property', fileName: r.vendor_quotation?.file_name || '',
+      siteCount: 1, revision: fileRevision(r),
+    });
+    setShowReplace(true);
+  };
+
   const handleExport = async (r: MonthlyRequisition) => {
     if (exportingId) return;
     setExportingId(r.id);
@@ -282,6 +353,14 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
         {r.is_over_budget ? (
           <Text style={{ color: toneText('#F43F5E', palette.isDark), fontSize: 11, fontWeight: '700', marginTop: 4 }}>Over budget +{formatINR(r.over_budget_amount)}</Text>
         ) : null}
+        {r.status === 'pending_approval' && r.vendor_quotation?.is_reapproval ? (
+          <View style={[styles.reapprovalBadge, { borderColor: '#F59E0B66', backgroundColor: palette.isDark ? 'rgba(245,158,11,0.14)' : 'rgba(245,158,11,0.10)' }]}>
+            <Ionicons name="refresh" size={11} color={toneText('#F59E0B', palette.isDark)} />
+            <Text style={{ color: toneText('#F59E0B', palette.isDark), fontSize: 10, fontWeight: '800', marginLeft: 4, textTransform: 'uppercase' }}>
+              Re-approval · Rev {fileRevision(r)}
+            </Text>
+          </View>
+        ) : null}
         {r.status === 'pending_approval' && r.approver_info?.name ? (
           <Text style={{ color: palette.subtext, fontSize: 11, marginTop: 4 }}>Approver: <Text style={{ fontWeight: '700', color: palette.text }}>{r.approver_info.name}</Text></Text>
         ) : null}
@@ -307,6 +386,9 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
           <Btn small outline icon="download-outline" label="Excel" onPress={() => handleExport(r)} loading={exportingId === r.id} />
           {canQuote && r.status === 'submitted' ? (
             <Btn small icon="cloud-upload-outline" label="Quote & Approver" color="#0EA5E9" onPress={() => setQuoteReq(r)} />
+          ) : null}
+          {canReplaceFile(r) ? (
+            <Btn small icon="refresh" label="Replace File" color="#B45309" onPress={() => openReplaceForRow(r)} />
           ) : null}
           {canChallan(r) ? (
             <Btn small icon="car-outline" label="Delivery Challan" color="#F59E0B" onPress={() => setChallanReq(r)} />
@@ -338,20 +420,24 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
       <View style={[ui.row, { flexWrap: 'wrap', gap: 8, marginBottom: 12 }]}>
         {canCreateRequisition ? <Btn icon="add" label="Create Requisition" onPress={() => setShowSheet(true)} /> : null}
         {canQuote ? <Btn icon="cloud-upload-outline" label="Quote (Multi)" outline color="#0EA5E9" onPress={() => setShowBulk(true)} /> : null}
+        {canQuote ? (
+          <Btn icon="refresh" label="Replace File" outline color="#F59E0B" onPress={() => { setReplaceTarget(null); setShowReplace(true); }} />
+        ) : null}
       </View>
 
       {showPropertyPicker ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
-          <Chip
-            label={isHOView ? 'All Properties' : 'All Assigned Properties'}
-            active={propertyFilter === ALL}
-            onPress={() => setPropertyFilter(ALL)}
-            palette={palette}
-          />
-          {properties.map((p) => (
-            <Chip key={p.id} label={p.name} active={propertyFilter === p.id} onPress={() => setPropertyFilter(p.id)} palette={palette} />
-          ))}
-        </ScrollView>
+        <DropdownPicker
+          value={propertyFilter}
+          options={properties.map((p) => ({ id: p.id, name: p.name, icon: 'business-outline' as const }))}
+          onSelect={setPropertyFilter}
+          allOptionLabel={isHOView ? 'All Properties' : 'All Assigned Properties'}
+          allOptionValue={ALL}
+          placeholder="Filter by Property..."
+          modalTitle="Select Property Scope"
+          compact
+          accentColor="#0EA5E9"
+          containerStyle={{ marginBottom: 10 }}
+        />
       ) : null}
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
@@ -441,6 +527,7 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
         palette={palette}
         onClose={() => setDetailReq(null)}
         onChanged={() => invalidateRequisitions()}
+        onRefetched={(fresh: MonthlyRequisition) => setDetailReq(fresh)}
         onExport={handleExport}
         exporting={!!detailReq && exportingId === detailReq.id}
       />
@@ -473,6 +560,20 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
         onDone={() => invalidateRequisitions()}
       />
 
+      <RequisitionReapprovalModal
+        visible={showReplace}
+        organizationId={organizationId}
+        target={replaceTarget}
+        uploads={replaceableUploads}
+        approvers={approvers}
+        approversLoading={approversLoading}
+        approversError={approversError}
+        onRetryApprovers={fetchApprovers}
+        palette={palette}
+        onClose={() => setShowReplace(false)}
+        onDone={() => invalidateRequisitions()}
+      />
+
       <DeliveryChallanModal
         visible={!!challanReq}
         requisitionId={challanReq?.id}
@@ -488,5 +589,6 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
 const styles = StyleSheet.create({
   card: { padding: 16, borderRadius: 20, borderWidth: 1, marginBottom: 14 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
+  reapprovalBadge: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, borderWidth: 1, marginTop: 6 },
   filterBtn: { marginLeft: 8, width: 42, height: 42, borderRadius: 10, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
 });

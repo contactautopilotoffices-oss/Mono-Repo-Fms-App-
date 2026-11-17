@@ -3,6 +3,7 @@ import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { deleteCache } from "@/lib/cache";
 import { notifyAfterTicketUpdate } from "@/lib/ticketing/notifications";
+import { isTicketStaff, loadTicketCaller, type TicketCaller } from "@/lib/ticketing/staffAccess";
 
 export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
@@ -52,12 +53,34 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     const { data: ticket, error: fetchError } = await admin.from("tickets").select("*").eq("id", id).single();
     if (fetchError || !ticket) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
 
+    // Property access, or staff of the ticket's organisation (web lets org-only internal members in)
     const access = await getPropertyAccess(auth.user.id, ticket.property_id);
-    if (!access.authorized) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    let caller: TicketCaller | null = null;
+    const getCaller = async () => (caller ??= await loadTicketCaller(auth.user!.id));
+    if (!access.authorized && !isTicketStaff(await getCaller(), ticket.property_id, ticket.organization_id ?? null)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
 
     // Same field handling as web PATCH /api/tickets/[id] (non-action branch). Workflow
     // actions (start work / complete / validate) have their own routes on this server.
     const { status, assigned_to, priority, resolution_notes, photo_before_url, photo_after_url, rating } = body;
+
+    // Same rule as web PATCH (PR #191): status, assignee and priority are staff work — tenants,
+    // clients and vendors cannot change them. Staff = master admin or an internal member of the
+    // ticket's property or organisation. The assignee may still move their ticket to in_progress.
+    // Notes, photos, rating and (creator's own) title/description stay open as on web.
+    const changesStatus = status !== undefined && status !== ticket.status;
+    const changesAssignee = assigned_to !== undefined && assigned_to !== ticket.assigned_to;
+    const changesPriority = !!priority && priority !== ticket.priority;
+    if (changesStatus || changesAssignee || changesPriority) {
+      const isStaff = isTicketStaff(await getCaller(), ticket.property_id, ticket.organization_id ?? null);
+      const assigneeStartsWork =
+        ticket.assigned_to === auth.user.id && status === "in_progress" && !changesAssignee && !changesPriority;
+      if (!isStaff && !assigneeStartsWork) {
+        return NextResponse.json({ error: "Only staff can change a ticket's status, assignee or priority" }, { status: 403 });
+      }
+    }
+
     const now = new Date().toISOString();
     const updates: Record<string, any> = { updated_at: now };
     const activity: Record<string, any>[] = [];
@@ -124,6 +147,17 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
           .in("role", ["ORG_SUPER_ADMIN", "org_super_admin"])
           .maybeSingle();
         if (om) canEditContent = true;
+      }
+      // Web (owner 2026-11-03): the org-level Tech team can edit its own organisation's tickets
+      if (!canEditContent && ticket.organization_id) {
+        const { data: techRows } = await admin
+          .from("organization_memberships")
+          .select("role, is_active")
+          .eq("user_id", auth.user.id)
+          .eq("organization_id", ticket.organization_id);
+        if ((techRows || []).some((m: any) => String(m.role || "").toLowerCase().trim() === "tech" && m.is_active !== false)) {
+          canEditContent = true;
+        }
       }
       if (!canEditContent) {
         return NextResponse.json({ error: "You do not have permission to edit the ticket content" }, { status: 403 });

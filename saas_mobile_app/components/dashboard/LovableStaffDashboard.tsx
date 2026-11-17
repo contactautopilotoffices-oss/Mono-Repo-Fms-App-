@@ -80,6 +80,7 @@ import { Audio } from 'expo-av';
 import { useWindowDimensions } from 'react-native';
 
 import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
+import { resolveStorageUrl } from '@/lib/storageUrl';
 // ─── Types ───────────────────────────────────────────────────────────────────
 
 interface Ticket {
@@ -339,7 +340,7 @@ function GeminiCardBorder({ children }: { children: React.ReactNode }) {
           colors={GEMINI_COLORS}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
-          style={StyleSheet.absoluteFillObject}
+          style={StyleSheet.absoluteFill}
         />
       </Animated.View>
       {/* Inner card inset to expose 1.5px border */}
@@ -441,7 +442,7 @@ const TicketCard = React.memo(function TicketCard({ ticket, propertyName, onView
           {/* Thumbnail */}
           <View style={styles.tcThumbBox}>
             {ticket.photo_before_url ? (
-              <Image source={{ uri: ticket.photo_before_url }} style={styles.tcThumb} resizeMode="cover" />
+              <Image source={{ uri: resolveStorageUrl(ticket.photo_before_url) }} style={styles.tcThumb} resizeMode="cover" />
             ) : (
               <View style={styles.tcThumbFallback}>
                 <Ionicons name="image" size={24} color={tp.icon(0.25)} />
@@ -832,7 +833,7 @@ export default function LovableStaffDashboard({ propertyId }: Props) {
     <>
       {/* Gamification strip */}
       <Animated.View  style={styles.gamifyCard}>
-        <SafeBlurView intensity={30} tint={tp.blurTint} style={StyleSheet.absoluteFillObject} />
+        <SafeBlurView intensity={30} tint={tp.blurTint} style={StyleSheet.absoluteFill} />
         <View style={styles.gamifyInner}>
           <LevelBadge level={mstUser.level} size="md" />
           <View style={styles.gamifyMeta}>
@@ -943,7 +944,7 @@ export default function LovableStaffDashboard({ propertyId }: Props) {
       </Animated.View>
 
       <Animated.View  style={styles.countdownCard}>
-        <SafeBlurView intensity={30} tint={tp.blurTint} style={StyleSheet.absoluteFillObject} />
+        <SafeBlurView intensity={30} tint={tp.blurTint} style={StyleSheet.absoluteFill} />
         <View style={styles.countdownInner}>
           <View style={styles.countdownLabelRow}>
             <Ionicons name="time" size={12} color={tp.icon(0.6)} />
@@ -971,7 +972,7 @@ export default function LovableStaffDashboard({ propertyId }: Props) {
       <>
         {/* Identity card */}
         <Animated.View  style={styles.identityCard}>
-          <SafeBlurView intensity={30} tint={tp.blurTint} style={StyleSheet.absoluteFillObject} />
+          <SafeBlurView intensity={30} tint={tp.blurTint} style={StyleSheet.absoluteFill} />
           <View style={styles.identityInner}>
             <View style={styles.identityTop}>
               <LinearGradient

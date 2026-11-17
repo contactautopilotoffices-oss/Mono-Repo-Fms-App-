@@ -214,7 +214,7 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     elevation: 6,
   },
-  busy: { ...StyleSheet.absoluteFillObject, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  busy: { ...StyleSheet.absoluteFill, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   torch: { position: 'absolute', top: 14, right: 14, width: 46, height: 46, borderRadius: 23 },
   pillWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center', paddingHorizontal: 24 },
   pill: {

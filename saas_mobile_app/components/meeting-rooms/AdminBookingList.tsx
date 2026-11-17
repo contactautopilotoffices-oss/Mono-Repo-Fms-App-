@@ -18,6 +18,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, Clock, LayoutGrid, ListFilter,
 import {
   cancelMeetingRoomBookingApi,
   createMeetingRoomBooking,
+  getCompaniesWithCreditsApi,
   MeetingRoom,
   MeetingRoomBooking,
 } from '@/services/meetingRoomService';
@@ -101,6 +102,9 @@ export default function AdminBookingList({ propertyId, rooms, bookings, currentU
   const [qbGuestEmail, setQbGuestEmail] = useState('');
   const [qbError, setQbError] = useState('');
   const [qbSubmitting, setQbSubmitting] = useState(false);
+  // Web (PR #164): an admin may book for a client company; that company's credits are charged.
+  const [qbCompanyId, setQbCompanyId] = useState<string | null>(null);
+  const [companies, setCompanies] = useState<{ id: string; name: string }[] | null>(null);
 
   const shiftDay = (delta: number) => {
     const d = new Date(`${selectedDate}T00:00:00`);
@@ -231,7 +235,13 @@ export default function AdminBookingList({ propertyId, rooms, bookings, currentU
     setQbComment('');
     setQbGuestEmail('');
     setQbError('');
+    setQbCompanyId(null);
     setQuickBook({ room, ...range });
+    if (companies === null) {
+      getCompaniesWithCreditsApi(propertyId).then((res) => {
+        setCompanies((res.companies ?? []).filter((c: any) => c?.id && c?.name).map((c: any) => ({ id: c.id, name: c.name })));
+      });
+    }
   };
 
   const submitQuickBook = async () => {
@@ -251,6 +261,7 @@ export default function AdminBookingList({ propertyId, rooms, bookings, currentU
       endTime: quickBook.end,
       comment: qbComment.trim() || undefined,
       attendeeEmail: email || undefined,
+      companyId: qbCompanyId || undefined,
     });
     setQbSubmitting(false);
     if (res.error) {
@@ -612,6 +623,33 @@ export default function AdminBookingList({ propertyId, rooms, bookings, currentU
                         multiline
                       />
                     </View>
+                    {companies && companies.length > 0 ? (
+                      <View>
+                        <Text style={styles.inputLabel}>Book for company (Optional)</Text>
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                          <TouchableOpacity
+                            style={[styles.chip, !qbCompanyId && styles.chipActive]}
+                            onPress={() => setQbCompanyId(null)}
+                            disabled={qbSubmitting}
+                          >
+                            <Text style={[styles.chipText, !qbCompanyId && styles.chipTextActive]}>None</Text>
+                          </TouchableOpacity>
+                          {companies.map((c) => (
+                            <TouchableOpacity
+                              key={c.id}
+                              style={[styles.chip, qbCompanyId === c.id && styles.chipActive]}
+                              onPress={() => setQbCompanyId(c.id)}
+                              disabled={qbSubmitting}
+                            >
+                              <Text style={[styles.chipText, qbCompanyId === c.id && styles.chipTextActive]}>{c.name}</Text>
+                            </TouchableOpacity>
+                          ))}
+                        </ScrollView>
+                        {qbCompanyId ? (
+                          <Text style={[styles.inputLabel, { marginTop: 6 }]}>Hours are charged to this company's credits.</Text>
+                        ) : null}
+                      </View>
+                    ) : null}
                     <View>
                       <Text style={styles.inputLabel}>Guest Email (Optional)</Text>
                       <TextInput

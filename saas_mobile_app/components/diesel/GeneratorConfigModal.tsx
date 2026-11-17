@@ -237,7 +237,7 @@ export default function GeneratorConfigModal({
             <SafeBlurView intensity={40} tint={cardTint} style={[styles.card, cardBorder]}>
               <LinearGradient
                 colors={cardGrad}
-                style={StyleSheet.absoluteFillObject}
+                style={StyleSheet.absoluteFill}
               />
               <SectionTitle icon="hardware-chip-outline" title="Identity" />
               <Label text="Generator Name" required />
@@ -250,7 +250,7 @@ export default function GeneratorConfigModal({
             <SafeBlurView intensity={40} tint={cardTint} style={[styles.card, cardBorder]}>
               <LinearGradient
                 colors={cardGrad}
-                style={StyleSheet.absoluteFillObject}
+                style={StyleSheet.absoluteFill}
               />
               <SectionTitle icon="speedometer-outline" title="Capacity & Tank" />
               <View style={styles.row}>
@@ -270,7 +270,7 @@ export default function GeneratorConfigModal({
             <SafeBlurView intensity={40} tint={cardTint} style={[styles.card, cardBorder]}>
               <LinearGradient
                 colors={cardGrad}
-                style={StyleSheet.absoluteFillObject}
+                style={StyleSheet.absoluteFill}
               />
               <SectionTitle icon="power-outline" title="Status" />
               <View style={styles.row}>
@@ -313,7 +313,7 @@ export default function GeneratorConfigModal({
               <SafeBlurView intensity={40} tint={cardTint} style={[styles.card, { borderColor: colors.primary + '40' }]}>
                 <LinearGradient
                   colors={cardGrad}
-                  style={StyleSheet.absoluteFillObject}
+                  style={StyleSheet.absoluteFill}
                 />
                 <SectionTitle icon="flag-outline" title="Initial Setup" />
                 <Text style={[styles.setupHint, { color: colors.textSecondary }]}>

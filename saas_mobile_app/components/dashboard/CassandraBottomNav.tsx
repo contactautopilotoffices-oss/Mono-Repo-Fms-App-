@@ -128,7 +128,7 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   activePill: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: '#fff',
     borderRadius: 999,
   },

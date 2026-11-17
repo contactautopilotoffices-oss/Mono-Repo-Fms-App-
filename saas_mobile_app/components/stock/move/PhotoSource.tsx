@@ -146,7 +146,7 @@ const styles = StyleSheet.create({
   text: { fontSize: 13, textAlign: 'center', marginTop: 6 },
   previewWrap: { width: '100%', height: 240, borderRadius: 14, overflow: 'hidden' },
   preview: { width: '100%', height: '100%' },
-  previewBusy: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
+  previewBusy: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   status: { fontSize: 14, fontWeight: '600', textAlign: 'center' },
   again: {
     flexDirection: 'row',

@@ -16,6 +16,7 @@ import {
   Platform,
 } from 'react-native';
 import IconButton from '@/components/ui/IconButton';
+import DropdownPicker from '@/components/ui/DropdownPicker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppToast } from '@/components/ui/AppToast';
 import { toast } from '@/lib/toast';
@@ -182,18 +183,16 @@ export default function InviteLinkGeneratorModal({ visible, onClose, organizatio
           </View>
 
           <ScrollView contentContainerStyle={{ paddingBottom: 24 + insets.bottom }} showsVerticalScrollIndicator={false}>
-            <Text style={styles.label}>Property</Text>
-            <View style={styles.chips}>
-              {properties.map((p) => {
-                const on = propertyId === p.id;
-                return (
-                  <TouchableOpacity key={p.id} style={[styles.option, on && styles.optionOn]} onPress={() => setPropertyId(p.id)}>
-                    <Text style={[styles.optionText, on && styles.optionTextOn]} numberOfLines={1}>{p.name}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-              {properties.length === 0 && <Text style={styles.muted}>Loading properties...</Text>}
-            </View>
+            <DropdownPicker
+              label="Property"
+              value={propertyId}
+              options={properties.map((p) => ({ id: p.id, name: p.name, icon: 'business-outline' as const }))}
+              onSelect={setPropertyId}
+              placeholder="Select Target Property..."
+              modalTitle="Select Target Property"
+              accentColor="#708F96"
+              containerStyle={{ marginBottom: 12 }}
+            />
 
             <Text style={styles.label}>Role</Text>
             <View style={styles.chips}>

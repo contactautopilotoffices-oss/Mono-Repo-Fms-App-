@@ -1,7 +1,7 @@
 // @ts-nocheck
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { useGlobalSearchParams, Redirect, usePathname } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
@@ -18,6 +18,10 @@ import LovableStaffDashboard from '@/components/dashboard/LovableStaffDashboard'
 import SuperTenantPropertySelector from '@/components/dashboard/SuperTenantPropertySelector';
 import SkeletonLoader from '@/components/dashboard/lovable/SkeletonLoader';
 import FoodVendorDashboard from '@/components/dashboard/FoodVendorDashboard';
+import QuickActionSpeedDial from '@/components/dashboard/QuickActionSpeedDial';
+import OmniSearchModal from '@/components/dashboard/OmniSearchModal';
+import TechDashboard from '@/components/dashboard/TechDashboard';
+import DepartmentConsole from '@/components/dashboard/DepartmentConsole';
 
 // ─── Role constants ────────────────────────────────────────────────────────────
 
@@ -30,6 +34,9 @@ const STAFF_ROLES = ['staff', 'maintenance_staff', 'technician', 'helper', 'clea
 const TENANT_ROLES = ['tenant'];
 const SUPER_TENANT_ROLES = ['super_tenant'];
 const VENDOR_ROLES = ['vendor', 'food_vendor'];
+const TECH_ROLES = ['tech'];
+const IT_ROLES = ['it'];
+const DESIGN_ROLES = ['design'];
 
 export default function DashboardScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
@@ -37,6 +44,7 @@ export default function DashboardScreen() {
   
   const { membership, isMembershipLoading, user } = useAuth();
   const { isDark } = useTheme();
+  const [searchModalVisible, setSearchModalVisible] = useState(false);
 
   // Determine the user's effective role for this property
   const effectiveRole = useMemo(() => {
@@ -46,6 +54,9 @@ export default function DashboardScreen() {
     const orgRole = (membership.org_role || '').toLowerCase();
     if (MST_ROLES.includes(orgRole)) return 'mst';
     if (ORG_ADMIN_ROLES.includes(orgRole)) return 'org_admin';
+    if (TECH_ROLES.includes(orgRole)) return 'tech';
+    if (IT_ROLES.includes(orgRole)) return 'it';
+    if (DESIGN_ROLES.includes(orgRole)) return 'design';
 
     // 2. Handle "all" properties view
     if (propertyId === 'all') {
@@ -70,6 +81,9 @@ export default function DashboardScreen() {
     if (TENANT_ROLES.includes(propRole)) return 'tenant';
     if (VENDOR_ROLES.includes(propRole)) return 'vendor';
     if (STAFF_ROLES.includes(propRole)) return 'staff';
+    if (TECH_ROLES.includes(propRole)) return 'tech';
+    if (IT_ROLES.includes(propRole)) return 'it';
+    if (DESIGN_ROLES.includes(propRole)) return 'design';
 
     if (propRole === 'procurement' || orgRole === 'procurement') return 'procurement';
 
@@ -82,7 +96,7 @@ export default function DashboardScreen() {
       <View style={{ flex: 1 }}>
         <LinearGradient
           colors={isDark ? ['#1c2135', '#0f121e', '#07090e'] : ['#F8FAFC', '#EEF2F6', '#E2E8F0']}
-          style={StyleSheet.absoluteFillObject}
+          style={StyleSheet.absoluteFill}
         />
         <WeatherBackground condition={undefined} />
         <SkeletonLoader />
@@ -111,35 +125,49 @@ export default function DashboardScreen() {
     return <Redirect href={`/property/${pid}/tenant`} />;
   }
 
-  if (effectiveRole === 'mst') {
-    return <LovableMstDashboard propertyId={pid} />;
-  }
-
-  if (effectiveRole === 'org_admin') {
-    return <LovablePropertyAdminDashboard propertyId={pid} />;
-  }
-
-  if (effectiveRole === 'security') {
-    return <SecurityDashboard propertyId={pid} />;
-  }
-
-  if (effectiveRole === 'soft_service') {
-    return <LovableSoftServiceManagerDashboard propertyId={pid} />;
-  }
-
-  if (effectiveRole === 'staff') {
+  const renderDashboardContent = () => {
+    if (effectiveRole === 'mst') {
+      return <LovableMstDashboard propertyId={pid} />;
+    }
+    if (effectiveRole === 'org_admin') {
+      return <LovablePropertyAdminDashboard propertyId={pid} />;
+    }
+    if (effectiveRole === 'security') {
+      return <SecurityDashboard propertyId={pid} />;
+    }
+    if (effectiveRole === 'soft_service') {
+      return <LovableSoftServiceManagerDashboard propertyId={pid} />;
+    }
+    if (effectiveRole === 'staff') {
     return <LovableStaffDashboard propertyId={pid} />;
-  }
+    }
+    if (effectiveRole === 'vendor') {
+      return <FoodVendorDashboard propertyId={pid} />;
+    }
+    if (effectiveRole === 'property_admin') {
+      return <LovablePropertyAdminDashboard propertyId={pid} />;
+    }
+    if (effectiveRole === 'tech') {
+      return <TechDashboard propertyId={pid} />;
+    }
+    if (effectiveRole === 'it' || effectiveRole === 'design') {
+      return <DepartmentConsole department={effectiveRole} propertyId={pid} />;
+    }
+    return <LovableStaffDashboard propertyId={pid} />;
+  };
 
-  if (effectiveRole === 'vendor') {
-    return <FoodVendorDashboard propertyId={pid} />;
-  }
-
-  // property_admin, tenant, vendor, and any other role → property admin dashboard
-  if (effectiveRole === 'property_admin') {
-    return <LovablePropertyAdminDashboard propertyId={pid} />;
-  }
-
-  // Any other role (including staff, technician, unhandled roles) defaults to the staff dashboard
-  return <LovableStaffDashboard propertyId={pid} />;
+  return (
+    <View style={{ flex: 1 }}>
+      {renderDashboardContent()}
+      <QuickActionSpeedDial
+        propertyId={pid}
+        onOpenSearch={() => setSearchModalVisible(true)}
+      />
+      <OmniSearchModal
+        visible={searchModalVisible}
+        onClose={() => setSearchModalVisible(false)}
+        propertyId={pid}
+      />
+    </View>
+  );
 }

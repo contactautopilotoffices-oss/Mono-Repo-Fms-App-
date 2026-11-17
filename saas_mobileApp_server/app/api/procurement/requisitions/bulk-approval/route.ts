@@ -5,7 +5,7 @@ import { getAuthenticatedUser } from "@/lib/auth";
 import { sendPushNotification } from "@/lib/notificationService";
 import {
   APPROVER_ROLES,
-  ELIGIBLE_FOR_APPROVAL,
+  BULK_ELIGIBLE_FOR_APPROVAL,
   REQUISITION_BUCKET,
   approvalBatchSummary,
   getRequisitionActor,
@@ -73,8 +73,9 @@ export async function POST(request: NextRequest) {
       .select("*,property:properties!property_id(id,name),uploader:users!uploaded_by(id,full_name,email,phone)")
       .eq("organization_id", organizationId).in("id", requisitionIds);
     if (fetchError) throw fetchError;
-    if (!records || records.length !== requisitionIds.length || records.some((record: any) => !ELIGIBLE_FOR_APPROVAL.includes(record.status))) {
-      return NextResponse.json({ error: "Some requisitions are unavailable or already approved/ordered. Refresh and select again." }, { status: 409 });
+    // Sites already pending are changed with "Replace Comparison File" (reapproval route), as web.
+    if (!records || records.length !== requisitionIds.length || records.some((record: any) => !BULK_ELIGIBLE_FOR_APPROVAL.includes(record.status))) {
+      return NextResponse.json({ error: "Some requisitions are unavailable, already sent for approval, or approved/ordered. Use Replace Comparison File for sites already sent. Refresh and select again." }, { status: 409 });
     }
 
     const batchId = randomUUID();

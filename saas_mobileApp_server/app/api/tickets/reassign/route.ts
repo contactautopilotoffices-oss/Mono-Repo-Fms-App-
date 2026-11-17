@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
+import { getAuthenticatedUser } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { deleteCache } from "@/lib/cache";
 import { processIntelligentAssignment } from "@/lib/ticketing/assignment";
 import { afterTicketReassigned } from "@/lib/ticketing/notifications";
+import { getPropertyOrgId, isTicketStaff, loadTicketCaller } from "@/lib/ticketing/staffAccess";
 
 /**
  * POST /api/tickets/reassign
@@ -32,20 +33,28 @@ export async function POST(request: NextRequest) {
       .single();
     if (ticketError || !ticket) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
 
-    // Web relies on RLS for this; the mobile server uses the admin client, so check explicitly
-    const access = await getPropertyAccess(auth.user.id, ticket.property_id);
-    if (!access.authorized) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-
+    // Same rule as web (PR #191): reassigning is staff work, and the ticket can only go to an
+    // active member of its property or organisation who is not a tenant or client.
+    // The staff test (master admin / internal member of the property or its organisation) is
+    // also the access gate here, so org-only staff are allowed as on web.
+    const orgId = await getPropertyOrgId(ticket.property_id);
+    const caller = await loadTicketCaller(auth.user.id);
+    if (!isTicketStaff(caller, ticket.property_id, orgId)) {
+      return NextResponse.json({ error: "Only staff can reassign a ticket" }, { status: 403 });
+    }
     if (newAssigneeId) {
-      const { data: assigneeMembership } = await admin
-        .from("property_memberships")
-        .select("role")
-        .eq("property_id", ticket.property_id)
-        .eq("user_id", newAssigneeId)
-        .eq("is_active", true)
-        .maybeSingle();
-      if (!assigneeMembership) {
-        return NextResponse.json({ error: "Assignee is not a valid member of this property" }, { status: 400 });
+      const [{ data: pm }, { data: om }] = await Promise.all([
+        admin.from("property_memberships").select("role, is_active").eq("user_id", newAssigneeId).eq("property_id", ticket.property_id),
+        orgId
+          ? admin.from("organization_memberships").select("role, is_active").eq("user_id", newAssigneeId).eq("organization_id", orgId)
+          : Promise.resolve({ data: [] as { role: string; is_active: boolean | null }[] }),
+      ]);
+      const active = [...((pm as any[]) || []), ...((om as any[]) || [])].filter((m) => m.is_active !== false);
+      if (!active.length) {
+        return NextResponse.json({ error: "The new assignee is not an active member of this property" }, { status: 400 });
+      }
+      if (active.every((m) => ["tenant", "client"].includes(String(m.role || "").toLowerCase().trim()))) {
+        return NextResponse.json({ error: "A ticket cannot be assigned to a tenant or client" }, { status: 400 });
       }
     }
 

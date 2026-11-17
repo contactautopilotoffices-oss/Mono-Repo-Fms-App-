@@ -9,7 +9,7 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTheme } from '@/context';
@@ -75,7 +75,11 @@ export default function MeetingsHomeScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
 
-  const [activeSpace, setActiveSpace] = useState<MeetingSpace>('tech');
+  // The HR menu links to /meetings?space=hr; honour a valid space param, else Tech.
+  const { space: spaceParam } = useLocalSearchParams<{ space?: string }>();
+  const [activeSpace, setActiveSpace] = useState<MeetingSpace>(() =>
+    SPACES.some((s) => s.key === spaceParam) ? (spaceParam as MeetingSpace) : 'tech'
+  );
   const [searchQuery, setSearchQuery] = useState('');
 
   const meetingsKey = ['meetings', 'list', activeSpace] as const;

@@ -2902,7 +2902,7 @@ const totalUnits = filteredReadings.reduce(
                             {!isLast && <View style={[styles.timelineLine, { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)' }]} />}
                           </View>
                           <SafeBlurView intensity={30} tint={isDark ? "dark" : "light"} style={[styles.historyCard, { borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)' }]}>
-                            <LinearGradient colors={isDark ? ['rgba(255,255,255,0.04)', 'rgba(0,0,0,0.1)'] : ['rgba(255,255,255,0.92)', 'rgba(248,250,252,0.92)']} style={StyleSheet.absoluteFillObject} />
+                            <LinearGradient colors={isDark ? ['rgba(255,255,255,0.04)', 'rgba(0,0,0,0.1)'] : ['rgba(255,255,255,0.92)', 'rgba(248,250,252,0.92)']} style={StyleSheet.absoluteFill} />
                             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                               <View style={{ flex: 1 }}>
                                 <Text style={{ fontSize: 13, fontFamily: 'Poppins-Bold', color: colors.text }}>

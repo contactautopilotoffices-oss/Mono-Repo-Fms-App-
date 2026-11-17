@@ -311,6 +311,6 @@ export const designStyles = StyleSheet.create({
   },
   backdrop: {
     backgroundColor: MODAL_TOKENS.backdropColor,
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
 });

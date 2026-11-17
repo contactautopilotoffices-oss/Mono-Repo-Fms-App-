@@ -233,7 +233,7 @@ export default function LovableSuperAdminDashboard() {
         <StatusBar barStyle={tp.barStyle} />
         <LinearGradient
           colors={['#1c2135', '#0f121e', '#07090e']}
-          style={StyleSheet.absoluteFillObject}
+          style={StyleSheet.absoluteFill}
         />
         <WeatherBackground condition={weather?.condition} />
         <SkeletonLoader />
@@ -296,7 +296,7 @@ export default function LovableSuperAdminDashboard() {
       <StatusBar barStyle={tp.barStyle} />
       <LinearGradient
         colors={['#1c2135', '#0f121e', '#07090e']}
-        style={StyleSheet.absoluteFillObject}
+        style={StyleSheet.absoluteFill}
       />
       <WeatherBackground condition={weather?.condition} />
 

@@ -27,6 +27,8 @@ import { formatDateTime } from '@/lib/utils';
 import { vmsService, type VisitorLog, type ApprovalStatus } from '@/services/vmsService';
 import { ApproveRejectButtons, StatusPill, getAdminStatusDisplay, loggedByLabel } from './approval';
 import { shareVisitorsCsv } from './visitorCsv';
+import DropdownPicker from '@/components/ui/DropdownPicker';
+import { resolveStorageUrl } from '@/lib/storageUrl';
 
 /**
  * Org-wide visitor dashboard — port of web VMSOrgVisitorDashboard (108-181) on
@@ -164,7 +166,7 @@ export default function OrgVisitorDashboard({ orgId, orgName, onClose }: { orgId
         activeOpacity={0.75}
       >
         <View style={[styles.avatar, { backgroundColor: colors.primary + '22' }]}>
-          {item.photo_url ? <ExpoImage source={{ uri: item.photo_url }} style={[styles.avatarImg, { backgroundColor: 'rgba(148,163,184,0.15)' }]} contentFit="cover" cachePolicy="memory-disk" transition={150} recyclingKey={item.id} /> : <User size={20} color={colors.primary} />}
+          {item.photo_url ? <ExpoImage source={{ uri: resolveStorageUrl(item.photo_url) }} style={[styles.avatarImg, { backgroundColor: 'rgba(148,163,184,0.15)' }]} contentFit="cover" cachePolicy="memory-disk" transition={150} recyclingKey={item.id} /> : <User size={20} color={colors.primary} />}
         </View>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
@@ -261,19 +263,18 @@ export default function OrgVisitorDashboard({ orgId, orgName, onClose }: { orgId
         ))}
       </ScrollView>
       {properties.length > 1 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-          <TouchableOpacity style={[styles.chip, chip(!propertyFilter)]} onPress={() => setPropertyFilter('')}>
-            <Building2 size={12} color={!propertyFilter ? '#fff' : colors.textSecondary} />
-            <Text style={[styles.chipText, { color: !propertyFilter ? '#fff' : colors.textSecondary }]}>All Properties</Text>
-          </TouchableOpacity>
-          {properties.map((p) => (
-            <TouchableOpacity key={p.id} style={[styles.chip, chip(propertyFilter === p.id)]} onPress={() => setPropertyFilter(p.id)}>
-              <Text style={[styles.chipText, { color: propertyFilter === p.id ? '#fff' : colors.textSecondary }]} numberOfLines={1}>
-                {p.name}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
+        <DropdownPicker
+          value={propertyFilter}
+          options={properties.map((p) => ({ id: p.id, name: p.name, icon: 'business-outline' as const }))}
+          onSelect={setPropertyFilter}
+          allOptionLabel="All Properties"
+          allOptionValue=""
+          placeholder="Filter by Property..."
+          modalTitle="Select Visitor Property Filter"
+          compact
+          accentColor={colors.primary}
+          containerStyle={{ marginHorizontal: 16, marginBottom: 8 }}
+        />
       )}
 
       {/* List */}

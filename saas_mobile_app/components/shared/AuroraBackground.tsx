@@ -25,7 +25,7 @@ export function AuroraBackground({ colors }: { colors?: any }) {
 
 const styles = StyleSheet.create({
   container: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     overflow: 'hidden',
   },
 });

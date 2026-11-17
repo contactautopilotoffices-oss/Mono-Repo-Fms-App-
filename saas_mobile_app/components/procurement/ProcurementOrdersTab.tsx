@@ -20,6 +20,7 @@ import {
   ScrollView,
 } from 'react-native';
 import { Image } from 'expo-image';
+import { resolveStorageUrl } from '@/lib/storageUrl';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -565,7 +566,7 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
                       </Text>
                     </View>
                     {!!item.description && <Text style={[styles.small, { color: subtextColor }]}>{item.description}</Text>}
-                    {!!item.photo_url && <Image source={{ uri: item.photo_url }} style={styles.thumb} cachePolicy="memory-disk" transition={150} />}
+                    {!!item.photo_url && <Image source={{ uri: resolveStorageUrl(item.photo_url) }} style={styles.thumb} cachePolicy="memory-disk" transition={150} />}
                   </View>
                 ))}
               </Section>
@@ -584,6 +585,15 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
                   {req.vendor_contact ? `\n${req.vendor_contact}` : ''}
                   {req.vendor_email ? `\n${req.vendor_email}` : ''}
                 </Text>
+              </Section>
+            )}
+
+            {/* Web ProcurementDashboard "View Quotation"; openDocumentUrl resolves relative /api/storage links */}
+            {!!req.quotation_file_url && (
+              <Section title="Quotation" color={textColor}>
+                <TouchableOpacity onPress={() => openDocumentUrl(req.quotation_file_url!)}>
+                  <Text style={{ color: toneText('#7CB9A8', isDark), fontWeight: '700', fontSize: 12 }}>View Quotation File</Text>
+                </TouchableOpacity>
               </Section>
             )}
 
@@ -816,7 +826,7 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
                 <ScrollView horizontal>
                   {req.delivery_photos.map(url => (
                     <TouchableOpacity key={url} onPress={() => openDocumentUrl(url)}>
-                      <Image source={{ uri: url }} style={[styles.thumb, { marginRight: 8 }]} cachePolicy="memory-disk" transition={150} />
+                      <Image source={{ uri: resolveStorageUrl(url) }} style={[styles.thumb, { marginRight: 8 }]} cachePolicy="memory-disk" transition={150} />
                     </TouchableOpacity>
                   ))}
                 </ScrollView>

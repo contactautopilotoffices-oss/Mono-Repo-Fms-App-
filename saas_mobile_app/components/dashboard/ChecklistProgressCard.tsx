@@ -86,7 +86,7 @@ export const ChecklistProgressCard: React.FC<ChecklistProgressCardProps> = ({
   return (
     <Animated.View entering={FadeInUp.delay(delay).duration(420)} style={[styles.wrapper, style]}>
       <TouchableOpacity onPress={onPress} onLongPress={toggleExpand} activeOpacity={0.92} style={styles.card}>
-        <SafeBlurView intensity={20} tint={tp.blurTint} style={StyleSheet.absoluteFillObject} />
+        <SafeBlurView intensity={20} tint={tp.blurTint} style={StyleSheet.absoluteFill} />
 
         <View style={styles.cardHeader}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

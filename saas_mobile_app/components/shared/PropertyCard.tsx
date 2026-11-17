@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, Image, StyleSheet, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { resolveStorageUrl } from '@/lib/storageUrl';
 
 interface PropertyCardProps {
   property: {
@@ -29,7 +30,7 @@ export default function PropertyCard({
       {/* Image */}
       <View style={styles.imageContainer}>
         {property.image_url ? (
-          <Image source={{ uri: property.image_url }} style={styles.image} />
+          <Image source={{ uri: resolveStorageUrl(property.image_url) }} style={styles.image} />
         ) : (
           <View style={styles.placeholder}>
             <Ionicons name="business-outline" size={40} color="#E2E8F0" />

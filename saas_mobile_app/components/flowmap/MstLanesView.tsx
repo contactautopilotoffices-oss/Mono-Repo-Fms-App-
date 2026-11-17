@@ -511,7 +511,7 @@ const styles = StyleSheet.create({
   noPersonnel: { alignItems: 'center', paddingVertical: 24, gap: 4, opacity: 0.6 },
   noPersonnelText: { fontSize: 10, fontWeight: '800', letterSpacing: 1 },
   dateModalRoot: { flex: 1, justifyContent: 'center', padding: 16 },
-  dateBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.6)' },
+  dateBackdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.6)' },
   dateModalBody: { gap: 10 },
   todayBtn: { alignItems: 'center', paddingVertical: 12, borderRadius: 12 },
 });

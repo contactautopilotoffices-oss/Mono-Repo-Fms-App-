@@ -15,6 +15,7 @@ import { ppmService, type PPMSchedule } from '@/services/ppmService';
 import { openDocumentUrl } from './pickDocument';
 import { certificateUrl, invoiceUrl } from './CompletionProofDocs';
 import { Button, type PPMColors } from './ui';
+import { resolveStorageUrl } from '@/lib/storageUrl';
 
 export default function VerificationPanel({
   schedule,
@@ -64,7 +65,7 @@ export default function VerificationPanel({
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
           {photos.map((url, i) => (
             <TouchableOpacity key={`${url}-${i}`} onPress={() => openDocumentUrl(url)} style={st.thumbWrap}>
-              <Image source={{ uri: url }} style={st.thumb} contentFit="cover" cachePolicy="memory-disk" transition={150} />
+              <Image source={{ uri: resolveStorageUrl(url) }} style={st.thumb} contentFit="cover" cachePolicy="memory-disk" transition={150} />
             </TouchableOpacity>
           ))}
         </ScrollView>

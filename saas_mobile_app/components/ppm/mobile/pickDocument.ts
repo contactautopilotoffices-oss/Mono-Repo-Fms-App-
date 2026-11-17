@@ -13,6 +13,7 @@
 
 import { File } from 'expo-file-system';
 import type { UploadableFile } from '@/services/ppmService';
+import { resolveStorageUrl } from '@/lib/storageUrl';
 
 const EXT_TO_MIME: Record<string, string> = {
   pdf: 'application/pdf',
@@ -50,14 +51,18 @@ export async function pickDocument(options: {
   extensions: string[];
   maxBytes?: number;
 }): Promise<PickedDocument | null> {
-  let picked: File | File[];
+  // expo-file-system 58: pickFileAsync() resolves { result, canceled } (a
+  // cancel resolves { result: null, canceled: true } instead of throwing).
+  let file: File | undefined;
   try {
-    picked = (await File.pickFileAsync()) as File | File[];
+    const r = await File.pickFileAsync();
+    if (r.canceled || !r.result) return null;
+    const picked = r.result as File | File[];
+    file = Array.isArray(picked) ? picked[0] : picked;
   } catch (err) {
     if (isCancel(err)) return null;
     throw new Error((err as any)?.message || 'Could not open the file picker');
   }
-  const file = Array.isArray(picked) ? picked[0] : picked;
   if (!file) return null;
 
   let name = '';
@@ -102,7 +107,9 @@ export async function pickDocument(options: {
 }
 
 /** Open a stored document / photo URL in the in-app browser. */
-export async function openDocumentUrl(url: string): Promise<void> {
+export async function openDocumentUrl(rawUrl: string): Promise<void> {
+  // Web uploads are stored as relative `/api/storage/...` links; map them to the public object URL.
+  const url = resolveStorageUrl(rawUrl);
   try {
     const WebBrowser = require('expo-web-browser');
     await WebBrowser.openBrowserAsync(url);

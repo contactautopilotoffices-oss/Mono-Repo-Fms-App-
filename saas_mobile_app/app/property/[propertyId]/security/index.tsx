@@ -299,7 +299,7 @@ export default function SecurityDashboard() {
     <View style={{ flex: 1, backgroundColor: isDark ? '#0F1521' : colors.background }}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <Stack.Screen options={{ headerShown: false }} />
-      <LinearGradient colors={isDark ? ['#0F1521', '#121824', '#090d16'] : ['#F8FAFC', '#F1F5F9', '#EEF2F6']} style={StyleSheet.absoluteFillObject} />
+      <LinearGradient colors={isDark ? ['#0F1521', '#121824', '#090d16'] : ['#F8FAFC', '#F1F5F9', '#EEF2F6']} style={StyleSheet.absoluteFill} />
 
       {/* Modern Header - Same as other pages */}
       <Animated.View entering={FadeInUp.duration(500)} style={[styles.header, { paddingTop: insets.top + 16 }]}>

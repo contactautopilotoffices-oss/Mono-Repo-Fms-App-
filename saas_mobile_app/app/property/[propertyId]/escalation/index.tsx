@@ -537,7 +537,7 @@ export default function EscalationScreen() {
   if ((isLoading || (isOrgScope && orgLoading)) && hierarchies.length === 0) {
     return (
       <View style={[styles.container, { paddingTop: insets.top }]}>
-        <LinearGradient colors={isDark ? ['#0f172a', '#1e1b4b'] : ['#eef2f6', '#f8fafc']} style={StyleSheet.absoluteFillObject} />
+        <LinearGradient colors={isDark ? ['#0f172a', '#1e1b4b'] : ['#eef2f6', '#f8fafc']} style={StyleSheet.absoluteFill} />
         <View style={{ flex: 1, paddingHorizontal: 16, paddingTop: 16 }}>
           <LoadingState variant="cards" count={4} />
         </View>
@@ -547,7 +547,7 @@ export default function EscalationScreen() {
 
   return (
     <View style={styles.container}>
-      <LinearGradient colors={isDark ? ['#0f172a', '#1e1b4b', '#0f172a'] : ['#eef2f6', '#f8fafc', '#ffffff']} style={StyleSheet.absoluteFillObject} />
+      <LinearGradient colors={isDark ? ['#0f172a', '#1e1b4b', '#0f172a'] : ['#eef2f6', '#f8fafc', '#ffffff']} style={StyleSheet.absoluteFill} />
 
       {/* Header */}
       <SafeBlurView intensity={80} tint={isDark ? 'dark' : 'light'} style={[styles.header, { paddingTop: insets.top + 10, borderBottomColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.08)' }]}>
@@ -622,7 +622,7 @@ export default function EscalationScreen() {
         renderItem={({ item }) => (
           <TouchableOpacity activeOpacity={0.75} onPress={() => isAdmin && openEdit(item)}>
             <SafeBlurView intensity={40} tint={isDark ? 'dark' : 'light'} style={styles.hCard}>
-              <LinearGradient colors={isDark ? ['rgba(255,255,255,0.06)', 'rgba(0,0,0,0.15)'] : ['#FFFFFF', '#F8FAFC']} style={StyleSheet.absoluteFillObject} />
+              <LinearGradient colors={isDark ? ['rgba(255,255,255,0.06)', 'rgba(0,0,0,0.15)'] : ['#FFFFFF', '#F8FAFC']} style={StyleSheet.absoluteFill} />
               <View style={styles.hCardTop}>
                 <View style={styles.hCardLeft}>
                   <View style={[styles.hCardIcon, { backgroundColor: item.is_active !== false ? '#10B98120' : '#EF444420' }]}>

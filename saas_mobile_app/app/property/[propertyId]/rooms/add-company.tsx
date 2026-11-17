@@ -86,7 +86,7 @@ export default function AddCompanyScreen() {
         <SafeBlurView intensity={40} tint={g.blurTint} style={styles.formCard}>
           <LinearGradient
             colors={g.isDark ? ['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.15)'] : ['rgba(255,255,255,0.6)', 'rgba(255,255,255,0.3)', 'rgba(15,23,42,0.02)']}
-            style={StyleSheet.absoluteFillObject}
+            style={StyleSheet.absoluteFill}
           />
           
           <View style={styles.formGroup}>

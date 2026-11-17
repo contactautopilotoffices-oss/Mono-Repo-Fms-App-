@@ -6,6 +6,7 @@ import { useRouter } from 'expo-router';
 import PropertySwitcherModal from '@/components/dashboard/PropertySwitcherModal';
 
 import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
+import { resolveStorageUrl } from '@/lib/storageUrl';
 interface Props {
   canSwitchProperty: boolean;
   propertyPhoto?: string | null;
@@ -45,7 +46,7 @@ export default function DashboardPropertySwitcher({
       >
         {propertyPhoto ? (
           <Image
-            source={{ uri: propertyPhoto }}
+            source={{ uri: resolveStorageUrl(propertyPhoto) }}
             style={{ width: '100%', height: '100%', borderRadius: 18 }}
             resizeMode="cover"
           />

@@ -7,6 +7,7 @@
  */
 import type { SnagTicket } from '@/utils/api/mobileApi';
 import { escapeHtml as e, formatReportDate, formatReportTime, type ExecutiveSummary } from '@/services/reportsService';
+import { resolveStorageUrl } from '@/lib/storageUrl';
 
 const BRAND = '#708F96';
 // Header fill under white text: #708F96 is only ~3.5:1 with white; #4F6E75 is ~5.5:1.
@@ -93,8 +94,8 @@ function categoryBreakdown(tickets: SnagTicket[]) {
 function ticketPage(t: SnagTicket, photo: { before: string | null; after: string | null } | undefined) {
   const isOpen = t.status === 'open' || t.status === 'in_progress' || t.status === 'waitlist';
   const closed = t.status === 'closed' || t.status === 'resolved';
-  const before = photo?.before ?? t.beforePhoto;
-  const after = photo?.after ?? t.afterPhoto;
+  const before = photo?.before ?? resolveStorageUrl(t.beforePhoto);
+  const after = photo?.after ?? resolveStorageUrl(t.afterPhoto);
   const cell = (k: string, v: string) => `<div><span class="k">${k}</span><span class="val">${e(v)}</span></div>`;
   return `
   <div class="page">

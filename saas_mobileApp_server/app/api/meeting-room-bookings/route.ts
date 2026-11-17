@@ -114,6 +114,8 @@ export async function POST(request: NextRequest) {
     const endTime = body.endTime;
     const comment = body.comment || null;
     const attendeeEmail = typeof body.attendeeEmail === "string" ? body.attendeeEmail.trim() || null : null;
+    // Admin booking on behalf of a client company (web meeting-room-bookings POST companyId)
+    const requestedCompanyId = typeof body.companyId === "string" && body.companyId.trim() ? body.companyId.trim() : null;
 
     if (!meetingRoomId || !propertyId || !date || !startTime || !endTime) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
@@ -152,16 +154,30 @@ export async function POST(request: NextRequest) {
       .eq("user_id", auth.user.id)
       .maybeSingle();
 
+    // Web (PR #164 / 0dfcf14c): only people who see every booking at the property (property /
+    // org admins) may attach a client company; that company's credits are then charged. Anyone
+    // else books as their own company membership, never an arbitrary company from the request.
+    const isAdminBooker = requestedCompanyId ? await canViewAllBookings(auth.user.id, propertyId) : false;
+    const effectiveCompanyId: string | null =
+      isAdminBooker && requestedCompanyId ? requestedCompanyId : companyMember?.company_id || null;
+
     let credit: { id: string; remaining_hours: number | null; company_id: string | null; user_id: string | null } | null = null;
-    if (!creditExempt) {
-      let creditQuery = admin
+    if (effectiveCompanyId) {
+      // Web: a company booking always checks that company's credits
+      const { data } = await admin
         .from("meeting_room_credits")
         .select("id, remaining_hours, company_id, user_id")
-        .eq("property_id", propertyId);
-
-      creditQuery = companyMember?.company_id ? creditQuery.eq("company_id", companyMember.company_id) : creditQuery.eq("user_id", auth.user.id);
-
-      const { data } = await creditQuery.maybeSingle();
+        .eq("property_id", propertyId)
+        .eq("company_id", effectiveCompanyId)
+        .maybeSingle();
+      credit = data;
+    } else if (!creditExempt) {
+      const { data } = await admin
+        .from("meeting_room_credits")
+        .select("id, remaining_hours, company_id, user_id")
+        .eq("property_id", propertyId)
+        .eq("user_id", auth.user.id)
+        .maybeSingle();
       credit = data;
     }
 
@@ -200,7 +216,7 @@ export async function POST(request: NextRequest) {
       property_id: propertyId,
       organization_id: property?.organization_id || null,
       user_id: auth.user.id,
-      company_id: companyMember?.company_id || null,
+      company_id: effectiveCompanyId, // the chosen client company for admin bookings
       booking_date: cleanDate,
       start_time: startTime,
       end_time: endTime,

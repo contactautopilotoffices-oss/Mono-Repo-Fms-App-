@@ -125,9 +125,6 @@ export default function SLABreakdownCard({ ticket, isDark, cardBg, borderColor, 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
         <Pill value={`${targetHours}h`} label="Target" color={textPrimary} bg={isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9'} />
         {isSLABreached && <Pill value={formatDuration(breachMs)} label="Overdue By" color={RED} bg="rgba(244,63,94,0.12)" />}
-        {pausedMinutes > 0 && (
-          <Pill value={formatDuration(pausedMinutes * 60000)} label="Time Paused" color={AMBER} bg="rgba(245,158,11,0.12)" />
-        )}
       </View>
 
       <View style={{ height: 1, backgroundColor: borderColor, marginVertical: 14 }} />
@@ -141,14 +138,6 @@ export default function SLABreakdownCard({ ticket, isDark, cardBg, borderColor, 
             dot={BLUE}
             label={<Text>SLA Clock Started <Text style={{ color: GREY }}>(Assigned)</Text></Text>}
             value={fmt(ticket.assigned_at)}
-          />
-        )}
-        {pausedMinutes > 0 && (
-          <Row
-            dot={AMBER}
-            color={AMBER}
-            label={`SLA Paused${ticket.sla_pause_reason ? ` — ${ticket.sla_pause_reason}` : ''}`}
-            value={`+${formatDuration(pausedMinutes * 60000)} extended`}
           />
         )}
         <Row

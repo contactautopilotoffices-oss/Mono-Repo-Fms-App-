@@ -69,6 +69,8 @@ export default function AddRoomScreen() {
   const [location, setLocation] = useState('');
   const [capacity, setCapacity] = useState<number | null>(null);
   const [size, setSize] = useState('');
+  // Price per hour (web meeting_rooms.hourly_rate): drives the revenue report
+  const [hourlyRate, setHourlyRate] = useState('');
   const [photoUrl, setPhotoUrl] = useState('');
   const [amenities, setAmenities] = useState<string[]>([]);
   const [status, setStatus] = useState<'active' | 'inactive'>('active');
@@ -94,6 +96,7 @@ export default function AddRoomScreen() {
           setLocation(room.location || '');
           setCapacity(room.capacity);
           setSize(room.size ? String(room.size) : '');
+          setHourlyRate(room.hourly_rate !== null && room.hourly_rate !== undefined ? String(room.hourly_rate) : '');
           setPhotoUrl(room.photo_url || '');
           setAmenities(room.amenities || []);
           setStatus(room.status === 'inactive' ? 'inactive' : 'active');
@@ -176,6 +179,9 @@ export default function AddRoomScreen() {
     if (!location.trim()) next.location = 'Location is required.';
     if (!capacity || capacity <= 0) next.capacity = 'Please select a capacity.';
     if (!photoUrl && !isEdit) next.photo = 'Please upload a room photo.';
+    if (hourlyRate.trim() && (!Number.isFinite(Number(hourlyRate)) || Number(hourlyRate) < 0)) {
+      next.hourlyRate = 'Price per hour must be a number of 0 or more.';
+    }
     setErrors(next);
     const ok = Object.keys(next).length === 0;
     if (!ok) haptics.warning();
@@ -198,6 +204,8 @@ export default function AddRoomScreen() {
         photo_url: photoUrl || undefined,
         amenities,
         status,
+        // Web: blank leaves a new room unpriced, and clears the price on edit
+        hourly_rate: hourlyRate.trim() ? Number(hourlyRate) : isEdit ? null : undefined,
       };
 
       const res = isEdit
@@ -250,7 +258,7 @@ export default function AddRoomScreen() {
         <SafeBlurView intensity={40} tint={g.blurTint} style={styles.formCard}>
           <LinearGradient
             colors={g.isDark ? ['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.15)'] : ['rgba(255,255,255,0.6)', 'rgba(255,255,255,0.3)', 'rgba(15,23,42,0.02)']}
-            style={StyleSheet.absoluteFillObject}
+            style={StyleSheet.absoluteFill}
           />
 
           {/* Photo Upload */}
@@ -352,6 +360,23 @@ export default function AddRoomScreen() {
             />
           </View>
 
+          {/* Price per hour */}
+          <View style={styles.formGroup}>
+            <Text style={styles.label}>Price per hour (₹)</Text>
+            <TextInput
+              style={[styles.input, !!errors.hourlyRate && styles.inputError]}
+              placeholder="e.g. 500 (optional)"
+              placeholderTextColor="#64748B"
+              keyboardType="decimal-pad"
+              value={hourlyRate}
+              onChangeText={(v) => {
+                setHourlyRate(v);
+                clearError('hourlyRate');
+              }}
+            />
+            {errors.hourlyRate ? <Text style={styles.fieldError}>{errors.hourlyRate}</Text> : null}
+          </View>
+
           {/* Amenities */}
           <View style={styles.formGroup}>
             <Text style={styles.label}>Amenities</Text>
@@ -447,7 +472,7 @@ export default function AddRoomScreen() {
           <SafeBlurView intensity={80} tint={g.blurTint} style={styles.modalContent}>
             <LinearGradient
               colors={g.isDark ? ['rgba(255,255,255,0.08)', 'rgba(0,0,0,0.2)'] : ['rgba(255,255,255,0.6)', 'rgba(15,23,42,0.02)']}
-              style={StyleSheet.absoluteFillObject}
+              style={StyleSheet.absoluteFill}
             />
             <Text style={styles.modalTitle}>Select Capacity</Text>
             {CAPACITY_OPTIONS.map((c) => (
@@ -583,7 +608,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     resizeMode: 'cover',
   },
   photoOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.4)',
     justifyContent: 'center',
     alignItems: 'center',

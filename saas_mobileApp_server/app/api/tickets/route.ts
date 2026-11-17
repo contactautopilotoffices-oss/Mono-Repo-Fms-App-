@@ -6,6 +6,8 @@ import { classifyTicketEnhanced, logClassification, resolveClassification } from
 import { deleteCache } from "@/lib/cache";
 import { processIntelligentAssignment } from "@/lib/ticketing/assignment";
 import { afterCriticalTicketCreated, afterTicketCreated } from "@/lib/ticketing/notifications";
+import { generateNextTicketNumber } from "@/lib/ticketing/ticketNumber";
+import { cannotCreateInternalTicket, isTicketStaff, loadTicketCaller } from "@/lib/ticketing/staffAccess";
 
 function extractFloorNumber(description: string): number | null {
   const lowerDesc = description.toLowerCase();
@@ -204,6 +206,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
+  // Same as web (PR #208): tenants / super tenants / clients can never create internal tickets
+  const effectiveInternal = (await cannotCreateInternalTicket(auth.user.id, propertyId, organizationId))
+    ? false
+    : Boolean(isInternal);
+
   const preClassification = classifyTicketEnhanced(title || description);
   let categoryId: string | null = null;
   let skillGroupId: string | null = null;
@@ -259,8 +266,9 @@ export async function POST(request: NextRequest) {
   const floorNumber = extractFloorNumber(description);
   const location = extractLocation(description);
 
-  // Generate ticket number (e.g., TKT-1234567890)
-  const ticketNumber = `TKT-${Date.now()}`;
+  // Ticket number ORG-PROP-NNN, computed exactly like web (lib/ticketing/ticketNumber.ts).
+  // Read with the admin client so the property's full ticket history is visible.
+  const ticketNumber = await generateNextTicketNumber(admin, propertyId, organizationId);
 
   const slaHoursVal = slaHours || 24;
 
@@ -293,7 +301,8 @@ export async function POST(request: NextRequest) {
     status: assignedTo ? 'assigned' : 'open',
     assigned_to: assignedTo || undefined,
     raised_by: auth.user.id,
-    internal: isInternal,
+    internal: effectiveInternal,
+    is_internal: effectiveInternal,
     is_vague: isVague,
     sla_hours: slaHoursVal,
     floor_number: floorNumber ?? undefined,
@@ -391,7 +400,8 @@ export async function POST(request: NextRequest) {
         secondary_category_code: resolution.secondary_category_code ?? null,
         floor_number: floorNumber,
         location,
-        ticket_number: ticketNumber,
+        // The stored number (a DB trigger could still rewrite it), not the one we computed
+        ticket_number: finalTicket.ticket_number ?? ticketNumber,
         sla_hours: slaHoursVal,
       }
     },
@@ -412,6 +422,20 @@ export async function PATCH(request: NextRequest) {
 
   if (!ticketIds || !Array.isArray(ticketIds) || ticketIds.length === 0 || !assignedTo) {
     return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+  }
+
+  // Changing the assignee is staff work (web PR #191): the caller must be staff at every
+  // ticket's property / organisation.
+  const { data: targetTickets } = await createAdminClient()
+    .from("tickets")
+    .select("id, property_id, organization_id")
+    .in("id", ticketIds);
+  const caller = await loadTicketCaller(auth.user.id);
+  const notStaff = (targetTickets || []).some(
+    (t: any) => !isTicketStaff(caller, t.property_id, t.organization_id ?? null)
+  );
+  if (notStaff) {
+    return NextResponse.json({ error: "Only staff can change a ticket's status, assignee or priority" }, { status: 403 });
   }
 
   const { error } = await supabase

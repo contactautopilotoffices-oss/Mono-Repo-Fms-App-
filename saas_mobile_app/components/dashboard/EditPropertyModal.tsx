@@ -16,6 +16,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { requestMediaLibraryPermissionWithSettings } from '@/utils/permissions';
 import { compressImage } from '@/utils/mediaUtils';
 import { updateProperty, uploadPropertyImage, PROPERTY_STATUSES } from '@/services/settingsService';
+import { resolveStorageUrl } from '@/lib/storageUrl';
 
 interface Props {
   property: any;
@@ -136,7 +137,7 @@ export default function EditPropertyModal({ property, isOpen, onClose, onSuccess
                   </View>
                 ) : imageUrl ? (
                   <>
-                    <Image source={{ uri: imageUrl }} style={styles.photo} resizeMode="cover" />
+                    <Image source={{ uri: resolveStorageUrl(imageUrl) }} style={styles.photo} resizeMode="cover" />
                     <TouchableOpacity style={styles.photoRemove} onPress={() => setImageUrl('')}>
                       <Ionicons name="close" size={14} color="#FFF" />
                     </TouchableOpacity>

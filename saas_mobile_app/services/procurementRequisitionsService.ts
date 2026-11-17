@@ -31,6 +31,22 @@ export interface RequisitionItem {
   remarks?: string;
 }
 
+/** An earlier comparison file kept when procurement replaced it (web PR #174). */
+export interface PreviousQuoteFile {
+  revision?: number;
+  file_url?: string;
+  file_name?: string;
+  uploaded_at?: string | null;
+}
+
+/** The approval / rejection that stood before the file was replaced. */
+export interface PreviousDecision {
+  status?: 'approved' | 'rejected' | string;
+  by_name?: string;
+  remarks?: string;
+  at?: string | null;
+}
+
 export interface VendorQuotation {
   vendor_name?: string;
   total_quoted_amount?: number;
@@ -41,6 +57,16 @@ export interface VendorQuotation {
   amount_source?: string;
   is_bulk?: boolean;
   batch_id?: string;
+  // Re-approval (web PR #174)
+  revision?: number;
+  revision_id?: string;
+  is_reapproval?: boolean;
+  reapproval_note?: string;
+  replaced_at?: string;
+  replaced_by_id?: string;
+  replaced_by_name?: string;
+  previous_files?: PreviousQuoteFile[];
+  previous_decision?: PreviousDecision | null;
 }
 
 export interface ApproverInfo {
@@ -86,6 +112,7 @@ export interface MonthlyRequisition {
   total_estimated_amount?: number;
   total_items_count?: number;
   site_notes?: string;
+  creator_notes?: string;
   vendor_quotation?: VendorQuotation | null;
   approver_info?: ApproverInfo | null;
   po_info?: Record<string, any> | null;
@@ -187,6 +214,102 @@ export interface SheetSubmission {
   items: RequisitionItem[];
 }
 
+/** GET /api/procurement/requisitions/reapproval — one site the new file would apply to. */
+export interface ReapprovalSite {
+  id: string;
+  label: string;
+  status: string;
+  amount: number;
+  revision: number;
+  eligible: boolean;
+  blocked_reason: string;
+}
+
+export interface ReapprovalUpload {
+  batch_id: string | null;
+  revision: number;
+  file: { url: string; name: string };
+  notes?: string;
+  approver: { id: string; name: string } | null;
+  sites: ReapprovalSite[];
+}
+
+/** One upload procurement can correct: a multi-site batch, or a single-site quote (web ReplaceableUpload). */
+export interface ReplaceableUpload {
+  key: string;
+  batchId?: string;
+  requisitionId?: string;
+  label: string;
+  fileName: string;
+  siteCount: number;
+  revision: number;
+}
+
+export interface ReplaceComparisonFileResult {
+  success: boolean;
+  revision: number;
+  updated_count: number;
+  approved_earlier_count: number;
+  failed_ids: string[];
+  locked: { id: string; label: string; reason: string }[];
+  notification_warning: boolean;
+}
+
+/** An API error that keeps the HTTP status (409 = the requisition or its file changed). */
+export class RequisitionApiError extends Error {
+  status?: number;
+  constructor(message: string, status?: number) {
+    super(message);
+    this.name = 'RequisitionApiError';
+    this.status = status;
+  }
+}
+
+// ── Re-approval helpers (web requisition-approval.mjs, PR #174) ─────────────
+
+/** Statuses whose comparison file procurement may replace. */
+export const REPLACEABLE_STATUSES = ['pending_approval', 'rejected', 'approved'];
+
+function parsedNotes(req: Partial<MonthlyRequisition> | null | undefined): Record<string, any> {
+  const raw: unknown = req?.notes;
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw as Record<string, any>;
+  if (typeof raw === 'string' && raw.trim().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  return {};
+}
+
+function currentQuote(req: Partial<MonthlyRequisition> | null | undefined): VendorQuotation | null {
+  return req?.vendor_quotation ?? parsedNotes(req).vendor_quotation ?? null;
+}
+
+/** File revision of the quote now attached; 1 for anything uploaded before re-approval existed. */
+export function fileRevision(req: Partial<MonthlyRequisition> | null | undefined): number {
+  const revision = Number(currentQuote(req)?.revision);
+  return Number.isInteger(revision) && revision > 0 ? revision : 1;
+}
+
+/** Batch the current quote was uploaded in, or null for a single-site upload. */
+export function quoteBatchId(req: Partial<MonthlyRequisition> | null | undefined): string | null {
+  return currentQuote(req)?.batch_id || null;
+}
+
+/** Site / creator notes across schema variations (web ApproverRequisitionModal creatorNotes). */
+export function requisitionSiteNotes(req: Partial<MonthlyRequisition> | null | undefined): string {
+  if (!req) return '';
+  if (typeof req.site_notes === 'string' && req.site_notes.trim() && !req.site_notes.trim().startsWith('{')) return req.site_notes.trim();
+  if (typeof req.creator_notes === 'string' && req.creator_notes.trim()) return req.creator_notes.trim();
+  const raw: unknown = req.notes;
+  if (typeof raw === 'string' && raw.trim() && !raw.trim().startsWith('{')) return raw.trim();
+  const notes = parsedNotes(req);
+  return String(notes.site_notes || notes.creator_notes || '').trim();
+}
+
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 /** serverApi errors read "Server error 409: {json}"; surface the server's own message. */
@@ -214,11 +337,11 @@ async function authHeader(): Promise<Record<string, string>> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-/** Multipart request (RN FormData) with the bearer token; throws with the server's error. */
+/** Multipart request (RN FormData) with the bearer token; throws with the server's error and status. */
 async function multipart<T>(path: string, method: 'POST' | 'PATCH', form: FormData, fallback: string): Promise<T> {
   const res = await fetch(`${MOBILE_API_BASE}${path}`, { method, body: form, headers: await authHeader() });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((data as any)?.error || fallback);
+  if (!res.ok) throw new RequisitionApiError((data as any)?.error || fallback, res.status);
   return data as T;
 }
 
@@ -327,9 +450,46 @@ export async function submitForApproval(id: string, input: {
   return multipart(`/api/procurement/requisitions/${id}`, 'PATCH', form, 'Failed to submit vendor quote');
 }
 
-/** PATCH /api/procurement/requisitions/[id]/approve */
-export async function decideRequisition(id: string, action: 'approve' | 'reject', remarks: string): Promise<{ success: boolean; requisition: MonthlyRequisition }> {
-  return unwrap(await serverApi.patch(`/api/procurement/requisitions/${id}/approve`, { action, remarks: remarks.trim() }), 'Failed to update approval status') as any;
+/**
+ * PATCH /api/procurement/requisitions/[id]/approve.
+ * `reviewedRevision` is the comparison file revision the approver was looking at; the server
+ * refuses the decision with 409 (RequisitionApiError.status) if procurement replaced the file since.
+ */
+export async function decideRequisition(
+  id: string, action: 'approve' | 'reject', remarks: string, reviewedRevision?: number
+): Promise<{ success: boolean; requisition: MonthlyRequisition }> {
+  const res = await serverApi.patch<{ success: boolean; requisition: MonthlyRequisition }>(`/api/procurement/requisitions/${id}/approve`, {
+    action,
+    remarks: remarks.trim(),
+    ...(reviewedRevision ? { file_revision: reviewedRevision } : {}),
+  });
+  if (res.error) {
+    const status = Number(res.error.code);
+    throw new RequisitionApiError(cleanError(res.error.message, 'Failed to update approval status'), Number.isFinite(status) ? status : undefined);
+  }
+  return res.data as { success: boolean; requisition: MonthlyRequisition };
+}
+
+/** GET /api/procurement/requisitions/reapproval — the sites a replaced comparison file would apply to. */
+export async function fetchReapprovalUpload(input: { organizationId: string; batchId?: string; requisitionId?: string }): Promise<ReapprovalUpload> {
+  const query: Record<string, string> = { organization_id: input.organizationId };
+  if (input.batchId) query.batch_id = input.batchId;
+  else query.requisition_id = input.requisitionId || '';
+  return unwrap(await serverApi.get<ReapprovalUpload>('/api/procurement/requisitions/reapproval', query), 'Could not load this upload');
+}
+
+/** POST /api/procurement/requisitions/reapproval (multipart) — replace the file and send for re-approval. */
+export async function replaceComparisonFile(input: {
+  organizationId: string; batchId?: string; requisitionId?: string; file: PickedFile; note?: string; targetApproverId: string;
+}): Promise<ReplaceComparisonFileResult> {
+  const form = new FormData();
+  form.append('organization_id', input.organizationId);
+  if (input.batchId) form.append('batch_id', input.batchId);
+  else form.append('requisition_id', input.requisitionId || '');
+  appendFile(form, 'quote_file', input.file);
+  form.append('note', (input.note || '').trim());
+  form.append('target_approver_id', input.targetApproverId);
+  return multipart('/api/procurement/requisitions/reapproval', 'POST', form, 'Could not replace the comparison file');
 }
 
 /** PATCH /api/procurement/requisitions/[id]/acknowledge (user is the signed-in user). */

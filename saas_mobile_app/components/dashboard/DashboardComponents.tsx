@@ -24,6 +24,7 @@ import {
 } from '@/constants/designSystem';
 
 import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
+import { resolveStorageUrl } from '@/lib/storageUrl';
 const fontSans = Platform.select({ web: 'system-ui, -apple-system, sans-serif', ios: 'System', android: 'sans-serif', default: 'System' });
 const fontDisplay = Platform.select({ web: '"SF Pro Display", system-ui, -apple-system, sans-serif', ios: 'System', android: 'sans-serif', default: 'System' });
 
@@ -76,7 +77,7 @@ export function GlassTile({
               'rgba(255,255,255,0.03)',
               'rgba(0,0,0,0.2)'
             ] : ['rgba(255,255,255,0.85)', 'rgba(255,255,255,0.7)', 'rgba(255,255,255,0.6)']}
-            style={StyleSheet.absoluteFillObject}
+            style={StyleSheet.absoluteFill}
           />
           <View style={styles.tileContent}>
             <View style={styles.tileHeader}>
@@ -217,10 +218,10 @@ export function AttentionCard({ item, index, onAction }: { item: any; index: num
         onPress={onAction}
         style={[styles.attentionCard, { borderLeftColor: severityColor, borderLeftWidth: 3 }]}
       >
-        <SafeBlurView intensity={30} style={StyleSheet.absoluteFillObject} tint={tp.blurTint} />
+        <SafeBlurView intensity={30} style={StyleSheet.absoluteFill} tint={tp.blurTint} />
         <LinearGradient
           colors={tp.isDark ? ['rgba(255,255,255,0.12)', 'rgba(255,255,255,0.05)'] : ['rgba(255,255,255,0.9)', 'rgba(255,255,255,0.75)']}
-          style={StyleSheet.absoluteFillObject}
+          style={StyleSheet.absoluteFill}
         />
         {/* Pulsing glow bar for critical */}
         {item.severity === 'critical' && (
@@ -230,7 +231,7 @@ export function AttentionCard({ item, index, onAction }: { item: any; index: num
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <View style={[styles.attentionIconBadge, { backgroundColor: severityColor + '15' }]}>
               {item.photoBeforeUrl ? (
-                <Image source={{ uri: item.photoBeforeUrl }} style={styles.badgeImage} resizeMode="cover" />
+                <Image source={{ uri: resolveStorageUrl(item.photoBeforeUrl) }} style={styles.badgeImage} resizeMode="cover" />
               ) : (
                 <Ionicons name={iconName} size={14} color={severityColor} />
               )}

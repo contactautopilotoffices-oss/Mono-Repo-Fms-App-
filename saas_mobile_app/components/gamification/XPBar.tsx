@@ -46,7 +46,7 @@ export function XPBar({ xp, xpForNext }: Props) {
             colors={['#7C5CFA', '#A855F7', '#22D3EE']}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
-            style={StyleSheet.absoluteFillObject}
+            style={StyleSheet.absoluteFill}
           />
         </Animated.View>
       </View>

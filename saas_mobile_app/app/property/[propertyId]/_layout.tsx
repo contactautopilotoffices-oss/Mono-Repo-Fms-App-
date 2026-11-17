@@ -628,7 +628,7 @@ export default function PropertyLayout() {
         <View style={{ flex: 1, backgroundColor: colors.background }}>
           <LinearGradient
             colors={theme === 'dark' ? ['#1c2135', '#0f121e', '#07090e'] : ['#F8FAFC', '#EEF2F6', '#E2E8F0']}
-            style={StyleSheet.absoluteFillObject}
+            style={StyleSheet.absoluteFill}
           />
           <WeatherBackground condition={undefined} />
           <DashboardSkeleton />
@@ -710,7 +710,7 @@ export default function PropertyLayout() {
               style={[styles.deniedSecondaryBtn, { borderColor: colors.border }]}
               onPress={() => {
                 haptics.tap();
-                router.replace('/(auth)/property-selection' as never);
+                router.replace('/property-selection' as never);
               }}
               accessibilityRole="button"
               accessibilityLabel="Switch property"

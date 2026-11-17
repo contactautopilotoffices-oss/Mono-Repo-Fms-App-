@@ -12,6 +12,7 @@ import {
 import { Video, ResizeMode, Audio } from 'expo-av';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { resolveStorageUrl } from '@/lib/storageUrl';
 
 interface VideoPreviewModalProps {
   visible: boolean;
@@ -23,7 +24,8 @@ interface VideoPreviewModalProps {
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
-export default function VideoPreviewModal({ visible, onClose, videoUrl, timestamp, title }: VideoPreviewModalProps) {
+export default function VideoPreviewModal({ visible, onClose, videoUrl: rawVideoUrl, timestamp, title }: VideoPreviewModalProps) {
+  const videoUrl = resolveStorageUrl(rawVideoUrl);
   const insets = useSafeAreaInsets();
   const videoRef = React.useRef<Video>(null);
 
@@ -130,7 +132,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   videoWrapper: {
     width: SCREEN_WIDTH,

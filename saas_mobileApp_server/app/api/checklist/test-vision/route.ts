@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { extractActualImageTimestamp, getAllowedInspectionDates } from "@/lib/sop/imageTimestampHelper";
 import { callVisionModel, parseVisionJson } from "@/lib/sop/visionModel";
+import { resolveStorageUrl } from "@/lib/storageUrl";
 
 export const maxDuration = 60;
 export const runtime = "nodejs";
@@ -89,7 +90,7 @@ export async function POST(request: NextRequest) {
         const base64Data = src.replace(/^data:image\/\w+;base64,/, "");
         return Buffer.from(base64Data, "base64");
       }
-      const res = await fetch(src);
+      const res = await fetch(resolveStorageUrl(src));
       if (!res.ok) throw new Error(`Failed to fetch image: ${res.status}`);
       return Buffer.from(await res.arrayBuffer());
     };

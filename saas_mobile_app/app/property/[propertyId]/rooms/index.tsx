@@ -50,6 +50,7 @@ import {
   BookableProperty,
 } from '@/services/meetingRoomService';
 import AdminBookingList from '@/components/meeting-rooms/AdminBookingList';
+import AdminRevenueCard from '@/components/meeting-rooms/AdminRevenueCard';
 import { mmkvAsyncStorage } from '@/utils/storage';
 import { useMeetingRoomStore } from '@/stores/meetingRoomStore';
 import {
@@ -411,7 +412,7 @@ export default function RoomsScreen() {
   const [selectedRoom, setSelectedRoom] = useState<MeetingRoom | null>(null);
   const [deactivating, setDeactivating] = useState(false);
   const deactivatingRef = useRef(false);
-  const [activeTab, setActiveTab] = useState<'rooms' | 'manage' | 'bookings' | 'refills' | 'all-bookings'>('rooms');
+  const [activeTab, setActiveTab] = useState<'rooms' | 'manage' | 'bookings' | 'refills' | 'all-bookings' | 'revenue'>('rooms');
   // My Bookings search (web TenantRoomBooking bookingSearchQuery)
   const [bookingSearch, setBookingSearch] = useState('');
 
@@ -736,7 +737,7 @@ export default function RoomsScreen() {
         return (
           <View style={styles.creditBanner}>
             <SafeBlurView intensity={60} tint={isDark ? 'dark' : 'light'} style={[styles.creditBannerInner, { borderColor: `${tone}55` }]}>
-              <LinearGradient colors={[`${tone}22`, `${tone}0A`]} style={StyleSheet.absoluteFillObject} />
+              <LinearGradient colors={[`${tone}22`, `${tone}0A`]} style={StyleSheet.absoluteFill} />
               {remaining <= 0 ? <AlertTriangle size={18} color={tone} /> : <Zap size={18} color={tone} />}
               <Text style={[styles.creditBannerText, { flex: 1 }]}>
                 {remaining <= 0 ? (
@@ -779,6 +780,11 @@ export default function RoomsScreen() {
         {canViewAll && (
           <TouchableOpacity style={[styles.tab, activeTab === 'all-bookings' && styles.tabActive]} onPress={() => switchTab('all-bookings')}>
             <Text style={[styles.tabText, activeTab === 'all-bookings' && styles.tabTextActive]}>All</Text>
+          </TouchableOpacity>
+        )}
+        {(isAdmin || canViewAll) && (
+          <TouchableOpacity style={[styles.tab, activeTab === 'revenue' && styles.tabActive]} onPress={() => switchTab('revenue')}>
+            <Text style={[styles.tabText, activeTab === 'revenue' && styles.tabTextActive]}>Revenue</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -875,6 +881,10 @@ export default function RoomsScreen() {
           refreshing={isFetching && !isLoading}
           onChanged={refetch}
         />
+      ) : activeTab === 'revenue' ? (
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={[styles.listContent, { paddingBottom: Math.max(insets.bottom, 12) + 160 }]}>
+          <AdminRevenueCard propertyId={activePropertyId} />
+        </ScrollView>
       ) : activeTab === 'refills' ? (
         <FlatList
           data={myRequests}
@@ -960,7 +970,7 @@ export default function RoomsScreen() {
             <SafeBlurView intensity={40} style={styles.bookingCard} tint={isDark ? 'dark' : 'light'}>
               <LinearGradient
                 colors={isDark ? ['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.15)'] : ['rgba(255,255,255,0.85)', 'rgba(255,255,255,0.65)', 'rgba(241,245,249,0.6)']}
-                style={StyleSheet.absoluteFillObject}
+                style={StyleSheet.absoluteFill}
               />
               <View style={styles.cardContent}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>

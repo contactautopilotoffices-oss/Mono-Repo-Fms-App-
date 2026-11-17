@@ -20,6 +20,7 @@ import {
 import SafeBlurView from '@/components/ui/SafeBlurView';
 
 import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
+import { resolveStorageUrl } from '@/lib/storageUrl';
 const fontSans = Platform.OS === 'ios' ? 'System' : 'sans-serif';
 const fontDisplay = Platform.OS === 'web' ? 'Poppins' : 'System';
 
@@ -235,12 +236,12 @@ export default function NeedsAttentionModal({
                     onPress={() => onItemPress(item)}
                     style={[styles.attentionCard, { borderLeftColor: severityColor, borderLeftWidth: 3 }]}
                   >
-                    <SafeBlurView intensity={30} style={StyleSheet.absoluteFillObject} tint={tp.blurTint} />
+                    <SafeBlurView intensity={30} style={StyleSheet.absoluteFill} tint={tp.blurTint} />
                     <View style={styles.attentionCardInner}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                         <View style={[styles.attentionIconBadge, { backgroundColor: severityColor + '15' }]}>
                           {item.photoBeforeUrl ? (
-                            <Image source={{ uri: item.photoBeforeUrl }} style={styles.badgeImage} resizeMode="cover" />
+                            <Image source={{ uri: resolveStorageUrl(item.photoBeforeUrl) }} style={styles.badgeImage} resizeMode="cover" />
                           ) : (
                             <Ionicons name={iconName as any} size={14} color={severityColor} />
                           )}
@@ -272,7 +273,7 @@ export default function NeedsAttentionModal({
 
 const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.65)',
   },
   sheetContainer: {

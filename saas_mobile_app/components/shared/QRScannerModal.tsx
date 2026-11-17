@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   SafeAreaView,
   Dimensions,
+  Linking,
 } from 'react-native';
 import { Camera, CameraView, useCameraPermissions } from 'expo-camera';
 import { Ionicons } from '@expo/vector-icons';
@@ -61,21 +62,36 @@ export default function QRScannerModal({
 
         {!permission.granted ? (
           <View style={styles.permissionView}>
-            <Text style={styles.permissionText}>We need your permission to use the camera</Text>
-            <TouchableOpacity style={styles.permissionBtn} onPress={requestPermission}>
-              <Text style={styles.permissionBtnText}>Grant Permission</Text>
+            <Ionicons name="camera-outline" size={48} color="#94A3B8" style={{ marginBottom: 16 }} />
+            <Text style={[styles.permissionText, { fontSize: 18, fontWeight: '700' }]}>Camera Access Required</Text>
+            <Text style={[styles.permissionText, { fontSize: 14, color: '#94A3B8', marginTop: 6, marginBottom: 20, textAlign: 'center', paddingHorizontal: 32 }]}>
+              Camera access is needed to scan QR codes and barcodes for property assets and tickets.
+            </Text>
+            <TouchableOpacity
+              style={styles.permissionBtn}
+              onPress={() => {
+                if (permission.canAskAgain) {
+                  requestPermission();
+                } else {
+                  Linking.openSettings();
+                }
+              }}
+            >
+              <Text style={styles.permissionBtnText}>
+                {permission.canAskAgain ? 'Grant Permission' : 'Open Device Settings'}
+              </Text>
             </TouchableOpacity>
           </View>
         ) : (
           <View style={styles.cameraContainer}>
             <CameraView
-              style={StyleSheet.absoluteFillObject}
+              style={StyleSheet.absoluteFill}
               onBarcodeScanned={scanned ? undefined : handleBarCodeScanned}
               barcodeScannerSettings={{
                 barcodeTypes: ["qr"],
               }}
             />
-            <View style={[styles.overlay, StyleSheet.absoluteFillObject]} pointerEvents="box-none">
+            <View style={[styles.overlay, StyleSheet.absoluteFill]} pointerEvents="box-none">
               <View style={styles.unfocusedContainer}></View>
               <View style={styles.middleContainer}>
                 <View style={styles.unfocusedContainer}></View>

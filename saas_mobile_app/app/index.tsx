@@ -11,6 +11,7 @@ import { isAwaitingApproval } from '@/types/membership';
 import { useTheme } from '@/context/ThemeContext';
 import TasksEntryButton from '@/components/tasks/TasksEntryButton';
 import BookRoomEntryButton from '@/components/book-room/BookRoomEntryButton';
+import { hasHrNavRole } from '@/utils/roleNavFilter';
 
 export default function Index() {
   const { user, isLoading, membership, isMembershipLoading, signOut } = useAuth();
@@ -28,7 +29,7 @@ export default function Index() {
       <View style={{ flex: 1 }}>
         <LinearGradient
           colors={isDark ? ['#1c2135', '#0f121e', '#07090e'] : ['#F8FAFC', '#EEF2F6', '#E2E8F0']}
-          style={StyleSheet.absoluteFillObject}
+          style={StyleSheet.absoluteFill}
         />
         <WeatherBackground condition={undefined} />
         <SkeletonLoader />
@@ -53,7 +54,7 @@ export default function Index() {
       <View style={{ flex: 1 }}>
         <LinearGradient
           colors={isDark ? ['#1c2135', '#0f121e', '#07090e'] : ['#F8FAFC', '#EEF2F6', '#E2E8F0']}
-          style={StyleSheet.absoluteFillObject}
+          style={StyleSheet.absoluteFill}
         />
         <WeatherBackground condition={undefined} />
         <SkeletonLoader />
@@ -71,6 +72,15 @@ export default function Index() {
   // Route org super admin to the Lovable Super Admin Dashboard
   if (membership.org_role === 'org_super_admin') {
     return <Redirect href="/super-admin" />;
+  }
+
+  // HR roles (hr, hr_head, hr_manager, hr_ops — ORGANIZATION role only; the HR server ignores property roles,
+  // see utils/roleNavFilter hasHrNavRole) land on their workspace,
+  // Requests & Grievances, instead of property selection (web login/page.tsx:363-364 → /{org}/hr-tickets;
+  // org_super_admin outranks HR there too, ORG_PRIORITY :353). The HR OPERATIONS drawer opens from /hr
+  // (components/hr/nav/OrgDrawerHost) and has a "Properties" item for HR users who also hold properties.
+  if (hasHrNavRole(membership)) {
+    return <Redirect href="/hr" />;
   }
 
   // super_tenant org role — show property selector with all their assigned properties
@@ -103,12 +113,12 @@ export default function Index() {
   // Org-level admin with no property memberships yet — show "Select Property" instead of an error
   // This handles new super admins who have org_memberships but no property_memberships yet
   if (membership.org_id && membership.org_role) {
-    return <Redirect href="/(auth)/property-selection" />;
+    return <Redirect href="/property-selection" />;
   }
 
   // If the user has not completed onboarding, send them to the onboarding flow
   if (user?.user_metadata?.onboarding_completed === false || user?.user_metadata?.onboarding_completed === undefined) {
-    return <Redirect href="/(auth)/onboarding" />;
+    return <Redirect href="/onboarding" />;
   }
 
   // User is authenticated but has no property access and has completed onboarding

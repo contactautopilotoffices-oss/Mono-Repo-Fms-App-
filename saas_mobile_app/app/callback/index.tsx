@@ -18,6 +18,7 @@ import { serverApi } from '@/lib/serverApi';
 import { fetchApprovalStatus } from '@/services/userService';
 import { isAwaitingApproval } from '@/types/membership';
 import { friendlyError } from '@/lib/errors';
+import { isHrNavRole } from '@/utils/roleNavFilter';
 
 // Configure WebBrowser to complete the OAuth session
 WebBrowser.maybeCompleteAuthSession();
@@ -48,7 +49,7 @@ export default function OAuthCallback() {
             setError(errorDescription || errorParam);
             setStatus('Authentication failed. Redirecting...');
           }
-          setTimeout(() => router.replace('/(auth)/login'), 3000);
+          setTimeout(() => router.replace('/login'), 3000);
           return;
         }
 
@@ -92,7 +93,7 @@ export default function OAuthCallback() {
             setError('Authentication failed - no authorization code received');
             setStatus('Please try again...');
           }
-          setTimeout(() => router.replace('/(auth)/login'), 3000);
+          setTimeout(() => router.replace('/login'), 3000);
           return;
         }
 
@@ -110,7 +111,7 @@ export default function OAuthCallback() {
               setError(sessionError.message);
               setStatus('Session error. Redirecting...');
             }
-            setTimeout(() => router.replace('/(auth)/login'), 3000);
+            setTimeout(() => router.replace('/login'), 3000);
             return;
           }
           sessionUser = data?.user;
@@ -126,7 +127,7 @@ export default function OAuthCallback() {
               setError(sessionError.message);
               setStatus('Session error. Redirecting...');
             }
-            setTimeout(() => router.replace('/(auth)/login'), 3000);
+            setTimeout(() => router.replace('/login'), 3000);
             return;
           }
           sessionUser = data?.user;
@@ -138,7 +139,7 @@ export default function OAuthCallback() {
             setError('Authentication failed - no user found');
             setStatus('Please try again...');
           }
-          setTimeout(() => router.replace('/(auth)/login'), 3000);
+          setTimeout(() => router.replace('/login'), 3000);
           return;
         }
 
@@ -199,6 +200,18 @@ export default function OAuthCallback() {
 
         console.log('[OAuth Callback] Org memberships:', orgMems?.length, 'Property memberships:', propMems?.length);
 
+        // Landing order shared with password login (app/(auth)/login.tsx resolveAndRedirect) and app restart
+        // (app/index.tsx): org_super_admin first, then an HR ORGANIZATION role → /hr (web login/page.tsx:354-364).
+        // Property roles never land on HR: the HR server only grants HR authority from organization memberships.
+        if ((orgMems || []).some((m: any) => m?.role === 'org_super_admin')) {
+          router.replace('/super-admin');
+          return;
+        }
+        if ((orgMems || []).some((m: any) => isHrNavRole(m?.role))) {
+          router.replace('/hr');
+          return;
+        }
+
         // Route based on membership
         if (hasOrgAccess) {
           const mem = (orgMems || [])[0];
@@ -228,7 +241,7 @@ export default function OAuthCallback() {
             ));
             router.replace(`/(auth)/property-selection?properties=${propsParam}`);
           } else {
-            router.replace('/(auth)/property-selection');
+            router.replace('/property-selection');
           }
           return;
         }
@@ -261,7 +274,7 @@ export default function OAuthCallback() {
         // Fallback for users with no access
         if (!onboardingCompleted) {
           console.log('[OAuth Callback] User has no memberships and has not completed onboarding. Redirecting to onboarding...');
-          router.replace('/(auth)/onboarding');
+          router.replace('/onboarding');
         } else {
           // If they have completed onboarding but have no access, show them the "no properties assigned" screen
           router.replace('/');
@@ -273,7 +286,7 @@ export default function OAuthCallback() {
           setError(friendlyError(err, "Couldn't finish signing in. Taking you back to login."));
           setStatus('Redirecting...');
         }
-        setTimeout(() => router.replace('/(auth)/login'), 3000);
+        setTimeout(() => router.replace('/login'), 3000);
       }
     }
 

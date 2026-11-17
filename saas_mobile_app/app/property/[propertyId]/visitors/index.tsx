@@ -27,7 +27,8 @@ import * as haptics from '@/lib/haptics';
 import { Image as ExpoImage } from 'expo-image';
 import IconButton from '@/components/ui/IconButton';
 import FadeInView from '@/components/ui/FadeInView';
-import { ErrorState } from '@/components/ui/StateViews';
+import { ErrorState, EmptyState, NoSearchResults, CachedDataBadge } from '@/components/ui/StateViews';
+import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { AppToast } from '@/components/ui/AppToast';
 import { requestCameraPermissionWithSettings } from '@/utils/permissions';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -228,7 +229,7 @@ function DateFilterDropdown({
 
       {open && (
         <>
-          <Pressable style={StyleSheet.absoluteFillObject} onPress={() => setOpen(false)} />
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} />
           <SafeBlurView
             intensity={60}
             tint={glass.tint}
@@ -237,7 +238,7 @@ function DateFilterDropdown({
               { borderColor: glass.border, backgroundColor: glass.menu, overflow: 'hidden' },
             ]}
           >
-            <LinearGradient colors={glass.gradient} style={StyleSheet.absoluteFillObject} />
+            <LinearGradient colors={glass.gradient} style={StyleSheet.absoluteFill} />
             {options.map((opt) => (
               <TouchableOpacity
                 key={opt.key}
@@ -443,7 +444,7 @@ function StatusFilterDropdown({
 
       {open && (
         <>
-          <Pressable style={StyleSheet.absoluteFillObject} onPress={() => setOpen(false)} />
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} />
           <SafeBlurView
             intensity={60}
             tint={glass.tint}
@@ -452,7 +453,7 @@ function StatusFilterDropdown({
               { borderColor: glass.border, backgroundColor: glass.menu, overflow: 'hidden' },
             ]}
           >
-            <LinearGradient colors={glass.gradient} style={StyleSheet.absoluteFillObject} />
+            <LinearGradient colors={glass.gradient} style={StyleSheet.absoluteFill} />
             {options.map((opt) => (
               <TouchableOpacity
                 key={opt.key}
@@ -516,11 +517,11 @@ function StatCard({
       <SafeBlurView
         intensity={40}
         tint={glass.tint}
-        style={[StyleSheet.absoluteFillObject, { borderRadius: 16, borderWidth: 1, borderColor: glass.border, overflow: 'hidden' }]}
+        style={[StyleSheet.absoluteFill, { borderRadius: 16, borderWidth: 1, borderColor: glass.border, overflow: 'hidden' }]}
       >
         <LinearGradient
           colors={glass.gradient}
-          style={StyleSheet.absoluteFillObject}
+          style={StyleSheet.absoluteFill}
         />
       </SafeBlurView>
       <View style={[styles.statIcon, { backgroundColor: bgColor }]}>{icon}</View>
@@ -563,18 +564,18 @@ function VisitorCard({
       <SafeBlurView
         intensity={40}
         tint={glass.tint}
-        style={[StyleSheet.absoluteFillObject, { borderRadius: 16, borderWidth: 1, borderColor: glass.border, overflow: 'hidden' }]}
+        style={[StyleSheet.absoluteFill, { borderRadius: 16, borderWidth: 1, borderColor: glass.border, overflow: 'hidden' }]}
       >
         <LinearGradient
           colors={glass.gradient}
-          style={StyleSheet.absoluteFillObject}
+          style={StyleSheet.absoluteFill}
         />
       </SafeBlurView>
 
       <View style={styles.visitorCardRow}>
         {/* Photo */}
         <SafeBlurView intensity={30} tint={glass.tint} style={[styles.visitorAvatar, { borderWidth: 1, borderColor: glass.border, overflow: 'hidden' }]}>
-          <LinearGradient colors={glass.gradient} style={StyleSheet.absoluteFillObject} />
+          <LinearGradient colors={glass.gradient} style={StyleSheet.absoluteFill} />
           {visitor.photo_url ? (
             <ExpoImage source={{ uri: visitor.photo_url }} style={styles.visitorAvatarImg} contentFit="cover" cachePolicy="memory-disk" transition={150} />
           ) : (
@@ -980,7 +981,7 @@ function CheckInForm({
         />
         {hostSuggestions.length > 0 && (
           <SafeBlurView intensity={45} tint={glass.tint} style={[styles.suggestionsList, { borderColor: glass.border, backgroundColor: glass.fill, overflow: 'hidden' }]}>
-            <LinearGradient colors={glass.gradient} style={StyleSheet.absoluteFillObject} />
+            <LinearGradient colors={glass.gradient} style={StyleSheet.absoluteFill} />
             {hostSuggestions.map((s) => (
               <TouchableOpacity
                 key={s.id}
@@ -1261,7 +1262,7 @@ function KioskMode({ propertyId, onExit }: { propertyId: string; onExit: () => v
   if (step === 'home') {
     return (
       <View style={styles.kioskContainer}>
-        <LinearGradient colors={['#0f172a', '#1e1b4b', '#0f172a']} style={StyleSheet.absoluteFillObject} />
+        <LinearGradient colors={['#0f172a', '#1e1b4b', '#0f172a']} style={StyleSheet.absoluteFill} />
         {header('Visitor Management')}
         <View style={styles.kioskHomeBody}>
           <Text style={[styles.kioskHomeHint, { color: colors.textSecondary }]}>Tap IN to check in, OUT to check out</Text>
@@ -1284,7 +1285,7 @@ function KioskMode({ propertyId, onExit }: { propertyId: string; onExit: () => v
     return (
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={styles.kioskContainer}>
-          <LinearGradient colors={['#0f172a', '#1e1b4b', '#0f172a']} style={StyleSheet.absoluteFillObject} />
+          <LinearGradient colors={['#0f172a', '#1e1b4b', '#0f172a']} style={StyleSheet.absoluteFill} />
           {header('Visitor Check-Out', () => setStep('home'))}
           <View style={styles.kioskFormContent}>
             <Text style={[styles.kioskFieldLabel, { color: colors.textSecondary }]}>Enter Visitor ID</Text>
@@ -1322,7 +1323,7 @@ function KioskMode({ propertyId, onExit }: { propertyId: string; onExit: () => v
       style={{ flex: 1 }}
     >
       <View style={[styles.kioskContainer]}>
-        <LinearGradient colors={['#0f172a', '#1e1b4b', '#0f172a']} style={StyleSheet.absoluteFillObject} />
+        <LinearGradient colors={['#0f172a', '#1e1b4b', '#0f172a']} style={StyleSheet.absoluteFill} />
         {header('Visitor Check-In', () => setStep('home'))}
 
         <ScrollView
@@ -1373,7 +1374,7 @@ function KioskMode({ propertyId, onExit }: { propertyId: string; onExit: () => v
           />
           {hostSuggestions.length > 0 && (
             <SafeBlurView intensity={45} tint="dark" style={[styles.suggestionsList, { borderColor: 'rgba(255,255,255,0.15)', backgroundColor: 'rgba(255,255,255,0.06)', overflow: 'hidden' }]}>
-              <LinearGradient colors={['rgba(255,255,255,0.08)', 'rgba(255,255,255,0.03)', 'rgba(0,0,0,0.15)']} style={StyleSheet.absoluteFillObject} />
+              <LinearGradient colors={['rgba(255,255,255,0.08)', 'rgba(255,255,255,0.03)', 'rgba(0,0,0,0.15)']} style={StyleSheet.absoluteFill} />
               {hostSuggestions.map((s) => (
                 <TouchableOpacity
                   key={s.id}
@@ -1470,6 +1471,7 @@ export default function VisitorsScreen() {
   const colors = Colors[theme];
   const isDark = theme === 'dark';
   const insets = useSafeAreaInsets();
+  const { isOffline } = useNetworkStatus();
   const [activeTab, setActiveTab] = useState<TabKey>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -1659,7 +1661,7 @@ export default function VisitorsScreen() {
 
       {/* Hero Header */}
       <SafeBlurView intensity={40} tint={glass.tint} style={[styles.heroHeader, { borderColor: glass.border, borderBottomWidth: 1, overflow: 'hidden' }]}>
-        <LinearGradient colors={glass.gradient} style={StyleSheet.absoluteFillObject} />
+        <LinearGradient colors={glass.gradient} style={StyleSheet.absoluteFill} />
         <View style={styles.heroContent}>
           <View>
             <Text style={[styles.heroTitle, { color: colors.text }]}>Visitors</Text>
@@ -1726,7 +1728,7 @@ export default function VisitorsScreen() {
 
       {/* Tabs */}
       <SafeBlurView intensity={45} tint={glass.tint} style={[styles.tabBar, { borderColor: glass.border, backgroundColor: glass.fill, overflow: 'hidden' }]}>
-        <LinearGradient colors={glass.gradient} style={StyleSheet.absoluteFillObject} />
+        <LinearGradient colors={glass.gradient} style={StyleSheet.absoluteFill} />
         {([
           { key: 'all', label: 'All Visitors', icon: <ClipboardList size={14} /> },
           { key: 'checkin', label: 'Check In', icon: <LogIn size={14} /> },
@@ -1765,7 +1767,7 @@ export default function VisitorsScreen() {
           {/* Search + Filters Row */}
           <View style={styles.filterRow}>
             <SafeBlurView intensity={45} tint={glass.tint} style={[styles.searchWrap, { borderColor: glass.border, backgroundColor: glass.fill, overflow: 'hidden' }]}>
-              <LinearGradient colors={glass.gradient} style={StyleSheet.absoluteFillObject} />
+              <LinearGradient colors={glass.gradient} style={StyleSheet.absoluteFill} />
               <Search size={16} color={colors.textSecondary} style={{ marginRight: 8 }} />
               <TextInput
                 style={[styles.searchInput, { color: colors.text }]}
@@ -1790,6 +1792,7 @@ export default function VisitorsScreen() {
               onToDateChange={setCustomToDate}
             />
           </View>
+          {isOffline && <CachedDataBadge style={{ marginHorizontal: 12, marginBottom: 8 }} />}
 
           {/* Visitor List */}
           {isLoading ? (
@@ -1806,15 +1809,20 @@ export default function VisitorsScreen() {
               keyExtractor={(item) => item.visitor_id}
               contentContainerStyle={[styles.listContent, filteredAll.length === 0 && { flexGrow: 1 }]}
               ListEmptyComponent={
-                <View style={styles.emptyWrap}>
-                  <View style={[styles.emptyIcon, { backgroundColor: colors.primaryLight }]}>
-                    <Users size={32} color={colors.primary} />
-                  </View>
-                  <Text style={[styles.emptyTitle, { color: colors.text }]}>No visitors found</Text>
-                  <Text style={[styles.emptySub, { color: colors.textSecondary }]}>
-                    {searchQuery ? 'Try a different search term' : `No visitors for ${DATE_FILTER_LABELS[dateFilter].toLowerCase()}`}
-                  </Text>
-                </View>
+                searchQuery ? (
+                  <NoSearchResults
+                    query={searchQuery}
+                    onClear={() => setSearchQuery('')}
+                  />
+                ) : (
+                  <EmptyState
+                    icon="people-outline"
+                    title="No Visitors Found"
+                    message={`No visitor entries recorded for ${DATE_FILTER_LABELS[dateFilter]?.toLowerCase() || 'this period'}.`}
+                    actionLabel="Check In Visitor"
+                    onAction={() => setActiveTab('checkin')}
+                  />
+                )
               }
               showsVerticalScrollIndicator={false}
               ItemSeparatorComponent={() => <View style={{ height: 10 }} />}

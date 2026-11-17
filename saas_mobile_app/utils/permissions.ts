@@ -1,5 +1,12 @@
 import { Alert, Linking, Platform } from 'react-native';
-import { Audio } from 'expo-av';
+// Safely load expo-av (not available in generic Expo Go)
+let AudioModule: any = null;
+try {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  AudioModule = require('expo-av')?.Audio || null;
+} catch {
+  AudioModule = null;
+}
 import * as ImagePicker from 'expo-image-picker';
 import * as MediaLibrary from 'expo-media-library';
 import * as Notifications from 'expo-notifications';
@@ -23,7 +30,8 @@ function showSettingsAlert(title: string, message: string) {
  * If previously denied permanently, prompts the user to open System Settings.
  */
 export async function requestAudioPermissionWithSettings(): Promise<boolean> {
-  const { status, canAskAgain } = await Audio.requestPermissionsAsync();
+  if (!AudioModule?.requestPermissionsAsync) return true;
+  const { status, canAskAgain } = await AudioModule.requestPermissionsAsync();
   if (status === 'granted') return true;
 
   if (!canAskAgain) {

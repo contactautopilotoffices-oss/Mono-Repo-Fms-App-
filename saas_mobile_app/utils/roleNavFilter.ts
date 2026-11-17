@@ -48,8 +48,10 @@ import { isRouteEnabled } from './moduleFilter';
  *  accounts
  *    frontend/lib/auth/silos.ts ACCOUNTS_ONLY_ROLES (Payment Tracker = mobile procurement),
  *    UnifiedDashboard.tsx:247.
- *  hr (+hr_head)
- *    login/page.tsx:363-364 → /{org}/hr-tickets only; no FMS property modules.
+ *  hr (+hr_head, hr_manager, hr_ops)
+ *    login/page.tsx:363-364 → /{org}/hr-tickets only; no FMS property modules. hr_manager / hr_ops
+ *    are unlisted in web layout.tsx:197-235 getRoleAllowedPaths → default = dashboard only.
+ *    Their workspace is the org-wide HR routes below (HR_WORKSPACE_ROUTES), not property modules.
  *
  * Always allowed for every role: the property home (index), dashboard, settings, profile,
  * notifications, and the role's own home screen. `tickets` is allowed for every mapped role
@@ -100,7 +102,7 @@ export const KNOWN_MODULE_SEGMENTS: readonly string[] = [
 
 type RoleGroup =
   | 'staff' | 'mst' | 'security' | 'soft_service' | 'tenant' | 'super_tenant'
-  | 'vendor' | 'procurement' | 'accounts' | 'hr';
+  | 'vendor' | 'procurement' | 'accounts' | 'hr' | 'tech' | 'it' | 'design';
 
 /** Group → modules on top of ALWAYS_ALLOWED_SEGMENTS. Evidence in the header comment. */
 export const ROLE_GROUP_MODULES: Record<RoleGroup, readonly string[]> = {
@@ -115,6 +117,12 @@ export const ROLE_GROUP_MODULES: Record<RoleGroup, readonly string[]> = {
   procurement:  ['procurement', 'stock'],
   accounts:     ['procurement'],
   hr:           [],
+  // tech: Tech console (saas_one TechDashboard.tsx) handles requests, task manager, meetings, utilities & assets
+  tech:         ['flow-map', 'visitors', 'rooms', 'diesel', 'electricity', 'water', 'stock', 'checklist', 'ppm', 'assets', 'reports'],
+  // it: IT console (saas_one DepartmentConsole.tsx for it) manages assets, requests/tickets, and room booking
+  it:           ['assets', 'rooms'],
+  // design: Design console (saas_one DepartmentConsole.tsx for design) books rooms and handles requests
+  design:       ['rooms'],
 };
 
 /** Actual role string → group. */
@@ -129,7 +137,10 @@ const ROLE_TO_GROUP: Record<string, RoleGroup> = {
   vendor: 'vendor', food_vendor: 'vendor',
   procurement: 'procurement', purchase_manager: 'procurement', purchase_executive: 'procurement',
   accounts: 'accounts',
-  hr: 'hr', hr_head: 'hr',
+  hr: 'hr', hr_head: 'hr', hr_manager: 'hr', hr_ops: 'hr',
+  tech: 'tech',
+  it: 'it',
+  design: 'design',
 };
 
 export function normalizeRole(role: string | null | undefined): string {
@@ -169,6 +180,141 @@ export function isRouteAllowedForRole(route: string, role: string | null | undef
   const allowed = getRoleModuleSegments(role);
   if (allowed === null) return true;
   return allowed.includes(seg);
+}
+
+// ---------------------------------------------------------------------------
+// Org-wide (top-level) HR workspace — web DashboardSidebar.tsx:83-97 "HR OPERATIONS".
+// These are absolute routes, so isRouteAllowedForRole() lets them through like every
+// other absolute route (the server scopes the data). Menus decide visibility with the
+// helpers below so the drawer, the landing redirect (app/index.tsx) and the HR screens agree.
+// ---------------------------------------------------------------------------
+
+/**
+ * Roles that get the HR OPERATIONS navigation and land on /hr.
+ * Web: DashboardSidebar.tsx:83 (menu), :202 isHrRole, lib/meetingRooms/creditFreeRoles.ts HR_BOOKING_ROLES,
+ * HRTicketsContent.tsx:112 canUseMeetingAssistant (same four roles).
+ * NOT included (web sidebar does not switch to the HR menu for them):
+ *  - employee_profiles flags is_hr_authority / is_hr_manager_authority / is_director_authority — the sidebar
+ *    never reads them (only the ticket APIs do, hr.md §2.1);
+ *  - org_super_admin / director — they keep the super-admin console; HR is one item there
+ *    ("HR & Grievances" → dashboard?tab=grievance, DashboardSidebar.tsx:525-537).
+ */
+export const HR_NAV_ROLES: readonly string[] = ['hr', 'hr_head', 'hr_manager', 'hr_ops'];
+
+/** Top-level HR workspace routes (mobile equivalents of web /{org}/hr-tickets?tab=…). */
+export const HR_WORKSPACE_ROUTES = {
+  requests: '/hr',                       // tab=tickets
+  notes: '/hr/notes',                    // tab=notes
+  orgTree: '/hr/org-tree',               // tab=tree
+  directory: '/hr/directory',            // tab=directory
+  reconciliation: '/hr/reconciliation',  // tab=reconciliation
+  admin: '/hr/admin',                    // tab=config
+  analytics: '/hr/analytics',            // tab=analytics
+  tasks: '/tasks',                       // tab=tasks
+  meetings: '/meetings?space=hr',        // tab=meeting_assistant (the HR space)
+  bookRoom: '/book-room',
+} as const;
+
+/**
+ * HR routes whose web tab is only offered to org-wide viewers (HRTicketsContent.tsx:107,1380 canViewOrgWide =
+ * org super admin or HR). Everyone else only uses /hr (their own requests / "My Grievances").
+ */
+export const HR_ORG_WIDE_ROUTES: readonly string[] = [
+  HR_WORKSPACE_ROUTES.notes,
+  HR_WORKSPACE_ROUTES.orgTree,
+  HR_WORKSPACE_ROUTES.directory,
+  HR_WORKSPACE_ROUTES.reconciliation,
+  HR_WORKSPACE_ROUTES.admin,
+  HR_WORKSPACE_ROUTES.analytics,
+];
+
+export function isHrNavRole(role: string | null | undefined): boolean {
+  return HR_NAV_ROLES.includes(normalizeRole(role));
+}
+
+/**
+ * True when the user's ORGANIZATION membership role is an HR role. This is the one rule for the HR menu and the
+ * /hr landing (app/index.tsx, login, OAuth callback, GlobalNavigationDrawer, OrgDrawerHost).
+ *
+ * Property roles are deliberately ignored: the HR server (saas_mobileApp_server/lib/hr/core.ts buildCaller /
+ * resolveHrCaller, which reads only organization_memberships) — like web's HR APIs — grants HR
+ * authority only from organization_memberships.role (+ employee_profiles HR flags), so a user whose HR role is only
+ * a property role would get the HR menu and then 403s on every HR admin screen. Web lands on HR the same way:
+ * login/page.tsx:324,354-364 picks the HR landing from organization_memberships only.
+ */
+export function hasHrNavRole(
+  membership: { org_role?: string | null } | null | undefined,
+): boolean {
+  if (!membership) return false;
+  return isHrNavRole(membership.org_role);
+}
+
+/** HR workspace destinations (menu-level screens), path only: '/hr', '/hr/notes', …, '/tasks', '/meetings', '/book-room'. */
+export const HR_MENU_LEVEL_PATHS: readonly string[] = Object.values(HR_WORKSPACE_ROUTES).map((r) => r.split('?')[0]);
+
+/** Is `pathname` one of the HR workspace's menu-level screens (a drawer destination, not a detail/create screen)? */
+export function isHrMenuLevelPath(pathname: string | null | undefined): boolean {
+  const path = (pathname ?? '').split('?')[0].replace(/\/+$/, '') || '/';
+  return HR_MENU_LEVEL_PATHS.includes(path);
+}
+
+/** Org-wide HR viewer (web canViewOrgWide): HR role or org super admin. */
+export function canViewHrOrgWide(roles: Array<string | null | undefined>): boolean {
+  return roles.some((r) => {
+    const n = normalizeRole(r);
+    return isHrNavRole(n) || n === 'org_super_admin' || n === 'master_admin' || n === 'super_admin';
+  });
+}
+
+/** May a user holding `roles` open the top-level HR route `route`? `/hr` itself is open to everyone. */
+export function isHrRouteAllowed(route: string, roles: Array<string | null | undefined>): boolean {
+  const path = route.split('?')[0].replace(/\/+$/, '');
+  if (!HR_ORG_WIDE_ROUTES.some((r) => path === r || path.startsWith(`${r}/`))) return true;
+  return canViewHrOrgWide(roles);
+}
+
+/** Tech team navigation role (web UnifiedDashboard.tsx:232-234 TechDashboard). */
+export const TECH_NAV_ROLES: readonly string[] = ['tech'];
+
+/** IT team navigation role (web UnifiedDashboard.tsx:238-240 DepartmentConsole department="it"). */
+export const IT_NAV_ROLES: readonly string[] = ['it'];
+
+/** Design team navigation role (web UnifiedDashboard.tsx:238-240 DepartmentConsole department="design"). */
+export const DESIGN_NAV_ROLES: readonly string[] = ['design'];
+
+/** Department console roles (IT and Design). */
+export const DEPARTMENT_CONSOLE_ROLES: readonly string[] = ['it', 'design'];
+
+export function isTechRole(role: string | null | undefined): boolean {
+  return TECH_NAV_ROLES.includes(normalizeRole(role));
+}
+
+export function isItRole(role: string | null | undefined): boolean {
+  return IT_NAV_ROLES.includes(normalizeRole(role));
+}
+
+export function isDesignRole(role: string | null | undefined): boolean {
+  return DESIGN_NAV_ROLES.includes(normalizeRole(role));
+}
+
+export function isDepartmentConsoleRole(role: string | null | undefined): boolean {
+  return DEPARTMENT_CONSOLE_ROLES.includes(normalizeRole(role));
+}
+
+export function hasTechRole(membership: { org_role?: string | null; properties?: Array<{ role?: string | null }> } | null | undefined): boolean {
+  if (!membership) return false;
+  if (isTechRole(membership.org_role)) return true;
+  return (membership.properties || []).some((p) => isTechRole(p.role));
+}
+
+export function hasDepartmentRole(
+  dept: 'it' | 'design',
+  membership: { org_role?: string | null; properties?: Array<{ role?: string | null }> } | null | undefined
+): boolean {
+  if (!membership) return false;
+  const targetFn = dept === 'it' ? isItRole : isDesignRole;
+  if (targetFn(membership.org_role)) return true;
+  return (membership.properties || []).some((p) => targetFn(p.role));
 }
 
 /** @deprecated kept for existing callers — same as isRouteAllowedForRole. */

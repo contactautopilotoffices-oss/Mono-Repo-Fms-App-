@@ -50,6 +50,7 @@ import {
 } from '@/services/ticketService';
 import TicketActionsSheet from '@/components/tickets/list/TicketActionsSheet';
 import TicketEditModal from '@/components/tickets/list/TicketEditModal';
+import { formatTicketNumber, isInternalTicket } from '@/components/tickets/ticketAccess';
 import DateRangeSheet from '@/components/tickets/list/DateRangeSheet';
 
 
@@ -937,7 +938,7 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
         title={item.title}
         status={item.status}
         priority={item.priority ?? 'medium'}
-        ticketNumber={item.ticket_number ?? item.id.slice(0, 8).toUpperCase()}
+        ticketNumber={formatTicketNumber(item)}
         createdAt={item.created_at}
         resolvedAt={item.resolved_at}
         assignedTo={item.assignee?.full_name}
@@ -951,6 +952,7 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
         slaDeadline={item.sla_deadline}
         slaBreached={item.sla_breached}
         raisedByTenant={raisedByTenant}
+        isInternal={isInternalTicket(item)}
         propertyName={propertyId === 'all' ? item.property?.name : undefined}
         onPress={() => router.push(`/property/${propertyId}/tickets/${item.id}`)}
         onMorePress={hasActions ? () => setActionTicketId(item.id) : undefined}

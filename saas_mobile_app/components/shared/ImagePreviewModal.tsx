@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as FileSystem from 'expo-file-system';
 import * as MediaLibrary from 'expo-media-library';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { resolveStorageUrl } from '@/lib/storageUrl';
 
 interface ImagePreviewModalProps {
   isOpen: boolean;
@@ -26,7 +27,8 @@ interface ImagePreviewModalProps {
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 
-export default function ImagePreviewModal({ isOpen, onClose, imageUrl, title }: ImagePreviewModalProps) {
+export default function ImagePreviewModal({ isOpen, onClose, imageUrl: rawImageUrl, title }: ImagePreviewModalProps) {
+  const imageUrl = resolveStorageUrl(rawImageUrl);
   const [loading, setLoading] = useState(false);
   const [loadingLabel, setLoadingLabel] = useState('');
   const insets = useSafeAreaInsets();

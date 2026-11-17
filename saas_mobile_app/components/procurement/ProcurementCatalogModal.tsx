@@ -14,6 +14,7 @@ import {
   Alert,
 } from 'react-native';
 import { Image } from 'expo-image';
+import { resolveStorageUrl } from '@/lib/storageUrl';
 import IconButton from '@/components/ui/IconButton';
 import { useTheme } from '@/context';
 import { AppToast } from '@/components/ui/AppToast';
@@ -534,7 +535,7 @@ export default function ProcurementCatalogModal({
                       onPress={() => addToCart(item)}
                     >
                       {item.photo_url ? (
-                        <Image source={{ uri: item.photo_url }} style={{ width: 44, height: 44, borderRadius: 8, marginRight: 10 }} cachePolicy="memory-disk" transition={150} />
+                        <Image source={{ uri: resolveStorageUrl(item.photo_url) }} style={{ width: 44, height: 44, borderRadius: 8, marginRight: 10 }} cachePolicy="memory-disk" transition={150} />
                       ) : (
                         <View
                           style={{

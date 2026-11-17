@@ -177,8 +177,10 @@ export default function MeetingRecordScreen() {
       );
 
       // 2. Upload file via FileSystem
+      const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://xvucakstcmtfoanmgcql.supabase.co';
+      const uploadEndpoint = `${supabaseUrl}/storage/v1/object/upload/sign/${bucket}/${path}?token=${token}`;
       const res = await FileSystem.uploadAsync(
-        `https://your-supabase.supabase.co/storage/v1/object/upload/sign/${bucket}/${path}?token=${token}`,
+        uploadEndpoint,
         uri,
         {
           httpMethod: 'PUT',

@@ -249,7 +249,7 @@ export default function AdminCreditsScreen() {
         <SafeBlurView intensity={40} tint={g.blurTint} style={styles.cardInner}>
           <LinearGradient
             colors={g.isDark ? ['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)'] : ['rgba(255,255,255,0.9)', 'rgba(255,255,255,0.75)']}
-            style={StyleSheet.absoluteFillObject}
+            style={StyleSheet.absoluteFill}
           />
           
           <TouchableOpacity 

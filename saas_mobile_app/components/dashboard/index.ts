@@ -17,3 +17,7 @@ export { default as FlowingOrb } from './FlowingOrb';
 export { default as FluidOrb } from './FluidOrb';
 export { default as AudioAuraOrb } from './AudioAuraOrb';
 export { default as CrystalOrbCore, type CrystalOrbCoreProps } from './CrystalOrbCore';
+export { default as QuickActionSpeedDial } from './QuickActionSpeedDial';
+export { default as OmniSearchModal } from './OmniSearchModal';
+export { default as TechDashboard } from './TechDashboard';
+export { default as DepartmentConsole } from './DepartmentConsole';

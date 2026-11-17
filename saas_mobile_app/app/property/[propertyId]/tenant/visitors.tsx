@@ -642,7 +642,7 @@ export default function TenantVisitorsPage() {
   return (
     <View style={[styles.container, { backgroundColor: c.bg }]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-      <LinearGradient colors={gradientColors as any} style={StyleSheet.absoluteFillObject} />
+      <LinearGradient colors={gradientColors as any} style={StyleSheet.absoluteFill} />
       {isDark && weatherHook.weather && <WeatherBackground condition={weatherHook.weather.condition} />}
 
       <ScrollView
@@ -1432,7 +1432,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     borderColor: g.line(0.12),
   },
   comingSoonOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.5)',
     zIndex: 10,
     justifyContent: 'center',

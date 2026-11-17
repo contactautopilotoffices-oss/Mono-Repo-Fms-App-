@@ -118,7 +118,7 @@ function GlassCard({ children, style, intensity = 50 }: { children: React.ReactN
         colors={P.glassGrad}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        style={StyleSheet.absoluteFillObject}
+        style={StyleSheet.absoluteFill}
       />
       <View style={styles.glassCardInner}>{children}</View>
     </SafeBlurView>
@@ -172,7 +172,7 @@ function TrendChart({
                   {fillGradient && (
                     <LinearGradient
                       colors={fillGradient as readonly [string, string, ...string[]]}
-                      style={[StyleSheet.absoluteFillObject, { opacity: 0.25, borderRadius: 4 }]}
+                      style={[StyleSheet.absoluteFill, { opacity: 0.25, borderRadius: 4 }]}
                     />
                   )}
                 </View>
@@ -218,7 +218,7 @@ function MetricTile({
   return (
     <View style={{ flex: 1, borderRadius: 24, overflow: 'hidden', marginBottom: 12 }}>
       <SafeBlurView intensity={60} tint={P.tint} style={[styles.glassCard, { borderColor: accentColor + '30', borderWidth: 1, margin: 0, padding: 0, flex: 1 }]}>
-        <LinearGradient colors={[accentColor + '15', 'transparent']} style={StyleSheet.absoluteFillObject} />
+        <LinearGradient colors={[accentColor + '15', 'transparent']} style={StyleSheet.absoluteFill} />
         <View style={styles.glassCardInner}>
           <View style={styles.metricHeader}>
             <View style={[styles.metricIconWrap, { backgroundColor: accentColor + '25', shadowColor: accentColor, shadowOpacity: 0.4, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 5 }]}>
@@ -552,13 +552,13 @@ export default function ElectricityAnalyticsScreen() {
   return (
     <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       {/* Gradient Background */}
-      <LinearGradient colors={P.bg} style={StyleSheet.absoluteFillObject} />
+      <LinearGradient colors={P.bg} style={StyleSheet.absoluteFill} />
 
       {/* Header */}
       <GlassCard intensity={60} style={styles.headerCard}>
         <LinearGradient
           colors={P.headerGrad}
-          style={StyleSheet.absoluteFillObject}
+          style={StyleSheet.absoluteFill}
         />
         <View style={styles.headerTop}>
           <IconButton accessibilityLabel="Back" style={styles.backBtn} onPress={() => router.back()}>
@@ -674,7 +674,7 @@ export default function ElectricityAnalyticsScreen() {
 
           {/* Daily Average */}
           <GlassCard style={[styles.averageCard, { borderColor: '#F59E0B' + '30', borderWidth: 1 }]} intensity={60}>
-            <LinearGradient colors={['rgba(245,158,11,0.05)', 'transparent']} style={StyleSheet.absoluteFillObject} />
+            <LinearGradient colors={['rgba(245,158,11,0.05)', 'transparent']} style={StyleSheet.absoluteFill} />
             <View style={styles.averageHeader}>
               <View style={[styles.metricIconWrap, { backgroundColor: '#F59E0B' + '25', shadowColor: '#F59E0B', shadowOpacity: 0.4, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 5 }]}>
                 <BarChart3 size={18} color={A.gold} />

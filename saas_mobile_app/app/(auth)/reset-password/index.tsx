@@ -113,7 +113,7 @@ export default function ResetPasswordScreen() {
               </Text>
               <TouchableOpacity
                 style={styles.submitButton}
-                onPress={() => router.replace('/(auth)/login' as any)}
+                onPress={() => router.replace('/login' as any)}
                 activeOpacity={0.8}
               >
                 <View style={styles.submitRow}>
@@ -231,13 +231,13 @@ export default function ResetPasswordScreen() {
               {/* Links */}
               <TouchableOpacity
                 style={{ marginTop: 20, alignItems: 'center' }}
-                onPress={() => router.push('/(auth)/forgot-password' as any)}
+                onPress={() => router.push('/forgot-password' as any)}
               >
                 <Text style={styles.linkText}>Request a new reset link</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={{ marginTop: 8, alignItems: 'center' }}
-                onPress={() => router.push('/(auth)/login' as any)}
+                onPress={() => router.push('/login' as any)}
               >
                 <Text style={styles.backLink}>← Back to Sign In</Text>
               </TouchableOpacity>

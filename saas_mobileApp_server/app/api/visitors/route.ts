@@ -2,9 +2,16 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
 import { getISTDateBounds } from "@/lib/timezone";
-import { UUID_RE, attachCreators, canApproveVisitor, getApproverContext, sanitizeOrTerm } from "./_lib/vmsShared";
-
-const APPROVAL_STATUSES = ["pending", "approved", "rejected"];
+import {
+  UUID_RE,
+  attachCreators,
+  canApproveVisitor,
+  getApproverContext,
+  getUserFullName,
+  getVisitorAccess,
+  isOwnVisitor,
+  sanitizeOrTerm,
+} from "./_lib/vmsShared";
 
 // Mirrors web: optional columns missing in the PostgREST schema cache.
 const isSchemaCacheError = (err: any) =>
@@ -31,14 +38,24 @@ export async function GET(request: NextRequest) {
     const date = sp.get("date"); // 'today' | 'yesterday' | 'week' | 'month' | 'all' | 'all_time' | custom date
     const approvalStatus = sp.get("approval_status"); // 'pending' | 'approved' | 'rejected' | 'all'
     const rawHostId = sp.get("host_id") || sp.get("host_user_id") || sp.get("user_id");
-    const hostId = rawHostId && UUID_RE.test(rawHostId) ? rawHostId : null;
+    let hostId = rawHostId && UUID_RE.test(rawHostId) ? rawHostId : null;
     const rawHostName = sp.get("host_name");
-    const hostName = rawHostName ? sanitizeOrTerm(rawHostName) : "";
+    let hostName = rawHostName ? sanitizeOrTerm(rawHostName) : "";
     if (!propertyId) return NextResponse.json({ error: "Missing propertyId" }, { status: 400 });
-    if (rawHostId && !hostId) return NextResponse.json({ error: "Invalid host_id" }, { status: 400 });
 
-    const access = await getPropertyAccess(auth.user.id, propertyId);
-    if (!access.authorized) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    // Web visitorAccess (vms/[propertyId]/route.ts:189-201): internal staff see the whole
+    // log; a tenant / vendor (or other outside member) sees only visitors coming to see them.
+    const access = await getVisitorAccess(auth.user.id, propertyId);
+    if (access === "none") return NextResponse.json({ error: "Forbidden: no access to this property" }, { status: 403 });
+    let callerName: string | null = null;
+    if (access === "host") {
+      // Forced to the caller: any host filter in the request is ignored
+      callerName = await getUserFullName(auth.user.id);
+      hostId = auth.user.id;
+      hostName = callerName ? sanitizeOrTerm(callerName) : "";
+    } else if (rawHostId && !hostId) {
+      return NextResponse.json({ error: "Invalid host_id" }, { status: 400 });
+    }
 
     const admin = createAdminClient();
 
@@ -99,7 +116,12 @@ export async function GET(request: NextRequest) {
     if (error) return NextResponse.json({ error: "Failed to fetch visitors" }, { status: 500 });
 
     const rows: any[] = data ?? [];
-    if (rows.length > 0) {
+    if (rows.length > 0 && access === "host") {
+      // Host: web PATCH rule — only their own visitors (all rows here are, by the filter
+      // above, except loose whom_to_meet name matches, which the exact rule re-checks)
+      await attachCreators(rows);
+      for (const v of rows) v.can_approve = isOwnVisitor(v, auth.user.id, callerName);
+    } else if (rows.length > 0) {
       // Web: creator { id, full_name, email } from created_by ("Logged by")
       // + can_approve: web isUserHost() evaluated server-side for the caller
       const [, approver] = await Promise.all([
@@ -202,7 +224,8 @@ export async function POST(request: NextRequest) {
     const generalKeywords = ["general", "general visit", "general visit ", "none", "n/a", "na", "delivery", "courier", "maintenance", "facility", ""];
     const isGeneralOrNoHost = !hostId && (generalKeywords.includes(rawHost) || !rawHost);
     const defaultApprovalStatus = isGeneralOrNoHost ? "approved" : "pending";
-    const approvalStatus = APPROVAL_STATUSES.includes(body.approval_status) ? body.approval_status : defaultApprovalStatus;
+    // Web: decided here, never taken from the request (vms/[propertyId]/route.ts:74,91)
+    const approvalStatus = defaultApprovalStatus;
 
     const insertPayload: Record<string, any> = {
       property_id: propertyId,

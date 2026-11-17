@@ -32,7 +32,7 @@ export function GlassModuleCard({
         <SafeBlurView intensity={40} tint={g.blurTint} style={styles.card}>
           <LinearGradient
             colors={g.isDark ? ['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.1)'] : ['rgba(255,255,255,0.7)', 'rgba(255,255,255,0.4)', 'rgba(15,23,42,0.02)']}
-            style={StyleSheet.absoluteFillObject}
+            style={StyleSheet.absoluteFill}
           />
           <View style={styles.cardContent}>
             <View style={styles.cardTopRow}>

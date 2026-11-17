@@ -11,6 +11,7 @@ import { Check } from 'lucide-react-native';
 import type { SnagTicket } from '@/utils/api/mobileApi';
 import { formatReportDate, formatReportTime } from '@/services/reportsService';
 import { R, useReportColors } from './ReportUi';
+import { resolveStorageUrl } from '@/lib/storageUrl';
 
 const VIDEO_RE = /\.(mp4|mov|m4v|webm|3gp)(\?|$)/i;
 
@@ -20,7 +21,7 @@ function Photo({ uri, label, emptyText, after, isDark }: { uri: string | null; l
   return (
     <View style={[styles.photo, { borderColor: c.border, backgroundColor: isDark ? '#273042' : '#F3F4F6' }]}>
       {uri && !isVideo ? (
-        <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} />
+        <Image source={{ uri: resolveStorageUrl(uri) }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} />
       ) : (
         <View style={styles.photoEmpty}>
           <Text style={[styles.photoEmptyText, { color: c.muted }]}>{isVideo ? 'Video' : emptyText}</Text>

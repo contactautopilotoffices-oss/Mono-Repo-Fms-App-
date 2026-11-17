@@ -19,6 +19,7 @@ import { useTheme } from '@/context';
 import { getPriorityConfig, getStatusConfig } from '@/utils/StatusColors';
 
 import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
+import { resolveStorageUrl } from '@/lib/storageUrl';
 export interface TicketCardProps {
   id: string;
   title: string;
@@ -34,6 +35,8 @@ export interface TicketCardProps {
   materialsOrdered?: boolean;
   escalationChain?: { name: string; avatar?: string | null }[];
   raisedByTenant?: boolean;
+  /** Internal ticket (web #203 badge: lock icon + "Internal"). */
+  isInternal?: boolean;
   onClick: () => void;
   onEdit?: () => void;
   onDelete?: () => void;
@@ -55,7 +58,7 @@ export interface TicketCardProps {
 const TicketCard = memo(function TicketCard({
   id, title, priority, status, ticketNumber, createdAt, resolvedAt,
   assignedTo, assigneePhotoUrl, photoUrl, propertyName,
-  materialsOrdered, escalationChain, raisedByTenant,
+  materialsOrdered, escalationChain, raisedByTenant, isInternal,
   onClick, onEdit, onDelete, onShare, onValidate, onReject, style, compact,
   tick, glass, blurIntensity = 40, blurContent = false, raisedByName,
 }: TicketCardProps) {
@@ -75,7 +78,7 @@ const TicketCard = memo(function TicketCard({
       if (photoUrl && (await Sharing.isAvailableAsync())) {
         // Download the image to share it as a file
         const fileUri = `${(FileSystem as any).cacheDirectory}share_${id.slice(0, 8)}.jpg`;
-        const downloadResult = await (FileSystem as any).downloadAsync(photoUrl, fileUri);
+        const downloadResult = await (FileSystem as any).downloadAsync(resolveStorageUrl(photoUrl), fileUri);
 
         // Use Sharing.shareAsync for files (Expo Go compatible)
         await Sharing.shareAsync(downloadResult.uri, {
@@ -169,7 +172,7 @@ const TicketCard = memo(function TicketCard({
       {/* Header */}
       <View style={[styles.headerRow, { gap: compact ? 8 : 12 }]}>
         {photoUrl && (
-          <ExpoImage source={{ uri: photoUrl }} style={[styles.thumbnail, { backgroundColor: 'rgba(148,163,184,0.15)' }, compact && { width: 44, height: 44 }]} contentFit="cover" cachePolicy="memory-disk" transition={150} />
+          <ExpoImage source={{ uri: resolveStorageUrl(photoUrl) }} style={[styles.thumbnail, { backgroundColor: 'rgba(148,163,184,0.15)' }, compact && { width: 44, height: 44 }]} contentFit="cover" cachePolicy="memory-disk" transition={150} />
         )}
         <Text style={[styles.title, { color: colors.textPrimary, fontWeight: '700' }, compact && { fontSize: 14, lineHeight: 18 }]} numberOfLines={compact ? 1 : 2}>{title}</Text>
         <View style={styles.topActions}>
@@ -216,6 +219,12 @@ const TicketCard = memo(function TicketCard({
         <View style={[styles.badge, { backgroundColor: sStyle.bg, borderColor: sStyle.bg }]}>
           <Text style={[styles.badgeText, { color: sStyle.text }]}>{status.replace(/_/g, ' ')}</Text>
         </View>
+        {isInternal && (
+          <View style={[styles.badge, { backgroundColor: '#1E293B', borderColor: isDark ? 'rgba(255,255,255,0.18)' : '#1E293B' }]}>
+            <Ionicons name="lock-closed" size={10} color="#FFFFFF" />
+            <Text style={[styles.badgeText, { color: '#FFFFFF' }]}>Internal</Text>
+          </View>
+        )}
         {materialsOrdered && (
           <View style={[styles.badge, { backgroundColor: 'rgba(59,130,246,0.1)', borderColor: 'rgba(59,130,246,0.3)' }]}>
             <Ionicons name="cube-outline" size={10} color="#3B82F6" />

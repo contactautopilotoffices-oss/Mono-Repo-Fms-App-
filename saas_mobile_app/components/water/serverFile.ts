@@ -106,15 +106,19 @@ export interface PickedSpreadsheet {
  * Resolves null when cancelled; throws with a readable message otherwise.
  */
 export async function pickSpreadsheet(options: { extensions: string[]; maxBytes?: number }): Promise<PickedSpreadsheet | null> {
-  let picked: File | File[];
+  // expo-file-system 58: pickFileAsync() resolves { result, canceled } (a
+  // cancel resolves { result: null, canceled: true } instead of throwing).
+  let file: File | undefined;
   try {
-    picked = (await File.pickFileAsync()) as File | File[];
+    const r = await File.pickFileAsync();
+    if (r.canceled || !r.result) return null;
+    const picked = r.result as File | File[];
+    file = Array.isArray(picked) ? picked[0] : picked;
   } catch (err: any) {
     const msg = String(err?.message || err?.code || err || '').toLowerCase();
     if (msg.includes('cancel')) return null;
     throw new Error(err?.message || 'Could not open the file picker');
   }
-  const file = Array.isArray(picked) ? picked[0] : picked;
   if (!file) return null;
 
   let name = '';

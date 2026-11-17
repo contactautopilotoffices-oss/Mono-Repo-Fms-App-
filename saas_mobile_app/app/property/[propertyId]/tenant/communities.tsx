@@ -44,7 +44,7 @@ export default function TenantCommunitiesPage() {
   return (
     <View style={styles.container}>
       <StatusBar barStyle={g.statusBar} />
-      <LinearGradient colors={g.isDark ? ['#1a1a1a', '#121212', '#0a0a0a'] : ['#EAF0F2', '#F8FAFC', '#F1F5F9']} style={StyleSheet.absoluteFillObject} />
+      <LinearGradient colors={g.isDark ? ['#1a1a1a', '#121212', '#0a0a0a'] : ['#EAF0F2', '#F8FAFC', '#F1F5F9']} style={StyleSheet.absoluteFill} />
       {/* Weather backdrop is dark-only; light mode keeps the light gradient. */}
       {g.isDark && weather && <WeatherBackground condition={weather.condition} />}
 
@@ -61,7 +61,7 @@ export default function TenantCommunitiesPage() {
           <SafeBlurView intensity={40} tint={g.blurTint} style={styles.glassCard}>
             <LinearGradient
               colors={g.isDark ? ['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.1)'] : ['rgba(255,255,255,0.7)', 'rgba(255,255,255,0.4)', 'rgba(15,23,42,0.02)']}
-              style={StyleSheet.absoluteFillObject}
+              style={StyleSheet.absoluteFill}
             />
             <View style={styles.cardContent}>
               <View style={styles.iconCircle}>

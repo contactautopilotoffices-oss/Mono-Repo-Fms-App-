@@ -47,7 +47,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
 
     const { id } = await context.params;
     const body = await request.json();
-    const { name, photo_url, location, capacity, size, amenities, status, propertyId } = body;
+    const { name, photo_url, location, capacity, size, amenities, status, propertyId, hourly_rate } = body;
 
     if (!id) {
       return NextResponse.json({ error: "Missing room id" }, { status: 400 });
@@ -84,6 +84,18 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     if (size !== undefined) updatePayload.size = size ? parseInt(String(size), 10) : null;
     if (amenities !== undefined) updatePayload.amenities = amenities;
     if (status !== undefined) updatePayload.status = status;
+    // Web: '' or null clears the price; otherwise a number of 0 or more
+    if (hourly_rate !== undefined) {
+      if (hourly_rate === null || hourly_rate === "") {
+        updatePayload.hourly_rate = null;
+      } else {
+        const rate = typeof hourly_rate === "number" || typeof hourly_rate === "string" ? Number(hourly_rate) : NaN;
+        if (!Number.isFinite(rate) || rate < 0) {
+          return NextResponse.json({ error: "Price per hour must be a number of 0 or more" }, { status: 400 });
+        }
+        updatePayload.hourly_rate = rate;
+      }
+    }
     if (propertyId && propertyId !== existingRoom.property_id) {
       updatePayload.property_id = propertyId;
       const { data: property } = await admin

@@ -10,6 +10,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, TouchableOpacity, Alert } from 'react-native';
 import { Image } from 'expo-image';
+import { resolveStorageUrl } from '@/lib/storageUrl';
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { Ionicons } from '@expo/vector-icons';
@@ -206,7 +207,7 @@ export default function CatalogItemFormSheet({
     );
   };
 
-  const photoUri = form.photo_base64 || form.photo_url;
+  const photoUri = form.photo_base64 || resolveStorageUrl(form.photo_url);
   const assignedCount = form.assigned_property_ids.length;
 
   // Read-only details for users who cannot manage the catalog.
@@ -226,7 +227,7 @@ export default function CatalogItemFormSheet({
     return (
       <Sheet visible={visible} onClose={onClose} title={item.name}>
         {item.photo_url ? (
-          <Image source={{ uri: item.photo_url }} style={{ width: '100%', height: 200, borderRadius: 16, marginBottom: 14 }} contentFit="contain" />
+          <Image source={{ uri: resolveStorageUrl(item.photo_url) }} style={{ width: '100%', height: 200, borderRadius: 16, marginBottom: 14 }} contentFit="contain" />
         ) : null}
         {rows.map(([k, v]) => (
           <View key={k} style={{ flexDirection: 'row', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: p.border }}>

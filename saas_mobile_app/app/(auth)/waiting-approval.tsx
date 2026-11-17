@@ -222,7 +222,7 @@ export default function WaitingApprovalScreen() {
     return (
       <View style={styles.container}>
         <Stack.Screen options={{ headerShown: false, gestureEnabled: false }} />
-        <LinearGradient colors={tp.isDark ? ['#0f172a', '#020617'] : ['#F8FAFC', '#EEF2F6']} style={StyleSheet.absoluteFillObject} />
+        <LinearGradient colors={tp.isDark ? ['#0f172a', '#020617'] : ['#F8FAFC', '#EEF2F6']} style={StyleSheet.absoluteFill} />
         <View
           style={[styles.scroll, { flex: 1, paddingTop: insets.top + 32, paddingBottom: Math.max(insets.bottom + 24, 40) }]}
           accessibilityLabel="Verifying credentials"
@@ -250,7 +250,7 @@ export default function WaitingApprovalScreen() {
   return (
     <View style={styles.container}>
       <Stack.Screen options={{ headerShown: false, gestureEnabled: false }} />
-      <LinearGradient colors={tp.isDark ? ['#0f172a', '#020617'] : ['#F8FAFC', '#EEF2F6']} style={StyleSheet.absoluteFillObject} />
+      <LinearGradient colors={tp.isDark ? ['#0f172a', '#020617'] : ['#F8FAFC', '#EEF2F6']} style={StyleSheet.absoluteFill} />
 
       <ScrollView
         contentContainerStyle={[
@@ -509,7 +509,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   secondaryBtnText: { color: tp.accent('#CBD5E1'), fontSize: 14, fontWeight: '600' },
   footer: { color: '#64748B', fontSize: 12, textAlign: 'center', marginTop: 20 },
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: tp.dk('rgba(2,6,23,0.92)', 'rgba(248,250,252,0.96)'),
     alignItems: 'center',
     justifyContent: 'center',

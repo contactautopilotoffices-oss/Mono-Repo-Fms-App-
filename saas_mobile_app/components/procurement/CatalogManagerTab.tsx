@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { friendlyError } from '@/lib/errors';
 import { LoadingState } from '@/components/ui/StateViews';
 import { Image } from 'expo-image';
+import { resolveStorageUrl } from '@/lib/storageUrl';
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { useServerQuery } from '@/hooks/useServerQuery';
@@ -317,7 +318,7 @@ export default function CatalogManagerTab({ organizationId, propertyId, canManag
         ) : null}
         <View style={[styles.thumb, { backgroundColor: p.input, borderColor: p.border }]}>
           {item.photo_url ? (
-            <Image source={{ uri: item.photo_url }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+            <Image source={{ uri: resolveStorageUrl(item.photo_url) }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
           ) : (
             <Ionicons name="cube-outline" size={20} color={p.muted} />
           )}

@@ -6,7 +6,8 @@
  *                 (PATCH /requisitions/[id], action=submit_for_approval).
  * mode 'bulk'   — web BulkApproverUploadModal "Upload Quote (Multi-Site)"
  *                 (POST /requisitions/bulk-approval); each site keeps its own estimate
- *                 and is approved individually.
+ *                 and is approved individually. Sites already sent for approval are left out
+ *                 (web PR #174): their file is corrected with Replace File (re-approval).
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, TextInput, ScrollView, TouchableOpacity } from 'react-native';
@@ -37,8 +38,14 @@ export default function RequisitionQuoteModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Sites not yet sent for approval (or rejected). Sites already pending are corrected with
+  // "Replace File", so a new upload never silently overwrites the approver's file.
   const eligible = useMemo(
-    () => (mode === 'bulk' ? requisitions.filter((r) => r.status !== 'approved' && r.status !== 'ordered') : []),
+    () => (mode === 'bulk' ? requisitions.filter((r) => !['approved', 'ordered', 'pending_approval'].includes(r.status)) : []),
+    [mode, requisitions]
+  );
+  const alreadySentCount = useMemo(
+    () => (mode === 'bulk' ? requisitions.filter((r) => r.status === 'pending_approval').length : 0),
     [mode, requisitions]
   );
 
@@ -151,6 +158,11 @@ export default function RequisitionQuoteModal({
                 <Text style={{ color: toneText(ACCENT, palette.isDark), fontWeight: '700', fontSize: 12, marginTop: 12 }}>{selected.size === eligible.length ? 'Clear' : 'Select all'}</Text>
               </TouchableOpacity>
             </View>
+            {alreadySentCount > 0 ? (
+              <Text style={{ color: toneText('#F59E0B', palette.isDark), fontSize: 12, fontWeight: '700', marginBottom: 8 }}>
+                {alreadySentCount} site{alreadySentCount === 1 ? ' is' : 's are'} already sent for approval and not listed here. To fix their file, use Replace File.
+              </Text>
+            ) : null}
             {eligible.length === 0 ? (
               <Text style={{ color: palette.subtext, fontSize: 13 }}>No requisitions are waiting for a quotation.</Text>
             ) : eligible.map((r) => {

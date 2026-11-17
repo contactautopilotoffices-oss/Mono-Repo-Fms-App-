@@ -2,15 +2,16 @@
 import { useEffect, useRef, useCallback, useState } from 'react';
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
-import { Platform, AppState, AppStateStatus } from 'react-native';
+import { Platform, AppState, AppStateStatus, NativeModules } from 'react-native';
 import Constants from 'expo-constants';
 import { serverApi } from '@/lib/serverApi';
 import { useAuth } from './useAuth';
 import { hasRequestedPermissions } from '@/components/onboarding/PermissionOnboarding';
 import { mmkvAsyncStorage } from '@/utils/storage';
 import { useDashboardStore } from '@/stores/dashboardStore';
-import { router } from 'expo-router';
+import { router, usePathname } from 'expo-router';
 import { taskRouteFromPushData } from '@/components/tasks/taskLinks';
+import { hrRouteFromPushData } from '@/components/hr/hrLinks';
 
 // Try to load @react-native-firebase/messaging (optional - for native builds)
 let firebaseApp: any = null;
@@ -19,6 +20,13 @@ let firebaseInitialized = false;
 
 async function initializeFirebaseApp(): Promise<boolean> {
   if (firebaseInitialized) return true;
+
+  // If native Firebase module is not in the runtime (e.g. Expo Go), silently skip
+  const hasNativeFirebase = !!(NativeModules && NativeModules.RNFBAppModule);
+  if (!hasNativeFirebase) {
+    firebaseInitialized = true;
+    return false;
+  }
 
   try {
     const rnfbApp = require('@react-native-firebase/app');
@@ -46,6 +54,7 @@ async function initializeFirebaseApp(): Promise<boolean> {
 
 function tryLoadFirebaseNative(): boolean {
   if (firebaseMessaging) return true;
+  if (!NativeModules || !NativeModules.RNFBAppModule) return false;
 
   try {
     firebaseMessaging = require('@react-native-firebase/messaging');
@@ -157,7 +166,8 @@ async function registerForPushNotificationsAsync(): Promise<string | null> {
 
   // Exponent push token fallback removed because the backend exclusively uses raw FCM tokens.
   // Expo Push tokens ("ExponentPushToken[...]") are incompatible with direct Firebase Admin SDK sending.
-  if (!token && Platform.OS !== 'web') {
+  const isExpoGo = Constants.appOwnership === 'expo' || Constants.executionEnvironment === 'storeClient';
+  if (!token && Platform.OS !== 'web' && !isExpoGo) {
     console.log('[Push] Falling back to expo-notifications getDevicePushTokenAsync (raw FCM/APNs token)...');
     try {
       const deviceTokenResult = await Notifications.getDevicePushTokenAsync();
@@ -259,6 +269,9 @@ function extractRouteFromData(data: Record<string, any>): string | null {
   // Task Manager pushes: /tasks, /tasks/<id>, /tasks?tab=send, or a web ?tab=tasks link → the tasks screens.
   const taskRoute = taskRouteFromPushData(data);
   if (taskRoute) return taskRoute;
+  // HR ticket pushes (web /hr-tickets?…id= or ?ticketId= links, HR_TICKET_* types) → /hr/{id}.
+  const hrRoute = hrRouteFromPushData(data);
+  if (hrRoute) return hrRoute;
   if (data?.ticket_id) {
     return `/property/${data.property_id || 'all'}/tickets/${data.ticket_id}`;
   }
@@ -289,7 +302,9 @@ function extractRouteFromData(data: Record<string, any>): string | null {
 // ------------------------------------------------------------------
 export function usePushNotifications() {
   if (Platform.OS === 'web') return { lastTappedNotification: null };
-  const { user, membership } = useAuth();
+  const { user, membership, isLoading: isAuthLoading, isMembershipLoading } = useAuth();
+  const pathname = usePathname();
+  const handledTapRef = useRef<string | null>(null);
   const registeredRef = useRef(false);
   const tokenRef = useRef<string | null>(null);
 
@@ -527,17 +542,28 @@ export function usePushNotifications() {
 
   // Open the Task Manager when a task push is tapped (other pushes keep their old behaviour).
   // The id of the last handled tap is remembered so a cold start does not replay an old tap.
+  // Cold start: app/index renders a <Redirect> once auth + membership load (e.g. HR users → /hr), which would
+  // replace a pushed /hr/{id}. So only navigate once auth and membership are loaded and the root route has
+  // settled (pathname is no longer '/'), then push on top of wherever the redirect landed.
+  const authSettled = !isAuthLoading && !isMembershipLoading && !!membership;
+  const routeSettled = !!pathname && pathname !== '/';
   useEffect(() => {
     const n = lastTappedNotification;
-    if (!n || !user?.id) return;
-    const route = taskRouteFromPushData(n.data);
+    if (!n || !user?.id || !authSettled || !routeSettled) return;
+    if (handledTapRef.current === n.id) return;
+    const route = taskRouteFromPushData(n.data) ?? hrRouteFromPushData(n.data);
     if (!route) return;
     const key = 'tm:lastHandledPushTap';
     let cancelled = false;
     const timer = setTimeout(async () => {
       try {
         const last = await mmkvAsyncStorage.getItem(key);
-        if (cancelled || last === n.id) return;
+        if (cancelled || handledTapRef.current === n.id) return;
+        if (last === n.id) {
+          handledTapRef.current = n.id;
+          return;
+        }
+        handledTapRef.current = n.id;
         await mmkvAsyncStorage.setItem(key, n.id);
         router.push(route);
       } catch (err) {
@@ -548,7 +574,7 @@ export function usePushNotifications() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [lastTappedNotification, user?.id]);
+  }, [lastTappedNotification, user?.id, authSettled, routeSettled]);
 
   return {
     lastTappedNotification,

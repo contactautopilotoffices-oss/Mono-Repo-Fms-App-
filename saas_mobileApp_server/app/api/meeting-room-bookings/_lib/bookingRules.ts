@@ -1,7 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // Mirrors saas_one frontend/lib/meetingRooms/creditFreeRoles.ts: HR and CRM bookings never touch credits.
-export const CREDIT_FREE_BOOKING_ROLES = ["hr", "hr_head", "hr_manager", "hr_ops", "bd_rep", "bd_admin", "bd_super_admin"];
+export const CREDIT_FREE_BOOKING_ROLES = ["hr", "hr_head", "hr_manager", "hr_ops", "bd_rep", "bd_admin", "bd_super_admin", "it", "design"];
 
 // Mirrors saas_one backend/lib/meetingRooms/bookingVisibility.ts: only these roles see every booking at a property.
 export const VIEW_ALL_BOOKINGS_ROLES = ["property_admin", "ops_super_admin", "org_super_admin"];
