@@ -20,14 +20,19 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews
 import PressableScale from '@/components/ui/PressableScale';
 import QRScannerModal from '@/components/shared/QRScannerModal';
 import { haptics } from '@/lib/haptics';
+import { toast } from '@/lib/toast';
+import { useAuth } from '@/hooks/useAuth';
+import AssetLabelsSheet from '@/components/assets/AssetLabelsSheet';
 import {
   assetService,
+  assetCaps,
+  assetTokenFromScan,
   EnrichedAsset,
   AssetCategory,
   AssetGrade,
   GRADE_META,
   STATUS_META,
-  formatINR,
+  type LabelAsset,
 } from '@/services/assetService';
 
 const GRADE_FILTERS: Array<{ key: AssetGrade | 'ALL'; label: string; icon: keyof typeof Ionicons.glyphMap; color: string }> = [
@@ -48,6 +53,13 @@ export default function AssetRegisterScreen() {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [scannerOpen, setScannerOpen] = useState(false);
+  // web AssetRegisterView: managers tick assets and print their QR labels
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [labelAssets, setLabelAssets] = useState<LabelAsset[] | null>(null);
+  const { membership } = useAuth();
+  const { canManage } = assetCaps(membership);
+  const propertyName = membership?.properties.find((p) => p.id === propertyId)?.name;
 
   // 1. Fetch categories
   const categoriesKey = ['assets', 'categories'] as const;
@@ -113,14 +125,59 @@ export default function AssetRegisterScreen() {
     return { total, p1, p2, p3, amc };
   }, [assets]);
 
-  const handleScanResult = (scannedToken: string) => {
-    setScannerOpen(false);
-    haptics.success();
-    // Navigate to asset detail screen with scanned token
+  const openAsset = (id: string) =>
     router.push({
       pathname: '/property/[propertyId]/assets/[id]',
-      params: { propertyId, id: scannedToken.trim() },
+      params: { propertyId, id },
     } as any);
+
+  /**
+   * A printed label holds `<web>/a/<qr_token>` (web assetTokenFromScan) → public QR lookup.
+   * Anything else is treated as a printed asset code and looked up through the
+   * authenticated, property-scoped register (the public scan route no longer
+   * resolves asset codes).
+   */
+  const handleScanResult = async (raw: string) => {
+    setScannerOpen(false);
+    const value = raw.trim();
+    const token = assetTokenFromScan(value);
+    if (token) {
+      haptics.success();
+      openAsset(token);
+      return;
+    }
+    try {
+      const match = await assetService.findByCode(value, propertyId);
+      if (match) {
+        haptics.success();
+        openAsset(match.id);
+      } else {
+        toast.warning('No asset found', 'This code does not match any asset you can see.');
+      }
+    } catch (err) {
+      toast.fromError(err, 'Could not look up this code.');
+    }
+  };
+
+  const toggleSelect = (id: string) => {
+    haptics.select();
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const printSelected = () => {
+    const chosen = assets.filter((a) => selected.has(a.id));
+    if (chosen.length === 0) return;
+    setLabelAssets(chosen.map((a) => ({ id: a.id, asset_code: a.asset_code, name: a.name, qr_token: a.qr_token })));
+  };
+
+  const goTo = (screen: 'reports' | 'categories' | 'import') => {
+    haptics.select();
+    router.push({ pathname: `/property/[propertyId]/assets/${screen}`, params: { propertyId } } as any);
   };
 
   const renderItem = ({ item }: { item: EnrichedAsset }) => {
@@ -134,22 +191,30 @@ export default function AssetRegisterScreen() {
     return (
       <PressableScale
         onPress={() => {
+          if (selecting) {
+            toggleSelect(item.id);
+            return;
+          }
           haptics.select();
-          router.push({
-            pathname: '/property/[propertyId]/assets/[id]',
-            params: { propertyId, id: item.id },
-          } as any);
+          openAsset(item.id);
         }}
         style={[
           styles.card,
           {
             backgroundColor: isDark ? colors.surface : '#FFFFFF',
-            borderColor: isDark ? colors.border : '#E5E7EB',
+            borderColor: selecting && selected.has(item.id) ? colors.primary : isDark ? colors.border : '#E5E7EB',
           },
         ]}
       >
         <View style={styles.cardHeader}>
           <View style={styles.codeRow}>
+            {selecting && (
+              <Ionicons
+                name={selected.has(item.id) ? 'checkbox' : 'square-outline'}
+                size={18}
+                color={selected.has(item.id) ? colors.primary : colors.textSecondary}
+              />
+            )}
             <Text style={[styles.assetCode, { color: colors.primary }]}>{item.asset_code}</Text>
             {item.category && (
               <View
@@ -316,21 +381,68 @@ export default function AssetRegisterScreen() {
           >
             <Ionicons name="qr-code-outline" size={20} color={colors.primary} />
           </TouchableOpacity>
+          {canManage && (
+            <TouchableOpacity
+              onPress={() => {
+                haptics.select();
+                router.push({
+                  pathname: '/property/[propertyId]/assets/new',
+                  params: { propertyId },
+                } as any);
+              }}
+              style={[styles.newButton, { backgroundColor: colors.primary }]}
+            >
+              <Ionicons name="add" size={18} color="#FFFFFF" />
+              <Text style={styles.newButtonText}>Add</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      </View>
+
+      {/* Module tools (web tabs: Reports, Categories; manager actions: Import, Print labels) */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.toolsRow}>
+        {(
+          [
+            { key: 'reports', label: 'Reports', icon: 'bar-chart-outline', show: true },
+            { key: 'categories', label: 'Categories', icon: 'pricetags-outline', show: true },
+            { key: 'import', label: 'Import', icon: 'cloud-upload-outline', show: canManage },
+          ] as const
+        )
+          .filter((t) => t.show)
+          .map((t) => (
+            <TouchableOpacity
+              key={t.key}
+              onPress={() => goTo(t.key)}
+              style={[
+                styles.toolChip,
+                { backgroundColor: isDark ? colors.surface : '#FFFFFF', borderColor: isDark ? colors.border : '#E5E7EB' },
+              ]}
+            >
+              <Ionicons name={t.icon} size={14} color={colors.primary} />
+              <Text style={[styles.toolChipText, { color: colors.textPrimary }]}>{t.label}</Text>
+            </TouchableOpacity>
+          ))}
+        {canManage && (
           <TouchableOpacity
             onPress={() => {
               haptics.select();
-              router.push({
-                pathname: '/property/[propertyId]/assets/new',
-                params: { propertyId },
-              } as any);
+              setSelecting((v) => !v);
+              setSelected(new Set());
             }}
-            style={[styles.newButton, { backgroundColor: colors.primary }]}
+            style={[
+              styles.toolChip,
+              selecting
+                ? { backgroundColor: colors.primary, borderColor: colors.primary }
+                : { backgroundColor: isDark ? colors.surface : '#FFFFFF', borderColor: isDark ? colors.border : '#E5E7EB' },
+            ]}
           >
-            <Ionicons name="add" size={18} color="#FFFFFF" />
-            <Text style={styles.newButtonText}>Add</Text>
+            <Ionicons name="qr-code-outline" size={14} color={selecting ? '#FFFFFF' : colors.primary} />
+            <Text style={[styles.toolChipText, { color: selecting ? '#FFFFFF' : colors.textPrimary }]}>
+              {selecting ? 'Cancel labels' : 'Print labels'}
+            </Text>
           </TouchableOpacity>
-        </View>
-      </View>
+        )}
+      </ScrollView>
 
       {/* Metrics Card */}
       <View style={styles.metricsWrapper}>
@@ -526,12 +638,15 @@ export default function AssetRegisterScreen() {
               ? `No assets currently evaluated as ${activeGrade}`
               : 'No fixed assets registered in this property yet'
           }
-          actionLabel="Register Equipment"
-          onAction={() =>
-            router.push({
-              pathname: '/property/[propertyId]/assets/new',
-              params: { propertyId },
-            } as any)
+          actionLabel={canManage ? 'Register Equipment' : undefined}
+          onAction={
+            canManage
+              ? () =>
+                  router.push({
+                    pathname: '/property/[propertyId]/assets/new',
+                    params: { propertyId },
+                  } as any)
+              : undefined
           }
         />
       ) : (
@@ -552,6 +667,31 @@ export default function AssetRegisterScreen() {
           }
         />
       )}
+
+      {selecting && (
+        <View style={[styles.selectBar, { backgroundColor: isDark ? colors.surface : '#FFFFFF', borderColor: isDark ? colors.border : '#E5E7EB' }]}>
+          <Text style={[styles.selectBarText, { color: colors.textSecondary }]}>
+            {selected.size === 0 ? 'Tap assets to select' : `${selected.size} selected`}
+          </Text>
+          <TouchableOpacity
+            onPress={printSelected}
+            disabled={selected.size === 0}
+            style={[styles.newButton, { backgroundColor: colors.primary, opacity: selected.size === 0 ? 0.5 : 1 }]}
+          >
+            <Ionicons name="print-outline" size={16} color="#FFFFFF" />
+            <Text style={styles.newButtonText}>
+              Print {selected.size} Label{selected.size === 1 ? '' : 's'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      <AssetLabelsSheet
+        visible={!!labelAssets}
+        assets={labelAssets ?? []}
+        propertyName={propertyName}
+        onClose={() => setLabelAssets(null)}
+      />
 
       {/* QR Scanner Modal */}
       <QRScannerModal
@@ -610,6 +750,36 @@ const styles = StyleSheet.create({
   },
   newButtonText: {
     color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  toolsRow: {
+    paddingHorizontal: 16,
+    gap: 8,
+    marginBottom: 10,
+  },
+  toolChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderWidth: 1,
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  toolChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  selectBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderTopWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  selectBarText: {
     fontSize: 13,
     fontWeight: '600',
   },

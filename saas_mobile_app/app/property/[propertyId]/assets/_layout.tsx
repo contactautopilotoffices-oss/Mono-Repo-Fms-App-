@@ -6,6 +6,7 @@ export default function AssetsLayout() {
 
   return (
     <Stack
+      id={undefined}
       screenOptions={{
         headerShown: false,
         contentStyle: { backgroundColor: colors.background },
@@ -16,6 +17,9 @@ export default function AssetsLayout() {
       <Stack.Screen name="new" options={{ presentation: 'modal' }} />
       <Stack.Screen name="[id]" />
       <Stack.Screen name="log-work" options={{ presentation: 'modal' }} />
+      <Stack.Screen name="import" options={{ presentation: 'modal' }} />
+      <Stack.Screen name="categories" />
+      <Stack.Screen name="reports" />
     </Stack>
   );
 }

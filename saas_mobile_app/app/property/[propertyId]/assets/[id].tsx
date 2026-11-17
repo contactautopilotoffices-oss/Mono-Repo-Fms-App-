@@ -17,14 +17,32 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useTheme } from '@/context';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { haptics } from '@/lib/haptics';
+import { useAuth } from '@/hooks/useAuth';
+import { toast } from '@/lib/toast';
+import IconButton from '@/components/ui/IconButton';
+import AssetLabelsSheet from '@/components/assets/AssetLabelsSheet';
 import {
   assetService,
-  AssetDetailResponse,
-  AssetGrade,
+  assetCaps,
   GRADE_META,
   STATUS_META,
+  EVENT_TYPE_META,
   formatINR,
 } from '@/services/assetService';
+
+const EVENT_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
+  created: 'add-circle-outline',
+  imported: 'cloud-upload-outline',
+  updated: 'create-outline',
+  ticket_work: 'construct-outline',
+  ppm: 'calendar-outline',
+  amc: 'shield-checkmark-outline',
+  warranty: 'ribbon-outline',
+  cost: 'cash-outline',
+  status_change: 'sync-outline',
+  note: 'document-text-outline',
+  scan: 'qr-code-outline',
+};
 
 type TabKey = 'timeline' | 'tickets' | 'ppm';
 
@@ -39,6 +57,10 @@ export default function AssetDetailScreen() {
 
   const [activeTab, setActiveTab] = useState<TabKey>('timeline');
   const [verifyingAudit, setVerifyingAudit] = useState(false);
+  const [showLabels, setShowLabels] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const { membership } = useAuth();
+  const { canManage } = assetCaps(membership);
 
   // Cached server query - paints immediately from MMKV dehydrate cache
   const assetQueryKey = ['assets', 'detail', assetIdOrToken] as const;
@@ -50,7 +72,8 @@ export default function AssetDetailScreen() {
     refetch,
     isFetching,
   } = useServerQuery(assetQueryKey, async () => {
-    // If it looks like a UUID, call get(id), otherwise lookup by scan token / code
+    // A UUID is an asset id (authenticated, property-scoped); anything else is a QR token,
+    // resolved by qr_token only (web GET /api/assets/scan/[token]).
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(assetIdOrToken);
     if (isUuid) {
       return assetService.get(assetIdOrToken);
@@ -77,17 +100,18 @@ export default function AssetDetailScreen() {
             try {
               setVerifyingAudit(true);
               haptics.tap();
+              // Logged as a 'note' — 'audit' is not an asset_events.event_type (it was rejected by the DB).
               await assetService.logEvent(asset.id, {
-                event_type: 'audit',
+                event_type: 'note',
                 title: 'Physical Audit Verified',
                 description: 'Asset verified present and inspected on site.',
               });
               haptics.success();
-              Alert.alert('Audit Logged', `Physical verification recorded for ${asset.asset_code}.`);
+              toast.success('Audit logged', `Physical verification recorded for ${asset.asset_code}.`);
               await queryClient.invalidateQueries({ queryKey: ['assets'] });
               await refetch();
             } catch (err) {
-              Alert.alert('Error', err instanceof Error ? err.message : 'Could not log audit event');
+              toast.fromError(err, 'Could not log the audit.');
             } finally {
               setVerifyingAudit(false);
             }
@@ -95,6 +119,31 @@ export default function AssetDetailScreen() {
         },
       ]
     );
+  };
+
+  // web AssetDetailDrawer: remove from the register (soft delete; history is kept)
+  const handleDelete = () => {
+    if (!asset || deleting) return;
+    Alert.alert('Remove asset', 'Remove this asset from the register? Its history is kept.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: async () => {
+          setDeleting(true);
+          try {
+            await assetService.delete(asset.id);
+            await queryClient.invalidateQueries({ queryKey: ['assets'] });
+            toast.success('Asset removed');
+            router.back();
+          } catch (err) {
+            toast.fromError(err, "Couldn't remove the asset.");
+          } finally {
+            setDeleting(false);
+          }
+        },
+      },
+    ]);
   };
 
   const handleShareAsset = async () => {
@@ -181,6 +230,30 @@ export default function AssetDetailScreen() {
             {asset.category?.name || 'General'} • {asset.property?.name || 'Property'}
           </Text>
         </View>
+        {canManage && (
+          <>
+            <IconButton accessibilityLabel="Print QR label" icon="qr-code-outline" size={19} onPress={() => setShowLabels(true)} />
+            <IconButton
+              accessibilityLabel="Edit asset"
+              icon="create-outline"
+              size={19}
+              onPress={() =>
+                router.push({
+                  pathname: '/property/[propertyId]/assets/new',
+                  params: { propertyId, assetId: asset.id },
+                } as any)
+              }
+            />
+            <IconButton
+              accessibilityLabel="Remove asset"
+              icon="trash-outline"
+              size={19}
+              color="#EF4444"
+              disabled={deleting}
+              onPress={handleDelete}
+            />
+          </>
+        )}
         <TouchableOpacity
           onPress={handleShareAsset}
           style={[
@@ -536,17 +609,9 @@ export default function AssetDetailScreen() {
                   <View style={styles.eventHeader}>
                     <View style={styles.eventTitleRow}>
                       <Ionicons
-                        name={
-                          ev.event_type === 'cost'
-                            ? 'cash-outline'
-                            : ev.event_type === 'audit'
-                            ? 'shield-checkmark-outline'
-                            : ev.event_type === 'repair'
-                            ? 'construct-outline'
-                            : 'document-text-outline'
-                        }
+                        name={EVENT_ICONS[ev.event_type] || 'document-text-outline'}
                         size={15}
-                        color={colors.primary}
+                        color={EVENT_TYPE_META[ev.event_type]?.color || colors.primary}
                       />
                       <Text style={[styles.eventTitle, { color: colors.textPrimary }]}>
                         {ev.title}
@@ -567,6 +632,7 @@ export default function AssetDetailScreen() {
 
                   <View style={styles.eventFooter}>
                     <Text style={[styles.eventMeta, { color: colors.textSecondary }]}>
+                      {EVENT_TYPE_META[ev.event_type]?.label ? `${EVENT_TYPE_META[ev.event_type].label} • ` : ''}
                       {ev.created_by_user?.full_name || 'System'} •{' '}
                       {new Date(ev.occurred_at).toLocaleDateString('en-IN', {
                         day: 'numeric',
@@ -672,6 +738,13 @@ export default function AssetDetailScreen() {
           </View>
         )}
       </ScrollView>
+
+      <AssetLabelsSheet
+        visible={showLabels}
+        assets={[{ id: asset.id, asset_code: asset.asset_code, name: asset.name, qr_token: asset.qr_token }]}
+        propertyName={asset.property?.name}
+        onClose={() => setShowLabels(false)}
+      />
     </SafeAreaView>
   );
 }

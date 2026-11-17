@@ -17,25 +17,35 @@ import * as ImagePicker from 'expo-image-picker';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTheme } from '@/context';
 import { haptics } from '@/lib/haptics';
-import { assetService } from '@/services/assetService';
+import { useAuth } from '@/hooks/useAuth';
+import { toast } from '@/lib/toast';
+import {
+  assetService,
+  assetCaps,
+  STATUS_META,
+  ASSET_STATUSES,
+  type AssetStatus,
+  type LoggableAssetEventType,
+} from '@/services/assetService';
 
-type EventType = 'repair' | 'note' | 'cost' | 'audit' | 'status_change';
+/**
+ * Event types — the values web's POST /api/assets/[id]/events accepts and the
+ * asset_events CHECK constraint allows (the old 'repair' / 'audit' types were
+ * rejected by the DB). A cost is manager-only (web). A status change updates
+ * the asset itself through PATCH /api/assets/[id] (manager-only, as on web),
+ * which also writes the 'status_change' event.
+ */
+type EventType = Exclude<LoggableAssetEventType, 'status_change'> | 'status';
 
-const EVENT_TYPES: Array<{ key: EventType; label: string; icon: keyof typeof Ionicons.glyphMap }> = [
-  { key: 'repair', label: 'Repair & Service', icon: 'construct-outline' },
-  { key: 'note', label: 'Observation Note', icon: 'document-text-outline' },
-  { key: 'cost', label: 'Maintenance Cost', icon: 'cash-outline' },
-  { key: 'status_change', label: 'Change Status', icon: 'sync-outline' },
-  { key: 'audit', label: 'Physical Audit', icon: 'shield-checkmark-outline' },
+const EVENT_TYPES: Array<{ key: EventType; label: string; icon: keyof typeof Ionicons.glyphMap; managerOnly?: boolean }> = [
+  { key: 'note', label: 'Work / Observation Note', icon: 'document-text-outline' },
+  { key: 'cost', label: 'Maintenance Cost', icon: 'cash-outline', managerOnly: true },
+  { key: 'amc', label: 'AMC Update', icon: 'shield-checkmark-outline' },
+  { key: 'warranty', label: 'Warranty Update', icon: 'ribbon-outline' },
+  { key: 'status', label: 'Change Status', icon: 'sync-outline', managerOnly: true },
 ];
 
-const STATUS_OPTIONS = [
-  { key: 'active', label: 'Active (Healthy)' },
-  { key: 'under_maintenance', label: 'Under Maintenance' },
-  { key: 'standby', label: 'Standby' },
-  { key: 'faulty', label: 'Faulty' },
-  { key: 'decommissioned', label: 'Decommissioned' },
-];
+const STATUS_OPTIONS = ASSET_STATUSES.map((key) => ({ key, label: STATUS_META[key].label }));
 
 export default function LogAssetWorkScreen() {
   const { colors, isDark } = useTheme();
@@ -53,11 +63,15 @@ export default function LogAssetWorkScreen() {
   const assetCode = params.assetCode || 'Asset';
   const assetName = params.assetName || '';
 
-  const [eventType, setEventType] = useState<EventType>('repair');
+  const { membership } = useAuth();
+  const { canManage } = assetCaps(membership);
+  const eventTypes = EVENT_TYPES.filter((t) => canManage || !t.managerOnly);
+
+  const [eventType, setEventType] = useState<EventType>('note');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
-  const [newStatus, setNewStatus] = useState('under_maintenance');
+  const [newStatus, setNewStatus] = useState<AssetStatus>('under_repair');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -98,7 +112,8 @@ export default function LogAssetWorkScreen() {
   };
 
   const handleSave = async () => {
-    if (!title.trim()) {
+    if (submitting) return;
+    if (eventType !== 'status' && !title.trim()) {
       Alert.alert('Missing Title', 'Please enter a summary title for this event.');
       return;
     }
@@ -113,14 +128,22 @@ export default function LogAssetWorkScreen() {
       setSubmitting(true);
       haptics.tap();
 
-      await assetService.logEvent(assetId, {
-        event_type: eventType,
-        title: title.trim(),
-        description: description.trim() || undefined,
-        amount: !isNaN(numAmount) && numAmount > 0 ? numAmount : undefined,
-        new_status: eventType === 'status_change' ? newStatus : undefined,
-        photo_urls: photoUri ? [photoUri] : undefined,
-      });
+      if (eventType === 'status') {
+        // web: status is an asset field; PATCH logs "Status changed to …" on the timeline
+        await assetService.update(assetId, { status: newStatus });
+      } else {
+        const res = await assetService.logEvent(assetId, {
+          event_type: eventType,
+          title: title.trim(),
+          description: description.trim() || undefined,
+          amount: eventType === 'cost' ? numAmount : undefined,
+          cost_head: eventType === 'cost' ? 'rnm' : undefined,
+          photo_urls: photoUri ? [photoUri] : undefined,
+        });
+        if (eventType === 'cost' && res.budget_synced === false && res.budget_sync_error) {
+          toast.warning('Cost saved', `Not deducted from the R&M budget: ${res.budget_sync_error}`);
+        }
+      }
 
       await queryClient.invalidateQueries({ queryKey: ['assets'] });
       haptics.success();
@@ -132,7 +155,7 @@ export default function LogAssetWorkScreen() {
         },
       ]);
     } catch (err) {
-      Alert.alert('Error', err instanceof Error ? err.message : 'Could not log event');
+      toast.fromError(err, 'Could not log event');
     } finally {
       setSubmitting(false);
     }
@@ -168,7 +191,7 @@ export default function LogAssetWorkScreen() {
         <View style={styles.typeSelectorWrap}>
           <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>EVENT TYPE</Text>
           <View style={styles.typeGrid}>
-            {EVENT_TYPES.map((t) => {
+            {eventTypes.map((t) => {
               const active = eventType === t.key;
               return (
                 <TouchableOpacity
@@ -177,9 +200,9 @@ export default function LogAssetWorkScreen() {
                     haptics.select();
                     setEventType(t.key);
                     if (!title) {
-                      if (t.key === 'repair') setTitle('Replaced parts / servicing');
-                      else if (t.key === 'audit') setTitle('Physical inspection completed');
-                      else if (t.key === 'status_change') setTitle('Equipment status updated');
+                      if (t.key === 'cost') setTitle('Cost logged');
+                      else if (t.key === 'amc') setTitle('AMC updated');
+                      else if (t.key === 'warranty') setTitle('Warranty updated');
                     }
                   }}
                   style={[
@@ -212,7 +235,7 @@ export default function LogAssetWorkScreen() {
         </View>
 
         {/* Status Option (if status_change) */}
-        {eventType === 'status_change' && (
+        {eventType === 'status' && (
           <View
             style={[
               styles.formCard,
@@ -253,6 +276,8 @@ export default function LogAssetWorkScreen() {
           </View>
         )}
 
+        {eventType !== 'status' && (
+          <>
         {/* Event Details Form */}
         <View
           style={[
@@ -283,10 +308,10 @@ export default function LogAssetWorkScreen() {
             />
           </View>
 
-          {(eventType === 'cost' || eventType === 'repair') && (
+          {eventType === 'cost' && (
             <View style={styles.inputGroup}>
               <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
-                Amount Spent (₹) {eventType === 'cost' && <Text style={{ color: '#EF4444' }}>*</Text>}
+                Amount Spent (₹) <Text style={{ color: '#EF4444' }}>*</Text>
               </Text>
               <TextInput
                 placeholder="e.g. 4500"
@@ -384,6 +409,9 @@ export default function LogAssetWorkScreen() {
             </View>
           )}
         </View>
+
+          </>
+        )}
 
         {/* Submit Button */}
         <TouchableOpacity

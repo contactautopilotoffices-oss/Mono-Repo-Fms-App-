@@ -185,9 +185,9 @@ export async function POST(request: NextRequest) {
     asset_id: created.id,
     organization_id: access.organizationId,
     property_id,
-    event_type: 'registered',
+    // 'created' — the DB check constraint (and web) has no 'registered' type, so that insert was silently rejected.
+    event_type: 'created',
     title: 'Asset registered',
-    description: `Registered with code ${code}`,
     created_by: access.user.id,
   });
 

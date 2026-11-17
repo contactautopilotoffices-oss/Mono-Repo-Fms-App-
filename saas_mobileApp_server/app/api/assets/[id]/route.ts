@@ -195,8 +195,9 @@ export async function DELETE(
     asset_id: id,
     organization_id: current.organization_id,
     property_id: current.property_id,
-    event_type: 'deleted',
-    title: 'Asset deleted',
+    // Web: a removal is logged as a status change ('deleted' is not an allowed asset_events.event_type).
+    event_type: 'status_change',
+    title: 'Asset removed from register',
     created_by: access.user.id,
   });
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -17,14 +17,27 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useTheme } from '@/context';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { haptics } from '@/lib/haptics';
-import { assetService, AssetCategory } from '@/services/assetService';
+import { useAuth } from '@/hooks/useAuth';
+import { toast } from '@/lib/toast';
+import { EmptyState } from '@/components/ui/StateViews';
+import { assetService, assetCaps, AssetCategory } from '@/services/assetService';
 
+/**
+ * Register Equipment / Edit Asset — port of web AssetFormModal. With an
+ * `assetId` param the screen edits that asset (PATCH /api/assets/[id]; the
+ * asset code is fixed once registered, as on web). Name and Category are
+ * required, as on web. Managers only (server: canManage).
+ */
 export default function NewAssetScreen() {
   const { colors, isDark } = useTheme();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const params = useLocalSearchParams<{ propertyId: string }>();
+  const params = useLocalSearchParams<{ propertyId: string; assetId?: string }>();
   const propertyId = params.propertyId as string;
+  const editId = params.assetId ? String(params.assetId) : '';
+  const isEdit = !!editId;
+  const { membership } = useAuth();
+  const { canManage } = assetCaps(membership);
 
   const [name, setName] = useState('');
   const [assetCode, setAssetCode] = useState('');
@@ -38,10 +51,44 @@ export default function NewAssetScreen() {
     new Date().toISOString().split('T')[0]
   );
   const [purchaseCost, setPurchaseCost] = useState('');
-  const [lifecycleYears, setLifecycleYears] = useState('5');
+  // web: blank = the category's default lifecycle
+  const [lifecycleYears, setLifecycleYears] = useState('');
   const [warrantyEnd, setWarrantyEnd] = useState('');
   const [amcRequired, setAmcRequired] = useState(false);
+  const [assetType, setAssetType] = useState('');
+  const [vendorName, setVendorName] = useState('');
+  const [warrantyStart, setWarrantyStart] = useState('');
+  const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+
+  // Edit mode: load the asset (shares the detail screen's cache entry) and prefill once.
+  const { data: editData } = useServerQuery(['assets', 'detail', editId], () => assetService.get(editId), {
+    enabled: isEdit,
+  });
+  const prefilled = useRef(false);
+  useEffect(() => {
+    const a = editData?.asset;
+    if (!a || prefilled.current) return;
+    prefilled.current = true;
+    setName(a.name);
+    setAssetCode(a.asset_code);
+    setSelectedCategoryId(a.category_id || '');
+    setAssetType(a.asset_type || '');
+    setMake(a.make || '');
+    setModel(a.model || '');
+    setSerialNumber(a.serial_number || '');
+    setFloor(a.floor || '');
+    setLocation(a.location || '');
+    setInstallationDate(a.installation_date || '');
+    setPurchaseCost(a.purchase_cost != null ? String(a.purchase_cost) : '');
+    setVendorName(a.vendor_name || '');
+    setLifecycleYears(a.lifecycle_years != null ? String(a.lifecycle_years) : '');
+    setWarrantyStart(a.warranty_start || '');
+    setWarrantyEnd(a.warranty_end || '');
+    setAmcRequired(!!a.amc_required);
+    setNotes(a.notes || '');
+  }, [editData]);
 
   // Fetch categories
   const categoriesKey = ['assets', 'categories'] as const;
@@ -49,11 +96,14 @@ export default function NewAssetScreen() {
   const categories: AssetCategory[] = catData?.categories || [];
 
   const handleSubmit = async () => {
-    if (!name.trim()) {
-      Alert.alert('Missing Name', 'Please enter the name of the equipment or asset.');
+    if (submittingRef.current) return;
+    // web AssetFormModal: Asset Name and Category are required
+    if (!name.trim() || !selectedCategoryId) {
+      Alert.alert('Missing details', 'Asset Name and Category are required.');
       return;
     }
 
+    submittingRef.current = true;
     try {
       setSubmitting(true);
       haptics.tap();
@@ -61,11 +111,38 @@ export default function NewAssetScreen() {
       const costNum = parseFloat(purchaseCost.trim());
       const lifeNum = parseInt(lifecycleYears.trim(), 10);
 
+      if (isEdit) {
+        // Same payload as web's edit (empty → null; the server keeps only editable fields).
+        await assetService.update(editId, {
+          name: name.trim(),
+          category_id: selectedCategoryId,
+          asset_type: assetType.trim() || null,
+          make: make.trim() || null,
+          model: model.trim() || null,
+          serial_number: serialNumber.trim() || null,
+          floor: floor.trim() || null,
+          location: location.trim() || null,
+          installation_date: installationDate.trim() || null,
+          purchase_cost: purchaseCost.trim() && !isNaN(costNum) ? costNum : null,
+          vendor_name: vendorName.trim() || null,
+          lifecycle_years: lifecycleYears.trim() && !isNaN(lifeNum) ? lifeNum : null,
+          warranty_start: warrantyStart.trim() || null,
+          warranty_end: warrantyEnd.trim() || null,
+          amc_required: amcRequired,
+          notes: notes.trim() || null,
+        });
+        await queryClient.invalidateQueries({ queryKey: ['assets'] });
+        toast.success('Asset updated');
+        router.back();
+        return;
+      }
+
       const { asset } = await assetService.create({
         property_id: propertyId,
         category_id: selectedCategoryId || undefined,
         name: name.trim(),
         asset_code: assetCode.trim() || undefined,
+        asset_type: assetType.trim() || undefined,
         make: make.trim() || undefined,
         model: model.trim() || undefined,
         serial_number: serialNumber.trim() || undefined,
@@ -73,9 +150,12 @@ export default function NewAssetScreen() {
         location: location.trim() || undefined,
         installation_date: installationDate || undefined,
         purchase_cost: !isNaN(costNum) && costNum > 0 ? costNum : undefined,
-        lifecycle_years: !isNaN(lifeNum) && lifeNum > 0 ? lifeNum : 5,
+        vendor_name: vendorName.trim() || undefined,
+        lifecycle_years: !isNaN(lifeNum) && lifeNum > 0 ? lifeNum : undefined,
+        warranty_start: warrantyStart.trim() || undefined,
         warranty_end: warrantyEnd.trim() || undefined,
         amc_required: amcRequired,
+        notes: notes.trim() || undefined,
       });
 
       await queryClient.invalidateQueries({ queryKey: ['assets'] });
@@ -97,11 +177,26 @@ export default function NewAssetScreen() {
         ]
       );
     } catch (err) {
-      Alert.alert('Error', err instanceof Error ? err.message : 'Could not register asset');
+      toast.fromError(err, isEdit ? "Couldn't save the asset." : "Couldn't register the asset.");
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
+
+  if (!canManage) {
+    return (
+      <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
+        <EmptyState
+          icon="lock-closed-outline"
+          title="Not available"
+          message={isEdit ? 'You cannot edit assets.' : 'You cannot add assets.'}
+          actionLabel="Go back"
+          onAction={() => router.back()}
+        />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView
@@ -119,7 +214,9 @@ export default function NewAssetScreen() {
         >
           <Ionicons name="close" size={20} color={colors.textPrimary} />
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>Register Equipment</Text>
+        <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>
+          {isEdit ? 'Edit Asset' : 'Register Equipment'}
+        </Text>
         <View style={{ width: 36 }} />
       </View>
 
@@ -158,7 +255,9 @@ export default function NewAssetScreen() {
 
           {/* Category Chips */}
           <View style={styles.inputGroup}>
-            <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Asset Category</Text>
+            <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
+              Asset Category <Text style={{ color: '#EF4444' }}>*</Text>
+            </Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.catChips}>
               {categories.map((c) => {
                 const active = selectedCategoryId === c.id;
@@ -167,7 +266,7 @@ export default function NewAssetScreen() {
                     key={c.id}
                     onPress={() => {
                       haptics.select();
-                      setSelectedCategoryId(active ? '' : c.id);
+                      setSelectedCategoryId(c.id);
                     }}
                     style={[
                       styles.catChip,
@@ -195,14 +294,33 @@ export default function NewAssetScreen() {
 
           <View style={styles.inputGroup}>
             <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
-              Asset Code (leave blank to auto-generate)
+              {isEdit ? 'Asset Code' : 'Asset Code (leave blank to auto-generate)'}
             </Text>
             <TextInput
               placeholder="e.g. DG-001, HVAC-CH-02"
               placeholderTextColor={colors.textSecondary}
               value={assetCode}
               onChangeText={setAssetCode}
+              editable={!isEdit}
               autoCapitalize="characters"
+              style={[
+                styles.input,
+                {
+                  color: isEdit ? colors.textSecondary : colors.textPrimary,
+                  backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#F9FAFB',
+                  borderColor: isDark ? colors.border : '#E5E7EB',
+                },
+              ]}
+            />
+          </View>
+
+          <View style={styles.inputGroup}>
+            <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Type / Capacity</Text>
+            <TextInput
+              placeholder="e.g. Split AC 1.5 TR"
+              placeholderTextColor={colors.textSecondary}
+              value={assetType}
+              onChangeText={setAssetType}
               style={[
                 styles.input,
                 {
@@ -356,7 +474,7 @@ export default function NewAssetScreen() {
             <View style={[styles.inputGroup, { flex: 1 }]}>
               <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Expected Life (Years)</Text>
               <TextInput
-                placeholder="5"
+                placeholder="Category default"
                 placeholderTextColor={colors.textSecondary}
                 value={lifecycleYears}
                 onChangeText={setLifecycleYears}
@@ -412,6 +530,44 @@ export default function NewAssetScreen() {
             </View>
           </View>
 
+          <View style={styles.rowInputs}>
+            <View style={[styles.inputGroup, { flex: 1 }]}>
+              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Vendor</Text>
+              <TextInput
+                placeholder="Supplier / installer"
+                placeholderTextColor={colors.textSecondary}
+                value={vendorName}
+                onChangeText={setVendorName}
+                style={[
+                  styles.input,
+                  {
+                    color: colors.textPrimary,
+                    backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#F9FAFB',
+                    borderColor: isDark ? colors.border : '#E5E7EB',
+                  },
+                ]}
+              />
+            </View>
+
+            <View style={[styles.inputGroup, { flex: 1 }]}>
+              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Warranty Start</Text>
+              <TextInput
+                placeholder="YYYY-MM-DD"
+                placeholderTextColor={colors.textSecondary}
+                value={warrantyStart}
+                onChangeText={setWarrantyStart}
+                style={[
+                  styles.input,
+                  {
+                    color: colors.textPrimary,
+                    backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#F9FAFB',
+                    borderColor: isDark ? colors.border : '#E5E7EB',
+                  },
+                ]}
+              />
+            </View>
+          </View>
+
           <View style={styles.switchRow}>
             <View style={{ flex: 1 }}>
               <Text style={[styles.switchTitle, { color: colors.textPrimary }]}>Requires AMC Contract</Text>
@@ -423,6 +579,28 @@ export default function NewAssetScreen() {
               value={amcRequired}
               onValueChange={setAmcRequired}
               trackColor={{ false: '#767577', true: colors.primary }}
+            />
+          </View>
+
+          <View style={styles.inputGroup}>
+            <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Notes</Text>
+            <TextInput
+              placeholder="Optional"
+              placeholderTextColor={colors.textSecondary}
+              value={notes}
+              onChangeText={setNotes}
+              multiline
+              numberOfLines={3}
+              textAlignVertical="top"
+              style={[
+                styles.input,
+                {
+                  minHeight: 72,
+                  color: colors.textPrimary,
+                  backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#F9FAFB',
+                  borderColor: isDark ? colors.border : '#E5E7EB',
+                },
+              ]}
             />
           </View>
         </View>
@@ -438,7 +616,7 @@ export default function NewAssetScreen() {
           ) : (
             <>
               <Ionicons name="checkmark-circle-outline" size={18} color="#FFFFFF" />
-              <Text style={styles.submitButtonText}>Register Equipment</Text>
+              <Text style={styles.submitButtonText}>{isEdit ? 'Save Changes' : 'Register Equipment'}</Text>
             </>
           )}
         </TouchableOpacity>

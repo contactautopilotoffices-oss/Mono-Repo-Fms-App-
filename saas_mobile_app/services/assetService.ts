@@ -26,6 +26,8 @@ export interface AssetHealth {
 
 export interface AssetCategory {
   id: string;
+  /** null = platform default (cannot be edited or removed) */
+  organization_id?: string | null;
   name: string;
   code: string;
   color: string | null;
@@ -83,7 +85,8 @@ export interface EnrichedAsset {
 
 export interface AssetEvent {
   id: string;
-  event_type: 'registered' | 'updated' | 'status_change' | 'note' | 'cost' | 'amc' | 'warranty' | 'audit' | 'repair' | 'deleted';
+  /** asset_events.event_type CHECK values (web EVENT_TYPE_META). Older rows may hold other strings. */
+  event_type: AssetEventType | string;
   title: string;
   description: string | null;
   amount: number | null;
@@ -166,13 +169,131 @@ export const GRADE_META: Record<AssetGrade, { label: string; color: string; bg: 
   },
 };
 
+/**
+ * Asset statuses — exactly the assets.status CHECK values web uses
+ * (web frontend/lib/assets/roles.ts ASSET_STATUS_META). The old mobile values
+ * (under_maintenance / standby / faulty) were rejected by the database.
+ */
+export type AssetStatus = 'active' | 'under_repair' | 'inactive' | 'decommissioned' | 'disposed';
 export const STATUS_META: Record<string, { label: string; color: string; bg: string }> = {
   active: { label: 'Active', color: '#10B981', bg: 'rgba(16, 185, 129, 0.15)' },
-  under_maintenance: { label: 'Maintenance', color: '#F59E0B', bg: 'rgba(245, 158, 11, 0.15)' },
-  standby: { label: 'Standby', color: '#3B82F6', bg: 'rgba(59, 130, 246, 0.15)' },
-  faulty: { label: 'Faulty', color: '#EF4444', bg: 'rgba(239, 68, 68, 0.15)' },
-  decommissioned: { label: 'Decommissioned', color: '#6B7280', bg: 'rgba(107, 114, 128, 0.15)' },
+  under_repair: { label: 'Under repair', color: '#F59E0B', bg: 'rgba(245, 158, 11, 0.15)' },
+  inactive: { label: 'Inactive', color: '#94A3B8', bg: 'rgba(148, 163, 184, 0.15)' },
+  decommissioned: { label: 'Decommissioned', color: '#64748B', bg: 'rgba(100, 116, 139, 0.15)' },
+  disposed: { label: 'Disposed', color: '#EF4444', bg: 'rgba(239, 68, 68, 0.15)' },
 };
+export const ASSET_STATUSES = Object.keys(STATUS_META) as AssetStatus[];
+
+/** asset_events.event_type CHECK values (web EVENT_TYPE_META). */
+export type AssetEventType =
+  | 'created' | 'imported' | 'updated' | 'ticket_work' | 'ppm' | 'amc'
+  | 'warranty' | 'cost' | 'status_change' | 'note' | 'scan';
+/** Types a user may log directly (web POST /api/assets/[id]/events allowedTypes). */
+export type LoggableAssetEventType = 'note' | 'cost' | 'amc' | 'warranty' | 'status_change';
+
+export const EVENT_TYPE_META: Record<string, { label: string; color: string }> = {
+  created: { label: 'Registered', color: '#708F96' },
+  imported: { label: 'Imported', color: '#708F96' },
+  updated: { label: 'Details updated', color: '#94A3B8' },
+  ticket_work: { label: 'Ticket work', color: '#3B82F6' },
+  ppm: { label: 'Preventive maintenance', color: '#10B981' },
+  amc: { label: 'AMC', color: '#7C3AED' },
+  warranty: { label: 'Warranty', color: '#0EA5E9' },
+  cost: { label: 'Cost incurred', color: '#F59E0B' },
+  status_change: { label: 'Status change', color: '#EF4444' },
+  note: { label: 'Note', color: '#64748B' },
+  scan: { label: 'Scanned', color: '#94A3B8' },
+};
+
+// ── Roles (port of web frontend/lib/assets/roles.ts assetCaps; the server enforces) ──
+const TENANT_LIKE = new Set(['tenant', 'tenant_user', 'super_tenant', 'vendor']);
+const ORG_ADMIN = new Set(['org_super_admin', 'org_admin', 'master_admin', 'ops_super_admin', 'owner']);
+const MANAGER = new Set([
+  ...ORG_ADMIN,
+  'property_admin', 'manager_executive', 'soft_service_manager', 'soft_service_supervisor', 'accounts',
+]);
+
+export interface AssetCaps {
+  /** may open the module at all (everyone except tenant-like roles) */
+  canSee: boolean;
+  /** whole-org scope */
+  isAdmin: boolean;
+  /** create / edit / import / categories / costs / labels */
+  canManage: boolean;
+}
+
+export function assetCaps(
+  membership: { org_role?: string | null; is_master_admin?: boolean; properties?: { role?: string | null }[] } | null | undefined
+): AssetCaps {
+  const roles = [membership?.org_role, ...(membership?.properties?.map((p) => p.role) || [])].filter(Boolean) as string[];
+  const isMaster = !!membership?.is_master_admin;
+  const isAdmin = isMaster || roles.some((r) => ORG_ADMIN.has(r));
+  return {
+    canSee: isMaster || roles.some((r) => !TENANT_LIKE.has(r)),
+    isAdmin,
+    canManage: isAdmin || roles.some((r) => MANAGER.has(r)),
+  };
+}
+
+// ── QR labels (web assetScanUrl / assetTokenFromScan) ──
+/**
+ * Site address printed into QR labels. Web uses the address the admin is on;
+ * the app has no such origin, so it uses the configured web app URL (same
+ * variable and default as the generator QR labels).
+ */
+export const ASSET_WEB_ORIGIN = (process.env.EXPO_PUBLIC_WEB_APP_URL || 'https://fms.autopilotoffices.com').replace(/\/+$/, '');
+
+/** The URL a printed QR resolves to (web: `${origin}/a/${token}`). */
+export const assetScanUrl = (token: string, origin: string = ASSET_WEB_ORIGIN) => `${origin}/a/${token}`;
+
+/** Parse a scanned string into an asset qr_token, or null (web assetTokenFromScan). */
+export function assetTokenFromScan(decoded: string): string | null {
+  const m = decoded.match(/\/a\/([A-Za-z0-9_-]{8,64})(?:[?#]|$)/);
+  if (m) return m[1];
+  try {
+    const parsed = JSON.parse(decoded);
+    if (parsed?.asset_token) return String(parsed.asset_token);
+  } catch {
+    /* not JSON */
+  }
+  return null;
+}
+
+// ── Reports / import (web GET /api/assets/reports, POST /api/assets/bulk-import) ──
+export interface AssetReport {
+  total_assets: number;
+  by_grade: Record<AssetGrade, number>;
+  by_category: { name: string; color: string | null; count: number }[];
+  by_property: { property_id: string; name: string; count: number; grades: Record<string, number> }[];
+  expiring_warranty: { id: string; asset_code: string; name: string; property: string; warranty_end: string }[];
+  expiring_amc: { id: string; asset_code: string; name: string; property: string; contract_end_date: string; system_name: string }[];
+  amc_pending: { id: string; asset_code: string; name: string; property: string; grade: string }[];
+  rnm_spend: { property_id: string; name: string; mtd: number; ytd: number }[];
+  overdue_ppm_total: number;
+  open_ticket_total: number;
+}
+
+export interface AssetImportError { row: number; field: string; message: string }
+export interface AssetImportPreviewRow { row: number; name?: string; category?: string; asset_code?: string; floor?: string; location?: string }
+export interface AssetImportValidateResult {
+  success: boolean;
+  total: number;
+  valid: number;
+  invalid: number;
+  errors: AssetImportError[];
+  preview: AssetImportPreviewRow[];
+  unmapped_columns: string[];
+}
+export interface LabelAsset { id: string; asset_code: string; name: string; qr_token: string }
+export interface AssetImportResult {
+  success: boolean;
+  total: number;
+  imported: number;
+  skipped: number;
+  errors: AssetImportError[];
+  created: LabelAsset[];
+}
+export interface UploadableAssetFile { uri: string; name: string; mimeType: string }
 
 export function formatINR(val: number | null | undefined): string {
   if (val === null || val === undefined || isNaN(val)) return '₹0';
@@ -265,16 +386,18 @@ class AssetService {
   }
 
   async logEvent(id: string, payload: {
-    event_type: 'note' | 'cost' | 'amc' | 'warranty' | 'status_change' | 'audit' | 'repair';
+    event_type: LoggableAssetEventType;
     title: string;
     description?: string;
     amount?: number;
-    cost_head?: string;
+    cost_head?: 'rnm' | 'capex' | 'general';
     photo_urls?: string[];
     occurred_at?: string;
-    new_status?: string;
-  }): Promise<{ event: { id: string } }> {
-    const res = await serverApi.post<{ event: { id: string } }>(`/api/assets/${id}/events`, payload);
+  }): Promise<{ event: { id: string }; budget_synced?: boolean; budget_sync_error?: string | null }> {
+    const res = await serverApi.post<{ event: { id: string }; budget_synced?: boolean; budget_sync_error?: string | null }>(
+      `/api/assets/${id}/events`,
+      payload
+    );
     if (res.error) {
       throw new Error(res.error.message || 'Failed to log asset work event');
     }
@@ -289,6 +412,59 @@ class AssetService {
     return res.data!;
   }
 
+  // ── Categories (web AssetCategoriesPanel) ──
+  async createCategory(payload: {
+    name: string;
+    code: string;
+    color?: string;
+    default_lifecycle_years?: number;
+    amc_required_by_default?: boolean;
+  }): Promise<{ category: AssetCategory }> {
+    const res = await serverApi.post<{ category: AssetCategory }>('/api/assets/categories', payload);
+    if (res.error) throw new Error(res.error.message || 'Failed to add category');
+    return res.data!;
+  }
+
+  async removeCategory(id: string): Promise<{ success: boolean }> {
+    const res = await serverApi.delete<{ success: boolean }>(`/api/assets/categories?id=${encodeURIComponent(id)}`);
+    if (res.error) throw new Error(res.error.message || 'Failed to remove category');
+    return res.data!;
+  }
+
+  // ── Reports (web AssetReportsView) ──
+  async getReport(propertyId?: string): Promise<AssetReport> {
+    const q = propertyId ? `?property_id=${encodeURIComponent(propertyId)}` : '';
+    const res = await serverApi.get<AssetReport>(`/api/assets/reports${q}`);
+    if (res.error) throw new Error(res.error.message || 'Failed to load asset reports');
+    return res.data!;
+  }
+
+  // ── Bulk import (web BulkImportAssetsModal: validate first, then import) ──
+  async bulkImport(file: UploadableAssetFile, propertyId: string, mode: 'validate'): Promise<AssetImportValidateResult>;
+  async bulkImport(file: UploadableAssetFile, propertyId: string, mode: 'import'): Promise<AssetImportResult>;
+  async bulkImport(
+    file: UploadableAssetFile,
+    propertyId: string,
+    mode: 'validate' | 'import'
+  ): Promise<AssetImportValidateResult | AssetImportResult> {
+    const formData = new FormData();
+    formData.append('file', { uri: file.uri, name: file.name, type: file.mimeType } as any);
+    formData.append('property_id', propertyId);
+    formData.append('mode', mode);
+    const res = await serverApi.upload<AssetImportValidateResult | AssetImportResult>('/api/assets/bulk-import', formData);
+    if (res.error) throw new Error(res.error.message || (mode === 'import' ? 'Import failed' : 'Could not read this file'));
+    return res.data!;
+  }
+
+  /** Find an asset by its printed asset code, through the authenticated, property-scoped list. */
+  async findByCode(code: string, propertyId?: string): Promise<EnrichedAsset | null> {
+    const trimmed = code.trim();
+    if (!trimmed) return null;
+    const { assets } = await this.list({ property_id: propertyId, search: trimmed, page_size: 50 });
+    return assets.find((a) => a.asset_code.toLowerCase() === trimmed.toLowerCase()) || null;
+  }
+
+  /** Public QR lookup — by qr_token only (web GET /api/assets/scan/[token]). */
   async scanLookup(token: string): Promise<AssetDetailResponse> {
     const res = await serverApi.get<AssetDetailResponse>(`/api/assets/scan/${encodeURIComponent(token.trim())}`);
     if (res.error) {

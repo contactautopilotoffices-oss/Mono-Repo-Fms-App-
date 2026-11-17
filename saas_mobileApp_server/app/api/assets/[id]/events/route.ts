@@ -10,7 +10,15 @@ import { recordAssetEvent } from '@/lib/assets/enrich';
 
 /**
  * POST /api/assets/[id]/events — log a lifecycle event directly against an asset
- * (note, cost, repair, audit verification, AMC update, status change).
+ * (a note, a cost, an AMC/warranty update, a manual status note). Same as web
+ * app/api/assets/[id]/events: event_type is limited to the values the
+ * asset_events CHECK constraint accepts for a direct log; the old mobile-only
+ * 'audit' / 'repair' types were rejected by the DB. A status change of the
+ * asset itself goes through PATCH /api/assets/[id] (manager-only), as on web.
+ *
+ * A 'cost' event with cost_head='rnm' also decrements the property's R&M
+ * procurement budget; if that budget doesn't exist the event still saves and
+ * budget_sync_error explains why (web).
  */
 export async function POST(
   request: NextRequest,
@@ -45,7 +53,7 @@ export async function POST(
     occurred_at,
   } = body;
 
-  const allowedTypes = ['note', 'cost', 'amc', 'warranty', 'status_change', 'audit', 'repair'];
+  const allowedTypes = ['note', 'cost', 'amc', 'warranty', 'status_change'];
   if (!event_type || !allowedTypes.includes(event_type)) {
     return NextResponse.json(
       { error: `event_type must be one of: ${allowedTypes.join(', ')}` },
@@ -78,13 +86,25 @@ export async function POST(
 
   if (!created) return NextResponse.json({ error: 'Failed to log event' }, { status: 500 });
 
-  // If status change, also update the asset status field
-  if (event_type === 'status_change' && body.new_status) {
-    await admin
-      .from('assets')
-      .update({ status: body.new_status })
-      .eq('id', id);
+  let budgetSynced = false;
+  let budgetError: string | null = null;
+  if (event_type === 'cost' && (cost_head || 'rnm') === 'rnm') {
+    const { error: rpcError } = await admin.rpc('decrement_procurement_budget', {
+      p_property_id: asset.property_id,
+      p_budget_type: 'rnm',
+      p_amount: Number(amount),
+    });
+    if (rpcError) {
+      budgetError = rpcError.message;
+      console.error('[assets] R&M budget sync failed:', rpcError.message);
+    } else {
+      budgetSynced = true;
+    }
+    await admin.from('asset_events').update({ budget_synced: budgetSynced, budget_sync_error: budgetError }).eq('id', created.id);
   }
 
-  return NextResponse.json({ event: created }, { status: 201 });
+  return NextResponse.json(
+    { event: { id: created.id }, budget_synced: budgetSynced, budget_sync_error: budgetError },
+    { status: 201 }
+  );
 }
