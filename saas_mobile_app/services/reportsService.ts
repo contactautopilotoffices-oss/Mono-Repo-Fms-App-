@@ -6,6 +6,7 @@
  *   frontend/components/shared/ExecutiveSummaryPanel.tsx
  *   frontend/components/snags/ImportReportsView.tsx
  *   frontend/components/dashboard/AppUsageReport.tsx
+ *   frontend/components/reports/PropertyOverviewReport.tsx
  *
  * Web builds PDFs in the browser with jspdf/html2canvas; here the report is rendered
  * as HTML, turned into a PDF with react-native-html-to-pdf and handed to the share sheet.
@@ -155,6 +156,48 @@ export interface AppUsageReportData {
   generatedAt: string;
 }
 
+// Property Overview report (web PropertyOverviewReport.tsx, GET /api/reports/property-overview)
+export type OverviewCount = { name: string; count: number };
+export type OverviewSection<T> = ({ available: true; truncated?: boolean } & T) | { available: false; reason: string };
+export type OverviewMetricUnit = 'pct' | 'count' | 'inr' | 'hours' | 'units' | 'days';
+export interface OverviewComparativeMetric { key: string; label: string; module: string; unit: OverviewMetricUnit; higherIsBetter: boolean }
+export interface PropertyOverviewReport {
+  scope: 'property' | 'organization';
+  property: { id: string; name: string; code: string | null; address: string | null; city: string | null; is_active: boolean | null };
+  properties: { id: string; name: string; city: string | null }[];
+  /** Per-property figures, only in organisation scope. */
+  comparative: { metrics: OverviewComparativeMetric[]; values: Record<string, Record<string, number | null>> } | null;
+  range: { from: string; to: string; days: number };
+  generated_at: string;
+  sections: {
+    tickets: OverviewSection<{
+      total: number; open: number; closed: number; pending_validation: number; internal: number; open_now: number;
+      sla_breached: number; closure_rate: number | null; avg_resolution_hours: number | null;
+      by_category: OverviewCount[]; by_priority: OverviewCount[]; by_status: OverviewCount[]; by_floor: OverviewCount[];
+      daily: { date: string; raised: number; closed: number }[];
+      heatmap: number[][]; resolution_buckets: OverviewCount[];
+    }>;
+    guest_requests: OverviewSection<{ total: number; pending: number; in_progress: number; resolved: number; by_category: OverviewCount[] }>;
+    sop: OverviewSection<{ scheduled: number; completed: number; late: number; missed: number; pending: number; completion_rate: number | null; templates: number; daily: { date: string; on_time: number; late: number; missed: number; pending: number }[] }>;
+    ppm: OverviewSection<{ total: number; done: number; pending: number; postponed: number; skipped: number; compliance: number | null; overdue_now: number; by_system: { name: string; total: number; done: number }[] }>;
+    electricity: OverviewSection<{ readings: number; days_logged: number; days_in_range: number; meters: number; units: number; cost: number; unit_label: string; daily: { date: string; units: number; cost: number }[]; by_meter: { name: string; units: number; cost: number }[] }>;
+    diesel: OverviewSection<{ readings: number; days_logged: number; days_in_range: number; litres: number; cost: number; daily: { date: string; litres: number; cost: number }[]; by_generator: { name: string; litres: number; cost: number }[] }>;
+    water: OverviewSection<{ sources: number; readings: number; days_logged: number; days_in_range: number; quantity: number; cost: number; daily: { date: string; quantity: number; cost: number }[]; by_source: { name: string; quantity: number; cost: number }[] }>;
+    stock: OverviewSection<{ items: number; low_stock: number; low_stock_items: { name: string; quantity: number; min: number }[]; movements: number; added: number; removed: number; days_with_movement: number; daily: { date: string; added: number; removed: number }[] }>;
+    assets: OverviewSection<{ total: number; active: number; under_repair: number; inactive: number; warranty_expiring_90d: number; amc_required: number; purchase_value: number; events_in_range: number; by_category: OverviewCount[] }>;
+    amc: OverviewSection<{ total: number; active: number; expired: number; expiring_60d: number; total_value: number; expiring_list: { system: string; vendor: string; ends: string }[] }>;
+    visitors: OverviewSection<{ total: number; checked_in: number; checked_out: number; per_day: number; daily: { date: string; visitors: number }[]; by_weekday: number[] }>;
+    meeting_rooms: OverviewSection<{ rooms: number; bookings: number; confirmed: number; cancelled: number; hours_booked: number; by_status: OverviewCount[]; daily: { date: string; bookings: number; hours: number }[]; by_room: { name: string; bookings: number; hours: number }[] }>;
+    petty_cash: OverviewSection<{ requests: number; requested_amount: number; approved_amount: number; paid_amount: number; pending_approval: number; rejected: number; closed: number; by_status: OverviewCount[] }>;
+    procurement: OverviewSection<{ requests: number; pending: number; approved: number; delivered: number; rejected: number; total_amount: number; by_status: OverviewCount[] }>;
+    requisitions: OverviewSection<{ months_in_range: number; expected?: number; submitted: number; acknowledged: number; missing_months: string[] }>;
+    roster: OverviewSection<{ shifts: number; staff_rostered: number; reliever_shifts: number; days_covered: number; days_in_range: number }>;
+    tasks: OverviewSection<{ total: number; completed: number; in_progress: number; pending: number; completion_rate: number | null }>;
+    audit: OverviewSection<{ items: number; compliant: number; pending_review: number; missing: number; not_applicable: number; compliance: number | null }>;
+    team: OverviewSection<{ members: number; by_role: OverviewCount[] }>;
+  };
+}
+
 export interface WhatsAppSummaryResult {
   success: boolean;
   recipients: number;
@@ -221,6 +264,20 @@ export function getReportCapabilities(propertyId: string): Promise<ReportCapabil
 export function getAppUsageReport(orgId: string, from: string, to: string): Promise<AppUsageReportData> {
   const params = new URLSearchParams({ orgId, from, to });
   return apiFetch<AppUsageReportData>(`/api/reports/app-usage?${params.toString()}`);
+}
+
+/**
+ * Web PropertyOverviewReport load(): one property (`propertyId`) or every active property of
+ * the organisation (`orgId`). `fresh` skips the server's two-minute cache (web Refresh button).
+ */
+export function getPropertyOverviewReport(
+  scope: { propertyId: string } | { orgId: string }, from: string, to: string, fresh = false,
+): Promise<PropertyOverviewReport> {
+  const params = new URLSearchParams('propertyId' in scope ? { propertyId: scope.propertyId } : { orgId: scope.orgId });
+  params.set('from', from);
+  params.set('to', to);
+  if (fresh) params.set('fresh', '1');
+  return apiFetch<PropertyOverviewReport>(`/api/reports/property-overview?${params.toString()}`);
 }
 
 export function assignAppUsageSpoc(

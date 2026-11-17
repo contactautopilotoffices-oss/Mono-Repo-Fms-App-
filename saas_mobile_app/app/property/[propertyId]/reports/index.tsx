@@ -16,6 +16,7 @@ import {
   ArrowLeft,
   Activity,
   MessageCircle,
+  Building2,
 } from 'lucide-react-native';
 import SafeBlurView from '@/components/ui/SafeBlurView';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -124,6 +125,16 @@ export default function ReportsScreen() {
           <Text style={[styles.sectionTitle, { color: isDark ? '#708F96' : '#56707A' }]}>
             AVAILABLE REPORTS
           </Text>
+
+          {/* Web: Reports tab opens on "Property report" (PropertyOverviewReport, #195).
+              The report route checks access itself; tenants / vendors get a "no access" message. */}
+          <ReportCard
+            title="Property Report"
+            description="Every module in one place: health scorecard, findings, charts. One property or all properties"
+            icon={<Building2 size={22} color="#64748B" strokeWidth={1.5} />}
+            onPress={() => router.push(`/property/${propertyId}/reports/property-overview`)}
+            color="#64748B"
+          />
 
           <ReportCard
             title="Executive Summary"
