@@ -21,16 +21,17 @@ export async function POST(request: NextRequest) {
   const bytes = Buffer.from(await file.arrayBuffer());
   const type = evidenceType(bytes);
 
-  if (!type) {
+  // Web: the contents must be a supported PDF/image AND match the type the client declared.
+  if (!type || type !== file.type) {
     return NextResponse.json(
-      { error: 'File contents do not match a supported PDF or image (PNG, JPEG, WEBP)' },
+      { error: 'File contents do not match a supported PDF or image' },
       { status: 400 }
     );
   }
 
   if (!(await validateEvidence(bytes, type))) {
     return NextResponse.json(
-      { error: 'The PDF or image is damaged or unreadable' },
+      { error: 'The PDF or image is damaged, encrypted or unreadable' },
       { status: 400 }
     );
   }

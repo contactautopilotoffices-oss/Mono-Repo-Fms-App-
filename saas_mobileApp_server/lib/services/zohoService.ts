@@ -1,12 +1,4 @@
-// Web imports this type from services/aiProcessor (Gemini, not installed here); same shape.
-export interface InvoiceData {
-    vendor_name: string;
-    invoice_number: string;
-    date: string;
-    items: { name: string; quantity: number; unit_price: number; total: number; tax_percentage?: number }[];
-    total_amount: number;
-    currency: string;
-}
+import { InvoiceData } from "./aiProcessor";
 
 export class ZohoService {
     /**

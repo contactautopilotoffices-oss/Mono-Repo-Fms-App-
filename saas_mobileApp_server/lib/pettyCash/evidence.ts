@@ -15,7 +15,12 @@ export function evidenceType(bytes: Uint8Array): string | null {
 export async function validateEvidence(bytes: Uint8Array, type: string): Promise<boolean> {
   try {
     if (type === 'application/pdf') {
-      return bytes.length > 50;
+      // Web: actually open the PDF with pdfjs; a file that only looks like a PDF is rejected.
+      const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+      // `as never` (as web's ocr/rasterize.ts does): the installed pdfjs-dist 5.7 dropped isEvalSupported
+      // from its types (it no longer evals at all); the option is kept for parity and is a no-op.
+      const task = getDocument({ data: new Uint8Array(bytes), isEvalSupported: false, verbosity: 0 } as never);
+      try { const doc = await task.promise; return doc.numPages > 0; } finally { await task.destroy(); }
     }
     // Web: decode the image with sharp (already a server dependency). The JPEG check above no
     // longer requires the end marker, so decoding is what rejects a truncated or fake image.

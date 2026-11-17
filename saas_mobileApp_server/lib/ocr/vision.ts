@@ -18,18 +18,15 @@
  */
 
 import { ocrStep } from './activity';
+import { toDataUri, type RasterPage } from './rasterize';
 
 /*
  * Mobile-server port notes:
- *  - web imports resolveProvider/priceOf from backend/lib/council/llm and toDataUri/RasterPage from
- *    backend/lib/ocr/rasterize; the mobile server has neither module, so the provider resolution,
- *    the price table entries and toDataUri are copied below unchanged (same env vars, same order).
- *  - PDF rasterising (pdfjs) is NOT available here; callers send images only.
+ *  - web imports resolveProvider/priceOf from backend/lib/council/llm; the mobile server has no
+ *    council module, so the provider resolution and the price table entries are copied below
+ *    unchanged (same env vars, same order). toDataUri/RasterPage come from ./rasterize, as on web.
  */
-export interface RasterPage { buffer: Buffer; mime: 'image/jpeg' }
-export function toDataUri(page: Pick<RasterPage, 'buffer' | 'mime'>): string {
-    return `data:${page.mime};base64,${page.buffer.toString('base64')}`;
-}
+export type { RasterPage };
 type CouncilProvider = 'openai' | 'groq' | 'custom';
 interface ProviderSpec { baseUrl: string; keyVar: string; defaultModel: string }
 const PROVIDERS: Record<CouncilProvider, ProviderSpec> = {

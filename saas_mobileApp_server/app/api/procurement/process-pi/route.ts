@@ -1,17 +1,29 @@
+// Port of web app/api/procurement/process-pi/route.ts. Differences: mobile bearer auth
+// (getAuthenticatedUser, the mobile server's convention for every route) and import paths only.
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/auth";
+import { AIProcessor } from "@/lib/services/aiProcessor";
 
-/**
- * Web app/api/procurement/process-pi reads a proforma invoice with Gemini
- * (backend/services/aiProcessor.ts, package @google/generative-ai). That package is not installed
- * on the mobile server and no new dependency may be added, so this route is NOT ported: it answers
- * 501 with a plain message the PO Generator shows, instead of an opaque 404.
- */
 export async function POST(request: NextRequest) {
     const { user, response } = await getAuthenticatedUser(request);
     if (!user) return response!;
-    return NextResponse.json(
-        { error: "Reading a PI is only available on the web app for now. Open PO Generator on the web to process this file." },
-        { status: 501 }
-    );
+    try {
+        const formData = await request.formData();
+        const file = formData.get("file") as File;
+
+        if (!file) {
+            return NextResponse.json({ error: "No file uploaded" }, { status: 400 });
+        }
+
+        const buffer = Buffer.from(await file.arrayBuffer());
+        const mimeType = file.type;
+
+        // Supported types for Gemini: image/png, image/jpeg, application/pdf, etc.
+        const invoiceData = await AIProcessor.parseInvoice(buffer, mimeType);
+
+        return NextResponse.json({ data: invoiceData });
+    } catch (err: any) {
+        console.error("PI Processing Route Error:", err);
+        return NextResponse.json({ error: err.message || "Failed to process invoice" }, { status: 500 });
+    }
 }

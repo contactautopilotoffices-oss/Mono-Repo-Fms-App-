@@ -12,7 +12,8 @@
  * invoice stays recoverable in the review queue; this function never throws.
  */
 
-import { extractPdfText, rasterizePdf } from './pdfUnavailable';
+import { extractPdfText } from '@/lib/documentBank/ocr';
+import { rasterizePdf } from '@/lib/ocr/rasterize';
 import { visionExtract } from '@/lib/ocr/vision';
 import { councilChat } from '@/lib/council/llm';
 

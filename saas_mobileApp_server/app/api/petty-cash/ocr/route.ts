@@ -1,11 +1,12 @@
-// Port of web app/api/petty-cash/ocr/route.ts. Differences: no PDF rasterising (see below); imports only.
+// Port of web app/api/petty-cash/ocr/route.ts. Differences: imports and admin-client plumbing only.
 import { NextRequest, NextResponse } from 'next/server';
 import { withOcrActivity } from '@/lib/ocr/activity';
 import crypto from 'crypto';
 import { resolvePettyCashAccess, isPettyCashAccessError, readOrgId } from '@/lib/pettyCash/access';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { evidenceType } from '@/lib/pettyCash/evidence';
-import { visionExtract, type RasterPage } from '@/lib/ocr/vision';
+import { visionExtract } from '@/lib/ocr/vision';
+import { rasterizePdf, type RasterPage } from '@/lib/ocr/rasterize';
 import { detectDuplicateExpense } from '@/lib/pettyCash/fraudDetection';
 import sharp from 'sharp';
 
@@ -74,9 +75,11 @@ async function handlePost(request: NextRequest) {
         let pages: Array<Pick<RasterPage, 'buffer' | 'mime'>> = [];
 
         if (type === 'application/pdf') {
-            // Web rasterises page 1 with pdfjs (backend/lib/ocr/rasterize). pdfjs-dist is not a dependency of the
-            // mobile server, so PDF receipts are uploaded as evidence but not read by Vision AI here.
-            return NextResponse.json({ error: 'Unable to render PDF page for OCR analysis' }, { status: 422 });
+            const raster = await rasterizePdf(rawBytes, { maxPages: 1, maxEdge: 1600 });
+            if (!raster.pages.length) {
+                return NextResponse.json({ error: 'Unable to render PDF page for OCR analysis' }, { status: 422 });
+            }
+            pages = raster.pages.map(p => ({ buffer: p.buffer, mime: 'image/jpeg' as const }));
         } else if (['image/png', 'image/jpeg', 'image/webp'].includes(type)) {
             // Optimize image for vision extraction: cap dimensions to 1600px and compress to high quality JPEG
             try {
