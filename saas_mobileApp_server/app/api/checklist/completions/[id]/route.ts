@@ -98,7 +98,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     // AI scoring for photo steps that have no score yet, once the run is submitted. Web tries this
     // by calling its own score-photo URL without auth (always 401); here the scoring core is called
     // directly after the response is sent, so the submit never waits. scoreUnscoredItemsForCompletion
-    // checks the property's settings (basic mode / AI scoring off → nothing runs) and never throws.
+    // checks the property's settings like web (advanced mode or ai_scoring_enabled, else nothing runs)
+    // and never throws.
     if (updatePayload.status === "completed") {
       const propertyIdForScoring = existing.property_id;
       after(() => scoreUnscoredItemsForCompletion(id, propertyIdForScoring));

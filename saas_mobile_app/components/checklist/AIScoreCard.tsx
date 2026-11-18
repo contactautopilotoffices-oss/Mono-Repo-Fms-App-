@@ -45,6 +45,8 @@ interface Props {
   onRetake?: () => void;
   /** Detail only: shown when AI is on and the step has no score yet */
   onEvaluateNow?: () => void;
+  /** Detail only: replaces the read-only parameter list (web SOPAIParameterReview, 7708bdb2) */
+  breakdown?: React.ReactNode;
 }
 
 export default function AIScoreCard({
@@ -57,6 +59,7 @@ export default function AIScoreCard({
   threshold = 70,
   onRetake,
   onEvaluateNow,
+  breakdown,
 }: Props) {
   const { theme } = useTheme();
   const colors = Colors[theme];
@@ -183,7 +186,7 @@ export default function AIScoreCard({
           <Text style={{ fontSize: 8, fontFamily: 'Urbanist-Bold', color: '#64748B', textTransform: 'uppercase' }}>Saved Audit</Text>
         </View>
       </View>
-      <AIParameterBreakdown params={params} />
+      {breakdown ?? <AIParameterBreakdown params={params} />}
     </View>
   );
 }

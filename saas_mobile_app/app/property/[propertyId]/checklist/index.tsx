@@ -88,6 +88,8 @@ import {
   Search,
   Image as ImageIcon,
   Sparkles,
+  Brain,
+  ChevronLeft,
 } from "lucide-react-native";
 import * as ImagePicker from "expo-image-picker";
 import * as FileSystem from "expo-file-system";
@@ -101,6 +103,9 @@ import ChecklistQRModal from "@/components/checklist/ChecklistQRModal";
 import ChecklistDateField from "@/components/checklist/ChecklistDateField";
 import ChecklistSettingsPanel from "@/components/checklist/ChecklistSettingsPanel";
 import AIScoreCard from "@/components/checklist/AIScoreCard";
+import AIParameterReview from "@/components/checklist/AIParameterReview";
+import BenchmarkComparison from "@/components/checklist/BenchmarkComparison";
+import AILearningLoopPanel from "@/components/checklist/AILearningLoopPanel";
 import VisionLabModal from "@/components/checklist/VisionLabModal";
 import LayoutAnalyzerModal from "@/components/checklist/LayoutAnalyzerModal";
 import { toast } from "@/lib/toast";
@@ -179,6 +184,9 @@ interface SOPCompletionItem {
   ai_reference_used?: "cad" | "uploaded" | null;
   ai_photo_matches?: any[] | string | null;
   ai_analyzed_at?: string | null;
+  // Scorer verdicts (web 7708bdb2): rule-based pass, and "a checker must look at this step"
+  ai_pass?: boolean | null;
+  ai_needs_review?: boolean | null;
   // Admin rating 1-3 (sop_completion_items.satisfaction_rating)
   satisfaction_rating?: number | null;
   satisfaction_at?: string | null;
@@ -526,7 +534,7 @@ function CircularProgress({
 
 // ─── Main Screen ───────────────────────────────────────────────────────────────
 
-type SubView = "history" | "templates" | "settings" | "runner" | "detail";
+type SubView = "history" | "templates" | "settings" | "learning" | "runner" | "detail";
 type HistoryFilter = "all" | "due" | "missed" | "completed";
 type DueStatusEntry = { due: boolean; label: string; status: DueStatus };
 type HistoryItem =
@@ -967,6 +975,29 @@ export default function ChecklistScreen() {
   // Step sign-off: admins, or the approver set in checklist settings (same rule as the server route)
   const canApproveSteps = isAdmin || (!!user?.id && checklistSettings?.approver_user_id === user.id);
 
+  // Web SOPCompletionDetail canReview (7708bdb2): the server says whether this user may sign off steps
+  // and correct the AI on the open completion (admins or the assigned checker).
+  const [detailCanReview, setDetailCanReview] = useState(false);
+  const detailCompletionId = view === "detail" ? historyCompletion?.id : undefined;
+  useEffect(() => {
+    if (!detailCompletionId) {
+      setDetailCanReview(false);
+      return;
+    }
+    let cancelled = false;
+    checklistService
+      .getAiFeedback(detailCompletionId)
+      .then((data) => {
+        if (!cancelled) setDetailCanReview(Boolean(data?.can_review));
+      })
+      .catch(() => {
+        if (!cancelled) setDetailCanReview(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [detailCompletionId]);
+
   useEffect(() => {
     if (!propertyId) return;
     let cancelled = false;
@@ -1016,6 +1047,8 @@ export default function ChecklistScreen() {
           ai_reference_used: data.referenceUsed ?? null,
           ai_photo_matches: data.matches ?? null,
           ai_analyzed_at: new Date().toISOString(),
+          ...(typeof data.needs_review === "boolean" ? { ai_needs_review: data.needs_review } : {}),
+          ...(typeof data.pass === "boolean" ? { ai_pass: data.pass } : {}),
         };
         const apply = (prev: SOPCompletion | null) =>
           prev && prev.id === completionId
@@ -2432,6 +2465,7 @@ export default function ChecklistScreen() {
         step_approval_status: res.item?.step_approval_status ?? status,
         step_approval_notes: res.item?.step_approval_notes ?? notes,
         step_approved_at: res.item?.step_approved_at ?? new Date().toISOString(),
+        ...(typeof (res as any).ai_needs_review === "boolean" ? { ai_needs_review: (res as any).ai_needs_review } : {}),
       });
       setHistoryCompletion((prev) =>
         prev ? { ...prev, approval_status: (res.overallApprovalStatus as any) || prev.approval_status, approved_at: res.approved_at ?? prev.approved_at } : prev,
@@ -2570,6 +2604,10 @@ export default function ChecklistScreen() {
     if (view === "detail") {
       setHistoryCompletion(null);
       setView("history");
+      return true;
+    }
+    if (view === "learning") {
+      setView("settings");
       return true;
     }
     if (view === "templates" || view === "settings") {
@@ -3694,6 +3732,21 @@ export default function ChecklistScreen() {
                     </View>
                   ))}
 
+                  {/* Clean standard vs uploaded photo per reference angle, with the photo switcher
+                      (web SOPCompletionDetail "Photo Comparison", 7708bdb2 + 87d4355d) */}
+                  {compItem && normalizeItemPhotos(compItem).length > 0 && getRefPhotos(item as any).length > 0 && (
+                    <View style={{ marginTop: 12, marginLeft: 36 }}>
+                      <BenchmarkComparison
+                        benchmarks={getRefPhotos(item as any)}
+                        photos={normalizeItemPhotos(compItem)}
+                        matches={compItem.ai_photo_matches}
+                        itemScore={compItem.ai_cleanliness_score}
+                        checkedAt={compItem.checked_at}
+                        onPreview={(url) => setMediaViewer({ uri: url, type: "photo", title: item.title })}
+                      />
+                    </View>
+                  )}
+
                   {/* AI Cleanliness Score & Parameter Evaluation (web SOPCompletionDetail) */}
                   {compItem && normalizeItemPhotos(compItem).length > 0 &&
                     (aiEnabled || typeof compItem.ai_cleanliness_score === "number") && (
@@ -3706,6 +3759,18 @@ export default function ChecklistScreen() {
                         parameterScores={compItem.ai_parameter_scores}
                         referenceUsed={compItem.ai_reference_used}
                         onEvaluateNow={aiEnabled ? () => runAIScoring(historyCompletion.id, compItem.id) : undefined}
+                        breakdown={
+                          <AIParameterReview
+                            item={compItem}
+                            completionId={historyCompletion.id}
+                            stepTitle={item.title}
+                            canReview={detailCanReview && historyCompletion.status === "completed"}
+                            onPreviewImage={(url) => setMediaViewer({ uri: url, type: "photo", title: item.title })}
+                            onUpdated={(itemId, parameters, needsReview) =>
+                              patchHistoryItem(itemId, { ai_parameter_scores: parameters, ai_needs_review: needsReview })
+                            }
+                          />
+                        }
                       />
                     </View>
                   )}
@@ -3833,7 +3898,7 @@ export default function ChecklistScreen() {
                           <Text style={{ fontSize: 12, fontFamily: "Urbanist-Medium", color: colors.textSecondary, marginTop: 2 }}>{compItem.step_approval_notes}</Text>
                         </View>
                       )}
-                      {canApproveSteps && (
+                      {(canApproveSteps || detailCanReview) && (
                         <View style={{ marginTop: 8, gap: 8 }}>
                           <TextInput
                             value={stepNotes[compItem.id] !== undefined ? stepNotes[compItem.id] : compItem.step_approval_notes || ""}
@@ -4097,11 +4162,45 @@ export default function ChecklistScreen() {
               <ChevronRight size={16} color="#7C3AED" />
             </TouchableOpacity>
           )}
+          {/* Web SOPDashboard "AI Learning Loop" view (eb57a9c9) */}
+          <TouchableOpacity
+            onPress={() => switchView("learning")}
+            accessibilityLabel="Open AI Learning Loop"
+            style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: "#A7F3D0", backgroundColor: "#ECFDF5", marginTop: 12 }}
+          >
+            <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: "#059669", justifyContent: "center", alignItems: "center" }}>
+              <Brain size={18} color="#FFF" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 13, fontFamily: "Urbanist-ExtraBold", color: "#022C22" }}>AI Learning Loop</Text>
+              <Text style={{ fontSize: 11, fontFamily: "Urbanist-Medium", color: "#047857", marginTop: 2 }}>
+                Checker corrections the AI has learned, the steps waiting for review, and a live test of each rule
+              </Text>
+            </View>
+            <ChevronRight size={16} color="#059669" />
+          </TouchableOpacity>
           <ChecklistSettingsPanel
             propertyId={propertyId as string}
             members={propertyMembers}
             onSaved={(saved) => setChecklistSettings(saved)}
           />
+        </ScrollView>
+      ) : view === "learning" && isAdmin ? (
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120, gap: 12 }}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          <TouchableOpacity
+            onPress={() => switchView("settings")}
+            accessibilityLabel="Back to checklist settings"
+            style={{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", paddingVertical: 6 }}
+          >
+            <ChevronLeft size={16} color={colors.textSecondary} />
+            <Text style={{ fontSize: 12, fontFamily: "Urbanist-Bold", color: colors.textSecondary }}>Settings</Text>
+          </TouchableOpacity>
+          <AILearningLoopPanel propertyId={propertyId as string} />
         </ScrollView>
       ) : view === "templates" && isAdmin ? (
         <FlashList

@@ -85,6 +85,9 @@ export interface SOPCompletionItem {
   ai_reference_used?: 'cad' | 'uploaded' | null;
   ai_photo_matches?: any[] | string | null;
   ai_analyzed_at?: string | null;
+  // Scorer verdicts (web 7708bdb2; null on rows scored before the columns existed)
+  ai_pass?: boolean | null;
+  ai_needs_review?: boolean | null;
 }
 
 /** One entry of sop_completion_items.ai_parameter_scores (web score-photo response "parameters") */
@@ -92,8 +95,79 @@ export interface AIParameterScore {
   name: string;
   is_assessable?: boolean;
   score?: number | null;
-  status?: 'pass' | 'needs_attention' | 'fail' | 'not_in_frame' | string;
+  status?: 'pass' | 'needs_attention' | 'fail' | 'not_visible' | 'not_in_frame' | string;
   reason?: string;
+  // Strict review fields (web 7708bdb2)
+  expected_angle?: string | null;
+  found_in_photo_url?: string | null;
+  flagged?: boolean;
+  /** The scorer's own "Timestamp & Anti-Spoofing" row */
+  system?: boolean;
+  // Checker correction (web ai-feedback)
+  reviewer_status?: 'pass' | 'needs_attention' | 'fail' | 'not_visible' | string | null;
+  reviewer_verdict?: 'correct' | 'incorrect' | null;
+  reviewer_note?: string | null;
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
+}
+
+/** Bounding box from locate-defect: [ymin, xmin, ymax, xmax], each 0-1000 */
+export interface DefectBox {
+  box_2d: [number, number, number, number];
+  label?: string;
+}
+
+export type AIParamStatus = 'pass' | 'needs_attention' | 'fail' | 'not_visible';
+
+/** Web SOPAiLearningLoop shapes (GET /api/checklist/ai-learning-loop) */
+export interface LearnedRule {
+  id: string;
+  property_id: string;
+  checklist_item_id: string;
+  completion_id: string | null;
+  completion_item_id: string | null;
+  parameter_name: string;
+  parameter_key: string;
+  ai_status: string;
+  verdict: 'correct' | 'incorrect';
+  corrected_status: AIParamStatus | null;
+  guidance: string | null;
+  is_active: boolean;
+  created_at: string;
+  author: string;
+  property_name: string;
+  template_title: string;
+  step_title: string;
+  compiled_prompt_rule: string;
+}
+
+export interface LearningQueueItem {
+  id: string;
+  completion_id: string;
+  checklist_item_id: string;
+  step_title: string;
+  property_id: string;
+  property_name: string;
+  template_title: string;
+  ai_cleanliness_score: number | null;
+  ai_cleanliness_reason: string | null;
+  ai_parameter_scores: AIParameterScore[];
+  ai_needs_review: boolean | null;
+  ai_pass: boolean | null;
+  photo_url: string | null;
+  photos: Array<{ id?: string; url: string; captured_at?: string } | string>;
+  checked_at: string;
+  is_judged: boolean;
+}
+
+export interface LearningOverview {
+  agreement_rate: number;
+  total_rules: number;
+  active_rules: number;
+  judged_right: number;
+  judged_wrong: number;
+  pending_queue_count: number;
+  days: number;
 }
 
 /** Response of score-photo (web shape) */
@@ -104,6 +178,7 @@ export interface AIScoreResult {
   reason?: string;
   score?: number;
   pass?: boolean;
+  needs_review?: boolean;
   is_stale_image?: boolean;
   timestamp_detected?: string | null;
   parameters?: AIParameterScore[];
@@ -439,6 +514,52 @@ export const checklistService = {
       completionItemId,
       ...(force ? { force: true } : {}),
     });
+  },
+
+  // ── Checker corrections on AI verdicts (web sop/completions/[id]/ai-feedback) ──
+  async getAiFeedback(completionId: string) {
+    return aiFetch<{ can_review: boolean; feedback: any[]; feedback_available: boolean }>(
+      `/api/checklist/completions/${completionId}/ai-feedback`,
+      undefined,
+      'GET',
+    );
+  },
+
+  async submitAiFeedback(
+    completionId: string,
+    payload: {
+      completionItemId: string;
+      parameterName: string;
+      verdict: 'correct' | 'incorrect';
+      correctedStatus?: AIParamStatus | null;
+      guidance?: string;
+    },
+  ) {
+    return aiFetch<{ success: boolean; parameters: AIParameterScore[]; needs_review: boolean }>(
+      `/api/checklist/completions/${completionId}/ai-feedback`,
+      payload,
+    );
+  },
+
+  // ── Defect marks on a photo (web sop/completions/[id]/locate-defect) ──────
+  async locateDefect(completionId: string, payload: { imageUrl: string; parameterName: string; defectDescription: string }) {
+    return aiFetch<{ found: boolean; boxes: DefectBox[]; model_used?: string }>(
+      `/api/checklist/completions/${completionId}/locate-defect`,
+      payload,
+    );
+  },
+
+  // ── AI Learning Loop console (web sop/ai-learning-loop) ───────────────────
+  async getLearningLoop(propertyId: string) {
+    return aiFetch<{ overview: LearningOverview; rules: LearnedRule[]; queue: LearningQueueItem[] }>(
+      `/api/checklist/ai-learning-loop?propertyId=${encodeURIComponent(propertyId)}`,
+      undefined,
+      'GET',
+    );
+  },
+
+  async learningLoopAction<T = any>(payload: Record<string, unknown>) {
+    return aiFetch<T>('/api/checklist/ai-learning-loop', payload);
   },
 
   // ── AI Vision Lab (web sop/test-vision, org super admins only) ────────────

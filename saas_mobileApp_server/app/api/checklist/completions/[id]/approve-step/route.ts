@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
-import { isChecklistAdminRole } from "../../../_lib";
+import { canReviewChecklist } from "@/lib/sop/checklistAiReview";
 
 const STEP_STATUSES = ["approved", "rejected", "pending"];
 
@@ -11,8 +11,9 @@ const STEP_STATUSES = ["approved", "rejected", "pending"];
  * Body: { completionItemId, step_approval_status, step_approval_notes }
  * (also accepts { status, notes }, which is what the web detail screen actually sends).
  *
- * Web checks only that the caller is signed in. Here the caller must be a checklist admin
- * for the property, or the approver configured in checklist_property_settings.
+ * Who may approve: web's rule since 7708bdb2 (canReviewChecklist: property / org admins or the
+ * checker assigned in checklist_property_settings). The caller must also have access to the property.
+ * A decision other than "pending" clears the AI "needs review" flag (ai_needs_review), as on web.
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -39,15 +40,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     const access = await getPropertyAccess(auth.user.id, completion.property_id);
     if (!access.authorized) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    if (!isChecklistAdminRole(access.role)) {
-      const { data: settings } = await admin
-        .from("checklist_property_settings")
-        .select("approver_user_id")
-        .eq("property_id", completion.property_id)
-        .maybeSingle();
-      if (!settings?.approver_user_id || settings.approver_user_id !== auth.user.id) {
-        return NextResponse.json({ error: "Forbidden: only admins or the checklist approver can review steps" }, { status: 403 });
-      }
+    const { allowed } = await canReviewChecklist(auth.user.id, completion.property_id);
+    if (!allowed) {
+      return NextResponse.json({ error: "Only the assigned checker or a property admin can approve steps" }, { status: 403 });
     }
 
     const nowIso = new Date().toISOString();
@@ -58,13 +53,26 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     };
     if (notes !== undefined) updatePayload.step_approval_notes = notes;
 
-    const { data: updatedItem, error: itemError } = await admin
-      .from("sop_completion_items")
-      .update(updatePayload)
-      .eq("id", completionItemId)
-      .eq("completion_id", completionId)
-      .select("id, step_approval_status, step_approval_notes, step_approved_by, step_approved_at")
-      .maybeSingle();
+    // A checker decision resolves the AI "needs review" flag
+    if (status !== "pending") {
+      updatePayload.ai_needs_review = false;
+    }
+
+    const runUpdate = () =>
+      admin
+        .from("sop_completion_items")
+        .update(updatePayload)
+        .eq("id", completionItemId)
+        .eq("completion_id", completionId)
+        .select("id, step_approval_status, step_approval_notes, step_approved_by, step_approved_at")
+        .maybeSingle();
+
+    let { data: updatedItem, error: itemError } = await runUpdate();
+    if (itemError && "ai_needs_review" in updatePayload) {
+      // ai_needs_review column not migrated yet (web does the same retry)
+      delete updatePayload.ai_needs_review;
+      ({ data: updatedItem, error: itemError } = await runUpdate());
+    }
     if (itemError) {
       console.error("[saas-mobile-server] approve-step item error:", itemError);
       return NextResponse.json({ error: "Failed to update step approval" }, { status: 500 });
@@ -90,7 +98,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       if (compError) console.error("[saas-mobile-server] approve-step completion error:", compError);
     }
 
-    return NextResponse.json({ success: true, item: updatedItem, overallApprovalStatus, approved_at: approvedAt });
+    return NextResponse.json({
+      success: true,
+      item: updatedItem,
+      overallApprovalStatus,
+      approved_at: approvedAt,
+      // Flat field web returns since 7708bdb2 (the screen clears its "needs review" badge from it)
+      ai_needs_review: "ai_needs_review" in updatePayload ? false : undefined,
+    });
   } catch (error) {
     console.error("[saas-mobile-server] approve-step POST error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

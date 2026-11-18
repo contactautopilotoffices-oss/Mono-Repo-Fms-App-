@@ -3,7 +3,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
 import { scoreCompletionItem } from "@/lib/sop/scorePhoto";
 
-// Vision calls (engy.ai, then Groq) plus image prep can take well over the default timeout
+// Vision calls (engy.ai glm-5.3-flash → kimi-k3.1-pro at 25 s each, then Groq at 10 s) plus image prep.
+// Web sets 300; this server keeps 60 (hosting limit decision is the owner's).
 export const maxDuration = 60;
 export const runtime = "nodejs";
 
