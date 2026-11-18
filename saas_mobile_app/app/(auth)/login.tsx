@@ -359,7 +359,8 @@ export default function LoginScreen() {
     // Web login/page.tsx:354 ORG_PRIORITY also ranks org_super_admin above hr_head/hr. HR is read from ORGANIZATION
     // memberships only (web :324,363; the HR server grants HR authority from org roles, not property roles).
     const activeOrgRows = orgRows.filter((m) => m.is_active === true || m.is_active === null);
-    if (activeOrgRows.some((m) => m.role === 'org_super_admin')) {
+    // ops_super_admin follows org_super_admin (web ORG_PRIORITY :354) onto the same Ops home.
+    if (activeOrgRows.some((m) => m.role === 'org_super_admin' || m.role === 'ops_super_admin')) {
       router.replace('/super-admin' as any);
       return;
     }

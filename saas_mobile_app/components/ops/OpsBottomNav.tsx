@@ -1,0 +1,49 @@
+/** Floating bottom nav (00_05): icon + label, active tab is a dark navy pill. Home · Tickets · Scan · Properties · More. */
+import React from 'react';
+import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { House, Ticket, ScanLine, Building2, Menu } from 'lucide-react-native';
+import { OC, OF, shadowFloat } from './theme';
+
+export type OpsTab = 'home' | 'tickets' | 'scan' | 'properties' | 'more';
+
+const ITEMS: { key: OpsTab; label: string; Icon: any }[] = [
+  { key: 'home', label: 'Home', Icon: House },
+  { key: 'tickets', label: 'Tickets', Icon: Ticket },
+  { key: 'scan', label: 'Scan', Icon: ScanLine },
+  { key: 'properties', label: 'Properties', Icon: Building2 },
+  { key: 'more', label: 'More', Icon: Menu },
+];
+
+export const OPS_NAV_HEIGHT = 74;
+
+export default function OpsBottomNav({ active, onPress }: { active: OpsTab; onPress: (t: OpsTab) => void }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View pointerEvents="box-none" style={[s.wrap, { bottom: Math.max(insets.bottom, 10) + 6 }]}>
+      <View style={s.bar}>
+        {ITEMS.map(({ key, label, Icon }) => {
+          const on = key === active;
+          return (
+            <Pressable key={key} onPress={() => onPress(key)} style={s.item} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={label}>
+              <View style={[s.iconBox, on && s.iconBoxOn]}>
+                <Icon size={20} color={on ? '#fff' : OC.text} strokeWidth={on ? 2.2 : 1.9} />
+              </View>
+              <Text style={[s.label, on ? s.labelOn : null]}>{label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  wrap: { position: 'absolute', left: 16, right: 16 },
+  bar: { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 30, paddingVertical: 8, paddingHorizontal: 6, ...shadowFloat },
+  item: { flex: 1, alignItems: 'center' },
+  iconBox: { width: 42, height: 32, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  iconBoxOn: { backgroundColor: OC.navy },
+  label: { fontFamily: OF.body, fontWeight: '600', fontSize: 11, color: OC.textMuted, marginTop: 3 },
+  labelOn: { color: OC.text, fontFamily: OF.display, fontWeight: '600' },
+});

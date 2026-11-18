@@ -1,0 +1,123 @@
+/**
+ * Data for the Ops Super Admin home (components/ops). One call to GET /api/dashboard/ops-home
+ * returns every widget for "All properties" or one property; missing sections come back
+ * `available: false` and render as "—" instead of fake numbers.
+ */
+import { useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { serverApi } from '@/lib/serverApi';
+import { useAuth } from '@/hooks/useAuth';
+import type { OpsDashboardData, OpsProperty, Period } from '@/components/ops/types';
+import type { UserMembership } from '@/types/membership';
+
+export const EMPTY_OPS_DATA: OpsDashboardData = {
+  tickets: { raised: 0, resolved: 0, open: 0, critical: 0, inProgress: 0, review: 0, resolvedPct: 0, avgResolveHours: null, byProperty: [], topOpen: [] },
+  electricity: { available: false, total: 0, lastMonth: null, saving: null, alerts: 0, rows: [], footnote: null },
+  diesel: { available: false, total: 0, lastMonth: null, saving: null, alerts: 0, rows: [], footnote: null },
+  water: { available: false, total: 0, lastMonth: null, saving: null, alerts: 0, rows: [], footnote: null },
+  purchases: { available: false, totalValue: 0, poCount: 0, completedValue: 0, awaitingUtr: 0, billsAtRiskValue: 0, waitingApproval: 0, rows: [] },
+  checklists: { available: false, done: 0, total: 0, pending: 0, missed: 0, byTeam: [] },
+  pettyCash: { available: false, balance: 0, wallets: 0, toApprove: 0, toApproveAmount: 0 },
+  ppm: { available: false, dueToday: 0, compliancePct: 0, overdue: 0, next7: 0 },
+  attendance: { available: false, present: 0, total: 0, late: 0, absent: 0 },
+  material: { available: false, waiting: 0, needQuote: 0, oldestDays: null },
+  visitors: { available: false, checkedIn: 0, onSite: 0, checkedOut: 0 },
+};
+
+export const OPS_HOME_ROLES = ['org_super_admin', 'ops_super_admin'];
+
+export function isOpsHomeRole(membership: UserMembership | null | undefined) {
+  return OPS_HOME_ROLES.includes(String(membership?.org_role || '').toLowerCase());
+}
+
+export function roleLabel(membership: UserMembership | null | undefined) {
+  const r = String(membership?.org_role || '').toLowerCase();
+  if (r === 'ops_super_admin') return 'Ops Super Admin';
+  if (r === 'org_super_admin') return 'Org Super Admin';
+  return r ? r.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : 'Admin';
+}
+
+function shortName(name: string) {
+  // "Tower A, Andheri" → "Tower A"; "Lower Parel Hub" stays.
+  const first = name.split(/[,·|–-]/)[0].trim();
+  return first.length > 16 ? first.slice(0, 15) + '…' : first;
+}
+
+function initials(name: string) {
+  return name
+    .split(/\s+/)
+    .filter((w) => /[A-Za-z0-9]/.test(w[0] ?? ''))
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join('');
+}
+
+/** Properties of the org, from the server (falls back to the membership list while it loads). */
+export function useOpsProperties(): OpsProperty[] {
+  const { membership } = useAuth();
+  const orgId = membership?.org_id ?? '';
+  const { data } = useQuery({
+    queryKey: ['ops', 'properties', orgId],
+    enabled: !!orgId,
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const res = await serverApi.get<{ properties: { id: string; name: string; code?: string | null }[] }>('/api/dashboard/ops-home', { orgId, section: 'properties' });
+      if (res.error) throw new Error(res.error.message);
+      return res.data?.properties ?? [];
+    },
+  });
+  return useMemo(() => {
+    const src = data ?? (membership?.properties ?? []).map((p) => ({ id: p.id, name: p.name, code: p.code }));
+    return [...src]
+      .sort((a, b) => String(a.name).localeCompare(String(b.name)))
+      .map((p) => ({ id: p.id, name: p.name, code: p.code ?? null, shortName: shortName(p.name), initials: initials(p.name) || '•' }));
+  }, [data, membership?.properties]);
+}
+
+export interface OpsDashboardState {
+  data: OpsDashboardData;
+  isLoading: boolean;
+  isRefetching: boolean;
+  error: unknown;
+  refetch: () => void;
+}
+
+export function useOpsDashboard({ propertyId, period, properties }: { propertyId: string | null; period: Period; properties: OpsProperty[] }): OpsDashboardState {
+  const { membership } = useAuth();
+  const orgId = membership?.org_id ?? '';
+  const q = useQuery({
+    queryKey: ['ops', 'home', orgId, propertyId ?? 'all', period],
+    enabled: !!orgId,
+    staleTime: 2 * 60_000,
+    placeholderData: (prev) => prev,
+    queryFn: async () => {
+      const res = await serverApi.get<OpsDashboardData>('/api/dashboard/ops-home', { orgId, propertyId: propertyId ?? undefined, period });
+      if (res.error) throw new Error(res.error.message);
+      return res.data ?? EMPTY_OPS_DATA;
+    },
+  });
+
+  // Property names come from the shared list so chips, sheet and hero rows agree.
+  const data = useMemo(() => {
+    const d = q.data ?? EMPTY_OPS_DATA;
+    const names = new Map(properties.map((p) => [p.id, p.shortName]));
+    const rename = <T extends { propertyId: string; name: string }>(rows: T[]) => rows.map((r) => ({ ...r, name: names.get(r.propertyId) ?? r.name }));
+    return {
+      ...EMPTY_OPS_DATA,
+      ...d,
+      tickets: { ...EMPTY_OPS_DATA.tickets, ...d.tickets, byProperty: rename(d.tickets?.byProperty ?? []) },
+      electricity: { ...EMPTY_OPS_DATA.electricity, ...d.electricity, rows: rename(d.electricity?.rows ?? []) },
+      diesel: { ...EMPTY_OPS_DATA.diesel, ...d.diesel, rows: rename(d.diesel?.rows ?? []) },
+      water: { ...EMPTY_OPS_DATA.water, ...d.water, rows: rename(d.water?.rows ?? []) },
+      purchases: { ...EMPTY_OPS_DATA.purchases, ...d.purchases, rows: rename(d.purchases?.rows ?? []) },
+    } as OpsDashboardData;
+  }, [q.data, properties]);
+
+  return {
+    data,
+    isLoading: q.isLoading,
+    isRefetching: q.isRefetching && !q.isLoading,
+    error: q.error,
+    refetch: () => void q.refetch(),
+  };
+}

@@ -1,0 +1,527 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getAuthenticatedUser } from "@/lib/auth";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { loadTicketCaller } from "@/lib/ticketing/staffAccess";
+import { getISTDateBounds } from "@/lib/timezone";
+import { loadAlertRows, computeDeadlines } from "@/lib/electricity/tracker";
+
+/**
+ * GET /api/dashboard/ops-home?orgId=<uuid>[&propertyId=<uuid>][&period=today|month][&section=properties]
+ *
+ * Everything the mobile Ops Super Admin home (Figma "02 · Ops Super Admin", components/ops) shows,
+ * for all of an organisation's properties or one of them, in a single call.
+ *
+ * Access: master admin, or an org_super_admin / ops_super_admin of that organisation.
+ *
+ * Each section is computed independently; a section whose table is missing or whose query fails
+ * comes back `available: false` so the app shows "—" rather than a made-up number.
+ *
+ * Business rules are web's, reused as-is:
+ *  - tickets: status buckets and urgent priorities from web organizations/[orgId]/tickets-summary
+ *  - PPM: due today / overdue / next 7 days / completed % from web organizations/[orgId]/ppm-summary
+ *  - attendance: rostered vs checked-in (late = check-in after shift start) from web roster-coverage
+ *  - material requests: needs_quote / needs_decision buckets from web material-requests-summary
+ *  - electricity: month-to-date readings and the pace projection from web electricity/pace
+ *    (projected in ₹ as cost-to-date / day-of-month × days-in-month); spike alerts are the
+ *    electricity_reading_anomalies rows of the month; bills at risk from the bill tracker deadlines
+ *  - checklists: sop_completions due today (completed / missed / pending), as property-overview
+ *  - visitors: visitor_logs today (checked_in excludes pending/rejected approvals), as visitors/org
+ *  - petty cash: pc_report rows (wallet balance per requester, submitted/pending approval)
+ *  - purchases: po_tracker_rows for POs dated this month
+ */
+
+const OPS_ROLES = ["org_super_admin", "ops_super_admin", "master_admin"];
+
+const RESOLVED = ["closed", "satisfied", "resolved", "completed", "cancelled", "duplicate", "rejected"];
+const OPEN = ["open", "waitlist", "blocked"];
+const IN_PROGRESS = ["assigned", "in_progress", "paused", "work_started"];
+const URGENT = ["urgent", "high", "critical"];
+const PRIORITY_RANK: Record<string, number> = { critical: 0, urgent: 0, high: 1, medium: 2, low: 3 };
+
+const NEEDS_QUOTE = ["pending_quotation", "pending", "requested"];
+const NEEDS_DECISION = ["pending_approval", "quoted", "negotiating"];
+const IN_FLIGHT = ["approved", "ordered"];
+
+const ROW_CAP = 20000;
+
+type Admin = ReturnType<typeof createAdminClient>;
+type Prop = { id: string; name: string; code: string | null };
+
+const num = (v: unknown) => Number(v ?? 0) || 0;
+const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
+
+/** Today in IST as YYYY-MM-DD, plus helpers for month windows. */
+function istParts() {
+  const f = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" });
+  const today = f.format(new Date()); // en-CA → YYYY-MM-DD
+  const [y, m, d] = today.split("-").map(Number);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const monthStart = `${y}-${pad(m)}-01`;
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const prevY = m === 1 ? y - 1 : y;
+  const prevM = m === 1 ? 12 : m - 1;
+  const prevStart = `${prevY}-${pad(prevM)}-01`;
+  const prevEnd = `${prevY}-${pad(prevM)}-${pad(new Date(Date.UTC(prevY, prevM, 0)).getUTCDate())}`;
+  const plus7 = new Date(Date.UTC(y, m - 1, d + 7)).toISOString().slice(0, 10);
+  const tomorrow = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+  return { today, tomorrow, plus7, monthStart, prevStart, prevEnd, dayOfMonth: d, daysInMonth, billingMonth: `${y}-${pad(m)}` };
+}
+
+const isMissing = (e: any) => e && (e.code === "42P01" || e.code === "PGRST205" || /does not exist/i.test(String(e.message)));
+
+async function safe<T>(label: string, fn: () => Promise<T>, fallback: unknown): Promise<T | unknown> {
+  try {
+    return await fn();
+  } catch (e) {
+    console.error(`[ops-home] ${label}:`, e instanceof Error ? e.message : e);
+    return fallback;
+  }
+}
+
+async function rows<T = any>(q: any): Promise<T[]> {
+  const { data, error } = await q;
+  if (error) throw Object.assign(new Error(error.message), { code: error.code });
+  return (data || []) as T[];
+}
+
+export async function GET(request: NextRequest) {
+  const auth = await getAuthenticatedUser(request);
+  if (auth.response || !auth.user) {
+    return auth.response ?? NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const sp = new URL(request.url).searchParams;
+  const orgId = sp.get("orgId") || "";
+  const propertyId = sp.get("propertyId") || null;
+  const period = sp.get("period") === "month" ? "month" : "today";
+  if (!orgId) return NextResponse.json({ error: "orgId is required" }, { status: 400 });
+
+  let caller;
+  try {
+    caller = await loadTicketCaller(auth.user.id);
+  } catch {
+    return NextResponse.json({ error: "Could not check your access" }, { status: 500 });
+  }
+  const allowed = caller.isMasterAdmin || caller.orgMemberships.some((m) => m.organization_id === orgId && OPS_ROLES.includes(m.role));
+  if (!allowed) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+  const admin = createAdminClient();
+  const { data: propData, error: propErr } = await admin
+    .from("properties")
+    .select("id, name, code, is_active")
+    .eq("organization_id", orgId)
+    .order("name");
+  if (propErr) return NextResponse.json({ error: "Could not load properties" }, { status: 500 });
+  const allProps: Prop[] = ((propData || []) as any[])
+    .filter((p) => p.is_active !== false)
+    .map((p) => ({ id: p.id, name: p.name, code: p.code ?? null }));
+
+  if (sp.get("section") === "properties") {
+    return NextResponse.json({ success: true, data: { properties: allProps } });
+  }
+
+  if (propertyId && !allProps.some((p) => p.id === propertyId)) {
+    return NextResponse.json({ error: "Property not in this organisation" }, { status: 404 });
+  }
+  const props = propertyId ? allProps.filter((p) => p.id === propertyId) : allProps;
+  const ids = props.map((p) => p.id);
+  const nameOf = new Map(allProps.map((p) => [p.id, p.name]));
+  const t = istParts();
+
+  if (!ids.length) {
+    return NextResponse.json({ success: true, data: {} });
+  }
+
+  const [tickets, electricity, diesel, water, purchases, checklists, pettyCash, ppm, attendance, material, visitors] = await Promise.all([
+    safe("tickets", () => ticketsSection(admin, ids, period, !!propertyId, nameOf), undefined),
+    safe("electricity", () => electricitySection(admin, orgId, ids, t, nameOf), { available: false }),
+    safe("diesel", () => readingsSection(admin, "diesel", ids, t, nameOf), { available: false }),
+    safe("water", () => readingsSection(admin, "water", ids, t, nameOf), { available: false }),
+    safe("purchases", () => purchasesSection(admin, orgId, propertyId, t, nameOf), { available: false }),
+    safe("checklists", () => checklistsSection(admin, ids, t), { available: false }),
+    safe("pettyCash", () => pettyCashSection(admin, auth.user!.id, orgId, propertyId), { available: false }),
+    safe("ppm", () => ppmSection(admin, ids, t), { available: false }),
+    safe("attendance", () => attendanceSection(admin, ids, t), { available: false }),
+    safe("material", () => materialSection(admin, orgId, propertyId), { available: false }),
+    safe("visitors", () => visitorsSection(admin, orgId, propertyId), { available: false }),
+  ]);
+
+  return NextResponse.json({
+    success: true,
+    data: { tickets, electricity, diesel, water, purchases, checklists, pettyCash, ppm, attendance, material, visitors },
+  });
+}
+
+// ── Tickets ────────────────────────────────────────────────────────────────────
+async function ticketsSection(admin: Admin, ids: string[], period: "today" | "month", single: boolean, nameOf: Map<string, string>) {
+  const { start } = getISTDateBounds(period);
+  const list = await rows<any>(
+    admin
+      .from("tickets")
+      .select("id, title, status, priority, property_id, created_at, resolved_at, assigned_to")
+      .in("property_id", ids)
+      .gte("created_at", start)
+      .order("created_at", { ascending: false })
+      .range(0, ROW_CAP - 1),
+  );
+  const isResolved = (s: string) => RESOLVED.includes(s);
+  const isUrgentOpen = (r: any) => URGENT.includes(String(r.priority || "").toLowerCase()) && !isResolved(r.status) && r.status !== "pending_validation";
+
+  const byProp = new Map<string, { raised: number; open: number; resolved: number; critical: number }>();
+  for (const id of ids) byProp.set(id, { raised: 0, open: 0, resolved: 0, critical: 0 });
+  let open = 0, inProgress = 0, resolved = 0, review = 0, critical = 0;
+  let resolveHours = 0, resolveCount = 0;
+  for (const r of list) {
+    const p = byProp.get(r.property_id);
+    const st = String(r.status || "");
+    if (p) p.raised++;
+    if (OPEN.includes(st)) { open++; if (p) p.open++; }
+    else if (IN_PROGRESS.includes(st)) { inProgress++; if (p) p.open++; }
+    else if (st === "pending_validation") review++;
+    else if (isResolved(st)) { resolved++; if (p) p.resolved++; }
+    if (isUrgentOpen(r)) { critical++; if (p) p.critical++; }
+    if (isResolved(st) && r.resolved_at && r.created_at) {
+      const h = (new Date(r.resolved_at).getTime() - new Date(r.created_at).getTime()) / 3_600_000;
+      if (h >= 0) { resolveHours += h; resolveCount++; }
+    }
+  }
+
+  const byProperty = [...byProp.entries()]
+    .map(([propertyId, v]) => ({ propertyId, name: nameOf.get(propertyId) || "Property", ...v, resolvedPct: pct(v.resolved, v.raised) }))
+    .sort((a, b) => b.raised - a.raised || b.resolvedPct - a.resolvedPct);
+
+  let topOpen: any[] = [];
+  if (single) {
+    const openRows = list
+      .filter((r) => !isResolved(r.status))
+      .sort((a, b) => (PRIORITY_RANK[String(a.priority).toLowerCase()] ?? 9) - (PRIORITY_RANK[String(b.priority).toLowerCase()] ?? 9))
+      .slice(0, 3);
+    const userIds = [...new Set(openRows.map((r) => r.assigned_to).filter(Boolean))];
+    const names = new Map<string, string>();
+    if (userIds.length) {
+      const users = await rows<any>(admin.from("users").select("id, full_name").in("id", userIds));
+      for (const u of users) names.set(u.id, String(u.full_name || "").split(" ").map((w: string, i: number) => (i === 0 ? w : w[0] ? `${w[0]}.` : "")).join(" ").trim());
+    }
+    topOpen = openRows.map((r) => ({
+      id: r.id,
+      title: r.title || "Untitled ticket",
+      priority: String(r.priority || "medium").toLowerCase() === "urgent" ? "critical" : String(r.priority || "medium").toLowerCase(),
+      status: r.status,
+      assignee: r.assigned_to ? names.get(r.assigned_to) || null : null,
+      propertyId: r.property_id,
+      createdAt: r.created_at,
+    }));
+  }
+
+  return {
+    raised: list.length,
+    resolved,
+    open: open + inProgress,
+    critical,
+    inProgress,
+    review,
+    resolvedPct: pct(resolved, list.length),
+    avgResolveHours: resolveCount ? Math.round((resolveHours / resolveCount) * 10) / 10 : null,
+    byProperty,
+    topOpen,
+  };
+}
+
+// ── Electricity ───────────────────────────────────────────────────────────────
+async function electricitySection(admin: Admin, orgId: string, ids: string[], t: ReturnType<typeof istParts>, nameOf: Map<string, string>) {
+  const readings = await rows<any>(
+    admin
+      .from("electricity_readings")
+      .select("id, property_id, reading_date, final_units, computed_units, computed_cost")
+      .in("property_id", ids)
+      .gte("reading_date", t.prevStart)
+      .lte("reading_date", t.today)
+      .range(0, ROW_CAP - 1),
+  );
+  const anomalies = await rows<any>(
+    admin.from("electricity_reading_anomalies").select("id, property_id, reading_date").in("property_id", ids).gte("reading_date", t.monthStart).range(0, 999),
+  ).catch(() => [] as any[]);
+  const excluded = new Set(anomalies.map((a) => a.id));
+  const clean = readings.filter((r) => !excluded.has(r.id));
+  const cur = clean.filter((r) => r.reading_date >= t.monthStart);
+  const prev = clean.filter((r) => r.reading_date >= t.prevStart && r.reading_date <= t.prevEnd);
+  if (!cur.length && !prev.length) return { available: false };
+
+  const units = (r: any) => num(r.final_units ?? r.computed_units);
+  const per = new Map<string, { cost: number; units: number; prevCost: number }>();
+  for (const r of cur) {
+    const e = per.get(r.property_id) || { cost: 0, units: 0, prevCost: 0 };
+    e.cost += num(r.computed_cost);
+    e.units += units(r);
+    per.set(r.property_id, e);
+  }
+  for (const r of prev) {
+    const e = per.get(r.property_id) || { cost: 0, units: 0, prevCost: 0 };
+    e.prevCost += num(r.computed_cost);
+    per.set(r.property_id, e);
+  }
+  const project = (cost: number) => Math.round((cost / Math.max(1, t.dayOfMonth)) * t.daysInMonth);
+
+  const rowsOut = [...per.entries()]
+    .map(([propertyId, e]) => {
+      const projected = project(e.cost);
+      const delta = e.prevCost > 0 ? ((projected - e.prevCost) / e.prevCost) * 100 : 0;
+      return {
+        propertyId,
+        name: nameOf.get(propertyId) || "Property",
+        amount: projected,
+        qty: Math.round(e.units),
+        qtyLabel: `${compact(e.units)} kWh`,
+        highlight: delta >= 12 ? "warn" : delta <= -12 ? "good" : null,
+      };
+    })
+    .filter((r) => r.amount > 0 || r.qty > 0)
+    .sort((a, b) => b.amount - a.amount);
+
+  const total = rowsOut.reduce((s, r) => s + r.amount, 0);
+  const lastMonth = Math.round(prev.reduce((s, r) => s + num(r.computed_cost), 0));
+  const top = rowsOut[0];
+  return {
+    available: true,
+    total,
+    lastMonth: prev.length ? lastMonth : null,
+    saving: prev.length && lastMonth > total ? lastMonth - total : null,
+    alerts: anomalies.length,
+    rows: rowsOut,
+    footnote: top && total > 0 && rowsOut.length > 1 ? `Top consumer: ${top.name} · ${pct(top.amount, total)}%` : null,
+  };
+}
+
+// ── Diesel / Water (month to date vs last month, by property) ─────────────────
+async function readingsSection(admin: Admin, kind: "diesel" | "water", ids: string[], t: ReturnType<typeof istParts>, nameOf: Map<string, string>) {
+  const list =
+    kind === "diesel"
+      ? (await rows<any>(
+          admin.from("diesel_readings").select("property_id, reading_date, computed_consumed_litres, computed_cost").in("property_id", ids).gte("reading_date", t.prevStart).lte("reading_date", t.today).range(0, ROW_CAP - 1),
+        )).map((r) => ({ property_id: r.property_id, date: r.reading_date, qty: Math.max(0, num(r.computed_consumed_litres)), cost: Math.max(0, num(r.computed_cost)) }))
+      : (await rows<any>(
+          admin.from("water_readings").select("reading_date, quantity, computed_cost, source:water_sources!inner(property_id)").in("water_sources.property_id", ids).gte("reading_date", t.prevStart).lte("reading_date", t.today).range(0, ROW_CAP - 1),
+        )).map((r) => ({ property_id: (Array.isArray(r.source) ? r.source[0] : r.source)?.property_id, date: r.reading_date, qty: Math.max(0, num(r.quantity)), cost: Math.max(0, num(r.computed_cost)) }));
+
+  const cur = list.filter((r) => r.date >= t.monthStart && r.property_id);
+  const prev = list.filter((r) => r.date >= t.prevStart && r.date <= t.prevEnd);
+  if (!cur.length) return { available: false };
+
+  const per = new Map<string, { cost: number; qty: number }>();
+  for (const r of cur) {
+    const e = per.get(r.property_id) || { cost: 0, qty: 0 };
+    e.cost += r.cost;
+    e.qty += r.qty;
+    per.set(r.property_id, e);
+  }
+  const unit = kind === "diesel" ? "L" : "KL";
+  const rowsOut = [...per.entries()]
+    .map(([propertyId, e]) => ({
+      propertyId,
+      name: nameOf.get(propertyId) || "Property",
+      amount: Math.round(e.cost),
+      qty: Math.round(e.qty),
+      qtyLabel: `${compact(e.qty)} ${unit}`,
+      highlight: null,
+    }))
+    .sort((a, b) => b.amount - a.amount || b.qty - a.qty);
+  const total = rowsOut.reduce((s, r) => s + r.amount, 0);
+  const totalQty = rowsOut.reduce((s, r) => s + r.qty, 0);
+  const lastMonth = Math.round(prev.reduce((s, r) => s + r.cost, 0));
+  return {
+    available: true,
+    total,
+    lastMonth: prev.length ? lastMonth : null,
+    saving: null,
+    alerts: 0,
+    rows: rowsOut,
+    footnote: `${compact(totalQty)} ${unit} this month`,
+  };
+}
+
+// ── Purchases & bills ─────────────────────────────────────────────────────────
+async function purchasesSection(admin: Admin, orgId: string, propertyId: string | null, t: ReturnType<typeof istParts>, nameOf: Map<string, string>) {
+  let q = admin
+    .from("po_tracker_rows")
+    .select("po_id, po_amount, property_id, project_name, po_approval_state, paid_total, awaiting_utr, po_date")
+    .eq("organization_id", orgId)
+    .gte("po_date", t.monthStart)
+    .lte("po_date", t.today)
+    .range(0, ROW_CAP - 1);
+  if (propertyId) q = q.eq("property_id", propertyId);
+  const list = await rows<any>(q);
+  const live = list.filter((r) => r.po_approval_state !== "cancelled");
+
+  const per = new Map<string, { name: string; amount: number; count: number }>();
+  for (const r of live) {
+    const key = r.property_id || `project:${r.project_name || "Unassigned"}`;
+    const e = per.get(key) || { name: r.property_id ? nameOf.get(r.property_id) || "Property" : r.project_name || "Unassigned", amount: 0, count: 0 };
+    e.amount += num(r.po_amount);
+    e.count += 1;
+    per.set(key, e);
+  }
+
+  let billsAtRisk = 0;
+  const alerts = await loadAlertRows(orgId).catch(() => ({ provisioned: false }) as const);
+  if (alerts.provisioned) {
+    const scoped = propertyId ? alerts.data.filter((r) => r.property_id === propertyId) : alerts.data;
+    const d = computeDeadlines(scoped);
+    billsAtRisk = Math.round(num(d.money_at_risk?.discount_at_risk) + num(d.money_at_risk?.penalty_exposure));
+  }
+
+  // POs raised this month and still waiting for approval, plus any older ones still pending.
+  let pq = admin.from("po_tracker_rows").select("po_id", { count: "exact", head: true }).eq("organization_id", orgId).eq("po_approval_state", "pending_approval");
+  if (propertyId) pq = pq.eq("property_id", propertyId);
+  const { count: waiting } = await pq;
+
+  return {
+    available: true,
+    totalValue: Math.round(live.reduce((s, r) => s + num(r.po_amount), 0)),
+    poCount: live.length,
+    completedValue: Math.round(live.reduce((s, r) => s + num(r.paid_total), 0)),
+    awaitingUtr: live.filter((r) => r.awaiting_utr === true).length,
+    billsAtRiskValue: billsAtRisk,
+    waitingApproval: waiting || 0,
+    rows: [...per.entries()]
+      .map(([key, e]) => ({ propertyId: key, name: e.name, amount: Math.round(e.amount), qty: e.count, qtyLabel: `${e.count} PO${e.count === 1 ? "" : "s"}`, highlight: null }))
+      .sort((a, b) => b.amount - a.amount),
+  };
+}
+
+// ── Checklists today ──────────────────────────────────────────────────────────
+async function checklistsSection(admin: Admin, ids: string[], t: ReturnType<typeof istParts>) {
+  const { start, end } = getISTDateBounds("today");
+  const list = await rows<any>(
+    admin.from("sop_completions").select("id, status, template_id").in("property_id", ids).gte("due_at", start).lte("due_at", end).range(0, ROW_CAP - 1),
+  );
+  const templateIds = [...new Set(list.map((r) => r.template_id).filter(Boolean))];
+  const category = new Map<string, string>();
+  for (let i = 0; i < templateIds.length; i += 200) {
+    const tpl = await rows<any>(admin.from("sop_templates").select("id, category").in("id", templateIds.slice(i, i + 200)));
+    for (const x of tpl) category.set(x.id, x.category || "general");
+  }
+  const done = list.filter((r) => r.status === "completed").length;
+  const missed = list.filter((r) => r.status === "missed").length;
+  const teams = new Map<string, { done: number; total: number }>();
+  for (const r of list) {
+    const team = titleCase(category.get(r.template_id) || "general");
+    const e = teams.get(team) || { done: 0, total: 0 };
+    e.total++;
+    if (r.status === "completed") e.done++;
+    teams.set(team, e);
+  }
+  return {
+    available: list.length > 0,
+    done,
+    total: list.length,
+    pending: list.length - done - missed,
+    missed,
+    byTeam: [...teams.entries()].map(([team, v]) => ({ team, ...v })).sort((a, b) => b.total - a.total).slice(0, 3),
+  };
+}
+
+// ── Petty cash ────────────────────────────────────────────────────────────────
+async function pettyCashSection(admin: Admin, userId: string, orgId: string, propertyId: string | null) {
+  const { data, error } = await admin.rpc("pc_report", { actor: userId, org: orgId });
+  if (error) throw error;
+  const all: any[] = Array.isArray((data as any)?.rows) ? (data as any).rows : [];
+  const list = propertyId ? all.filter((r) => r.property_id === propertyId) : all;
+  const wallets = new Map<string, number>();
+  for (const r of list) {
+    if (num(r.paid) <= 0) continue;
+    wallets.set(r.requester_id, (wallets.get(r.requester_id) || 0) + num(r.balance));
+  }
+  const pending = list.filter((r) => ["submitted", "pending_approval"].includes(String(r.status)));
+  return {
+    available: list.length > 0,
+    balance: Math.round([...wallets.values()].reduce((s, v) => s + v, 0)),
+    wallets: wallets.size,
+    toApprove: pending.length,
+    toApproveAmount: Math.round(pending.reduce((s, r) => s + num(r.requested), 0)),
+    limit: null,
+  };
+}
+
+// ── PPM (web ppm-summary) ─────────────────────────────────────────────────────
+async function ppmSection(admin: Admin, ids: string[], t: ReturnType<typeof istParts>) {
+  const list = await rows<any>(admin.from("ppm_schedules").select("id, planned_date, done_date").in("property_id", ids).range(0, ROW_CAP - 1));
+  if (!list.length) return { available: false };
+  let completed = 0, dueToday = 0, overdue = 0, next7 = 0;
+  for (const r of list) {
+    if (r.done_date) { completed++; continue; }
+    if (!r.planned_date) continue;
+    const d = String(r.planned_date).slice(0, 10);
+    if (d === t.today) dueToday++;
+    else if (d < t.today) overdue++;
+    else if (d <= t.plus7) next7++;
+  }
+  return { available: true, dueToday, compliancePct: pct(completed, list.length), overdue, next7 };
+}
+
+// ── Attendance (web roster-coverage) ──────────────────────────────────────────
+async function attendanceSection(admin: Admin, ids: string[], t: ReturnType<typeof istParts>) {
+  const [roster, shifts, logs] = await Promise.all([
+    rows<any>(admin.from("staff_rosters").select("user_id, property_id, roster_date, shift_id").in("property_id", ids).eq("roster_date", t.today).range(0, ROW_CAP - 1)),
+    rows<any>(admin.from("shift_configurations").select("id, start_time, is_working_day").in("property_id", ids).range(0, ROW_CAP - 1)).catch((e) => {
+      if (isMissing(e)) return [] as any[];
+      throw e;
+    }),
+    rows<any>(admin.from("shift_logs").select("user_id, property_id, check_in_at").in("property_id", ids).gte("check_in_at", `${t.today}T00:00:00Z`).lt("check_in_at", `${t.tomorrow}T00:00:00Z`).range(0, ROW_CAP - 1)),
+  ]);
+  const shiftMap = new Map(shifts.map((s) => [s.id, s]));
+  const working = roster.filter((r) => !r.shift_id || shiftMap.get(r.shift_id)?.is_working_day !== false);
+  if (!working.length) return { available: false };
+  const scheduledByUser = new Map(working.map((r) => [r.user_id, r]));
+  const present = new Map<string, any>();
+  for (const l of logs) if (!present.has(l.user_id)) present.set(l.user_id, l);
+  let late = 0;
+  for (const [uid, log] of present) {
+    const r = scheduledByUser.get(uid);
+    const start = r?.shift_id ? shiftMap.get(r.shift_id)?.start_time : null;
+    if (start && String(log.check_in_at).slice(11, 19) > start) late++;
+  }
+  return { available: true, present: present.size, total: working.length, late, absent: Math.max(0, working.length - present.size) };
+}
+
+// ── Material requests (web material-requests-summary) ─────────────────────────
+async function materialSection(admin: Admin, orgId: string, propertyId: string | null) {
+  let q = admin.from("material_requests").select("id, status, created_at").eq("organization_id", orgId).order("created_at", { ascending: false }).range(0, 1999);
+  if (propertyId) q = q.eq("property_id", propertyId);
+  const list = await rows<any>(q);
+  const open = list.filter((r) => [...NEEDS_QUOTE, ...NEEDS_DECISION, ...IN_FLIGHT].includes(String(r.status)));
+  const days = (iso: string | null) => (iso ? Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000)) : 0);
+  const ages = open.map((r) => days(r.created_at));
+  return {
+    available: true,
+    waiting: open.filter((r) => NEEDS_DECISION.includes(String(r.status))).length,
+    needQuote: open.filter((r) => NEEDS_QUOTE.includes(String(r.status))).length,
+    oldestDays: ages.length ? Math.max(...ages) : null,
+  };
+}
+
+// ── Visitors today (visitors/org) ─────────────────────────────────────────────
+async function visitorsSection(admin: Admin, orgId: string, propertyId: string | null) {
+  const { start, end } = getISTDateBounds("today");
+  const base = () => {
+    let q = admin.from("visitor_logs").select("*", { count: "exact", head: true }).eq("organization_id", orgId).gte("checkin_time", start).lte("checkin_time", end);
+    if (propertyId) q = q.eq("property_id", propertyId);
+    return q;
+  };
+  const [total, inside, out] = await Promise.all([
+    base(),
+    base().eq("status", "checked_in").neq("approval_status", "pending").neq("approval_status", "rejected"),
+    base().eq("status", "checked_out"),
+  ]);
+  if (total.error) throw total.error;
+  return { available: true, checkedIn: total.count || 0, onSite: inside.count || 0, checkedOut: out.count || 0 };
+}
+
+function compact(n: number) {
+  const a = Math.abs(n);
+  if (a >= 1e6) return `${Math.round(n / 1e5) / 10}M`;
+  if (a >= 1e3) return `${Math.round(n / 100) / 10}K`;
+  return String(Math.round(n));
+}
+
+function titleCase(s: string) {
+  return s.replace(/[_-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}

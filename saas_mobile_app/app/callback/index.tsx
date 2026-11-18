@@ -203,7 +203,8 @@ export default function OAuthCallback() {
         // Landing order shared with password login (app/(auth)/login.tsx resolveAndRedirect) and app restart
         // (app/index.tsx): org_super_admin first, then an HR ORGANIZATION role → /hr (web login/page.tsx:354-364).
         // Property roles never land on HR: the HR server only grants HR authority from organization memberships.
-        if ((orgMems || []).some((m: any) => m?.role === 'org_super_admin')) {
+        // ops_super_admin follows org_super_admin (web ORG_PRIORITY) onto the same Ops home.
+        if ((orgMems || []).some((m: any) => m?.role === 'org_super_admin' || m?.role === 'ops_super_admin')) {
           router.replace('/super-admin');
           return;
         }

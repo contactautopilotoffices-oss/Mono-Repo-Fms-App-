@@ -70,7 +70,9 @@ export default function Index() {
   }
 
   // Route org super admin to the Lovable Super Admin Dashboard
-  if (membership.org_role === 'org_super_admin') {
+  // ops_super_admin ranks right after org_super_admin (web login/page.tsx ORG_PRIORITY :354) and gets the
+  // same org-wide Ops home (components/ops/OpsShell, Figma "02 · Ops Super Admin").
+  if (membership.org_role === 'org_super_admin' || membership.org_role === 'ops_super_admin') {
     return <Redirect href="/super-admin" />;
   }
 

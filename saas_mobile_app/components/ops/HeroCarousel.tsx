@@ -1,0 +1,398 @@
+/**
+ * Swipeable dark hero cards (02_01–02_04): Tickets · Electricity · Diesel & DG · Water · Purchases.
+ * The next card peeks on the right; dots and a caption line show where you are.
+ */
+import React, { useRef, useState } from 'react';
+import { View, Text, Pressable, ScrollView, StyleSheet, useWindowDimensions, NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { ChevronDown, ChevronRight } from 'lucide-react-native';
+import { OC, OF, OR, formatINR, heroRateColor } from './theme';
+import { Badge } from './primitives';
+import type { MoneyRow, Period, PurchasesSummary, TicketsSummary, UtilitySummary } from './types';
+
+export type HeroKey = 'tickets' | 'electricity' | 'diesel' | 'water' | 'purchases';
+const CAPTIONS: { key: HeroKey; label: string }[] = [
+  { key: 'tickets', label: 'Tickets' },
+  { key: 'electricity', label: 'Electricity' },
+  { key: 'diesel', label: 'Diesel & DG' },
+  { key: 'water', label: 'Water' },
+  { key: 'purchases', label: 'Purchases' },
+];
+
+const H_PAD = 20;
+const GAP = 12;
+const PEEK = 26;
+const CARD_HEIGHT = 300;
+
+export default function HeroCarousel({
+  propertyName,
+  tickets,
+  electricity,
+  diesel,
+  water,
+  purchases,
+  ticketPeriod,
+  onTicketPeriod,
+  onOpen,
+  loading,
+}: {
+  propertyName: string | null; // null = all properties
+  tickets: TicketsSummary;
+  electricity: UtilitySummary;
+  diesel: UtilitySummary;
+  water: UtilitySummary;
+  purchases: PurchasesSummary;
+  ticketPeriod: Period;
+  onTicketPeriod: (p: Period) => void;
+  onOpen: (key: HeroKey) => void;
+  loading?: boolean;
+}) {
+  const { width } = useWindowDimensions();
+  const cardW = width - H_PAD - PEEK - GAP;
+  const [index, setIndex] = useState(0);
+  const ref = useRef<any>(null);
+
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const i = Math.round(e.nativeEvent.contentOffset.x / (cardW + GAP));
+    if (i !== index) setIndex(Math.max(0, Math.min(CAPTIONS.length - 1, i)));
+  };
+  const goTo = (i: number) => ref.current?.scrollTo({ x: i * (cardW + GAP), animated: true });
+
+  const scope = propertyName ?? 'all properties';
+
+  return (
+    <View>
+      <ScrollView
+        ref={ref}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        decelerationRate="fast"
+        snapToInterval={cardW + GAP}
+        snapToAlignment="start"
+        contentContainerStyle={{ paddingHorizontal: H_PAD, gap: GAP }}
+        onScroll={onScroll}
+        scrollEventThrottle={32}
+      >
+        <HeroShell width={cardW} loading={loading}>
+          {propertyName ? (
+            <PropertyTicketsHero name={propertyName} t={tickets} period={ticketPeriod} onPeriod={onTicketPeriod} onOpen={() => onOpen('tickets')} />
+          ) : (
+            <AllTicketsHero t={tickets} period={ticketPeriod} onPeriod={onTicketPeriod} onOpen={() => onOpen('tickets')} />
+          )}
+        </HeroShell>
+        <HeroShell width={cardW} loading={loading}>
+          <UtilityHero
+            title={`Electricity · ${scope}`}
+            u={electricity}
+            unit="projected bill"
+            onOpen={() => onOpen('electricity')}
+          />
+        </HeroShell>
+        <HeroShell width={cardW} loading={loading}>
+          <UtilityHero title={`Diesel & DG · ${scope}`} u={diesel} unit="diesel spend" onOpen={() => onOpen('diesel')} />
+        </HeroShell>
+        <HeroShell width={cardW} loading={loading}>
+          <UtilityHero title={`Water · ${scope}`} u={water} unit="water spend" onOpen={() => onOpen('water')} />
+        </HeroShell>
+        <HeroShell width={cardW} loading={loading}>
+          <PurchasesHero p={purchases} onOpen={() => onOpen('purchases')} />
+        </HeroShell>
+      </ScrollView>
+
+      <View style={s.dots}>
+        {CAPTIONS.map((c, i) => (
+          <Pressable key={c.key} onPress={() => goTo(i)} hitSlop={6}>
+            <View style={[s.dot, i === index && s.dotOn]} />
+          </Pressable>
+        ))}
+      </View>
+      <Text style={s.caption} numberOfLines={1}>
+        {CAPTIONS.map((c, i) => (
+          <Text key={c.key} onPress={() => goTo(i)} style={i === index ? s.captionOn : null}>
+            {c.label}
+            {i < CAPTIONS.length - 1 ? ' · ' : ''}
+          </Text>
+        ))}
+      </Text>
+    </View>
+  );
+}
+
+function HeroShell({ width, children, loading }: { width: number; children: React.ReactNode; loading?: boolean }) {
+  return (
+    <LinearGradient colors={[OC.heroFrom, OC.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.card, { width }]}>
+      <View style={s.ringOuter} pointerEvents="none" />
+      <View style={s.ringInner} pointerEvents="none" />
+      {loading ? <HeroSkeleton /> : children}
+    </LinearGradient>
+  );
+}
+
+function HeroSkeleton() {
+  return (
+    <View style={{ gap: 12 }}>
+      <View style={[s.sk, { width: '45%' }]} />
+      <View style={[s.sk, { width: '35%', height: 26 }]} />
+      <View style={[s.sk, { width: '70%' }]} />
+      {[0, 1, 2, 3].map((i) => (
+        <View key={i} style={[s.sk, { width: '100%', height: 14, marginTop: 6 }]} />
+      ))}
+    </View>
+  );
+}
+
+function HeroTop({ title, chip, onChip }: { title: string; chip?: string; onChip?: () => void }) {
+  return (
+    <View style={s.top}>
+      <Text style={s.topTitle} numberOfLines={1}>
+        {title}
+      </Text>
+      {chip ? (
+        <Pressable onPress={onChip} style={s.periodChip} hitSlop={6}>
+          <Text style={s.periodText}>{chip}</Text>
+          <ChevronDown size={13} color="#fff" />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+function HeroFooter({ left, right, onRight }: { left: string; right: string; onRight: () => void }) {
+  return (
+    <View style={s.footer}>
+      <Text style={s.footLeft} numberOfLines={1}>
+        {left}
+      </Text>
+      <Pressable onPress={onRight} hitSlop={8} style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <Text style={s.footRight}>{right}</Text>
+        <ChevronRight size={14} color="#fff" />
+      </Pressable>
+    </View>
+  );
+}
+
+const periodLabel = (p: Period) => (p === 'today' ? 'Today' : 'This month');
+
+function AllTicketsHero({ t, period, onPeriod, onOpen }: { t: TicketsSummary; period: Period; onPeriod: (p: Period) => void; onOpen: () => void }) {
+  const rows = t.byProperty.slice(0, 4);
+  const more = Math.max(0, t.byProperty.length - rows.length);
+  return (
+    <View style={{ flex: 1 }}>
+      <HeroTop title="Tickets by property" chip={periodLabel(period)} onChip={() => onPeriod(period === 'today' ? 'month' : 'today')} />
+      <View style={s.bigRow}>
+        <Text style={s.big}>{t.raised}</Text>
+        <Text style={s.bigSub}>raised · {t.resolved} resolved</Text>
+      </View>
+      <Text style={s.stats}>
+        <Text style={{ color: OC.heroYellow }}>{t.open} open</Text>
+        {'    '}
+        <Text style={{ color: OC.heroGreen }}>{t.resolvedPct}% resolved</Text>
+        {'    '}
+        <Text style={{ color: OC.heroPink }}>{t.critical} critical</Text>
+      </Text>
+      <View style={{ marginTop: 10, flex: 1 }}>
+        {rows.length === 0 ? (
+          <Text style={[s.rowName, { color: OC.heroMuted, marginTop: 8 }]}>No tickets {period === 'today' ? 'today' : 'this month'}</Text>
+        ) : (
+          rows.map((r, i) => (
+            <TableRow key={r.propertyId} first={i === 0} name={r.name} mid={`${r.open} open`} bar={r.resolvedPct} barColor={heroRateColor(r.resolvedPct)} right={`${r.resolvedPct}%`} rightColor={heroRateColor(r.resolvedPct)} />
+          ))
+        )}
+      </View>
+      <HeroFooter left={more > 0 ? `+${more} more ${more === 1 ? 'property' : 'properties'}` : `${t.byProperty.length} properties`} right="View all" onRight={onOpen} />
+    </View>
+  );
+}
+
+function PropertyTicketsHero({ name, t, period, onPeriod, onOpen }: { name: string; t: TicketsSummary; period: Period; onPeriod: (p: Period) => void; onOpen: () => void }) {
+  const total = Math.max(1, t.resolved + t.inProgress + t.open + t.review);
+  const seg = [
+    { v: t.resolved, c: OC.heroGreen, label: 'Resolved' },
+    { v: t.inProgress, c: OC.heroYellow, label: 'In progress' },
+    { v: t.open, c: '#fff', label: 'Open' },
+    { v: t.review, c: '#C4B5FD', label: 'Review' },
+  ];
+  const list = t.topOpen.slice(0, 2);
+  const more = Math.max(0, t.open + t.inProgress + t.review - list.length);
+  return (
+    <View style={{ flex: 1 }}>
+      <HeroTop title={`Tickets at ${name}`} chip={periodLabel(period)} onChip={() => onPeriod(period === 'today' ? 'month' : 'today')} />
+      <View style={s.bigRow}>
+        <Text style={s.big}>{t.raised}</Text>
+        <Text style={s.bigSub}>raised{t.avgResolveHours != null ? ` · avg ${formatHours(t.avgResolveHours)} to resolve` : ''}</Text>
+      </View>
+      <View style={{ flexDirection: 'row', height: 6, gap: 3, marginTop: 10 }}>
+        {seg.filter((x) => x.v > 0).map((x) => (
+          <View key={x.label} style={{ flex: x.v / total, backgroundColor: x.c, borderRadius: 3 }} />
+        ))}
+        {t.raised === 0 && <View style={{ flex: 1, backgroundColor: OC.heroFaint, borderRadius: 3 }} />}
+      </View>
+      <View style={{ flexDirection: 'row', marginTop: 10 }}>
+        {seg.map((x) => (
+          <View key={x.label} style={{ flex: 1 }}>
+            <Text style={s.legendLabel}>{x.label}</Text>
+            <Text style={[s.legendValue, { color: x.c === '#fff' ? '#fff' : x.c }]}>{x.v}</Text>
+          </View>
+        ))}
+      </View>
+      <View style={{ marginTop: 12, gap: 8, flex: 1 }}>
+        {list.length === 0 ? (
+          <Text style={[s.rowName, { color: OC.heroMuted }]}>No open tickets</Text>
+        ) : (
+          list.map((tk) => (
+            <View key={tk.id} style={s.ticketRow}>
+              <Badge label={tk.priority} kind={tk.priority} />
+              <Text style={s.ticketTitle} numberOfLines={1}>
+                {tk.title}
+              </Text>
+              {tk.assignee ? (
+                <Text style={s.ticketAssignee} numberOfLines={1}>
+                  {tk.assignee}
+                </Text>
+              ) : null}
+            </View>
+          ))
+        )}
+      </View>
+      <HeroFooter left={more > 0 ? `${more} more open tickets` : 'All caught up'} right="View all" onRight={onOpen} />
+    </View>
+  );
+}
+
+function UtilityHero({ title, u, unit, onOpen }: { title: string; u: UtilitySummary; unit: string; onOpen: () => void }) {
+  const max = Math.max(1, ...u.rows.map((r) => r.amount));
+  const rows = u.rows.slice(0, 4);
+  return (
+    <View style={{ flex: 1 }}>
+      <HeroTop title={title} chip="This month" />
+      {!u.available ? (
+        <View style={{ flex: 1, justifyContent: 'center' }}>
+          <Text style={[s.bigSub, { marginLeft: 0 }]}>No readings logged this month yet.</Text>
+        </View>
+      ) : (
+        <>
+          <View style={s.bigRow}>
+            <Text style={s.big}>{formatINR(u.total)}</Text>
+            <Text style={s.bigSub}>{unit}</Text>
+          </View>
+          <Text style={s.stats}>
+            {u.lastMonth != null ? <Text style={{ color: OC.heroMuted }}>{formatINR(u.lastMonth)} last month</Text> : null}
+            {u.saving != null && u.saving > 0 ? (
+              <>
+                {'    '}
+                <Text style={{ color: OC.heroGreen }}>{formatINR(u.saving)}</Text>
+                <Text style={{ color: OC.heroMuted }}> saving</Text>
+              </>
+            ) : null}
+            {u.alerts > 0 ? (
+              <>
+                {'    '}
+                <Text style={{ color: OC.heroPink }}>{u.alerts}</Text>
+                <Text style={{ color: OC.heroMuted }}> {u.alerts === 1 ? 'spike alert' : 'spike alerts'}</Text>
+              </>
+            ) : null}
+          </Text>
+          <View style={{ marginTop: 10, flex: 1 }}>
+            {rows.map((r, i) => (
+              <MoneyTableRow key={r.propertyId} r={r} first={i === 0} max={max} />
+            ))}
+          </View>
+        </>
+      )}
+      <HeroFooter left={u.footnote ?? ''} right="View all" onRight={onOpen} />
+    </View>
+  );
+}
+
+function PurchasesHero({ p, onOpen }: { p: PurchasesSummary; onOpen: () => void }) {
+  const max = Math.max(1, ...p.rows.map((r) => r.amount));
+  return (
+    <View style={{ flex: 1 }}>
+      <HeroTop title="Purchases & bills" chip="This month" />
+      <View style={s.bigRow}>
+        <Text style={s.big}>{formatINR(p.totalValue)}</Text>
+        <Text style={s.bigSub}>{p.poCount} POs this month</Text>
+      </View>
+      <Text style={s.stats}>
+        <Text style={{ color: OC.heroGreen }}>{formatINR(p.completedValue)}</Text>
+        <Text style={{ color: OC.heroMuted }}> completed</Text>
+        {'    '}
+        <Text style={{ color: OC.heroYellow }}>{p.awaitingUtr}</Text>
+        <Text style={{ color: OC.heroMuted }}> awaiting UTR</Text>
+        {'    '}
+        <Text style={{ color: OC.heroPink }}>{formatINR(p.billsAtRiskValue)}</Text>
+        <Text style={{ color: OC.heroMuted }}> bills at risk</Text>
+      </Text>
+      <View style={{ marginTop: 10, flex: 1 }}>
+        {p.rows.slice(0, 4).map((r, i) => (
+          <MoneyTableRow key={r.propertyId} r={r} first={i === 0} max={max} />
+        ))}
+      </View>
+      <HeroFooter left={`${p.waitingApproval} POs waiting approval`} right="Approve" onRight={onOpen} />
+    </View>
+  );
+}
+
+function MoneyTableRow({ r, first, max }: { r: MoneyRow; first: boolean; max: number }) {
+  const color = r.highlight === 'warn' ? OC.heroYellow : r.highlight === 'good' ? OC.heroGreen : OC.heroWhiteBar;
+  return <TableRow first={first} name={r.name} mid={r.qtyLabel} bar={(r.amount / max) * 100} barColor={color} right={formatINR(r.amount)} rightColor={r.highlight ? color : '#fff'} />;
+}
+
+function TableRow({ name, mid, bar, barColor, right, rightColor, first }: { name: string; mid: string; bar: number; barColor: string; right: string; rightColor: string; first?: boolean }) {
+  return (
+    <View style={[s.tRow, !first && s.tRowBorder]}>
+      <Text style={s.rowName} numberOfLines={1}>
+        {name}
+      </Text>
+      <Text style={s.rowMid} numberOfLines={1}>
+        {mid}
+      </Text>
+      <View style={s.track}>
+        <View style={{ width: `${Math.max(4, Math.min(100, bar))}%`, height: '100%', backgroundColor: barColor, borderRadius: 3 }} />
+      </View>
+      <Text style={[s.rowRight, { color: rightColor }]} numberOfLines={1}>
+        {right}
+      </Text>
+    </View>
+  );
+}
+
+function formatHours(h: number) {
+  if (h < 1) return `${Math.max(1, Math.round(h * 60))} min`;
+  if (h < 48) return `${Math.round(h * 10) / 10} hr`.replace('.0 ', ' ');
+  return `${Math.round(h / 24)} days`;
+}
+
+const s = StyleSheet.create({
+  card: { height: CARD_HEIGHT, borderRadius: 24, padding: 16, overflow: 'hidden' },
+  ringOuter: { position: 'absolute', right: -40, top: -40, width: 190, height: 190, borderRadius: 95, borderWidth: 22, borderColor: 'rgba(255,255,255,0.05)' },
+  ringInner: { position: 'absolute', right: 2, top: 2, width: 106, height: 106, borderRadius: 53, backgroundColor: 'rgba(0,0,0,0.12)' },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  topTitle: { flex: 1, fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.heroMuted },
+  periodChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: OR.pill, paddingHorizontal: 10, paddingVertical: 4 },
+  periodText: { fontFamily: OF.displayMedium, fontSize: 11.5, color: '#fff' },
+  bigRow: { flexDirection: 'row', alignItems: 'flex-end', marginTop: 10 },
+  big: { fontFamily: OF.display, fontSize: 28, lineHeight: 34, color: '#fff' },
+  bigSub: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.heroMuted, marginLeft: 8, marginBottom: 6 },
+  stats: { fontFamily: OF.body, fontWeight: '600', fontSize: 12, marginTop: 4, color: OC.heroMuted },
+  tRow: { flexDirection: 'row', alignItems: 'center', height: 33 },
+  tRowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.12)' },
+  rowName: { flex: 1.25, fontFamily: OF.body, fontWeight: '600', fontSize: 13, color: '#fff' },
+  rowMid: { width: 70, textAlign: 'right', fontFamily: OF.body, fontWeight: '600', fontSize: 11, color: OC.heroMuted, marginRight: 10 },
+  track: { flex: 1, height: 5, borderRadius: 3, backgroundColor: OC.heroFaint, overflow: 'hidden' },
+  rowRight: { width: 52, textAlign: 'right', fontFamily: OF.display, fontSize: 12.5 },
+  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6 },
+  footLeft: { flex: 1, fontFamily: OF.body, fontWeight: '600', fontSize: 11.5, color: OC.heroMuted },
+  footRight: { fontFamily: OF.displayMedium, fontSize: 12, color: '#fff' },
+  legendLabel: { fontFamily: OF.body, fontWeight: '600', fontSize: 10.5, color: OC.heroMuted },
+  legendValue: { fontFamily: OF.display, fontSize: 15, marginTop: 1 },
+  ticketRow: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 7 },
+  ticketTitle: { flex: 1, fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: '#fff' },
+  ticketAssignee: { maxWidth: 70, fontFamily: OF.body, fontWeight: '600', fontSize: 11, color: OC.heroMuted },
+  dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 14 },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#CBD5DC' },
+  dotOn: { width: 22, backgroundColor: OC.navy },
+  caption: { textAlign: 'center', marginTop: 8, fontFamily: OF.body, fontWeight: '600', fontSize: 12, color: OC.textMuted },
+  captionOn: { color: OC.text, fontFamily: OF.display },
+  sk: { height: 10, borderRadius: 6, backgroundColor: 'rgba(255,255,255,0.10)' },
+});
