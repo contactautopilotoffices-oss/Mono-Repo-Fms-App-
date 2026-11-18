@@ -257,6 +257,26 @@ export default function TechDashboard({ propertyId }: TechDashboardProps) {
               </View>
             </TouchableOpacity>
           </View>
+          {/* Owner 2026-11-17 (web 6e828548): Meeting Room = the booking screen HR, CRM, IT and Design use
+              (property, then room and slot; no credits — 'tech' is a credit-free booking role). */}
+          <View style={[styles.cardGrid, { marginTop: 12 }]}>
+            <TouchableOpacity
+              style={[styles.hubCard, { backgroundColor: tp.fill(0.08), borderColor: tp.line(0.18) }]}
+              onPress={() => navigateTo('/book-room')}
+              activeOpacity={0.7}
+            >
+              <LinearGradient colors={['#8B5CF620', 'transparent']} style={StyleSheet.absoluteFill} />
+              <View style={[styles.hubIconCircle, { backgroundColor: '#8B5CF6' }]}>
+                <Ionicons name="calendar-outline" size={20} color="#FFFFFF" />
+              </View>
+              <Text style={[styles.hubCardTitle, { color: tp.text }]}>Meeting Room</Text>
+              <Text style={[styles.hubCardSubtitle, { color: tp.subtext }]}>Book a room at any property, no credits needed</Text>
+              <View style={styles.hubFooter}>
+                <Text style={[styles.hubFooterText, { color: '#8B5CF6' }]}>Book Room</Text>
+                <Ionicons name="arrow-forward" size={14} color="#8B5CF6" />
+              </View>
+            </TouchableOpacity>
+          </View>
         </Animated.View>
 
         {/* Utilities & Maintenance Grid */}

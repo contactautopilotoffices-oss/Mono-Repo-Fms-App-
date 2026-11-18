@@ -517,6 +517,8 @@ class PettyCashService {
       payment_ref: string;
       spend_mode: 'Operation' | 'Client';
       documents: PettyCashUpload[];
+      /** web 7789010e: true = no-bill mode (a chat screenshot may be attached); pc_expense then keeps the reason. */
+      has_no_bill?: boolean;
       no_bill_reason?: string;
       idempotency_key: string;
     }

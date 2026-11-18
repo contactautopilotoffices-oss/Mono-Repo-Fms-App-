@@ -8,6 +8,9 @@ import {
   TouchableOpacity,
   FlatList,
   Image,
+  TextInput,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -46,6 +49,20 @@ export default function PropertySwitcherModal({
     });
   }, [membership]);
 
+  // Property search (web 98e813ee OrgAdminDashboard property dropdown): matches name or code, cleared on close.
+  const [propertySearchQuery, setPropertySearchQuery] = React.useState('');
+  React.useEffect(() => {
+    if (!visible) setPropertySearchQuery('');
+  }, [visible]);
+  const filteredProperties = React.useMemo(() => {
+    if (!propertySearchQuery.trim()) return properties;
+    const q = propertySearchQuery.toLowerCase().trim();
+    return properties.filter((p) =>
+      (p.name && p.name.toLowerCase().includes(q)) ||
+      (p.code && p.code.toLowerCase().includes(q))
+    );
+  }, [properties, propertySearchQuery]);
+
   // Only show "All Properties" for org-level admins
   const canViewAllProperties = React.useMemo(() => {
     if (!membership) return false;
@@ -80,7 +97,7 @@ export default function PropertySwitcherModal({
       animationType="slide"
       onRequestClose={onClose}
     >
-      <View style={styles.overlay}>
+      <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <TouchableOpacity style={styles.backdrop} onPress={onClose} activeOpacity={1} />
         <View style={styles.content}>
           <View style={styles.header}>
@@ -90,8 +107,36 @@ export default function PropertySwitcherModal({
             </TouchableOpacity>
           </View>
 
+          <View style={styles.searchRow}>
+            <Ionicons name="search" size={16} color={tp.icon(0.5)} />
+            <TextInput
+              style={styles.searchInput}
+              placeholder={`Search ${properties.length} properties...`}
+              placeholderTextColor={tp.ink(0.4)}
+              value={propertySearchQuery}
+              onChangeText={setPropertySearchQuery}
+              autoCorrect={false}
+              autoCapitalize="none"
+              returnKeyType="search"
+              accessibilityLabel="Search properties"
+            />
+            {propertySearchQuery ? (
+              <TouchableOpacity onPress={() => setPropertySearchQuery('')} accessibilityLabel="Clear search" hitSlop={8}>
+                <Ionicons name="close-circle" size={18} color={tp.icon(0.5)} />
+              </TouchableOpacity>
+            ) : (
+              <Text style={styles.searchCount}>{properties.length} total</Text>
+            )}
+          </View>
+
           <FlatList
-            data={properties}
+            data={filteredProperties}
+            keyboardShouldPersistTaps="handled"
+            ListEmptyComponent={
+              propertySearchQuery.trim() ? (
+                <Text style={styles.emptyText}>No properties match "{propertySearchQuery}"</Text>
+              ) : null
+            }
             keyExtractor={(p) => p.id}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.list}
@@ -134,7 +179,7 @@ export default function PropertySwitcherModal({
           />
           <SafeAreaView edges={['bottom']} />
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -181,6 +226,36 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   list: {
     padding: 16,
+  },
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginHorizontal: 16,
+    marginTop: 12,
+    paddingHorizontal: 12,
+    minHeight: 44,
+    borderRadius: 12,
+    backgroundColor: tp.fill(0.05),
+    borderWidth: 1,
+    borderColor: tp.line(0.1),
+  },
+  searchInput: {
+    flex: 1,
+    color: tp.text,
+    fontSize: 14,
+    paddingVertical: 10,
+  },
+  searchCount: {
+    color: tp.ink(0.4),
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  emptyText: {
+    color: tp.ink(0.5),
+    fontSize: 13,
+    textAlign: 'center',
+    paddingVertical: 24,
   },
   item: {
     flexDirection: 'row',

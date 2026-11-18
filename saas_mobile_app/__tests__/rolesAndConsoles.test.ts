@@ -169,6 +169,11 @@ describe('Role Parity: Tech, IT, and Design Roles', () => {
       expect(isCreditFreeBookingRole('DESIGN')).toBe(true);
     });
 
+    it('tech books without credits (web 6e828548)', () => {
+      expect(CREDIT_FREE_BOOKING_ROLES).toContain('tech');
+      expect(isCreditFreeBookingRole('tech')).toBe(true);
+    });
+
     it('tenant and staff are not credit-free bookers', () => {
       expect(isCreditFreeBookingRole('tenant')).toBe(false);
       expect(isCreditFreeBookingRole('staff')).toBe(false);

@@ -286,7 +286,9 @@ export async function POST(request: NextRequest) {
     }
 
     // 4. mst_skills / resolver_stats sync (as web).
-    const RESOLVER_ROLES = ["mst", "staff"];
+    // Owner 2026-11-16 (web 196be13a): `soft_service_supervisor` is a resolver too, so an admin can give an existing
+    // supervisor the soft-service skill and have them join the soft-service assignment pool.
+    const RESOLVER_ROLES = ["mst", "staff", "soft_service_supervisor"];
     const isNewResolver = RESOLVER_ROLES.includes(newRole);
     const isOldResolver = RESOLVER_ROLES.includes(oldRole);
 

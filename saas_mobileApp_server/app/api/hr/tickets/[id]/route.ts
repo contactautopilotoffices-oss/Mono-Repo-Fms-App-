@@ -143,10 +143,60 @@ export async function GET(request: NextRequest, context: Ctx) {
     const authNames = await userNames(admin, [hrMgr, hrHead, director]);
     const managerName =
       !confOrAnon && t.employee_snapshot?.manager_name && t.employee_snapshot.manager_name !== "N/A" ? t.employee_snapshot.manager_name : null;
+
+    // Past level handlers from the audit logs & assigned_history (web 3b962b6c), so a completed step shows who
+    // actually handled it instead of the current assignee or the config owner. Same reading as web: the CREATED row
+    // (or the first assigned_history entry) is L1; each ESCALAT* row maps new/old level → assignee; the live level is
+    // the current handler. Logs are read newest-first, as web's query orders them.
+    const pastLevelAssigneeIds: Record<number, string> = {};
+    const rawAudit: any[] = auditRes.data || [];
+    const createdLog = rawAudit.find((l: any) => l.action === "CREATED");
+    if (createdLog?.new_values?.assigned_to) {
+      pastLevelAssigneeIds[1] = createdLog.new_values.assigned_to;
+    } else if (Array.isArray(t.assigned_history) && t.assigned_history.length > 0) {
+      pastLevelAssigneeIds[1] = t.assigned_history[0];
+    }
+    for (const log of rawAudit) {
+      const act = String(log.action || "").toUpperCase();
+      if (act.includes("ESCALAT")) {
+        const lvl = Number(log.new_values?.level || log.new_values?.current_level || act.match(/L(\d+)/)?.[1]);
+        const assignedId = log.new_values?.assigned_to || log.new_values?.assigned_to_user_id;
+        if (lvl && assignedId) pastLevelAssigneeIds[lvl] = assignedId;
+        const oldLvl = Number(log.old_values?.level || log.old_values?.current_level);
+        const oldAssigned = log.old_values?.assigned_to || log.old_values?.assigned_to_user_id;
+        if (oldLvl && oldAssigned && !pastLevelAssigneeIds[oldLvl]) pastLevelAssigneeIds[oldLvl] = oldAssigned;
+      }
+    }
+    if (t.current_level && t.assigned_to_user_id) pastLevelAssigneeIds[t.current_level] = t.assigned_to_user_id;
+
+    const historyUserMap = new Map<string, string>();
+    const neededUserIds = Array.from(new Set(Object.values(pastLevelAssigneeIds).filter(Boolean)));
+    if (neededUserIds.length > 0) {
+      try {
+        const { data: histUsers } = await admin.from("users").select("id, full_name, email").in("id", neededUserIds);
+        (histUsers || []).forEach((u: any) => {
+          historyUserMap.set(u.id, u.full_name || u.email || "Handler");
+        });
+      } catch (err) {
+        console.warn("[hr/tickets/[id]] history users for escalation flow:", err);
+      }
+    }
+
     const escalationFlow = [];
     for (let i = 1; i <= maxLevel; i++) {
-      const names = [...new Set(stepAssignees(cfg, type, i, t).map((cid) => ownerNames.get(cid)).filter(Boolean))];
-      let assignee = names.join(" & ");
+      let assignee = "";
+      // A. The active level: its current handler.
+      if (i === t.current_level && t.assigned_to?.full_name) assignee = t.assigned_to.full_name;
+      // B. A past, completed level: the actual handler from the audit history.
+      if (!assignee && i < t.current_level) {
+        const pastUid = pastLevelAssigneeIds[i];
+        if (pastUid && historyUserMap.has(pastUid)) assignee = historyUserMap.get(pastUid)!;
+      }
+      // C. Users configured for this level.
+      if (!assignee) {
+        const names = [...new Set(stepAssignees(cfg, type, i, t).map((cid) => ownerNames.get(cid)).filter(Boolean))];
+        assignee = names.join(" & ");
+      }
       if (!assignee && i === level && t.assigned_to) assignee = nameOf(t.assigned_to) || "";
       if (!assignee) {
         const meta = levelsMeta.find((l: any) => Number(l?.level) === i) || levelsMeta[i - 1];

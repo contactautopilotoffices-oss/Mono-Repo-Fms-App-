@@ -197,7 +197,7 @@ export default function PettyCashDetailScreen() {
       totalTokens,
       promptTokens: sum('prompt_tokens'),
       completionTokens: sum('completion_tokens'),
-      model: visionScans[0]?.metadata?.model || 'qwen3.8-27b',
+      model: visionScans[0]?.metadata?.model || 'glm-5.3-flash',
       costInr: (totalTokens / 1000) * 0.04,
     };
   }, [visionScans]);

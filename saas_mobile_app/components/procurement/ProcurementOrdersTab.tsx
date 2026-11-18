@@ -405,15 +405,15 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
   };
 
   const handleUploadComparative = () => {
-    // Web: the file is required; the total cost and the approver are optional.
-    if (!compFile) return toast.warning('File is required');
+    // Web baf5ef6f: a file OR a note is required; the total cost and the approver are optional.
+    if (!compFile && !compNotes.trim()) return toast.warning('Please attach a file or add a note to send for approval');
     const cost = compPrice.trim() ? parseFloat(compPrice) : null;
     if (cost !== null && !Number.isFinite(cost)) return toast.warning('Enter a valid total cost');
     run(
       'comp',
       async () => {
         await uploadMaterialRequestComparative(req.id, {
-          file: compFile,
+          file: compFile || null,
           total_cost: cost,
           notes: compNotes.trim(),
           approver_uid: compApproverId || null,
@@ -422,7 +422,7 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
         setCompPrice('');
         setCompNotes('');
       },
-      'Comparative uploaded for approval.'
+      'Comparative sent for approval.'
     );
   };
 
@@ -706,10 +706,12 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
                       <View style={[styles.badge, { backgroundColor: cc.bg }]}>
                         <Text style={[styles.badgeText, { color: toneText(cc.fg, isDark) }]}>{statusLabel(c.status)}</Text>
                       </View>
-                      {!!c.file_url && (
+                      {c.file_url ? (
                         <TouchableOpacity onPress={() => openDocumentUrl(c.file_url)}>
                           <Text style={{ color: toneText('#7CB9A8', isDark), fontWeight: '700', fontSize: 12 }}>View File</Text>
                         </TouchableOpacity>
+                      ) : (
+                        <Text style={{ color: subtextColor, fontWeight: '700', fontSize: 12 }}>Note Only</Text>
                       )}
                     </View>
                     <Text style={[styles.detail, { color: textColor, marginTop: 6, fontWeight: '700' }]}>
@@ -765,7 +767,7 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
 
               {canUploadComparative && (
                 <View style={[styles.uploadBox, { borderColor }]}>
-                  <Text style={[styles.small, { color: toneText('#7CB9A8', isDark), fontWeight: '800', marginBottom: 6 }]}>UPLOAD NEW COMPARATIVE</Text>
+                  <Text style={[styles.small, { color: toneText('#7CB9A8', isDark), fontWeight: '800', marginBottom: 6 }]}>SEND FOR APPROVAL / ADD COMPARATIVE</Text>
                   <ComparativeApproverPicker
                     organizationId={req.organization_id || ''}
                     propertyId={req.property_id || req.property?.id || ''}
@@ -776,8 +778,13 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
                   <TouchableOpacity style={[styles.fileBtn, { borderColor }]} onPress={pickComparativeFile}>
                     <Ionicons name="attach-outline" size={16} color={subtextColor} />
                     <Text style={[styles.small, { color: compFile ? textColor : subtextColor, marginLeft: 6, flex: 1 }]} numberOfLines={1}>
-                      {compFile ? compFile.name : 'Choose PDF / image / Excel'}
+                      {compFile ? compFile.name : 'Upload File / Image (Optional)'}
                     </Text>
+                    {compFile ? (
+                      <TouchableOpacity onPress={() => setCompFile(null)} accessibilityLabel="Clear file" hitSlop={8}>
+                        <Text style={{ color: '#F43F5E', fontWeight: '700', fontSize: 12 }}>Clear</Text>
+                      </TouchableOpacity>
+                    ) : null}
                   </TouchableOpacity>
                   <TextInput
                     style={input}
@@ -789,14 +796,14 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
                   />
                   <TextInput
                     style={[input, { height: 60, textAlignVertical: 'top' }]}
-                    placeholder="Notes / Vendor info (optional)"
+                    placeholder="Notes / Vendor info / Reason (Required if no file attached)"
                     placeholderTextColor="#94A3B8"
                     multiline
                     value={compNotes}
                     onChangeText={setCompNotes}
                   />
                   <View style={styles.actions}>
-                    {btn('comp', 'Upload Comparative', '#0F172A', handleUploadComparative, 'cloud-upload-outline', !compFile)}
+                    {btn('comp', 'Send for Approval', '#0F172A', handleUploadComparative, 'cloud-upload-outline', !compFile && !compNotes.trim())}
                   </View>
                 </View>
               )}

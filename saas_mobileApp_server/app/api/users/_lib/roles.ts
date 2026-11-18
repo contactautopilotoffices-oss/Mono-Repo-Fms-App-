@@ -53,4 +53,6 @@ export const UPDATE_ALLOWED_ROLES = new Set<string>([
 export const RESOLVER_SKILLS: Record<string, string[]> = {
   mst: ["technical", "plumbing", "vendor"],
   staff: ["soft_services", "technical"],
+  // Owner 2026-11-16 (web 196be13a): a supervisor resolves soft-service work only (no `technical`, unlike staff).
+  soft_service_supervisor: ["soft_services"],
 };

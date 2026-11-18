@@ -32,7 +32,7 @@ import { getBookablePropertiesApi, type BookableProperty } from '@/services/meet
 import { mmkvAsyncStorage } from '@/utils/storage';
 
 const LAST_PROPERTY_KEY = 'book_room_last_property';
-const FORBIDDEN_MESSAGE = 'Meeting room booking is available for HR and CRM teams only.';
+const FORBIDDEN_MESSAGE = 'Meeting room booking is available for HR, CRM, IT, Design and Tech teams only.';
 
 type Tab = 'rooms' | 'bookings';
 

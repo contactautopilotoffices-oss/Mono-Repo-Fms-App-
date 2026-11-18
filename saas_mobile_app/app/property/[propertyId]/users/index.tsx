@@ -55,6 +55,7 @@ import {
   ORG_LEVEL_ROLES,
   SKILL_OPTIONS,
   SKILL_EDIT_ROLES,
+  SKILL_EDIT_OPTIONS,
   type DirectoryStatusFilter,
 } from '@/services/userService';
 import PropertyAccessPanel from '@/components/users/PropertyAccessPanel';
@@ -544,7 +545,7 @@ function UserDetailSheet({
     return current && !options.includes(current) ? [current, ...options] : options;
   }, [scope, permissions.canManageOrganization, user]);
 
-  const skillChoices = SKILL_EDIT_ROLES.includes(selectedRole) ? SKILL_OPTIONS[selectedRole] ?? [] : [];
+  const skillChoices = SKILL_EDIT_ROLES.includes(selectedRole) ? SKILL_EDIT_OPTIONS[selectedRole] ?? [] : [];
 
   const savingRef = useRef(false);
   async function handleUpdateRole() {

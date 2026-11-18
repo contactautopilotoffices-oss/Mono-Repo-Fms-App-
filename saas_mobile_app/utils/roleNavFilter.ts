@@ -32,7 +32,8 @@ import { isRouteEnabled } from './moduleFilter';
  *    mobile security menu (security/index.tsx:204) and CAPABILITY_MATRIX give it (unsure → allow).
  *  soft service (soft_service_manager/_supervisor/_staff, soft_services, housekeeping_manager)
  *    dashboard/page.tsx:33-36, UnifiedDashboard.tsx:263 → SoftServiceManagerDashboard.tsx:44 tabs
- *    stock, scanner, checklist. `tickets` is not on web: kept (GlobalBottomNav shows it, unsure).
+ *    stock, scanner, requests (web 196be13a: manager + supervisor), checklist. `tickets` stays allowed for the
+ *    whole group (GlobalBottomNav shows it to everyone).
  *  tenant (+tenant_user, client, resident, tenant_admin)
  *    UnifiedDashboard.tsx:257, layout.tsx:207-211 → TenantDashboard.tsx:34 tabs requests, visitors,
  *    room_booking, ppm (read-only PPM calendar, :580).

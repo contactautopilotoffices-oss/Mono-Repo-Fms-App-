@@ -224,10 +224,12 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Skills (staff / mst): mst_skills mapping + resolver_stats for the property (as web).
+    // Skills (staff / mst / soft_service_supervisor): mst_skills mapping + resolver_stats for the property (as web).
+    // Owner 2026-11-16 (web 196be13a): `soft_service_supervisor` is included so the soft service skills the invite
+    // form offers that role are stored and a resolver row is seeded (limited to soft_services via RESOLVER_SKILLS).
     const skills = Array.isArray(body.skills) ? body.skills.filter((s) => typeof s === "string") : [];
     const effectiveSkills = skills.length > 0 ? skills : body.specialization ? [body.specialization] : [];
-    if ((role === "staff" || role === "mst") && effectiveSkills.length > 0) {
+    if ((role === "staff" || role === "mst" || role === "soft_service_supervisor") && effectiveSkills.length > 0) {
       for (const skillCode of effectiveSkills) {
         const { error: skillError } = await adminClient.from("mst_skills").insert({ user_id: createdUserId, skill_code: skillCode });
         if (skillError && !skillError.message.toLowerCase().includes("duplicate key")) {

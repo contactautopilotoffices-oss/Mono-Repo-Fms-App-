@@ -380,8 +380,17 @@ export const SKILL_OPTIONS: Record<string, Array<{ code: string; label: string }
   ],
 };
 
-/** Roles whose skills are edited from the directory (web: mst / staff). */
-export const SKILL_EDIT_ROLES = ["mst", "staff"];
+/** Roles whose skills are edited from the directory (web UserDirectory SKILL_OPTIONS keys: mst / staff /
+ *  soft_service_supervisor — owner 2026-11-16, web 196be13a). */
+export const SKILL_EDIT_ROLES = ["mst", "staff", "soft_service_supervisor"];
+
+/** Directory skill checkboxes (web UserDirectory SKILL_OPTIONS). A supervisor gets only Soft Services here — the
+ *  skill that puts them in the soft-service assignment pool (unlike the invite form, which also offers Housekeeping). */
+export const SKILL_EDIT_OPTIONS: Record<string, Array<{ code: string; label: string }>> = {
+  mst: SKILL_OPTIONS.mst,
+  staff: SKILL_OPTIONS.staff,
+  soft_service_supervisor: [{ code: "soft_services", label: "Soft Services" }],
+};
 
 /** Web UserDirectory formatRole. */
 export function formatRoleLabel(role?: string | null): string {

@@ -179,7 +179,8 @@ export const CAPABILITY_MATRIX: Record<RoleKey, CapabilityMatrix> = {
     },
     soft_service_supervisor: {
         stock: ['view', 'create', 'update', 'delete'],
-        tickets: ['view', 'approve'],
+        // Owner 2026-11-16 (web 196be13a): a supervisor raises requests, so `create` sits alongside view/approve.
+        tickets: ['view', 'create', 'approve'],
         dashboards: ['view'],
         reports: ['view'],
         sop: ['view', 'update']

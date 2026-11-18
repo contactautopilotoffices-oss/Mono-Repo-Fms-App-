@@ -1,9 +1,11 @@
 /**
  * ExpenseCard — one row of web components/pettyCash/ExpenseTable.tsx as a card.
  * Buttons appear exactly when web shows them:
- *   onReview  (accounts, request not closed, expense not withdrawn) → Accept / Reject proof (or expense)
+ *   onReview  (accounts, request not closed, expense not withdrawn) → Accept / Reject proof (or expense / declaration)
  *   onCorrect (requester, review_status 'rejected')                  → Replace proof
  *   onWithdraw(requester or accounts, request not closed, 'rejected')→ Withdraw expense
+ * A no-bill expense (no_bill_reason set, web 7789010e) shows a "Chat / Approval Proof" or "No Bill Declared" tag
+ * plus its reason, whether or not a chat screenshot is attached.
  */
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
@@ -78,26 +80,39 @@ export default function ExpenseCard({
       </View>
       {expense.review_remarks ? <Text style={[styles.meta, { color: colors.textSecondary }]}>“{expense.review_remarks}”</Text> : null}
       <View style={styles.bills}>
+        {expense.no_bill_reason ? (
+          <View style={[styles.badge, styles.noBillTag, { backgroundColor: hasBills ? `${colors.warning}1A` : colors.background }]}>
+            <Ionicons name="chatbox-ellipses-outline" size={12} color={hasBills ? colors.warning : colors.textSecondary} />
+            <Text style={[styles.badgeText, { color: hasBills ? colors.warning : colors.textSecondary, textTransform: 'none' }]}>
+              {hasBills ? 'Chat / Approval Proof' : 'No Bill Declared'}
+            </Text>
+          </View>
+        ) : null}
         {hasBills ? (
           expense.documents!.map((bill) => (
             <PressableScale key={bill.id} haptic="select" style={styles.bill} onPress={() => openPettyCashDocument(org, bill.id, bill.file_name)}>
-              <Ionicons name="document-text-outline" size={15} color={colors.primary} />
+              <Ionicons
+                name={expense.no_bill_reason ? 'chatbox-ellipses-outline' : 'document-text-outline'}
+                size={15}
+                color={expense.no_bill_reason ? colors.warning : colors.primary}
+              />
               <Text style={[styles.billText, { color: colors.primary }]} numberOfLines={1}>
                 {bill.file_name}
                 {bill.superseded_by ? ' (replaced)' : ''}
               </Text>
             </PressableScale>
           ))
-        ) : (
-          <Text style={[styles.meta, { color: colors.textTertiary }]}>
-            No bill attached{expense.no_bill_reason ? ` — Reason: ${expense.no_bill_reason}` : ''}
-          </Text>
-        )}
+        ) : !expense.no_bill_reason ? (
+          <Text style={[styles.meta, { color: colors.textTertiary }]}>No bill attached</Text>
+        ) : null}
+        {expense.no_bill_reason ? (
+          <Text style={[styles.meta, { color: colors.textSecondary, fontStyle: 'italic' }]}>Reason: {expense.no_bill_reason}</Text>
+        ) : null}
       </View>
       <View style={styles.actions}>
         {onReview && expense.review_status !== 'withdrawn' ? (
           <>
-            <PcButton compact icon="checkmark" label={hasBills ? 'Accept proof' : 'Accept expense'} disabled={busy} onPress={() => onReview(expense.id, 'accepted')} />
+            <PcButton compact icon="checkmark" label={expense.no_bill_reason ? (hasBills ? 'Accept proof' : 'Accept declaration') : hasBills ? 'Accept bill' : 'Accept expense'} disabled={busy} onPress={() => onReview(expense.id, 'accepted')} />
             <PcButton compact tone="danger" icon="close" label={hasBills ? 'Reject proof' : 'Reject expense'} disabled={busy} onPress={() => onReview(expense.id, 'rejected')} />
           </>
         ) : null}
@@ -125,6 +140,7 @@ const styles = StyleSheet.create({
   badge: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
   badgeText: { fontSize: 11, fontWeight: '700', textTransform: 'capitalize' },
   bills: { marginTop: 8, gap: 4 },
+  noBillTag: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' },
   bill: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32 },
   billText: { fontSize: 13, flex: 1 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },

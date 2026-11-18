@@ -477,8 +477,9 @@ export interface BookableProperty {
   room_count: number;
 }
 
-/** HR and CRM org roles book rooms for free across the org's properties (web creditFreeRoles.ts). */
-export const CREDIT_FREE_BOOKING_ROLES = ['hr', 'hr_head', 'hr_manager', 'hr_ops', 'bd_rep', 'bd_admin', 'bd_super_admin', 'it', 'design'];
+/** HR, CRM, IT, Design and Tech org roles book rooms for free across the org's properties (web creditFreeRoles.ts;
+ *  'tech' added by web 6e828548 for the Tech console's Meeting Room tab). */
+export const CREDIT_FREE_BOOKING_ROLES = ['hr', 'hr_head', 'hr_manager', 'hr_ops', 'bd_rep', 'bd_admin', 'bd_super_admin', 'it', 'design', 'tech'];
 
 export function isCreditFreeBookingRole(role?: string | null): boolean {
   return !!role && CREDIT_FREE_BOOKING_ROLES.includes(String(role).toLowerCase());

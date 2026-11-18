@@ -6,7 +6,8 @@ import { canActOnComparative, getComparativeActor } from "../../../_lib/comparat
 
 /**
  * POST /api/procurement/requests/[id]/comparatives — port of web POST (upload a comparative).
- * Body: { file_url, total_cost?, vendor_details?, notes?, approver_uid? }
+ * Body: { file_url?, total_cost?, vendor_details?, notes?, approver_uid? } — web baf5ef6f: a file OR a note
+ * is enough to send the request for approval.
  *
  * Same rule as web: only the request's assignee or an org_super_admin / master_admin may
  * upload (mobile also accepts a master-admin profile, and requires the assignee to still
@@ -24,7 +25,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     const body = await request.json().catch(() => ({}));
     const { file_url, total_cost, vendor_details, notes, approver_uid } = body ?? {};
-    if (!file_url) return NextResponse.json({ error: "Missing file URL" }, { status: 400 });
+    const trimmedNotes = typeof notes === "string" ? notes.trim() : "";
+
+    // Allow sending for approval with either an attachment OR notes (web baf5ef6f)
+    if (!file_url && !trimmedNotes) {
+      return NextResponse.json({ error: "Please attach a file or provide a note explaining the request" }, { status: 400 });
+    }
 
     const admin = createAdminClient();
     const { data: mRequest } = await admin
@@ -54,10 +60,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       .from("material_request_comparatives")
       .insert({
         request_id: requestId,
-        file_url,
+        file_url: file_url || null,
         total_cost: Number.isFinite(parsedCost as number) ? parsedCost : null,
         vendor_details: vendor_details ?? null,
-        notes: notes ?? null,
+        notes: trimmedNotes || null,
         approver_uid: approver_uid || null,
         status: "pending_approval",
         created_by: userId,

@@ -4,6 +4,8 @@
  * Params: requestId (required), correctionId (optional: replace the proof of a rejected expense).
  * Same rules as web: amount ≤ request balance (paise-exact), bill mandatory above the property's
  * petty_cash_proof_threshold (default ₹500), otherwise a no-bill reason (≥10 chars) when nothing is attached,
+ * or a "No bill" mode (web 7789010e) where a chat / WhatsApp approval screenshot is attached as proof and the reason
+ * is kept (has_no_bill: true → pc_expense preserves no_bill_reason even with a document),
  * bill date not before the request date, description ≥ 3 chars, Vision AI OCR prefill, Fraud Guard
  * (exact UTR reuse in this request blocks; same amount/date/vendor only warns), one idempotency key per form.
  * Saves with POST /api/petty-cash/[id]/expenses, or PATCH /expenses/[expenseId] { action: 'correct' }.
@@ -65,6 +67,14 @@ function findClientDuplicates(
   }
   return { clientDuplicate: null, clientSimilar: similar };
 }
+
+// Web ExpenseForm "Quick reason" chips for the no-bill mode.
+const NO_BILL_QUICK_REASONS = [
+  { label: 'Auto / Cab', text: 'Auto / cab fare — unmetered driver gives no printed bill' },
+  { label: 'Daily Wage Labor', text: 'Daily wage coolie / loading labor payment' },
+  { label: 'Tea & Refreshment', text: 'Tea and pantry refreshments from local tea stall' },
+  { label: 'Local Small Vendor', text: 'Emergency local hardware / stationery from unorganized shop' },
+];
 
 export default function RecordExpenseScreen() {
   const { colors } = useTheme();
@@ -156,13 +166,15 @@ function ExpenseForm({
   const [paymentRef, setPaymentRef] = useState(correction?.payment_ref || '');
   const [description, setDescription] = useState(correction?.description || '');
   const [noBillReason, setNoBillReason] = useState('');
+  const [noBillMode, setNoBillMode] = useState(false);
   const [ocrData, setOcrData] = useState<PettyCashOcrData | null>(null);
 
   const effectiveThreshold = proofThreshold ?? 500;
   const spendAmount = Number(amount) || 0;
   const requiresProof = !correction && spendAmount > effectiveThreshold;
   const missingProof = requiresProof && proofs.length === 0;
-  const needsNoBillReason = !correction && !requiresProof && proofs.length === 0;
+  const isNoBillActive = !correction && !requiresProof && noBillMode;
+  const needsNoBillReason = !correction && !requiresProof && (noBillMode || proofs.length === 0);
   const missingNoBillReason = needsNoBillReason && noBillReason.trim().length < 10;
   const billBeforeRequest = !correction && !!requestDate && !!expenseDate && expenseDate < requestDate;
   const badDate = !correction && (!/^\d{4}-\d{2}-\d{2}$/.test(expenseDate) || expenseDate > pettyCashToday());
@@ -219,6 +231,7 @@ function ExpenseForm({
         await pettyCashService.updateExpense(correction.id, { organization_id: org, action: 'correct', documents: proofs, remark: description });
         toast.success('Corrected proof submitted');
       } else {
+        const isNoBillSubmit = !correction && !requiresProof && (noBillMode || proofs.length === 0);
         const res = await pettyCashService.recordExpense(requestId, {
           organization_id: org,
           amount,
@@ -230,7 +243,8 @@ function ExpenseForm({
           payment_ref: paymentRef,
           spend_mode: spendMode,
           documents: proofs,
-          ...(proofs.length === 0 ? { no_bill_reason: noBillReason.trim() } : {}),
+          has_no_bill: isNoBillSubmit,
+          ...(isNoBillSubmit || noBillReason.trim() ? { no_bill_reason: noBillReason.trim() } : {}),
           idempotency_key: key,
         });
         if (res.warning) toast.warning('Saved with a Fraud Guard note', res.warning);
@@ -343,41 +357,104 @@ function ExpenseForm({
             />
           ) : null}
 
-          <ProofPicker
-            org={org}
-            requestId={requestId}
-            value={proofs}
-            onChange={(next) => {
-              setProofs(next);
-              if (next.length === 0) {
-                setOcrData(null);
-                setError('');
-              }
-            }}
-            disabled={busy}
-            onBusyChange={setUploading}
-            onOcrExtracted={handleOcrExtracted}
-            label={
-              correction
-                ? 'Replacement bills / receipts'
-                : requiresProof
-                  ? 'Bills / receipts / payment screenshots (Required)'
-                  : 'Bills / receipts / payment screenshots (Optional)'
-            }
-          />
-
-          {needsNoBillReason ? (
-            <PcField
-              label="Reason there is no bill"
-              required
-              value={noBillReason}
-              onChangeText={setNoBillReason}
-              multiline
-              maxLength={500}
-              placeholder="e.g. Auto rickshaw fare, driver gives no receipt"
-              hint="At least 10 characters"
-            />
+          {/* Documentation choice when below the threshold (web 7789010e). */}
+          {!correction && spendAmount > 0 && !requiresProof ? (
+            <>
+              <PcLabel>Bill / proof</PcLabel>
+              <ChipRow<'bill' | 'no_bill'>
+                options={['bill', 'no_bill']}
+                labels={{ bill: 'Upload Bill / Receipt', no_bill: 'No Bill (Upload Proof / Reason)' }}
+                value={noBillMode ? 'no_bill' : 'bill'}
+                disabled={busy}
+                onChange={(v) => {
+                  if (v === 'no_bill') {
+                    setNoBillMode(true);
+                    setOcrData(null);
+                  } else {
+                    setNoBillMode(false);
+                  }
+                }}
+              />
+              <View style={{ height: 12 }} />
+            </>
           ) : null}
+
+          {isNoBillActive ? (
+            <PcCard style={{ borderColor: colors.warning, backgroundColor: `${colors.warning}10` }}>
+              <Text style={[styles.ocrTitle, { color: colors.textPrimary }]}>No-Bill Expense (Informal Purchase Proof)</Text>
+              <Text style={[styles.meta, { color: colors.textSecondary, marginBottom: 10 }]}>
+                If the vendor gave no bill, you can attach a WhatsApp chat approval screenshot, supervisor message, or photo proof. A declared reason is required below.
+              </Text>
+              <ProofPicker
+                org={org}
+                requestId={requestId}
+                value={proofs}
+                onChange={setProofs}
+                disabled={busy}
+                onBusyChange={setUploading}
+                label="Supervisor Chat / WhatsApp Approval Proof (Screenshot or photo — Optional)"
+              />
+              <PcField
+                label="Reason there is no bill"
+                required
+                value={noBillReason}
+                onChangeText={setNoBillReason}
+                multiline
+                maxLength={500}
+                placeholder="e.g. Auto rickshaw fare, driver gives no receipt"
+                hint="At least 10 characters"
+              />
+              <Text style={[styles.meta, { color: colors.textTertiary, marginTop: 0, marginBottom: 6 }]}>Quick reason:</Text>
+              <View style={styles.quickRow}>
+                {NO_BILL_QUICK_REASONS.map((chip) => (
+                  <PcButton key={chip.label} compact tone="warning" label={`+ ${chip.label}`} disabled={busy} onPress={() => setNoBillReason(chip.text)} />
+                ))}
+              </View>
+            </PcCard>
+          ) : (
+            <>
+              <ProofPicker
+                org={org}
+                requestId={requestId}
+                value={proofs}
+                onChange={(next) => {
+                  setProofs(next);
+                  if (next.length === 0) {
+                    setOcrData(null);
+                    setError('');
+                  }
+                }}
+                disabled={busy}
+                onBusyChange={setUploading}
+                onOcrExtracted={handleOcrExtracted}
+                label={
+                  correction
+                    ? 'Replacement bills / receipts'
+                    : requiresProof
+                      ? 'Bills / receipts / payment screenshots (Required)'
+                      : 'Bills / receipts / payment screenshots (Optional)'
+                }
+              />
+
+              {needsNoBillReason ? (
+                <PcField
+                  label="Reason there is no bill"
+                  required
+                  value={noBillReason}
+                  onChangeText={setNoBillReason}
+                  multiline
+                  maxLength={500}
+                  placeholder="e.g. Auto rickshaw fare, driver gives no receipt"
+                  hint="At least 10 characters"
+                />
+              ) : null}
+              {needsNoBillReason ? (
+                <Text style={[styles.meta, { color: colors.textSecondary, marginTop: -6, marginBottom: 12 }]}>
+                  Tip: If you have a WhatsApp chat or supervisor approval screenshot, tap “No Bill (Upload Proof / Reason)” above to attach it as proof.
+                </Text>
+              ) : null}
+            </>
+          )}
           {billBeforeRequest ? <PcNotice tone="error" text={`Bill date cannot be before the request date (${requestDate}).`} /> : null}
           {similarWarning ? <PcNotice tone="warning" text={`Possible duplicate: ${similarWarning} Accounts will see this note.`} /> : null}
           {isBlockedDuplicate ? (
@@ -412,4 +489,5 @@ const styles = StyleSheet.create({
   meta: { fontSize: 12, marginTop: 4, lineHeight: 17 },
   ocrTitle: { fontSize: 13, fontWeight: '800' },
   ocrRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
+  quickRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
 });
