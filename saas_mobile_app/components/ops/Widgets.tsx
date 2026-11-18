@@ -48,13 +48,13 @@ export function ChecklistsWidget({ c, onPress }: { c: ChecklistsSummary; onPress
 
 export function PettyCashWidget({ p, onPress }: { p: PettyCashSummary; onPress: () => void }) {
   return (
-    <Tile onPress={onPress} icon={Wallet} tint="slate" title="Petty Cash Wallets" testID="ops-widget-petty-cash">
+    <Tile onPress={onPress} icon={Wallet} tint="slate" title={p.limit ? 'Petty Cash Wallet' : 'Petty Cash Wallets'} testID="ops-widget-petty-cash">
       <Text style={s.tileNum}>{p.available ? formatINR(p.balance) : NA}</Text>
       {p.available && p.limit ? (
         <>
           <Text style={s.sub}>Left of {formatINR(p.limit, { compact: false })}</Text>
-          <OBar value={pct(p.balance, p.limit)} color={OC.primaryDark} style={{ marginTop: 10 }} />
-          <View style={{ height: 10 }} />
+          <OBar value={pct(p.balance, p.limit)} color={OC.primary} style={{ marginTop: 10 }} />
+          <Hairline />
         </>
       ) : (
         <>
@@ -76,8 +76,8 @@ export function PpmWidget({ p, onPress }: { p: PpmSummary; onPress: () => void }
       </View>
       <Text style={s.sub}>{p.available ? `${p.compliancePct}% compliance` : 'No schedule'}</Text>
       <OBar value={p.compliancePct} color={OC.ppm} style={{ marginTop: 10 }} />
-      <View style={{ height: 10 }} />
-      <FootRow left={`${p.overdue} overdue`} leftColor={p.overdue > 0 ? OC.errorText : OC.textMuted} right={`Next 7d: ${p.next7}`} />
+      <Hairline />
+      <FootRow left={`${p.overdue} overdue`} leftColor={p.overdue > 0 ? OC.errorText : OC.successText} right={`Next 7d: ${p.next7}`} />
     </Tile>
   );
 }
@@ -92,7 +92,7 @@ export function AttendanceWidget({ a, onPress }: { a: AttendanceSummary; onPress
       </View>
       <Text style={s.sub}>{a.available ? `${cov}% coverage` : 'No roster today'}</Text>
       <OBar value={cov} color={OC.success} style={{ marginTop: 10 }} />
-      <View style={{ height: 10 }} />
+      <Hairline />
       <FootRow left={`${a.late} late`} right={`${a.absent} absent`} />
     </Tile>
   );

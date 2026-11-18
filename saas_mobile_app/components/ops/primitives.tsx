@@ -131,7 +131,9 @@ export function Segmented<T extends string>({
         const active = o.key === value;
         return (
           <Pressable key={o.key} onPress={() => onChange(o.key)} style={[s.segItem, active && s.segItemActive]}>
-            <Text style={[s.segText, active && { color: OC.text }]}>{o.label}</Text>
+            <Text style={[s.segText, active && { color: OC.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+              {o.label}
+            </Text>
           </Pressable>
         );
       })}
@@ -219,7 +221,7 @@ export function Muted({ children, style, numberOfLines }: { children: React.Reac
 
 /** Dashed-style hairline used inside KPI tiles above the action row. */
 export function Hairline({ style }: { style?: StyleProp<ViewStyle> }) {
-  return <View style={[{ height: 1, backgroundColor: OC.hairline, marginVertical: 10 }, style]} />;
+  return <View style={[{ height: 0, borderTopWidth: 1, borderStyle: 'dashed', borderColor: '#DDE4E9', marginVertical: 10 }, style]} />;
 }
 
 /** Skeleton block (00_05). */
@@ -244,7 +246,7 @@ const s = StyleSheet.create({
   chipIdle: { backgroundColor: OC.card, borderWidth: 1, borderColor: OC.border },
   chipText: { fontFamily: OF.body, fontSize: 13.5, fontWeight: '600' },
   seg: { flexDirection: 'row', backgroundColor: '#E9EEF1', borderRadius: 14, padding: 4 },
-  segItem: { flex: 1, alignItems: 'center', justifyContent: 'center', height: 34, borderRadius: 11 },
+  segItem: { flex: 1, alignItems: 'center', justifyContent: 'center', height: 38, borderRadius: 12, paddingHorizontal: 4 },
   segItemActive: { backgroundColor: OC.card, ...shadowCard },
   segText: { fontFamily: OF.body, fontSize: 13, fontWeight: '600', color: OC.textMuted },
   listRow: { flexDirection: 'row', alignItems: 'center', padding: 14 },

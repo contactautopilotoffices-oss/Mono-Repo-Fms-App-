@@ -1,0 +1,110 @@
+/** Figma 02_18 · Material requests. */
+import React, { useState } from 'react';
+import { View, Text, StyleSheet } from 'react-native';
+import { useRouter } from 'expo-router';
+import { ListFilter, Package } from 'lucide-react-native';
+import OpsPage from '@/components/ops/OpsPage';
+import { DarkCard, BigNumber, DarkStats } from '@/components/ops/DetailParts';
+import { Segmented, OCard } from '@/components/ops/primitives';
+import { OC, OF, formatINR } from '@/components/ops/theme';
+import { useOpsDetail, useOpsScope } from '@/hooks/useOpsDetail';
+import type { MaterialItem } from '@/components/ops/detailTypes';
+
+type Tab = 'waiting' | 'approved' | 'ordered';
+
+const PILL: Record<string, { label: string; bg: string; fg: string }> = {
+  needs_decision: { label: 'DECIDE', bg: '#EDE9FE', fg: '#6D28D9' },
+  needs_quote: { label: 'NEED QUOTE', bg: '#F1F5F9', fg: '#334155' },
+  in_flight: { label: 'APPROVED', bg: '#D1FAE5', fg: '#047857' },
+};
+
+export default function OpsMaterialScreen() {
+  const router = useRouter();
+  const { propertyId, scopeLabel, properties } = useOpsScope();
+  const { data, isLoading, isRefetching, error, refetch } = useOpsDetail('material', { propertyId });
+  const [tab, setTab] = useState<Tab>('waiting');
+  const list: MaterialItem[] = !data ? [] : tab === 'waiting' ? data.waitingItems : tab === 'approved' ? data.approvedItems : data.orderedItems;
+  const open = (name: string | null) => {
+    const id = properties.find((p) => p.name === name)?.id ?? propertyId ?? properties[0]?.id;
+    if (id) router.push(`/property/${id}/procurement` as any);
+  };
+
+  return (
+    <OpsPage
+      title="Material requests"
+      subtitle={scopeLabel}
+      right={ListFilter}
+      rightLabel="Open procurement"
+      onRight={() => open(null)}
+      loading={isLoading}
+      error={!data ? error : null}
+      refreshing={isRefetching}
+      onRefresh={refetch}
+      empty={data && !data.available ? { icon: Package, title: 'No material requests', sub: 'Requests raised at your properties show here.' } : null}
+    >
+      {data ? (
+        <>
+          <DarkCard label="Open requests" chip="Now">
+            <BigNumber value={String(data.waiting)} unit="waiting for decision" />
+            <DarkStats
+              items={[
+                { value: String(data.needQuote), label: 'need quote', color: OC.heroYellow },
+                { value: String(data.approved), label: 'approved', color: OC.heroGreen },
+                data.oldestDays != null && { value: `${data.oldestDays}d`, label: 'oldest', color: OC.heroPink },
+              ]}
+            />
+          </DarkCard>
+
+          <Segmented<Tab>
+            value={tab}
+            onChange={setTab}
+            options={[
+              { key: 'waiting', label: `Waiting · ${data.waitingItems.length}` },
+              { key: 'approved', label: `Approved · ${data.approvedItems.length}` },
+              { key: 'ordered', label: 'Ordered' },
+            ]}
+          />
+
+          {list.length === 0 ? <Text style={[s.sub, { textAlign: 'center' }]}>Nothing here right now.</Text> : null}
+          {list.slice(0, 30).map((m) => {
+            const pill = PILL[m.bucket];
+            return (
+              <OCard key={m.id} onPress={() => open(m.propertyName)} style={s.card}>
+                <View style={s.top}>
+                  <Text style={s.sub} numberOfLines={1}>
+                    {[m.ref, m.propertyName].filter(Boolean).join(' · ')}
+                  </Text>
+                  {pill ? (
+                    <View style={[s.pill, { backgroundColor: pill.bg }]}>
+                      <Text style={[s.pillText, { color: pill.fg }]}>{pill.label}</Text>
+                    </View>
+                  ) : null}
+                </View>
+                <Text style={s.title} numberOfLines={2}>
+                  {m.title}
+                </Text>
+                <View style={s.top}>
+                  <Text style={s.sub}>
+                    {m.bucket === 'needs_quote' ? 'Waiting for quotes' : `${m.quotes} ${m.quotes === 1 ? 'quote' : 'quotes'}${m.l1Amount != null ? ` · L1 ${formatINR(m.l1Amount, { compact: false })}` : ''}`}
+                  </Text>
+                  <Text style={s.sub}>
+                    {m.ageDays} {m.ageDays === 1 ? 'day' : 'days'}
+                  </Text>
+                </View>
+              </OCard>
+            );
+          })}
+        </>
+      ) : null}
+    </OpsPage>
+  );
+}
+
+const s = StyleSheet.create({
+  card: { padding: 16, borderRadius: 22, gap: 8 },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  title: { fontFamily: OF.display, fontSize: 15.5, color: OC.text },
+  sub: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.textMuted },
+  pill: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  pillText: { fontFamily: OF.display, fontSize: 10.5, letterSpacing: 0.4 },
+});

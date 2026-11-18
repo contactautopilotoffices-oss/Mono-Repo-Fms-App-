@@ -58,20 +58,11 @@ export default function OpsHome({
     router.push((path.startsWith('/') ? path : `/property/${targetPid}/${path}`) as any);
   };
 
-  const openHero = (key: HeroKey) => {
-    switch (key) {
-      case 'tickets':
-        return go('tickets');
-      case 'electricity':
-        return go('electricity');
-      case 'diesel':
-        return go('diesel');
-      case 'water':
-        return go('water');
-      case 'purchases':
-        return go('/po-approvals');
-    }
-  };
+  /** Org-wide drill-down (Figma 02_09 – 02_19), scoped to the chosen property when there is one. */
+  const drill = (screen: string) =>
+    router.push((selectedPropertyId ? `/ops/${screen}?propertyId=${selectedPropertyId}` : `/ops/${screen}`) as any);
+
+  const openHero = (key: HeroKey) => drill(key);
 
   const onCreate = (a: CreateAction) => {
     switch (a) {
@@ -141,16 +132,16 @@ export default function OpsHome({
         />
 
         <View style={{ paddingHorizontal: 20, marginTop: 18, gap: 12 }}>
-          <ChecklistsWidget c={data.checklists} onPress={() => go('checklist')} />
+          <ChecklistsWidget c={data.checklists} onPress={() => drill('checklists')} />
           <WidgetGrid>
-            <PettyCashWidget p={data.pettyCash} onPress={() => go('/petty-cash')} />
-            <PpmWidget p={data.ppm} onPress={() => go('ppm')} />
+            <PettyCashWidget p={data.pettyCash} onPress={() => drill('petty-cash')} />
+            <PpmWidget p={data.ppm} onPress={() => drill('ppm')} />
           </WidgetGrid>
           <WidgetGrid>
-            <AttendanceWidget a={data.attendance} onPress={() => go('users')} />
-            <MaterialWidget m={data.material} onPress={() => go('procurement')} />
+            <AttendanceWidget a={data.attendance} onPress={() => drill('attendance')} />
+            <MaterialWidget m={data.material} onPress={() => drill('material')} />
           </WidgetGrid>
-          <VisitorsWidget v={data.visitors} onPress={() => go('visitors')} />
+          <VisitorsWidget v={data.visitors} onPress={() => drill('visitors')} />
         </View>
       </ScrollView>
 

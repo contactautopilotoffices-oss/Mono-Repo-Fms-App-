@@ -235,12 +235,12 @@ function PropertyTicketsHero({ name, t, period, onPeriod, onOpen }: { name: stri
           </View>
         ))}
       </View>
-      <View style={{ marginTop: 12, gap: 8, flex: 1 }}>
+      <View style={{ marginTop: 12, flex: 1, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.14)' }}>
         {list.length === 0 ? (
           <Text style={[s.rowName, { color: OC.heroMuted }]}>No open tickets</Text>
         ) : (
-          list.map((tk) => (
-            <View key={tk.id} style={s.ticketRow}>
+          list.map((tk, i) => (
+            <View key={tk.id} style={[s.ticketRow, i > 0 && s.tRowBorder]}>
               <Badge label={tk.priority} kind={tk.priority} />
               <Text style={s.ticketTitle} numberOfLines={1}>
                 {tk.title}
@@ -386,7 +386,7 @@ const s = StyleSheet.create({
   footRight: { fontFamily: OF.displayMedium, fontSize: 12, color: '#fff' },
   legendLabel: { fontFamily: OF.body, fontWeight: '600', fontSize: 10.5, color: OC.heroMuted },
   legendValue: { fontFamily: OF.display, fontSize: 15, marginTop: 1 },
-  ticketRow: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 7 },
+  ticketRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9 },
   ticketTitle: { flex: 1, fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: '#fff' },
   ticketAssignee: { maxWidth: 70, fontFamily: OF.body, fontWeight: '600', fontSize: 11, color: OC.heroMuted },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 14 },

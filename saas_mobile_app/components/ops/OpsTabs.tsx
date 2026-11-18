@@ -1,200 +1,242 @@
 /**
- * Tickets, Properties and More tabs of the Ops shell, in the Figma design system.
- * The Figma frames for these (02_08 More, 02_09 Tickets by property) could not be read in full
- * (Figma MCP plan limit), so they reuse the hero's data and the 00_04 list/card patterns.
+ * Properties and More tabs of the Ops shell.
+ * More = Figma 02_08 (profile card, module grid in five groups, Settings / Log out).
+ * Properties has no Figma frame; it uses the 02_09 property-card pattern.
+ * The Tickets tab is app/ops/tickets.tsx (02_09) rendered embedded.
  */
-import React from 'react';
-import { View, Text, ScrollView, StyleSheet, Pressable, RefreshControl } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { View, Text, ScrollView, StyleSheet, Pressable, RefreshControl, TextInput } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Image } from 'expo-image';
 import {
-  ChevronRight, Ticket, Building2, LayoutGrid, BarChart3, Users, Footprints, CalendarDays, Flame, Zap, Droplets,
-  UtensilsCrossed, Boxes, ShoppingCart, CheckCheck, ClipboardList, HardDrive, CalendarClock, GitBranch, Wallet,
-  ListTodo, Mic, ShieldCheck, Settings, UserRound, LogOut,
+  ChevronRight, Ticket, Users, Briefcase, Check, Wrench, Tag, Route, Coffee, Zap, Gauge, Droplet, Box, FileText,
+  IndianRupee, Wallet, TrendingUp, CalendarDays, UserRound, TriangleAlert, MessageCircle, ChartLine, Bot, Mic,
+  Settings, LogOut, Search, Building2, X,
 } from 'lucide-react-native';
 import { useAuth } from '@/hooks/useAuth';
-import { OC, OF, heroRateColor } from './theme';
-import { OCard, IconChip, OBar, EmptyState } from './primitives';
+import { OC, OF, shadowCard } from './theme';
+import { OCard, OBar, EmptyState } from './primitives';
+import { Initials, rateColor } from './DetailParts';
 import { OPS_NAV_HEIGHT } from './OpsBottomNav';
+import { roleLabel } from '@/hooks/useOpsDashboard';
 import type { OpsProperty, TicketsSummary } from './types';
-import type { TintName } from './theme';
 
-function Page({ title, sub, children, onRefresh, refreshing }: { title: string; sub?: string; children: React.ReactNode; onRefresh?: () => void; refreshing?: boolean }) {
+function TabPage({ title, sub, right, children, onRefresh, refreshing }: { title: string; sub?: string; right?: React.ReactNode; children: React.ReactNode; onRefresh?: () => void; refreshing?: boolean }) {
   const insets = useSafeAreaInsets();
   return (
     <View style={{ flex: 1, backgroundColor: OC.bg }}>
       <LinearGradient colors={[OC.bgTop, OC.bg]} style={StyleSheet.absoluteFill} />
       <ScrollView
-        contentContainerStyle={{ paddingTop: insets.top + 18, paddingHorizontal: 20, paddingBottom: insets.bottom + OPS_NAV_HEIGHT + 40 }}
+        contentContainerStyle={{ paddingTop: insets.top + 16, paddingHorizontal: 20, paddingBottom: insets.bottom + OPS_NAV_HEIGHT + 40 }}
         refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={OC.primary} /> : undefined}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
-        <Text style={s.pageTitle}>{title}</Text>
-        {sub ? <Text style={s.pageSub}>{sub}</Text> : null}
-        <View style={{ marginTop: 18, gap: 10 }}>{children}</View>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.pageTitle}>{title}</Text>
+            {sub ? <Text style={s.pageSub}>{sub}</Text> : null}
+          </View>
+          {right}
+        </View>
+        <View style={{ marginTop: 18, gap: 12 }}>{children}</View>
       </ScrollView>
     </View>
   );
 }
 
-/** Tickets tab: totals + one row per property; tap opens that property's tickets. */
-export function OpsTicketsTab({ tickets, properties, onRefresh, refreshing }: { tickets: TicketsSummary; properties: OpsProperty[]; onRefresh: () => void; refreshing: boolean }) {
-  const router = useRouter();
-  const byId = new Map(tickets.byProperty.map((t) => [t.propertyId, t]));
-  return (
-    <Page title="Tickets by property" sub={`${tickets.raised} raised today · ${tickets.open} open · ${tickets.critical} critical`} onRefresh={onRefresh} refreshing={refreshing}>
-      {properties.length === 0 ? <EmptyState icon={Ticket} title="No properties yet" /> : null}
-      {properties.map((p) => {
-        const t = byId.get(p.id);
-        const rate = t?.resolvedPct ?? 0;
-        return (
-          <OCard key={p.id} onPress={() => router.push(`/property/${p.id}/tickets` as any)} style={s.row}>
-            <View style={s.initials}>
-              <Text style={s.initialsText}>{p.initials}</Text>
-            </View>
-            <View style={{ flex: 1, marginLeft: 12 }}>
-              <Text style={s.rowTitle} numberOfLines={1}>{p.name}</Text>
-              <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 6 }}>
-                <OBar value={t ? rate : 0} color={rate >= 85 ? OC.success : rate >= 70 ? OC.primary : rate >= 60 ? OC.warning : OC.error} height={5} style={{ width: 70 }} />
-                <Text style={s.rowSub}>{t ? `${rate}% resolved · ${t.open} open` : 'No tickets today'}</Text>
-              </View>
-            </View>
-            {t && t.critical > 0 ? (
-              <View style={s.crit}><Text style={s.critText}>{t.critical} critical</Text></View>
-            ) : null}
-            <ChevronRight size={18} color={OC.textSoft} />
-          </OCard>
-        );
-      })}
-    </Page>
-  );
-}
-
-/** Properties tab: each property with its ticket health; tap opens the property dashboard. */
+/** Properties tab: ticket health per property; tap opens the property dashboard. */
 export function OpsPropertiesTab({ tickets, properties, onRefresh, refreshing }: { tickets: TicketsSummary; properties: OpsProperty[]; onRefresh: () => void; refreshing: boolean }) {
   const router = useRouter();
   const byId = new Map(tickets.byProperty.map((t) => [t.propertyId, t]));
   return (
-    <Page title="Properties" sub={`${properties.length} in your portfolio`} onRefresh={onRefresh} refreshing={refreshing}>
+    <TabPage title="Properties" sub={`${properties.length} in your portfolio`} onRefresh={onRefresh} refreshing={refreshing}>
       {properties.length === 0 ? <EmptyState icon={Building2} title="No properties yet" sub="Properties you manage will show here." /> : null}
       {properties.map((p) => {
         const t = byId.get(p.id);
         const rate = t?.resolvedPct ?? 0;
+        const color = t?.raised ? rateColor(rate) : OC.textSoft;
         return (
-          <OCard key={p.id} onPress={() => router.push(`/property/${p.id}/dashboard` as any)} style={[s.row, { paddingVertical: 16 }]}>
-            <IconChip icon={Building2} tint="slate" size={42} radius={13} />
-            <View style={{ flex: 1, marginLeft: 12 }}>
-              <Text style={s.rowTitle} numberOfLines={1}>{p.name}</Text>
-              <Text style={[s.rowSub, { marginLeft: 0, marginTop: 3 }]}>{p.code ? `${p.code} · ` : ''}{t ? `${t.raised} tickets today · ${t.open} open` : 'No tickets today'}</Text>
+          <OCard key={p.id} onPress={() => router.push(`/property/${p.id}/dashboard` as any)} style={s.propCard}>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <Initials name={p.name} size={44} />
+              <View style={{ flex: 1, marginLeft: 12 }}>
+                <Text style={s.rowTitle} numberOfLines={1}>{p.name}</Text>
+                <Text style={s.rowSub}>{t ? `${t.open} open · ${t.critical} critical` : 'No tickets today'}</Text>
+              </View>
+              <Text style={[s.rate, { color: color === OC.primary ? OC.primaryDark : color }]}>{t?.raised ? `${rate}%` : '—'}</Text>
+              <ChevronRight size={18} color={OC.textSoft} style={{ marginLeft: 8 }} />
             </View>
-            {t ? <Text style={[s.rate, { color: heroRateColor(rate) === OC.heroWhiteBar ? OC.primaryDark : rate >= 85 ? OC.successText : rate >= 60 ? OC.warningText : OC.errorText }]}>{rate}%</Text> : null}
-            <ChevronRight size={18} color={OC.textSoft} />
+            <OBar value={rate} color={color} height={6} style={{ marginTop: 12 }} />
+            <Text style={[s.rowSub, { marginTop: 8 }]}>{p.code ? `${p.code} · ` : ''}{t ? `${t.raised} raised today · ${t.resolved} resolved` : 'Open dashboard'}</Text>
           </OCard>
         );
       })}
-    </Page>
+    </TabPage>
   );
 }
 
-type MoreItem = { label: string; route: string; Icon: any; tint: TintName };
+type MoreItem = { label: string; route: string; Icon: any };
 
-/** More tab: every module the org admin drawer offers (GlobalNavigationDrawer, PROPERTY ADMIN set), as a grid. */
+/** More tab (02_08). Property modules open for the selected property, or the first one. */
 export function OpsMoreTab({ propertyId, isOrgSuperAdmin }: { propertyId?: string; isOrgSuperAdmin: boolean }) {
   const router = useRouter();
-  const { signOut } = useAuth();
-  const sections: { title: string; items: MoreItem[] }[] = [
-    {
-      title: 'Operations',
-      items: [
-        { label: 'Dashboard', route: 'dashboard', Icon: LayoutGrid, tint: 'slate' },
-        { label: 'Requests', route: 'tickets', Icon: Ticket, tint: 'slate' },
-        { label: 'Checklists', route: 'checklist', Icon: ClipboardList, tint: 'green' },
-        { label: 'PPM', route: 'ppm', Icon: CalendarClock, tint: 'orange' },
-        { label: 'Asset Register', route: 'assets', Icon: HardDrive, tint: 'slate' },
-        { label: 'Escalation', route: 'escalation', Icon: GitBranch, tint: 'red' },
-      ],
-    },
-    {
-      title: 'Utilities',
-      items: [
-        { label: 'Electricity', route: 'electricity', Icon: Zap, tint: 'amber' },
-        { label: 'Diesel & DG', route: 'diesel', Icon: Flame, tint: 'orange' },
-        { label: 'Water', route: 'water', Icon: Droplets, tint: 'blue' },
-      ],
-    },
-    {
-      title: 'Purchases & money',
-      items: [
-        { label: 'Procurement', route: 'procurement', Icon: ShoppingCart, tint: 'purple' },
-        ...(isOrgSuperAdmin ? [{ label: 'PO Approvals', route: '/po-approvals', Icon: CheckCheck, tint: 'green' as TintName }] : []),
-        { label: 'Petty Cash', route: '/petty-cash', Icon: Wallet, tint: 'slate' },
-        { label: 'Stock', route: 'stock', Icon: Boxes, tint: 'amber' },
-      ],
-    },
-    {
-      title: 'People & spaces',
-      items: [
-        { label: 'User Directory', route: 'users', Icon: Users, tint: 'green' },
-        { label: 'Visitors', route: 'visitors', Icon: Footprints, tint: 'blue' },
-        { label: 'Meeting Rooms', route: 'rooms', Icon: CalendarDays, tint: 'red' },
-        { label: 'Cafeteria', route: 'cafeteria', Icon: UtensilsCrossed, tint: 'orange' },
-        { label: 'Task Manager', route: '/tasks', Icon: ListTodo, tint: 'green' },
-        { label: 'Meetings', route: '/meetings', Icon: Mic, tint: 'purple' },
-        { label: 'HR & Grievance', route: '/hr', Icon: ShieldCheck, tint: 'slate' },
-        { label: 'Reports', route: 'reports', Icon: BarChart3, tint: 'blue' },
-      ],
-    },
-    {
-      title: 'System',
-      items: [
-        { label: 'Settings', route: 'settings', Icon: Settings, tint: 'slate' },
-        { label: 'Profile', route: 'profile', Icon: UserRound, tint: 'slate' },
-      ],
-    },
-  ];
+  const { user, membership, signOut } = useAuth();
+  const [searching, setSearching] = useState(false);
+  const [q, setQ] = useState('');
+
+  const sections: { title: string; items: MoreItem[] }[] = useMemo(
+    () => [
+      {
+        title: 'Operations',
+        items: [
+          { label: 'Tickets', route: '/ops/tickets', Icon: Ticket },
+          { label: 'Visitors', route: 'visitors', Icon: Users },
+          { label: 'Meeting rooms', route: 'rooms', Icon: Briefcase },
+          { label: 'Checklists', route: 'checklist', Icon: Check },
+          { label: 'PPM', route: 'ppm', Icon: Wrench },
+          { label: 'Assets', route: 'assets', Icon: Tag },
+          { label: 'Flow map', route: 'flow-map', Icon: Route },
+          { label: 'Cafeteria', route: 'cafeteria', Icon: Coffee },
+        ],
+      },
+      {
+        title: 'Utilities',
+        items: [
+          { label: 'Electricity', route: '/ops/electricity', Icon: Zap },
+          { label: 'Diesel & DG', route: '/ops/diesel', Icon: Gauge },
+          { label: 'Water', route: '/ops/water', Icon: Droplet },
+        ],
+      },
+      {
+        title: 'Finance and supply',
+        items: [
+          { label: 'Stock', route: 'stock', Icon: Box },
+          { label: 'Procurement', route: 'procurement', Icon: FileText },
+          // Web: PO approvals belong to the org super admin; others see the purchases overview.
+          { label: 'Purchase orders', route: isOrgSuperAdmin ? '/po-approvals' : '/ops/purchases', Icon: IndianRupee },
+          { label: 'Petty cash', route: '/petty-cash', Icon: Wallet },
+          { label: 'Vendor revenue', route: 'vendor', Icon: TrendingUp },
+        ],
+      },
+      {
+        title: 'People',
+        items: [
+          { label: 'Roster', route: '/ops/attendance', Icon: CalendarDays },
+          { label: 'Staff', route: 'users', Icon: UserRound },
+          { label: 'Tasks', route: '/tasks', Icon: Check },
+          { label: 'Grievances', route: '/hr', Icon: TriangleAlert },
+          { label: 'Client support', route: 'tenant/requests', Icon: MessageCircle },
+        ],
+      },
+      {
+        title: 'Insights',
+        items: [
+          { label: 'Reports', route: 'reports', Icon: ChartLine },
+          { label: 'AI automation', route: '/cassandra', Icon: Bot },
+          { label: 'Meeting assistant', route: '/meetings', Icon: Mic },
+          { label: 'Escalation', route: 'escalation', Icon: TrendingUp },
+        ],
+      },
+    ],
+    [isOrgSuperAdmin],
+  );
+
+  const term = q.trim().toLowerCase();
+  const shown = sections
+    .map((sec) => ({ ...sec, items: sec.items.filter((i) => !term || i.label.toLowerCase().includes(term)) }))
+    .filter((sec) => sec.items.length);
 
   const open = (route: string) => {
-    if (route.startsWith('/')) return router.push(route as any);
+    if (route.startsWith('/')) return router.push((route.startsWith('/ops/') && propertyId ? `${route}?propertyId=${propertyId}` : route) as any);
     if (propertyId) router.push(`/property/${propertyId}/${route}` as any);
   };
 
+  const name = user?.full_name || user?.name || user?.email?.split('@')[0] || 'You';
+
   return (
-    <Page title="More" sub="All modules">
-      {sections.map((sec) => (
-        <View key={sec.title} style={{ marginBottom: 8 }}>
+    <TabPage
+      title="More"
+      right={
+        <Pressable onPress={() => { setSearching((v) => !v); setQ(''); }} style={s.round} accessibilityLabel={searching ? 'Close search' : 'Search modules'}>
+          {searching ? <X size={20} color={OC.text} /> : <Search size={20} color={OC.text} />}
+        </Pressable>
+      }
+    >
+      {searching ? (
+        <View style={s.search}>
+          <Search size={17} color={OC.textSoft} />
+          <TextInput value={q} onChangeText={setQ} autoFocus placeholder="Search modules" placeholderTextColor={OC.textSoft} style={s.searchInput} />
+        </View>
+      ) : (
+        <OCard onPress={() => open('profile')} style={s.profile}>
+          {user?.avatar ? (
+            <Image source={{ uri: user.avatar }} style={s.avatar} contentFit="cover" />
+          ) : (
+            <Initials name={name} size={58} color={OC.primary} />
+          )}
+          <View style={{ flex: 1, marginLeft: 14 }}>
+            <Text style={s.profileName} numberOfLines={1}>{name}</Text>
+            <Text style={s.rowSub} numberOfLines={1}>{[roleLabel(membership), membership?.org_name].filter(Boolean).join(' · ')}</Text>
+          </View>
+          <ChevronRight size={20} color={OC.textSoft} />
+        </OCard>
+      )}
+
+      {shown.map((sec) => (
+        <View key={sec.title}>
           <Text style={s.secTitle}>{sec.title}</Text>
           <View style={s.grid}>
             {sec.items.map((it) => (
               <Pressable key={it.label} onPress={() => open(it.route)} style={({ pressed }) => [s.tile, pressed && { opacity: 0.8 }]} accessibilityLabel={it.label}>
-                <IconChip icon={it.Icon} tint={it.tint} size={40} radius={12} />
+                <View style={s.tileIcon}>
+                  <it.Icon size={19} color={OC.primaryDark} strokeWidth={1.9} />
+                </View>
                 <Text style={s.tileText} numberOfLines={2}>{it.label}</Text>
               </Pressable>
             ))}
           </View>
         </View>
       ))}
-      <OCard onPress={() => signOut()} style={[s.row, { marginTop: 4 }]}>
-        <IconChip icon={LogOut} tint="red" size={36} />
-        <Text style={[s.rowTitle, { marginLeft: 12, flex: 1, color: OC.errorText }]}>Sign out</Text>
-      </OCard>
-    </Page>
+
+      {!searching ? (
+        <View style={s.sysCard}>
+          <Pressable onPress={() => open('settings')} style={s.sysRow}>
+            <View style={s.tileIcon}><Settings size={19} color={OC.primaryDark} /></View>
+            <Text style={[s.rowTitle, { flex: 1, marginLeft: 14 }]}>Settings</Text>
+            <ChevronRight size={18} color={OC.textSoft} />
+          </Pressable>
+          <View style={{ height: 1, backgroundColor: OC.hairline, marginHorizontal: 16 }} />
+          <Pressable onPress={() => signOut()} style={s.sysRow}>
+            <View style={[s.tileIcon, { backgroundColor: '#FDECEC' }]}><LogOut size={19} color={OC.errorText} /></View>
+            <Text style={[s.rowTitle, { flex: 1, marginLeft: 14, color: OC.errorText }]}>Log out</Text>
+          </Pressable>
+        </View>
+      ) : null}
+    </TabPage>
   );
 }
 
 const s = StyleSheet.create({
   pageTitle: { fontFamily: OF.display, fontSize: 21, color: OC.text },
   pageSub: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.textMuted, marginTop: 2 },
-  row: { flexDirection: 'row', alignItems: 'center', padding: 14 },
-  rowTitle: { fontFamily: OF.display, fontSize: 14, color: OC.text },
-  rowSub: { fontFamily: OF.body, fontWeight: '600', fontSize: 11.5, color: OC.textMuted, marginLeft: 8 },
-  initials: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#8FA6AC', alignItems: 'center', justifyContent: 'center' },
-  initialsText: { fontFamily: OF.display, fontSize: 12.5, color: '#fff' },
-  crit: { backgroundColor: '#FEF2F2', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, marginRight: 6 },
-  critText: { fontFamily: OF.display, fontSize: 10.5, color: OC.errorText },
-  rate: { fontFamily: OF.display, fontSize: 15, marginRight: 6 },
-  secTitle: { fontFamily: OF.display, fontSize: 14, color: OC.text, marginBottom: 10, marginTop: 6 },
+  round: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', ...shadowCard },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 48, borderRadius: 16, backgroundColor: '#fff', paddingHorizontal: 14, ...shadowCard },
+  searchInput: { flex: 1, fontFamily: OF.body, fontSize: 14.5, color: OC.text, paddingVertical: 0 },
+  profile: { flexDirection: 'row', alignItems: 'center', padding: 16, borderRadius: 22 },
+  avatar: { width: 58, height: 58, borderRadius: 29 },
+  profileName: { fontFamily: OF.display, fontSize: 17, color: OC.text },
+  propCard: { padding: 16, borderRadius: 22 },
+  rowTitle: { fontFamily: OF.display, fontSize: 14.5, color: OC.text },
+  rowSub: { fontFamily: OF.body, fontWeight: '600', fontSize: 12, color: OC.textMuted, marginTop: 2 },
+  rate: { fontFamily: OF.display, fontSize: 17 },
+  secTitle: { fontFamily: OF.display, fontSize: 16, color: OC.text, marginBottom: 10, marginTop: 8 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  tile: { width: '31%', backgroundColor: '#fff', borderRadius: 18, paddingVertical: 14, paddingHorizontal: 8, alignItems: 'center', minHeight: 96 },
-  tileText: { fontFamily: OF.body, fontWeight: '600', fontSize: 12, color: OC.text, textAlign: 'center', marginTop: 8 },
+  tile: { width: '22.9%', backgroundColor: '#fff', borderRadius: 16, paddingTop: 12, paddingBottom: 10, paddingHorizontal: 4, alignItems: 'center', minHeight: 86, ...shadowCard },
+  tileIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: '#EEF2F4', alignItems: 'center', justifyContent: 'center' },
+  tileText: { fontFamily: OF.body, fontWeight: '600', fontSize: 11.5, color: OC.text, textAlign: 'center', marginTop: 8 },
+  sysCard: { backgroundColor: '#fff', borderRadius: 22, marginTop: 8, ...shadowCard },
+  sysRow: { flexDirection: 'row', alignItems: 'center', padding: 14 },
 });

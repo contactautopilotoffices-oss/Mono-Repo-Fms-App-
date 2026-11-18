@@ -437,7 +437,8 @@ async function pettyCashSection(admin: Admin, userId: string, orgId: string, pro
     wallets: wallets.size,
     toApprove: pending.length,
     toApproveAmount: Math.round(pending.reduce((s, r) => s + num(r.requested), 0)),
-    limit: null,
+    // One property (Figma 02_04 "Left of ₹25,000"): the money issued to it is the wallet size.
+    limit: propertyId ? Math.round(list.reduce((s, r) => s + num(r.paid), 0)) || null : null,
   };
 }
 
@@ -465,7 +466,8 @@ async function attendanceSection(admin: Admin, ids: string[], t: ReturnType<type
       if (isMissing(e)) return [] as any[];
       throw e;
     }),
-    rows<any>(admin.from("shift_logs").select("user_id, property_id, check_in_at").in("property_id", ids).gte("check_in_at", `${t.today}T00:00:00Z`).lt("check_in_at", `${t.tomorrow}T00:00:00Z`).range(0, ROW_CAP - 1)),
+    // IST day window (same as ops-detail), not the UTC day.
+    rows<any>(admin.from("shift_logs").select("user_id, property_id, check_in_at").in("property_id", ids).gte("check_in_at", getISTDateBounds("today").start).lte("check_in_at", getISTDateBounds("today").end).order("check_in_at", { ascending: true }).range(0, ROW_CAP - 1)),
   ]);
   const shiftMap = new Map(shifts.map((s) => [s.id, s]));
   const working = roster.filter((r) => !r.shift_id || shiftMap.get(r.shift_id)?.is_working_day !== false);
@@ -477,7 +479,9 @@ async function attendanceSection(admin: Admin, ids: string[], t: ReturnType<type
   for (const [uid, log] of present) {
     const r = scheduledByUser.get(uid);
     const start = r?.shift_id ? shiftMap.get(r.shift_id)?.start_time : null;
-    if (start && String(log.check_in_at).slice(11, 19) > start) late++;
+    // Compare the IST wall-clock check-in time with the shift start (a local time).
+    const istTime = new Date(new Date(log.check_in_at).getTime() + 330 * 60_000).toISOString().slice(11, 19);
+    if (start && istTime > start) late++;
   }
   return { available: true, present: present.size, total: working.length, late, absent: Math.max(0, working.length - present.size) };
 }
@@ -508,7 +512,8 @@ async function visitorsSection(admin: Admin, orgId: string, propertyId: string |
   };
   const [total, inside, out] = await Promise.all([
     base(),
-    base().eq("status", "checked_in").neq("approval_status", "pending").neq("approval_status", "rejected"),
+    // A null approval_status still counts as on site (SQL neq would drop it); same rule as ops-detail.
+    base().eq("status", "checked_in").or("approval_status.is.null,approval_status.not.in.(pending,rejected)"),
     base().eq("status", "checked_out"),
   ]);
   if (total.error) throw total.error;
