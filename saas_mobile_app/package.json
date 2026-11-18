@@ -130,6 +130,11 @@
   },
   "private": true,
   "expo": {
+    "autolinking": {
+      "exclude": [
+        "expo-av"
+      ]
+    },
     "install": {
       "exclude": [
         "react-native-safe-area-context",
