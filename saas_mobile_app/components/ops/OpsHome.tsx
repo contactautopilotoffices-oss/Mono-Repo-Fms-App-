@@ -16,6 +16,7 @@ import OpsHeader from './OpsHeader';
 import HeroCarousel, { HeroKey } from './HeroCarousel';
 import { ChecklistsWidget, PettyCashWidget, PpmWidget, AttendanceWidget, MaterialWidget, VisitorsWidget, WidgetGrid } from './Widgets';
 import { SwitchPropertySheet, CreateSheet, CreateAction } from './Sheets';
+import RaiseRequest from './RaiseRequest';
 import { roleLabel, useOpsMe, type OpsDashboardState } from '@/hooks/useOpsDashboard';
 import type { OpsProperty, Period } from './types';
 import { OPS_NAV_HEIGHT } from './OpsBottomNav';
@@ -44,6 +45,7 @@ export default function OpsHome({
   const { user, membership } = useAuth();
   const [switchOpen, setSwitchOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [ticketOpen, setTicketOpen] = useState(false);
 
   const { data, isLoading, isRefetching, refetch, error } = dash;
 
@@ -72,8 +74,9 @@ export default function OpsHome({
   const onCreate = (a: CreateAction) => {
     switch (a) {
       case 'ticket':
-        // Same target as the app's speed dial "Raise Ticket" (QuickActionSpeedDial): the tickets screen.
-        return go('tickets');
+        // Raise request in the Ops design (components/ops/RaiseRequest) with the web form's flow:
+        // property, description + @mention, photo/video, Internal / Critical; the AI picks the category.
+        return setTicketOpen(true);
       case 'visitor':
         return go('visitors');
       case 'petty_cash':
@@ -160,6 +163,14 @@ export default function OpsHome({
         onSelect={onSelectProperty}
       />
       <CreateSheet visible={createOpen} onClose={() => setCreateOpen(false)} onPick={onCreate} />
+      <RaiseRequest
+        visible={ticketOpen}
+        onClose={() => setTicketOpen(false)}
+        organizationId={membership?.org_id ?? ''}
+        properties={properties.map((p) => ({ id: p.id, name: p.name }))}
+        initialPropertyId={selectedPropertyId}
+        onCreated={() => refetch()}
+      />
     </View>
   );
 }
