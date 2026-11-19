@@ -161,8 +161,13 @@ export interface AttendanceDetail {
   late: number;
   absent: number;
   onLeave: number | null; // null when leave is not recorded
-  properties: { propertyId: string; name: string; present: number; total: number; absent: number }[];
+  properties: { propertyId: string; name: string; present: number; total: number; absent: number; later?: number }[];
   absentToday: { userId: string; name: string; role: string | null; propertyName: string; phone: string | null }[];
+  /** Roster view (owner 2026-11-19): present = on shift now as per roster, total = rostered today. */
+  later?: number; // shifts that have not started yet
+  ended?: number; // shifts already over today
+  nowTime?: string; // HH:MM IST used for the calculation
+  onShiftNow?: { userId: string; name: string; role: string | null; propertyName: string; phone: string | null; shift: string | null }[];
 }
 
 /** 02_18 Material requests (now). */

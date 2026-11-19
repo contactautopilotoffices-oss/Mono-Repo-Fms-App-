@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { loadTicketCaller } from "@/lib/ticketing/staffAccess";
 import { getISTDateBounds } from "@/lib/timezone";
 import { loadAlertRows, computeDeadlines } from "@/lib/electricity/tracker";
+import { rosterNow } from "@/lib/ops/rosterNow";
 
 /**
  * GET /api/dashboard/ops-home?orgId=<uuid>[&propertyId=<uuid>][&period=today|month][&section=properties]
@@ -149,7 +150,7 @@ export async function GET(request: NextRequest) {
     safe("checklists", () => checklistsSection(admin, ids, t), { available: false }),
     safe("pettyCash", () => pettyCashSection(admin, auth.user!.id, orgId, propertyId, t), { available: false }),
     safe("ppm", () => ppmSection(admin, ids, t), { available: false }),
-    safe("attendance", () => attendanceSection(admin, ids, t), { available: false }),
+    safe("attendance", () => attendanceSection(admin, ids), { available: false }),
     safe("material", () => materialSection(admin, orgId, propertyId), { available: false }),
     safe("visitors", () => visitorsSection(admin, orgId, propertyId), { available: false }),
   ]);
@@ -492,32 +493,21 @@ async function ppmSection(admin: Admin, ids: string[], t: ReturnType<typeof istP
   return { available: true, dueToday, compliancePct: pct(completed, list.length), overdue, next7, monthPlanned, monthDone, monthPct: pct(monthDone, monthPlanned) };
 }
 
-// ── Attendance (web roster-coverage) ──────────────────────────────────────────
-async function attendanceSection(admin: Admin, ids: string[], t: ReturnType<typeof istParts>) {
-  const [roster, shifts, logs] = await Promise.all([
-    rows<any>(admin.from("staff_rosters").select("user_id, property_id, roster_date, shift_id").in("property_id", ids).eq("roster_date", t.today).range(0, ROW_CAP - 1)),
-    rows<any>(admin.from("shift_configurations").select("id, start_time, is_working_day").in("property_id", ids).range(0, ROW_CAP - 1)).catch((e) => {
-      if (isMissing(e)) return [] as any[];
-      throw e;
-    }),
-    // IST day window (same as ops-detail), not the UTC day.
-    rows<any>(admin.from("shift_logs").select("user_id, property_id, check_in_at").in("property_id", ids).gte("check_in_at", getISTDateBounds("today").start).lte("check_in_at", getISTDateBounds("today").end).order("check_in_at", { ascending: true }).range(0, ROW_CAP - 1)),
-  ]);
-  const shiftMap = new Map(shifts.map((s) => [s.id, s]));
-  const working = roster.filter((r) => !r.shift_id || shiftMap.get(r.shift_id)?.is_working_day !== false);
-  if (!working.length) return { available: false };
-  const scheduledByUser = new Map(working.map((r) => [r.user_id, r]));
-  const present = new Map<string, any>();
-  for (const l of logs) if (!present.has(l.user_id)) present.set(l.user_id, l);
-  let late = 0;
-  for (const [uid, log] of present) {
-    const r = scheduledByUser.get(uid);
-    const start = r?.shift_id ? shiftMap.get(r.shift_id)?.start_time : null;
-    // Compare the IST wall-clock check-in time with the shift start (a local time).
-    const istTime = new Date(new Date(log.check_in_at).getTime() + 330 * 60_000).toISOString().slice(11, 19);
-    if (start && istTime > start) late++;
-  }
-  return { available: true, present: present.size, total: working.length, late, absent: Math.max(0, working.length - present.size) };
+// ── Attendance: on site now as per roster (lib/ops/rosterNow) ─────────────────
+async function attendanceSection(admin: Admin, ids: string[]) {
+  const r = await rosterNow(admin, ids);
+  if (!r.available) return { available: false };
+  return {
+    available: true,
+    present: r.onShift.length, // on shift right now
+    total: r.rostered, // rostered today (+ overnight shifts still running)
+    later: r.later,
+    ended: r.ended,
+    off: r.off,
+    nowTime: r.nowTime,
+    late: 0,
+    absent: 0,
+  };
 }
 
 // ── Material requests (web material-requests-summary) ─────────────────────────

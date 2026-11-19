@@ -123,6 +123,11 @@ export interface AttendanceSummary {
   total: number;
   late: number;
   absent: number;
+  /** Roster view: present = on shift now, total = rostered today. */
+  later?: number; // shifts not started yet
+  ended?: number; // shifts already over
+  off?: number; // weekly off / leave
+  nowTime?: string; // HH:MM IST
 }
 
 export interface MaterialSummary {

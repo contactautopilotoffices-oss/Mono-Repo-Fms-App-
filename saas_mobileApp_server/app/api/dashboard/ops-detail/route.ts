@@ -3,6 +3,7 @@ import { getAuthenticatedUser } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadTicketCaller } from "@/lib/ticketing/staffAccess";
 import { getISTDateBounds } from "@/lib/timezone";
+import { rosterNow } from "@/lib/ops/rosterNow";
 import { loadAlertRows, computeDeadlines } from "@/lib/electricity/tracker";
 import { createPriceVisibilityChecker } from "@/lib/procurement";
 import { canActOnComparative, getComparativeActor, type ComparativeActor } from "../../procurement/_lib/comparatives";
@@ -78,8 +79,11 @@ interface PpmDetail {
 }
 interface AttendanceDetail {
   available: boolean; present: number; total: number; onTime: number; late: number; absent: number; onLeave: number | null;
-  properties: { propertyId: string; name: string; present: number; total: number; absent: number }[];
+  properties: { propertyId: string; name: string; present: number; total: number; absent: number; later?: number }[];
   absentToday: { userId: string; name: string; role: string | null; propertyName: string; phone: string | null }[];
+  /** Roster view: shifts not started yet, shifts already over, IST time used, and who is on shift now. */
+  later?: number; ended?: number; nowTime?: string;
+  onShiftNow?: { userId: string; name: string; role: string | null; propertyName: string; phone: string | null; shift: string | null }[];
 }
 interface MaterialItem {
   id: string; ref: string; title: string; propertyName: string | null; status: string;
@@ -917,60 +921,18 @@ async function ppmDetail(c: Ctx): Promise<PpmDetail> {
   };
 }
 
-// ── 02_17 Attendance today (ops-home attendanceSection / web roster-coverage) ─
+// ── 02_17 Attendance: on site now as per roster (lib/ops/rosterNow) ───────────
 async function attendanceDetail(c: Ctx): Promise<AttendanceDetail> {
-  const { admin, ids, t } = c;
-  const { start, end } = getISTDateBounds("today");
-  let shiftsRecorded = true;
-  const [roster, shifts, logs] = await Promise.all([
-    rows<any>(admin.from("staff_rosters").select("user_id, property_id, shift_id").in("property_id", ids).eq("roster_date", t.today).range(0, ROW_CAP - 1)),
-    rows<any>(admin.from("shift_configurations").select("id, code, name, start_time, is_working_day").in("property_id", ids).range(0, ROW_CAP - 1)).catch((e) => {
-      if (isMissing(e)) { shiftsRecorded = false; return [] as any[]; }
-      throw e;
-    }),
-    // IST day window (ops-home uses the UTC day here).
-    rows<any>(admin.from("shift_logs").select("user_id, property_id, check_in_at").in("property_id", ids).gte("check_in_at", start).lte("check_in_at", end).order("check_in_at", { ascending: true }).range(0, ROW_CAP - 1)),
-  ]);
-  const shiftMap = new Map(shifts.map((s) => [s.id, s]));
-  const working = roster.filter((r) => !r.shift_id || shiftMap.get(r.shift_id)?.is_working_day !== false);
-  if (!working.length) return EMPTY.attendance();
+  const { admin, ids } = c;
+  const r = await rosterNow(admin, ids);
+  if (!r.available) return EMPTY.attendance();
 
-  // Leave is recorded as a non-working shift code such as 'Leave' (weekly offs are 'W/O').
-  const onLeave = shiftsRecorded
-    ? roster.filter((r) => {
-        const s = r.shift_id ? shiftMap.get(r.shift_id) : null;
-        return !!s && s.is_working_day === false && /leave/i.test(`${s.code || ""} ${s.name || ""}`);
-      }).length
-    : null;
-
-  const firstLog = new Map<string, any>(); // user → earliest check-in today
-  for (const l of logs) if (!firstLog.has(l.user_id)) firstLog.set(l.user_id, l);
-  const scheduledByUser = new Map(working.map((r) => [r.user_id, r]));
-  let late = 0;
-  for (const [uid, log] of firstLog) {
-    const r = scheduledByUser.get(uid);
-    const startTime = r?.shift_id ? shiftMap.get(r.shift_id)?.start_time : null;
-    const at = istStamp(log.check_in_at);
-    // Compare IST wall-clock check-in with the shift start (a local time).
-    if (startTime && at && at.time > String(startTime)) late++;
-  }
-
-  const per = new Map<string, { present: Set<string>; total: number; absent: number }>();
-  const entry = (id: string) => {
-    let e = per.get(id);
-    if (!e) { e = { present: new Set<string>(), total: 0, absent: 0 }; per.set(id, e); }
-    return e;
-  };
-  for (const l of logs) entry(l.property_id).present.add(l.user_id);
-  const absentRows = working.filter((r) => !firstLog.has(r.user_id));
-  for (const r of working) entry(r.property_id).total++;
-  for (const r of absentRows) entry(r.property_id).absent++;
-
-  const absentIds = [...new Set(absentRows.map((r) => r.user_id))];
+  const people = r.onShift.slice(0, LIST_CAP);
+  const userIds = [...new Set(people.map((x) => x.userId))];
   const users = new Map<string, { name: string; phone: string | null }>();
   const roles = new Map<string, string>();
-  for (let i = 0; i < absentIds.length; i += 200) {
-    const part = absentIds.slice(i, i + 200);
+  for (let i = 0; i < userIds.length; i += 200) {
+    const part = userIds.slice(i, i + 200);
     const [u, pm] = await Promise.all([
       rows<any>(admin.from("users").select("id, full_name, phone").in("id", part)),
       rows<any>(admin.from("property_memberships").select("user_id, property_id, role").in("user_id", part).in("property_id", ids)),
@@ -979,24 +941,28 @@ async function attendanceDetail(c: Ctx): Promise<AttendanceDetail> {
     for (const m of pm) if (m.role) roles.set(`${m.user_id}:${m.property_id}`, titleCase(String(m.role)));
   }
 
-  const present = firstLog.size;
   return {
     available: true,
-    present,
-    total: working.length,
-    onTime: Math.max(0, present - late),
-    late,
-    absent: absentRows.length,
-    onLeave,
-    properties: [...per.entries()]
-      .map(([propertyId, e]) => ({ propertyId, name: c.nameOf.get(propertyId) || "Property", present: e.present.size, total: e.total, absent: e.absent }))
-      .sort((a, b) => b.absent - a.absent || b.total - a.total),
-    absentToday: absentRows.slice(0, LIST_CAP).map((r) => ({
-      userId: r.user_id,
-      name: users.get(r.user_id)?.name || "Staff",
-      role: roles.get(`${r.user_id}:${r.property_id}`) ?? null,
-      propertyName: c.nameOf.get(r.property_id) || "Property",
-      phone: users.get(r.user_id)?.phone ?? null,
+    present: r.onShift.length,
+    total: r.rostered,
+    onTime: r.onShift.length,
+    late: 0,
+    absent: 0,
+    onLeave: r.off,
+    later: r.later,
+    ended: r.ended,
+    nowTime: r.nowTime,
+    properties: [...r.perProperty.entries()]
+      .map(([propertyId, e]) => ({ propertyId, name: c.nameOf.get(propertyId) || "Property", present: e.onShift, total: e.rostered, absent: 0, later: e.later }))
+      .sort((x, y) => y.present - x.present || y.total - x.total),
+    absentToday: [],
+    onShiftNow: people.map((x) => ({
+      userId: x.userId,
+      name: users.get(x.userId)?.name || "Staff",
+      role: roles.get(`${x.userId}:${x.propertyId}`) ?? null,
+      propertyName: c.nameOf.get(x.propertyId) || "Property",
+      phone: users.get(x.userId)?.phone ?? null,
+      shift: [x.shiftName, x.start && x.end ? `${x.start}–${x.end}` : null].filter(Boolean).join(" · ") || null,
     })),
   };
 }

@@ -104,18 +104,21 @@ export function PpmWidget({ p, onPress }: { p: PpmSummary; onPress: () => void }
   );
 }
 
+/** Attendance, half tile: who is on site right now as per the roster (not check-ins). */
 export function AttendanceWidget({ a, onPress }: { a: AttendanceSummary; onPress: () => void }) {
   const cov = pct(a.present, a.total);
   return (
-    <Tile onPress={onPress} icon={UserRound} tint="green" title="Attendance" testID="ops-widget-attendance">
+    <Tile onPress={onPress} icon={UserRound} tint="green" title="On site now" testID="ops-widget-attendance">
       <View style={s.numRow}>
         <Text style={s.tileNum}>{a.available ? a.present : NA}</Text>
         {a.available ? <Text style={s.numSub}> / {a.total}</Text> : null}
       </View>
-      <Text style={s.sub}>{a.available ? `present · ${cov}%` : 'No roster today'}</Text>
+      <Text style={s.sub} numberOfLines={1}>
+        {a.available ? `on shift as per roster${a.nowTime ? ` · ${a.nowTime}` : ''}` : 'No roster today'}
+      </Text>
       <OBar value={cov} color={OC.success} style={{ marginTop: 10 }} />
       <Hairline />
-      <FootRow left={`${a.late} late`} leftColor={a.late > 0 ? OC.warningText : OC.textMuted} right={`${a.absent} absent`} rightColor={a.absent > 0 ? OC.errorText : OC.textMuted} />
+      <FootRow left={`${a.later ?? 0} later today`} leftColor={OC.warningText} right={`${a.off ?? 0} off / leave`} />
     </Tile>
   );
 }

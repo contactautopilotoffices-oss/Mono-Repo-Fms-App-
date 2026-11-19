@@ -1,10 +1,13 @@
-/** Figma 02_17 · Attendance. */
+/**
+ * Figma 02_17 · Attendance, as "on site now as per roster" (owner, 2026-11-19): rostered staff whose
+ * shift covers the current time, by property, and who they are. No check-ins are used.
+ */
 import React from 'react';
+import { View, Text, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { UserRound } from 'lucide-react-native';
 import OpsPage from '@/components/ops/OpsPage';
 import { DarkCard, BigNumber, DarkBreakdown, SectionHead, Group, PropertyRow, Initials, CallButton } from '@/components/ops/DetailParts';
-import { View, Text, StyleSheet } from 'react-native';
 import { OC, OF, pct } from '@/components/ops/theme';
 import { useOpsDetail, useOpsScope } from '@/hooks/useOpsDetail';
 
@@ -12,27 +15,28 @@ export default function OpsAttendanceScreen() {
   const router = useRouter();
   const { propertyId, scopeLabel } = useOpsScope();
   const { data, isLoading, isRefetching, error, refetch } = useOpsDetail('attendance', { propertyId });
+  const people = data?.onShiftNow ?? [];
 
   return (
     <OpsPage
-      title="Attendance"
-      subtitle={`${scopeLabel} · Today`}
+      title="On site now"
+      subtitle={`${scopeLabel} · as per roster`}
       loading={isLoading}
       error={!data ? error : null}
       refreshing={isRefetching}
       onRefresh={refetch}
-      empty={data && !data.available ? { icon: UserRound, title: 'Nobody rostered today', sub: 'Rostered staff and check-ins show here.' } : null}
+      empty={data && !data.available ? { icon: UserRound, title: 'Nobody rostered today', sub: 'Staff rostered for today show here by shift.' } : null}
     >
       {data ? (
         <>
-          <DarkCard label="Present now" chip="Today">
-            <BigNumber value={`${data.present} / ${data.total}`} unit={`on duty · ${pct(data.present, data.total)}%`} />
+          <DarkCard label="On shift right now" chip={data.nowTime ? `Now ${data.nowTime}` : 'Now'}>
+            <BigNumber value={`${data.present} / ${data.total}`} unit={`rostered · ${pct(data.present, data.total)}%`} />
             <DarkBreakdown
               parts={[
-                { label: 'On time', value: data.onTime, color: OC.heroGreen },
-                { label: 'Late', value: data.late, color: OC.heroYellow },
-                { label: 'Absent', value: data.absent, color: OC.heroPink },
-                ...(data.onLeave != null ? [{ label: 'On leave', value: data.onLeave, color: '#CBD5DC' }] : []),
+                { label: 'On shift', value: data.present, color: OC.heroGreen },
+                { label: 'Later today', value: data.later ?? 0, color: OC.heroYellow },
+                { label: 'Shift ended', value: data.ended ?? 0, color: '#CBD5DC' },
+                { label: 'Off / leave', value: data.onLeave ?? 0, color: '#C4B5FD' },
               ]}
             />
           </DarkCard>
@@ -41,35 +45,34 @@ export default function OpsAttendanceScreen() {
           <Group>
             {data.properties.map((p) => {
               const rate = pct(p.present, p.total);
-              const color = rate >= 90 ? OC.success : OC.warning;
               return (
                 <PropertyRow
                   key={p.propertyId}
                   name={p.name}
-                  sub={`${p.present}/${p.total} present · ${p.absent} absent`}
-                  value={`${rate}%`}
-                  valueColor={color === OC.success ? OC.successText : '#D97706'}
+                  sub={`${p.present} on shift · ${p.total} rostered${p.later ? ` · ${p.later} later` : ''}`}
+                  value={String(p.present)}
+                  valueColor={OC.successText}
                   bar={rate}
-                  barColor={color}
+                  barColor={OC.success}
                   onPress={() => router.push(`/property/${p.propertyId}/users` as any)}
                 />
               );
             })}
           </Group>
 
-          {data.absentToday.length ? (
+          {people.length ? (
             <>
-              <SectionHead title="Absent today" right="Call" />
+              <SectionHead title="On shift now" right={String(data.present)} />
               <Group>
-                {data.absentToday.slice(0, 20).map((u) => (
-                  <View key={u.userId} style={s.row}>
-                    <Initials name={u.name} color="#94A3B8" />
+                {people.slice(0, 40).map((u) => (
+                  <View key={`${u.userId}-${u.propertyName}`} style={s.row}>
+                    <Initials name={u.name} color="#8FA6AC" />
                     <View style={{ flex: 1, marginLeft: 12 }}>
                       <Text style={s.title} numberOfLines={1}>
                         {u.name}
                       </Text>
                       <Text style={s.sub} numberOfLines={1}>
-                        {[u.role, u.propertyName, 'no check-in'].filter(Boolean).join(' · ')}
+                        {[u.role, u.propertyName, u.shift].filter(Boolean).join(' · ')}
                       </Text>
                     </View>
                     <CallButton phone={u.phone} />
@@ -77,7 +80,9 @@ export default function OpsAttendanceScreen() {
                 ))}
               </Group>
             </>
-          ) : null}
+          ) : (
+            <Text style={[s.sub, { textAlign: 'center' }]}>Nobody's shift covers {data.nowTime ?? 'this time'}.</Text>
+          )}
         </>
       ) : null}
     </OpsPage>
