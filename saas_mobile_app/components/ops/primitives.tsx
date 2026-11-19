@@ -4,6 +4,8 @@
 import React from 'react';
 import { View, Text, Pressable, StyleSheet, ViewStyle, StyleProp, TextStyle } from 'react-native';
 import { ChevronRight } from 'lucide-react-native';
+import Animated, { useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reanimated';
+import { haptics } from '@/lib/haptics';
 import { OC, OF, OR, OT, TINT, TintName, shadowCard, PRIORITY_BADGE, STATUS_BADGE } from './theme';
 
 type IconType = React.ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
@@ -115,7 +117,10 @@ export function FilterChip({
   );
 }
 
-/** Segmented control (00_04: Today · This month · All time). */
+/**
+ * Segmented control (00_04: Today · This month · All time). The white pill slides to the chosen option with a
+ * spring (reanimated) and the label colours cross-fade; a selection haptic fires on change.
+ */
 export function Segmented<T extends string>({
   options,
   value,
@@ -125,13 +130,31 @@ export function Segmented<T extends string>({
   value: T;
   onChange: (v: T) => void;
 }) {
+  const [w, setW] = React.useState(0);
+  const index = Math.max(0, options.findIndex((o) => o.key === value));
+  const itemW = w > 0 ? (w - 8) / Math.max(1, options.length) : 0;
+  const x = useSharedValue(index * itemW);
+  React.useEffect(() => {
+    x.value = withSpring(index * itemW, { damping: 18, stiffness: 220, mass: 0.7 });
+  }, [index, itemW, x]);
+  const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
   return (
-    <View style={s.seg}>
+    <View style={s.seg} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+      {itemW > 0 ? <Animated.View pointerEvents="none" style={[s.segThumb, { width: itemW }, thumb]} /> : null}
       {options.map((o) => {
         const active = o.key === value;
         return (
-          <Pressable key={o.key} onPress={() => onChange(o.key)} style={[s.segItem, active && s.segItemActive]}>
-            <Text style={[s.segText, active && { color: OC.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+          <Pressable
+            key={o.key}
+            onPress={() => {
+              if (!active) haptics.select();
+              onChange(o.key);
+            }}
+            style={s.segItem}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+          >
+            <Text style={[s.segText, active && { color: OC.text, fontFamily: OF.display, fontWeight: undefined }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
               {o.label}
             </Text>
           </Pressable>
@@ -248,6 +271,7 @@ const s = StyleSheet.create({
   seg: { flexDirection: 'row', backgroundColor: '#E9EEF1', borderRadius: 14, padding: 4 },
   segItem: { flex: 1, alignItems: 'center', justifyContent: 'center', height: 38, borderRadius: 12, paddingHorizontal: 4 },
   segItemActive: { backgroundColor: OC.card, ...shadowCard },
+  segThumb: { position: 'absolute', top: 4, left: 4, bottom: 4, borderRadius: 12, backgroundColor: OC.card, ...shadowCard },
   segText: { fontFamily: OF.body, fontSize: 13, fontWeight: '600', color: OC.textMuted },
   listRow: { flexDirection: 'row', alignItems: 'center', padding: 14 },
   sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },

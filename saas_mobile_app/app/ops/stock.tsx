@@ -13,7 +13,9 @@ import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { Package, Search, Plus, FlaskConical, BrushCleaning, Coffee, ScrollText, Droplet, Clock, MapPin, ArrowUpDown, ChevronRight, X } from 'lucide-react-native';
 import OpsPage from '@/components/ops/OpsPage';
-import { Segmented, OBar, FilterChip } from '@/components/ops/primitives';
+import { Segmented, OBar } from '@/components/ops/primitives';
+import Animated, { FadeIn } from 'react-native-reanimated';
+import { FilterBar, ActiveFilters, FilterSheet, Appear, type FilterSection, type FilterValues } from '@/components/ops/Filters';
 import { DarkCard, BigNumber, SectionHead } from '@/components/ops/DetailParts';
 import { OpsSheet } from '@/components/ops/Sheets';
 import { OC, OF, TINT, TintName, formatINR, shadowCard } from '@/components/ops/theme';
@@ -75,8 +77,8 @@ export default function OpsStockScreen() {
   const [health, setHealth] = useState<Health | null>(null);
   const [category, setCategory] = useState<string | null>(null);
   const [q, setQ] = useState('');
-  const [searching, setSearching] = useState(false);
-  const [byDays, setByDays] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [sortBy, setSortBy] = useState<'urgent' | 'days' | 'name'>('urgent');
   const [open, setOpen] = useState<StockItem | null>(null);
 
   const items = useQuery({
@@ -126,11 +128,12 @@ export default function OpsStockScreen() {
     if (term) l = l.filter((i) => i.name.toLowerCase().includes(term) || (i.item_code || '').toLowerCase().includes(term) || (i.location || '').toLowerCase().includes(term));
     const rank = (i: StockItem) => (healthOf(i) === 'out' ? 0 : healthOf(i) === 'low' ? 1 : 2);
     return [...l].sort((a, b) => {
-      if (byDays) return (daysLeft(a) ?? 9999) - (daysLeft(b) ?? 9999);
-      if (tab === 'low') return rank(a) - rank(b) || qtyOf(a) / limitOf(a) - qtyOf(b) / limitOf(b);
+      if (sortBy === 'days') return (daysLeft(a) ?? 9999) - (daysLeft(b) ?? 9999);
+      if (sortBy === 'name') return a.name.localeCompare(b.name);
+      if (tab === 'low' || sortBy === 'urgent') return rank(a) - rank(b) || qtyOf(a) / limitOf(a) - qtyOf(b) / limitOf(b);
       return a.name.localeCompare(b.name);
     });
-  }, [all, tab, health, category, term, byDays]);
+  }, [all, tab, health, category, term, sortBy]);
 
   const onTab = (t: Tab) => {
     if (t === 'requests') return router.push(`/ops/material?propertyId=${pid}` as any);
@@ -141,6 +144,60 @@ export default function OpsStockScreen() {
     setHealth((cur) => (cur === h ? null : h));
     if (h === 'ok') setTab('all');
   };
+  const shortCat = (c: string) => c.replace(/ Expenses?( Sources)?$/i, '');
+  const DEFAULTS: FilterValues = { health: 'all', category: 'all', sort: 'urgent' };
+  const values: FilterValues = { health: health ?? 'all', category: category ?? 'all', sort: sortBy };
+  const inTab = (i: StockItem) => (tab === 'low' ? healthOf(i) !== 'ok' : true);
+  const passes = (i: StockItem, v: FilterValues) =>
+    inTab(i) && (v.health === 'all' || healthOf(i) === v.health) && (v.category === 'all' || (i.category || 'Other') === v.category) &&
+    (!term || i.name.toLowerCase().includes(term) || (i.item_code || '').toLowerCase().includes(term) || (i.location || '').toLowerCase().includes(term));
+  const countWith = (patch: Partial<FilterValues>) => all.filter((i) => passes(i, { ...values, ...patch } as FilterValues)).length;
+  const sections: FilterSection[] = [
+    {
+      key: 'health',
+      title: 'Stock level',
+      options: [
+        { id: 'all', label: 'Any level', count: countWith({ health: 'all' }) },
+        { id: 'out', label: 'Out of stock', dot: OC.error, count: countWith({ health: 'out' }) },
+        { id: 'low', label: 'Below minimum', dot: OC.warning, count: countWith({ health: 'low' }) },
+        ...(tab === 'all' ? [{ id: 'ok', label: 'Healthy', dot: OC.success, count: countWith({ health: 'ok' }) }] : []),
+      ],
+    },
+    {
+      key: 'category',
+      title: 'Category',
+      options: [
+        { id: 'all', label: 'All categories', count: countWith({ category: 'all' }) },
+        ...categories.map(([c]) => ({ id: c, label: shortCat(c), icon: lookOf(c).Icon, dot: TINT[lookOf(c).tint].fg, count: countWith({ category: c }) })),
+      ],
+    },
+    {
+      key: 'sort',
+      title: 'Sort by',
+      options: [
+        { id: 'urgent', label: 'Most urgent' },
+        { id: 'days', label: 'Days left', icon: Clock, dot: OC.textMuted },
+        { id: 'name', label: 'Name A–Z' },
+      ],
+    },
+  ];
+  const applyValues = (v: FilterValues) => {
+    setHealth(v.health === 'all' ? null : (v.health as Health));
+    setCategory(v.category === 'all' ? null : v.category);
+    setSortBy(v.sort as 'urgent' | 'days' | 'name');
+  };
+  const activeChips = [
+    health && { key: 'health', label: health === 'out' ? 'Out of stock' : health === 'low' ? 'Below minimum' : 'Healthy', dot: HEALTH[health].bar, onRemove: () => setHealth(null) },
+    category && { key: 'category', label: shortCat(category), dot: TINT[lookOf(category).tint].fg, onRemove: () => setCategory(null) },
+    sortBy !== 'urgent' && { key: 'sort', label: sortBy === 'days' ? 'Sorted by days left' : 'Sorted A–Z', onRemove: () => setSortBy('urgent') },
+  ].filter(Boolean) as { key: string; label: string; dot?: string; onRemove: () => void }[];
+  const resetFilters = () => {
+    setHealth(null);
+    setCategory(null);
+    setSortBy('urgent');
+    setQ('');
+  };
+  const listKey = `${tab}|${health}|${category}|${sortBy}`;
   const stockFlow = () => pid && router.push(`/property/${pid}/stock` as any);
   const raise = () => pid && router.push(`/property/${pid}/procurement` as any);
   const total = Math.max(1, all.length);
@@ -150,9 +207,6 @@ export default function OpsStockScreen() {
       <OpsPage
         title="Stock"
         subtitle={`${name} · ${all.length} items`}
-        right={Search}
-        rightLabel="Search stock"
-        onRight={() => setSearching((v) => !v)}
         loading={items.isLoading}
         error={!items.data ? items.error : null}
         refreshing={items.isRefetching}
@@ -163,18 +217,6 @@ export default function OpsStockScreen() {
         showNav={false}
         empty={items.data && all.length === 0 ? { icon: Package, title: 'No stock items yet', sub: 'Items added to this property’s stock list show here.' } : null}
       >
-        {searching ? (
-          <View style={s.search}>
-            <Search size={17} color={OC.textSoft} />
-            <TextInput value={q} onChangeText={setQ} autoFocus placeholder="Search item, code or location" placeholderTextColor={OC.textSoft} style={s.searchInput} />
-            {q ? (
-              <Pressable onPress={() => setQ('')} hitSlop={8}>
-                <X size={16} color={OC.textMuted} />
-              </Pressable>
-            ) : null}
-          </View>
-        ) : null}
-
         <DarkCard label={`Stock at ${name}`} chip={formatINR(counts.value)}>
           <BigNumber value={String(counts.out + counts.low)} unit={`of ${all.length} items need restock`} />
           {/* Tappable health split: filters the list below. */}
@@ -235,23 +277,16 @@ export default function OpsStockScreen() {
           ]}
         />
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20, marginTop: -4 }} contentContainerStyle={{ paddingHorizontal: 20 }}>
-          <FilterChip label="All categories" active={!category} onPress={() => setCategory(null)} />
-          {categories.map(([c, n]) => (
-            <FilterChip key={c} label={`${c.replace(/ Expenses?( Sources)?$/i, '')} · ${n}`} active={category === c} onPress={() => setCategory(category === c ? null : c)} />
-          ))}
-        </ScrollView>
+        <FilterBar query={q} onQuery={setQ} placeholder="Search item, code or location" activeCount={activeChips.length} onOpen={() => setFilterOpen(true)} />
+        <ActiveFilters chips={activeChips} onClearAll={resetFilters} />
 
-        <View style={s.listHead}>
+        <Animated.View key={`head-${listKey}`} entering={FadeIn.duration(200)} style={s.listHead}>
           <Text style={s.listCount}>
             {list.length} {list.length === 1 ? 'item' : 'items'}
-            {health ? ` · ${health === 'out' ? 'out of stock' : health === 'low' ? 'below minimum' : 'healthy'}` : ''}
+            {term ? ` for “${q.trim()}”` : ''}
           </Text>
-          <Pressable onPress={() => setByDays((v) => !v)} style={s.sortBtn} hitSlop={6}>
-            <ArrowUpDown size={13} color={OC.primaryDark} />
-            <Text style={s.sortText}>{byDays ? 'By days left' : tab === 'low' ? 'Most urgent' : 'A–Z'}</Text>
-          </Pressable>
-        </View>
+          <Text style={s.sortText}>{sortBy === 'days' ? 'By days left' : sortBy === 'name' ? 'A–Z' : 'Most urgent first'}</Text>
+        </Animated.View>
 
         {list.length === 0 ? (
           <View style={s.empty}>
@@ -259,11 +294,12 @@ export default function OpsStockScreen() {
             <Text style={s.emptyText}>{tab === 'low' && !term && !category ? 'Nothing is below its minimum.' : 'No item matches these filters.'}</Text>
           </View>
         ) : (
-          list.map((i) => {
+          list.map((i, idx) => {
             const h = HEALTH[healthOf(i)];
             const d = daysLeft(i);
             return (
-              <Pressable key={i.id} onPress={() => setOpen(i)} style={s.item}>
+              <Appear key={`${listKey}-${i.id}`} index={idx}>
+              <Pressable onPress={() => setOpen(i)} style={s.item}>
                 <Thumb item={i} size={58} />
                 <View style={{ flex: 1, marginLeft: 12 }}>
                   <View style={s.itemTop}>
@@ -288,6 +324,7 @@ export default function OpsStockScreen() {
                   </Text>
                 </View>
               </Pressable>
+              </Appear>
             );
           })
         )}
@@ -304,6 +341,17 @@ export default function OpsStockScreen() {
           <Text style={s.primaryText}>Raise request</Text>
         </Pressable>
       </View>
+
+      <FilterSheet
+        visible={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        sections={sections}
+        values={values}
+        defaults={DEFAULTS}
+        onApply={applyValues}
+        countFor={(d) => all.filter((i) => passes(i, d)).length}
+        noun="items"
+      />
 
       <OpsSheet visible={!!open} onClose={() => setOpen(null)} title="Stock item">
         {open ? (

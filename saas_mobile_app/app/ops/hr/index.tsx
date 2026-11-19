@@ -9,7 +9,9 @@ import { View, Text, StyleSheet, TextInput, ScrollView, Pressable } from 'react-
 import { useRouter } from 'expo-router';
 import { Plus, Search, MessageSquareWarning, Zap, Lock, Clock, Users, CircleHelp, EyeOff, X, ChevronRight } from 'lucide-react-native';
 import OpsPage from '@/components/ops/OpsPage';
-import { FilterChip, Segmented } from '@/components/ops/primitives';
+import { Segmented } from '@/components/ops/primitives';
+import Animated, { FadeIn } from 'react-native-reanimated';
+import { FilterBar, ActiveFilters, FilterSheet, Appear, type FilterSection, type FilterValues } from '@/components/ops/Filters';
 import { DarkCard, BigNumber, SectionHead, Initials } from '@/components/ops/DetailParts';
 import { OC, OF, TINT, TintName, shadowCard } from '@/components/ops/theme';
 import { useServerQuery } from '@/hooks/useServerQuery';
@@ -84,7 +86,7 @@ export default function OpsHrDesk() {
   const [mineOnly, setMineOnly] = useState(false);
   const [escOnly, setEscOnly] = useState(false);
   const [q, setQ] = useState('');
-  const [searching, setSearching] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 30000);
@@ -121,6 +123,51 @@ export default function OpsHrDesk() {
   const showConfidential = isOrgSuperAdmin || confidential.length > 0;
   const types = typeFilters(isOrgSuperAdmin, isPropertyAdmin, confidential.length);
   const actionList = tickets.filter((t) => t.relation?.needs_my_action).slice(0, 8);
+
+  type Focus = 'all' | 'mine' | 'escalated';
+  const focus: Focus = mineOnly ? 'mine' : escOnly ? 'escalated' : 'all';
+  const DEFAULTS: FilterValues = { focus: 'all', type: 'all', status: 'all' };
+  const values: FilterValues = { focus, type, status };
+  const passes = (t: HRTicket, v: FilterValues) =>
+    matches(t, v.type as HrTypeFilter, v.status as HrStatusFilter, q, now) &&
+    (v.focus !== 'mine' || !!t.relation?.needs_my_action) &&
+    (v.focus !== 'escalated' || t.status === 'escalated');
+  const countWith = (patch: Partial<FilterValues>) => scoped.filter((t) => passes(t, { ...values, ...patch } as FilterValues)).length;
+  const TYPE_DOT: Record<string, string> = { all: OC.textSoft, grievance: TINT.orange.fg, hr_query: TINT.blue.fg, confidential: TINT.purple.fg };
+  const STATUS_DOT: Record<string, string> = {
+    all: OC.textSoft,
+    pending: OC.warning,
+    new: '#4338CA',
+    pending_acknowledgement: '#B45309',
+    resolved: '#0F766E',
+    closed: OC.success,
+    overdue: OC.error,
+  };
+  const sections: FilterSection[] = [
+    {
+      key: 'focus',
+      title: 'Show',
+      options: [
+        { id: 'all', label: 'Everything', count: countWith({ focus: 'all' }) },
+        { id: 'mine', label: 'Needs my action', icon: Zap, dot: OC.warningText, count: countWith({ focus: 'mine' }) },
+        { id: 'escalated', label: 'Escalated', dot: '#7C3AED', count: countWith({ focus: 'escalated' }) },
+      ],
+    },
+    { key: 'type', title: 'Request type', options: types.map((f) => ({ id: f.id, label: f.label, dot: TYPE_DOT[f.id], count: countWith({ type: f.id }) })) },
+    { key: 'status', title: 'Status', hint: 'Overdue = past TAT, not resolved', options: HR_STATUS_FILTERS.map((f) => ({ id: f.id, label: f.label, dot: STATUS_DOT[f.id], count: countWith({ status: f.id }) })) },
+  ];
+  const applyValues = (v: FilterValues) => {
+    setType(v.type as HrTypeFilter);
+    setStatus(v.status as HrStatusFilter);
+    setMineOnly(v.focus === 'mine');
+    setEscOnly(v.focus === 'escalated');
+  };
+  const activeChips = [
+    focus !== 'all' && { key: 'focus', label: focus === 'mine' ? 'Needs my action' : 'Escalated', dot: focus === 'mine' ? OC.warningText : '#7C3AED', onRemove: () => applyValues({ ...values, focus: 'all' }) },
+    type !== 'all' && { key: 'type', label: types.find((f) => f.id === type)?.label ?? type, dot: TYPE_DOT[type], onRemove: () => setType('all') },
+    status !== 'all' && { key: 'status', label: HR_STATUS_FILTERS.find((f) => f.id === status)?.label ?? status, dot: STATUS_DOT[status], onRemove: () => setStatus('all') },
+  ].filter(Boolean) as { key: string; label: string; dot?: string; onRemove: () => void }[];
+  const listKey = `${scope}|${type}|${status}|${focus}`;
 
   const reset = () => {
     setType('all');
@@ -232,41 +279,15 @@ export default function OpsHrDesk() {
 
       <Segmented<HrScope> value={scope} onChange={setScopeChoice} options={scopes.list.map((x) => ({ key: x.id, label: x.label }))} />
 
-      {searching ? (
-        <View style={s.search}>
-          <Search size={17} color={OC.textSoft} />
-          <TextInput value={q} onChangeText={setQ} autoFocus placeholder="Search number, subject or employee" placeholderTextColor={OC.textSoft} style={s.searchInput} />
-          <Pressable onPress={() => (q ? setQ('') : setSearching(false))} hitSlop={8}>
-            <X size={16} color={OC.textMuted} />
-          </Pressable>
-        </View>
-      ) : null}
+      <FilterBar query={q} onQuery={setQ} placeholder="Search number, subject or employee" activeCount={activeChips.length} onOpen={() => setFilterOpen(true)} />
+      <ActiveFilters chips={activeChips} onClearAll={reset} />
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20 }}>
-        {!searching ? <FilterChip icon={Search} label="Search" onPress={() => setSearching(true)} /> : null}
-        {types.map((f) => (
-          <FilterChip key={f.id} label={f.label} active={type === f.id} onPress={() => setType(f.id)} />
-        ))}
-      </ScrollView>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20, marginTop: -6 }} contentContainerStyle={{ paddingHorizontal: 20 }}>
-        {HR_STATUS_FILTERS.map((f) => (
-          <FilterChip key={f.id} label={f.label} active={status === f.id} onPress={() => setStatus(f.id)} />
-        ))}
-      </ScrollView>
-
-      <View style={s.listHead}>
+      <Animated.View key={`head-${listKey}`} entering={FadeIn.duration(200)} style={s.listHead}>
         <Text style={s.listCount}>
           {shown.length} {shown.length === 1 ? 'request' : 'requests'}
-          {mineOnly ? ' · need you' : ''}
-          {escOnly ? ' · escalated' : ''}
+          {q.trim() ? ` for “${q.trim()}”` : ''}
         </Text>
-        {filtered ? (
-          <Pressable onPress={reset} style={s.resetPill} hitSlop={6}>
-            <X size={12} color={OC.primaryDark} />
-            <Text style={s.resetPillText}>Clear filters</Text>
-          </Pressable>
-        ) : null}
-      </View>
+      </Animated.View>
 
       {shown.length === 0 ? (
         <View style={s.empty}>
@@ -274,13 +295,14 @@ export default function OpsHrDesk() {
           <Text style={s.emptyText}>{tickets.length ? 'No HR requests or grievances match these filters.' : 'No HR requests yet.'}</Text>
         </View>
       ) : (
-        shown.map((t) => {
+        shown.map((t, i) => {
           const L = lookOf(t);
           const st = STATUS[t.status] ?? STATUS.new;
           const finalLevel = t.has_next_level === false && !['resolved', 'closed', 'pending_acknowledgement'].includes(t.status);
           const sName = submitterName(t);
           return (
-            <Pressable key={t.id} onPress={() => router.push(`/ops/hr/${t.id}` as any)} style={[s.card, t.relation?.needs_my_action && s.cardMine]}>
+            <Appear key={`${listKey}-${t.id}`} index={i}>
+            <Pressable onPress={() => router.push(`/ops/hr/${t.id}` as any)} style={[s.card, t.relation?.needs_my_action && s.cardMine]}>
               <View style={s.cardTop}>
                 <View style={[s.typeIcon, { backgroundColor: TINT[L.tint].bg }]}>
                   <L.Icon size={18} color={TINT[L.tint].fg} />
@@ -336,9 +358,21 @@ export default function OpsHrDesk() {
                 </View>
               </View>
             </Pressable>
+            </Appear>
           );
         })
       )}
+
+      <FilterSheet
+        visible={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        sections={sections}
+        values={values}
+        defaults={DEFAULTS}
+        onApply={applyValues}
+        countFor={(d) => scoped.filter((t) => passes(t, d)).length}
+        noun="requests"
+      />
     </OpsPage>
   );
 }
