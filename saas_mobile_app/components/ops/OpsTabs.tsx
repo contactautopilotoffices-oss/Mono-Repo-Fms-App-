@@ -128,7 +128,7 @@ export function OpsMoreTab({ propertyId, isOrgSuperAdmin }: { propertyId?: strin
           { label: 'Roster', route: '/ops/attendance', Icon: CalendarDays },
           { label: 'Staff', route: 'users', Icon: UserRound },
           { label: 'Tasks', route: '/tasks', Icon: Check },
-          { label: 'Grievances', route: '/hr', Icon: TriangleAlert },
+          { label: 'Grievances', route: '/ops/hr', Icon: TriangleAlert },
           { label: 'Client support', route: 'tenant/requests', Icon: MessageCircle },
         ],
       },

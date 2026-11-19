@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { loadTicketCaller } from "@/lib/ticketing/staffAccess";
 import { getISTDateBounds } from "@/lib/timezone";
 import { rosterNow } from "@/lib/ops/rosterNow";
+import { resolveOpsScope } from "@/lib/ops/access";
 import { materialFlow } from "@/lib/ops/materialFlow";
 import { loadAlertRows, computeDeadlines } from "@/lib/electricity/tracker";
 import { createPriceVisibilityChecker } from "@/lib/procurement";
@@ -261,7 +262,7 @@ export async function GET(request: NextRequest) {
   }
   const sp = new URL(request.url).searchParams;
   const orgId = sp.get("orgId") || "";
-  const propertyId = sp.get("propertyId") || null;
+  let propertyId = sp.get("propertyId") || null;
   const section = (sp.get("section") || "") as DetailSection;
   const rawPeriod = sp.get("period");
   const period: TicketPeriod = rawPeriod === "month" || rawPeriod === "all" ? rawPeriod : "today";
@@ -276,9 +277,6 @@ export async function GET(request: NextRequest) {
   } catch {
     return NextResponse.json({ error: "Could not check your access" }, { status: 500 });
   }
-  const allowed = caller.isMasterAdmin || caller.orgMemberships.some((m) => m.organization_id === orgId && OPS_ROLES.includes(m.role));
-  if (!allowed) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-
   const admin = createAdminClient();
   const { data: propData, error: propErr } = await admin
     .from("properties")
@@ -286,10 +284,17 @@ export async function GET(request: NextRequest) {
     .eq("organization_id", orgId)
     .order("name");
   if (propErr) return NextResponse.json({ error: "Could not load properties" }, { status: 500 });
-  const allProps: Prop[] = ((propData || []) as any[]).filter((p) => p.is_active !== false).map((p) => ({ id: p.id, name: p.name }));
+  const orgProps: Prop[] = ((propData || []) as any[]).filter((p) => p.is_active !== false).map((p) => ({ id: p.id, name: p.name }));
+  // Org Ops roles see every property; property admins only their own (lib/ops/access).
+  const scope = resolveOpsScope(caller, orgId, orgProps.map((p) => p.id));
+  if (!scope) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const allProps = scope.propertyIds ? orgProps.filter((p) => scope.propertyIds!.includes(p.id)) : orgProps;
+  // A property admin always works on one property: organisation-wide numbers (POs, petty cash,
+  // materials, visitors) must never come back for them.
+  if (scope.kind === "property" && !propertyId) propertyId = allProps[0]?.id ?? null;
 
   if (propertyId && !allProps.some((p) => p.id === propertyId)) {
-    return NextResponse.json({ error: "Property not in this organisation" }, { status: 404 });
+    return NextResponse.json({ error: "Property not in your scope" }, { status: 404 });
   }
   const props = propertyId ? allProps.filter((p) => p.id === propertyId) : allProps;
   if (!props.length) return NextResponse.json({ success: true, data: EMPTY[section]() });

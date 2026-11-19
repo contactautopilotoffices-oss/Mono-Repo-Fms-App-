@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadTicketCaller } from "@/lib/ticketing/staffAccess";
+import { resolveOpsScope } from "@/lib/ops/access";
 import { getISTDateBounds } from "@/lib/timezone";
 import { loadAlertRows, computeDeadlines } from "@/lib/electricity/tracker";
 import { rosterNow } from "@/lib/ops/rosterNow";
@@ -93,7 +94,7 @@ export async function GET(request: NextRequest) {
   }
   const sp = new URL(request.url).searchParams;
   const orgId = sp.get("orgId") || "";
-  const propertyId = sp.get("propertyId") || null;
+  let propertyId = sp.get("propertyId") || null;
   const period = sp.get("period") === "month" ? "month" : "today";
   if (!orgId) return NextResponse.json({ error: "orgId is required" }, { status: 400 });
 
@@ -103,9 +104,6 @@ export async function GET(request: NextRequest) {
   } catch {
     return NextResponse.json({ error: "Could not check your access" }, { status: 500 });
   }
-  const allowed = caller.isMasterAdmin || caller.orgMemberships.some((m) => m.organization_id === orgId && OPS_ROLES.includes(m.role));
-  if (!allowed) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-
   const admin = createAdminClient();
   const { data: propData, error: propErr } = await admin
     .from("properties")
@@ -113,9 +111,16 @@ export async function GET(request: NextRequest) {
     .eq("organization_id", orgId)
     .order("name");
   if (propErr) return NextResponse.json({ error: "Could not load properties" }, { status: 500 });
-  const allProps: Prop[] = ((propData || []) as any[])
+  const orgProps: Prop[] = ((propData || []) as any[])
     .filter((p) => p.is_active !== false)
     .map((p) => ({ id: p.id, name: p.name, code: p.code ?? null }));
+  // Org Ops roles see every property; property admins only their own (lib/ops/access).
+  const scope = resolveOpsScope(caller, orgId, orgProps.map((p) => p.id));
+  if (!scope) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const allProps = scope.propertyIds ? orgProps.filter((p) => scope.propertyIds!.includes(p.id)) : orgProps;
+  // A property admin always works on one property: organisation-wide numbers (POs, petty cash,
+  // materials, visitors) must never come back for them.
+  if (scope.kind === "property" && !propertyId) propertyId = allProps[0]?.id ?? null;
 
   if (sp.get("section") === "properties") {
     // The caller's own job title for the header (employee_profiles.designation; the app
@@ -127,11 +132,11 @@ export async function GET(request: NextRequest) {
       .limit(1)
       .maybeSingle();
     const designation = typeof (emp as any)?.designation === "string" ? (emp as any).designation.trim() || null : null;
-    return NextResponse.json({ success: true, data: { properties: allProps, me: { designation } } });
+    return NextResponse.json({ success: true, data: { properties: allProps, me: { designation }, scope: { kind: scope.kind, role: scope.role } } });
   }
 
   if (propertyId && !allProps.some((p) => p.id === propertyId)) {
-    return NextResponse.json({ error: "Property not in this organisation" }, { status: 404 });
+    return NextResponse.json({ error: "Property not in your scope" }, { status: 404 });
   }
   const props = propertyId ? allProps.filter((p) => p.id === propertyId) : allProps;
   const ids = props.map((p) => p.id);

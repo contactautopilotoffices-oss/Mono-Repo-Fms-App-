@@ -25,15 +25,27 @@ export const EMPTY_OPS_DATA: OpsDashboardData = {
 };
 
 export const OPS_HOME_ROLES = ['org_super_admin', 'ops_super_admin'];
+/** Property-level admin roles that get the Ops shell scoped to their properties (server: lib/ops/access). */
+export const PROPERTY_ADMIN_HOME_ROLES = ['property_admin', 'admin', 'manager', 'property_manager', 'facility_manager'];
 
 export function isOpsHomeRole(membership: UserMembership | null | undefined) {
   return OPS_HOME_ROLES.includes(String(membership?.org_role || '').toLowerCase());
+}
+
+/** A property admin (no org Ops role) on at least one property. */
+export function isPropertyAdminHome(membership: UserMembership | null | undefined) {
+  if (isOpsHomeRole(membership)) return false;
+  return (membership?.properties ?? []).some((p) => PROPERTY_ADMIN_HOME_ROLES.includes(String(p.role || '').toLowerCase()));
 }
 
 export function roleLabel(membership: UserMembership | null | undefined) {
   const r = String(membership?.org_role || '').toLowerCase();
   if (r === 'ops_super_admin') return 'Ops Super Admin';
   if (r === 'org_super_admin') return 'Org Super Admin';
+  const propRole = String(membership?.properties?.[0]?.role || '').toLowerCase();
+  if (!r || r === 'member' || r === 'staff') {
+    if (propRole) return propRole.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  }
   return r ? r.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : 'Admin';
 }
 
@@ -52,7 +64,8 @@ function initials(name: string) {
     .join('');
 }
 
-type OpsBasics = { properties: { id: string; name: string; code?: string | null }[]; me: { designation: string | null } };
+export type OpsScopeKind = 'org' | 'property';
+type OpsBasics = { properties: { id: string; name: string; code?: string | null }[]; me: { designation: string | null }; scope: { kind: OpsScopeKind; role: string } | null };
 
 /** Org properties + the caller's designation: one call, shared by useOpsProperties and useOpsMe. */
 function useOpsBasics() {
@@ -66,9 +79,14 @@ function useOpsBasics() {
     queryFn: async (): Promise<OpsBasics> => {
       const res = await serverApi.get<Partial<OpsBasics>>('/api/dashboard/ops-home', { orgId, section: 'properties' });
       if (res.error) throw new Error(res.error.message);
-      return { properties: res.data?.properties ?? [], me: { designation: res.data?.me?.designation ?? null } };
+      return { properties: res.data?.properties ?? [], me: { designation: res.data?.me?.designation ?? null }, scope: (res.data as any)?.scope ?? null };
     },
   });
+}
+
+/** org = Ops / Org Super Admin (all properties); property = property admin (own properties, one at a time). */
+export function useOpsScopeKind(): OpsScopeKind | null {
+  return useOpsBasics().data?.scope?.kind ?? null;
 }
 
 /** The signed-in person's job title (employee_profiles.designation), or null. */

@@ -135,6 +135,20 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
+/**
+ * Forces the light palette for a subtree without touching the user's saved preference. Used by the Ops screens
+ * (light-only design) when they reuse shared components that read useTheme(), e.g. the HR discussion.
+ */
+export function LightThemeScope({ children }: { children: React.ReactNode }) {
+  const parent = useContext(ThemeContext);
+  const value = useMemo(
+    () => (parent ? { ...parent, theme: 'light' as Theme, isDark: false, colors: lightColors } : undefined),
+    [parent],
+  );
+  if (!value) return <>{children}</>;
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+}
+
 export function useTheme() {
   const context = useContext(ThemeContext);
   if (context === undefined) {
