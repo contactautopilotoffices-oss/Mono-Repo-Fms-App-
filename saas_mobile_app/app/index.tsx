@@ -100,8 +100,9 @@ export default function Index() {
       ['property_admin', 'admin', 'manager', 'property_manager', 'facility_manager'].includes(p.role?.toLowerCase() || '')
     );
     
-    // If they have multiple properties and are admin on at least one, go to property selector
-    if (membership.properties.length > 1 && isPropertyAdminOnAny) {
+    // Property admins (one property or several) get the Ops shell in property mode (Figma 03 · Property Admin,
+    // app/super-admin → components/ops/OpsShell).
+    if (isPropertyAdminOnAny) {
       return <Redirect href="/super-admin" />;
     }
 

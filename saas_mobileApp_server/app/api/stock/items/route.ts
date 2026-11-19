@@ -18,6 +18,8 @@ export async function GET(request: NextRequest) {
     const barcode = request.nextUrl.searchParams.get("barcode");
     // ?source=legacy reads the Old Stock list; default is the list the property uses (web stock/items GET).
     const requestedSource = request.nextUrl.searchParams.get("source");
+    // ?withInsights=true (Ops stock screen): add photo_url from the procurement catalog and 30-day usage.
+    const withInsights = request.nextUrl.searchParams.get("withInsights") === "true";
 
     if (!propertyId) {
       return NextResponse.json({ error: "Missing propertyId" }, { status: 400 });
@@ -61,6 +63,10 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    if (withInsights && filteredItems.length) {
+      filteredItems = await addInsights(admin, propertyId, filteredItems);
+    }
+
     return NextResponse.json({
       success: true,
       item_source: source,
@@ -71,6 +77,43 @@ export async function GET(request: NextRequest) {
     console.error("[saas-mobile-server] stock items GET error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
+}
+
+/**
+ * Read-only enrichment for the Ops stock screen:
+ *  - photo_url: the linked procurement_catalog photo (catalog_item_id, catalog.stock_item_id, else same name in the org);
+ *    stock_items has no photo column of its own.
+ *  - used_30d: units taken out in the last 30 days (stock_movements action "remove"; adjustments are corrections, not use).
+ */
+async function addInsights(admin: ReturnType<typeof createAdminClient>, propertyId: string, items: any[]) {
+  const orgId = items.find((i) => i.organization_id)?.organization_id ?? null;
+  const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
+  const [catalogRes, movesRes] = await Promise.all([
+    orgId
+      ? admin.from("procurement_catalog").select("id, name, photo_url, stock_item_id").eq("organization_id", orgId).not("photo_url", "is", null).limit(5000)
+      : Promise.resolve({ data: [] as any[], error: null }),
+    admin.from("stock_movements").select("item_id, quantity_change").eq("property_id", propertyId).gte("created_at", since).eq("action", "remove").lt("quantity_change", 0).limit(20000),
+  ]);
+  const byId = new Map<string, string>();
+  const byStock = new Map<string, string>();
+  const byName = new Map<string, string>();
+  for (const c of (catalogRes.data || []) as any[]) {
+    if (!c.photo_url) continue;
+    byId.set(c.id, c.photo_url);
+    if (c.stock_item_id) byStock.set(c.stock_item_id, c.photo_url);
+    const k = String(c.name || "").trim().toLowerCase();
+    if (k && !byName.has(k)) byName.set(k, c.photo_url);
+  }
+  const used = new Map<string, number>();
+  for (const m of (movesRes.data || []) as any[]) {
+    if (!m.item_id) continue;
+    used.set(m.item_id, (used.get(m.item_id) || 0) + Math.abs(Number(m.quantity_change) || 0));
+  }
+  return items.map((i) => ({
+    ...i,
+    photo_url: (i.catalog_item_id && byId.get(i.catalog_item_id)) || byStock.get(i.id) || byName.get(String(i.name || "").trim().toLowerCase()) || null,
+    used_30d: used.get(i.id) || 0,
+  }));
 }
 
 export async function POST(request: NextRequest) {

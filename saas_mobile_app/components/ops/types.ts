@@ -8,6 +8,8 @@ export interface OpsProperty {
   code?: string | null;
   shortName: string; // chip label, e.g. "Tower A"
   initials: string; // "TA"
+  /** Property admin bar (03_01): "code · city · seats" from properties (no floors / occupancy data exists). */
+  details?: string | null;
 }
 
 export interface TicketsByProperty {
@@ -153,6 +155,35 @@ export interface VisitorsSummary {
   checkedOut: number;
 }
 
+/** Property admin (03_01 / 03_12): vendor revenue this month at one property. */
+export interface VendorRevenueSummary {
+  available: boolean;
+  revenue: number;
+  commission: number;
+  vendors: number;
+  pending: number; // ₹ still to collect
+  pendingCount: number;
+  rows: { id: string; name: string; amount: number; countLabel: string | null }[];
+}
+
+/** Property admin (03_01 / 03_15): stock at one property. */
+export interface StockSummary {
+  available: boolean;
+  low: number; // includes out of stock
+  out: number;
+  tracked: number;
+  requests: number; // open stock / material requests
+  oldestDays: number | null;
+}
+
+/** Property admin (03_01): meeting rooms today at one property. */
+export interface RoomsSummary {
+  available: boolean;
+  rooms: number;
+  bookedToday: number; // rooms with a confirmed booking today
+  occupiedNow: number;
+}
+
 export interface OpsDashboardData {
   tickets: TicketsSummary;
   electricity: UtilitySummary;
@@ -165,4 +196,8 @@ export interface OpsDashboardData {
   attendance: AttendanceSummary;
   material: MaterialSummary;
   visitors: VisitorsSummary;
+  /** Only in single-property (property admin) mode. */
+  vendor?: VendorRevenueSummary;
+  stock?: StockSummary;
+  rooms?: RoomsSummary;
 }

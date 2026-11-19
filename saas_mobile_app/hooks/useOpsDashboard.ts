@@ -24,6 +24,10 @@ export const EMPTY_OPS_DATA: OpsDashboardData = {
   visitors: { available: false, checkedIn: 0, onSite: 0, checkedOut: 0 },
 };
 
+export const EMPTY_VENDOR = { available: false, revenue: 0, commission: 0, vendors: 0, pending: 0, pendingCount: 0, rows: [] };
+export const EMPTY_STOCK = { available: false, low: 0, out: 0, tracked: 0, requests: 0, oldestDays: null };
+export const EMPTY_ROOMS = { available: false, rooms: 0, bookedToday: 0, occupiedNow: 0 };
+
 export const OPS_HOME_ROLES = ['org_super_admin', 'ops_super_admin'];
 /** Property-level admin roles that get the Ops shell scoped to their properties (server: lib/ops/access). */
 export const PROPERTY_ADMIN_HOME_ROLES = ['property_admin', 'admin', 'manager', 'property_manager', 'facility_manager'];
@@ -55,6 +59,13 @@ function shortName(name: string) {
   return first.length > 16 ? first.slice(0, 15) + '…' : first;
 }
 
+/** "TWA · Andheri East · 120 seats" — only fields the properties table really has. */
+function details(p: BasicProperty) {
+  const place = p.city || (p.address ? String(p.address).split(',').slice(-2, -1)[0]?.trim() || String(p.address).split(',')[0].trim() : null);
+  const parts = [p.code, place, p.capacity ? `${p.capacity} seats` : null].filter((x) => x && String(x).trim());
+  return parts.length ? parts.join(' · ') : null;
+}
+
 function initials(name: string) {
   return name
     .split(/\s+/)
@@ -65,7 +76,8 @@ function initials(name: string) {
 }
 
 export type OpsScopeKind = 'org' | 'property';
-type OpsBasics = { properties: { id: string; name: string; code?: string | null }[]; me: { designation: string | null }; scope: { kind: OpsScopeKind; role: string } | null };
+type BasicProperty = { id: string; name: string; code?: string | null; city?: string | null; address?: string | null; capacity?: number | null };
+type OpsBasics = { properties: BasicProperty[]; me: { designation: string | null }; scope: { kind: OpsScopeKind; role: string } | null };
 
 /** Org properties + the caller's designation: one call, shared by useOpsProperties and useOpsMe. */
 function useOpsBasics() {
@@ -103,7 +115,11 @@ export function useOpsProperties(): OpsProperty[] {
     const src = data ?? (membership?.properties ?? []).map((p) => ({ id: p.id, name: p.name, code: p.code }));
     return [...src]
       .sort((a, b) => String(a.name).localeCompare(String(b.name)))
-      .map((p) => ({ id: p.id, name: p.name, code: p.code ?? null, shortName: shortName(p.name), initials: initials(p.name) || '•' }));
+      .map((p: BasicProperty) => {
+        // Some names carry a trailing " ," from data entry ("C Mafatlal Chambers ,").
+        const name = String(p.name || '').replace(/[\s,]+$/, '') || 'Property';
+        return { id: p.id, name, code: p.code ?? null, shortName: shortName(name), initials: initials(name) || '•', details: details(p) };
+      });
   }, [data, membership?.properties]);
 }
 
@@ -135,9 +151,20 @@ export function useOpsDashboard({ propertyId, period, properties }: { propertyId
     const d = q.data ?? EMPTY_OPS_DATA;
     const names = new Map(properties.map((p) => [p.id, p.shortName]));
     const rename = <T extends { propertyId: string; name: string }>(rows: T[]) => rows.map((r) => ({ ...r, name: names.get(r.propertyId) ?? r.name }));
+    // A section that failed comes back { available: false } only: fill the rest with zeros so tiles never show "undefined".
+    const fill = <T,>(empty: T, v: any): T => ({ ...empty, ...(v ?? {}) });
     return {
       ...EMPTY_OPS_DATA,
       ...d,
+      checklists: fill(EMPTY_OPS_DATA.checklists, d.checklists),
+      pettyCash: fill(EMPTY_OPS_DATA.pettyCash, d.pettyCash),
+      ppm: fill(EMPTY_OPS_DATA.ppm, d.ppm),
+      attendance: fill(EMPTY_OPS_DATA.attendance, d.attendance),
+      material: fill(EMPTY_OPS_DATA.material, d.material),
+      visitors: fill(EMPTY_OPS_DATA.visitors, d.visitors),
+      vendor: d.vendor ? fill(EMPTY_VENDOR, d.vendor) : undefined,
+      stock: d.stock ? fill(EMPTY_STOCK, d.stock) : undefined,
+      rooms: d.rooms ? fill(EMPTY_ROOMS, d.rooms) : undefined,
       tickets: { ...EMPTY_OPS_DATA.tickets, ...d.tickets, byProperty: rename(d.tickets?.byProperty ?? []) },
       electricity: { ...EMPTY_OPS_DATA.electricity, ...d.electricity, rows: rename(d.electricity?.rows ?? []) },
       diesel: { ...EMPTY_OPS_DATA.diesel, ...d.diesel, rows: rename(d.diesel?.rows ?? []) },

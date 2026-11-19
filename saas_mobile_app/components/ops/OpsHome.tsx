@@ -14,7 +14,12 @@ import { OC, OF } from './theme';
 import { FilterChip } from './primitives';
 import OpsHeader from './OpsHeader';
 import HeroCarousel, { HeroKey } from './HeroCarousel';
-import { ChecklistsWidget, PettyCashWidget, PpmWidget, AttendanceWidget, MaterialWidget, VisitorsWidget, WidgetGrid } from './Widgets';
+import { ChecklistsWidget, PettyCashWidget, PpmWidget, AttendanceWidget, MaterialWidget, VisitorsWidget, StockWidget, RoomsWidget, GrievancesWidget, WidgetGrid } from './Widgets';
+import PropertyBar from './PropertyBar';
+import { useServerQuery } from '@/hooks/useServerQuery';
+import { hrService } from '@/services/hrService';
+import { useHrOrg, isGrievance, isPendingStatus } from './hrDesk';
+import { EMPTY_STOCK, EMPTY_ROOMS, EMPTY_VENDOR } from '@/hooks/useOpsDashboard';
 import { SwitchPropertySheet, CreateSheet, CreateAction } from './Sheets';
 import RaiseRequest from './RaiseRequest';
 import { roleLabel, useOpsMe, type OpsDashboardState } from '@/hooks/useOpsDashboard';
@@ -30,7 +35,10 @@ export default function OpsHome({
   dash,
   period,
   setPeriod,
+  mode = 'org',
 }: {
+  /** 'property' = property admin (Figma 03_01): one property at a time, property bar + Switch, vendor revenue, stock, rooms, grievances. */
+  mode?: 'org' | 'property';
   selectedPropertyId: string | null;
   onSelectProperty: (id: string | null) => void;
   onOpenNotifications: () => void;
@@ -48,6 +56,12 @@ export default function OpsHome({
   const [ticketOpen, setTicketOpen] = useState(false);
 
   const { data, isLoading, isRefetching, refetch, error } = dash;
+  const propertyMode = mode === 'property';
+
+  // Grievances tile: open grievances the viewer can see, with the HR desk's own rules (server-scoped list).
+  useHrOrg();
+  const hr = useServerQuery(['hr', 'tickets'], () => hrService.getTickets(), { staleTime: 60_000, enabled: propertyMode });
+  const openGrievances = hr.data ? hr.data.tickets.filter((t) => isGrievance(t) && isPendingStatus(t)).length : null;
 
   const selected = useMemo(() => properties.find((p) => p.id === selectedPropertyId) ?? null, [properties, selectedPropertyId]);
   // Module screens live under a property; "All" uses the selected one or the first.
@@ -70,6 +84,10 @@ export default function OpsHome({
     router.push((selectedPropertyId ? `/ops/${screen}?propertyId=${selectedPropertyId}` : `/ops/${screen}`) as any);
 
   const openHero = (key: HeroKey) => drill(key);
+  const refreshAll = () => {
+    refetch();
+    if (propertyMode) hr.refetch();
+  };
 
   const onCreate = (a: CreateAction) => {
     switch (a) {
@@ -97,7 +115,7 @@ export default function OpsHome({
       <ScrollView
         contentContainerStyle={{ paddingTop: insets.top + 14, paddingBottom: insets.bottom + OPS_NAV_HEIGHT + 40 }}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={OC.primary} />}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refreshAll} tintColor={OC.primary} />}
       >
         <View style={{ paddingHorizontal: 20 }}>
           <OpsHeader
@@ -111,13 +129,19 @@ export default function OpsHome({
           />
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingVertical: 16 }}>
-          <FilterChip icon={Building2} label={`All · ${properties.length}`} active={!selectedPropertyId} onPress={() => onSelectProperty(null)} />
-          {properties.map((p) => (
-            <FilterChip key={p.id} label={p.shortName} active={p.id === selectedPropertyId} onPress={() => onSelectProperty(p.id)} />
-          ))}
-          {properties.length > 4 ? <FilterChip label="More" onPress={() => setSwitchOpen(true)} /> : null}
-        </ScrollView>
+        {propertyMode ? (
+          <View style={{ paddingHorizontal: 20, paddingVertical: 16 }}>
+            <PropertyBar name={selected?.name ?? 'Your property'} details={selected?.details} canSwitch={properties.length > 1} onSwitch={() => setSwitchOpen(true)} />
+          </View>
+        ) : (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingVertical: 16 }}>
+            <FilterChip icon={Building2} label={`All · ${properties.length}`} active={!selectedPropertyId} onPress={() => onSelectProperty(null)} />
+            {properties.map((p) => (
+              <FilterChip key={p.id} label={p.shortName} active={p.id === selectedPropertyId} onPress={() => onSelectProperty(p.id)} />
+            ))}
+            {properties.length > 4 ? <FilterChip label="More" onPress={() => setSwitchOpen(true)} /> : null}
+          </ScrollView>
+        )}
 
         {error ? (
           <Pressable onPress={() => refetch()} style={s.error}>
@@ -137,6 +161,7 @@ export default function OpsHome({
           onTicketPeriod={setPeriod}
           onOpen={openHero}
           loading={isLoading}
+          vendor={propertyMode ? data.vendor ?? EMPTY_VENDOR : undefined}
         />
 
         <View style={{ paddingHorizontal: 20, marginTop: 18, gap: 12 }}>
@@ -147,9 +172,19 @@ export default function OpsHome({
           </WidgetGrid>
           <WidgetGrid>
             <AttendanceWidget a={data.attendance} onPress={() => drill('attendance')} />
-            <MaterialWidget m={data.material} onPress={() => drill('material')} />
+            {propertyMode ? (
+              <StockWidget st={data.stock ?? EMPTY_STOCK} onPress={() => drill('stock')} />
+            ) : (
+              <MaterialWidget m={data.material} onPress={() => drill('material')} />
+            )}
           </WidgetGrid>
           <VisitorsWidget v={data.visitors} onPress={() => drill('visitors')} />
+          {propertyMode ? (
+            <WidgetGrid>
+              <RoomsWidget r={data.rooms ?? EMPTY_ROOMS} onPress={() => go('rooms')} />
+              <GrievancesWidget open={openGrievances} loading={hr.isLoading} onPress={() => router.push('/ops/hr' as any)} />
+            </WidgetGrid>
+          ) : null}
         </View>
       </ScrollView>
 
@@ -161,6 +196,7 @@ export default function OpsHome({
         totalToday={data.tickets.raised}
         selectedId={selectedPropertyId}
         onSelect={onSelectProperty}
+        allowAll={!propertyMode}
       />
       <CreateSheet visible={createOpen} onClose={() => setCreateOpen(false)} onPick={onCreate} />
       <RaiseRequest

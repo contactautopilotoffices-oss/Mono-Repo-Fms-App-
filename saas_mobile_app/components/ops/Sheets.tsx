@@ -12,7 +12,8 @@ export function OpsSheet({ visible, onClose, title, children, maxHeight = '82%' 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <Pressable style={s.backdrop} onPress={onClose} accessibilityLabel="Close" />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.sheetWrap} pointerEvents="box-none">
+      {/* 'padding' on Android too: edge-to-edge windows no longer resize for the keyboard, so the sheet must lift itself. */}
+      <KeyboardAvoidingView behavior="padding" style={s.sheetWrap} pointerEvents="box-none">
         <View style={[s.sheet, { paddingBottom: insets.bottom + 16, maxHeight }]}>
           <View style={s.handle} />
           <View style={s.head}>
@@ -36,7 +37,10 @@ export function SwitchPropertySheet({
   totalToday,
   selectedId,
   onSelect,
+  allowAll = true,
 }: {
+  /** false for a property admin (03_03): one property at a time, no portfolio row. */
+  allowAll?: boolean;
   visible: boolean;
   onClose: () => void;
   properties: OpsProperty[];
@@ -72,7 +76,7 @@ export function SwitchPropertySheet({
         <SlidersHorizontal size={16} color={OC.textMuted} />
       </View>
       <ScrollView style={{ marginTop: 12 }} contentContainerStyle={{ gap: 8, paddingBottom: 8 }} keyboardShouldPersistTaps="handled">
-        {!q ? (
+        {!q && allowAll ? (
           <Row selected={selectedId === null} onPress={() => pick(null)}>
             <View style={[s.avatar, { backgroundColor: OC.navy, borderRadius: 10 }]}>
               <Building2 size={17} color="#fff" />

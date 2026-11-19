@@ -38,6 +38,9 @@ export interface StockItem {
   /** 'legacy' | 'catalog' (stock_items.item_source; generated DB types are stale here). */
   item_source?: string | null;
   catalog_item_id?: string | null;
+  /** Only with getItems(..., { withInsights: true }): procurement catalog photo and units used in the last 30 days. */
+  photo_url?: string | null;
+  used_30d?: number;
 }
 
 /** Which stock list a property uses (property_stock_settings.item_source), like web. */
@@ -163,6 +166,7 @@ export const stockService = {
     search?: string;
     /** 'legacy' reads the Old Stock list (web ?source=legacy); default is the list in use. */
     source?: StockItemSource;
+    withInsights?: boolean;
   }): Promise<ApiResponse<StockItem[]> & { itemSource?: StockItemSource }> {
     try {
       const res = await serverApi.get<{ items: StockItem[]; item_source?: StockItemSource }>('/api/stock/items', {
@@ -171,6 +175,7 @@ export const stockService = {
         search: filters?.search || undefined,
         lowStockOnly: filters?.lowStockOnly ? 'true' : undefined,
         source: filters?.source,
+        withInsights: filters?.withInsights ? 'true' : undefined,
       });
 
       if (res.error) throw new Error(res.error.message);

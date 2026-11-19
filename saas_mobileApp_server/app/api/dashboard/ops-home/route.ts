@@ -7,6 +7,8 @@ import { getISTDateBounds } from "@/lib/timezone";
 import { loadAlertRows, computeDeadlines } from "@/lib/electricity/tracker";
 import { rosterNow } from "@/lib/ops/rosterNow";
 import { materialFlow } from "@/lib/ops/materialFlow";
+import { getPropertyStockSource, liveItems } from "@/app/api/stock/_lib/stockSource";
+import { istToday, istMonthStart } from "@/app/api/cafeteria/_shared";
 
 /**
  * GET /api/dashboard/ops-home?orgId=<uuid>[&propertyId=<uuid>][&period=today|month][&section=properties]
@@ -31,6 +33,13 @@ import { materialFlow } from "@/lib/ops/materialFlow";
  *  - visitors: visitor_logs today (checked_in excludes pending/rejected approvals), as visitors/org
  *  - petty cash: pc_report rows (wallet balance per requester, submitted/pending approval)
  *  - purchases: po_tracker_rows for POs dated this month
+ *
+ * Single property only (property admin home, Figma 03_01):
+ *  - stock: live stock_items (property_stock_settings.item_source) with low = quantity < (min_threshold || 10),
+ *    out = quantity 0, as web properties/[id]/stock/items + StockDashboard; open requests from material_requests
+ *  - vendor: web properties/[id]/vendor-summary (revenue_date this month, commission at each vendor's rate),
+ *    per vendor as mobile cafeteria/analytics; pending = commission_cycles payable / overdue
+ *  - rooms: active meeting_rooms; confirmed meeting_room_bookings today (IST), in use when start <= now < end
  */
 
 const OPS_ROLES = ["org_super_admin", "ops_super_admin", "master_admin"];
@@ -48,7 +57,7 @@ const IN_FLIGHT = ["approved", "ordered"];
 const ROW_CAP = 20000;
 
 type Admin = ReturnType<typeof createAdminClient>;
-type Prop = { id: string; name: string; code: string | null };
+type Prop = { id: string; name: string; code: string | null; city?: string | null; address?: string | null; capacity?: number | null };
 
 const num = (v: unknown) => Number(v ?? 0) || 0;
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
@@ -107,13 +116,13 @@ export async function GET(request: NextRequest) {
   const admin = createAdminClient();
   const { data: propData, error: propErr } = await admin
     .from("properties")
-    .select("id, name, code, is_active")
+    .select("id, name, code, is_active, city, address, capacity")
     .eq("organization_id", orgId)
     .order("name");
   if (propErr) return NextResponse.json({ error: "Could not load properties" }, { status: 500 });
   const orgProps: Prop[] = ((propData || []) as any[])
     .filter((p) => p.is_active !== false)
-    .map((p) => ({ id: p.id, name: p.name, code: p.code ?? null }));
+    .map((p) => ({ id: p.id, name: p.name, code: p.code ?? null, city: p.city ?? null, address: p.address ?? null, capacity: p.capacity ?? null }));
   // Org Ops roles see every property; property admins only their own (lib/ops/access).
   const scope = resolveOpsScope(caller, orgId, orgProps.map((p) => p.id));
   if (!scope) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -161,9 +170,21 @@ export async function GET(request: NextRequest) {
     safe("visitors", () => visitorsSection(admin, orgId, propertyId), { available: false }),
   ]);
 
+  // Property admin home (03_01): stock, vendor revenue and meeting rooms for the one selected property.
+  let extra: Record<string, unknown> = {};
+  if (propertyId) {
+    const pid = propertyId;
+    const [stock, vendor, rooms] = await Promise.all([
+      safe("stock", () => stockSection(admin, pid, material as any), { available: false }),
+      safe("vendor", () => vendorSection(admin, pid), { available: false }),
+      safe("rooms", () => roomsSection(admin, pid), { available: false }),
+    ]);
+    extra = { stock, vendor, rooms };
+  }
+
   return NextResponse.json({
     success: true,
-    data: { tickets, electricity, diesel, water, purchases, checklists, pettyCash, ppm, attendance, material, visitors },
+    data: { tickets, electricity, diesel, water, purchases, checklists, pettyCash, ppm, attendance, material, visitors, ...extra },
   });
 }
 
@@ -550,6 +571,91 @@ async function visitorsSection(admin: Admin, orgId: string, propertyId: string |
   ]);
   if (total.error) throw total.error;
   return { available: true, checkedIn: total.count || 0, onSite: inside.count || 0, checkedOut: out.count || 0 };
+}
+
+// ── Stock at one property (web properties/[id]/stock/items, StockDashboard) ──────────────────────
+async function stockSection(admin: Admin, propertyId: string, material: { available?: boolean; open?: number; oldestDays?: number | null } | undefined) {
+  const source = await getPropertyStockSource(propertyId);
+  const items = liveItems(await rows<any>(admin.from("stock_items").select("id, quantity, min_threshold, item_source").eq("property_id", propertyId).range(0, ROW_CAP - 1)), source);
+  let low = 0, out = 0;
+  for (const it of items) {
+    const q = num(it.quantity);
+    if (q < (num(it.min_threshold) || 10)) low++;
+    if (q === 0) out++;
+  }
+  return {
+    available: true,
+    low,
+    out,
+    tracked: items.length,
+    // Open requests are the property's material requests (same flow as the material widget).
+    requests: material?.available ? num(material.open) : 0,
+    oldestDays: material?.available ? material.oldestDays ?? null : null,
+  };
+}
+
+// ── Vendor revenue at one property this month (web vendor-summary; IST month like mobile cafeteria) ──
+async function vendorSection(admin: Admin, propertyId: string) {
+  const monthStart = istMonthStart();
+  const [vendors, revenue] = await Promise.all([
+    rows<any>(admin.from("vendors").select("id, shop_name, commission_rate, status").eq("property_id", propertyId)),
+    rows<any>(admin.from("vendor_daily_revenue").select("vendor_id, revenue_amount").eq("property_id", propertyId).gte("revenue_date", monthStart).range(0, ROW_CAP - 1)),
+  ]);
+  if (!vendors.length) return { available: false, revenue: 0, commission: 0, vendors: 0, pending: 0, pendingCount: 0, rows: [] };
+  const byVendor = new Map<string, { amount: number; entries: number }>();
+  for (const r of revenue) {
+    const v = byVendor.get(r.vendor_id) ?? { amount: 0, entries: 0 };
+    v.amount += num(r.revenue_amount);
+    v.entries++;
+    byVendor.set(r.vendor_id, v);
+  }
+  let total = 0, commission = 0;
+  const list = vendors.map((v) => {
+    const agg = byVendor.get(v.id) ?? { amount: 0, entries: 0 };
+    total += agg.amount;
+    commission += agg.amount * (num(v.commission_rate) / 100);
+    // No order table exists; the only count is days with revenue logged (web totalEntriesLogged).
+    return { id: v.id, name: v.shop_name || "Vendor", amount: Math.round(agg.amount), countLabel: agg.entries ? `${agg.entries} ${agg.entries === 1 ? "day" : "days"} logged` : null };
+  });
+  // Pending collections: commission cycles still to be paid (web has no explicit rule; payable + overdue).
+  let pending = 0, pendingCount = 0;
+  try {
+    const cycles = await rows<any>(admin.from("commission_cycles").select("commission_due, status").eq("property_id", propertyId).in("status", ["payable", "overdue"]));
+    pendingCount = cycles.length;
+    pending = cycles.reduce((a, c) => a + num(c.commission_due), 0);
+  } catch (e) {
+    if (!isMissing(e)) throw e;
+  }
+  return {
+    available: true,
+    revenue: Math.round(total),
+    commission: Math.round(commission),
+    vendors: vendors.length,
+    pending: Math.round(pending),
+    pendingCount,
+    rows: list.sort((a, b) => b.amount - a.amount),
+  };
+}
+
+// ── Meeting rooms today (web AdminBookingList: confirmed, start <= now < end, IST wall clock) ─────
+async function roomsSection(admin: Admin, propertyId: string) {
+  const today = istToday();
+  const nowHm = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date());
+  const [rooms, bookings] = await Promise.all([
+    rows<any>(admin.from("meeting_rooms").select("id").eq("property_id", propertyId).eq("status", "active")),
+    rows<any>(admin.from("meeting_room_bookings").select("meeting_room_id, start_time, end_time").eq("property_id", propertyId).eq("booking_date", today).eq("status", "confirmed")),
+  ]);
+  const active = new Set(rooms.map((r) => r.id));
+  const booked = new Set<string>();
+  const inUse = new Set<string>();
+  for (const b of bookings) {
+    if (!active.has(b.meeting_room_id)) continue;
+    booked.add(b.meeting_room_id);
+    const st = String(b.start_time || "").slice(0, 5);
+    const en = String(b.end_time || "").slice(0, 5);
+    if (st && en && st <= nowHm && nowHm < en) inUse.add(b.meeting_room_id);
+  }
+  return { available: true, rooms: active.size, bookedToday: booked.size, occupiedNow: inUse.size };
 }
 
 function compact(n: number) {

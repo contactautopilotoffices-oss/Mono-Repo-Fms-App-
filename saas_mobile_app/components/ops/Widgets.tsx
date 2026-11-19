@@ -5,10 +5,10 @@
  */
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Check, Wallet, Wrench, UserRound, Package, Users } from 'lucide-react-native';
+import { Check, Wallet, Wrench, UserRound, Package, Users, Briefcase, TriangleAlert } from 'lucide-react-native';
 import { OC, OF, formatINR, pct } from './theme';
 import { OCard, IconChip, OBar, Hairline } from './primitives';
-import type { AttendanceSummary, ChecklistsSummary, MaterialSummary, PettyCashSummary, PpmSummary, VisitorsSummary } from './types';
+import type { AttendanceSummary, ChecklistsSummary, MaterialSummary, PettyCashSummary, PpmSummary, VisitorsSummary, StockSummary, RoomsSummary } from './types';
 
 const NA = '—';
 
@@ -182,6 +182,52 @@ export function VisitorsWidget({ v, onPress }: { v: VisitorsSummary; onPress: ()
   );
 }
 
+/** Stock, half tile (03_01): items below their minimum at this property, then open requests. */
+export function StockWidget({ st, onPress }: { st: StockSummary; onPress: () => void }) {
+  return (
+    <Tile onPress={onPress} icon={Package} tint="purple" title="Stock" testID="ops-widget-stock">
+      <View style={s.numRow}>
+        <Text style={[s.tileNum, st.low > 0 && { color: OC.warningText }]}>{st.available ? st.low : NA}</Text>
+        {st.available ? <Text style={s.numSub}> low</Text> : null}
+      </View>
+      <Text style={s.sub} numberOfLines={1}>
+        {!st.available || st.tracked === 0 ? 'No stock items yet' : `${st.tracked} items tracked${st.out ? ` · ${st.out} out` : ''}`}
+      </Text>
+      <OBar value={st.tracked ? pct(st.tracked - st.low, st.tracked) : 0} color={st.out > 0 ? OC.error : OC.success} style={{ marginTop: 10 }} />
+      <Hairline />
+      <FootRow left={`${st.requests} ${st.requests === 1 ? 'request' : 'requests'}`} right={st.oldestDays != null ? `Oldest ${st.oldestDays}d` : ''} rightColor={(st.oldestDays ?? 0) > 7 ? OC.errorText : OC.textMuted} />
+    </Tile>
+  );
+}
+
+/** Small tile (03_01): icon, label, one line. */
+function MiniTile({ icon, tint, label, value, color, onPress, testID }: { icon: any; tint: any; label: string; value: string; color?: string; onPress: () => void; testID?: string }) {
+  return (
+    <OCard onPress={onPress} style={s.mini2} testID={testID}>
+      <IconChip icon={icon} tint={tint} size={40} radius={12} />
+      <View style={{ flex: 1, marginLeft: 12 }}>
+        <Text style={s.miniLabel} numberOfLines={1}>
+          {label}
+        </Text>
+        <Text style={[s.miniBig, color ? { color } : null]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+          {value}
+        </Text>
+      </View>
+    </OCard>
+  );
+}
+
+export function RoomsWidget({ r, onPress }: { r: RoomsSummary; onPress: () => void }) {
+  const value = !r.available ? NA : r.rooms === 0 ? 'No rooms' : `${r.bookedToday} of ${r.rooms} booked`;
+  return <MiniTile icon={Briefcase} tint="purple" label={r.available && r.occupiedNow ? `Meeting rooms · ${r.occupiedNow} in use` : 'Meeting rooms'} value={value} onPress={onPress} testID="ops-widget-rooms" />;
+}
+
+/** Grievances (03_01): open grievances the viewer can see, counted with the web HR desk rules. */
+export function GrievancesWidget({ open, loading, onPress }: { open: number | null; loading?: boolean; onPress: () => void }) {
+  const value = open == null ? (loading ? '…' : NA) : `${open} open`;
+  return <MiniTile icon={TriangleAlert} tint="red" label="Grievances" value={value} color={open ? OC.errorText : undefined} onPress={onPress} testID="ops-widget-grievances" />;
+}
+
 function Tile({ icon, tint, title, children, onPress, testID }: { icon: any; tint: any; title: string; children: React.ReactNode; onPress: () => void; testID?: string }) {
   return (
     <OCard onPress={onPress} style={s.tile} testID={testID}>
@@ -241,4 +287,7 @@ const s = StyleSheet.create({
   miniRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 10, gap: 6 },
   mini: { fontFamily: OF.body, fontWeight: '600', fontSize: 11, color: OC.textMuted },
   miniValue: { fontFamily: OF.display, fontSize: 11.5, color: OC.text },
+  mini2: { flex: 1, flexDirection: 'row', alignItems: 'center', padding: 14 },
+  miniLabel: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.textMuted },
+  miniBig: { fontFamily: OF.display, fontSize: 16, color: OC.text, marginTop: 2 },
 });

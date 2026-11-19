@@ -8,9 +8,9 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { ChevronDown, ChevronRight } from 'lucide-react-native';
 import { OC, OF, OR, formatINR, heroRateColor } from './theme';
 import { Badge } from './primitives';
-import type { MoneyRow, Period, PurchasesSummary, TicketsSummary, UtilitySummary } from './types';
+import type { MoneyRow, Period, PurchasesSummary, TicketsSummary, UtilitySummary, VendorRevenueSummary } from './types';
 
-export type HeroKey = 'tickets' | 'electricity' | 'diesel' | 'water' | 'purchases';
+export type HeroKey = 'tickets' | 'electricity' | 'diesel' | 'water' | 'purchases' | 'vendor';
 const CAPTIONS: { key: HeroKey; label: string }[] = [
   { key: 'tickets', label: 'Tickets' },
   { key: 'electricity', label: 'Electricity' },
@@ -18,6 +18,8 @@ const CAPTIONS: { key: HeroKey; label: string }[] = [
   { key: 'water', label: 'Water' },
   { key: 'purchases', label: 'Purchases' },
 ];
+/** Property admin (03_01): the fifth card is vendor revenue instead of org purchases. */
+const PROPERTY_CAPTIONS: { key: HeroKey; label: string }[] = [...CAPTIONS.slice(0, 4), { key: 'vendor', label: 'Vendor revenue' }];
 
 const H_PAD = 20;
 const GAP = 12;
@@ -35,7 +37,10 @@ export default function HeroCarousel({
   onTicketPeriod,
   onOpen,
   loading,
+  vendor,
 }: {
+  /** Set in property-admin mode: replaces the purchases card. */
+  vendor?: VendorRevenueSummary;
   propertyName: string | null; // null = all properties
   tickets: TicketsSummary;
   electricity: UtilitySummary;
@@ -51,10 +56,11 @@ export default function HeroCarousel({
   const cardW = width - H_PAD - PEEK - GAP;
   const [index, setIndex] = useState(0);
   const ref = useRef<any>(null);
+  const captions = vendor ? PROPERTY_CAPTIONS : CAPTIONS;
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const i = Math.round(e.nativeEvent.contentOffset.x / (cardW + GAP));
-    if (i !== index) setIndex(Math.max(0, Math.min(CAPTIONS.length - 1, i)));
+    if (i !== index) setIndex(Math.max(0, Math.min(captions.length - 1, i)));
   };
   const goTo = (i: number) => ref.current?.scrollTo({ x: i * (cardW + GAP), animated: true });
 
@@ -95,22 +101,22 @@ export default function HeroCarousel({
           <UtilityHero title={`Water · ${scope}`} u={water} unit="water spend" onOpen={() => onOpen('water')} />
         </HeroShell>
         <HeroShell width={cardW} loading={loading}>
-          <PurchasesHero p={purchases} onOpen={() => onOpen('purchases')} />
+          {vendor ? <VendorHero name={propertyName ?? 'this property'} v={vendor} onOpen={() => onOpen('vendor')} /> : <PurchasesHero p={purchases} onOpen={() => onOpen('purchases')} />}
         </HeroShell>
       </ScrollView>
 
       <View style={s.dots}>
-        {CAPTIONS.map((c, i) => (
+        {captions.map((c, i) => (
           <Pressable key={c.key} onPress={() => goTo(i)} hitSlop={6}>
             <View style={[s.dot, i === index && s.dotOn]} />
           </Pressable>
         ))}
       </View>
       <Text style={s.caption} numberOfLines={1}>
-        {CAPTIONS.map((c, i) => (
+        {captions.map((c, i) => (
           <Text key={c.key} onPress={() => goTo(i)} style={i === index ? s.captionOn : null}>
             {c.label}
-            {i < CAPTIONS.length - 1 ? ' · ' : ''}
+            {i < captions.length - 1 ? ' · ' : ''}
           </Text>
         ))}
       </Text>
@@ -205,15 +211,17 @@ function AllTicketsHero({ t, period, onPeriod, onOpen }: { t: TicketsSummary; pe
 }
 
 function PropertyTicketsHero({ name, t, period, onPeriod, onOpen }: { name: string; t: TicketsSummary; period: Period; onPeriod: (p: Period) => void; onOpen: () => void }) {
-  const total = Math.max(1, t.resolved + t.inProgress + t.open + t.review);
+  // Server "open" already includes in-progress tickets (ops-home ticketsSection): split them here.
+  const openOnly = Math.max(0, t.open - t.inProgress);
+  const total = Math.max(1, t.resolved + t.inProgress + openOnly + t.review);
   const seg = [
     { v: t.resolved, c: OC.heroGreen, label: 'Resolved' },
     { v: t.inProgress, c: OC.heroYellow, label: 'In progress' },
-    { v: t.open, c: '#fff', label: 'Open' },
+    { v: openOnly, c: '#fff', label: 'Open' },
     { v: t.review, c: '#C4B5FD', label: 'Review' },
   ];
   const list = t.topOpen.slice(0, 2);
-  const more = Math.max(0, t.open + t.inProgress + t.review - list.length);
+  const more = Math.max(0, t.open + t.review - list.length);
   return (
     <View style={{ flex: 1 }}>
       <HeroTop title={`Tickets at ${name}`} chip={periodLabel(period)} onChip={() => onPeriod(period === 'today' ? 'month' : 'today')} />
@@ -254,7 +262,13 @@ function PropertyTicketsHero({ name, t, period, onPeriod, onOpen }: { name: stri
           ))
         )}
       </View>
-      <HeroFooter left={more > 0 ? `${more} more open tickets` : 'All caught up'} right="View all" onRight={onOpen} />
+      {/* Figma "2 waiting for your review": a property admin cannot validate (tenant / client does, web
+          POST /api/tickets/[id]/validate), so this counts tickets awaiting the tenant's sign-off. */}
+      <HeroFooter
+        left={t.review > 0 ? `${t.review} awaiting tenant sign-off` : more > 0 ? `${more} more open tickets` : 'All caught up'}
+        right="View all"
+        onRight={onOpen}
+      />
     </View>
   );
 }
@@ -319,6 +333,41 @@ function PurchasesHero({ p, onOpen }: { p: PurchasesSummary; onOpen: () => void 
         ))}
       </View>
       <HeroFooter left={`${p.waitingApproval} to approve${p.billsAtRiskValue > 0 ? ` · ${formatINR(p.billsAtRiskValue)} bills at risk` : ''}`} right="Approve" onRight={onOpen} />
+    </View>
+  );
+}
+
+/** Vendor revenue at one property this month (03_01 / 03_12). */
+function VendorHero({ name, v, onOpen }: { name: string; v: VendorRevenueSummary; onOpen: () => void }) {
+  const max = Math.max(1, ...v.rows.map((r) => r.amount));
+  return (
+    <View style={{ flex: 1 }}>
+      <HeroTop title={`Vendor revenue at ${name}`} chip="This month" />
+      {!v.available ? (
+        <View style={{ flex: 1, justifyContent: 'center' }}>
+          <Text style={[s.bigSub, { marginLeft: 0 }]}>No vendors set up for this property.</Text>
+        </View>
+      ) : (
+        <>
+          <View style={s.bigRow}>
+            <Text style={s.big}>{formatINR(v.revenue)}</Text>
+            <Text style={s.bigSub}>booked this month</Text>
+          </View>
+          <StatLine
+            items={[
+              { v: formatINR(v.commission), l: 'commission', c: OC.heroGreen },
+              { v: String(v.vendors), l: v.vendors === 1 ? 'vendor' : 'vendors' },
+              v.pending > 0 && { v: formatINR(v.pending), l: 'pending', c: OC.heroYellow },
+            ]}
+          />
+          <View style={{ marginTop: 10, flex: 1 }}>
+            {v.rows.slice(0, 4).map((r, i) => (
+              <TableRow key={r.id} first={i === 0} name={r.name} mid={r.countLabel ?? ''} bar={(r.amount / max) * 100} barColor={i === 0 ? OC.heroGreen : OC.heroWhiteBar} right={formatINR(r.amount)} rightColor={i === 0 ? OC.heroGreen : '#fff'} />
+            ))}
+          </View>
+        </>
+      )}
+      <HeroFooter left={v.pendingCount > 0 ? `${v.pendingCount} ${v.pendingCount === 1 ? 'collection' : 'collections'} pending` : 'Nothing pending'} right="View all" onRight={onOpen} />
     </View>
   );
 }

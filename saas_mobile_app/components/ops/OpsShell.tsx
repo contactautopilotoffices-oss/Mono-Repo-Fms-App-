@@ -11,7 +11,7 @@ import OpsBottomNav, { OpsTab } from './OpsBottomNav';
 import { OpsPropertiesTab, OpsMoreTab } from './OpsTabs';
 import OpsTicketsScreen from '@/app/ops/tickets';
 import { OC } from './theme';
-import { useOpsProperties, useOpsDashboard } from '@/hooks/useOpsDashboard';
+import { useOpsProperties, useOpsDashboard, useOpsScopeKind, isPropertyAdminHome } from '@/hooks/useOpsDashboard';
 import type { Period } from './types';
 
 const TABS: OpsTab[] = ['home', 'tickets', 'properties', 'more'];
@@ -25,6 +25,14 @@ export default function OpsShell() {
   const [period, setPeriod] = useState<Period>('today');
 
   const properties = useOpsProperties();
+  // Property admin (Figma 03): the server's scope decides; the membership is the fallback while it loads.
+  const scopeKind = useOpsScopeKind();
+  const propertyMode = scopeKind ? scopeKind === 'property' : isPropertyAdminHome(membership);
+  // A property admin always works on one property (never "All").
+  useEffect(() => {
+    if (!propertyMode || !properties.length) return;
+    if (!selectedPropertyId || !properties.some((p) => p.id === selectedPropertyId)) setSelectedPropertyId(properties[0].id);
+  }, [propertyMode, properties, selectedPropertyId]);
   const dash = useOpsDashboard({ propertyId: selectedPropertyId, period, properties });
   const targetPid = selectedPropertyId ?? properties[0]?.id;
   const isOrgSuperAdmin = String(membership?.org_role || '').toLowerCase().includes('org_super_admin');
@@ -64,6 +72,7 @@ export default function OpsShell() {
           dash={dash}
           period={period}
           setPeriod={setPeriod}
+          mode={propertyMode ? 'property' : 'org'}
         />
       )}
       {tab === 'tickets' && <OpsTicketsScreen embedded />}
