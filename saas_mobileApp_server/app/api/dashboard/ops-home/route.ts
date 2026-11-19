@@ -5,6 +5,7 @@ import { loadTicketCaller } from "@/lib/ticketing/staffAccess";
 import { getISTDateBounds } from "@/lib/timezone";
 import { loadAlertRows, computeDeadlines } from "@/lib/electricity/tracker";
 import { rosterNow } from "@/lib/ops/rosterNow";
+import { materialFlow } from "@/lib/ops/materialFlow";
 
 /**
  * GET /api/dashboard/ops-home?orgId=<uuid>[&propertyId=<uuid>][&period=today|month][&section=properties]
@@ -151,7 +152,7 @@ export async function GET(request: NextRequest) {
     safe("pettyCash", () => pettyCashSection(admin, auth.user!.id, orgId, propertyId, t), { available: false }),
     safe("ppm", () => ppmSection(admin, ids, t), { available: false }),
     safe("attendance", () => attendanceSection(admin, ids), { available: false }),
-    safe("material", () => materialSection(admin, orgId, propertyId), { available: false }),
+    safe("material", () => materialSection(admin, orgId, propertyId, auth.user!.id), { available: false }),
     safe("visitors", () => visitorsSection(admin, orgId, propertyId), { available: false }),
   ]);
 
@@ -510,34 +511,21 @@ async function attendanceSection(admin: Admin, ids: string[]) {
   };
 }
 
-// ── Material requests (web material-requests-summary) ─────────────────────────
-async function materialSection(admin: Admin, orgId: string, propertyId: string | null) {
-  let q = admin
-    .from("material_requests")
-    .select("id, status, created_at, comparatives:material_request_comparatives(status, total_cost)")
-    .eq("organization_id", orgId)
-    .order("created_at", { ascending: false })
-    .range(0, 1999);
-  if (propertyId) q = q.eq("property_id", propertyId);
-  const list = await rows<any>(q);
-  const open = list.filter((r) => [...NEEDS_QUOTE, ...NEEDS_DECISION, ...IN_FLIGHT].includes(String(r.status)));
-  const days = (iso: string | null) => (iso ? Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000)) : 0);
-  const ages = open.map((r) => days(r.created_at));
+// ── Material requests: pipeline + money (lib/ops/materialFlow) ────────────────
+async function materialSection(admin: Admin, orgId: string, propertyId: string | null, userId: string) {
+  const f = await materialFlow(admin, { orgId, propertyId, userId });
   return {
-    available: true,
-    waiting: open.filter((r) => NEEDS_DECISION.includes(String(r.status))).length,
-    needQuote: open.filter((r) => NEEDS_QUOTE.includes(String(r.status))).length,
-    approved: open.filter((r) => IN_FLIGHT.includes(String(r.status))).length,
-    // Sum of the lowest live quote (L1) on each request waiting for a decision.
-    waitingValue: Math.round(
-      open
-        .filter((r) => NEEDS_DECISION.includes(String(r.status)))
-        .reduce((sum, r) => {
-          const costs = ((r as any).comparatives || []).filter((c: any) => c.status !== "rejected").map((c: any) => num(c.total_cost)).filter((n: number) => n > 0);
-          return sum + (costs.length ? Math.min(...costs) : 0);
-        }, 0),
-    ),
-    oldestDays: ages.length ? Math.max(...ages) : null,
+    available: f.available,
+    open: f.open,
+    waiting: f.decide,
+    needQuote: f.needQuote,
+    approved: f.toOrder,
+    ordered: f.ordered,
+    waitingValue: f.decideValue ?? undefined,
+    committedValue: f.committedValue,
+    deliveredMonth: f.deliveredMonth,
+    deliveredMonthValue: f.deliveredMonthValue,
+    oldestDays: f.oldestDays,
   };
 }
 

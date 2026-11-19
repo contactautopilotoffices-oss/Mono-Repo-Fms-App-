@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { loadTicketCaller } from "@/lib/ticketing/staffAccess";
 import { getISTDateBounds } from "@/lib/timezone";
 import { rosterNow } from "@/lib/ops/rosterNow";
+import { materialFlow } from "@/lib/ops/materialFlow";
 import { loadAlertRows, computeDeadlines } from "@/lib/electricity/tracker";
 import { createPriceVisibilityChecker } from "@/lib/procurement";
 import { canActOnComparative, getComparativeActor, type ComparativeActor } from "../../procurement/_lib/comparatives";
@@ -91,6 +92,7 @@ interface MaterialItem {
 }
 interface MaterialDetail {
   available: boolean; waiting: number; needQuote: number; approved: number; oldestDays: number | null;
+  ordered?: number; decideValue?: number | null; committedValue?: number | null; deliveredMonth?: number; deliveredMonthValue?: number | null;
   waitingItems: MaterialItem[]; approvedItems: MaterialItem[]; orderedItems: MaterialItem[];
 }
 interface VisitorsDetail {
@@ -983,7 +985,7 @@ async function loadMaterial(c: Ctx): Promise<MaterialRow[]> {
   let q = c.admin
     .from("material_requests")
     .select(
-      "id, status, created_at, property_id, organization_id, items, total_amount, service_description, " +
+      "id, status, created_at, property_id, organization_id, items, total_amount, " +
         "ticket:tickets(ticket_number, title), requester:users!material_requests_requested_by_fkey(full_name), " +
         "line_items:material_request_items(name, quantity), comparatives:material_request_comparatives(id, status, total_cost, approver_uid, created_at)",
     )
@@ -1018,7 +1020,7 @@ async function loadMaterial(c: Ctx): Promise<MaterialRow[]> {
         ref: shortRef("MR", r.id),
         title: firstName
           ? items.length > 1 ? `${firstName} +${items.length - 1} more` : firstName
-          : r.service_description || ticket?.title || "Material request",
+          : ticket?.title || "Material request",
         propertyName: r.property_id ? c.nameOf.get(r.property_id) || null : null,
         status: st,
         bucket,
@@ -1077,7 +1079,7 @@ async function materialApprovals(c: Ctx, list: MaterialRow[]): Promise<ApprovalI
 }
 
 async function materialDetail(c: Ctx): Promise<MaterialDetail> {
-  const list = await loadMaterial(c);
+  const [list, flow] = await Promise.all([loadMaterial(c), materialFlow(c.admin, { orgId: c.orgId, propertyId: c.propertyId, userId: c.userId })]);
   const open = list.filter((r) => r.bucket !== "other");
   const ages = open.map((r) => r.ageDays);
   const oldestFirst = (a: MaterialRow, b: MaterialRow) => b.ageDays - a.ageDays;
@@ -1087,6 +1089,11 @@ async function materialDetail(c: Ctx): Promise<MaterialDetail> {
     needQuote: list.filter((r) => r.bucket === "needs_quote").length,
     approved: list.filter((r) => r.status === "approved").length,
     oldestDays: ages.length ? Math.max(...ages) : null,
+    ordered: flow.ordered,
+    decideValue: flow.decideValue,
+    committedValue: flow.committedValue,
+    deliveredMonth: flow.deliveredMonth,
+    deliveredMonthValue: flow.deliveredMonthValue,
     waitingItems: list.filter((r) => r.bucket === "needs_decision" || r.bucket === "needs_quote").sort(oldestFirst).slice(0, LIST_CAP).map(toMaterialItem),
     approvedItems: list.filter((r) => r.status === "approved").sort(oldestFirst).slice(0, LIST_CAP).map(toMaterialItem),
     orderedItems: list.filter((r) => r.status === "ordered").sort(oldestFirst).slice(0, LIST_CAP).map(toMaterialItem),

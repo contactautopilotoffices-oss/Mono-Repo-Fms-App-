@@ -4,7 +4,7 @@ import { View, Text, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ListFilter, Package } from 'lucide-react-native';
 import OpsPage from '@/components/ops/OpsPage';
-import { DarkCard, BigNumber, DarkStats } from '@/components/ops/DetailParts';
+import { DarkCard, BigNumber, DarkStats, DarkBreakdown } from '@/components/ops/DetailParts';
 import { Segmented, OCard } from '@/components/ops/primitives';
 import { OC, OF, formatINR } from '@/components/ops/theme';
 import { useOpsDetail, useOpsScope } from '@/hooks/useOpsDetail';
@@ -45,11 +45,22 @@ export default function OpsMaterialScreen() {
       {data ? (
         <>
           <DarkCard label="Open requests" chip="Now">
-            <BigNumber value={String(data.waiting)} unit="waiting for decision" />
+            <BigNumber
+              value={String(data.needQuote + data.waiting + data.approved + (data.ordered ?? 0))}
+              unit={data.committedValue ? `open · ${formatINR(data.committedValue)} committed` : 'open'}
+            />
+            <DarkBreakdown
+              parts={[
+                { label: 'Need quote', value: data.needQuote, color: '#CBD5DC' },
+                { label: 'Decide', value: data.waiting, color: '#C4B5FD' },
+                { label: 'To order', value: data.approved, color: OC.heroGreen },
+                { label: 'Ordered', value: data.ordered ?? 0, color: '#93C5FD' },
+              ]}
+            />
             <DarkStats
               items={[
-                { value: String(data.needQuote), label: 'need quote', color: OC.heroYellow },
-                { value: String(data.approved), label: 'approved', color: OC.heroGreen },
+                data.decideValue ? { value: formatINR(data.decideValue), label: 'to decide', color: '#C4B5FD' } : false,
+                { value: String(data.deliveredMonth ?? 0), label: `delivered this month${data.deliveredMonthValue ? ` · ${formatINR(data.deliveredMonthValue)}` : ''}`, color: OC.heroGreen },
                 data.oldestDays != null && { value: `${data.oldestDays}d`, label: 'oldest', color: OC.heroPink },
               ]}
             />
@@ -60,8 +71,8 @@ export default function OpsMaterialScreen() {
             onChange={setTab}
             options={[
               { key: 'waiting', label: `Waiting · ${data.waitingItems.length}` },
-              { key: 'approved', label: `Approved · ${data.approvedItems.length}` },
-              { key: 'ordered', label: 'Ordered' },
+              { key: 'approved', label: `To order · ${data.approvedItems.length}` },
+              { key: 'ordered', label: `Ordered · ${data.orderedItems.length}` },
             ]}
           />
 

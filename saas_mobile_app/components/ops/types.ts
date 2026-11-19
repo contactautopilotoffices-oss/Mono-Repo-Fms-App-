@@ -134,9 +134,15 @@ export interface MaterialSummary {
   available: boolean;
   waiting: number;
   needQuote: number;
-  approved?: number;
+  approved?: number; // approved, not ordered yet ("to order")
+  ordered?: number; // ordered, not delivered yet
+  open?: number; // all four stages
   /** Rupees waiting for a decision: lowest quote of each request. */
   waitingValue?: number;
+  /** Approved + ordered, at the approved quote (null when the caller may not see prices). */
+  committedValue?: number | null;
+  deliveredMonth?: number;
+  deliveredMonthValue?: number | null;
   oldestDays: number | null;
 }
 

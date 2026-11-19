@@ -188,6 +188,11 @@ export interface MaterialDetail {
   needQuote: number;
   approved: number;
   oldestDays: number | null;
+  ordered?: number;
+  decideValue?: number | null;
+  committedValue?: number | null; // approved + ordered, at the approved quote
+  deliveredMonth?: number;
+  deliveredMonthValue?: number | null;
   waitingItems: MaterialItem[]; // needs_decision + needs_quote, oldest first
   approvedItems: MaterialItem[];
   orderedItems: MaterialItem[];

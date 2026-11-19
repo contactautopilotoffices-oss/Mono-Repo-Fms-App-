@@ -123,17 +123,42 @@ export function AttendanceWidget({ a, onPress }: { a: AttendanceSummary; onPress
   );
 }
 
-/** Material requests, half tile: how many wait for your decision and what they are worth at the lowest quote. */
+/** Material requests, half tile: open requests by stage (quote → decide → order → ordered), money committed, delivered this month. */
 export function MaterialWidget({ m, onPress }: { m: MaterialSummary; onPress: () => void }) {
+  const toOrder = m.approved ?? 0;
+  const ordered = m.ordered ?? 0;
+  const open = m.open ?? m.needQuote + m.waiting + toOrder + ordered;
+  const old = m.oldestDays ?? 0;
   return (
     <Tile onPress={onPress} icon={Package} tint="purple" title="Material requests" testID="ops-widget-material">
-      <Text style={s.tileNum}>{m.available ? m.waiting : NA}</Text>
+      <Text style={s.tileNum}>{m.available ? open : NA}</Text>
       <Text style={s.sub} numberOfLines={1}>
-        {m.waitingValue ? `to decide · ${formatINR(m.waitingValue)} at L1` : 'waiting for decision'}
+        {m.committedValue ? `open · ${formatINR(m.committedValue)} committed` : 'open requests'}
       </Text>
+      <OBar
+        style={{ marginTop: 10 }}
+        segments={[
+          { value: m.needQuote, color: '#CBD5DC' },
+          { value: m.waiting, color: '#8B5CF6' },
+          { value: toOrder, color: OC.success },
+          { value: ordered, color: '#3B82F6' },
+        ]}
+      />
+      <View style={s.miniRow}>
+        <Text style={s.mini}>Quote <Text style={s.miniValue}>{m.needQuote}</Text></Text>
+        <Text style={s.mini}>Decide <Text style={[s.miniValue, m.waiting > 0 && { color: '#6D28D9' }]}>{m.waiting}</Text></Text>
+      </View>
+      <View style={[s.miniRow, { marginTop: 4 }]}>
+        <Text style={s.mini}>To order <Text style={s.miniValue}>{toOrder}</Text></Text>
+        <Text style={s.mini}>Ordered <Text style={s.miniValue}>{ordered}</Text></Text>
+      </View>
       <Hairline />
-      <FootRow left={`${m.needQuote} need quote`} right={m.approved != null ? `${m.approved} approved` : ''} />
-      {m.oldestDays != null ? <Text style={[s.foot, { marginTop: 4 }]}>Oldest {m.oldestDays}d open</Text> : null}
+      <FootRow
+        left={`${m.deliveredMonth ?? 0} delivered`}
+        leftColor={(m.deliveredMonth ?? 0) > 0 ? OC.successText : OC.textMuted}
+        right={m.oldestDays != null ? `Oldest ${old}d` : ''}
+        rightColor={old > 30 ? OC.errorText : OC.textMuted}
+      />
     </Tile>
   );
 }
