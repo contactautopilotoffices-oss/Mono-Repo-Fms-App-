@@ -60,13 +60,20 @@ export interface UtilitySummary {
   alerts: number;
   rows: MoneyRow[];
   footnote?: string | null; // "Top consumer: BKC One · 31%"
+  /** Electricity: money spent on readings so far this month (the bill is projected from it). */
+  spentSoFar?: number | null;
+  /** Diesel / water: quantity used this month; diesel also litres added (refills). */
+  usedQty?: number | null;
+  addedQty?: number | null;
+  unit?: string | null;
 }
 
 export interface PurchasesSummary {
   available: boolean;
   totalValue: number;
   poCount: number;
-  completedValue: number;
+  completedValue: number; // paid to vendors
+  outstandingValue?: number; // still owed on this month's POs
   awaitingUtr: number;
   billsAtRiskValue: number;
   waitingApproval: number;
@@ -88,6 +95,12 @@ export interface PettyCashSummary {
   wallets: number;
   toApprove: number;
   toApproveAmount: number;
+  /** This month: money given to staff, spent by them, and spent / given. */
+  givenMonth?: number;
+  spentMonth?: number;
+  utilisedPct?: number;
+  /** Bills / receipts uploaded and not yet checked. */
+  billsToCheck?: number;
   /** Single-property view (02_04): wallet limit, shown as "Left of ₹25,000" with a bar. */
   limit?: number | null;
 }
@@ -98,6 +111,10 @@ export interface PpmSummary {
   compliancePct: number;
   overdue: number;
   next7: number;
+  /** This month: schedules planned, done, and done / planned. */
+  monthPlanned?: number;
+  monthDone?: number;
+  monthPct?: number;
 }
 
 export interface AttendanceSummary {
@@ -112,6 +129,9 @@ export interface MaterialSummary {
   available: boolean;
   waiting: number;
   needQuote: number;
+  approved?: number;
+  /** Rupees waiting for a decision: lowest quote of each request. */
+  waitingValue?: number;
   oldestDays: number | null;
 }
 

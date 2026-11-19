@@ -116,7 +116,16 @@ export async function GET(request: NextRequest) {
     .map((p) => ({ id: p.id, name: p.name, code: p.code ?? null }));
 
   if (sp.get("section") === "properties") {
-    return NextResponse.json({ success: true, data: { properties: allProps } });
+    // The caller's own job title for the header (employee_profiles.designation; the app
+    // never reads employee_profiles directly). Null when there is no employee profile.
+    const { data: emp } = await admin
+      .from("employee_profiles")
+      .select("designation")
+      .eq("user_id", auth.user.id)
+      .limit(1)
+      .maybeSingle();
+    const designation = typeof (emp as any)?.designation === "string" ? (emp as any).designation.trim() || null : null;
+    return NextResponse.json({ success: true, data: { properties: allProps, me: { designation } } });
   }
 
   if (propertyId && !allProps.some((p) => p.id === propertyId)) {
@@ -138,7 +147,7 @@ export async function GET(request: NextRequest) {
     safe("water", () => readingsSection(admin, "water", ids, t, nameOf), { available: false }),
     safe("purchases", () => purchasesSection(admin, orgId, propertyId, t, nameOf), { available: false }),
     safe("checklists", () => checklistsSection(admin, ids, t), { available: false }),
-    safe("pettyCash", () => pettyCashSection(admin, auth.user!.id, orgId, propertyId), { available: false }),
+    safe("pettyCash", () => pettyCashSection(admin, auth.user!.id, orgId, propertyId, t), { available: false }),
     safe("ppm", () => ppmSection(admin, ids, t), { available: false }),
     safe("attendance", () => attendanceSection(admin, ids, t), { available: false }),
     safe("material", () => materialSection(admin, orgId, propertyId), { available: false }),
@@ -279,10 +288,12 @@ async function electricitySection(admin: Admin, orgId: string, ids: string[], t:
 
   const total = rowsOut.reduce((s, r) => s + r.amount, 0);
   const lastMonth = Math.round(prev.reduce((s, r) => s + num(r.computed_cost), 0));
+  const spentSoFar = Math.round(cur.reduce((s, r) => s + num(r.computed_cost), 0));
   const top = rowsOut[0];
   return {
     available: true,
     total,
+    spentSoFar,
     lastMonth: prev.length ? lastMonth : null,
     saving: prev.length && lastMonth > total ? lastMonth - total : null,
     alerts: anomalies.length,
@@ -296,11 +307,11 @@ async function readingsSection(admin: Admin, kind: "diesel" | "water", ids: stri
   const list =
     kind === "diesel"
       ? (await rows<any>(
-          admin.from("diesel_readings").select("property_id, reading_date, computed_consumed_litres, computed_cost").in("property_id", ids).gte("reading_date", t.prevStart).lte("reading_date", t.today).range(0, ROW_CAP - 1),
-        )).map((r) => ({ property_id: r.property_id, date: r.reading_date, qty: Math.max(0, num(r.computed_consumed_litres)), cost: Math.max(0, num(r.computed_cost)) }))
+          admin.from("diesel_readings").select("property_id, reading_date, computed_consumed_litres, diesel_added_litres, computed_cost").in("property_id", ids).gte("reading_date", t.prevStart).lte("reading_date", t.today).range(0, ROW_CAP - 1),
+        )).map((r) => ({ property_id: r.property_id, date: r.reading_date, qty: Math.max(0, num(r.computed_consumed_litres)), added: Math.max(0, num(r.diesel_added_litres)), cost: Math.max(0, num(r.computed_cost)) }))
       : (await rows<any>(
           admin.from("water_readings").select("reading_date, quantity, computed_cost, source:water_sources!inner(property_id)").in("water_sources.property_id", ids).gte("reading_date", t.prevStart).lte("reading_date", t.today).range(0, ROW_CAP - 1),
-        )).map((r) => ({ property_id: (Array.isArray(r.source) ? r.source[0] : r.source)?.property_id, date: r.reading_date, qty: Math.max(0, num(r.quantity)), cost: Math.max(0, num(r.computed_cost)) }));
+        )).map((r) => ({ property_id: (Array.isArray(r.source) ? r.source[0] : r.source)?.property_id, date: r.reading_date, qty: Math.max(0, num(r.quantity)), added: 0, cost: Math.max(0, num(r.computed_cost)) }));
 
   const cur = list.filter((r) => r.date >= t.monthStart && r.property_id);
   const prev = list.filter((r) => r.date >= t.prevStart && r.date <= t.prevEnd);
@@ -327,6 +338,7 @@ async function readingsSection(admin: Admin, kind: "diesel" | "water", ids: stri
   const total = rowsOut.reduce((s, r) => s + r.amount, 0);
   const totalQty = rowsOut.reduce((s, r) => s + r.qty, 0);
   const lastMonth = Math.round(prev.reduce((s, r) => s + r.cost, 0));
+  const added = Math.round(cur.reduce((s, r) => s + r.added, 0));
   return {
     available: true,
     total,
@@ -334,7 +346,11 @@ async function readingsSection(admin: Admin, kind: "diesel" | "water", ids: stri
     saving: null,
     alerts: 0,
     rows: rowsOut,
-    footnote: `${compact(totalQty)} ${unit} this month`,
+    // Quantity flow this month: diesel added (refills) vs used; water used.
+    usedQty: totalQty,
+    addedQty: kind === "diesel" ? added : null,
+    unit,
+    footnote: kind === "diesel" ? `${compact(added)} L added · ${compact(totalQty)} L used` : `${compact(totalQty)} KL used this month`,
   };
 }
 
@@ -342,7 +358,7 @@ async function readingsSection(admin: Admin, kind: "diesel" | "water", ids: stri
 async function purchasesSection(admin: Admin, orgId: string, propertyId: string | null, t: ReturnType<typeof istParts>, nameOf: Map<string, string>) {
   let q = admin
     .from("po_tracker_rows")
-    .select("po_id, po_amount, property_id, project_name, po_approval_state, paid_total, awaiting_utr, po_date")
+    .select("po_id, po_amount, property_id, project_name, po_approval_state, paid_total, outstanding_amount, awaiting_utr, po_date")
     .eq("organization_id", orgId)
     .gte("po_date", t.monthStart)
     .lte("po_date", t.today)
@@ -378,6 +394,8 @@ async function purchasesSection(admin: Admin, orgId: string, propertyId: string 
     totalValue: Math.round(live.reduce((s, r) => s + num(r.po_amount), 0)),
     poCount: live.length,
     completedValue: Math.round(live.reduce((s, r) => s + num(r.paid_total), 0)),
+    // Still owed to vendors on this month's POs (po_tracker_rows.outstanding_amount = po_amount - paid_total).
+    outstandingValue: Math.round(live.reduce((s, r) => s + Math.max(0, r.outstanding_amount != null ? num(r.outstanding_amount) : num(r.po_amount) - num(r.paid_total)), 0)),
     awaitingUtr: live.filter((r) => r.awaiting_utr === true).length,
     billsAtRiskValue: billsAtRisk,
     waitingApproval: waiting || 0,
@@ -420,24 +438,35 @@ async function checklistsSection(admin: Admin, ids: string[], t: ReturnType<type
 }
 
 // ── Petty cash ────────────────────────────────────────────────────────────────
-async function pettyCashSection(admin: Admin, userId: string, orgId: string, propertyId: string | null) {
+async function pettyCashSection(admin: Admin, userId: string, orgId: string, propertyId: string | null, t: ReturnType<typeof istParts>) {
   const { data, error } = await admin.rpc("pc_report", { actor: userId, org: orgId });
   if (error) throw error;
   const all: any[] = Array.isArray((data as any)?.rows) ? (data as any).rows : [];
   const list = propertyId ? all.filter((r) => r.property_id === propertyId) : all;
+  // Money still with staff: unspent balance on every wallet that was paid.
   const wallets = new Map<string, number>();
   for (const r of list) {
     if (num(r.paid) <= 0) continue;
     wallets.set(r.requester_id, (wallets.get(r.requester_id) || 0) + num(r.balance));
   }
+  // This month's flow. pc_report has no paid/spent dates, so it follows the request's IST
+  // creation month (same rule as ops-detail spentThisMonth).
+  const istMonth = (iso: string | null | undefined) => (iso ? new Date(new Date(iso).getTime() + 330 * 60_000).toISOString().slice(0, 7) : "");
+  const month = list.filter((r) => istMonth(r.created_at) === t.billingMonth);
+  const givenMonth = Math.round(month.reduce((s, r) => s + num(r.paid), 0));
+  const spentMonth = Math.round(month.reduce((s, r) => s + num(r.spent), 0));
   const pending = list.filter((r) => ["submitted", "pending_approval"].includes(String(r.status)));
   return {
     available: list.length > 0,
     balance: Math.round([...wallets.values()].reduce((s, v) => s + v, 0)),
     wallets: wallets.size,
+    givenMonth,
+    spentMonth,
+    utilisedPct: pct(spentMonth, givenMonth),
+    billsToCheck: list.reduce((s, r) => s + num(r.unresolved_proofs), 0),
     toApprove: pending.length,
     toApproveAmount: Math.round(pending.reduce((s, r) => s + num(r.requested), 0)),
-    // One property (Figma 02_04 "Left of ₹25,000"): the money issued to it is the wallet size.
+    // One property (Figma 02_04 "Left of Rs 25,000"): the money issued to it is the wallet size.
     limit: propertyId ? Math.round(list.reduce((s, r) => s + num(r.paid), 0)) || null : null,
   };
 }
@@ -446,8 +475,13 @@ async function pettyCashSection(admin: Admin, userId: string, orgId: string, pro
 async function ppmSection(admin: Admin, ids: string[], t: ReturnType<typeof istParts>) {
   const list = await rows<any>(admin.from("ppm_schedules").select("id, planned_date, done_date").in("property_id", ids).range(0, ROW_CAP - 1));
   if (!list.length) return { available: false };
-  let completed = 0, dueToday = 0, overdue = 0, next7 = 0;
+  let completed = 0, dueToday = 0, overdue = 0, next7 = 0, monthPlanned = 0, monthDone = 0;
   for (const r of list) {
+    const pd = r.planned_date ? String(r.planned_date).slice(0, 10) : "";
+    if (pd.slice(0, 7) === t.billingMonth) {
+      monthPlanned++;
+      if (r.done_date) monthDone++;
+    }
     if (r.done_date) { completed++; continue; }
     if (!r.planned_date) continue;
     const d = String(r.planned_date).slice(0, 10);
@@ -455,7 +489,7 @@ async function ppmSection(admin: Admin, ids: string[], t: ReturnType<typeof istP
     else if (d < t.today) overdue++;
     else if (d <= t.plus7) next7++;
   }
-  return { available: true, dueToday, compliancePct: pct(completed, list.length), overdue, next7 };
+  return { available: true, dueToday, compliancePct: pct(completed, list.length), overdue, next7, monthPlanned, monthDone, monthPct: pct(monthDone, monthPlanned) };
 }
 
 // ── Attendance (web roster-coverage) ──────────────────────────────────────────
@@ -488,7 +522,12 @@ async function attendanceSection(admin: Admin, ids: string[], t: ReturnType<type
 
 // ── Material requests (web material-requests-summary) ─────────────────────────
 async function materialSection(admin: Admin, orgId: string, propertyId: string | null) {
-  let q = admin.from("material_requests").select("id, status, created_at").eq("organization_id", orgId).order("created_at", { ascending: false }).range(0, 1999);
+  let q = admin
+    .from("material_requests")
+    .select("id, status, created_at, comparatives:material_request_comparatives(status, total_cost)")
+    .eq("organization_id", orgId)
+    .order("created_at", { ascending: false })
+    .range(0, 1999);
   if (propertyId) q = q.eq("property_id", propertyId);
   const list = await rows<any>(q);
   const open = list.filter((r) => [...NEEDS_QUOTE, ...NEEDS_DECISION, ...IN_FLIGHT].includes(String(r.status)));
@@ -498,6 +537,16 @@ async function materialSection(admin: Admin, orgId: string, propertyId: string |
     available: true,
     waiting: open.filter((r) => NEEDS_DECISION.includes(String(r.status))).length,
     needQuote: open.filter((r) => NEEDS_QUOTE.includes(String(r.status))).length,
+    approved: open.filter((r) => IN_FLIGHT.includes(String(r.status))).length,
+    // Sum of the lowest live quote (L1) on each request waiting for a decision.
+    waitingValue: Math.round(
+      open
+        .filter((r) => NEEDS_DECISION.includes(String(r.status)))
+        .reduce((sum, r) => {
+          const costs = ((r as any).comparatives || []).filter((c: any) => c.status !== "rejected").map((c: any) => num(c.total_cost)).filter((n: number) => n > 0);
+          return sum + (costs.length ? Math.min(...costs) : 0);
+        }, 0),
+    ),
     oldestDays: ages.length ? Math.max(...ages) : null,
   };
 }

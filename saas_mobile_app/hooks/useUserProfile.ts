@@ -32,7 +32,9 @@ export function useUserProfile() {
       const { data, error } = await serverApi.query({
         table: 'users',
         action: 'select',
-        select: 'id, full_name, email, phone, user_photo_url, role, designation',
+        // users has no role / designation columns (asking for them failed the whole query);
+        // designation lives on employee_profiles.
+        select: 'id, full_name, email, phone, user_photo_url',
         filters: [{ column: 'id', op: 'eq', value: userId }],
         maybeSingle: true,
       });

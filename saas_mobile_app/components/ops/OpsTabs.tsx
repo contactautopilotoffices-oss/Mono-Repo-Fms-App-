@@ -20,7 +20,7 @@ import { OC, OF, shadowCard } from './theme';
 import { OCard, OBar, EmptyState } from './primitives';
 import { Initials, rateColor } from './DetailParts';
 import { OPS_NAV_HEIGHT } from './OpsBottomNav';
-import { roleLabel } from '@/hooks/useOpsDashboard';
+import { roleLabel, useOpsMe } from '@/hooks/useOpsDashboard';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import type { OpsProperty, TicketsSummary } from './types';
 
@@ -156,8 +156,9 @@ export function OpsMoreTab({ propertyId, isOrgSuperAdmin }: { propertyId?: strin
   };
 
   const { profile } = useUserProfile() as any;
+  const opsMe = useOpsMe();
   const name = profile?.full_name || user?.full_name || user?.name || user?.email?.split('@')[0] || 'You';
-  const designation = profile?.designation?.trim() || roleLabel(membership);
+  const designation = opsMe.designation || roleLabel(membership);
 
   return (
     <TabPage

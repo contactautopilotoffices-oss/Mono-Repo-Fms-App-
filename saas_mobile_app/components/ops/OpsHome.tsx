@@ -16,7 +16,7 @@ import OpsHeader from './OpsHeader';
 import HeroCarousel, { HeroKey } from './HeroCarousel';
 import { ChecklistsWidget, PettyCashWidget, PpmWidget, AttendanceWidget, MaterialWidget, VisitorsWidget, WidgetGrid } from './Widgets';
 import { SwitchPropertySheet, CreateSheet, CreateAction } from './Sheets';
-import { roleLabel, type OpsDashboardState } from '@/hooks/useOpsDashboard';
+import { roleLabel, useOpsMe, type OpsDashboardState } from '@/hooks/useOpsDashboard';
 import type { OpsProperty, Period } from './types';
 import { OPS_NAV_HEIGHT } from './OpsBottomNav';
 
@@ -51,11 +51,12 @@ export default function OpsHome({
   // Module screens live under a property; "All" uses the selected one or the first.
   const targetPid = selected?.id ?? properties[0]?.id;
 
-  // users.full_name / user_photo_url / designation (the person's real job title), auth metadata as fallback.
+  // users.full_name / user_photo_url; designation = employee_profiles.designation via ops-home, auth metadata as fallback.
   const { profile } = useUserProfile() as any;
+  const opsMe = useOpsMe();
   const name = profile?.full_name || user?.full_name || user?.name || user?.email?.split('@')[0] || 'there';
   const photo = profile?.user_photo_url || user?.avatar || null;
-  const designation = profile?.designation?.trim() || roleLabel(membership);
+  const designation = opsMe.designation || roleLabel(membership);
 
   const go = (path: string) => {
     if (!targetPid && !path.startsWith('/')) return;

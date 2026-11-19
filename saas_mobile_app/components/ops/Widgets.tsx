@@ -1,4 +1,8 @@
-/** KPI widgets under the hero carousel (02_01): Checklists, Petty cash, PPM, Attendance, Material requests, Visitors. */
+/**
+ * KPI widgets under the hero carousel (Figma 02_01, reworked after the owner's device review):
+ * every tile shows the flow an Ops Super Admin works with, e.g. petty cash given → spent → utilised,
+ * PPM planned → done, plus the one number that needs action (to approve, overdue, waiting).
+ */
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Check, Wallet, Wrench, UserRound, Package, Users } from 'lucide-react-native';
@@ -27,7 +31,7 @@ export function ChecklistsWidget({ c, onPress }: { c: ChecklistsSummary; onPress
           </View>
         </View>
         <Split label="Pending" value={c.available ? c.pending : NA} color={OC.warningText} />
-        <Split label="Missed" value={c.available ? c.missed : NA} color={OC.errorText} />
+        <Split label="Missed" value={c.available ? c.missed : NA} color={c.missed > 0 ? OC.errorText : OC.text} />
       </View>
       <OBar
         style={{ marginTop: 12 }}
@@ -46,38 +50,56 @@ export function ChecklistsWidget({ c, onPress }: { c: ChecklistsSummary; onPress
   );
 }
 
+/** Petty cash, half tile (Figma 02_01): money with staff, then this month's given / spent / used and what waits on you. */
 export function PettyCashWidget({ p, onPress }: { p: PettyCashSummary; onPress: () => void }) {
+  const given = p.givenMonth ?? 0;
+  const spent = p.spentMonth ?? 0;
+  const used = p.utilisedPct ?? pct(spent, given);
   return (
     <Tile onPress={onPress} icon={Wallet} tint="slate" title={p.limit ? 'Petty Cash Wallet' : 'Petty Cash Wallets'} testID="ops-widget-petty-cash">
       <Text style={s.tileNum}>{p.available ? formatINR(p.balance) : NA}</Text>
-      {p.available && p.limit ? (
+      <Text style={s.sub} numberOfLines={1}>
+        {p.available ? `with staff · ${p.wallets} ${p.wallets === 1 ? 'wallet' : 'wallets'}` : 'No wallets yet'}
+      </Text>
+      {p.available ? (
         <>
-          <Text style={s.sub}>Left of {formatINR(p.limit, { compact: false })}</Text>
-          <OBar value={pct(p.balance, p.limit)} color={OC.primary} style={{ marginTop: 10 }} />
-          <Hairline />
+          <View style={s.miniRow}>
+            <Text style={s.mini} numberOfLines={1}>
+              Given <Text style={s.miniValue}>{formatINR(given)}</Text>
+            </Text>
+            <Text style={s.mini} numberOfLines={1}>
+              Spent <Text style={s.miniValue}>{formatINR(spent)}</Text>
+            </Text>
+          </View>
+          <OBar value={used} color={used > 90 ? OC.warning : OC.primary} style={{ marginTop: 6 }} />
+          <Text style={[s.mini, { marginTop: 4 }]}>{used}% used this month</Text>
         </>
-      ) : (
-        <>
-          <Text style={s.sub}>{p.available ? `Balance across ${p.wallets} ${p.wallets === 1 ? 'wallet' : 'wallets'}` : 'No wallets yet'}</Text>
-          <Hairline />
-        </>
-      )}
-      <FootRow left={`${p.toApprove} to approve`} leftColor={p.toApprove > 0 ? OC.approveText : OC.textMuted} right={formatINR(p.toApproveAmount, { compact: false })} />
+      ) : null}
+      <Hairline />
+      <FootRow
+        left={`${p.toApprove} to approve`}
+        leftColor={p.toApprove > 0 ? OC.approveText : OC.textMuted}
+        right={p.toApprove > 0 ? formatINR(p.toApproveAmount, { compact: false }) : ''}
+      />
     </Tile>
   );
 }
 
+/** PPM, half tile: this month's schedules done out of planned, then the overdue backlog. */
 export function PpmWidget({ p, onPress }: { p: PpmSummary; onPress: () => void }) {
+  const planned = p.monthPlanned ?? 0;
+  const done = p.monthDone ?? 0;
+  const monthPct = p.monthPct ?? pct(done, planned);
   return (
-    <Tile onPress={onPress} icon={Wrench} tint="orange" title="PPM Tasks" testID="ops-widget-ppm">
+    <Tile onPress={onPress} icon={Wrench} tint="orange" title="PPM · this month" testID="ops-widget-ppm">
       <View style={s.numRow}>
-        <Text style={s.tileNum}>{p.available ? p.dueToday : NA}</Text>
-        <Text style={s.numSubSmall}> due today</Text>
+        <Text style={s.tileNum}>{p.available ? done : NA}</Text>
+        {p.available ? <Text style={s.numSub}> / {planned}</Text> : null}
       </View>
-      <Text style={s.sub}>{p.available ? `${p.compliancePct}% compliance` : 'No schedule'}</Text>
-      <OBar value={p.compliancePct} color={OC.ppm} style={{ marginTop: 10 }} />
+      <Text style={s.sub}>{p.available ? `done · ${monthPct}%` : 'No schedule'}</Text>
+      <OBar value={monthPct} color={OC.ppm} style={{ marginTop: 10 }} />
       <Hairline />
-      <FootRow left={`${p.overdue} overdue`} leftColor={p.overdue > 0 ? OC.errorText : OC.successText} right={`Next 7d: ${p.next7}`} />
+      <FootRow left={`${p.overdue} overdue`} leftColor={p.overdue > 0 ? OC.errorText : OC.successText} right={`${p.dueToday} today`} />
     </Tile>
   );
 }
@@ -90,21 +112,25 @@ export function AttendanceWidget({ a, onPress }: { a: AttendanceSummary; onPress
         <Text style={s.tileNum}>{a.available ? a.present : NA}</Text>
         {a.available ? <Text style={s.numSub}> / {a.total}</Text> : null}
       </View>
-      <Text style={s.sub}>{a.available ? `${cov}% coverage` : 'No roster today'}</Text>
+      <Text style={s.sub}>{a.available ? `present · ${cov}%` : 'No roster today'}</Text>
       <OBar value={cov} color={OC.success} style={{ marginTop: 10 }} />
       <Hairline />
-      <FootRow left={`${a.late} late`} right={`${a.absent} absent`} />
+      <FootRow left={`${a.late} late`} leftColor={a.late > 0 ? OC.warningText : OC.textMuted} right={`${a.absent} absent`} rightColor={a.absent > 0 ? OC.errorText : OC.textMuted} />
     </Tile>
   );
 }
 
+/** Material requests, half tile: how many wait for your decision and what they are worth at the lowest quote. */
 export function MaterialWidget({ m, onPress }: { m: MaterialSummary; onPress: () => void }) {
   return (
-    <Tile onPress={onPress} icon={Package} tint="purple" title="Material Requests" testID="ops-widget-material">
+    <Tile onPress={onPress} icon={Package} tint="purple" title="Material requests" testID="ops-widget-material">
       <Text style={s.tileNum}>{m.available ? m.waiting : NA}</Text>
-      <Text style={s.sub}>Waiting for decision</Text>
+      <Text style={s.sub} numberOfLines={1}>
+        {m.waitingValue ? `to decide · ${formatINR(m.waitingValue)} at L1` : 'waiting for decision'}
+      </Text>
       <Hairline />
-      <FootRow left={`${m.needQuote} need quote`} right={m.oldestDays != null ? `Oldest ${m.oldestDays}d` : ''} />
+      <FootRow left={`${m.needQuote} need quote`} right={m.approved != null ? `${m.approved} approved` : ''} />
+      {m.oldestDays != null ? <Text style={[s.foot, { marginTop: 4 }]}>Oldest {m.oldestDays}d open</Text> : null}
     </Tile>
   );
 }
@@ -151,13 +177,13 @@ function Split({ label, value, color }: { label: string; value: number | string;
   );
 }
 
-function FootRow({ left, right, leftColor = OC.textMuted }: { left: string; right: string; leftColor?: string }) {
+function FootRow({ left, right, leftColor = OC.textMuted, rightColor = OC.textMuted }: { left: string; right: string; leftColor?: string; rightColor?: string }) {
   return (
-    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-      <Text style={[s.foot, { color: leftColor }]} numberOfLines={1}>
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+      <Text style={[s.foot, { color: leftColor, flexShrink: 1 }]} numberOfLines={1}>
         {left}
       </Text>
-      <Text style={s.foot} numberOfLines={1}>
+      <Text style={[s.foot, { color: rightColor }]} numberOfLines={1}>
         {right}
       </Text>
     </View>
@@ -170,7 +196,7 @@ export function WidgetGrid({ children }: { children: React.ReactNode }) {
 
 const s = StyleSheet.create({
   full: { padding: 16 },
-  tile: { flex: 1, padding: 14, minHeight: 148 },
+  tile: { flex: 1, padding: 14, minHeight: 150 },
   grid: { flexDirection: 'row', gap: 12 },
   rowCenter: { flexDirection: 'row', alignItems: 'center' },
   title: { fontFamily: OF.body, fontWeight: '600', fontSize: 13.5, color: OC.text },
@@ -180,8 +206,11 @@ const s = StyleSheet.create({
   numSubSmall: { fontFamily: OF.body, fontWeight: '600', fontSize: 11.5, color: OC.textMuted },
   tileNum: { fontFamily: OF.display, fontSize: 21, color: OC.text, lineHeight: 27 },
   sub: { fontFamily: OF.body, fontWeight: '600', fontSize: 11.5, color: OC.textMuted, marginTop: 2 },
-  foot: { fontFamily: OF.body, fontWeight: '600', fontSize: 11, color: OC.textMuted },
+  foot: { fontFamily: OF.body, fontWeight: '600', fontSize: 11.5, color: OC.textMuted },
   split: { alignItems: 'center', paddingLeft: 12, marginLeft: 12, borderLeftWidth: 1, borderLeftColor: OC.hairline },
   splitLabel: { fontFamily: OF.body, fontWeight: '600', fontSize: 11, color: OC.textMuted },
   splitValue: { fontFamily: OF.display, fontSize: 18, marginTop: 2 },
+  miniRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 10, gap: 6 },
+  mini: { fontFamily: OF.body, fontWeight: '600', fontSize: 11, color: OC.textMuted },
+  miniValue: { fontFamily: OF.display, fontSize: 11.5, color: OC.text },
 });

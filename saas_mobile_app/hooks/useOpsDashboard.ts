@@ -52,20 +52,35 @@ function initials(name: string) {
     .join('');
 }
 
+type OpsBasics = { properties: { id: string; name: string; code?: string | null }[]; me: { designation: string | null } };
+
+/** Org properties + the caller's designation: one call, shared by useOpsProperties and useOpsMe. */
+function useOpsBasics() {
+  const { membership } = useAuth();
+  const orgId = membership?.org_id ?? '';
+  return useQuery({
+    // v2: the cached value is { properties, me }; the old key held a plain array.
+    queryKey: ['ops', 'properties-v2', orgId],
+    enabled: !!orgId,
+    staleTime: 5 * 60_000,
+    queryFn: async (): Promise<OpsBasics> => {
+      const res = await serverApi.get<Partial<OpsBasics>>('/api/dashboard/ops-home', { orgId, section: 'properties' });
+      if (res.error) throw new Error(res.error.message);
+      return { properties: res.data?.properties ?? [], me: { designation: res.data?.me?.designation ?? null } };
+    },
+  });
+}
+
+/** The signed-in person's job title (employee_profiles.designation), or null. */
+export function useOpsMe() {
+  return { designation: useOpsBasics().data?.me?.designation ?? null };
+}
+
 /** Properties of the org, from the server (falls back to the membership list while it loads). */
 export function useOpsProperties(): OpsProperty[] {
   const { membership } = useAuth();
-  const orgId = membership?.org_id ?? '';
-  const { data } = useQuery({
-    queryKey: ['ops', 'properties', orgId],
-    enabled: !!orgId,
-    staleTime: 5 * 60_000,
-    queryFn: async () => {
-      const res = await serverApi.get<{ properties: { id: string; name: string; code?: string | null }[] }>('/api/dashboard/ops-home', { orgId, section: 'properties' });
-      if (res.error) throw new Error(res.error.message);
-      return res.data?.properties ?? [];
-    },
-  });
+  const { data: basics } = useOpsBasics();
+  const data = Array.isArray(basics?.properties) ? basics!.properties : undefined;
   return useMemo(() => {
     const src = data ?? (membership?.properties ?? []).map((p) => ({ id: p.id, name: p.name, code: p.code }));
     return [...src]

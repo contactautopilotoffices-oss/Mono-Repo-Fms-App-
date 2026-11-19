@@ -275,23 +275,16 @@ function UtilityHero({ title, u, unit, onOpen }: { title: string; u: UtilitySumm
             <Text style={s.big}>{formatINR(u.total)}</Text>
             <Text style={s.bigSub}>{unit}</Text>
           </View>
-          <Text style={s.stats}>
-            {u.lastMonth != null ? <Text style={{ color: OC.heroMuted }}>{formatINR(u.lastMonth)} last month</Text> : null}
-            {u.saving != null && u.saving > 0 ? (
-              <>
-                {'    '}
-                <Text style={{ color: OC.heroGreen }}>{formatINR(u.saving)}</Text>
-                <Text style={{ color: OC.heroMuted }}> saving</Text>
-              </>
-            ) : null}
-            {u.alerts > 0 ? (
-              <>
-                {'    '}
-                <Text style={{ color: OC.heroPink }}>{u.alerts}</Text>
-                <Text style={{ color: OC.heroMuted }}> {u.alerts === 1 ? 'spike alert' : 'spike alerts'}</Text>
-              </>
-            ) : null}
-          </Text>
+          <StatLine
+            items={[
+              u.spentSoFar != null && { v: formatINR(u.spentSoFar), l: 'spent so far', c: OC.heroYellow },
+              u.addedQty != null && { v: `${qty(u.addedQty)} ${u.unit ?? ''}`.trim(), l: 'added', c: OC.heroGreen },
+              u.usedQty != null && u.spentSoFar == null && { v: `${qty(u.usedQty)} ${u.unit ?? ''}`.trim(), l: 'used', c: OC.heroYellow },
+              u.lastMonth != null && { v: formatINR(u.lastMonth), l: 'last month' },
+              u.saving != null && u.saving > 0 && { v: formatINR(u.saving), l: 'saving', c: OC.heroGreen },
+              u.alerts > 0 && { v: String(u.alerts), l: u.alerts === 1 ? 'spike' : 'spikes', c: OC.heroPink },
+            ]}
+          />
           <View style={{ marginTop: 10, flex: 1 }}>
             {rows.map((r, i) => (
               <MoneyTableRow key={r.propertyId} r={r} first={i === 0} max={max} />
@@ -313,25 +306,41 @@ function PurchasesHero({ p, onOpen }: { p: PurchasesSummary; onOpen: () => void 
         <Text style={s.big}>{formatINR(p.totalValue)}</Text>
         <Text style={s.bigSub}>{p.poCount} POs this month</Text>
       </View>
-      <Text style={s.stats}>
-        <Text style={{ color: OC.heroGreen }}>{formatINR(p.completedValue)}</Text>
-        <Text style={{ color: OC.heroMuted }}> completed</Text>
-        {'    '}
-        <Text style={{ color: OC.heroYellow }}>{p.awaitingUtr}</Text>
-        <Text style={{ color: OC.heroMuted }}> awaiting UTR</Text>
-        {'    '}
-        <Text style={{ color: OC.heroPink }}>{formatINR(p.billsAtRiskValue)}</Text>
-        <Text style={{ color: OC.heroMuted }}> bills at risk</Text>
-      </Text>
+      <StatLine
+        items={[
+          { v: formatINR(p.completedValue), l: 'paid', c: OC.heroGreen },
+          p.outstandingValue != null && { v: formatINR(p.outstandingValue), l: 'outstanding', c: OC.heroYellow },
+          { v: String(p.awaitingUtr), l: 'awaiting UTR' },
+        ]}
+      />
       <View style={{ marginTop: 10, flex: 1 }}>
         {p.rows.slice(0, 4).map((r, i) => (
           <MoneyTableRow key={r.propertyId} r={r} first={i === 0} max={max} />
         ))}
       </View>
-      <HeroFooter left={`${p.waitingApproval} POs waiting approval`} right="Approve" onRight={onOpen} />
+      <HeroFooter left={`${p.waitingApproval} to approve${p.billsAtRiskValue > 0 ? ` · ${formatINR(p.billsAtRiskValue)} bills at risk` : ''}`} right="Approve" onRight={onOpen} />
     </View>
   );
 }
+
+/** "₹1.2L spent so far    ₹7.2L last month    1 spike": value coloured, words muted. */
+function StatLine({ items }: { items: ({ v: string; l: string; c?: string } | null | false | undefined)[] }) {
+  const list = items.filter(Boolean) as { v: string; l: string; c?: string }[];
+  if (!list.length) return null;
+  return (
+    <Text style={s.stats} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+      {list.map((x, i) => (
+        <Text key={i}>
+          <Text style={{ color: x.c ?? '#fff' }}>{x.v}</Text>
+          <Text style={{ color: OC.heroMuted }}> {x.l}</Text>
+          {i < list.length - 1 ? '   ' : ''}
+        </Text>
+      ))}
+    </Text>
+  );
+}
+
+const qty = (n: number) => (n >= 1000 ? `${Math.round(n / 100) / 10}K` : String(Math.round(n)));
 
 function MoneyTableRow({ r, first, max }: { r: MoneyRow; first: boolean; max: number }) {
   const color = r.highlight === 'warn' ? OC.heroYellow : r.highlight === 'good' ? OC.heroGreen : OC.heroWhiteBar;
