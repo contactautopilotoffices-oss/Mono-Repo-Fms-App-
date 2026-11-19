@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Building2, AlertCircle } from 'lucide-react-native';
 import { useAuth } from '@/hooks/useAuth';
+import { useUserProfile } from '@/hooks/useUserProfile';
 import { OC, OF } from './theme';
 import { FilterChip } from './primitives';
 import OpsHeader from './OpsHeader';
@@ -50,8 +51,11 @@ export default function OpsHome({
   // Module screens live under a property; "All" uses the selected one or the first.
   const targetPid = selected?.id ?? properties[0]?.id;
 
-  const name = user?.full_name || user?.name || user?.email?.split('@')[0] || 'there';
-  const photo = user?.avatar || null;
+  // users.full_name / user_photo_url / designation (the person's real job title), auth metadata as fallback.
+  const { profile } = useUserProfile() as any;
+  const name = profile?.full_name || user?.full_name || user?.name || user?.email?.split('@')[0] || 'there';
+  const photo = profile?.user_photo_url || user?.avatar || null;
+  const designation = profile?.designation?.trim() || roleLabel(membership);
 
   const go = (path: string) => {
     if (!targetPid && !path.startsWith('/')) return;
@@ -94,7 +98,7 @@ export default function OpsHome({
         <View style={{ paddingHorizontal: 20 }}>
           <OpsHeader
             name={name}
-            role={roleLabel(membership)}
+            role={designation}
             photoUrl={photo}
             unread={unread}
             onBell={onOpenNotifications}

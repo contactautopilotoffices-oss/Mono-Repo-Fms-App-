@@ -21,6 +21,7 @@ import { OCard, OBar, EmptyState } from './primitives';
 import { Initials, rateColor } from './DetailParts';
 import { OPS_NAV_HEIGHT } from './OpsBottomNav';
 import { roleLabel } from '@/hooks/useOpsDashboard';
+import { useUserProfile } from '@/hooks/useUserProfile';
 import type { OpsProperty, TicketsSummary } from './types';
 
 function TabPage({ title, sub, right, children, onRefresh, refreshing }: { title: string; sub?: string; right?: React.ReactNode; children: React.ReactNode; onRefresh?: () => void; refreshing?: boolean }) {
@@ -154,7 +155,9 @@ export function OpsMoreTab({ propertyId, isOrgSuperAdmin }: { propertyId?: strin
     if (propertyId) router.push(`/property/${propertyId}/${route}` as any);
   };
 
-  const name = user?.full_name || user?.name || user?.email?.split('@')[0] || 'You';
+  const { profile } = useUserProfile() as any;
+  const name = profile?.full_name || user?.full_name || user?.name || user?.email?.split('@')[0] || 'You';
+  const designation = profile?.designation?.trim() || roleLabel(membership);
 
   return (
     <TabPage
@@ -172,14 +175,14 @@ export function OpsMoreTab({ propertyId, isOrgSuperAdmin }: { propertyId?: strin
         </View>
       ) : (
         <OCard onPress={() => open('profile')} style={s.profile}>
-          {user?.avatar ? (
-            <Image source={{ uri: user.avatar }} style={s.avatar} contentFit="cover" />
+          {profile?.user_photo_url || user?.avatar ? (
+            <Image source={{ uri: profile?.user_photo_url || user?.avatar }} style={s.avatar} contentFit="cover" />
           ) : (
             <Initials name={name} size={58} color={OC.primary} />
           )}
           <View style={{ flex: 1, marginLeft: 14 }}>
             <Text style={s.profileName} numberOfLines={1}>{name}</Text>
-            <Text style={s.rowSub} numberOfLines={1}>{[roleLabel(membership), membership?.org_name].filter(Boolean).join(' · ')}</Text>
+            <Text style={s.rowSub} numberOfLines={1}>{[designation, membership?.org_name].filter(Boolean).join(' · ')}</Text>
           </View>
           <ChevronRight size={20} color={OC.textSoft} />
         </OCard>
