@@ -36,8 +36,15 @@ export const HR_TICKET_TYPES = ["grievance", "hr_query", "confidential_feedback"
 export type HrTicketType = (typeof HR_TICKET_TYPES)[number];
 export const HR_PRIORITIES = ["low", "medium", "high", "critical"] as const;
 
+/** Strict super admins: the only admins who see confidential / anonymous tickets (web HRTicketsContent:757). */
 export const SUPER_ADMIN_ROLES = ["org_super_admin", "master_admin", "super_admin"];
-export const HR_ROLES = ["hr", "hr_head", "hr_manager", "hr_ops"];
+/** Also see every non-confidential ticket org-wide (web HRTicketsContent:108 isOrgSuperAdmin). */
+export const ORG_VIEW_ADMIN_ROLES = ["ops_super_admin"];
+/** May move / resolve a ticket they can see (web HRTicketDetailModal:547 isSuperAdmin). Never force close. */
+export const ACTION_ADMIN_ROLES = ["org_super_admin", "master_admin", "super_admin", "ops_super_admin", "org_admin"];
+/** HR roles (web HRTicketDetailModal:549-553 / HRTicketsContent:109): the list, or any role containing "hr". */
+export const HR_ROLES = ["hr", "hr_head", "hr_manager", "hr_ops", "hr_admin", "director"];
+export const isHrRoleName = (r: string) => HR_ROLES.includes(r) || (r.includes("hr") && !r.includes("super_admin"));
 /** Roles that make a user an HR authority for force close (web TD:789; super admins excluded). */
 export const HR_AUTHORITY_ROLES = ["hr", "hr_head", "hr_manager", "hr_ops", "hr_admin"];
 
@@ -121,6 +128,10 @@ export interface HrCaller {
   /** `profile`, else an unlinked profile matched by email. Requester snapshot / routing on create ONLY. */
   requesterProfile: HrProfile | null;
   isSuperAdmin: boolean;
+  /** ops_super_admin: org-wide on non-confidential tickets, like HR (web isOrgSuperAdmin). */
+  isOrgAdmin: boolean;
+  /** Super / ops / org admin: may act on tickets they can see (web isSuperAdmin in the detail modal). */
+  isActionAdmin: boolean;
   /** Tier 2 (web T:164,191-199): HR membership role or HR / HR-manager authority flag. */
   isHr: boolean;
   isDirector: boolean;
@@ -168,12 +179,15 @@ type CallerBase = Pick<HrCaller, "userId" | "email" | "fullName" | "orgIds" | "m
 function buildCaller(base: CallerBase, orgId: string, profile: HrProfile | null, requesterProfile: HrProfile | null = profile): HrCaller {
   const roles = base.memberships.filter((m) => m.organization_id === orgId).map((m) => lower(m.role));
   const isSuperAdmin = roles.some((r) => SUPER_ADMIN_ROLES.includes(r));
+  const isOrgAdmin = !isSuperAdmin && roles.some((r) => ORG_VIEW_ADMIN_ROLES.includes(r));
+  const isActionAdmin = roles.some((r) => ACTION_ADMIN_ROLES.includes(r));
   const hrFlag = Boolean(profile?.is_hr_authority || profile?.is_hr_manager_authority);
-  const isHr = !isSuperAdmin && (roles.some((r) => HR_ROLES.includes(r)) || hrFlag);
+  const isHr = !isSuperAdmin && (roles.some(isHrRoleName) || hrFlag);
   const isDirector = Boolean(profile?.is_director_authority);
-  const isHrAuthority = roles.some((r) => HR_AUTHORITY_ROLES.includes(r)) || hrFlag || isDirector;
+  // Force close is HR only; super / ops / org admins are excluded even with an HR flag (web HRTicketDetailModal:548-593).
+  const isHrAuthority = !isActionAdmin && (roles.some((r) => HR_AUTHORITY_ROLES.includes(r) || isHrRoleName(r)) || hrFlag || isDirector);
   const myIds = [base.userId, profile?.id].filter((x): x is string => Boolean(x));
-  return { ...base, orgId, roles, profile, requesterProfile, isSuperAdmin, isHr, isDirector, isHrAuthority, myIds };
+  return { ...base, orgId, roles, profile, requesterProfile, isSuperAdmin, isOrgAdmin, isActionAdmin, isHr, isDirector, isHrAuthority, myIds };
 }
 
 /**
@@ -568,21 +582,23 @@ export function computeAccess(caller: HrCaller, t: any, cfg: HrConfig, team: HrT
   const isDesignated = caller.myIds.some((id) => designated.has(id));
 
   const isSuper = sameOrg && caller.isSuperAdmin;
+  const isOrgViewer = sameOrg && caller.isOrgAdmin;
+  const isActionAdmin = sameOrg && caller.isActionAdmin;
   const isHr = sameOrg && caller.isHr;
   const isDirector = sameOrg && caller.isDirector;
   const isHrAuthority = sameOrg && caller.isHrAuthority;
 
   let canView: boolean;
   if (confOrAnon) canView = isSuper || isAssigned || isSubmitter || isDesignated;
-  else if (type === "grievance") canView = isSuper || isHr || isAssigned || isSubmitter || isManager || isTeam || isDesignated;
-  else canView = isSuper || isHr || isAssigned || isSubmitter || isDesignated;
+  else if (type === "grievance") canView = isSuper || isOrgViewer || isHr || isAssigned || isSubmitter || isManager || isTeam || isDesignated;
+  else canView = isSuper || isOrgViewer || isHr || isAssigned || isSubmitter || isDesignated;
 
   const open = !DONE_STATUSES.includes(status);
-  const canViewInternal = canView && (isSuper || ((isAssigned || isHr) && !isSubmitter));
+  const canViewInternal = canView && (isActionAdmin || ((isAssigned || isHr) && !isSubmitter));
   // Who may move a ticket (web TD:774-834): current handler or an HR/director/super authority, never the submitter.
   // Conf/anon additionally need super / handler / director (web TD:732-758).
   const staff =
-    canView && !isSubmitter && (isCurrentHandler || isSuper || isHr || isDirector) && (!confOrAnon || isSuper || isAssigned || isDirector);
+    canView && !isSubmitter && (isCurrentHandler || isActionAdmin || isHr || isDirector) && (!confOrAnon || isSuper || isAssigned || isDirector);
 
   const maxLevel = maxLevelFor(cfg, type);
 
@@ -593,10 +609,11 @@ export function computeAccess(caller: HrCaller, t: any, cfg: HrConfig, team: HrT
     isManager,
     isTeam,
     isDesignated,
-    isOrgWide: isSuper || (isHr && !confOrAnon),
+    isOrgWide: isSuper || ((isHr || isOrgViewer) && !confOrAnon),
     canView,
     canViewInternal,
-    canComment: canView && status !== "cancelled",
+    // Web hides the reply box once a ticket is resolved / awaiting acknowledgement / closed (HRTicketDetailModal:1274).
+    canComment: canView && open,
     canAddInternalNote: canViewInternal && !isSubmitter,
     canStart: staff && open && status !== "in_progress",
     canResolve: staff && open,
