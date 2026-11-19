@@ -66,7 +66,7 @@ export async function GET(request: NextRequest) {
     // a ticket here only when they are or were its owner/handler (assigned_to / assigned_history).
     if (caller.isSuperAdmin) {
       // Tier 1: the whole org (anonymous still masked below).
-    } else if (caller.isHr || caller.isOrgAdmin) {
+    } else if (caller.isHr) {
       // Tier 2 (web T:206-221): every non-conf/anon ticket + conf/anon ones I handle/handled or raised.
       const conds = [`and(${NON_CONF})`];
       for (const id of caller.myIds) {
@@ -155,7 +155,7 @@ export async function GET(request: NextRequest) {
           is_super_admin: caller.isSuperAdmin,
           is_hr: caller.isHr,
           is_director: caller.isDirector,
-          can_view_org_wide: caller.isSuperAdmin || caller.isOrgAdmin || caller.isHr,
+          can_view_org_wide: caller.isSuperAdmin || caller.isHr,
           has_team: team.ids.size > 0,
         },
       },

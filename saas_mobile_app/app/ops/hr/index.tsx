@@ -159,7 +159,7 @@ export default function OpsHrDesk() {
             { k: 'mine', n: mine.length, l: 'Need you', c: OC.heroYellow, on: mineOnly, go: () => quick(() => setMineOnly(true)) },
             { k: 'overdue', n: overdue.length, l: 'Overdue', c: OC.heroPink, on: status === 'overdue', go: () => quick(() => setStatus('overdue')) },
             { k: 'esc', n: escalated.length, l: 'Escalated', c: '#C4B5FD', on: escOnly, go: () => quick(() => setEscOnly(true)) },
-            { k: 'ack', n: awaiting.length, l: 'With employee', c: OC.heroGreen, on: status === 'pending_acknowledgement', go: () => quick(() => setStatus('pending_acknowledgement')) },
+            { k: 'ack', n: awaiting.length, l: 'Pending ack', c: OC.heroGreen, on: status === 'pending_acknowledgement', go: () => quick(() => setStatus('pending_acknowledgement')) },
           ].map((x) => (
             <Pressable key={x.k} onPress={x.go} style={[s.cell, x.on && s.cellOn]} accessibilityRole="button">
               <Text style={[s.cellNum, { color: x.c }]}>{x.n}</Text>
