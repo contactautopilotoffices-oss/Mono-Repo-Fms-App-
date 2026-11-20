@@ -1,73 +1,33 @@
-import Toast from 'react-native-toast-message';
-
-let lastToastTime = 0;
-const TOAST_THROTTLE_MS = 4000;
-
 /**
- * Shows a throttled toast when network is unavailable or fails,
- * preventing multiple overlapping toasts.
+ * Network messages. Owner 2026-11-20: the old dark top toasts ("Slow Network Detected",
+ * "Network Connection Issue") covered the header; they now go to the small light pill
+ * (components/shared/NetworkPill, mounted once in app/_layout). Same function names, so
+ * every caller keeps working.
  */
-export function showNetworkErrorToast(detail?: string) {
-  const now = Date.now();
-  if (now - lastToastTime < TOAST_THROTTLE_MS) return;
-  lastToastTime = now;
+import { showNetworkPill } from '@/components/shared/NetworkPill';
 
-  Toast.show({
-    type: 'error',
-    text1: 'Network Connection Issue',
-    text2: detail || 'Network is slow or unavailable. Please check your connection.',
-    position: 'top',
-    visibilityTime: 4000,
-    topOffset: 50,
-  });
+let lastErrorTime = 0;
+const ERROR_THROTTLE_MS = 4000;
+
+/** A request failed for a connection reason. */
+export function showNetworkErrorToast(_detail?: string) {
+  const now = Date.now();
+  if (now - lastErrorTime < ERROR_THROTTLE_MS) return;
+  lastErrorTime = now;
+  showNetworkPill('error');
 }
 
-/**
- * Shows a toast when connection is slow or taking too long.
- */
+/** A request is taking longer than usual. */
 export function showSlowNetworkToast() {
-  const now = Date.now();
-  if (now - lastToastTime < TOAST_THROTTLE_MS) return;
-  lastToastTime = now;
-
-  Toast.show({
-    type: 'info',
-    text1: 'Slow Network Detected',
-    text2: 'Data is taking longer than usual to load...',
-    position: 'top',
-    visibilityTime: 3500,
-    topOffset: 50,
-  });
+  showNetworkPill('slow');
 }
 
-/**
- * Shows a toast when device goes offline.
- */
+/** The device went offline. */
 export function showOfflineToast() {
-  const now = Date.now();
-  if (now - lastToastTime < TOAST_THROTTLE_MS) return;
-  lastToastTime = now;
-
-  Toast.show({
-    type: 'info',
-    text1: 'You are Offline',
-    text2: 'Cached data is available. Actions will sync once reconnected.',
-    position: 'top',
-    visibilityTime: 4000,
-    topOffset: 50,
-  });
+  showNetworkPill('offline');
 }
 
-/**
- * Shows a toast when device comes back online.
- */
+/** The device is back online. */
 export function showOnlineToast() {
-  Toast.show({
-    type: 'success',
-    text1: 'Back Online',
-    text2: 'Connection restored successfully.',
-    position: 'top',
-    visibilityTime: 3000,
-    topOffset: 50,
-  });
+  showNetworkPill('online');
 }

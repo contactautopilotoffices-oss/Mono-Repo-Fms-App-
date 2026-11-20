@@ -39,7 +39,8 @@ export default function OpsBottomNav({ active, onPress }: { active: OpsTab; onPr
 }
 
 const s = StyleSheet.create({
-  wrap: { position: 'absolute', left: 16, right: 16 },
+  // zIndex + elevation: on Android elevated cards in the page drew over the bar (it vanished on the ticket list).
+  wrap: { position: 'absolute', left: 16, right: 16, zIndex: 100, elevation: 24 },
   bar: { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 30, paddingVertical: 8, paddingHorizontal: 6, ...shadowFloat },
   item: { flex: 1, alignItems: 'center' },
   iconBox: { width: 42, height: 32, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },

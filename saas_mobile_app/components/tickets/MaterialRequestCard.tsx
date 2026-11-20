@@ -292,7 +292,7 @@ export default function MaterialRequestCard(p: MaterialRequestCardProps) {
 }
 
 const m = StyleSheet.create({
-  card: { backgroundColor: OC.card, borderRadius: 18, borderWidth: 1, borderColor: OC.border, padding: 14, marginBottom: 12 },
+  card: { backgroundColor: OC.card, borderRadius: 24, borderWidth: 1, borderColor: OC.border, padding: 14, marginBottom: 12 },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   order: { fontFamily: OF.display, fontSize: 14, color: OC.text },
   sub: { fontFamily: OF.bodyRegular, fontSize: 12, color: OC.textMuted, marginTop: 2 },

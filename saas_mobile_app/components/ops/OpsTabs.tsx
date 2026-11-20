@@ -158,7 +158,9 @@ export function OpsMoreTab({ propertyId, isOrgSuperAdmin }: { propertyId?: strin
   const { profile } = useUserProfile() as any;
   const opsMe = useOpsMe();
   const name = profile?.full_name || user?.full_name || user?.name || user?.email?.split('@')[0] || 'You';
-  const designation = opsMe.designation || roleLabel(membership);
+  // Owner 2026-11-20: show the app role (Property Admin, Ops Super Admin…), not the HR job title
+  // (employee_profiles.designation, e.g. "Executive"), which read as the wrong role.
+  const designation = roleLabel(membership) || opsMe.designation;
 
   return (
     <TabPage

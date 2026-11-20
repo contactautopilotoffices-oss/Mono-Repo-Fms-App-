@@ -54,7 +54,7 @@ export function IconChip({
 }) {
   const t = TINT[tint];
   return (
-    <View style={{ width: size, height: size, borderRadius: radius, backgroundColor: t.bg, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: size, height: size, borderRadius: Math.max(radius, Math.round(size * 0.36)), backgroundColor: t.bg, alignItems: 'center', justifyContent: 'center' }}>
       <Icon size={iconSize ?? Math.round(size * 0.5)} color={t.fg} strokeWidth={2} />
     </View>
   );
@@ -268,10 +268,10 @@ const s = StyleSheet.create({
   chipActive: { backgroundColor: OC.navy },
   chipIdle: { backgroundColor: OC.card, borderWidth: 1, borderColor: OC.border },
   chipText: { fontFamily: OF.body, fontSize: 13.5, fontWeight: '600' },
-  seg: { flexDirection: 'row', backgroundColor: '#E9EEF1', borderRadius: 14, padding: 4 },
-  segItem: { flex: 1, alignItems: 'center', justifyContent: 'center', height: 38, borderRadius: 12, paddingHorizontal: 4 },
+  seg: { flexDirection: 'row', backgroundColor: '#E9EEF1', borderRadius: 20, padding: 4 },
+  segItem: { flex: 1, alignItems: 'center', justifyContent: 'center', height: 38, borderRadius: 16, paddingHorizontal: 4 },
   segItemActive: { backgroundColor: OC.card, ...shadowCard },
-  segThumb: { position: 'absolute', top: 4, left: 4, bottom: 4, borderRadius: 12, backgroundColor: OC.card, ...shadowCard },
+  segThumb: { position: 'absolute', top: 4, left: 4, bottom: 4, borderRadius: 16, backgroundColor: OC.card, ...shadowCard },
   segText: { fontFamily: OF.body, fontSize: 13, fontWeight: '600', color: OC.textMuted },
   listRow: { flexDirection: 'row', alignItems: 'center', padding: 14 },
   sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },

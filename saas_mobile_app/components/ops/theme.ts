@@ -90,7 +90,8 @@ export const OT = {
 
 /** Spacing 4/8/12/16/24 and radius 8/12/16/20/999 (00_02). */
 export const OS = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 } as const;
-export const OR = { sm: 8, md: 12, lg: 16, xl: 20, pill: 999 } as const;
+// Owner 2026-11-20: corners felt boxy; softer radii across the Ops kit.
+export const OR = { sm: 10, md: 14, lg: 18, xl: 26, pill: 999 } as const;
 
 export const shadowCard = Platform.select({
   ios: { shadowColor: '#1A2332', shadowOpacity: 0.06, shadowRadius: 14, shadowOffset: { width: 0, height: 4 } },

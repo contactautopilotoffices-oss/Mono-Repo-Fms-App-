@@ -74,7 +74,9 @@ export default function OpsHome({
   const opsMe = useOpsMe();
   const name = profile?.full_name || user?.full_name || user?.name || user?.email?.split('@')[0] || 'there';
   const photo = profile?.user_photo_url || user?.avatar || null;
-  const designation = opsMe.designation || roleLabel(membership);
+  // Owner 2026-11-20: show the app role (Property Admin, Ops Super Admin…), not the HR job title
+  // (employee_profiles.designation, e.g. "Executive"), which read as the wrong role.
+  const designation = roleLabel(membership) || opsMe.designation;
 
   // Live status for the property strip (audit 2026-11-20): open + review tickets in the hero's period,
   // red when any is critical. Hidden until the numbers load so it never shows a wrong "All clear".
@@ -307,7 +309,7 @@ const s = StyleSheet.create({
   hintArrow: { width: 12, height: 12, backgroundColor: OC.navy, transform: [{ rotate: '45deg' }], marginRight: 16, marginBottom: -6 },
   hintBody: { flexDirection: 'row', alignItems: 'center', gap: 8, width: 250, backgroundColor: OC.navy, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10 },
   hintText: { flexShrink: 1, fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: '#fff', lineHeight: 17 },
-  error: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 20, marginBottom: 12, padding: 10, borderRadius: 12, backgroundColor: '#FEF6E4' },
+  error: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 20, marginBottom: 12, paddingVertical: 11, paddingHorizontal: 14, borderRadius: 18, backgroundColor: '#FEF6E4' },
   errorText: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.warningText },
   retry: { fontFamily: OF.display, fontSize: 12.5, color: OC.warningText },
 });

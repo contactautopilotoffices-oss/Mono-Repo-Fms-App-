@@ -16,7 +16,7 @@ export function useOpsNav() {
   const router = useRouter();
   return (t: OpsTab) => {
     // Scan opens the shell's scan flow; every other tab is a tab of the shell.
-    router.dismissTo({ pathname: '/super-admin', params: { tab: t } } as any);
+    router.dismissTo({ pathname: '/super-admin', params: { tab: t, at: String(Date.now()) } } as any);
   };
 }
 

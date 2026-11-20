@@ -471,7 +471,7 @@ function formatHours(h: number) {
 }
 
 const s = StyleSheet.create({
-  card: { height: CARD_HEIGHT, borderRadius: 24, padding: 16, overflow: 'hidden' },
+  card: { height: CARD_HEIGHT, borderRadius: 30, padding: 18, overflow: 'hidden' },
   ringOuter: { position: 'absolute', right: -40, top: -40, width: 190, height: 190, borderRadius: 95, borderWidth: 22, borderColor: 'rgba(255,255,255,0.05)' },
   ringInner: { position: 'absolute', right: 2, top: 2, width: 106, height: 106, borderRadius: 53, backgroundColor: 'rgba(0,0,0,0.12)' },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

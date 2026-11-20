@@ -3555,7 +3555,7 @@ const tv = StyleSheet.create({
   chipText: { fontFamily: OF.display, fontSize: 11.5, letterSpacing: 0.4 },
   heroTitle: { fontFamily: OF.display, fontSize: 24, lineHeight: 30, color: '#fff' },
   heroMeta: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: 'rgba(255,255,255,0.75)', marginTop: 4 },
-  card: { backgroundColor: '#fff', borderRadius: 22, padding: 16, ...shadowCard },
+  card: { backgroundColor: '#fff', borderRadius: 26, padding: 16, ...shadowCard },
   row: { flexDirection: 'row', alignItems: 'center' },
   stepRow: { flexDirection: 'row', alignItems: 'flex-start' },
   stepItem: { alignItems: 'center', width: 58 },

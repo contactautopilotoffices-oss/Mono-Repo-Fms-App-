@@ -313,7 +313,7 @@ export default function TicketTimeline({ events, statusLabel, statusTone, raised
 }
 
 const s = StyleSheet.create({
-  card: { backgroundColor: '#fff', borderRadius: 22, padding: 16, borderWidth: 1, borderColor: OC.hairline },
+  card: { backgroundColor: '#fff', borderRadius: 26, padding: 16, borderWidth: 1, borderColor: OC.hairline },
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   title: { fontFamily: OF.display, fontSize: 16, color: OC.text },
   headMeta: { fontFamily: OF.body, fontWeight: '600', fontSize: 12, color: OC.textMuted },

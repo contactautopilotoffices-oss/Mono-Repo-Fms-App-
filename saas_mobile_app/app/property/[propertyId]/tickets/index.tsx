@@ -271,7 +271,8 @@ function TicketsScreen() {
   const colors = Colors[theme];
   const isDark = theme === 'dark';
 
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  // Owner 2026-11-20: the list opens on open tickets (open / assigned / in progress / waitlist / blocked).
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('open');
   const [dateRange, setDateRange] = useState<DateRangeFilter>('all');
   const [showDateFilter, setShowDateFilter] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -509,9 +510,11 @@ const getStatusCounts = useCallback(async () => {
       // Tenants must never see internal tickets in counts either
       excludeInternal: isTenant ? '1' : undefined,
     });
+    // A failed call must be an error, not zeros: returning defaultCounts cached "0 requests" as fresh
+    // next to a full list. Throwing lets React Query retry and refetch on reconnect.
     if (res.error) {
-      console.error('Error fetching status counts:', res.error);
-      return defaultCounts;
+      console.warn('[tickets] status counts failed:', res.error.message);
+      throw new Error(res.error.message || 'Failed to load counts');
     }
     const c = res.data?.counts ?? {};
     return {
@@ -525,8 +528,7 @@ const getStatusCounts = useCallback(async () => {
       closed: c.closed ?? 0,
     };
   } catch (err) {
-    console.error('Error fetching status counts:', err);
-    return defaultCounts;
+    throw err;
   }
 }, [propertyId, dateRange, dateFrom, dateTo, authUser?.id, scopePropertyIds, scopePropertyKey, isTenant]);
 
@@ -621,7 +623,7 @@ const { data, isLoading, isFetching, isError, isPlaceholderData, refetch } = use
 // Status counts live in their own cache entry, keyed WITHOUT `limit`, because
 // paginating cannot change them. Folded into the list query they were recomputed
 // (four count queries) every time the user tapped "Load more".
-const { data: statusCountsData } = useServerQuery(
+const { data: statusCountsData, refetch: refetchCounts } = useServerQuery(
   [
     ...queryKeys.property.tickets(propertyId),
     'status-counts',
@@ -754,6 +756,8 @@ const displayedTickets = useMemo(() => {
 
 const hasMore = data?.hasMore ?? false;
 const statusCounts = statusCountsData ?? defaultCounts;
+// Until real counts arrive, show no numbers rather than misleading zeros.
+const countsReady = statusCountsData != null;
 
 const [loadingMore, setLoadingMore] = useState(false);
 const loadingMoreRef = useRef(false);
@@ -799,12 +803,13 @@ const onRefresh = useCallback(async () => {
   try {
     // Back to the first page, like the old `setLimit(PAGE_SIZE)`.
     resetPagingRef.current = true;
-    await refetch();
+    // Counts too: a pull must also replace stale / failed counts.
+    await Promise.all([refetch(), refetchCounts()]);
   } finally {
     resetPagingRef.current = false;
     setIsRefreshing(false);
   }
-}, [refetch]);
+}, [refetch, refetchCounts]);
 
 // A new filter is loading while the previous filter's rows stay on screen.
 const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !loadingMore;
@@ -995,7 +1000,7 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
             <View style={{ flex: 1, marginLeft: 12 }}>
               <Text style={tl.title}>{isNeedsAttentionMode ? 'Needs attention' : 'Tickets'}</Text>
               <Text style={tl.sub} numberOfLines={1}>
-                {isNeedsAttentionMode ? 'Critical, tenant & stale tickets' : `${statusCounts.all ?? 0} requests${statusCounts.sla ? ` · ${statusCounts.sla} past SLA` : ''}`}
+                {isNeedsAttentionMode ? 'Critical, tenant & stale tickets' : countsReady ? `${statusCounts.all ?? 0} requests${statusCounts.sla ? ` · ${statusCounts.sla} past SLA` : ''}` : 'Loading counts…'}
               </Text>
             </View>
             {canSeeFlowMap ? (
@@ -1028,9 +1033,11 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                     accessibilityState={{ selected: on }}
                   >
                     <Text style={[tl.tabText, on && { color: '#fff' }]}>{tab.label}</Text>
-                    <View style={[tl.count, on ? { backgroundColor: 'rgba(255,255,255,0.22)' } : warn ? { backgroundColor: '#FDECEC' } : null]}>
-                      <Text style={[tl.countText, on ? { color: '#fff' } : warn ? { color: '#BE123C' } : null]}>{n}</Text>
-                    </View>
+                    {countsReady ? (
+                      <View style={[tl.count, on ? { backgroundColor: 'rgba(255,255,255,0.22)' } : warn ? { backgroundColor: '#FDECEC' } : null]}>
+                        <Text style={[tl.countText, on ? { color: '#fff' } : warn ? { color: '#BE123C' } : null]}>{n}</Text>
+                      </View>
+                    ) : null}
                   </Pressable>
                 );
               })}

@@ -17,6 +17,7 @@ import { PersistGate } from '@/components/PersistGate';
 import { focusManager, onlineManager } from '@tanstack/react-query';
 import NetInfo from '@react-native-community/netinfo';
 import { AppToast } from '@/components/ui/AppToast';
+import NetworkPill from '@/components/shared/NetworkPill';
 import { AnimatedSplash } from '@/components/splash/AnimatedSplash';
 import { useAuth } from '@/hooks/useAuth';
 import '@/utils/fontScaling';
@@ -288,6 +289,7 @@ function AppContent({
       {/* Themed toast host; on iOS it sits in a FullWindowOverlay above native modals.
           AppSheet mounts its own host on Android (modals are separate windows there). */}
       <AppToast overlay />
+      <NetworkPill />
 
       {/* Premium Animated Splash - renders over the app until startup completes
           and the logo zoom-out animation finishes */}

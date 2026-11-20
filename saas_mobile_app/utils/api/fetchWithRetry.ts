@@ -14,7 +14,7 @@ const DEFAULT_TIMEOUT_MS = 8000;
 const DEFAULT_MAX_RETRIES = 2;
 
 /** Show the "slow network" hint before aborting, not at the same moment. */
-const SLOW_NETWORK_HINT_MS = 4000;
+const SLOW_NETWORK_HINT_MS = 6000; // was 4 s: fired on ordinary slow loads, not real slowness
 
 export interface FetchRetryOptions {
   /**

@@ -18,7 +18,7 @@ const TABS: OpsTab[] = ['home', 'tickets', 'properties', 'more'];
 
 export default function OpsShell() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ tab?: string }>();
+  const params = useLocalSearchParams<{ tab?: string; at?: string }>();
   const { user, membership } = useAuth();
   const [tab, setTab] = useState<OpsTab>('home');
   const [selectedPropertyId, setSelectedPropertyId] = useState<string | null>(null);
@@ -43,7 +43,7 @@ export default function OpsShell() {
     if (t === 'scan') openScan();
     else if (t && TABS.includes(t)) setTab(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params.tab]);
+  }, [params.tab, params.at]);
 
   const { data: unread = 0 } = useQuery({
     queryKey: ['ops', 'unread', user?.id],

@@ -17,6 +17,8 @@ import { useAuth } from '@/hooks/useAuth';
 import { haptics } from '@/lib/haptics';
 import { isRouteAllowedForRole } from '@/utils/roleNavFilter';
 import { isOpsHomeRole, isPropertyAdminHome } from '@/hooks/useOpsDashboard';
+import OpsBottomNav, { type OpsTab } from '@/components/ops/OpsBottomNav';
+import { useOpsNav } from '@/components/ops/OpsPage';
 
 /**
  * Tab-like navigation inside the property Stack, so history never grows from
@@ -54,6 +56,7 @@ export default function GlobalBottomNav() {
   const { membership } = useAuth();
   const navigationRef = useNavigationContainerRef();
   const [showDrawer, setShowDrawer] = useState(false);
+  const opsNav = useOpsNav();
 
   // Safely extract propertyId from pathname to prevent stale layout bugs in Expo Router
   const propertyId = useMemo(() => {
@@ -131,6 +134,20 @@ export default function GlobalBottomNav() {
     }
     router.navigate(href as any);
   };
+
+  // Owner 2026-11-20: ops / property-admin users see the SAME bar on every page as on their home
+  // (Home · Tickets · Scan · Properties · More). "More" opens the shell's More screen, never the old drawer.
+  if (!isSecurity && (isOpsHomeRole(membership) || isPropertyAdminHome(membership))) {
+    const pid = propertyId && propertyId !== 'undefined' && propertyId !== 'null' ? propertyId : membership?.properties?.[0]?.id;
+    const opsActive: OpsTab = activeTab === 'tickets' ? 'tickets' : 'more';
+    const onOps = (t: OpsTab) => {
+      haptics.select();
+      if (t === 'tickets') return activeTab === 'tickets' && /\/tickets\/?$/.test(pathname ?? '') ? undefined : navigate('tickets');
+      if (t === 'scan') return pid ? router.push(`/property/${pid}/checklist/scan` as any) : undefined;
+      opsNav(t);
+    };
+    return <OpsBottomNav active={opsActive} onPress={onOps} />;
+  }
 
   // Figma 00_05 floating bar (same look as the Ops shell): white pill, active tab in a navy box.
   const items: { key: string; label: string; Icon: any; onPress: () => void; role: 'tab' | 'button' }[] = [
