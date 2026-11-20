@@ -97,6 +97,8 @@ export default function ProcurementCatalogModal({
 
   // Catalog picking + budgets (web ProcurementCatalogModal ticket mode)
   const [mode, setMode] = useState<'catalog' | 'custom'>('catalog');
+  /** Web flow / Figma 12-03: pick items first, then review (account, procurement staff) and send. */
+  const [step, setStep] = useState<'pick' | 'review'>('pick');
   const [catalog, setCatalog] = useState<any[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [search, setSearch] = useState('');
@@ -145,6 +147,7 @@ export default function ProcurementCatalogModal({
       setSearch('');
       setCategory('All');
       setMode('catalog');
+      setStep('pick');
     }
   }, [isOpen]);
 
@@ -256,8 +259,11 @@ export default function ProcurementCatalogModal({
   };
 
   const submittingRef = useRef(false);
+  /** Next and Send sit in the same spot: a double tap on "Review order" must not also send. */
+  const reviewOpenedAt = useRef(0);
   const handleSubmit = async () => {
     if (submittingRef.current) return;
+    if (Date.now() - reviewOpenedAt.current < 800) return;
     const validItems = items.filter(item => item.name.trim());
     if (validItems.length === 0 && cart.length === 0) {
       toast.warning('Pick a catalog item or enter at least one item name.');
@@ -361,10 +367,16 @@ export default function ProcurementCatalogModal({
         style={{ flex: 1, backgroundColor: isDark ? '#0F1521' : '#F8FAFC' }}
       >
         <View style={[styles.header, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
-          <IconButton icon="chevron-down" size={24} color={isDark ? '#FFF' : '#1D1D1F'} accessibilityLabel="Close" onPress={onClose} />
+          <IconButton
+            icon={step === 'review' ? 'chevron-back' : 'chevron-down'}
+            size={24}
+            color={isDark ? '#FFF' : '#1D1D1F'}
+            accessibilityLabel={step === 'review' ? 'Back to items' : 'Close'}
+            onPress={step === 'review' ? () => setStep('pick') : onClose}
+          />
           <View style={{ alignItems: 'center' }}>
-            <Text style={styles.headerTitle}>Material Request</Text>
-            <Text style={styles.headerSubtitle}>Add items for procurement</Text>
+            <Text style={styles.headerTitle}>{step === 'review' ? 'Review order' : 'Material request'}</Text>
+            <Text style={styles.headerSubtitle}>{step === 'review' ? 'Step 2 of 2 · account and staff' : 'Step 1 of 2 · pick items'}</Text>
           </View>
           <View style={{ width: 44 }} />
         </View>
@@ -380,7 +392,70 @@ export default function ProcurementCatalogModal({
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
           >
+            {/* Catalog / custom toggle (web keeps both catalog picking and free-text items) */}
+            {step === 'pick' && (
+            <View style={[styles.section, { flexDirection: 'row', gap: 10 }]}>
+              {(['catalog', 'custom'] as const).map(m => (
+                <TouchableOpacity
+                  key={m}
+                  style={[styles.budgetCard, { paddingVertical: 10 }, mode === m && styles.budgetCardActive]}
+                  onPress={() => setMode(m)}
+                >
+                  <Text style={[styles.budgetCardText, { marginTop: 0 }, mode === m && styles.budgetCardTextActive]}>
+                    {m === 'catalog'
+                      ? `From Catalog${cart.length ? ` (${cart.length})` : ''}`
+                      : `Custom Items${customCount ? ` (${customCount})` : ''}`}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            )}
+
+            {step === 'review' && cart.length > 0 && (
+              <View style={styles.section}>
+                <Text style={styles.sectionLabel}>Items in this order</Text>
+                {cart.map(c => (
+                  <View key={c.id} style={[styles.itemCard, { flexDirection: 'row', alignItems: 'center', padding: 12 }]}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.dropdownText} numberOfLines={1}>{c.name}</Text>
+                      {showPrices && c.estimated_price != null && (
+                        <Text style={styles.headerSubtitle}>
+                          {money(c.estimated_price)} x {c.quantity} = {money(Number(c.estimated_price) * c.quantity)}
+                        </Text>
+                      )}
+                    </View>
+                    <TouchableOpacity onPress={() => updateCartQty(c.id, -1)} style={styles.removeItemBtn}>
+                      <Ionicons name="remove-circle-outline" size={22} color="#94A3B8" />
+                    </TouchableOpacity>
+                    <Text style={[styles.dropdownText, { marginHorizontal: 6 }]}>{c.quantity}</Text>
+                    <TouchableOpacity onPress={() => updateCartQty(c.id, 1)} style={styles.removeItemBtn}>
+                      <Ionicons name="add-circle-outline" size={22} color="#10B981" />
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={() => removeFromCart(c.id)} style={[styles.removeItemBtn, { marginLeft: 6 }]}>
+                      <Ionicons name="trash-outline" size={18} color="#EF4444" />
+                    </TouchableOpacity>
+                  </View>
+                ))}
+                {showPrices && (
+                  <Text style={[styles.sectionLabel, { textAlign: 'right' }]}>Estimated total: {money(cartTotal)}</Text>
+                )}
+              </View>
+            )}
+
+            {step === 'review' && customCount > 0 && (
+              <View style={styles.section}>
+                <Text style={styles.sectionLabel}>Custom items</Text>
+                {items.filter((i) => i.name.trim()).map((i) => (
+                  <View key={i.id} style={[styles.itemCard, { flexDirection: 'row', alignItems: 'center', padding: 12 }]}>
+                    <Text style={[styles.dropdownText, { flex: 1 }]} numberOfLines={1}>{i.name}</Text>
+                    <Text style={styles.headerSubtitle}>{i.quantity || 1} {i.unit || 'pcs'}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
+
             {/* Account Selection, with the remaining budget like web */}
+            {step === 'review' && (
             <View style={styles.section}>
               <Text style={styles.sectionLabel}>Select Account</Text>
               <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -414,96 +489,39 @@ export default function ProcurementCatalogModal({
               </View>
             </View>
 
-            {/* Staff Selector */}
-            <View style={styles.section}>
-              <Text style={styles.sectionLabel}>Choose Staff for Order</Text>
-              <TouchableOpacity
-                style={styles.dropdownTrigger}
-                onPress={() => setShowProcurementDropdown(!showProcurementDropdown)}
-              >
-                {selectedProcurementId ? (
-                  <Text style={styles.dropdownText}>
-                    {procurementUsers.find(u => u.id === selectedProcurementId)?.full_name}
-                  </Text>
-                ) : (
-                  <Text style={styles.dropdownPlaceholder}>Pick Staff Member</Text>
-                )}
-                <Ionicons name={showProcurementDropdown ? 'chevron-up' : 'chevron-down'} size={18} color="#64748B" />
-              </TouchableOpacity>
-              {showProcurementDropdown && (
-                <View style={styles.dropdownMenu}>
-                  {procurementUsers.map((u, i) => (
-                    <TouchableOpacity
-                      key={u.id}
-                      style={[
-                        styles.dropdownItem,
-                        i === procurementUsers.length - 1 && { borderBottomWidth: 0 },
-                        selectedProcurementId === u.id && styles.dropdownItemActive,
-                      ]}
-                      onPress={() => {
-                        setSelectedProcurementId(u.id);
-                        setShowProcurementDropdown(false);
-                      }}
-                    >
-                      <Text style={[styles.dropdownItemText, selectedProcurementId === u.id && { color: green, fontWeight: '700' }]}>
-                        {u.full_name}
-                      </Text>
-                      {selectedProcurementId === u.id && <Ionicons name="checkmark" size={16} color={green} />}
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              )}
-            </View>
-
-            {/* Catalog / custom toggle (web keeps both catalog picking and free-text items) */}
-            <View style={[styles.section, { flexDirection: 'row', gap: 10 }]}>
-              {(['catalog', 'custom'] as const).map(m => (
-                <TouchableOpacity
-                  key={m}
-                  style={[styles.budgetCard, { paddingVertical: 10 }, mode === m && styles.budgetCardActive]}
-                  onPress={() => setMode(m)}
-                >
-                  <Text style={[styles.budgetCardText, { marginTop: 0 }, mode === m && styles.budgetCardTextActive]}>
-                    {m === 'catalog'
-                      ? `From Catalog${cart.length ? ` (${cart.length})` : ''}`
-                      : `Custom Items${customCount ? ` (${customCount})` : ''}`}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            {cart.length > 0 && (
-              <View style={styles.section}>
-                <Text style={styles.sectionLabel}>Selected Items</Text>
-                {cart.map(c => (
-                  <View key={c.id} style={[styles.itemCard, { flexDirection: 'row', alignItems: 'center', padding: 12 }]}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.dropdownText} numberOfLines={1}>{c.name}</Text>
-                      {showPrices && c.estimated_price != null && (
-                        <Text style={styles.headerSubtitle}>
-                          {money(c.estimated_price)} x {c.quantity} = {money(Number(c.estimated_price) * c.quantity)}
-                        </Text>
-                      )}
-                    </View>
-                    <TouchableOpacity onPress={() => updateCartQty(c.id, -1)} style={styles.removeItemBtn}>
-                      <Ionicons name="remove-circle-outline" size={22} color="#94A3B8" />
-                    </TouchableOpacity>
-                    <Text style={[styles.dropdownText, { marginHorizontal: 6 }]}>{c.quantity}</Text>
-                    <TouchableOpacity onPress={() => updateCartQty(c.id, 1)} style={styles.removeItemBtn}>
-                      <Ionicons name="add-circle-outline" size={22} color="#10B981" />
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={() => removeFromCart(c.id)} style={[styles.removeItemBtn, { marginLeft: 6 }]}>
-                      <Ionicons name="trash-outline" size={18} color="#EF4444" />
-                    </TouchableOpacity>
-                  </View>
-                ))}
-                {showPrices && (
-                  <Text style={[styles.sectionLabel, { textAlign: 'right' }]}>Estimated total: {money(cartTotal)}</Text>
-                )}
-              </View>
             )}
 
-            {mode === 'catalog' && (
+            {/* Staff Selector (web: procurement assignee for this order) */}
+            {step === 'review' && (
+            <View style={styles.section}>
+              <Text style={styles.sectionLabel}>Procurement staff for this order</Text>
+              {procurementUsers.length === 0 ? (
+                <Text style={styles.headerSubtitle}>No procurement users found for this property.</Text>
+              ) : (
+                procurementUsers.map((u) => {
+                  const on = selectedProcurementId === u.id;
+                  return (
+                    <TouchableOpacity
+                      key={u.id}
+                      onPress={() => setSelectedProcurementId(u.id)}
+                      style={[styles.itemCard, { flexDirection: 'row', alignItems: 'center', padding: 12, marginBottom: 8 }, on && styles.photoBtnActive]}
+                      activeOpacity={0.8}
+                    >
+                      <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#708F96', alignItems: 'center', justifyContent: 'center', marginRight: 10 }}>
+                        <Text style={{ color: '#fff', fontWeight: '800', fontSize: 12 }}>
+                          {String(u.full_name || '?').split(' ').map((w: string) => w[0]).join('').slice(0, 2).toUpperCase()}
+                        </Text>
+                      </View>
+                      <Text style={[styles.dropdownText, { flex: 1 }]} numberOfLines={1}>{u.full_name}</Text>
+                      <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={22} color={on ? '#1A2332' : '#94A3B8'} />
+                    </TouchableOpacity>
+                  );
+                })
+              )}
+            </View>
+            )}
+
+            {step === 'pick' && mode === 'catalog' && (
               <View style={styles.section}>
                 <TextInput
                   style={[styles.customInput, { marginBottom: 10 }]}
@@ -559,11 +577,21 @@ export default function ProcurementCatalogModal({
                           {showPrices && item.estimated_price != null ? ` • ${money(item.estimated_price)}` : ''}
                         </Text>
                       </View>
-                      <Ionicons
-                        name={inCart ? 'checkmark-circle' : 'add-circle-outline'}
-                        size={24}
-                        color={inCart ? green : (isDark ? '#7CB9A8' : '#3A7768')}
-                      />
+                      {inCart ? (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#1A2332', borderRadius: 14, paddingHorizontal: 4, height: 36 }}>
+                          <TouchableOpacity onPress={() => (inCart.quantity <= 1 ? removeFromCart(item.id) : updateCartQty(item.id, -1))} style={{ width: 30, alignItems: 'center' }} accessibilityLabel="Less">
+                            <Ionicons name={inCart.quantity <= 1 ? 'trash-outline' : 'remove'} size={16} color="#fff" />
+                          </TouchableOpacity>
+                          <Text style={{ color: '#fff', fontWeight: '800', minWidth: 22, textAlign: 'center' }}>{inCart.quantity}</Text>
+                          <TouchableOpacity onPress={() => updateCartQty(item.id, 1)} style={{ width: 30, alignItems: 'center' }} accessibilityLabel="More">
+                            <Ionicons name="add" size={18} color="#fff" />
+                          </TouchableOpacity>
+                        </View>
+                      ) : (
+                        <View style={{ borderWidth: 1.5, borderColor: '#1A2332', borderRadius: 12, paddingHorizontal: 14, height: 34, alignItems: 'center', justifyContent: 'center' }}>
+                          <Text style={{ color: '#1A2332', fontWeight: '800', fontSize: 12 }}>ADD</Text>
+                        </View>
+                      )}
                     </TouchableOpacity>
                   );
                 })}
@@ -571,7 +599,7 @@ export default function ProcurementCatalogModal({
             )}
 
             {/* Items List (custom / free-text) */}
-            {mode === 'custom' && (
+            {step === 'pick' && mode === 'custom' && (
             <View style={styles.section}>
               <View style={styles.sectionHeader}>
                 <Text style={styles.sectionLabel}>Items</Text>
@@ -673,20 +701,33 @@ export default function ProcurementCatalogModal({
         {/* Footer */}
         {!isLoading && (
           <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) }]}>
-            <TouchableOpacity
-              style={[styles.submitBtn, (!hasValidItems || !selectedProcurementId || isSubmitting) && styles.submitBtnDisabled]}
-              onPress={handleSubmit}
-              disabled={!hasValidItems || !selectedProcurementId || isSubmitting}
-            >
-              {isSubmitting ? (
-                <ActivityIndicator color="#FFF" />
-              ) : (
-                <>
-                  <Text style={styles.submitBtnText}>Submit Request ({cart.length + customCount})</Text>
-                  <Ionicons name="paper-plane-outline" size={18} color="#FFF" />
-                </>
-              )}
-            </TouchableOpacity>
+            {step === 'pick' ? (
+              <TouchableOpacity
+                style={[styles.submitBtn, !hasValidItems && styles.submitBtnDisabled]}
+                onPress={() => { reviewOpenedAt.current = Date.now(); setStep('review'); }}
+                disabled={!hasValidItems}
+              >
+                <Text style={styles.submitBtnText}>
+                  {hasValidItems ? `Review order · ${cart.length + customCount} item${cart.length + customCount === 1 ? '' : 's'}${showPrices && cartTotal ? ` · ${money(cartTotal)}` : ''}` : 'Pick items to continue'}
+                </Text>
+                {hasValidItems ? <Ionicons name="arrow-forward" size={18} color="#FFF" /> : null}
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                style={[styles.submitBtn, (!hasValidItems || !selectedProcurementId || isSubmitting) && styles.submitBtnDisabled]}
+                onPress={handleSubmit}
+                disabled={!hasValidItems || !selectedProcurementId || isSubmitting}
+              >
+                {isSubmitting ? (
+                  <ActivityIndicator color="#FFF" />
+                ) : (
+                  <>
+                    <Text style={styles.submitBtnText}>{selectedProcurementId ? 'Send request' : 'Pick procurement staff'}</Text>
+                    <Ionicons name="paper-plane-outline" size={18} color="#FFF" />
+                  </>
+                )}
+              </TouchableOpacity>
+            )}
           </View>
         )}
       </KeyboardAvoidingView>
@@ -914,9 +955,9 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: '#7CB9A8',
-    paddingVertical: 16,
-    borderRadius: 14,
+    backgroundColor: '#1A2332',
+    paddingVertical: 17,
+    borderRadius: 18,
   },
   submitBtnDisabled: {
     opacity: 0.5,

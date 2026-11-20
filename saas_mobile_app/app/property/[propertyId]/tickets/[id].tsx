@@ -23,7 +23,7 @@ import {
   Linking,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { PauseCircle, ChevronLeft, ChevronRight, MoreHorizontal, Send, Clock, Check, Users, Package, ClipboardList, Tag, QrCode, FileText, Trash2, XCircle, Phone, MessageCircle, MapPin, Plus, Play } from 'lucide-react-native';
+import { Search, PauseCircle, ChevronLeft, ChevronRight, MoreHorizontal, Send, Clock, Check, Users, Package, ClipboardList, Tag, QrCode, FileText, Trash2, XCircle, Phone, MessageCircle, MapPin, Plus, Play } from 'lucide-react-native';
 import { OC, OF, shadowCard } from '@/components/ops/theme';
 import { Segmented } from '@/components/ops/primitives';
 import { OpsSheet } from '@/components/ops/Sheets';
@@ -54,7 +54,7 @@ import MediaActionsSheet from '@/components/shared/MediaActionsSheet';
 import ImagePreviewModal from '@/components/shared/ImagePreviewModal';
 import VideoPreviewModal from '@/components/shared/VideoPreviewModal';
 import ProcurementCatalogModal from '@/components/procurement/ProcurementCatalogModal';
-import VendorProcurementCard from '@/components/tickets/VendorProcurementCard';
+import { VendorStatusCard, VendorTagSheet } from '@/components/tickets/VendorProcurementCard';
 import { compressImage, getStoragePath, getStoragePathForSlot, readFileAsArrayBuffer } from '@/utils/mediaUtils';
 import { MOBILE_API_BASE, uploadTicketMedia, deleteTicketMedia, markMaterialRequestDelivered, deleteMaterialRequest, fetchUsersList } from '@/utils/api/mobileApi';
 import { isTicketStaffMember, isInternalTicket, isInternalTicketRole, NON_ASSIGNABLE_ROLES, formatTicketNumber } from '@/components/tickets/ticketAccess';
@@ -333,10 +333,12 @@ function TicketDetailScreen() {
   const [optimisticUploading, setOptimisticUploading] = useState<{before: boolean, after: boolean}>({before: false, after: false});
 
   const [showAssigneePicker, setShowAssigneePicker] = useState(false);
-  const [availableMSTs, setAvailableMSTs] = useState<{ id: string; full_name: string }[]>([]);
+  const [availableMSTs, setAvailableMSTs] = useState<{ id: string; full_name: string; role?: string | null; open_count?: number }[]>([]);
   // Org-only internal members (no property membership): the server reassign route accepts
   // them (active org member, not tenant/client), but /details only lists property members.
-  const [orgAssignees, setOrgAssignees] = useState<{ id: string; full_name: string }[] | null>(null);
+  const [orgAssignees, setOrgAssignees] = useState<{ id: string; full_name: string; role?: string | null; open_count?: number }[] | null>(null);
+  const [assigneeQuery, setAssigneeQuery] = useState('');
+  const [pickedAssignee, setPickedAssignee] = useState<string | null>(null);
   const [showMaterialModal, setShowMaterialModal] = useState(false);
   const [showMore, setShowMore] = useState(false);
   const [showVendorSheet, setShowVendorSheet] = useState(false);
@@ -1101,7 +1103,7 @@ function TicketDetailScreen() {
           (res?.users ?? [])
             .filter((u) => u.id && u.full_name && u.is_active !== false)
             .filter((u) => isInternalTicketRole(u.orgRole) && !NON_ASSIGNABLE_ROLES.includes(String(u.orgRole ?? '').toLowerCase()))
-            .map((u) => ({ id: u.id, full_name: u.full_name })),
+            .map((u) => ({ id: u.id, full_name: u.full_name, role: (u as any).orgRole ?? null })),
         );
       })
       .catch(() => { if (!cancelled) setOrgAssignees([]); });
@@ -1110,13 +1112,14 @@ function TicketDetailScreen() {
 
   const assigneeOptions = useMemo(() => {
     const seen = new Set<string>();
-    const out: { id: string; full_name: string }[] = [];
+    const out: { id: string; full_name: string; role?: string | null; open_count?: number }[] = [];
     for (const u of [...(availableMSTs ?? []), ...(orgAssignees ?? [])]) {
       if (!u?.id || !u.full_name || seen.has(u.id)) continue;
       seen.add(u.id);
       out.push(u);
     }
-    return out.sort((a, b) => a.full_name.localeCompare(b.full_name));
+    // This property's staff first (they carry an open count), then org-only members; each group by name.
+    return out.sort((a, b) => Number(b.open_count != null) - Number(a.open_count != null) || a.full_name.localeCompare(b.full_name));
   }, [availableMSTs, orgAssignees]);
 
   // Same rule as web: admins, procurement users and the requester can mark an
@@ -1459,7 +1462,7 @@ function TicketDetailScreen() {
     setShowMore(false);
     setTimeout(fn, 250);
   };
-  const barBottom = keyboardUp ? 8 : Math.max(insets.bottom, 8) + 70;
+  const barBottom = keyboardUp ? 8 : Math.max(insets.bottom, 10) + 96; // clears the floating bottom nav (components/shared/GlobalBottomNav)
 
   return (
     <View style={{ flex: 1, backgroundColor: OC.bg }}>
@@ -1470,7 +1473,7 @@ function TicketDetailScreen() {
         <ScrollView
           ref={scrollRef}
           style={{ flex: 1 }}
-          contentContainerStyle={{ paddingBottom: activeTab === 'chat' ? 12 : 140 }}
+          contentContainerStyle={{ paddingBottom: activeTab === 'chat' ? 12 : 190 }}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           onContentSizeChange={() => {
@@ -1535,6 +1538,41 @@ function TicketDetailScreen() {
           </View>
 
           <View style={{ paddingHorizontal: 16, gap: 12, marginTop: 14 }}>
+            {/* Quick actions (owner 2026-11-20): material request, vendor tag and reassign one tap from the top. */}
+            {!isTenant ? (
+              <View style={tv.quickRow}>
+                <Pressable
+                  onPress={() => { haptics.tap(); (procurementRequests?.length ?? 0) > 0 ? setShowMaterialRequestsModal(true) : setShowMaterialModal(true); }}
+                  style={tv.quick}
+                  accessibilityRole="button"
+                  accessibilityLabel="Material request"
+                >
+                  <View style={[tv.quickIcon, { backgroundColor: '#F1ECFE' }]}>
+                    <Package size={19} color="#6D28D9" />
+                  </View>
+                  <Text style={tv.quickTitle} numberOfLines={1}>Material</Text>
+                  <Text style={tv.quickSub} numberOfLines={1}>{(procurementRequests?.length ?? 0) > 0 ? `${procurementRequests.length} request${procurementRequests.length === 1 ? '' : 's'}` : 'Request parts'}</Text>
+                </Pressable>
+                <Pressable onPress={() => { haptics.tap(); setShowVendorSheet(true); }} style={tv.quick} accessibilityRole="button" accessibilityLabel="Tag vendor">
+                  <View style={[tv.quickIcon, { backgroundColor: '#FEF6E4' }]}>
+                    <Tag size={19} color="#B45309" />
+                  </View>
+                  <Text style={tv.quickTitle} numberOfLines={1}>Vendor</Text>
+                  <Text style={[tv.quickSub, (ticket as any).needs_vendor_procurement && { color: (ticket as any).vendor_procurement_status === 'vendor_arranged' ? OC.successText : OC.warningText }]} numberOfLines={1}>
+                    {(ticket as any).needs_vendor_procurement ? ((ticket as any).vendor_procurement_status === 'vendor_arranged' ? 'Arranged' : 'Requested') : 'Tag vendor'}
+                  </Text>
+                </Pressable>
+                {canReassign ? (
+                  <Pressable onPress={() => { haptics.tap(); setShowAssigneePicker(true); }} style={tv.quick} accessibilityRole="button" accessibilityLabel={ticket.assigned_to ? 'Reassign' : 'Assign'}>
+                    <View style={[tv.quickIcon, { backgroundColor: '#E6EEF0' }]}>
+                      <Users size={19} color={OC.primaryDark} />
+                    </View>
+                    <Text style={tv.quickTitle} numberOfLines={1}>{ticket.assigned_to ? 'Reassign' : 'Assign'}</Text>
+                    <Text style={tv.quickSub} numberOfLines={1}>{ticket.assignee?.full_name?.split(' ')[0] ?? 'Nobody yet'}</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
             {/* Progress: Raised → Assigned → Working → (Check) → Done; Check only when the client validates */}
             <View style={tv.card}>
               <View style={tv.stepRow}>
@@ -1821,16 +1859,7 @@ function TicketDetailScreen() {
                 ) : null}
               </View>
           {/* Tag Procurement (Vendor Needed) — same as web, hidden for requester roles */}
-          <VendorProcurementCard
-            ticket={ticket as any}
-            canTag={!isTenant}
-            isDark={isDark}
-            textPrimary={textPrimary}
-            textSecondary={textSecondary}
-            cardBg={cardBg}
-            borderColor={borderColor}
-            onChanged={refetch}
-          />
+          <VendorStatusCard ticket={ticket as any} canTag={!isTenant} onEdit={() => setShowVendorSheet(true)} />
               {/* Material Requests Section */}
               {(procurementRequests?.length ?? 0) > 0 && (
                 <View style={[styles.card, { backgroundColor: cardBg, borderColor }]}>
@@ -2374,7 +2403,7 @@ function TicketDetailScreen() {
             styles.whatsappInputBar,
             // +70 clears the bottom nav; while the keyboard is up the nav is covered,
             // so the composer sits right on the keyboard instead of 70 px above it.
-            { backgroundColor: isDark ? '#1F2C34' : '#F0F2F5', marginBottom: keyboardUp ? 8 : Math.max(insets.bottom, 8) + 70 },
+            { backgroundColor: isDark ? '#1F2C34' : '#F0F2F5', marginBottom: keyboardUp ? 8 : Math.max(insets.bottom, 10) + 96 },
           ]}>
             <TouchableOpacity 
               style={{ marginRight: 8, padding: 8 }} 
@@ -2507,20 +2536,7 @@ function TicketDetailScreen() {
       </OpsSheet>
 
       {/* Tag procurement (vendor needed): web tag-vendor flow, same card as before */}
-      <OpsSheet visible={showVendorSheet} onClose={() => setShowVendorSheet(false)} title="Tag procurement">
-        <ScrollView contentContainerStyle={{ paddingBottom: 6 }}>
-          <VendorProcurementCard
-            ticket={ticket as any}
-            canTag={!isTenant}
-            isDark={false}
-            textPrimary={OC.text}
-            textSecondary={OC.textMuted}
-            cardBg="#FFFFFF"
-            borderColor={OC.border}
-            onChanged={() => { refetch(); }}
-          />
-        </ScrollView>
-      </OpsSheet>
+      {!isTenant ? <VendorTagSheet visible={showVendorSheet} onClose={() => setShowVendorSheet(false)} ticket={ticket as any} onChanged={() => { refetch(); }} /> : null}
 
       {/* Reject validation: the client says what is still wrong */}
       <AppSheet
@@ -2592,18 +2608,18 @@ function TicketDetailScreen() {
       <AppSheet
         visible={showMaterialRequestsModal}
         onClose={() => setShowMaterialRequestsModal(false)}
-        title="Material Requests"
+        title="Material requests"
         maxHeight="85%"
         footer={
             <TouchableOpacity
-              style={{ backgroundColor: '#3B82F6', paddingVertical: 14, borderRadius: 12, alignItems: 'center' }}
+              style={{ backgroundColor: OC.navy, paddingVertical: 15, borderRadius: 16, alignItems: 'center' }}
               onPress={() => {
                 setShowMaterialRequestsModal(false);
                 // iOS can't present a modal while the sheet is still sliding out.
                 setTimeout(() => setShowMaterialModal(true), Platform.OS === 'ios' ? 300 : 0);
               }}
             >
-              <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 15 }}>+ Add More Materials</Text>
+              <Text style={{ color: '#FFF', fontFamily: OF.display, fontSize: 15 }}>+ Request more materials</Text>
             </TouchableOpacity>
         }
       >
@@ -2612,7 +2628,7 @@ function TicketDetailScreen() {
                   <Ionicons name="cart-outline" size={48} color={textTertiary} />
                   <Text style={{ color: textSecondary, marginTop: 12 }}>No material requests yet</Text>
                   <TouchableOpacity
-                    style={{ marginTop: 16, backgroundColor: '#3B82F6', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 10 }}
+                    style={{ marginTop: 16, backgroundColor: OC.navy, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 14 }}
                     onPress={() => {
                       setShowMaterialRequestsModal(false);
                       // iOS can't present a modal while the sheet is still sliding out.
@@ -2725,36 +2741,58 @@ function TicketDetailScreen() {
       </AppSheet>
 
       {/* Assignee Picker Modal */}
-      <AppSheet
+      {/* Reassign (Figma 16): search, role and open workload, pick then confirm. Same reassign call as before. */}
+      <OpsSheet
         visible={showAssigneePicker}
-        onClose={() => setShowAssigneePicker(false)}
-        title="Reassign To"
-        maxHeight="75%"
+        onClose={() => { setShowAssigneePicker(false); setAssigneeQuery(''); setPickedAssignee(null); }}
+        title={ticket.assigned_to ? 'Reassign ticket' : 'Assign ticket'}
       >
-              {assigneeOptions.length === 0 ? (
-                <Text style={[styles.noMSTText, { color: textSecondary }]}>
-                  No technicians available
-                </Text>
-              ) : (
-                assigneeOptions.map(mst => (
-                  <TouchableOpacity
-                    key={mst.id}
-                    style={[styles.pickerItem, { borderColor }]}
-                    onPress={() => handleReassign(mst.id)}
-                  >
-                    <Text style={[styles.pickerItemText, { color: textPrimary }]}>
-                      {mst.full_name}
-                    </Text>
-                  </TouchableOpacity>
-                ))
-              )}
-            <TouchableOpacity
-              style={[styles.pickerItem, { borderColor, borderTopWidth: 1, marginTop: 8 }]}
-              onPress={() => setShowAssigneePicker(false)}
-            >
-              <Text style={[styles.pickerItemText, { color: textSecondary }]}>Cancel</Text>
-            </TouchableOpacity>
-      </AppSheet>
+        <Text style={tv.cardSub}>Pick a technician or staff member for this ticket.</Text>
+        <View style={tv.searchBox}>
+          <Search size={17} color={OC.textSoft} />
+          <TextInput value={assigneeQuery} onChangeText={setAssigneeQuery} placeholder="Search name or role" placeholderTextColor={OC.textSoft} style={tv.searchInput} />
+        </View>
+        <ScrollView style={{ maxHeight: 360 }} contentContainerStyle={{ gap: 8, paddingBottom: 4 }} keyboardShouldPersistTaps="handled">
+          {(() => {
+            const q = assigneeQuery.trim().toLowerCase();
+            const roleLabel = (r?: string | null) => (r ? r.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : null);
+            const list = assigneeOptions.filter((m) => !q || m.full_name.toLowerCase().includes(q) || String(m.role ?? '').toLowerCase().includes(q));
+            if (!list.length) return <Text style={[tv.cardSub, { textAlign: 'center', paddingVertical: 20 }]}>{assigneeOptions.length ? 'Nobody matches that search.' : 'No technicians available.'}</Text>;
+            return list.map((m) => {
+              const on = pickedAssignee === m.id;
+              const current = m.id === ticket.assigned_to;
+              const n = m.open_count;
+              const load = n == null ? null : n <= 2 ? { bg: '#E7F8F1', fg: OC.successText } : n <= 4 ? { bg: '#FEF6E4', fg: OC.warningText } : { bg: '#FDECEC', fg: OC.errorText };
+              return (
+                <Pressable key={m.id} onPress={() => { haptics.select(); setPickedAssignee(m.id); }} style={[tv.pickRow, on && tv.pickRowOn]} disabled={current}>
+                  <View style={[tv.avatar, { width: 42, height: 42, borderRadius: 21, backgroundColor: OC.primary }]}>
+                    <Text style={tv.avatarText}>{initialsOf(m.full_name)}</Text>
+                  </View>
+                  <View style={{ flex: 1, marginLeft: 12 }}>
+                    <Text style={tv.cardTitle} numberOfLines={1}>{m.full_name}</Text>
+                    <Text style={tv.cardSub} numberOfLines={1}>{current ? 'Has it now' : roleLabel(m.role) ?? 'Team member'}</Text>
+                  </View>
+                  {load ? (
+                    <View style={[tv.loadPill, { backgroundColor: load.bg }]}>
+                      <Text style={[tv.loadText, { color: load.fg }]}>{n} open</Text>
+                    </View>
+                  ) : null}
+                  <View style={[tv.radio, on && tv.radioOn]}>{on ? <View style={tv.radioDot} /> : null}</View>
+                </Pressable>
+              );
+            });
+          })()}
+        </ScrollView>
+        <Pressable
+          onPress={() => { if (pickedAssignee) { const idToUse = pickedAssignee; setPickedAssignee(null); setAssigneeQuery(''); handleReassign(idToUse); } }}
+          disabled={!pickedAssignee}
+          style={[tv.barBtn, { flex: 0, marginTop: 14, backgroundColor: OC.navy, opacity: pickedAssignee ? 1 : 0.45 }]}
+        >
+          <Text style={tv.barText}>
+            {pickedAssignee ? `${ticket.assigned_to ? 'Reassign' : 'Assign'} to ${assigneeOptions.find((m) => m.id === pickedAssignee)?.full_name.split(' ')[0] ?? ''}` : 'Pick someone'}
+          </Text>
+        </Pressable>
+      </OpsSheet>
 
       <MediaCaptureModal
         isOpen={showMediaModal}
@@ -2866,7 +2904,7 @@ function TicketDetailScreen() {
       <AppSheet
         visible={isEditing}
         onClose={() => setIsEditing(false)}
-        title="Edit Request"
+        title="Edit request"
         dismissible={!isUpdatingContent}
         showClose={!isUpdatingContent}
         footer={
@@ -2879,7 +2917,7 @@ function TicketDetailScreen() {
                 <Text style={{ color: '#64748B', fontWeight: '700', fontSize: 14 }}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={{ flex: 1.5, paddingVertical: 14, alignItems: 'center', backgroundColor: '#3B82F6', borderRadius: 14, opacity: isUpdatingContent || !editTitle.trim() ? 0.6 : 1 }}
+                style={{ flex: 1.5, paddingVertical: 15, alignItems: 'center', backgroundColor: OC.navy, borderRadius: 16, opacity: isUpdatingContent || !editTitle.trim() ? 0.6 : 1 }}
                 onPress={async () => {
                   if (savingContentRef.current) return;
                   if (!editTitle.trim()) {
@@ -4104,6 +4142,20 @@ const tv = StyleSheet.create({
   barText: { fontFamily: OF.display, fontSize: 15, color: '#fff' },
   barSquare: { width: 54, height: 54, borderRadius: 18, backgroundColor: '#F4F7F8', alignItems: 'center', justifyContent: 'center' },
   moreRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10 },
+  quickRow: { flexDirection: 'row', gap: 10 },
+  quick: { flex: 1, backgroundColor: '#fff', borderRadius: 20, padding: 12, ...shadowCard },
+  quickIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
+  quickTitle: { fontFamily: OF.display, fontSize: 14, color: OC.text },
+  quickSub: { fontFamily: OF.body, fontWeight: '600', fontSize: 11.5, color: OC.textMuted, marginTop: 1 },
+  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 48, borderRadius: 16, borderWidth: 1, borderColor: OC.border, backgroundColor: '#fff', paddingHorizontal: 14, marginTop: 12, marginBottom: 12 },
+  searchInput: { flex: 1, fontFamily: OF.body, fontSize: 14, color: OC.text, paddingVertical: 0 },
+  pickRow: { flexDirection: 'row', alignItems: 'center', borderRadius: 18, borderWidth: 1, borderColor: OC.hairline, backgroundColor: '#fff', padding: 12 },
+  pickRowOn: { borderColor: OC.primary, backgroundColor: '#F2F6F7' },
+  loadPill: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, marginRight: 10 },
+  loadText: { fontFamily: OF.display, fontSize: 12 },
+  radio: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: OC.border, alignItems: 'center', justifyContent: 'center' },
+  radioOn: { borderColor: OC.primaryDark },
+  radioDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: OC.primaryDark },
   reasonInput: { minHeight: 90, borderRadius: 16, borderWidth: 1, borderColor: OC.border, backgroundColor: '#fff', padding: 12, marginTop: 12, fontFamily: OF.body, fontSize: 14.5, color: OC.text, textAlignVertical: 'top' },
   moreIcon: { width: 48, height: 48, borderRadius: 16, backgroundColor: '#F4F7F8', alignItems: 'center', justifyContent: 'center' },
 });

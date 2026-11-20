@@ -203,8 +203,22 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       const activityData: any[] = activityRes.data ?? [];
       const msts = (mstRes.data ?? [])
         .filter((m: any) => !REQUESTER_ROLES.includes(m.role))
-        .map((m: any) => ({ id: m.user?.id, full_name: m.user?.full_name }))
+        .map((m: any) => ({ id: m.user?.id, full_name: m.user?.full_name, role: m.role ?? null, open_count: 0 }))
         .filter((u: any) => u.id && u.full_name);
+      // Workload for the reassign sheet (Figma 16 "N open"): this property's active tickets per person.
+      const staffIds = msts.map((m: any) => m.id);
+      if (staffIds.length) {
+        const { data: openRows } = await admin
+          .from("tickets")
+          .select("assigned_to")
+          .eq("property_id", propertyId)
+          .in("assigned_to", staffIds)
+          .in("status", ["open", "assigned", "in_progress", "paused", "waitlist", "blocked"])
+          .limit(5000);
+        const counts = new Map<string, number>();
+        for (const r of (openRows ?? []) as any[]) counts.set(r.assigned_to, (counts.get(r.assigned_to) ?? 0) + 1);
+        for (const m of msts as any[]) m.open_count = counts.get(m.id) ?? 0;
+      }
 
       const nameMap: Record<string, string> = {};
       activityData.forEach((act: any) => {
