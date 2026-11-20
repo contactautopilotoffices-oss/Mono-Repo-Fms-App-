@@ -7,18 +7,24 @@
  *   approve:  v2, pending_approval, assigned approver is me, not my own request
  *   pay:      'To Pay' tab, canDisburse, approved, not mine, and I neither allocated nor approved it
  * Every action sends `expected_version: request.version`.
+ *
+ * Look: Figma 07 / 01 list cards (initials, purpose, request no · property · requester · date, amount right) in the
+ * light Ops design; the logic above is unchanged from the web port.
  */
 import React, { useCallback, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, TextInput, Alert, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
-import { useTheme } from '@/context';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { toast } from '@/lib/toast';
 import { friendlyError } from '@/lib/errors';
 import PressableScale from '@/components/ui/PressableScale';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews';
-import { ChipRow, PcButton, PcCard, PcField, PcNotice, StatusPill } from './PcBits';
+import { ChipRow, PcButton, PcCard, PcField, PcKicker, PcLabel, PcNotice, StatusPill } from './PcBits';
+import { OC, OF, shadowCard } from '@/components/ops/theme';
+import { OBar } from '@/components/ops/primitives';
+import { Initials } from '@/components/ops/DetailParts';
+import { Appear } from '@/components/ops/Filters';
 import { useReasonPrompt } from './ReasonSheet';
 import { PC_KEYS } from './usePettyCash';
 import {
@@ -38,15 +44,17 @@ const DONE: Record<string, string> = { allocate: 'allocated', approve: 'approved
 export default function RequestQueue({
   context,
   tab,
+  search = '',
   onOpen,
   onChanged,
 }: {
   context: PettyCashContext;
   tab: PettyCashTab;
+  /** Server-side search on purpose (GET /api/petty-cash?search=). */
+  search?: string;
   onOpen: (id: string) => void;
   onChanged: () => void;
 }) {
-  const { colors } = useTheme();
   const queryClient = useQueryClient();
   const org = context.organization_id;
   const me = context.user_id;
@@ -61,7 +69,7 @@ export default function RequestQueue({
   const [message, setMessage] = useState('');
   const reason = useReasonPrompt();
 
-  const q = useServerQuery(PC_KEYS.list(org, tab, page), () => pettyCashService.getRequests(tab, { orgId: org, page }), {
+  const q = useServerQuery([...PC_KEYS.list(org, tab, page), search], () => pettyCashService.getRequests(tab, { orgId: org, page, search: search || undefined }), {
     staleTime: 15 * 1000,
   });
   const requests = q.data?.requests || [];
@@ -181,10 +189,13 @@ export default function RequestQueue({
   if (q.isLoading && !q.data) return <LoadingState variant="list" count={4} />;
   if (q.isError && !q.data) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
 
+  const allSelected = selectableIds.length > 0 && selectableIds.every((id) => selected.includes(id));
+
   return (
     <View>
       {isBulk ? (
         <PcCard>
+          <PcKicker>{tab === 'allocations' ? 'Allocate in bulk' : tab === 'approvals' ? 'Approve in bulk' : 'Pay in bulk'}</PcKicker>
           <PcField
             label="Remarks (optional, saved on each request you process)"
             value={bulkRemark}
@@ -195,9 +206,9 @@ export default function RequestQueue({
           />
           {tab === 'disbursements' ? (
             <>
-              <Text style={[styles.smallLabel, { color: colors.textSecondary }]}>PAYMENT MODE</Text>
+              <PcLabel>Payment mode</PcLabel>
               <ChipRow options={PC_PAYMENT_MODES} value={payMode} onChange={setPayMode} disabled={busy} />
-              <View style={{ height: 10 }} />
+              <View style={{ height: 12 }} />
               <PcField label="Payment date (YYYY-MM-DD)" value={payDate} onChangeText={setPayDate} editable={!busy} maxLength={10} />
             </>
           ) : null}
@@ -205,9 +216,9 @@ export default function RequestQueue({
             <PcButton
               compact
               tone="secondary"
-              label={selectableIds.length && selectableIds.every((id) => selected.includes(id)) ? 'Clear selection' : 'Select all'}
+              label={allSelected ? 'Clear selection' : 'Select all'}
               disabled={busy || !selectableIds.length}
-              onPress={() => setSelected(selectableIds.every((id) => selected.includes(id)) ? [] : selectableIds)}
+              onPress={() => setSelected(allSelected ? [] : selectableIds)}
               style={{ flex: 1 }}
             />
             <PcButton
@@ -218,9 +229,9 @@ export default function RequestQueue({
               style={{ flex: 1.4 }}
             />
           </View>
-          <Text style={[styles.help, { color: colors.textTertiary }]}>
+          <Text style={styles.help}>
             {tab === 'allocations'
-              ? 'Allocation amounts can be edited in each row.'
+              ? 'Allocation amounts can be edited in each row (up to the requested amount).'
               : tab === 'disbursements'
                 ? 'Payment proof is optional; add a reference (UTR) in each row for non-cash payments. You cannot pay a request you allocated or approved.'
                 : 'Approves the allocated amount; to change it, send the request back.'}{' '}
@@ -242,7 +253,7 @@ export default function RequestQueue({
           }
         />
       ) : (
-        requests.map((r) => {
+        requests.map((r, index) => {
           const can = rowCan(r);
           const isPaidStage = ['paid', 'settlement_submitted', 'settled'].includes(r.status);
           const advancePaid = Number(r.paid_amount ?? r.allocated_amount ?? 0);
@@ -258,200 +269,210 @@ export default function RequestQueue({
                 : PC_STATUS_META[r.status]?.label || r.status;
           const step =
             r.status === 'submitted'
-              ? 'Step 1/4: With Allocator'
+              ? 'Step 1/4 · With allocator'
               : r.status === 'pending_approval'
-                ? 'Step 2/4: With Approver'
+                ? 'Step 2/4 · With approver'
                 : r.status === 'approved'
-                  ? 'Step 3/4: Ready for Payment'
+                  ? 'Step 3/4 · Ready for payment'
                   : r.status === 'paid'
-                    ? 'Step 4/4: Cash Active'
+                    ? 'Step 4/4 · Cash active'
                     : r.status === 'settlement_submitted'
-                      ? 'Reviewing Bills'
+                      ? 'Reviewing bills'
                       : r.status === 'closed'
-                        ? 'Settled & Closed'
+                        ? 'Settled and closed'
                         : '';
           const actionBy =
             r.status === 'submitted'
-              ? `Allocator: ${r.assigned_allocator?.full_name || 'Assigned Allocator'}`
+              ? `Allocator: ${r.assigned_allocator?.full_name || 'Assigned allocator'}`
               : r.status === 'pending_approval'
-                ? `Approver: ${r.assigned_approver?.full_name || 'Assigned Approver'}`
+                ? `Approver: ${r.assigned_approver?.full_name || 'Assigned approver'}`
                 : r.status === 'approved'
-                  ? 'Disbursement: Treasury / Finance'
+                  ? 'Payment: Accounts'
                   : r.status === 'paid'
                     ? `Custodian: ${r.requester?.full_name || 'Requester'}`
                     : r.assigned_approver?.full_name || r.assigned_approver?.email || '';
           const isSelected = selected.includes(r.id);
           const selectable = isBulk && !(tab === 'disbursements' && !can.pay);
+          const who = r.requester?.full_name || r.requester?.email || '—';
           return (
-            <PcCard key={r.id} style={isSelected ? { borderColor: colors.primary, borderWidth: 2 } : undefined}>
-              <View style={styles.rowHead}>
-                {isBulk ? (
-                  <PressableScale
-                    haptic="select"
-                    disabled={busy || !selectable}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: isSelected, disabled: !selectable }}
-                    accessibilityLabel={`Select ${r.request_no}`}
-                    onPress={() => setSelected((prev) => (isSelected ? prev.filter((id) => id !== r.id) : [...prev, r.id]))}
-                    style={styles.check}
-                  >
-                    <Ionicons
-                      name={isSelected ? 'checkbox' : 'square-outline'}
-                      size={22}
-                      color={selectable ? colors.primary : colors.textTertiary}
-                    />
-                  </PressableScale>
-                ) : null}
-                <PressableScale haptic="select" style={{ flex: 1 }} onPress={() => onOpen(r.id)} accessibilityLabel={`Open ${r.request_no}`}>
-                  <Text style={[styles.reqNo, { color: colors.primary }]}>{r.request_no}</Text>
-                  <Text style={[styles.purpose, { color: colors.textPrimary }]} numberOfLines={2}>
-                    {r.purpose || 'No description provided'}
-                  </Text>
-                  <Text style={[styles.meta, { color: colors.textSecondary }]} numberOfLines={1}>
-                    {r.property?.name || '—'} • {r.requester?.full_name || r.requester?.email || '—'} • {pettyCashDate(r.created_at)}
-                  </Text>
-                </PressableScale>
-                <StatusPill status={r.status} label={statusLabel} />
-              </View>
-              {step ? <Text style={[styles.step, { color: colors.textSecondary }]}>● {step}</Text> : null}
-              <View style={styles.amounts}>
-                <View style={styles.amountCell}>
-                  <Text style={[styles.amountLabel, { color: colors.textTertiary }]}>Requested</Text>
-                  <Text style={[styles.amountValue, { color: colors.textPrimary }]}>{formatINR(r.amount_requested)}</Text>
-                </View>
-                <View style={styles.amountCell}>
-                  <Text style={[styles.amountLabel, { color: colors.textTertiary }]}>Allocated</Text>
-                  {tab === 'allocations' && can.allocate ? (
-                    <TextInput
-                      accessibilityLabel={`Allocated amount ${r.request_no}`}
-                      value={amounts[r.id] ?? String(r.amount_requested)}
-                      onChangeText={(v) => setAmounts((prev) => ({ ...prev, [r.id]: v }))}
-                      keyboardType="decimal-pad"
-                      editable={!busy}
-                      style={[styles.inlineInput, { color: colors.textPrimary, borderColor: colors.border }]}
-                    />
+            <Appear key={r.id} index={index}>
+              <View style={[styles.card, isSelected && styles.cardSelected]}>
+                <View style={styles.rowHead}>
+                  {isBulk ? (
+                    <PressableScale
+                      haptic="select"
+                      disabled={busy || !selectable}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: isSelected, disabled: !selectable }}
+                      accessibilityLabel={`Select ${r.request_no}`}
+                      onPress={() => setSelected((prev) => (isSelected ? prev.filter((id) => id !== r.id) : [...prev, r.id]))}
+                      style={styles.check}
+                    >
+                      <Ionicons name={isSelected ? 'checkbox' : 'square-outline'} size={22} color={selectable ? OC.navy : OC.textSoft} />
+                    </PressableScale>
                   ) : (
-                    <Text style={[styles.amountValue, { color: colors.textPrimary }]}>
-                      {formatINR(r.allocated_amount || (isPaidStage ? r.paid_amount : null) || r.amount_requested)}
-                    </Text>
+                    <Initials name={who} size={42} color="#8FA6AC" />
                   )}
+                  <PressableScale haptic="select" style={{ flex: 1, marginLeft: 12 }} onPress={() => onOpen(r.id)} accessibilityLabel={`Open ${r.request_no}`}>
+                    <Text style={styles.purpose} numberOfLines={2}>
+                      {r.purpose || 'No description provided'}
+                    </Text>
+                    <Text style={styles.meta} numberOfLines={1}>
+                      {[r.request_no, r.property?.name, who, pettyCashDate(r.created_at)].filter(Boolean).join(' · ')}
+                    </Text>
+                  </PressableScale>
+                  <Text style={styles.amount}>{formatINR(r.allocated_amount || r.amount_requested)}</Text>
                 </View>
-                <View style={styles.amountCell}>
-                  <Text style={[styles.amountLabel, { color: colors.textTertiary }]}>Available</Text>
-                  <Text style={[styles.amountValue, { color: isPaidStage && availAmt > 0 ? colors.success : colors.textSecondary }]}>
-                    {isPaidStage ? formatINR(availAmt) : '—'}
-                  </Text>
-                  {isPaidStage && advancePaid > 0 ? (
-                    <Text style={[styles.amountLabel, { color: colors.textTertiary }]}>Spent {percentSpent}%</Text>
+
+                <View style={styles.statusRow}>
+                  <StatusPill status={r.status} label={statusLabel} />
+                  {step ? (
+                    <Text style={styles.step} numberOfLines={1}>
+                      {step}
+                    </Text>
                   ) : null}
                 </View>
-              </View>
-              {actionBy ? <Text style={[styles.meta, { color: colors.textSecondary }]}>Action by — {actionBy}</Text> : null}
 
-              {can.pay ? (
-                <TextInput
-                  accessibilityLabel={`Payment reference ${r.request_no}`}
-                  placeholder={payMode === 'Cash' ? 'Ref (optional)' : `${payMode} ref / UTR`}
-                  placeholderTextColor={colors.textTertiary}
-                  value={refs[r.id] || ''}
-                  maxLength={100}
-                  editable={!busy}
-                  onChangeText={(v) => setRefs((prev) => ({ ...prev, [r.id]: v }))}
-                  style={[styles.refInput, { color: colors.textPrimary, borderColor: colors.border }]}
-                />
-              ) : null}
-              <View style={styles.actions}>
-                {can.allocate ? (
-                  <PcButton
-                    compact
-                    icon="checkmark"
-                    label="Allocate"
-                    disabled={busy}
-                    onPress={() =>
-                      confirm(`Allocate ${formatINR(Number(allocationOf(r)))} to ${r.request_no}?`, () =>
-                        void actOnRow(r, 'allocate', { allocated_amount: allocationOf(r), remark: bulkRemark })
-                      )
-                    }
-                  />
-                ) : null}
-                {can.approve ? (
-                  <PcButton
-                    compact
-                    icon="checkmark"
-                    label="Approve"
-                    disabled={busy}
-                    onPress={() =>
-                      confirm(`Approve ${formatINR(r.allocated_amount || r.amount_requested)} for ${r.request_no}?`, () =>
-                        void actOnRow(r, 'approve', { remark: bulkRemark })
-                      )
-                    }
-                  />
-                ) : null}
+                <View style={styles.amounts}>
+                  <View style={styles.amountCell}>
+                    <Text style={styles.amountLabel}>Requested</Text>
+                    <Text style={styles.amountValue}>{formatINR(r.amount_requested)}</Text>
+                  </View>
+                  <View style={styles.amountCell}>
+                    <Text style={styles.amountLabel}>Allocated</Text>
+                    {tab === 'allocations' && can.allocate ? (
+                      <TextInput
+                        accessibilityLabel={`Allocated amount ${r.request_no}`}
+                        value={amounts[r.id] ?? String(r.amount_requested)}
+                        onChangeText={(v) => setAmounts((prev) => ({ ...prev, [r.id]: v }))}
+                        keyboardType="decimal-pad"
+                        editable={!busy}
+                        style={styles.inlineInput}
+                      />
+                    ) : (
+                      <Text style={styles.amountValue}>{r.allocated_amount ? formatINR(r.allocated_amount) : isPaidStage ? formatINR(r.paid_amount) : '—'}</Text>
+                    )}
+                  </View>
+                  <View style={styles.amountCell}>
+                    <Text style={styles.amountLabel}>Available</Text>
+                    <Text style={[styles.amountValue, { color: isPaidStage && availAmt > 0 ? OC.successText : OC.textMuted }]}>{isPaidStage ? formatINR(availAmt) : '—'}</Text>
+                    {isPaidStage && advancePaid > 0 ? <Text style={styles.amountLabel}>Spent {percentSpent}%</Text> : null}
+                  </View>
+                </View>
+                {isPaidStage && advancePaid > 0 ? <OBar value={percentSpent} color={OC.primary} style={{ marginTop: 10 }} /> : null}
+                {actionBy ? <Text style={[styles.meta, { marginTop: 10 }]}>Action by · {actionBy}</Text> : null}
+
                 {can.pay ? (
-                  <PcButton
-                    compact
-                    icon="cash-outline"
-                    label="Pay"
-                    disabled={busy}
-                    onPress={() => {
-                      if (missingRefs([r]).length) {
-                        toast.error(`Enter the ${payMode} reference for ${r.request_no}`);
-                        return;
-                      }
-                      confirm(`Pay ${formatINR(payableOf(r))} to ${r.requester?.full_name || r.request_no} by ${payMode}?`, () =>
-                        void actOnRow(r, 'pay', {
-                          paid_mode: payMode,
-                          payment_ref: (refs[r.id] || '').trim(),
-                          payment_date: payDate,
-                          remark: bulkRemark,
-                          documents: [],
-                        })
-                      );
-                    }}
+                  <TextInput
+                    accessibilityLabel={`Payment reference ${r.request_no}`}
+                    placeholder={payMode === 'Cash' ? 'Reference (optional)' : `${payMode} reference / UTR (required)`}
+                    placeholderTextColor={OC.textSoft}
+                    value={refs[r.id] || ''}
+                    maxLength={100}
+                    editable={!busy}
+                    onChangeText={(v) => setRefs((prev) => ({ ...prev, [r.id]: v }))}
+                    style={styles.refInput}
                   />
                 ) : null}
-                {can.allocate || can.approve ? (
-                  <>
-                    <PcButton compact tone="warning" icon="arrow-undo-outline" label="Send back" disabled={busy} onPress={() => askReason(r, 'send_back')} />
-                    <PcButton compact tone="danger" icon="close" label="Reject" disabled={busy} onPress={() => askReason(r, 'reject')} />
-                  </>
+                {can.allocate || can.approve || can.pay ? (
+                  <View style={styles.actions}>
+                    {can.allocate || can.approve ? (
+                      <>
+                        <PcButton compact tone="danger" label="Reject" disabled={busy} onPress={() => askReason(r, 'reject')} style={{ flex: 1 }} />
+                        <PcButton compact tone="secondary" label="Send back" disabled={busy} onPress={() => askReason(r, 'send_back')} style={{ flex: 1.1 }} />
+                      </>
+                    ) : null}
+                    {can.allocate ? (
+                      <PcButton
+                        compact
+                        label="Allocate"
+                        disabled={busy}
+                        style={{ flex: 1.2 }}
+                        onPress={() =>
+                          confirm(`Allocate ${formatINR(Number(allocationOf(r)))} to ${r.request_no}?`, () =>
+                            void actOnRow(r, 'allocate', { allocated_amount: allocationOf(r), remark: bulkRemark })
+                          )
+                        }
+                      />
+                    ) : null}
+                    {can.approve ? (
+                      <PcButton
+                        compact
+                        label="Approve"
+                        disabled={busy}
+                        style={{ flex: 1.2 }}
+                        onPress={() =>
+                          confirm(`Approve ${formatINR(r.allocated_amount || r.amount_requested)} for ${r.request_no}?`, () =>
+                            void actOnRow(r, 'approve', { remark: bulkRemark })
+                          )
+                        }
+                      />
+                    ) : null}
+                    {can.pay ? (
+                      <PcButton
+                        compact
+                        icon="cash-outline"
+                        label={`Pay ${formatINR(payableOf(r))}`}
+                        disabled={busy}
+                        style={{ flex: 1 }}
+                        onPress={() => {
+                          if (missingRefs([r]).length) {
+                            toast.error(`Enter the ${payMode} reference for ${r.request_no}`);
+                            return;
+                          }
+                          confirm(`Pay ${formatINR(payableOf(r))} to ${r.requester?.full_name || r.request_no} by ${payMode}?`, () =>
+                            void actOnRow(r, 'pay', {
+                              paid_mode: payMode,
+                              payment_ref: (refs[r.id] || '').trim(),
+                              payment_date: payDate,
+                              remark: bulkRemark,
+                              documents: [],
+                            })
+                          );
+                        }}
+                      />
+                    ) : null}
+                  </View>
                 ) : null}
-                <PcButton compact tone="secondary" icon="eye-outline" label="Track" onPress={() => onOpen(r.id)} />
               </View>
-            </PcCard>
+            </Appear>
           );
         })
       )}
 
-      {busy ? <ActivityIndicator color={colors.primary} style={{ marginVertical: 8 }} /> : null}
-      <View style={styles.pager}>
-        <PcButton compact tone="secondary" icon="chevron-back" label="Previous" disabled={q.isFetching || page <= 1} onPress={() => { setPage((p) => p - 1); setSelected([]); }} />
-        <Text style={[styles.meta, { color: colors.textSecondary }]}>
-          Page {page} of {pages}
-        </Text>
-        <PcButton compact tone="secondary" icon="chevron-forward" label="Next" disabled={q.isFetching || page >= pages} onPress={() => { setPage((p) => p + 1); setSelected([]); }} />
-      </View>
+      {busy ? <ActivityIndicator color={OC.primary} style={{ marginVertical: 8 }} /> : null}
+      {pages > 1 || page > 1 ? (
+        <View style={styles.pager}>
+          <PcButton compact tone="secondary" icon="chevron-back" label="Previous" disabled={q.isFetching || page <= 1} onPress={() => { setPage((p) => p - 1); setSelected([]); }} />
+          <Text style={styles.meta}>
+            Page {page} of {pages}
+          </Text>
+          <PcButton compact tone="secondary" icon="chevron-forward" label="Next" disabled={q.isFetching || page >= pages} onPress={() => { setPage((p) => p + 1); setSelected([]); }} />
+        </View>
+      ) : null}
       {reason.sheet}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  smallLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 0.4, marginBottom: 6 },
   bulkRow: { flexDirection: 'row', gap: 8, marginTop: 4 },
-  help: { fontSize: 11, marginTop: 8, lineHeight: 16 },
-  rowHead: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
-  check: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
-  reqNo: { fontSize: 14, fontWeight: '800' },
-  purpose: { fontSize: 14, marginTop: 2 },
-  meta: { fontSize: 12, marginTop: 4 },
-  step: { fontSize: 11, fontWeight: '700', marginTop: 8 },
-  amounts: { flexDirection: 'row', gap: 10, marginTop: 10 },
+  help: { fontFamily: OF.body, fontWeight: '600', fontSize: 11.5, lineHeight: 16, color: OC.textSoft, marginTop: 10 },
+  card: { backgroundColor: OC.card, borderRadius: 22, padding: 16, marginBottom: 12, borderWidth: 2, borderColor: 'transparent', ...shadowCard },
+  cardSelected: { borderColor: OC.navy },
+  rowHead: { flexDirection: 'row', alignItems: 'center' },
+  check: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center' },
+  purpose: { fontFamily: OF.display, fontSize: 14.5, lineHeight: 19, color: OC.text },
+  meta: { fontFamily: OF.body, fontWeight: '600', fontSize: 12, color: OC.textMuted, marginTop: 2 },
+  amount: { fontFamily: OF.display, fontSize: 16, color: OC.text, marginLeft: 8 },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12 },
+  step: { flex: 1, fontFamily: OF.body, fontWeight: '600', fontSize: 12, color: OC.textMuted },
+  amounts: { flexDirection: 'row', gap: 10, marginTop: 12, backgroundColor: '#F4F7F8', borderRadius: 14, padding: 10 },
   amountCell: { flex: 1 },
-  amountLabel: { fontSize: 10, fontWeight: '700', textTransform: 'uppercase' },
-  amountValue: { fontSize: 14, fontWeight: '800', marginTop: 2 },
-  inlineInput: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4, fontSize: 14, fontWeight: '700', marginTop: 2 },
-  refInput: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, fontSize: 13, marginTop: 10 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
+  amountLabel: { fontFamily: OF.body, fontWeight: '600', fontSize: 11, color: OC.textMuted },
+  amountValue: { fontFamily: OF.display, fontSize: 14, color: OC.text, marginTop: 2 },
+  inlineInput: { borderWidth: 1, borderColor: OC.border, backgroundColor: '#fff', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4, fontFamily: OF.display, fontSize: 14, color: OC.text, marginTop: 2 },
+  refInput: { borderWidth: 1, borderColor: OC.border, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontFamily: OF.body, fontSize: 13.5, color: OC.text, marginTop: 12 },
+  actions: { flexDirection: 'row', gap: 8, marginTop: 14 },
   pager: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4, marginBottom: 24 },
 });

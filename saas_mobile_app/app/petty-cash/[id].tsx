@@ -1,37 +1,51 @@
 /**
- * Petty Cash request detail — mobile counterpart of web components/pettyCash/WorkflowRequestDetail.tsx.
+ * Petty cash request — Figma 07 Petty cash / 02 "Request receipt and progress" + 05 "Approved toast" (light Ops
+ * design), replacing the old detail screen for every role. Logic is the web port of saas_one
+ * components/pettyCash/WorkflowRequestDetail.tsx; the server (pc_* RPCs, mobile server lib/pettyCash/access.ts)
+ * decides every rule, the app only decides which buttons to offer.
  *
- * Same action rules as web (the database decides; these only decide which buttons to offer):
- *   allocate / approve      assigned allocator / approver of a v2 request, not the requester
- *   send_back / reject      same people, reason required
- *   pay                     accounts (canDisburse, not the requester), status approved
- *   close                   accounts, status settlement_submitted
- *   return                  accounts, paid / settlement_submitted with balance (v2) or unaccounted (v1) > 0
- *   resubmit / submit       requester, sent_back / draft (submit also offers Save Draft → save_draft)
- *   settle                  requester, paid / settlement_submitted, wallet credit present, no pending cancel,
- *                           and zero balance (v2) — v1 settles with bills
- *   cancel                  requester before payment; or v2 paid with nothing spent (accounts then confirms the cash)
- *   reassign                routing admins, submitted / pending_approval / sent_back
+ * Actions (same gates as web; flag / field used):
+ *   allocate / approve   assigned allocator / approver of a v2 request, not the requester
+ *                        (r.assigned_allocator_id / r.assigned_approver_id === context.user_id). Allocation ≤ requested,
+ *                        optional remark; the approver approves the ALLOCATED amount and cannot change it.
+ *   send_back / reject   same people, reason required
+ *   pay                  context.caps.canDisburse (role accounts only), not the requester, status approved —
+ *                        mode, reference, date (not future), optional proof; this credits the wallet
+ *   close                accounts, status settlement_submitted (accept / reject each expense first)
+ *   return               accounts, paid / settlement_submitted with balance (v2) or unaccounted (v1) > 0
+ *   resubmit / submit    requester, sent_back / draft (submit also offers Save draft → save_draft)
+ *   settle               requester, paid / settlement_submitted, wallet credit present, no pending cancel,
+ *                        zero balance (v2) — v1 settles with bills
+ *   cancel               requester before payment; or v2 paid with nothing spent (accounts then confirms the cash)
+ *   reassign             context.caps.canManageRouting, submitted / pending_approval / sent_back
+ *   add expense          requester, v2, paid / settlement_submitted, no pending cancel, cash left
  * Historical reimbursements show no actions. Every PATCH sends `expected_version: request.version`.
+ *
+ * Figma → real data swaps: PC-0418 → web PC-2026-00418; the stepper follows the real lifecycle
+ * (Draft → Pending allocation → Pending approval → Approved → Paid → Settlement submitted → Closed) with the
+ * Sent back / Rejected / Cancelled branches; "Cash allocated by Rahul M." → "Allocated ₹X by <allocator>", and the
+ * Paid step reads "Cash received · paid by <accounts user>" (only payment credits the wallet). Figma 05 wrongly
+ * keeps "Approve allocation" after approving; here the approver has no further action once approved, so the bar
+ * disappears and only the toast confirms.
  */
-import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Alert } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import React, { useCallback, useMemo, useState } from 'react';
+import { View, Text, StyleSheet, Alert, Pressable, ScrollView, ActivityIndicator } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
-import { useTheme } from '@/context';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { toast } from '@/lib/toast';
 import { friendlyError } from '@/lib/errors';
-import IconButton from '@/components/ui/IconButton';
 import AppSheet from '@/components/ui/AppSheet';
 import DropdownPicker from '@/components/ui/DropdownPicker';
-import PressableScale from '@/components/ui/PressableScale';
 import ThemedRefreshControl from '@/components/ui/ThemedRefreshControl';
-import { ErrorState, LoadingState, EmptyState } from '@/components/ui/StateViews';
-import { ChipRow, PcButton, PcCard, PcField, PcLabel, PcNotice, StatusPill } from '@/components/petty-cash/PcBits';
+import { ErrorState, EmptyState } from '@/components/ui/StateViews';
+import { OC, OF, shadowCard } from '@/components/ops/theme';
+import { OBar } from '@/components/ops/primitives';
+import { OpsSheet } from '@/components/ops/Sheets';
+import PcPage, { PcBottomBar, PcBarButton, PcToast } from '@/components/petty-cash/PcPage';
+import { ChipRow, PcButton, PcCard, PcField, PcKicker, PcLabel, PcNotice, StatusPill } from '@/components/petty-cash/PcBits';
 import ProofPicker from '@/components/petty-cash/ProofPicker';
 import ExpenseCard from '@/components/petty-cash/ExpenseCard';
 import { useReasonPrompt } from '@/components/petty-cash/ReasonSheet';
@@ -43,15 +57,55 @@ import {
   pettyCashToday,
   PC_PAYMENT_MODES,
   PC_STATUS_META,
+  type PettyCashActivity,
   type PettyCashAssignment,
   type PettyCashExpense,
   type PettyCashUpload,
 } from '@/services/pettyCashService';
 
 type ActionDef = { key: string; label: string; primary?: boolean; danger?: boolean };
+type Step = { key: string; title: string; sub?: string; state: 'done' | 'current' | 'todo' | 'sent_back' | 'rejected' | 'cancelled' };
+
+const ORDER = ['draft', 'submitted', 'pending_approval', 'approved', 'paid', 'settlement_submitted', 'closed'];
+const STEP_TITLE: Record<string, string> = {
+  draft: 'Draft',
+  submitted: 'Pending allocation',
+  pending_approval: 'Pending approval',
+  approved: 'Approved',
+  paid: 'Paid',
+  settlement_submitted: 'Settlement submitted',
+  closed: 'Closed',
+};
+const DONE_TEXT: Record<string, string> = {
+  allocate: 'Cash allocated',
+  approve: 'Allocation approved',
+  pay: 'Marked paid',
+  send_back: 'Sent back to the requester',
+  reject: 'Request rejected',
+  close: 'Request closed',
+  return: 'Returned cash confirmed',
+  resubmit: 'Request resubmitted',
+  submit: 'Request submitted',
+  save_draft: 'Draft saved',
+  settle: 'Settlement submitted',
+  cancel: 'Cancel requested',
+  reassign: 'Routing reassigned',
+};
+const MORE_ICON: Record<string, keyof typeof Ionicons.glyphMap> = {
+  send_back: 'arrow-undo-outline',
+  reject: 'close-circle-outline',
+  cancel: 'trash-outline',
+  reassign: 'swap-horizontal-outline',
+  return: 'cash-outline',
+  close: 'checkmark-done-outline',
+  settle: 'checkmark-done-outline',
+  pay: 'cash-outline',
+};
+
+const shortDate = (iso?: string | null) => (iso ? pettyCashDate(iso).replace(/ \d{4}$/, '') : '');
+const firstName = (n?: string | null) => (n || '').trim();
 
 export default function PettyCashDetailScreen() {
-  const { colors } = useTheme();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -87,6 +141,9 @@ export default function PettyCashDetailScreen() {
   const [reApprover, setReApprover] = useState('');
   const [modeFilter, setModeFilter] = useState<'all' | 'Operation' | 'Client'>('all');
   const [showVision, setShowVision] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+  const clearDone = useCallback(() => setDone(null), []);
   const reason = useReasonPrompt();
 
   const refresh = async () => {
@@ -107,85 +164,42 @@ export default function PettyCashDetailScreen() {
 
   const actions: ActionDef[] = [];
   if (r && context) {
-    if (canAllocate) actions.push({ key: 'allocate', label: 'Allocate Cash', primary: true });
-    if (canApprove) actions.push({ key: 'approve', label: 'Approve Allocation', primary: true });
-    if (canAllocate || canApprove) actions.push({ key: 'send_back', label: 'Send Back' }, { key: 'reject', label: 'Reject', danger: true });
-    if (finance && r.status === 'approved') actions.push({ key: 'pay', label: 'Mark Disbursed / Paid', primary: true });
-    if (finance && r.status === 'settlement_submitted') actions.push({ key: 'close', label: 'Review and Close', primary: true });
+    if (canAllocate) actions.push({ key: 'allocate', label: 'Allocate cash', primary: true });
+    if (canApprove) actions.push({ key: 'approve', label: 'Approve allocation', primary: true });
+    if (canAllocate || canApprove) actions.push({ key: 'send_back', label: 'Send back' }, { key: 'reject', label: 'Reject', danger: true });
+    if (finance && r.status === 'approved') actions.push({ key: 'pay', label: 'Mark paid', primary: true });
+    if (finance && r.status === 'settlement_submitted') actions.push({ key: 'close', label: 'Review and close', primary: true });
     if (
       finance &&
       ['paid', 'settlement_submitted'].includes(r.status) &&
       (r.workflow_version === 2 ? detail?.balance || 0 : detail?.reconciliation?.unaccounted || 0) > 0
     ) {
-      actions.push({ key: 'return', label: 'Confirm Returned Cash' });
+      actions.push({ key: 'return', label: 'Confirm returned cash' });
     }
-    if (owner && r.status === 'sent_back') actions.push({ key: 'resubmit', label: 'Correct and Resubmit', primary: true });
-    if (owner && r.status === 'draft') actions.push({ key: 'submit', label: 'Edit or Submit Draft', primary: true });
+    if (owner && r.status === 'sent_back') actions.push({ key: 'resubmit', label: 'Correct and resubmit', primary: true });
+    if (owner && r.status === 'draft') actions.push({ key: 'submit', label: 'Edit or submit draft', primary: true });
     if (owner && !missingCredit && !cancelPending && ['paid', 'settlement_submitted'].includes(r.status) && (!detail?.balance || r.workflow_version === 1)) {
-      actions.push({ key: 'settle', label: 'Submit Reconciliation', primary: true });
+      actions.push({ key: 'settle', label: 'Submit settlement', primary: true });
     }
     if (owner && ['draft', 'submitted', 'pending_approval', 'sent_back', 'approved'].includes(r.status)) {
-      actions.push({ key: 'cancel', label: 'Cancel Request', danger: true });
+      actions.push({ key: 'cancel', label: 'Cancel request', danger: true });
     }
     if (owner && r.workflow_version === 2 && r.status === 'paid' && !cancelPending && !missingCredit && nothingSpent) {
-      actions.push({ key: 'cancel', label: 'Cancel Request (return cash)', danger: true });
+      actions.push({ key: 'cancel', label: 'Cancel request (return cash)', danger: true });
     }
     if (context.caps.canManageRouting && ['submitted', 'pending_approval', 'sent_back'].includes(r.status)) {
-      actions.push({ key: 'reassign', label: 'Reassign Routing' });
+      actions.push({ key: 'reassign', label: 'Reassign routing' });
     }
     if (r.request_type === 'reimbursement') actions.length = 0;
   }
 
   const requestedAmt = r ? Number(r.amount_requested) : 0;
-  const approvedAmt = r ? Number(r.approved_amount || r.allocated_amount || 0) : 0;
   const paidAmt = r ? Number(r.paid_amount || detail?.wallet?.received || 0) : 0;
   const currentBalance = detail?.balance ?? paidAmt - Number(r?.actual_spent || 0);
   const spentAmt = detail?.wallet?.spent ?? Number(r?.actual_spent || 0);
   const percentSpent = paidAmt > 0 ? Math.min(100, Math.round((spentAmt / paidAmt) * 100)) : 0;
   const status = r?.status || 'draft';
   const canRecordExpense = owner && r?.workflow_version === 2 && ['paid', 'settlement_submitted'].includes(status) && !cancelPending;
-
-  const stages = r
-    ? [
-        { id: 'requested', title: '1. Submitted', actor: r.requester?.full_name || 'Requester', meta: pettyCashDate(r.created_at), done: status !== 'draft', active: status === 'draft', failed: status === 'cancelled' },
-        {
-          id: 'allocated',
-          title: '2. Allocated',
-          actor: r.assigned_allocator?.full_name || 'Allocator',
-          meta: r.allocated_amount ? formatINR(r.allocated_amount) : 'Pending',
-          done: ['pending_approval', 'approved', 'paid', 'settlement_submitted', 'closed'].includes(status),
-          active: status === 'submitted',
-          failed: status === 'rejected' || (status === 'sent_back' && !r.allocated_amount),
-        },
-        {
-          id: 'approved',
-          title: '3. Approved',
-          actor: r.assigned_approver?.full_name || 'Approver',
-          meta: r.approved_amount ? formatINR(r.approved_amount) : 'Pending',
-          done: ['approved', 'paid', 'settlement_submitted', 'closed'].includes(status),
-          active: status === 'pending_approval',
-          failed: status === 'rejected',
-        },
-        {
-          id: 'disbursed',
-          title: '4. Disbursed',
-          actor: 'Treasury / Finance',
-          meta: r.payment_date ? pettyCashDate(r.payment_date) : r.paid_mode || 'Pending',
-          done: ['paid', 'settlement_submitted', 'closed'].includes(status),
-          active: status === 'approved',
-          failed: false,
-        },
-        {
-          id: 'settled',
-          title: '5. Reconciled',
-          actor: 'Audit & Close',
-          meta: status === 'closed' ? 'Closed' : currentBalance > 0 ? `${formatINR(currentBalance)} left` : 'Audit pending',
-          done: status === 'closed',
-          active: ['paid', 'settlement_submitted'].includes(status),
-          failed: false,
-        },
-      ]
-    : [];
 
   const visionScans = useMemo(() => (detail?.activity || []).filter((a) => a.action === 'vision_ocr_scan'), [detail?.activity]);
   const visionUsage = useMemo(() => {
@@ -202,12 +216,93 @@ export default function PettyCashDetailScreen() {
     };
   }, [visionScans]);
 
+  /** Latest activity of one kind (activity comes oldest → newest or newest → oldest; pick by time). */
+  const lastOf = useCallback(
+    (...kinds: string[]): PettyCashActivity | undefined =>
+      (detail?.activity || [])
+        .filter((a) => kinds.includes(a.action))
+        .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))[0],
+    [detail?.activity]
+  );
+
+  /** Vertical stepper (Figma 02) following the real lifecycle and its branches. */
+  const steps: Step[] = useMemo(() => {
+    if (!r) return [];
+    const allocAct = lastOf('allocate');
+    const approveAct = lastOf('approve');
+    const payAct = lastOf('pay');
+    const settleAct = lastOf('settle');
+    const closeAct = lastOf('close');
+    const branchKind = ['sent_back', 'rejected', 'cancelled'].includes(status) ? status : '';
+    let reached = ORDER.indexOf(status);
+    let branchAct: PettyCashActivity | undefined;
+    if (branchKind) {
+      branchAct = lastOf(branchKind === 'sent_back' ? 'send_back' : branchKind === 'rejected' ? 'reject' : 'cancel');
+      const from = branchAct?.from_status && ORDER.includes(branchAct.from_status) ? branchAct.from_status : '';
+      reached = from ? ORDER.indexOf(from) : r.allocated_amount ? 2 : branchKind === 'cancelled' ? 0 : 1;
+    }
+    if (status === 'closed') reached = ORDER.length; // everything done
+    const allocatorName = r.assigned_allocator?.full_name || r.assigned_allocator?.email || 'the allocator';
+    const approverName = r.assigned_approver?.full_name || r.assigned_approver?.email || 'the approver';
+    const subFor = (key: string, state: Step['state']): string | undefined => {
+      switch (key) {
+        case 'draft':
+          return status === 'draft' ? `Saved ${shortDate(r.created_at)} · not submitted` : `Raised ${shortDate(r.created_at)}`;
+        case 'submitted':
+          if (state === 'done')
+            return `Allocated ${formatINR(r.allocated_amount)} of ${formatINR(r.amount_requested)}${allocAct?.actor?.full_name ? ` by ${firstName(allocAct.actor.full_name)}` : ''}`;
+          if (state === 'current') return r.assigned_allocator_id === me ? 'Waiting for you' : `With ${allocatorName}`;
+          return undefined;
+        case 'pending_approval':
+          if (state === 'done') return `Approved ${formatINR(r.approved_amount || r.allocated_amount)}${approveAct?.actor?.full_name ? ` by ${firstName(approveAct.actor.full_name)}` : ''}`;
+          if (state === 'current') return r.assigned_approver_id === me ? 'Waiting for you' : `With ${approverName}`;
+          return undefined;
+        case 'approved':
+          if (state === 'done') return `Sanctioned ${formatINR(r.approved_amount || r.allocated_amount)}${r.approved_at ? ` · ${shortDate(r.approved_at)}` : ''}`;
+          if (state === 'current') return context?.caps.canDisburse && !owner ? 'Ready for you to pay' : 'Waiting for accounts to pay';
+          return undefined;
+        case 'paid':
+          if (state === 'done' || state === 'current')
+            return `Cash received · paid by ${payAct?.actor?.full_name || 'accounts'}${r.paid_mode ? ` · ${r.paid_mode}` : ''}${r.payment_date || r.paid_at ? ` · ${shortDate(r.payment_date || r.paid_at)}` : ''}${
+              state === 'current' && currentBalance > 0 ? ` · ${formatINR(currentBalance)} left to spend` : ''
+            }`;
+          return undefined;
+        case 'settlement_submitted':
+          if (state === 'done') return `Submitted ${shortDate(settleAct?.created_at || r.settled_at)}`;
+          if (state === 'current') return 'Accounts is reviewing the bills';
+          return undefined;
+        case 'closed':
+          if (state === 'done') return `Closed${closeAct?.actor?.full_name ? ` by ${firstName(closeAct.actor.full_name)}` : ''}${r.closed_at ? ` · ${shortDate(r.closed_at)}` : ''}`;
+          return undefined;
+      }
+      return undefined;
+    };
+    const out: Step[] = [];
+    ORDER.forEach((key, i) => {
+      if (branchKind && i === reached) {
+        const by = branchAct?.actor?.full_name ? ` by ${firstName(branchAct.actor.full_name)}` : '';
+        const why = branchAct?.remark || r.approval_remarks || r.cancel_reason || r.remarks;
+        out.push({
+          key: branchKind,
+          title: branchKind === 'sent_back' ? 'Sent back' : branchKind === 'rejected' ? 'Rejected' : 'Cancelled',
+          sub: `${STEP_TITLE[key]}${by}${why ? ` · “${why}”` : ''}`,
+          state: branchKind as Step['state'],
+        });
+        if (branchKind !== 'sent_back') return; // the request ends here
+      }
+      if (branchKind && branchKind !== 'sent_back' && i > reached) return;
+      const state: Step['state'] = i < reached ? 'done' : i === reached && !branchKind ? (status === 'closed' ? 'done' : 'current') : 'todo';
+      out.push({ key, title: STEP_TITLE[key], sub: subFor(key, state), state });
+    });
+    return out;
+  }, [r, status, lastOf, me, owner, context?.caps.canDisburse, currentBalance]);
+
   const openAction = (key: string) => {
     if (!r) return;
     setAction(key);
     setProofs([]);
     setRemark('');
-    setAmount(String(r.amount_requested ?? ''));
+    setAmount(key === 'allocate' ? String(r.amount_requested ?? '') : key === 'return' ? String((r.workflow_version === 2 ? detail?.balance : detail?.reconciliation?.unaccounted) ?? '') : String(r.amount_requested ?? ''));
     setPurpose(r.purpose || '');
     setPropertyId(context?.properties.some((p) => p.id === r.property_id) ? r.property_id : context?.properties.length === 1 ? context.properties[0].id : '');
     setPaidMode(PC_PAYMENT_MODES[0]);
@@ -248,7 +343,7 @@ export default function PettyCashDetailScreen() {
     (!remarkRequired || remark.trim().length > 0) &&
     (!amountNeeded || (Number(amount) >= 0.01 && (amountMax === undefined || Number(amount) <= amountMax))) &&
     (!['resubmit', 'submit'].includes(action) || (purpose.trim().length > 0 && (context?.properties.length === 1 || !!propertyId))) &&
-    (action !== 'pay' || /^\d{4}-\d{2}-\d{2}$/.test(paymentDate)) &&
+    (action !== 'pay' || (/^\d{4}-\d{2}-\d{2}$/.test(paymentDate) && paymentDate <= pettyCashToday())) &&
     (action !== 'reassign' || (!!reAllocator && !!reApprover)) &&
     (!legacySettle || !proofs.length || (!!billDate && !!vendor.trim() && proofs.every((p) => Number(legacyAmounts[p.upload_id]) >= 0.01)));
 
@@ -282,9 +377,17 @@ export default function PettyCashDetailScreen() {
         replaces_document_id: replaces[p.upload_id] || undefined,
       }));
     }
+    const money =
+      finalAction === 'allocate' || finalAction === 'return'
+        ? Number(amount)
+        : finalAction === 'approve'
+          ? Number(r.allocated_amount || r.amount_requested)
+          : finalAction === 'pay'
+            ? Number(r.approved_amount || r.allocated_amount || 0)
+            : 0;
     try {
       await pettyCashService.applyAction(r, finalAction, body);
-      toast.success(`${r.request_no} updated`);
+      setDone(`${DONE_TEXT[finalAction] || `${r.request_no} updated`}${money > 0 ? ` · ${formatINR(money)}` : ''}`);
       setAction('');
       setProofs([]);
       await refresh();
@@ -309,7 +412,7 @@ export default function PettyCashDetailScreen() {
         setBusy(true);
         try {
           await pettyCashService.updateExpense(entry.id, { organization_id: org, action: 'withdraw', remark: text });
-          toast.success('Expense withdrawn');
+          setDone('Expense withdrawn');
           await refresh();
         } catch (e) {
           toast.error(friendlyError(e, 'Withdraw failed'));
@@ -323,7 +426,7 @@ export default function PettyCashDetailScreen() {
     setBusy(true);
     try {
       await pettyCashService.updateExpense(expenseId, { organization_id: org, review_status: reviewStatus, ...(text ? { remark: text } : {}) });
-      toast.success(reviewStatus === 'accepted' ? 'Accepted' : 'Rejected');
+      setDone(reviewStatus === 'accepted' ? 'Expense accepted' : 'Expense rejected');
       await refresh();
     } catch (e) {
       toast.error(friendlyError(e, 'Review failed'));
@@ -336,35 +439,16 @@ export default function PettyCashDetailScreen() {
     router.push({ pathname: '/petty-cash/record-expense', params: { requestId, ...(correctionId ? { correctionId } : {}) } } as any);
 
   // ---------------------------------------------------------------- render
-  const header = (
-    <View style={styles.header}>
-      <IconButton icon="arrow-back" accessibilityLabel="Back" onPress={() => router.back()} />
-      <View style={{ flex: 1 }}>
-        <Text style={[styles.title, { color: colors.textPrimary }]}>{r?.request_no || 'Petty cash request'}</Text>
-        {r ? (
-          <Text style={[styles.sub, { color: colors.textSecondary }]} numberOfLines={1}>
-            {r.property?.name || 'Assigned Property'} • {pettyCashDate(r.created_at)}
-          </Text>
-        ) : null}
-      </View>
-      {r ? <StatusPill status={r.status} /> : null}
-    </View>
-  );
-
-  if ((ctxQ.isLoading && !context) || (q.isLoading && !detail)) {
-    return (
-      <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
-        {header}
-        <LoadingState variant="detail" />
-      </SafeAreaView>
-    );
-  }
   if (!context || !detail || !r) {
+    const loading = (ctxQ.isLoading && !context) || (q.isLoading && !detail);
     return (
-      <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
-        {header}
-        <ErrorState error={q.error || ctxQ.error} fallback="Could not load request" onRetry={() => (context ? q.refetch() : ctxQ.refetch())} />
-      </SafeAreaView>
+      <PcPage kicker="Petty cash" title="Request">
+        {loading ? (
+          <ActivityIndicator color={OC.primary} style={{ marginTop: 60 }} />
+        ) : (
+          <ErrorState error={q.error || ctxQ.error} fallback="Could not load request" onRetry={() => (context ? q.refetch() : ctxQ.refetch())} />
+        )}
+      </PcPage>
     );
   }
 
@@ -373,221 +457,276 @@ export default function PettyCashDetailScreen() {
   const clientTotal = reqExpenses.filter((e) => e.spend_mode === 'Client').reduce((s, e) => s + Number(e.amount || 0), 0);
   const filteredExpenses = reqExpenses
     .filter((e) => modeFilter === 'all' || (e.spend_mode || 'Operation') === modeFilter)
-    .map((e) => ({ ...e, documents: e.documents && e.documents.length ? e.documents : (detail.documents || []).filter((d) => d.expense_id === e.id).map((d) => ({ id: d.id, file_name: d.file_name || 'Bill', file_type: d.file_type, superseded_by: d.superseded_by })) }));
+    .map((e) => ({
+      ...e,
+      documents:
+        e.documents && e.documents.length
+          ? e.documents
+          : (detail.documents || []).filter((d) => d.expense_id === e.id).map((d) => ({ id: d.id, file_name: d.file_name || 'Bill', file_type: d.file_type, superseded_by: d.superseded_by })),
+    }));
   const standaloneDocs = (detail.documents || []).filter((d) => !d.expense_id);
   const activity = detail.activity.filter((a) => a.action !== 'vision_ocr_scan' || context.caps.isAdmin);
   const actionLabel = actions.find((a) => a.key === action)?.label || action;
   const rejectedBills = detail.documents.filter((d) => d.stage === 'settlement' && d.review_status === 'rejected' && !d.superseded_by);
+  const allocRemark = lastOf('allocate')?.remark;
+
+  // Bottom bar: navy primary + grey send back (Figma 02); everything else in the "…" sheet.
+  const addExpenseOk = canRecordExpense && !missingCredit && currentBalance > 0;
+  // Accounts collecting unspent cash has no other primary step, so "Confirm returned cash" takes the bar.
+  const primary = addExpenseOk ? null : actions.find((a) => a.primary) || actions.find((a) => a.key === 'return');
+  const ghost = actions.find((a) => a.key === 'send_back');
+  const moreList = actions.filter((a) => !(primary && a.key === primary.key && a.label === primary.label) && !(ghost && a.key === ghost.key));
+  const hasBar = !!(primary || ghost || addExpenseOk);
+  const statusLabel = r.workflow_version === 1 && r.status === 'submitted' ? 'Needs routing reassignment' : PC_STATUS_META[r.status]?.label || r.status;
+
+  const detailRows: { label: string; value: string; onPress?: () => void; tone?: string }[] = [
+    { label: 'Requested', value: formatINR(requestedAmt) },
+    ...(r.allocated_amount
+      ? [{ label: 'Allocated', value: `${formatINR(r.allocated_amount)}${Number(r.allocated_amount) < requestedAmt ? ` (of ${formatINR(requestedAmt)})` : ''}` }]
+      : []),
+    ...(allocRemark ? [{ label: 'Allocator remark', value: `“${allocRemark}”` }] : []),
+    ...(r.approved_amount ? [{ label: 'Approved', value: formatINR(r.approved_amount) }] : []),
+    ...(paidAmt > 0 && funded ? [{ label: 'Paid', value: [formatINR(paidAmt), r.paid_mode, r.payment_ref].filter(Boolean).join(' · ') }] : []),
+    { label: 'Property', value: r.property?.name || 'Assigned property' },
+    { label: 'Purpose', value: r.purpose || 'No purpose provided' },
+    ...(r.department ? [{ label: 'Department', value: r.department }] : []),
+    ...(r.category && r.category !== 'Multi-purpose' ? [{ label: 'Category', value: r.category }] : []),
+    { label: 'Allocator', value: r.assigned_allocator?.full_name || r.assigned_allocator?.email || 'Not set' },
+    { label: 'Approver', value: r.assigned_approver?.full_name || r.assigned_approver?.email || 'Not set' },
+    ...(r.recipient_name ? [{ label: 'Cash custodian', value: [r.recipient_name, r.recipient_phone].filter(Boolean).join(' · ') }] : []),
+    {
+      label: 'Documents',
+      value: standaloneDocs.length ? `${standaloneDocs.length} ${standaloneDocs.length === 1 ? 'file' : 'files'} attached` : 'None',
+      onPress: standaloneDocs.length === 1 ? () => openPettyCashDocument(org, standaloneDocs[0].id, standaloneDocs[0].file_name) : undefined,
+    },
+  ];
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'left', 'right']}>
-      {header}
-      <ScrollView contentContainerStyle={styles.scroll} refreshControl={<ThemedRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
-        <PcCard>
-          <Text style={[styles.meta, { color: colors.textSecondary }]}>
-            Requested by <Text style={{ fontWeight: '700', color: colors.textPrimary }}>{r.requester?.full_name || r.requester?.email}</Text>
-            {r.property?.code ? ` • ${r.property.code}` : ''}
+    <PcPage
+      kicker="Petty cash"
+      title="Request"
+      right={moreList.length ? { icon: 'ellipsis-horizontal', label: 'More actions', onPress: () => setMoreOpen(true) } : null}
+      refreshControl={<ThemedRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+      overlay={<PcToast message={done} onDone={clearDone} />}
+      footer={
+        hasBar ? (
+          <PcBottomBar>
+            {ghost ? <PcBarButton tone="ghost" label={ghost.label} disabled={busy} onPress={() => openAction(ghost.key)} /> : null}
+            {addExpenseOk ? (
+              <PcBarButton label="Add expense" icon="add" flex={1.4} disabled={busy} onPress={() => goRecordExpense()} />
+            ) : primary ? (
+              <PcBarButton label={primary.label} flex={1.4} disabled={busy} onPress={() => openAction(primary.key)} />
+            ) : null}
+          </PcBottomBar>
+        ) : null
+      }
+    >
+      {/* Receipt (Figma 02) */}
+      <View style={s.receipt}>
+        <View style={s.receiptTop}>
+          <Text style={s.receiptNo} numberOfLines={1}>
+            {r.request_no} · {r.request_type === 'reimbursement' ? 'Reimbursement' : 'Request'}
           </Text>
-          {r.workflow_version === 1 ? <Text style={[styles.legacy, { color: colors.warning }]}>Legacy v1</Text> : null}
-        </PcCard>
-
-        {/* Lifecycle pipeline */}
-        <PcCard>
-          <Text style={[styles.section, { color: colors.textSecondary }]}>LIFECYCLE PIPELINE</Text>
-          {stages.map((s, i) => {
-            const c = s.done ? colors.success : s.active ? colors.primary : s.failed ? colors.error : colors.textTertiary;
-            return (
-              <View key={s.id} style={styles.stageRow}>
-                <View style={styles.stageRail}>
-                  <Ionicons name={s.done ? 'checkmark-circle' : s.failed ? 'close-circle' : s.active ? 'radio-button-on' : 'ellipse-outline'} size={20} color={c} />
-                  {i < stages.length - 1 ? <View style={[styles.stageLine, { backgroundColor: colors.border }]} /> : null}
-                </View>
-                <View style={{ flex: 1, paddingBottom: 10 }}>
-                  <Text style={[styles.stageTitle, { color: colors.textPrimary }]}>
-                    {s.title}
-                    {s.active ? <Text style={{ color: colors.primary }}>  • Active</Text> : null}
-                  </Text>
-                  <Text style={[styles.meta, { color: colors.textSecondary }]}>
-                    {s.actor} • {s.meta}
-                  </Text>
-                </View>
-              </View>
-            );
-          })}
-          <View style={[styles.guide, { backgroundColor: colors.background, borderColor: status === 'rejected' || status === 'sent_back' ? colors.error : colors.border }]}>
-            <Text style={[styles.guideTitle, { color: colors.textPrimary }]}>
-              {status === 'submitted' && `Waiting for ${r.assigned_allocator?.full_name || 'Allocator'} to assign limit`}
-              {status === 'pending_approval' && `Waiting for ${r.assigned_approver?.full_name || 'Approver'} to approve ${formatINR(r.allocated_amount)}`}
-              {status === 'approved' && 'Sanctioned · Waiting for Disbursal'}
-              {status === 'paid' && currentBalance > 0 && `${formatINR(currentBalance)} Remaining to Spend`}
-              {status === 'paid' && currentBalance <= 0 && 'Float Fully Spent · Ready for Reconciliation'}
-              {status === 'settlement_submitted' && 'Settlement Submitted · In Audit'}
-              {status === 'closed' && 'Settled & Closed'}
-              {status === 'sent_back' && 'Action Required: Revision Requested'}
-              {status === 'rejected' && 'Request Declined'}
-              {status === 'draft' && 'Draft — not yet submitted'}
-              {status === 'cancelled' && 'Cancelled'}
-            </Text>
-            <Text style={[styles.meta, { color: colors.textSecondary }]}>
-              {status === 'submitted' && `Request submitted for ${formatINR(requestedAmt)}. Allocator will review and assign approved budget limit.`}
-              {status === 'pending_approval' && `Allocated at ${formatINR(r.allocated_amount)}. Awaiting final approval before funds can be released.`}
-              {status === 'approved' && `Sanctioned for ${formatINR(approvedAmt || requestedAmt)}. Treasury / Accounts team must record payment and disburse funds.`}
-              {status === 'paid' && currentBalance > 0 && `Advance disbursed in ${r.paid_mode || 'Cash'} on ${pettyCashDate(r.payment_date || r.paid_at)}. Requester can record daily expenses and upload receipts below.`}
-              {status === 'paid' && currentBalance <= 0 && 'All allocated funds have been spent. Requester can now submit reconciliation for finance audit review.'}
-              {status === 'settlement_submitted' && 'Requester has submitted expense reconciliation. Finance team must audit the bills and close the request.'}
-              {status === 'closed' && 'All expenses have been reviewed, receipts audited, and the request lifecycle is complete.'}
-              {status === 'sent_back' && `Remarks: “${r.approval_remarks || r.remarks || 'Please revise purpose/amount'}”`}
-              {status === 'rejected' && `Remarks: “${r.approval_remarks || r.remarks || 'Declined'}”`}
-            </Text>
-          </View>
-        </PcCard>
-
-        {/* KPIs */}
-        <View style={styles.kpis}>
-          {[
-            { label: 'Requested', value: requestedAmt, sub: 'Initial estimate' },
-            { label: 'Sanctioned', value: approvedAmt || requestedAmt, sub: r.approved_amount ? 'Approved limit' : r.allocated_amount ? 'Allocated limit' : 'Under review' },
-            { label: 'Disbursed', value: paidAmt, sub: r.paid_mode ? `${r.paid_mode} • ${pettyCashDate(r.payment_date || r.paid_at)}` : 'Pending payment' },
-            { label: 'Remaining Float', value: currentBalance, sub: paidAmt > 0 ? `Spent ${formatINR(spentAmt)} (${percentSpent}%)` : '—' },
-          ].map((k) => (
-            <View key={k.label} style={[styles.kpi, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <Text style={[styles.kpiLabel, { color: colors.textTertiary }]}>{k.label}</Text>
-              <Text style={[styles.kpiValue, { color: k.label === 'Remaining Float' && currentBalance > 0 ? colors.success : colors.textPrimary }]}>{formatINR(k.value)}</Text>
-              <Text style={[styles.kpiSub, { color: colors.textTertiary }]} numberOfLines={2}>
-                {k.sub}
-              </Text>
-            </View>
-          ))}
+          <StatusPill status={r.status} label={statusLabel} />
         </View>
+        <Text style={s.big} adjustsFontSizeToFit numberOfLines={1}>
+          {formatINR(r.allocated_amount && status !== 'draft' && status !== 'submitted' ? r.allocated_amount : requestedAmt)}
+        </Text>
+        <Text style={s.bigSub}>
+          {r.allocated_amount && status !== 'draft' && status !== 'submitted' ? `Allocated of ${formatINR(requestedAmt)} requested` : 'Requested'} by{' '}
+          {r.requester?.full_name || r.requester?.email || 'requester'} · {shortDate(r.created_at)}
+        </Text>
+        {r.workflow_version === 1 ? <Text style={s.legacy}>Legacy v1 request</Text> : null}
+        <View style={s.tear}>
+          <View style={[s.notch, { left: -26 }]} />
+          <View style={s.dash} />
+          <View style={[s.notch, { right: -26 }]} />
+        </View>
+        {detailRows.map((row) => (
+          <Pressable key={row.label} disabled={!row.onPress} onPress={row.onPress} style={s.kv}>
+            <Text style={s.k}>{row.label}</Text>
+            <Text style={[s.v, row.onPress && { color: OC.primaryDark }]} numberOfLines={3}>
+              {row.value}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
 
+      {missingCredit ? (
+        <PcNotice tone="error" text="This request is marked Paid, but its wallet credit is missing. Accounts must verify the payment record before you can record spending." />
+      ) : null}
+      {cancelPending ? (
+        <PcNotice
+          tone="warning"
+          text={`Cancellation pending${r.cancel_reason ? ` (${r.cancel_reason})` : ''}. ${
+            owner
+              ? `Return ${formatINR(detail.balance || 0)} to accounts. The request is cancelled once accounts confirms the cash.`
+              : `Collect ${formatINR(detail.balance || 0)} from the requester and use Confirm returned cash; the request is then cancelled.`
+          }`}
+        />
+      ) : null}
+
+      {/* Cash on this request (paid stages) */}
+      {paidAmt > 0 && funded ? (
         <PcCard>
-          <Text style={[styles.section, { color: colors.textSecondary }]}>PURPOSE & JUSTIFICATION</Text>
-          <Text style={[styles.body, { color: colors.textPrimary }]}>{r.purpose || 'No purpose description provided.'}</Text>
-          <Text style={[styles.meta, { color: colors.textSecondary }]}>
-            {[r.category && `Category: ${r.category}`, r.department && `Dept: ${r.department}`, r.payment_ref && `Payment Ref: ${r.payment_ref}`, r.recipient_name && `Custodian: ${r.recipient_name}`]
-              .filter(Boolean)
-              .join(' • ')}
+          <PcKicker>Cash on this request</PcKicker>
+          <View style={s.cashRow}>
+            {(
+              [
+                ['Paid', paidAmt, OC.text],
+                ['Spent', spentAmt, OC.text],
+                ['Left', currentBalance, currentBalance > 0 ? OC.successText : OC.text],
+              ] as const
+            ).map(([label, v, c]) => (
+              <View key={label} style={{ flex: 1 }}>
+                <Text style={s.cashLabel}>{label}</Text>
+                <Text style={[s.cashValue, { color: c }]}>{formatINR(v)}</Text>
+              </View>
+            ))}
+          </View>
+          <OBar value={percentSpent} color={OC.primary} style={{ marginTop: 12 }} />
+          <Text style={[s.small, { marginTop: 6 }]}>
+            {percentSpent}% spent{reqExpenses.length ? ` · Operation ${formatINR(opTotal)} · Client ${formatINR(clientTotal)}` : ''}
           </Text>
         </PcCard>
+      ) : null}
 
-        {missingCredit ? (
-          <PcNotice tone="error" text="This request is marked Paid, but its wallet credit is missing. Accounts must verify the payment record before you can record spending." />
-        ) : null}
-        {cancelPending ? (
-          <PcNotice
-            tone="warning"
-            text={`Cancellation pending${r.cancel_reason ? ` (${r.cancel_reason})` : ''}. ${
-              owner
-                ? `Return ${formatINR(detail.balance || 0)} to accounts. The request is cancelled once accounts confirms the cash.`
-                : `Collect ${formatINR(detail.balance || 0)} from the requester and use Confirm Returned Cash; the request is then cancelled.`
-            }`}
-          />
-        ) : null}
+      {/* Progress (Figma 02) */}
+      <PcCard>
+        <PcKicker>Progress</PcKicker>
+        {steps.map((st, i) => {
+          const last = i === steps.length - 1;
+          const doneish = st.state === 'done';
+          const branch = st.state === 'sent_back' || st.state === 'rejected' || st.state === 'cancelled';
+          const branchColor = st.state === 'rejected' ? OC.error : st.state === 'sent_back' ? OC.warning : OC.textSoft;
+          return (
+            <View key={`${st.key}-${i}`} style={s.stepRow}>
+              <View style={s.rail}>
+                {doneish ? (
+                  <View style={[s.dot, { backgroundColor: OC.primary, borderColor: OC.primary }]}>
+                    <Ionicons name="checkmark" size={14} color="#fff" />
+                  </View>
+                ) : branch ? (
+                  <View style={[s.dot, { backgroundColor: branchColor, borderColor: branchColor }]}>
+                    <Ionicons name={st.state === 'sent_back' ? 'arrow-undo' : 'close'} size={13} color="#fff" />
+                  </View>
+                ) : st.state === 'current' ? (
+                  <View style={[s.dot, { borderColor: OC.navy, borderWidth: 4 }]} />
+                ) : (
+                  <View style={[s.dot, { borderColor: OC.border }]} />
+                )}
+                {!last ? <View style={[s.line, { backgroundColor: doneish ? OC.primary : OC.border }]} /> : null}
+              </View>
+              <View style={{ flex: 1, paddingBottom: last ? 0 : 16 }}>
+                <Text style={[s.stepTitle, st.state === 'todo' && { color: OC.textSoft }, branch && { color: st.state === 'rejected' ? OC.errorText : st.state === 'sent_back' ? OC.warningText : OC.textMuted }]}>
+                  {st.title}
+                </Text>
+                {st.sub ? <Text style={s.stepSub}>{st.sub}</Text> : null}
+              </View>
+            </View>
+          );
+        })}
+      </PcCard>
 
-        {/* Actions */}
-        {actions.length || canRecordExpense ? (
-          <View style={styles.actions}>
-            {actions.map((a) => (
-              <PcButton key={`${a.key}-${a.label}`} label={a.label} tone={a.primary ? 'primary' : a.danger ? 'danger' : 'secondary'} disabled={busy} onPress={() => openAction(a.key)} />
-            ))}
+      {/* Vision AI usage (org admins) */}
+      {context.caps.isAdmin && visionUsage ? (
+        <PcCard>
+          <Pressable onPress={() => setShowVision((v) => !v)} style={s.visionHead}>
+            <Ionicons name="sparkles" size={16} color={OC.primaryDark} />
+            <Text style={[s.small, { flex: 1, color: OC.text }]}>Vision model usage · {visionUsage.model}</Text>
+            <Ionicons name={showVision ? 'chevron-up' : 'chevron-down'} size={16} color={OC.textMuted} />
+          </Pressable>
+          <Text style={s.small}>
+            {visionUsage.count} scans · {visionUsage.totalTokens.toLocaleString()} tokens (prompt {visionUsage.promptTokens.toLocaleString()}, completion{' '}
+            {visionUsage.completionTokens.toLocaleString()}) · Est. ₹{visionUsage.costInr.toFixed(3)}
+          </Text>
+          {showVision
+            ? visionScans.map((sc, i) => (
+                <Text key={sc.id || i} style={s.small}>
+                  {sc.metadata?.file_name || 'Receipt image'}
+                  {sc.metadata?.extracted_amount ? ` · ₹${sc.metadata.extracted_amount}` : ''} · {sc.metadata?.total_tokens || 0} tokens · {sc.metadata?.confidence || 80}% conf
+                </Text>
+              ))
+            : null}
+        </PcCard>
+      ) : null}
+
+      {/* Expenses */}
+      {funded || reqExpenses.length ? (
+        <View style={{ marginBottom: 12 }}>
+          <View style={s.secHead}>
+            <PcKicker style={{ marginBottom: 0, flex: 1 }}>
+              Expenses · {reqExpenses.length}
+            </PcKicker>
             {canRecordExpense ? (
-              <PcButton
-                tone="secondary"
-                icon="sparkles-outline"
-                label="Record Expense (AI OCR)"
-                disabled={busy || missingCredit || currentBalance <= 0}
-                onPress={() => goRecordExpense()}
-              />
+              <Pressable onPress={() => goRecordExpense()} disabled={busy || missingCredit || currentBalance <= 0} hitSlop={8}>
+                <Text style={[s.link, (missingCredit || currentBalance <= 0) && { color: OC.textSoft }]}>+ Add expense</Text>
+              </Pressable>
             ) : null}
           </View>
-        ) : null}
-
-        {/* Vision AI usage (org admins) */}
-        {context.caps.isAdmin && visionUsage ? (
-          <PcCard>
-            <PressableScale haptic="select" onPress={() => setShowVision((v) => !v)} style={styles.visionHead}>
-              <Ionicons name="sparkles" size={16} color={colors.primary} />
-              <Text style={[styles.section, { color: colors.textSecondary, flex: 1, marginBottom: 0 }]}>VISION MODEL USAGE • {visionUsage.model}</Text>
-              <Ionicons name={showVision ? 'chevron-up' : 'chevron-down'} size={16} color={colors.textSecondary} />
-            </PressableScale>
-            <Text style={[styles.meta, { color: colors.textSecondary }]}>
-              {visionUsage.count} scans • {visionUsage.totalTokens.toLocaleString()} tokens (prompt {visionUsage.promptTokens.toLocaleString()}, completion{' '}
-              {visionUsage.completionTokens.toLocaleString()}) • Est. ₹{visionUsage.costInr.toFixed(3)}
-            </Text>
-            {showVision
-              ? visionScans.map((s, i) => (
-                  <Text key={s.id || i} style={[styles.meta, { color: colors.textSecondary }]}>
-                    {s.metadata?.file_name || 'Receipt Image'}
-                    {s.metadata?.extracted_amount ? ` • ₹${s.metadata.extracted_amount}` : ''} • {s.metadata?.total_tokens || 0} tokens • {s.metadata?.confidence || 80}% conf
-                  </Text>
-                ))
-              : null}
-          </PcCard>
-        ) : null}
-
-        {/* Expenses */}
-        <Text style={[styles.section, { color: colors.textSecondary }]}>EXPENSES & RECEIPT AUDITS</Text>
-        <Text style={[styles.meta, { color: colors.textSecondary, marginBottom: 8 }]}>
-          {reqExpenses.length} {reqExpenses.length === 1 ? 'expense' : 'expenses'} recorded
-          {reqExpenses.length ? ` (Op: ${formatINR(opTotal)} · Client: ${formatINR(clientTotal)})` : ''}
-        </Text>
-        {reqExpenses.length ? (
-          <>
-            <ChipRow<'all' | 'Operation' | 'Client'> options={['all', 'Operation', 'Client']} labels={{ all: 'All', Operation: 'Op', Client: 'Client' }} value={modeFilter} onChange={setModeFilter} />
-            <View style={{ height: 10 }} />
-          </>
-        ) : null}
-        {!filteredExpenses.length ? (
-          <EmptyState compact icon="receipt-outline" title="No expenses recorded" message="Record any amount up to the remaining cash. Add bills or receipts if available." />
-        ) : (
-          filteredExpenses.map((e) => (
-            <ExpenseCard
-              key={e.id}
-              expense={e}
-              org={org}
-              busy={busy}
-              onCorrect={owner ? (entry) => goRecordExpense(entry.id) : undefined}
-              onWithdraw={(owner || finance) && r.status !== 'closed' ? withdrawExpense : undefined}
-              onReview={
-                finance && r.status !== 'closed'
-                  ? (expenseId, reviewStatus) => {
-                      if (reviewStatus === 'rejected') {
-                        reason.ask({ title: 'Reject proof', label: 'Reason for rejecting proof', confirmLabel: 'Reject', danger: true }, (text) =>
-                          void reviewExpense(expenseId, 'rejected', text)
-                        );
-                      } else {
-                        void reviewExpense(expenseId, 'accepted');
+          {reqExpenses.length ? (
+            <View style={{ marginBottom: 10 }}>
+              <ChipRow<'all' | 'Operation' | 'Client'> options={['all', 'Operation', 'Client']} labels={{ all: 'All', Operation: 'Operation', Client: 'Client' }} value={modeFilter} onChange={setModeFilter} />
+            </View>
+          ) : null}
+          {!filteredExpenses.length ? (
+            <EmptyState compact icon="receipt-outline" title="No expenses recorded" message="Record any amount up to the cash left. Add bills or receipts if available." />
+          ) : (
+            filteredExpenses.map((e) => (
+              <ExpenseCard
+                key={e.id}
+                expense={e}
+                org={org}
+                busy={busy}
+                onCorrect={owner ? (entry) => goRecordExpense(entry.id) : undefined}
+                onWithdraw={(owner || finance) && r.status !== 'closed' ? withdrawExpense : undefined}
+                onReview={
+                  finance && r.status !== 'closed'
+                    ? (expenseId, reviewStatus) => {
+                        if (reviewStatus === 'rejected') {
+                          reason.ask({ title: 'Reject proof', label: 'Reason for rejecting proof', confirmLabel: 'Reject', danger: true }, (text) =>
+                            void reviewExpense(expenseId, 'rejected', text)
+                          );
+                        } else {
+                          void reviewExpense(expenseId, 'accepted');
+                        }
                       }
-                    }
-                  : undefined
-              }
-            />
-          ))
-        )}
+                    : undefined
+                }
+              />
+            ))
+          )}
+        </View>
+      ) : null}
 
-        {standaloneDocs.length ? (
-          <PcCard>
-            <Text style={[styles.section, { color: colors.textSecondary }]}>ATTACHED DOCUMENTS & DISBURSAL PROOFS</Text>
-            {standaloneDocs.map((d) => (
-              <View key={d.id} style={{ marginBottom: 6 }}>
-                <PressableScale haptic="select" style={styles.docRow} onPress={() => openPettyCashDocument(org, d.id, d.file_name)}>
-                  <Ionicons name="open-outline" size={15} color={colors.primary} />
-                  <Text style={[styles.docText, { color: colors.primary }]} numberOfLines={1}>
-                    {d.stage} proof: {d.file_name}
-                  </Text>
-                </PressableScale>
-                {r.workflow_version === 1 && d.stage === 'settlement' ? (
-                  <Text style={[styles.meta, { color: colors.textSecondary }]}>
-                    {formatINR(d.amount)} • {d.superseded_by ? 'Superseded' : d.review_status} {d.review_remarks || ''}
-                  </Text>
-                ) : null}
-              </View>
-            ))}
-          </PcCard>
-        ) : null}
+      {standaloneDocs.length ? (
+        <PcCard>
+          <PcKicker>Documents and payment proofs</PcKicker>
+          {standaloneDocs.map((d) => (
+            <View key={d.id} style={{ marginBottom: 4 }}>
+              <Pressable style={s.docRow} onPress={() => openPettyCashDocument(org, d.id, d.file_name)}>
+                <View style={s.docIcon}>
+                  <Ionicons name="document-attach-outline" size={18} color={OC.text} />
+                </View>
+                <Text style={s.docText} numberOfLines={1}>
+                  {d.file_name}
+                </Text>
+                <Text style={s.small}>{d.stage}</Text>
+              </Pressable>
+              {r.workflow_version === 1 && d.stage === 'settlement' ? (
+                <Text style={s.small}>
+                  {formatINR(d.amount)} · {d.superseded_by ? 'Superseded' : d.review_status} {d.review_remarks || ''}
+                </Text>
+              ) : null}
+            </View>
+          ))}
+        </PcCard>
+      ) : null}
 
-        {/* Timeline */}
-        <Text style={[styles.section, { color: colors.textSecondary, marginTop: 8 }]}>LIFECYCLE AUDIT TRAIL</Text>
+      {/* Activity timeline */}
+      <PcCard>
+        <PcKicker>Activity</PcKicker>
+        {!activity.length ? <Text style={s.small}>No activity yet.</Text> : null}
         {activity.map((a, idx) => {
           const amt =
             a.action === 'allocate'
@@ -597,28 +736,51 @@ export default function PettyCashDetailScreen() {
                 : a.action === 'pay'
                   ? a.metadata?.after?.paid_amount
                   : undefined;
+          const lastRow = idx === activity.length - 1;
           return (
-            <View key={a.id || idx} style={styles.tlRow}>
-              <View style={styles.stageRail}>
-                <View style={[styles.tlDot, { backgroundColor: a.action === 'vision_ocr_scan' ? '#6366F1' : colors.primary }]} />
-                {idx < activity.length - 1 ? <View style={[styles.stageLine, { backgroundColor: colors.border }]} /> : null}
+            <View key={a.id || idx} style={s.stepRow}>
+              <View style={s.rail}>
+                <View style={[s.tlDot, { backgroundColor: a.action === 'vision_ocr_scan' ? '#7C3AED' : a.action === 'reject' ? OC.error : a.action === 'send_back' ? OC.warning : OC.primary }]} />
+                {!lastRow ? <View style={[s.line, { backgroundColor: OC.hairline }]} /> : null}
               </View>
-              <View style={{ flex: 1, paddingBottom: 12 }}>
-                <Text style={[styles.tlTitle, { color: colors.textPrimary }]}>
-                  {a.action === 'vision_ocr_scan' ? 'Vision AI Receipt OCR' : a.action.replace(/_/g, ' ')}
+              <View style={{ flex: 1, paddingBottom: lastRow ? 0 : 14 }}>
+                <Text style={s.tlTitle}>
+                  {a.action === 'vision_ocr_scan' ? 'Vision AI receipt read' : a.action === 'pay' ? 'Cash received (paid)' : a.action.replace(/_/g, ' ')}
                   {amt != null ? `  ${formatINR(amt)}` : ''}
-                  {a.action === 'vision_ocr_scan' ? `  • ${a.metadata?.total_tokens || 0} tokens` : ''}
+                  {a.action === 'vision_ocr_scan' ? `  · ${a.metadata?.total_tokens || 0} tokens` : ''}
                 </Text>
-                <Text style={[styles.meta, { color: colors.textSecondary }]}>
-                  By {a.actor?.full_name || 'System'} •{' '}
-                  {new Date(a.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' })}
+                <Text style={s.small}>
+                  {a.actor?.full_name || 'System'} · {new Date(a.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' })}
                 </Text>
-                {a.remark ? <Text style={[styles.meta, { color: colors.textPrimary }]}>“{a.remark}”</Text> : null}
+                {a.remark ? <Text style={[s.small, { color: OC.text }]}>“{a.remark}”</Text> : null}
               </View>
             </View>
           );
         })}
-      </ScrollView>
+      </PcCard>
+
+      {/* More actions ("…", web gates only) */}
+      <OpsSheet visible={moreOpen} onClose={() => setMoreOpen(false)} title="More actions">
+        <ScrollView contentContainerStyle={{ gap: 4, paddingBottom: 6 }}>
+          {moreList.map((a) => (
+            <Pressable
+              key={`${a.key}-${a.label}`}
+              disabled={busy}
+              onPress={() => {
+                setMoreOpen(false);
+                openAction(a.key);
+              }}
+              style={s.moreRow}
+            >
+              <View style={[s.moreIcon, a.danger && { backgroundColor: '#FDECEC' }]}>
+                <Ionicons name={MORE_ICON[a.key] || 'ellipsis-horizontal'} size={20} color={a.danger ? OC.errorText : OC.text} />
+              </View>
+              <Text style={[s.moreText, a.danger && { color: OC.errorText }]}>{a.label}</Text>
+              <Ionicons name="chevron-forward" size={18} color={OC.textSoft} />
+            </Pressable>
+          ))}
+        </ScrollView>
+      </OpsSheet>
 
       {/* Action form */}
       <AppSheet
@@ -628,14 +790,12 @@ export default function PettyCashDetailScreen() {
         title={actionLabel}
         subtitle={r.request_no}
         footer={
-          <View style={styles.footer}>
-            <PcButton tone="secondary" label="Cancel" disabled={busy} onPress={() => setAction('')} style={{ flex: 1 }} />
-            {action === 'submit' ? (
-              <PcButton tone="secondary" label="Save Draft" disabled={busy || uploading} onPress={() => void submitAction(true)} style={{ flex: 1 }} />
-            ) : null}
+          <View style={s.footer}>
+            <PcButton tone="secondary" label="Back" disabled={busy} onPress={() => setAction('')} style={{ flex: 1 }} />
+            {action === 'submit' ? <PcButton tone="secondary" label="Save draft" disabled={busy || uploading} onPress={() => void submitAction(true)} style={{ flex: 1 }} /> : null}
             <PcButton
               tone={['reject', 'cancel'].includes(action) ? 'danger' : 'primary'}
-              label={busy ? 'Processing…' : 'Confirm Action'}
+              label={busy ? 'Processing…' : actionLabel}
               busy={busy}
               disabled={busy || uploading || !formValid || (action === 'submit' && !context.wallet.can_request)}
               onPress={() => {
@@ -648,27 +808,23 @@ export default function PettyCashDetailScreen() {
                   void submitAction();
                 }
               }}
-              style={{ flex: 1.3 }}
+              style={{ flex: 1.4 }}
             />
           </View>
         }
       >
+        {action === 'allocate' ? (
+          <PcNotice text={`Requested ${formatINR(requestedAmt)} by ${r.requester?.full_name || 'the requester'}. You can allocate up to that amount; allocation moves no money — the wallet is credited only when accounts pays.`} />
+        ) : null}
         {amountNeeded ? (
-          <PcField
-            label="Amount (₹)"
-            required
-            value={amount}
-            onChangeText={setAmount}
-            keyboardType="decimal-pad"
-            hint={amountMax !== undefined ? `Up to ${formatINR(amountMax)}` : undefined}
-          />
+          <PcField label="Amount (₹)" required value={amount} onChangeText={setAmount} keyboardType="decimal-pad" hint={amountMax !== undefined ? `Up to ${formatINR(amountMax)}` : undefined} />
         ) : null}
         {action === 'resubmit' || action === 'submit' ? (
           <>
             <PcField label="Purpose" required value={purpose} onChangeText={setPurpose} multiline maxLength={2000} />
             {context.properties.length === 1 ? (
-              <Text style={[styles.meta, { color: colors.textSecondary, marginBottom: 12 }]}>
-                Property: <Text style={{ fontWeight: '700' }}>{context.properties[0].name}</Text>
+              <Text style={[s.small, { marginBottom: 12 }]}>
+                Property: <Text style={{ color: OC.text }}>{context.properties[0].name}</Text>
               </Text>
             ) : (
               <View style={{ marginBottom: 12 }}>
@@ -682,12 +838,10 @@ export default function PettyCashDetailScreen() {
         ) : null}
         {action === 'reassign' ? (
           routing === null ? (
-            <Text style={[styles.meta, { color: colors.textSecondary }]}>Loading configured actors…</Text>
+            <Text style={s.small}>Loading configured actors…</Text>
           ) : (
             <>
-              <Text style={[styles.meta, { color: colors.textSecondary, marginBottom: 10 }]}>
-                Assign the configured allocator and approver. This restarts allocation and preserves earlier decisions in the timeline.
-              </Text>
+              <Text style={[s.small, { marginBottom: 10 }]}>Assign the configured allocator and approver. This restarts allocation and keeps earlier decisions in the timeline.</Text>
               {routingError ? <PcNotice tone="error" text={routingError} /> : null}
               <PcLabel required>Assigned allocator</PcLabel>
               <DropdownPicker
@@ -712,29 +866,37 @@ export default function PettyCashDetailScreen() {
         ) : null}
         {action === 'approve' ? (
           <PcNotice
-            text={`Approve allocation of ${formatINR(r.workflow_version === 2 ? r.allocated_amount : r.amount_requested)}. To alter the sanctioned amount, choose "Send Back" to request changes from the allocator.`}
+            text={`Approve the allocated ${formatINR(r.workflow_version === 2 ? r.allocated_amount : r.amount_requested)} (requested ${formatINR(requestedAmt)}). The amount cannot be changed here — use Send back to ask the allocator to change it.`}
           />
         ) : null}
         {action === 'pay' ? (
           <>
-            <PcNotice text={`Confirm that payment of ${formatINR(r.approved_amount)} has already been disbursed. This credits the requester's float wallet.`} />
-            <PcField label="Payment Date (YYYY-MM-DD)" required value={paymentDate} onChangeText={setPaymentDate} maxLength={10} hint={`Not after ${pettyCashToday()}`} />
-            <PcLabel>Payment Mode</PcLabel>
+            <PcNotice text={`Confirm that ${formatINR(r.approved_amount)} has already been paid to ${r.requester?.full_name || 'the requester'}. This credits their petty cash wallet.`} />
+            <PcField label="Payment date (YYYY-MM-DD)" required value={paymentDate} onChangeText={setPaymentDate} maxLength={10} hint={`Not after ${pettyCashToday()}`} />
+            <PcLabel>Payment mode</PcLabel>
             <ChipRow options={PC_PAYMENT_MODES} value={paidMode} onChange={setPaidMode} />
             <View style={{ height: 12 }} />
-            <PcField label="Payment Reference / UTR" value={paymentRef} onChangeText={setPaymentRef} placeholder="e.g. UPI Ref / Cheque No / Voucher ID" />
-            <ProofPicker org={org} value={proofs} onChange={setProofs} disabled={busy} onBusyChange={setUploading} label="Payment Receipt / Proof (optional)" />
+            <PcField
+              label="Payment reference / UTR"
+              value={paymentRef}
+              onChangeText={setPaymentRef}
+              placeholder="e.g. UPI ref / cheque no / voucher ID"
+            />
+            <ProofPicker org={org} value={proofs} onChange={setProofs} disabled={busy} onBusyChange={setUploading} label="Payment receipt / proof (optional)" />
           </>
+        ) : null}
+        {action === 'close' ? (
+          <PcNotice text="Accept or reject each expense above before closing. Closing needs every bill reviewed and any cash left confirmed as returned." />
         ) : null}
         {legacySettle ? (
           <>
-            <PcField label="Bill Date (YYYY-MM-DD)" required={!!proofs.length} value={billDate} onChangeText={setBillDate} maxLength={10} />
+            <PcField label="Bill date (YYYY-MM-DD)" required={!!proofs.length} value={billDate} onChangeText={setBillDate} maxLength={10} />
             <PcField label="Vendor" required={!!proofs.length} value={vendor} onChangeText={setVendor} />
             <ProofPicker org={org} value={proofs} onChange={setProofs} disabled={busy} onBusyChange={setUploading} />
             {proofs.map((p) => (
               <View key={p.upload_id}>
                 <PcField
-                  label={`${p.file_name}: Bill amount (₹)`}
+                  label={`${p.file_name}: bill amount (₹)`}
                   required
                   value={legacyAmounts[p.upload_id] || ''}
                   onChangeText={(v) => setLegacyAmounts((prev) => ({ ...prev, [p.upload_id]: v }))}
@@ -758,47 +920,53 @@ export default function PettyCashDetailScreen() {
           </>
         ) : null}
         <PcField
-          label="Remarks"
+          label={remarkRequired ? 'Reason' : 'Remarks'}
           required={remarkRequired}
           value={remark}
           onChangeText={setRemark}
           multiline
           maxLength={2000}
-          placeholder="Add any notes or justification..."
+          placeholder={remarkRequired ? 'Tell them why' : 'Add any notes or justification…'}
         />
       </AppSheet>
       {reason.sheet}
-    </SafeAreaView>
+    </PcPage>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8 },
-  title: { fontSize: 19, fontWeight: '800' },
-  sub: { fontSize: 12, marginTop: 2 },
-  scroll: { paddingHorizontal: 16, paddingBottom: 48 },
-  section: { fontSize: 11, fontWeight: '800', letterSpacing: 0.5, marginBottom: 8 },
-  meta: { fontSize: 12, marginTop: 3, lineHeight: 17 },
-  body: { fontSize: 14, lineHeight: 20 },
-  legacy: { fontSize: 11, fontWeight: '800', marginTop: 6 },
-  stageRow: { flexDirection: 'row', gap: 10 },
-  stageRail: { width: 20, alignItems: 'center' },
-  stageLine: { width: 2, flex: 1, marginTop: 2 },
-  stageTitle: { fontSize: 14, fontWeight: '700' },
-  guide: { borderWidth: 1, borderRadius: 12, padding: 10, marginTop: 6 },
-  guideTitle: { fontSize: 13, fontWeight: '800' },
-  kpis: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
-  kpi: { width: '48.5%', borderWidth: 1, borderRadius: 16, padding: 12 },
-  kpiLabel: { fontSize: 10, fontWeight: '800', textTransform: 'uppercase' },
-  kpiValue: { fontSize: 18, fontWeight: '800', marginTop: 4 },
-  kpiSub: { fontSize: 11, marginTop: 2 },
-  actions: { gap: 8, marginBottom: 14 },
+const s = StyleSheet.create({
+  receipt: { backgroundColor: '#fff', borderRadius: 24, padding: 18, marginBottom: 12, overflow: 'hidden', ...shadowCard },
+  receiptTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  receiptNo: { flex: 1, fontFamily: OF.display, fontSize: 12, letterSpacing: 1, color: '#8A9BB0', textTransform: 'uppercase' },
+  big: { fontFamily: OF.display, fontSize: 44, lineHeight: 54, color: OC.text, textAlign: 'center', marginTop: 18 },
+  bigSub: { fontFamily: OF.body, fontWeight: '600', fontSize: 13.5, color: OC.textMuted, textAlign: 'center', marginTop: 4 },
+  legacy: { fontFamily: OF.display, fontSize: 11.5, color: OC.warningText, textAlign: 'center', marginTop: 6 },
+  tear: { height: 28, justifyContent: 'center', marginVertical: 8 },
+  notch: { position: 'absolute', width: 18, height: 18, borderRadius: 9, backgroundColor: OC.bg },
+  dash: { borderTopWidth: 2, borderStyle: 'dashed', borderColor: '#DDE4E9', marginHorizontal: 0 },
+  kv: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, paddingVertical: 9 },
+  k: { fontFamily: OF.body, fontWeight: '600', fontSize: 14, color: OC.textMuted },
+  v: { flex: 1, fontFamily: OF.display, fontSize: 14.5, color: OC.text, textAlign: 'right' },
+  cashRow: { flexDirection: 'row', gap: 8 },
+  cashLabel: { fontFamily: OF.body, fontWeight: '600', fontSize: 12, color: OC.textMuted },
+  cashValue: { fontFamily: OF.display, fontSize: 17, marginTop: 2 },
+  small: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, lineHeight: 17, color: OC.textMuted, marginTop: 2 },
+  stepRow: { flexDirection: 'row', gap: 14 },
+  rail: { width: 24, alignItems: 'center' },
+  dot: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  line: { width: 2, flex: 1, marginTop: 2, borderRadius: 1 },
+  stepTitle: { fontFamily: OF.display, fontSize: 15.5, color: OC.text, lineHeight: 22 },
+  stepSub: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, lineHeight: 17, color: OC.textMuted, marginTop: 1 },
   visionHead: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36 },
-  docRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36 },
-  docText: { fontSize: 13, flex: 1, textTransform: 'capitalize' },
-  tlRow: { flexDirection: 'row', gap: 10 },
-  tlDot: { width: 10, height: 10, borderRadius: 5, marginTop: 4 },
-  tlTitle: { fontSize: 13, fontWeight: '700', textTransform: 'capitalize' },
+  secHead: { flexDirection: 'row', alignItems: 'center', marginBottom: 10, paddingHorizontal: 4 },
+  link: { fontFamily: OF.display, fontSize: 13.5, color: OC.primaryDark },
+  docRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
+  docIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: '#F1F4F6', alignItems: 'center', justifyContent: 'center' },
+  docText: { flex: 1, fontFamily: OF.display, fontSize: 13.5, color: OC.primaryDark },
+  tlDot: { width: 10, height: 10, borderRadius: 5, marginTop: 6 },
+  tlTitle: { fontFamily: OF.display, fontSize: 13.5, color: OC.text, textTransform: 'capitalize' },
+  moreRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10 },
+  moreIcon: { width: 48, height: 48, borderRadius: 16, backgroundColor: '#F4F7F8', alignItems: 'center', justifyContent: 'center' },
+  moreText: { flex: 1, marginLeft: 14, fontFamily: OF.display, fontSize: 15, color: OC.text },
   footer: { flexDirection: 'row', gap: 8 },
 });

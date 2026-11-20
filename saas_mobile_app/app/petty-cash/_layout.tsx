@@ -1,14 +1,14 @@
 import { Stack } from 'expo-router';
-import { useTheme } from '@/context';
+import { OC } from '@/components/ops/theme';
 
+/** Petty cash screens use the light Ops design (Figma 07), so the stack background is the Ops canvas. */
 export default function PettyCashLayout() {
-  const { colors, isDark } = useTheme();
-
   return (
     <Stack
+      id={undefined}
       screenOptions={{
         headerShown: false,
-        contentStyle: { backgroundColor: colors.background },
+        contentStyle: { backgroundColor: OC.bg },
         animation: 'slide_from_right',
       }}
     >

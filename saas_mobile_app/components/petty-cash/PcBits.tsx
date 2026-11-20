@@ -1,23 +1,28 @@
 /**
- * Small shared pieces for the Petty Cash screens (theme-aware, light + dark).
+ * Small shared pieces for the Petty Cash screens, drawn in the light Ops design (Figma 07 Petty cash,
+ * tokens from components/ops/theme.ts). Every petty-cash route renders inside LightThemeScope, so these
+ * use the Ops palette directly.
  *
- *   <StatusPill status="paid" />
+ *   <StatusPill status="paid" />                         status dot + label (Figma 02 "o Pending approval")
  *   <PcField label="Amount (₹)" value={v} onChangeText={setV} keyboardType="decimal-pad" />
- *   <ChipRow options={['Cash','UPI']} value={mode} onChange={setMode} />
+ *   <ChipRow options={['Cash','UPI']} value={mode} onChange={setMode} />   navy pill when chosen (Figma 03/04)
  *   <PcButton label="Confirm" onPress={...} tone="primary" busy={saving} />
- *   <PcCard>…</PcCard>
+ *   <PcCard>…</PcCard>                                   white 20px card with soft shadow
+ *   <PcKicker>PAYMENT MODE</PcKicker>                    uppercase section label (Figma 03 "DEPARTMENT")
+ *   <PcFieldGroup><PcInlineField …/><PcInlineField …/></PcFieldGroup>   label-over-value rows in one card (Figma 03/04)
  */
 import React from 'react';
-import { View, Text, TextInput, StyleSheet, ScrollView, ActivityIndicator, type TextInputProps, type StyleProp, type ViewStyle } from 'react-native';
+import { View, Text, TextInput, StyleSheet, ActivityIndicator, Pressable, type TextInputProps, type StyleProp, type ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme } from '@/context';
 import PressableScale from '@/components/ui/PressableScale';
+import { OC, OF, OR, shadowCard } from '@/components/ops/theme';
 import { PC_STATUS_META } from '@/services/pettyCashService';
 
 export function StatusPill({ status, label }: { status: string; label?: string }) {
   const meta = PC_STATUS_META[status] || { label: status, color: '#6B7280', bg: 'rgba(107,114,128,0.15)' };
   return (
     <View style={[styles.pill, { backgroundColor: meta.bg }]}>
+      <View style={[styles.pillDot, { borderColor: meta.color }]} />
       <Text style={[styles.pillText, { color: meta.color }]} numberOfLines={1}>
         {label || meta.label}
       </Text>
@@ -26,37 +31,90 @@ export function StatusPill({ status, label }: { status: string; label?: string }
 }
 
 export function PcCard({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
-  const { colors } = useTheme();
-  return <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }, style]}>{children}</View>;
+  return <View style={[styles.card, style]}>{children}</View>;
+}
+
+export function PcKicker({ children, style }: { children: React.ReactNode; style?: StyleProp<any> }) {
+  return <Text style={[styles.kicker, style]}>{children}</Text>;
 }
 
 export function PcLabel({ children, required }: { children: React.ReactNode; required?: boolean }) {
-  const { colors } = useTheme();
   return (
-    <Text style={[styles.label, { color: colors.textSecondary }]}>
+    <Text style={styles.label}>
       {children}
-      {required ? <Text style={{ color: colors.error }}> *</Text> : null}
+      {required ? <Text style={{ color: OC.error }}> *</Text> : null}
     </Text>
   );
 }
 
 export function PcField({ label, required, hint, style, ...input }: TextInputProps & { label: string; required?: boolean; hint?: string }) {
-  const { colors } = useTheme();
   return (
     <View style={styles.fieldWrap}>
       <PcLabel required={required}>{label}</PcLabel>
       <TextInput
-        placeholderTextColor={colors.textTertiary}
+        placeholderTextColor={OC.textSoft}
         {...input}
-        style={[
-          styles.input,
-          { color: colors.textPrimary, borderColor: colors.border, backgroundColor: colors.background },
-          input.multiline ? { minHeight: 72, textAlignVertical: 'top' } : null,
-          style,
-        ]}
+        style={[styles.input, input.multiline ? { minHeight: 76, textAlignVertical: 'top' } : null, style]}
       />
-      {hint ? <Text style={[styles.hint, { color: colors.textTertiary }]}>{hint}</Text> : null}
+      {hint ? <Text style={styles.hint}>{hint}</Text> : null}
     </View>
+  );
+}
+
+/** White card holding label-over-value rows separated by hairlines (Figma 03 Property/Purpose, 04 Date/Vendor/Category). */
+export function PcFieldGroup({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
+  const kids = React.Children.toArray(children).filter(Boolean);
+  return (
+    <View style={[styles.group, style]}>
+      {kids.map((k, i) => (
+        <View key={i} style={i > 0 ? styles.groupSep : null}>
+          {k}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** A borderless input row inside PcFieldGroup: small grey label, large value. */
+export function PcInlineField({
+  label,
+  required,
+  hint,
+  error,
+  style,
+  ...input
+}: TextInputProps & { label: string; required?: boolean; hint?: string; error?: boolean }) {
+  return (
+    <View style={styles.inlineWrap}>
+      <Text style={[styles.inlineLabel, error && { color: OC.errorText }]}>
+        {label}
+        {required ? <Text style={{ color: OC.error }}> *</Text> : null}
+      </Text>
+      <TextInput
+        placeholderTextColor={OC.textSoft}
+        {...input}
+        style={[styles.inlineInput, input.multiline ? { minHeight: 44, textAlignVertical: 'top' } : null, style]}
+      />
+      {hint ? <Text style={[styles.hint, { marginTop: 2 }, error && { color: OC.errorText }]}>{hint}</Text> : null}
+    </View>
+  );
+}
+
+/** A tappable label-over-value row inside PcFieldGroup (opens a picker). */
+export function PcPickRow({ label, value, placeholder, onPress, required, disabled }: { label: string; value?: string; placeholder?: string; onPress?: () => void; required?: boolean; disabled?: boolean }) {
+  return (
+    <Pressable onPress={onPress} disabled={disabled || !onPress} style={styles.inlineWrap} accessibilityRole="button" accessibilityLabel={`${label}: ${value || placeholder || ''}`}>
+      <Text style={styles.inlineLabel}>
+        {label}
+        {required ? <Text style={{ color: OC.error }}> *</Text> : null}
+      </Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <Text style={[styles.inlineValue, !value && { color: OC.textSoft }]} numberOfLines={1}>
+          {value || placeholder || '—'}
+        </Text>
+        {onPress && !disabled ? <Ionicons name="chevron-down" size={18} color={OC.textSoft} /> : null}
+      </View>
+    </Pressable>
   );
 }
 
@@ -73,9 +131,8 @@ export function ChipRow<T extends string>({
   labels?: Partial<Record<T, string>>;
   disabled?: boolean;
 }) {
-  const { colors } = useTheme();
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+    <View style={styles.chipRow}>
       {options.map((opt) => {
         const active = opt === value;
         return (
@@ -84,18 +141,15 @@ export function ChipRow<T extends string>({
             haptic="select"
             disabled={disabled}
             onPress={() => onChange(opt)}
-            style={[
-              styles.chip,
-              active
-                ? { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill }
-                : { backgroundColor: colors.background, borderColor: colors.border },
-            ]}
+            accessibilityRole="button"
+            accessibilityState={{ selected: active }}
+            style={[styles.chip, active ? styles.chipOn : styles.chipOff]}
           >
-            <Text style={[styles.chipText, { color: active ? '#FFFFFF' : colors.textPrimary }]}>{labels?.[opt] || opt}</Text>
+            <Text style={[styles.chipText, { color: active ? '#FFFFFF' : OC.text }]}>{labels?.[opt] || opt}</Text>
           </PressableScale>
         );
       })}
-    </ScrollView>
+    </View>
   );
 }
 
@@ -120,11 +174,9 @@ export function PcButton({
   style?: StyleProp<ViewStyle>;
   compact?: boolean;
 }) {
-  const { colors } = useTheme();
   const filled = tone === 'primary';
-  const fg = filled ? '#FFFFFF' : tone === 'danger' ? colors.error : tone === 'warning' ? colors.warning : colors.primary;
-  const bg = filled ? colors.primaryFill : colors.surface;
-  const border = filled ? colors.primaryFill : tone === 'danger' ? colors.error : tone === 'warning' ? colors.warning : colors.border;
+  const fg = filled ? '#FFFFFF' : tone === 'danger' ? OC.errorText : tone === 'warning' ? OC.warningText : OC.text;
+  const bg = filled ? OC.navy : tone === 'danger' ? '#FDECEC' : tone === 'warning' ? '#FEF6E4' : '#EEF2F4';
   return (
     <PressableScale
       haptic="tap"
@@ -132,19 +184,10 @@ export function PcButton({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={[
-        styles.button,
-        compact && styles.buttonCompact,
-        { backgroundColor: bg, borderColor: border, opacity: disabled ? 0.45 : 1 },
-        style,
-      ]}
+      style={[styles.button, compact && styles.buttonCompact, { backgroundColor: bg, opacity: disabled ? 0.45 : 1 }, style]}
     >
-      {busy ? (
-        <ActivityIndicator size="small" color={fg} />
-      ) : icon ? (
-        <Ionicons name={icon} size={compact ? 15 : 17} color={fg} />
-      ) : null}
-      <Text style={[styles.buttonText, compact && { fontSize: 12 }, { color: fg }]} numberOfLines={1}>
+      {busy ? <ActivityIndicator size="small" color={fg} /> : icon ? <Ionicons name={icon} size={compact ? 15 : 17} color={fg} /> : null}
+      <Text style={[styles.buttonText, compact && { fontSize: 12.5 }, { color: fg }]} numberOfLines={1}>
         {label}
       </Text>
     </PressableScale>
@@ -152,40 +195,46 @@ export function PcButton({
 }
 
 export function PcNotice({ text, tone = 'info' }: { text: string; tone?: 'info' | 'warning' | 'error' | 'success' }) {
-  const { colors } = useTheme();
-  const c = tone === 'error' ? colors.error : tone === 'warning' ? colors.warning : tone === 'success' ? colors.success : colors.info;
-  const icon = tone === 'error' ? 'alert-circle' : tone === 'warning' ? 'warning' : tone === 'success' ? 'checkmark-circle' : 'information-circle';
+  const c =
+    tone === 'error'
+      ? { fg: OC.errorText, bg: '#FDECEC', icon: 'alert-circle' }
+      : tone === 'warning'
+        ? { fg: OC.warningText, bg: '#FEF6E4', icon: 'warning' }
+        : tone === 'success'
+          ? { fg: OC.successText, bg: '#E7F8F1', icon: 'checkmark-circle' }
+          : { fg: OC.primaryDark, bg: '#EEF2F4', icon: 'information-circle' };
   return (
-    <View style={[styles.notice, { borderColor: c, backgroundColor: `${c}14` }]} accessibilityRole={tone === 'error' ? 'alert' : undefined}>
-      <Ionicons name={icon as any} size={16} color={c} />
-      <Text style={[styles.noticeText, { color: colors.textPrimary }]}>{text}</Text>
+    <View style={[styles.notice, { backgroundColor: c.bg }]} accessibilityRole={tone === 'error' ? 'alert' : undefined}>
+      <Ionicons name={c.icon as any} size={17} color={c.fg} />
+      <Text style={[styles.noticeText, { color: OC.text }]}>{text}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  pill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, alignSelf: 'flex-start', maxWidth: 200 },
-  pillText: { fontSize: 11, fontWeight: '700' },
-  card: { borderWidth: 1, borderRadius: 18, padding: 14, marginBottom: 12 },
-  label: { fontSize: 11, fontWeight: '700', letterSpacing: 0.4, textTransform: 'uppercase', marginBottom: 6 },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 5, borderRadius: OR.pill, alignSelf: 'flex-start', maxWidth: 210 },
+  pillDot: { width: 8, height: 8, borderRadius: 4, borderWidth: 2 },
+  pillText: { fontFamily: OF.display, fontSize: 11.5 },
+  card: { backgroundColor: OC.card, borderRadius: OR.xl, padding: 16, marginBottom: 12, ...shadowCard },
+  kicker: { fontFamily: OF.display, fontSize: 12, letterSpacing: 1.2, color: '#8A9BB0', textTransform: 'uppercase', marginBottom: 10 },
+  label: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.textMuted, marginBottom: 6 },
   fieldWrap: { marginBottom: 12 },
-  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 },
-  hint: { fontSize: 11, marginTop: 4 },
-  chipRow: { gap: 8, paddingVertical: 2 },
-  chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
-  chipText: { fontSize: 13, fontWeight: '600' },
-  button: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 16,
-    minHeight: 46,
-  },
-  buttonCompact: { minHeight: 36, paddingHorizontal: 10, borderRadius: 10 },
-  buttonText: { fontSize: 14, fontWeight: '700' },
-  notice: { flexDirection: 'row', gap: 8, borderWidth: 1, borderRadius: 12, padding: 10, marginBottom: 12, alignItems: 'flex-start' },
-  noticeText: { flex: 1, fontSize: 13, lineHeight: 18 },
+  input: { borderWidth: 1, borderColor: OC.border, backgroundColor: OC.card, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 11, fontFamily: OF.body, fontSize: 15, color: OC.text },
+  hint: { fontFamily: OF.body, fontWeight: '600', fontSize: 11.5, color: OC.textSoft, marginTop: 4 },
+  group: { backgroundColor: OC.card, borderRadius: OR.xl, paddingHorizontal: 16, marginBottom: 14, ...shadowCard },
+  groupSep: { borderTopWidth: 1, borderTopColor: OC.hairline },
+  inlineWrap: { paddingVertical: 12 },
+  inlineLabel: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.textMuted },
+  inlineInput: { fontFamily: OF.display, fontSize: 16, color: OC.text, paddingVertical: 4, paddingHorizontal: 0 },
+  inlineValue: { flex: 1, fontFamily: OF.display, fontSize: 16, color: OC.text, paddingVertical: 4 },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: { borderRadius: OR.pill, paddingHorizontal: 16, height: 40, justifyContent: 'center' },
+  chipOn: { backgroundColor: OC.navy },
+  chipOff: { backgroundColor: OC.card, borderWidth: 1, borderColor: OC.border },
+  chipText: { fontFamily: OF.display, fontSize: 13.5 },
+  button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 18, paddingHorizontal: 16, minHeight: 52 },
+  buttonCompact: { minHeight: 38, paddingHorizontal: 12, borderRadius: 12 },
+  buttonText: { fontFamily: OF.display, fontSize: 14.5 },
+  notice: { flexDirection: 'row', gap: 8, borderRadius: 16, padding: 12, marginBottom: 12, alignItems: 'flex-start' },
+  noticeText: { flex: 1, fontFamily: OF.body, fontWeight: '600', fontSize: 13, lineHeight: 18 },
 });

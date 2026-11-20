@@ -1,33 +1,44 @@
 /**
- * Record / correct an expense — mobile counterpart of web components/pettyCash/ExpenseForm.tsx.
+ * Add / correct an expense — Figma 07 Petty cash / 04 "Add expense (settlement)" (light Ops design), replacing the old
+ * form. Logic is the web port of saas_one components/pettyCash/ExpenseForm.tsx.
  *
  * Params: requestId (required), correctionId (optional: replace the proof of a rejected expense).
- * Same rules as web: amount ≤ request balance (paise-exact), bill mandatory above the property's
- * petty_cash_proof_threshold (default ₹500), otherwise a no-bill reason (≥10 chars) when nothing is attached,
- * or a "No bill" mode (web 7789010e) where a chat / WhatsApp approval screenshot is attached as proof and the reason
- * is kept (has_no_bill: true → pc_expense preserves no_bill_reason even with a document),
- * bill date not before the request date, description ≥ 3 chars, Vision AI OCR prefill, Fraud Guard
- * (exact UTR reuse in this request blocks; same amount/date/vendor only warns), one idempotency key per form.
+ * Web rules kept:
+ *   - only after the request is paid; amount ≤ cash left on the request (paise-exact)
+ *   - bill mandatory above the property's petty_cash_proof_threshold (default ₹500); otherwise a no-bill reason
+ *     (≥ 10 chars) when nothing is attached, or the "No bill" mode (web 7789010e) where a chat / WhatsApp approval
+ *     screenshot is attached as proof and the reason is kept (has_no_bill: true)
+ *   - bill date between the request date and today; description ≥ 3 chars; vendor required
+ *   - spend type Operation / Client; web PC categories + custom category
+ *   - payment reference required unless Cash (server rule; checked here too); duplicate reference blocked
+ *     (Fraud Guard: exact UTR reuse in this request blocks client-side, org-wide duplicates are flagged by the
+ *     server OCR / save; same amount/date/vendor only warns)
+ *   - Vision AI OCR receipt read prefills amount, vendor, mode, reference, date, category, description
+ *   - one idempotency key per form
  * Saves with POST /api/petty-cash/[id]/expenses, or PATCH /expenses/[expenseId] { action: 'correct' }.
+ * Figma → real data: "SETTLE PC-0412 · ₹10,000 ALLOCATED" → request number + cash left (money comes from payment,
+ * not allocation); categories are web PC categories ("Food & Beverages", not "Food and beverages").
  */
 import React, { useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { View, Text, StyleSheet, TextInput, Pressable, ScrollView, ActivityIndicator } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Crypto from 'expo-crypto';
-import { useTheme } from '@/context';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { toast } from '@/lib/toast';
 import { friendlyError } from '@/lib/errors';
-import IconButton from '@/components/ui/IconButton';
-import { ErrorState, LoadingState } from '@/components/ui/StateViews';
-import { ChipRow, PcButton, PcCard, PcField, PcLabel, PcNotice } from '@/components/petty-cash/PcBits';
+import { ErrorState } from '@/components/ui/StateViews';
+import { OC, OF, shadowCard } from '@/components/ops/theme';
+import { OpsSheet } from '@/components/ops/Sheets';
+import PcPage, { PcBottomBar, PcBarButton } from '@/components/petty-cash/PcPage';
+import { ChipRow, PcButton, PcCard, PcFieldGroup, PcInlineField, PcKicker, PcNotice, PcPickRow } from '@/components/petty-cash/PcBits';
 import ProofPicker from '@/components/petty-cash/ProofPicker';
 import { PC_KEYS, usePettyCashContext } from '@/components/petty-cash/usePettyCash';
 import {
   pettyCashService,
   formatINR,
+  pettyCashDate,
   pettyCashToday,
   requestDateIst,
   PC_CATEGORIES,
@@ -71,13 +82,12 @@ function findClientDuplicates(
 // Web ExpenseForm "Quick reason" chips for the no-bill mode.
 const NO_BILL_QUICK_REASONS = [
   { label: 'Auto / Cab', text: 'Auto / cab fare — unmetered driver gives no printed bill' },
-  { label: 'Daily Wage Labor', text: 'Daily wage coolie / loading labor payment' },
-  { label: 'Tea & Refreshment', text: 'Tea and pantry refreshments from local tea stall' },
-  { label: 'Local Small Vendor', text: 'Emergency local hardware / stationery from unorganized shop' },
+  { label: 'Daily wage labour', text: 'Daily wage coolie / loading labor payment' },
+  { label: 'Tea and refreshment', text: 'Tea and pantry refreshments from local tea stall' },
+  { label: 'Local small vendor', text: 'Emergency local hardware / stationery from unorganized shop' },
 ];
 
 export default function RecordExpenseScreen() {
-  const { colors } = useTheme();
   const router = useRouter();
   const queryClient = useQueryClient();
   const params = useLocalSearchParams<{ requestId: string; correctionId?: string }>();
@@ -91,18 +101,16 @@ export default function RecordExpenseScreen() {
   const detail = q.data;
   const correction = params.correctionId ? detail?.expenses.find((e) => e.id === params.correctionId) : undefined;
 
-  if ((ctxQ.isLoading && !context) || (q.isLoading && !detail)) {
-    return (
-      <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
-        <LoadingState variant="detail" />
-      </SafeAreaView>
-    );
-  }
   if (!context || !detail || (params.correctionId && !correction)) {
+    const loading = (ctxQ.isLoading && !context) || (q.isLoading && !detail);
     return (
-      <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
-        <ErrorState error={q.error || ctxQ.error} fallback="Could not load this request" onRetry={() => q.refetch()} />
-      </SafeAreaView>
+      <PcPage kicker="Petty cash" title="Add expense" backIcon="close">
+        {loading ? (
+          <ActivityIndicator color={OC.primary} style={{ marginTop: 60 }} />
+        ) : (
+          <ErrorState error={q.error || ctxQ.error} fallback="Could not load this request" onRetry={() => q.refetch()} />
+        )}
+      </PcPage>
     );
   }
   const threshold = context.properties.find((p) => p.id === detail.request.property_id)?.petty_cash_proof_threshold ?? 500;
@@ -121,7 +129,6 @@ export default function RecordExpenseScreen() {
         await queryClient.invalidateQueries({ queryKey: PC_KEYS.all });
         router.back();
       }}
-      onClose={() => router.back()}
     />
   );
 }
@@ -136,7 +143,6 @@ function ExpenseForm({
   proofThreshold,
   requestDate,
   onSaved,
-  onClose,
 }: {
   org: string;
   requestId: string;
@@ -147,9 +153,7 @@ function ExpenseForm({
   proofThreshold: number;
   requestDate?: string;
   onSaved: () => void;
-  onClose: () => void;
 }) {
-  const { colors } = useTheme();
   const [proofs, setProofs] = useState<PettyCashUpload[]>([]);
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -168,6 +172,7 @@ function ExpenseForm({
   const [noBillReason, setNoBillReason] = useState('');
   const [noBillMode, setNoBillMode] = useState(false);
   const [ocrData, setOcrData] = useState<PettyCashOcrData | null>(null);
+  const [catOpen, setCatOpen] = useState(false);
 
   const effectiveThreshold = proofThreshold ?? 500;
   const spendAmount = Number(amount) || 0;
@@ -178,8 +183,10 @@ function ExpenseForm({
   const missingNoBillReason = needsNoBillReason && noBillReason.trim().length < 10;
   const billBeforeRequest = !correction && !!requestDate && !!expenseDate && expenseDate < requestDate;
   const badDate = !correction && (!/^\d{4}-\d{2}-\d{2}$/.test(expenseDate) || expenseDate > pettyCashToday());
+  const missingRef = !correction && paymentMode !== 'Cash' && !paymentRef.trim();
   const spendCents = Math.round(Number(amount) * 100);
   const validAmount = !!amount && Number.isFinite(spendCents) && Number(amount) === spendCents / 100 && spendCents > 0 && spendCents <= Math.round(balance * 100);
+  const overBalance = !!amount && spendCents > Math.round(balance * 100);
   const remaining = (Math.round(balance * 100) - spendCents) / 100;
   const { clientDuplicate, clientSimilar } = useMemo(
     () => findClientDuplicates(existingExpenses, correction, paymentRef, paymentMode, amount, vendor, expenseDate),
@@ -213,6 +220,7 @@ function ExpenseForm({
     missingNoBillReason ||
     billBeforeRequest ||
     badDate ||
+    missingRef ||
     description.trim().length < 3 ||
     isBlockedDuplicate ||
     (!correction && !vendor.trim()) ||
@@ -248,7 +256,7 @@ function ExpenseForm({
           idempotency_key: key,
         });
         if (res.warning) toast.warning('Saved with a Fraud Guard note', res.warning);
-        else toast.success(`₹${amount} logged against ${requestNo}`);
+        else toast.success(`${formatINR(Number(amount))} logged against ${requestNo}`);
       }
       onSaved();
     } catch (e) {
@@ -260,184 +268,171 @@ function ExpenseForm({
   };
 
   const ocrMatches = ocrData?.amount !== null && ocrData?.amount !== undefined && Number(amount) === ocrData.amount;
+  const categoryLabel = selectedCategory === 'custom' ? 'Other / custom…' : selectedCategory;
+
+  const proofPicker = (label: string, withOcr: boolean) => (
+    <ProofPicker
+      org={org}
+      requestId={requestId}
+      value={proofs}
+      onChange={(next) => {
+        setProofs(next);
+        if (next.length === 0) {
+          setOcrData(null);
+          setError('');
+        }
+      }}
+      disabled={busy}
+      onBusyChange={setUploading}
+      onOcrExtracted={withOcr ? handleOcrExtracted : undefined}
+      label={label}
+    />
+  );
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom', 'left', 'right']}>
-      <View style={styles.header}>
-        <IconButton icon="close" accessibilityLabel="Close" onPress={onClose} />
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.title, { color: colors.textPrimary }]}>{correction ? 'Correct rejected proof' : 'Record expense'}</Text>
-          <Text style={[styles.sub, { color: colors.textSecondary }]}>
-            {requestNo} • Available: {formatINR(balance)}
-          </Text>
-        </View>
-      </View>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          {correction ? (
-            <PcNotice text={`₹${correction.amount}: ${correction.description || correction.vendor}. Replacing proof does not deduct cash again.`} />
-          ) : (
-            <>
-              <PcField label="Amount (₹)" required value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0.00" />
-              <PcField
-                label="Date (YYYY-MM-DD)"
-                required
-                value={expenseDate}
-                onChangeText={setExpenseDate}
-                maxLength={10}
-                hint={requestDate ? `Between ${requestDate} and ${pettyCashToday()}` : `Not after ${pettyCashToday()}`}
-              />
-              {validAmount ? <Text style={[styles.remaining, { color: colors.success }]}>Remaining after this expense: {formatINR(remaining)}</Text> : null}
-              <PcLabel required>Spend Mode / Type</PcLabel>
-              <ChipRow<'Operation' | 'Client'>
-                options={['Operation', 'Client']}
-                labels={{ Operation: 'Operational Spend', Client: 'Client Spend' }}
-                value={spendMode}
-                onChange={setSpendMode}
-              />
-              <View style={{ height: 12 }} />
+    <PcPage
+      kicker={`${correction ? 'Correct' : 'Settle'} ${requestNo} · ${formatINR(balance)} left`}
+      title={correction ? 'Correct proof' : 'Add expense'}
+      backIcon="close"
+      footer={
+        <PcBottomBar>
+          <PcBarButton label={correction ? 'Submit corrected proof' : 'Save expense'} busy={busy} disabled={disabled} onPress={save} />
+        </PcBottomBar>
+      }
+    >
+      {correction ? (
+        <>
+          <PcNotice text={`${formatINR(correction.amount)}: ${correction.description || correction.vendor}. Replacing proof does not deduct cash again.`} />
+          <PcCard>{proofPicker('Replacement bills / receipts', false)}</PcCard>
+          <PcFieldGroup>
+            <PcInlineField label="Correction note" required value={description} onChangeText={setDescription} multiline maxLength={2000} placeholder="What changed" />
+          </PcFieldGroup>
+        </>
+      ) : (
+        <>
+          {/* Receipt + amount (Figma 04) */}
+          <View style={s.topRow}>
+            <View style={[s.receiptTile, proofs.length ? null : s.receiptTileEmpty]}>
+              <Ionicons name={proofs.length ? 'receipt' : 'scan-outline'} size={40} color={proofs.length ? '#5B4E3A' : OC.textMuted} />
+              <Text style={s.receiptTileText}>{proofs.length ? `${proofs.length} attached` : 'No receipt'}</Text>
+            </View>
+            <View style={s.amountCard}>
+              <Text style={s.fieldLabel}>Amount (₹)</Text>
+              <View style={s.amountRow}>
+                <Text style={[s.amountText, !amount && { color: OC.textSoft }]}>₹</Text>
+                <TextInput
+                  value={amount}
+                  onChangeText={(v) => setAmount(v.replace(/[^0-9.]/g, ''))}
+                  keyboardType="decimal-pad"
+                  placeholder="0"
+                  placeholderTextColor={OC.textSoft}
+                  style={s.amountInput}
+                  accessibilityLabel="Amount in rupees"
+                  maxLength={12}
+                />
+              </View>
+              <Text style={[s.fieldHint, overBalance && { color: OC.errorText }]} numberOfLines={2}>
+                {overBalance
+                  ? `More than the ${formatINR(balance)} left`
+                  : validAmount
+                    ? `${formatINR(remaining)} left after this`
+                    : ocrData
+                      ? 'Read from the receipt · check it'
+                      : 'Add a receipt below to fill this in'}
+              </Text>
+            </View>
+          </View>
 
-              {ocrData ? (
-                <PcCard style={{ borderColor: ocrData.status === 'FAILED' ? colors.error : ocrMatches ? colors.success : colors.warning }}>
-                  <Text style={[styles.ocrTitle, { color: colors.textPrimary }]}>
-                    Vision AI Receipt Extraction ({ocrData.confidence}% confidence) • {ocrData.payment_mode || 'Receipt'}
+          {ocrData ? (
+            <View style={[s.ocr, { borderColor: ocrData.status === 'FAILED' ? OC.error : ocrMatches ? OC.success : OC.warning }]}>
+              <Text style={s.ocrTitle}>
+                Vision AI receipt read · {ocrData.confidence}% confidence{ocrData.payment_mode ? ` · ${ocrData.payment_mode}` : ''}
+              </Text>
+              {ocrData.summary ? <Text style={s.small}>{ocrData.summary}</Text> : null}
+              {ocrData.amount !== null ? (
+                <View style={s.ocrRow}>
+                  <Text style={[s.small, { color: OC.text, flex: 1 }]}>
+                    Receipt value ₹{ocrData.amount} · {ocrMatches ? 'matches the amount' : `entered ₹${amount || 0}`}
                   </Text>
-                  <Text style={[styles.meta, { color: colors.textSecondary }]}>{ocrData.summary}</Text>
-                  {ocrData.amount !== null ? (
-                    <View style={styles.ocrRow}>
-                      <Text style={[styles.meta, { color: colors.textPrimary, flex: 1 }]}>
-                        Receipt Value: ₹{ocrData.amount} — {ocrMatches ? 'Matches entered amount' : `Entered: ₹${amount || 0}`}
-                      </Text>
-                      {!ocrMatches ? <PcButton compact tone="secondary" label={`Apply ₹${ocrData.amount}`} onPress={() => setAmount(String(ocrData.amount))} /> : null}
-                    </View>
-                  ) : null}
-                  {ocrData.status === 'FAILED' ? (
-                    <Text style={[styles.meta, { color: colors.error }]}>Warning: This payment screenshot appears to be marked as FAILED or DECLINED.</Text>
-                  ) : null}
-                  {ocrData.amount !== null && ocrData.amount > balance ? (
-                    <Text style={[styles.meta, { color: colors.error }]}>
-                      Warning: Receipt amount (₹{ocrData.amount}) exceeds remaining balance (₹{balance}).
-                    </Text>
-                  ) : null}
-                </PcCard>
+                  {!ocrMatches ? <PcButton compact tone="secondary" label={`Use ₹${ocrData.amount}`} onPress={() => setAmount(String(ocrData.amount))} /> : null}
+                </View>
               ) : null}
-
-              <PcField label="Vendor / payee" required value={vendor} onChangeText={setVendor} maxLength={200} placeholder="e.g. Stationery Mart, Uber, Local Hardware" />
-              <PcLabel>Category</PcLabel>
-              <ChipRow options={[...PC_CATEGORIES, 'custom']} labels={{ custom: 'Other / Custom…' }} value={selectedCategory} onChange={setSelectedCategory} />
-              <View style={{ height: 12 }} />
-              {selectedCategory === 'custom' ? (
-                <PcField label="Custom category" required value={customCategory} onChangeText={setCustomCategory} placeholder="Type custom category name…" />
+              {ocrData.status === 'FAILED' ? <Text style={[s.small, { color: OC.errorText }]}>This payment screenshot looks FAILED or DECLINED.</Text> : null}
+              {ocrData.amount !== null && ocrData.amount > balance ? (
+                <Text style={[s.small, { color: OC.errorText }]}>
+                  Receipt amount (₹{ocrData.amount}) is more than the cash left (₹{balance}).
+                </Text>
               ) : null}
-              <PcLabel>Payment mode</PcLabel>
-              <ChipRow options={PC_PAYMENT_MODES} value={paymentMode} onChange={setPaymentMode} />
-              <View style={{ height: 12 }} />
-              <PcField label="Payment reference (required except cash)" value={paymentRef} onChangeText={setPaymentRef} placeholder="UPI Ref / UTR / Txn ID" />
-            </>
-          )}
+            </View>
+          ) : null}
 
-          <PcField
-            label={correction ? 'Correction note' : 'Description / purpose'}
-            required
-            value={description}
-            onChangeText={setDescription}
-            multiline
-            maxLength={2000}
-            placeholder="Brief explanation of the expense..."
-          />
+          <PcFieldGroup>
+            <PcInlineField
+              label="Date (YYYY-MM-DD)"
+              required
+              value={expenseDate}
+              onChangeText={setExpenseDate}
+              maxLength={10}
+              error={billBeforeRequest || badDate}
+              hint={
+                billBeforeRequest
+                  ? `Cannot be before the request date (${pettyCashDate(requestDate)})`
+                  : badDate
+                    ? `Use a date up to today (${pettyCashToday()})`
+                    : requestDate
+                      ? `Between ${pettyCashDate(requestDate)} and today`
+                      : undefined
+              }
+            />
+            <PcInlineField label="Vendor / payee" required value={vendor} onChangeText={setVendor} maxLength={200} placeholder="e.g. Stationery Mart, Uber" />
+            <PcPickRow label="Category" value={categoryLabel} onPress={() => setCatOpen(true)} />
+            {selectedCategory === 'custom' ? (
+              <PcInlineField label="Custom category" required value={customCategory} onChangeText={setCustomCategory} placeholder="Type a category name" />
+            ) : null}
+          </PcFieldGroup>
 
-          {!correction && spendAmount > 0 ? (
+          <PcKicker style={s.kick}>Spend type</PcKicker>
+          <ChipRow<'Operation' | 'Client'> options={['Operation', 'Client']} labels={{ Operation: 'Operational spend', Client: 'Client spend' }} value={spendMode} onChange={setSpendMode} />
+
+          <PcKicker style={[s.kick, { marginTop: 16 }]}>Payment mode</PcKicker>
+          <ChipRow options={PC_PAYMENT_MODES} value={paymentMode} onChange={setPaymentMode} />
+          <View style={{ height: 14 }} />
+
+          <PcFieldGroup>
+            <PcInlineField
+              label={paymentMode === 'Cash' ? 'Payment reference (optional for cash)' : 'Payment reference'}
+              required={paymentMode !== 'Cash'}
+              value={paymentRef}
+              onChangeText={setPaymentRef}
+              placeholder="UPI ref / UTR / transaction ID"
+              autoCapitalize="characters"
+              error={missingRef || !!clientDuplicate}
+              hint={missingRef ? `Needed for ${paymentMode} payments` : undefined}
+            />
+            <PcInlineField label="Description" required value={description} onChangeText={setDescription} multiline maxLength={2000} placeholder="What was bought and why" />
+          </PcFieldGroup>
+
+          {/* Bill / proof */}
+          {spendAmount > 0 ? (
             <PcNotice
-              tone={requiresProof ? 'warning' : 'success'}
+              tone={requiresProof ? 'warning' : 'info'}
               text={
                 requiresProof
-                  ? `Bill / Proof Mandatory (Amount > ₹${effectiveThreshold}). Property rule requires a valid bill/receipt upload for expenses over ₹${effectiveThreshold}.`
-                  : `No Bill Required (Amount ≤ ₹${effectiveThreshold}). Property allows bill-free recording up to ₹${effectiveThreshold}. If you have no bill, give the reason below.`
+                  ? `Bill required: amounts above ₹${effectiveThreshold} need a bill or receipt (property rule).`
+                  : `No bill needed up to ₹${effectiveThreshold}. If you have no bill, give the reason.`
               }
             />
           ) : null}
 
-          {/* Documentation choice when below the threshold (web 7789010e). */}
-          {!correction && spendAmount > 0 && !requiresProof ? (
-            <>
-              <PcLabel>Bill / proof</PcLabel>
-              <ChipRow<'bill' | 'no_bill'>
-                options={['bill', 'no_bill']}
-                labels={{ bill: 'Upload Bill / Receipt', no_bill: 'No Bill (Upload Proof / Reason)' }}
-                value={noBillMode ? 'no_bill' : 'bill'}
-                disabled={busy}
-                onChange={(v) => {
-                  if (v === 'no_bill') {
-                    setNoBillMode(true);
-                    setOcrData(null);
-                  } else {
-                    setNoBillMode(false);
-                  }
-                }}
-              />
-              <View style={{ height: 12 }} />
-            </>
-          ) : null}
-
           {isNoBillActive ? (
-            <PcCard style={{ borderColor: colors.warning, backgroundColor: `${colors.warning}10` }}>
-              <Text style={[styles.ocrTitle, { color: colors.textPrimary }]}>No-Bill Expense (Informal Purchase Proof)</Text>
-              <Text style={[styles.meta, { color: colors.textSecondary, marginBottom: 10 }]}>
-                If the vendor gave no bill, you can attach a WhatsApp chat approval screenshot, supervisor message, or photo proof. A declared reason is required below.
+            <View style={s.noBill}>
+              <Text style={s.ocrTitle}>No-bill expense</Text>
+              <Text style={[s.small, { marginBottom: 10 }]}>
+                If the vendor gave no bill, attach a WhatsApp chat approval, supervisor message or photo as proof (optional). A reason is required.
               </Text>
-              <ProofPicker
-                org={org}
-                requestId={requestId}
-                value={proofs}
-                onChange={setProofs}
-                disabled={busy}
-                onBusyChange={setUploading}
-                label="Supervisor Chat / WhatsApp Approval Proof (Screenshot or photo — Optional)"
-              />
-              <PcField
-                label="Reason there is no bill"
-                required
-                value={noBillReason}
-                onChangeText={setNoBillReason}
-                multiline
-                maxLength={500}
-                placeholder="e.g. Auto rickshaw fare, driver gives no receipt"
-                hint="At least 10 characters"
-              />
-              <Text style={[styles.meta, { color: colors.textTertiary, marginTop: 0, marginBottom: 6 }]}>Quick reason:</Text>
-              <View style={styles.quickRow}>
-                {NO_BILL_QUICK_REASONS.map((chip) => (
-                  <PcButton key={chip.label} compact tone="warning" label={`+ ${chip.label}`} disabled={busy} onPress={() => setNoBillReason(chip.text)} />
-                ))}
-              </View>
-            </PcCard>
-          ) : (
-            <>
-              <ProofPicker
-                org={org}
-                requestId={requestId}
-                value={proofs}
-                onChange={(next) => {
-                  setProofs(next);
-                  if (next.length === 0) {
-                    setOcrData(null);
-                    setError('');
-                  }
-                }}
-                disabled={busy}
-                onBusyChange={setUploading}
-                onOcrExtracted={handleOcrExtracted}
-                label={
-                  correction
-                    ? 'Replacement bills / receipts'
-                    : requiresProof
-                      ? 'Bills / receipts / payment screenshots (Required)'
-                      : 'Bills / receipts / payment screenshots (Optional)'
-                }
-              />
-
-              {needsNoBillReason ? (
-                <PcField
+              {proofPicker('Approval screenshot or photo (optional)', false)}
+              <PcFieldGroup style={{ marginBottom: 8 }}>
+                <PcInlineField
                   label="Reason there is no bill"
                   required
                   value={noBillReason}
@@ -445,49 +440,110 @@ function ExpenseForm({
                   multiline
                   maxLength={500}
                   placeholder="e.g. Auto rickshaw fare, driver gives no receipt"
-                  hint="At least 10 characters"
+                  hint={`At least 10 characters (${noBillReason.trim().length}/10)`}
+                  error={missingNoBillReason && noBillReason.length > 0}
                 />
-              ) : null}
+              </PcFieldGroup>
+              <View style={s.quickRow}>
+                {NO_BILL_QUICK_REASONS.map((chip) => (
+                  <PcButton key={chip.label} compact tone="warning" label={`+ ${chip.label}`} disabled={busy} onPress={() => setNoBillReason(chip.text)} />
+                ))}
+              </View>
+            </View>
+          ) : (
+            <>
+              <PcCard>{proofPicker(requiresProof ? 'Bill / receipt / payment screenshot (required)' : 'Bill / receipt / payment screenshot', true)}</PcCard>
               {needsNoBillReason ? (
-                <Text style={[styles.meta, { color: colors.textSecondary, marginTop: -6, marginBottom: 12 }]}>
-                  Tip: If you have a WhatsApp chat or supervisor approval screenshot, tap “No Bill (Upload Proof / Reason)” above to attach it as proof.
-                </Text>
+                <PcFieldGroup>
+                  <PcInlineField
+                    label="Reason there is no bill"
+                    required
+                    value={noBillReason}
+                    onChangeText={setNoBillReason}
+                    multiline
+                    maxLength={500}
+                    placeholder="e.g. Auto rickshaw fare, driver gives no receipt"
+                    hint={`At least 10 characters (${noBillReason.trim().length}/10)`}
+                    error={missingNoBillReason && noBillReason.length > 0}
+                  />
+                </PcFieldGroup>
               ) : null}
             </>
           )}
-          {billBeforeRequest ? <PcNotice tone="error" text={`Bill date cannot be before the request date (${requestDate}).`} /> : null}
-          {similarWarning ? <PcNotice tone="warning" text={`Possible duplicate: ${similarWarning} Accounts will see this note.`} /> : null}
-          {isBlockedDuplicate ? (
-            <PcNotice
-              tone="error"
-              text={`Fraud Guard: Duplicate Claim Blocked. ${duplicateMessage || ''} Submitting identical or already processed transactions is prohibited.`}
-            />
-          ) : null}
-          {missingProof ? <PcNotice tone="error" text={`Please attach bill/receipt proof before submitting (amount exceeds ₹${effectiveThreshold}).`} /> : null}
-          {error ? <PcNotice tone="error" text={error} /> : null}
 
-          <PcButton
-            label={busy ? 'Saving…' : correction ? 'Submit corrected proof' : 'Save expense'}
-            busy={busy}
-            disabled={disabled}
-            onPress={save}
-            style={{ marginTop: 4, marginBottom: 32 }}
-          />
+          {/* Figma 04: "No bill for this expense?  No-bill expense ›" */}
+          {spendAmount > 0 && !requiresProof ? (
+            <View style={s.noBillLink}>
+              <Text style={s.small}>{isNoBillActive ? 'Have a bill after all?' : 'No bill for this expense?'}</Text>
+              <Pressable
+                disabled={busy}
+                hitSlop={8}
+                onPress={() => {
+                  if (isNoBillActive) setNoBillMode(false);
+                  else {
+                    setNoBillMode(true);
+                    setOcrData(null);
+                  }
+                }}
+              >
+                <Text style={s.link}>{isNoBillActive ? 'Upload a bill ›' : 'No-bill expense ›'}</Text>
+              </Pressable>
+            </View>
+          ) : null}
+        </>
+      )}
+
+      {similarWarning ? <PcNotice tone="warning" text={`Possible duplicate: ${similarWarning} Accounts will see this note.`} /> : null}
+      {isBlockedDuplicate ? (
+        <PcNotice tone="error" text={`Duplicate claim blocked. ${duplicateMessage || ''} The same transaction cannot be claimed twice.`} />
+      ) : null}
+      {missingProof ? <PcNotice tone="error" text={`Attach a bill or receipt before saving (amount is above ₹${effectiveThreshold}).`} /> : null}
+      {error ? <PcNotice tone="error" text={error} /> : null}
+
+      <OpsSheet visible={catOpen} onClose={() => setCatOpen(false)} title="Category">
+        <ScrollView contentContainerStyle={{ gap: 6, paddingBottom: 8 }}>
+          {[...PC_CATEGORIES, 'custom'].map((c) => {
+            const on = c === selectedCategory;
+            return (
+              <Pressable
+                key={c}
+                onPress={() => {
+                  setSelectedCategory(c);
+                  setCatOpen(false);
+                }}
+                style={[s.catRow, on && { borderColor: OC.primary, backgroundColor: '#F4F7F8' }]}
+              >
+                <Text style={s.catText}>{c === 'custom' ? 'Other / custom…' : c}</Text>
+                {on ? <Ionicons name="checkmark-circle" size={20} color={OC.primaryDark} /> : null}
+              </Pressable>
+            );
+          })}
         </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+      </OpsSheet>
+    </PcPage>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8 },
-  title: { fontSize: 19, fontWeight: '800' },
-  sub: { fontSize: 12, marginTop: 2 },
-  scroll: { paddingHorizontal: 16, paddingBottom: 40 },
-  remaining: { fontSize: 12, fontWeight: '700', marginTop: -4, marginBottom: 12 },
-  meta: { fontSize: 12, marginTop: 4, lineHeight: 17 },
-  ocrTitle: { fontSize: 13, fontWeight: '800' },
+const s = StyleSheet.create({
+  topRow: { flexDirection: 'row', gap: 12, marginBottom: 14 },
+  receiptTile: { width: 104, borderRadius: 20, backgroundColor: '#DCD3C3', alignItems: 'center', justifyContent: 'center', paddingVertical: 14 },
+  receiptTileEmpty: { backgroundColor: '#fff', borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#CBD5DC' },
+  receiptTileText: { fontFamily: OF.body, fontWeight: '600', fontSize: 11.5, color: OC.textMuted, marginTop: 6 },
+  amountCard: { flex: 1, backgroundColor: '#fff', borderRadius: 20, padding: 16, ...shadowCard },
+  fieldLabel: { fontFamily: OF.body, fontWeight: '600', fontSize: 13, color: OC.textMuted },
+  fieldHint: { fontFamily: OF.body, fontWeight: '600', fontSize: 12, color: OC.textSoft, marginTop: 2 },
+  amountRow: { flexDirection: 'row', alignItems: 'center', marginTop: 2 },
+  amountText: { fontFamily: OF.display, fontSize: 34, lineHeight: 44, color: OC.text },
+  amountInput: { flex: 1, fontFamily: OF.display, fontSize: 34, lineHeight: 44, color: OC.text, paddingVertical: 0, paddingHorizontal: 0 },
+  ocr: { backgroundColor: '#fff', borderRadius: 18, borderWidth: 1.5, padding: 14, marginBottom: 14 },
+  ocrTitle: { fontFamily: OF.display, fontSize: 13.5, color: OC.text },
   ocrRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
+  small: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, lineHeight: 17, color: OC.textMuted, marginTop: 3 },
+  kick: { marginLeft: 4 },
+  noBill: { backgroundColor: '#FEF6E4', borderRadius: 20, padding: 14, marginBottom: 12 },
   quickRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  noBillLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4, marginBottom: 14 },
+  link: { fontFamily: OF.display, fontSize: 14, color: OC.primary },
+  catRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1, borderColor: OC.border, backgroundColor: '#fff' },
+  catText: { fontFamily: OF.display, fontSize: 14.5, color: OC.text },
 });
