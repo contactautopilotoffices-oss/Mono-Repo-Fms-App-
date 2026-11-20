@@ -95,7 +95,8 @@ export function mrItemCount(r: MaterialRequest) {
   return Array.isArray(r.items) ? r.items.length : 0;
 }
 
-export const inr = (n?: number | null) => (n == null ? null : `₹${Number(n).toLocaleString('en-IN')}`);
+/** null / 0 (nothing priced yet, or prices hidden for this role) shows no amount instead of "₹0". */
+export const inr = (n?: number | null) => (n == null || Number(n) === 0 ? null : `₹${Number(n).toLocaleString('en-IN')}`);
 
 /** This month's pipeline (Figma 12-01 stat strip): requests raised this month and how far each got. */
 export function mrMonthStats(list: MaterialRequest[]) {

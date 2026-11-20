@@ -1273,7 +1273,7 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                   <View style={{ marginBottom: 16 }}>
                     <Text style={[styles.filterLabel, { color: textSecondary }]}>Type</Text>
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                      {TYPE_FILTERS.map((t) => {
+                      {TYPE_FILTERS.filter((t) => t.key !== 'has_material').map((t) => {
                         const on = ticketTypeFilter === t.key;
                         return (
                           <Pressable key={t.key} onPress={() => { haptics.select(); setTicketTypeFilter(t.key); }} style={[tl.sheetChip, on && tl.sheetChipOn]}>
@@ -1294,16 +1294,16 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                           style={{
                             paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20,
                             backgroundColor: categoryFilter === cat.value
-                              ? (isDark ? 'rgba(124,185,168,0.2)' : 'rgba(124,185,168,0.1)')
+                              ? (isDark ? 'rgba(124,185,168,0.2)' : '#1D4E56')
                               : (isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9'),
                             borderWidth: 1,
-                            borderColor: categoryFilter === cat.value ? '#7CB9A8' : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
+                            borderColor: categoryFilter === cat.value ? '#1D4E56' : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
                           }}
                           onPress={() => setCategoryFilter(cat.value)}
                         >
                           <Text style={{
                             fontSize: 12, fontWeight: categoryFilter === cat.value ? '700' : '500',
-                            color: categoryFilter === cat.value ? '#7CB9A8' : textSecondary
+                            color: categoryFilter === cat.value ? (isDark ? '#7CB9A8' : '#FFFFFF') : textSecondary
                           }}>
                             {cat.label}
                           </Text>
@@ -1322,16 +1322,16 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                           style={{
                             paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20,
                             backgroundColor: sortBy === opt.value
-                              ? (isDark ? 'rgba(59,130,246,0.2)' : 'rgba(59,130,246,0.1)')
+                              ? (isDark ? 'rgba(59,130,246,0.2)' : '#1D4E56')
                               : (isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9'),
                             borderWidth: 1,
-                            borderColor: sortBy === opt.value ? '#3B82F6' : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
+                            borderColor: sortBy === opt.value ? '#1D4E56' : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
                           }}
                           onPress={() => setSortBy(opt.value)}
                         >
                           <Text style={{
                             fontSize: 12, fontWeight: sortBy === opt.value ? '700' : '500',
-                            color: sortBy === opt.value ? '#3B82F6' : textSecondary
+                            color: sortBy === opt.value ? (isDark ? '#3B82F6' : '#FFFFFF') : textSecondary
                           }}>
                             {opt.label}
                           </Text>
@@ -1350,16 +1350,16 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                           style={{
                             paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20,
                             backgroundColor: materialFilter === opt.key
-                              ? (isDark ? 'rgba(139,92,246,0.2)' : 'rgba(139,92,246,0.1)')
+                              ? (isDark ? 'rgba(139,92,246,0.2)' : '#1D4E56')
                               : (isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9'),
                             borderWidth: 1,
-                            borderColor: materialFilter === opt.key ? '#8B5CF6' : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
+                            borderColor: materialFilter === opt.key ? '#1D4E56' : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
                           }}
                           onPress={() => setMaterialFilter(opt.key)}
                         >
                           <Text style={{
                             fontSize: 12, fontWeight: materialFilter === opt.key ? '700' : '500',
-                            color: materialFilter === opt.key ? '#8B5CF6' : textSecondary
+                            color: materialFilter === opt.key ? (isDark ? '#8B5CF6' : '#FFFFFF') : textSecondary
                           }}>
                             {opt.label}
                           </Text>
@@ -1382,19 +1382,19 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                                 flexDirection: 'row', alignItems: 'center', gap: 4,
                                 paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20,
                                 backgroundColor: active
-                                  ? (isDark ? 'rgba(124,185,168,0.2)' : 'rgba(124,185,168,0.1)')
+                                  ? (isDark ? 'rgba(124,185,168,0.2)' : '#1D4E56')
                                   : (isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9'),
                                 borderWidth: 1,
-                                borderColor: active ? '#7CB9A8' : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
+                                borderColor: active ? '#1D4E56' : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
                               }}
                               onPress={() => setFloorFilter(opt.key)}
                             >
                               {opt.key !== 'all' && (
-                                <Ionicons name="business-outline" size={12} color={active ? '#7CB9A8' : textSecondary} />
+                                <Ionicons name="business-outline" size={12} color={active ? (isDark ? '#7CB9A8' : '#FFFFFF') : textSecondary} />
                               )}
                               <Text style={{
                                 fontSize: 12, fontWeight: active ? '700' : '500',
-                                color: active ? '#7CB9A8' : textSecondary
+                                color: active ? (isDark ? '#7CB9A8' : '#FFFFFF') : textSecondary
                               }}>
                                 {opt.label}
                               </Text>
@@ -1414,16 +1414,16 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                           style={{
                             paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20,
                             backgroundColor: raisedByFilter === 'all'
-                              ? (isDark ? 'rgba(124,185,168,0.2)' : 'rgba(124,185,168,0.1)')
+                              ? (isDark ? 'rgba(124,185,168,0.2)' : '#1D4E56')
                               : (isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9'),
                             borderWidth: 1,
-                            borderColor: raisedByFilter === 'all' ? '#7CB9A8' : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
+                            borderColor: raisedByFilter === 'all' ? '#1D4E56' : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
                           }}
                           onPress={() => setRaisedByFilter('all')}
                         >
                           <Text style={{
                             fontSize: 12, fontWeight: raisedByFilter === 'all' ? '700' : '500',
-                            color: raisedByFilter === 'all' ? '#7CB9A8' : textSecondary
+                            color: raisedByFilter === 'all' ? (isDark ? '#7CB9A8' : '#FFFFFF') : textSecondary
                           }}>All</Text>
                         </TouchableOpacity>
                         {allUsers.map(u => (
@@ -1432,16 +1432,16 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                             style={{
                               paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20,
                               backgroundColor: raisedByFilter === u.id
-                                ? (isDark ? 'rgba(124,185,168,0.2)' : 'rgba(124,185,168,0.1)')
+                                ? (isDark ? 'rgba(124,185,168,0.2)' : '#1D4E56')
                                 : (isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9'),
                               borderWidth: 1,
-                              borderColor: raisedByFilter === u.id ? '#7CB9A8' : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
+                              borderColor: raisedByFilter === u.id ? '#1D4E56' : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
                             }}
                             onPress={() => setRaisedByFilter(u.id)}
                           >
                             <Text style={{
                               fontSize: 12, fontWeight: raisedByFilter === u.id ? '700' : '500',
-                              color: raisedByFilter === u.id ? '#7CB9A8' : textSecondary
+                              color: raisedByFilter === u.id ? (isDark ? '#7CB9A8' : '#FFFFFF') : textSecondary
                             }}>{u.full_name}</Text>
                           </TouchableOpacity>
                         ))}
@@ -1458,16 +1458,16 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                           style={{
                             paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20,
                             backgroundColor: assignedToFilter === 'all'
-                              ? (isDark ? 'rgba(124,185,168,0.2)' : 'rgba(124,185,168,0.1)')
+                              ? (isDark ? 'rgba(124,185,168,0.2)' : '#1D4E56')
                               : (isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9'),
                             borderWidth: 1,
-                            borderColor: assignedToFilter === 'all' ? '#7CB9A8' : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
+                            borderColor: assignedToFilter === 'all' ? '#1D4E56' : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
                           }}
                           onPress={() => setAssignedToFilter('all')}
                         >
                           <Text style={{
                             fontSize: 12, fontWeight: assignedToFilter === 'all' ? '700' : '500',
-                            color: assignedToFilter === 'all' ? '#7CB9A8' : textSecondary
+                            color: assignedToFilter === 'all' ? (isDark ? '#7CB9A8' : '#FFFFFF') : textSecondary
                           }}>All</Text>
                         </TouchableOpacity>
                         {allUsers.map(u => (
@@ -1476,16 +1476,16 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                             style={{
                               paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20,
                               backgroundColor: assignedToFilter === u.id
-                                ? (isDark ? 'rgba(124,185,168,0.2)' : 'rgba(124,185,168,0.1)')
+                                ? (isDark ? 'rgba(124,185,168,0.2)' : '#1D4E56')
                                 : (isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9'),
                               borderWidth: 1,
-                              borderColor: assignedToFilter === u.id ? '#7CB9A8' : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
+                              borderColor: assignedToFilter === u.id ? '#1D4E56' : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
                             }}
                             onPress={() => setAssignedToFilter(u.id)}
                           >
                             <Text style={{
                               fontSize: 12, fontWeight: assignedToFilter === u.id ? '700' : '500',
-                              color: assignedToFilter === u.id ? '#7CB9A8' : textSecondary
+                              color: assignedToFilter === u.id ? (isDark ? '#7CB9A8' : '#FFFFFF') : textSecondary
                             }}>{u.full_name}</Text>
                           </TouchableOpacity>
                         ))}

@@ -9,8 +9,10 @@ export default function MrTracker({ step, labels = false, off = false }: { step:
     <View>
       <View style={s.row}>
         {MR_STEPS.map((_, i) => {
-          const done = !off && i < step;
-          const cur = !off && i === step;
+          // The last step (Delivered) is finished, not "in progress": fill it.
+          const finished = step >= MR_STEPS.length - 1;
+          const done = !off && (i < step || (finished && i === step));
+          const cur = !off && i === step && !finished;
           return (
             <React.Fragment key={i}>
               {i > 0 ? <View style={[s.line, !off && i <= step && s.lineOn]} /> : null}
