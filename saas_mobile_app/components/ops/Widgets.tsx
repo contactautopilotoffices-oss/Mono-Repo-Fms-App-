@@ -217,6 +217,11 @@ function MiniTile({ icon, tint, label, value, color, onPress, testID }: { icon: 
   );
 }
 
+/** Petty cash with no wallets (audit 2026-11-20): a slim row at the bottom instead of a big "—" tile. */
+export function PettyCashEmptyRow({ onPress }: { onPress: () => void }) {
+  return <MiniTile icon={Wallet} tint="slate" label="Petty cash" value="No wallets yet" color={OC.textMuted} onPress={onPress} testID="ops-widget-petty-cash" />;
+}
+
 export function RoomsWidget({ r, onPress }: { r: RoomsSummary; onPress: () => void }) {
   const value = !r.available ? NA : r.rooms === 0 ? 'No rooms' : `${r.bookedToday} of ${r.rooms} booked`;
   return <MiniTile icon={Briefcase} tint="purple" label={r.available && r.occupiedNow ? `Meeting rooms · ${r.occupiedNow} in use` : 'Meeting rooms'} value={value} onPress={onPress} testID="ops-widget-rooms" />;

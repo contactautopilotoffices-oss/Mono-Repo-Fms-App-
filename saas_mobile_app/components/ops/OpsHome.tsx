@@ -2,19 +2,21 @@
  * Ops Super Admin home — Figma "2 · Roles" › "02 · Ops Super Admin" › Home dashboard (02_01–02_04)
  * plus header actions (02_05 Switch property, 02_06 Create new).
  */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import Animated, { FadeInDown, FadeOut } from 'react-native-reanimated';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { View, ScrollView, RefreshControl, StyleSheet, StatusBar, Text, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Building2, AlertCircle } from 'lucide-react-native';
+import { Building2, AlertCircle, RotateCw, Sparkles, X } from 'lucide-react-native';
 import { useAuth } from '@/hooks/useAuth';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { OC, OF } from './theme';
 import { FilterChip } from './primitives';
 import OpsHeader from './OpsHeader';
 import HeroCarousel, { HeroKey } from './HeroCarousel';
-import { ChecklistsWidget, PettyCashWidget, PpmWidget, AttendanceWidget, MaterialWidget, VisitorsWidget, StockWidget, RoomsWidget, GrievancesWidget, WidgetGrid } from './Widgets';
+import { ChecklistsWidget, PettyCashWidget, PpmWidget, AttendanceWidget, MaterialWidget, VisitorsWidget, StockWidget, RoomsWidget, GrievancesWidget, WidgetGrid, PettyCashEmptyRow } from './Widgets';
 import PropertyBar from './PropertyBar';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { hrService } from '@/services/hrService';
@@ -76,6 +78,9 @@ export default function OpsHome({
 
   // Live status for the property strip (audit 2026-11-20): open + review tickets in the hero's period,
   // red when any is critical. Hidden until the numbers load so it never shows a wrong "All clear".
+  // Petty cash with no wallets moves to a slim row at the bottom (only once loaded, so tiles do not jump while loading).
+  const pcEmpty = !isLoading && !error && !data.pettyCash.available;
+
   const propertyStatus = useMemo(() => {
     if (!propertyMode || isLoading || error || !data?.tickets) return null;
     const t = data.tickets;
@@ -85,6 +90,16 @@ export default function OpsHome({
     if (waiting > 0) return { label: `${waiting} open ${when}`, tone: 'warn' as const };
     return { label: 'All clear', tone: 'good' as const };
   }, [propertyMode, isLoading, error, data?.tickets, period]);
+
+  // One-time hint under "+" (audit 2026-11-20: the button had no label, new users did not know what it opens).
+  const [showPlusHint, setShowPlusHint] = useState(false);
+  useEffect(() => {
+    AsyncStorage.getItem(PLUS_HINT_KEY).then((v) => { if (!v) setShowPlusHint(true); }).catch(() => {});
+  }, []);
+  const dismissPlusHint = () => {
+    setShowPlusHint(false);
+    AsyncStorage.setItem(PLUS_HINT_KEY, '1').catch(() => {});
+  };
 
   const go = (path: string) => {
     if (!targetPid && !path.startsWith('/')) return;
@@ -136,9 +151,19 @@ export default function OpsHome({
             photoUrl={photo}
             unread={unread}
             onBell={onOpenNotifications}
-            onCreate={() => setCreateOpen(true)}
+            onCreate={() => { dismissPlusHint(); setCreateOpen(true); }}
             onAvatar={() => go('profile')}
           />
+          {showPlusHint ? (
+            <Animated.View entering={FadeInDown.delay(600).springify().damping(16)} exiting={FadeOut.duration(150)} style={s.hint}>
+              <View style={s.hintArrow} />
+              <Pressable onPress={dismissPlusHint} style={s.hintBody} accessibilityRole="button" accessibilityLabel="Dismiss tip">
+                <Sparkles size={14} color="#fff" />
+                <Text style={s.hintText}>Tap + to raise a ticket, add a visitor, petty cash and more</Text>
+                <X size={14} color="rgba(255,255,255,0.7)" />
+              </Pressable>
+            </Animated.View>
+          ) : null}
         </View>
 
         {propertyMode ? (
@@ -166,10 +191,12 @@ export default function OpsHome({
           <Pressable onPress={() => refetch()} style={s.error}>
             <AlertCircle size={15} color={OC.warningText} />
             <Text style={[s.errorText, { flex: 1 }]} numberOfLines={1}>Some numbers didn't load</Text>
+            <RotateCw size={13} color={OC.warningText} />
             <Text style={s.retry}>Retry</Text>
           </Pressable>
         ) : null}
 
+        <Animated.View entering={FadeInDown.duration(380).delay(60)}>
         <HeroCarousel
           propertyName={selected?.shortName ?? null}
           tickets={data.tickets}
@@ -183,27 +210,64 @@ export default function OpsHome({
           loading={isLoading}
           vendor={propertyMode ? data.vendor ?? EMPTY_VENDOR : undefined}
         />
+        </Animated.View>
 
         <View style={{ paddingHorizontal: 20, marginTop: 18, gap: 12 }}>
-          <ChecklistsWidget c={data.checklists} onPress={() => drill('checklists')} />
-          <WidgetGrid>
-            <PettyCashWidget p={data.pettyCash} onPress={() => drill('petty-cash')} />
-            <PpmWidget p={data.ppm} onPress={() => drill('ppm')} />
-          </WidgetGrid>
-          <WidgetGrid>
-            <AttendanceWidget a={data.attendance} onPress={() => drill('attendance')} />
-            {propertyMode ? (
-              <StockWidget st={data.stock ?? EMPTY_STOCK} onPress={() => drill('stock')} />
-            ) : (
-              <MaterialWidget m={data.material} onPress={() => drill('material')} />
-            )}
-          </WidgetGrid>
-          <VisitorsWidget v={data.visitors} onPress={() => drill('visitors')} />
+          <Rise i={0}>
+            <ChecklistsWidget c={data.checklists} onPress={() => drill('checklists')} />
+          </Rise>
+          {pcEmpty ? (
+            // No wallets: tiles with numbers move up, petty cash becomes a slim row at the bottom.
+            <>
+              <Rise i={1}>
+                <WidgetGrid>
+                  <PpmWidget p={data.ppm} onPress={() => drill('ppm')} />
+                  <AttendanceWidget a={data.attendance} onPress={() => drill('attendance')} />
+                </WidgetGrid>
+              </Rise>
+              <Rise i={2}>
+                {propertyMode ? (
+                  <StockWidget st={data.stock ?? EMPTY_STOCK} onPress={() => drill('stock')} />
+                ) : (
+                  <MaterialWidget m={data.material} onPress={() => drill('material')} />
+                )}
+              </Rise>
+            </>
+          ) : (
+            <>
+              <Rise i={1}>
+                <WidgetGrid>
+                  <PettyCashWidget p={data.pettyCash} onPress={() => drill('petty-cash')} />
+                  <PpmWidget p={data.ppm} onPress={() => drill('ppm')} />
+                </WidgetGrid>
+              </Rise>
+              <Rise i={2}>
+                <WidgetGrid>
+                  <AttendanceWidget a={data.attendance} onPress={() => drill('attendance')} />
+                  {propertyMode ? (
+                    <StockWidget st={data.stock ?? EMPTY_STOCK} onPress={() => drill('stock')} />
+                  ) : (
+                    <MaterialWidget m={data.material} onPress={() => drill('material')} />
+                  )}
+                </WidgetGrid>
+              </Rise>
+            </>
+          )}
+          <Rise i={3}>
+            <VisitorsWidget v={data.visitors} onPress={() => drill('visitors')} />
+          </Rise>
           {propertyMode ? (
-            <WidgetGrid>
-              <RoomsWidget r={data.rooms ?? EMPTY_ROOMS} onPress={() => go('rooms')} />
-              <GrievancesWidget open={openGrievances} loading={hr.isLoading} onPress={() => router.push('/ops/hr' as any)} />
-            </WidgetGrid>
+            <Rise i={4}>
+              <WidgetGrid>
+                <RoomsWidget r={data.rooms ?? EMPTY_ROOMS} onPress={() => go('rooms')} />
+                <GrievancesWidget open={openGrievances} loading={hr.isLoading} onPress={() => router.push('/ops/hr' as any)} />
+              </WidgetGrid>
+            </Rise>
+          ) : null}
+          {pcEmpty ? (
+            <Rise i={5}>
+              <PettyCashEmptyRow onPress={() => drill('petty-cash')} />
+            </Rise>
           ) : null}
         </View>
       </ScrollView>
@@ -231,8 +295,19 @@ export default function OpsHome({
   );
 }
 
+const PLUS_HINT_KEY = 'ops_home_plus_hint_v1';
+
+/** Sections rise in one after another on first load. */
+function Rise({ i, children }: { i: number; children: React.ReactNode }) {
+  return <Animated.View entering={FadeInDown.duration(360).delay(120 + i * 70)}>{children}</Animated.View>;
+}
+
 const s = StyleSheet.create({
+  hint: { position: 'absolute', top: 54, right: 20, zIndex: 20, alignItems: 'flex-end' },
+  hintArrow: { width: 12, height: 12, backgroundColor: OC.navy, transform: [{ rotate: '45deg' }], marginRight: 16, marginBottom: -6 },
+  hintBody: { flexDirection: 'row', alignItems: 'center', gap: 8, width: 250, backgroundColor: OC.navy, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10 },
+  hintText: { flexShrink: 1, fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: '#fff', lineHeight: 17 },
   error: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 20, marginBottom: 12, padding: 10, borderRadius: 12, backgroundColor: '#FEF6E4' },
   errorText: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.warningText },
-  retry: { fontFamily: OF.display, fontSize: 12.5, color: OC.warningText, textDecorationLine: 'underline' },
+  retry: { fontFamily: OF.display, fontSize: 12.5, color: OC.warningText },
 });

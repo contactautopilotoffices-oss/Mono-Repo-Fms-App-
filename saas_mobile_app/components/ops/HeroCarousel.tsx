@@ -2,24 +2,25 @@
  * Swipeable dark hero cards (02_01–02_04): Tickets · Electricity · Diesel & DG · Water · Purchases.
  * The next card peeks on the right; dots and a caption line show where you are.
  */
-import React, { useRef, useState } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet, useWindowDimensions, NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, Pressable, ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
+import Animated, { FadeIn, interpolate, interpolateColor, runOnJS, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withTiming, Extrapolation, type SharedValue } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ChevronDown, ChevronRight } from 'lucide-react-native';
+import { ChevronDown, ChevronRight, CalendarDays, CircleCheck, Ticket, Zap, Fuel, Droplets, Store, ShoppingCart } from 'lucide-react-native';
 import { OC, OF, OR, formatINR, heroRateColor } from './theme';
 import { Badge } from './primitives';
 import type { MoneyRow, Period, PurchasesSummary, TicketsSummary, UtilitySummary, VendorRevenueSummary } from './types';
 
 export type HeroKey = 'tickets' | 'electricity' | 'diesel' | 'water' | 'purchases' | 'vendor';
-const CAPTIONS: { key: HeroKey; label: string }[] = [
-  { key: 'tickets', label: 'Tickets' },
-  { key: 'electricity', label: 'Electricity' },
-  { key: 'diesel', label: 'Diesel & DG' },
-  { key: 'water', label: 'Water' },
-  { key: 'purchases', label: 'Purchases' },
+const CAPTIONS: { key: HeroKey; label: string; icon: any }[] = [
+  { key: 'tickets', label: 'Tickets', icon: Ticket },
+  { key: 'electricity', label: 'Electricity', icon: Zap },
+  { key: 'diesel', label: 'Diesel & DG', icon: Fuel },
+  { key: 'water', label: 'Water', icon: Droplets },
+  { key: 'purchases', label: 'Purchases', icon: ShoppingCart },
 ];
 /** Property admin (03_01): the fifth card is vendor revenue instead of org purchases. */
-const PROPERTY_CAPTIONS: { key: HeroKey; label: string }[] = [...CAPTIONS.slice(0, 4), { key: 'vendor', label: 'Vendor revenue' }];
+const PROPERTY_CAPTIONS: { key: HeroKey; label: string; icon: any }[] = [...CAPTIONS.slice(0, 4), { key: 'vendor', label: 'Vendor', icon: Store }];
 
 const H_PAD = 20;
 const GAP = 12;
@@ -57,18 +58,28 @@ export default function HeroCarousel({
   const [index, setIndex] = useState(0);
   const ref = useRef<any>(null);
   const captions = vendor ? PROPERTY_CAPTIONS : CAPTIONS;
+  const step = cardW + GAP;
+  const scrollX = useSharedValue(0);
+  const lastIndex = useSharedValue(0);
 
-  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const i = Math.round(e.nativeEvent.contentOffset.x / (cardW + GAP));
-    if (i !== index) setIndex(Math.max(0, Math.min(captions.length - 1, i)));
-  };
-  const goTo = (i: number) => ref.current?.scrollTo({ x: i * (cardW + GAP), animated: true });
+  // Runs on the UI thread: cards scale/fade with the finger, the tab index updates once per card.
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrollX.value = e.contentOffset.x;
+    const i = Math.max(0, Math.min(captions.length - 1, Math.round(e.contentOffset.x / step)));
+    if (i !== lastIndex.value) {
+      lastIndex.value = i;
+      runOnJS(setIndex)(i);
+    }
+  });
+  const goTo = (i: number) => ref.current?.scrollTo({ x: i * step, animated: true });
 
-  const scope = propertyName ?? 'all properties';
+  // The selected property is already shown above the cards (strip / chips), so only org-wide cards say their scope.
+  const scope = propertyName ? null : 'all properties';
+  const t = (label: string) => (scope ? `${label} · ${scope}` : label);
 
   return (
     <View>
-      <ScrollView
+      <Animated.ScrollView
         ref={ref}
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -77,60 +88,95 @@ export default function HeroCarousel({
         snapToAlignment="start"
         contentContainerStyle={{ paddingHorizontal: H_PAD, gap: GAP }}
         onScroll={onScroll}
-        scrollEventThrottle={32}
+        scrollEventThrottle={16}
       >
-        <HeroShell width={cardW} loading={loading}>
+        <HeroShell width={cardW} loading={loading} index={0} step={step} scrollX={scrollX}>
           {propertyName ? (
             <PropertyTicketsHero name={propertyName} t={tickets} period={ticketPeriod} onPeriod={onTicketPeriod} onOpen={() => onOpen('tickets')} />
           ) : (
             <AllTicketsHero t={tickets} period={ticketPeriod} onPeriod={onTicketPeriod} onOpen={() => onOpen('tickets')} />
           )}
         </HeroShell>
-        <HeroShell width={cardW} loading={loading}>
+        <HeroShell width={cardW} loading={loading} index={1} step={step} scrollX={scrollX}>
           <UtilityHero
-            title={`Electricity · ${scope}`}
+            title={t('Electricity')}
             u={electricity}
             unit="projected bill"
             onOpen={() => onOpen('electricity')}
           />
         </HeroShell>
-        <HeroShell width={cardW} loading={loading}>
-          <UtilityHero title={`Diesel & DG · ${scope}`} u={diesel} unit="diesel spend" onOpen={() => onOpen('diesel')} />
+        <HeroShell width={cardW} loading={loading} index={2} step={step} scrollX={scrollX}>
+          <UtilityHero title={t('Diesel & DG')} u={diesel} unit="diesel spend" onOpen={() => onOpen('diesel')} />
         </HeroShell>
-        <HeroShell width={cardW} loading={loading}>
-          <UtilityHero title={`Water · ${scope}`} u={water} unit="water spend" onOpen={() => onOpen('water')} />
+        <HeroShell width={cardW} loading={loading} index={3} step={step} scrollX={scrollX}>
+          <UtilityHero title={t('Water')} u={water} unit="water spend" onOpen={() => onOpen('water')} />
         </HeroShell>
-        <HeroShell width={cardW} loading={loading}>
+        <HeroShell width={cardW} loading={loading} index={4} step={step} scrollX={scrollX}>
           {vendor ? <VendorHero name={propertyName ?? 'this property'} v={vendor} onOpen={() => onOpen('vendor')} /> : <PurchasesHero p={purchases} onOpen={() => onOpen('purchases')} />}
         </HeroShell>
-      </ScrollView>
+      </Animated.ScrollView>
 
-      <View style={s.dots}>
-        {captions.map((c, i) => (
-          <Pressable key={c.key} onPress={() => goTo(i)} hitSlop={6}>
-            <View style={[s.dot, i === index && s.dotOn]} />
-          </Pressable>
-        ))}
-      </View>
-      <Text style={s.caption} numberOfLines={1}>
-        {captions.map((c, i) => (
-          <Text key={c.key} onPress={() => goTo(i)} style={i === index ? s.captionOn : null}>
-            {c.label}
-            {i < captions.length - 1 ? ' · ' : ''}
-          </Text>
-        ))}
-      </Text>
+      <HeroTabs captions={captions} index={index} onPick={goTo} />
     </View>
   );
 }
 
-function HeroShell({ width, children, loading }: { width: number; children: React.ReactNode; loading?: boolean }) {
+function HeroShell({ width, children, loading, index, step, scrollX }: { width: number; children: React.ReactNode; loading?: boolean; index: number; step: number; scrollX: SharedValue<number> }) {
+  // Neighbours sit slightly smaller and dimmer, and grow in as they slide to the front.
+  const anim = useAnimatedStyle(() => {
+    const input = [(index - 1) * step, index * step, (index + 1) * step];
+    return {
+      opacity: interpolate(scrollX.value, input, [0.72, 1, 0.72], Extrapolation.CLAMP),
+      transform: [{ scale: interpolate(scrollX.value, input, [0.94, 1, 0.94], Extrapolation.CLAMP) }],
+    };
+  });
   return (
-    <LinearGradient colors={[OC.heroFrom, OC.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.card, { width }]}>
-      <View style={s.ringOuter} pointerEvents="none" />
-      <View style={s.ringInner} pointerEvents="none" />
-      {loading ? <HeroSkeleton /> : children}
-    </LinearGradient>
+    <Animated.View style={[{ width }, anim]}>
+      <LinearGradient colors={[OC.heroFrom, OC.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.card, { width }]}>
+        <View style={s.ringOuter} pointerEvents="none" />
+        <View style={s.ringInner} pointerEvents="none" />
+        {loading ? <HeroSkeleton /> : <Animated.View entering={FadeIn.duration(260)} style={{ flex: 1 }}>{children}</Animated.View>}
+      </LinearGradient>
+    </Animated.View>
+  );
+}
+
+/** Icon pill tabs under the cards (audit 2026-11-20: the tiny "A · B · C" text links were hard to see and tap). */
+function HeroTabs({ captions, index, onPick }: { captions: { key: HeroKey; label: string; icon: any }[]; index: number; onPick: (i: number) => void }) {
+  const ref = useRef<any>(null);
+  const xs = useRef<number[]>([]);
+  useEffect(() => {
+    const x = xs.current[index];
+    if (x != null) ref.current?.scrollTo({ x: Math.max(0, x - 40), animated: true });
+  }, [index]);
+  return (
+    <ScrollView ref={ref} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabs}>
+      {captions.map((c, i) => (
+        <View key={c.key} onLayout={(e) => { xs.current[i] = e.nativeEvent.layout.x; }}>
+          <HeroTab label={c.label} icon={c.icon} on={i === index} onPress={() => onPick(i)} />
+        </View>
+      ))}
+    </ScrollView>
+  );
+}
+
+function HeroTab({ label, icon: Icon, on, onPress }: { label: string; icon: any; on: boolean; onPress: () => void }) {
+  const p = useSharedValue(on ? 1 : 0);
+  useEffect(() => {
+    p.value = withTiming(on ? 1 : 0, { duration: 220 });
+  }, [on, p]);
+  const bg = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(p.value, [0, 1], ['#FFFFFF', OC.navy]),
+    borderColor: interpolateColor(p.value, [0, 1], [OC.border, OC.navy]),
+    transform: [{ scale: 0.96 + p.value * 0.04 }],
+  }));
+  return (
+    <Pressable onPress={onPress} hitSlop={4} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={label}>
+      <Animated.View style={[s.tab, bg]}>
+        <Icon size={14} color={on ? '#fff' : OC.textMuted} strokeWidth={2.2} />
+        <Text style={[s.tabText, on && s.tabTextOn]}>{label}</Text>
+      </Animated.View>
+    </Pressable>
   );
 }
 
@@ -154,9 +200,10 @@ function HeroTop({ title, chip, onChip }: { title: string; chip?: string; onChip
         {title}
       </Text>
       {chip ? (
-        <Pressable onPress={onChip} style={s.periodChip} hitSlop={6}>
+        <Pressable onPress={onChip} disabled={!onChip} style={s.periodChip} hitSlop={6} accessibilityLabel={onChip ? `Period ${chip}, tap to change` : chip}>
+          <CalendarDays size={12} color="#fff" />
           <Text style={s.periodText}>{chip}</Text>
-          <ChevronDown size={13} color="#fff" />
+          {onChip ? <ChevronDown size={13} color="#fff" /> : null}
         </Pressable>
       ) : null}
     </View>
@@ -169,7 +216,7 @@ function HeroFooter({ left, right, onRight }: { left: string; right: string; onR
       <Text style={s.footLeft} numberOfLines={1}>
         {left}
       </Text>
-      <Pressable onPress={onRight} hitSlop={8} style={{ flexDirection: 'row', alignItems: 'center' }}>
+      <Pressable onPress={onRight} hitSlop={8} style={({ pressed }) => [s.viewAll, pressed && { opacity: 0.7 }]} accessibilityRole="button">
         <Text style={s.footRight}>{right}</Text>
         <ChevronRight size={14} color="#fff" />
       </Pressable>
@@ -245,7 +292,21 @@ function PropertyTicketsHero({ name, t, period, onPeriod, onOpen }: { name: stri
       </View>
       <View style={{ marginTop: 12, flex: 1, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.14)' }}>
         {list.length === 0 ? (
-          <Text style={[s.rowName, { color: OC.heroMuted }]}>No open tickets</Text>
+          <View style={s.empty}>
+            <View style={s.emptyIcon}>
+              <CircleCheck size={20} color={OC.heroGreen} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.emptyTitle}>No open tickets</Text>
+              <Text style={s.emptySub} numberOfLines={1}>{period === 'today' ? 'Nothing waiting today' : 'Nothing waiting this month'}</Text>
+            </View>
+            {period === 'today' ? (
+              <Pressable onPress={() => onPeriod('month')} style={({ pressed }) => [s.emptyBtn, pressed && { opacity: 0.7 }]} hitSlop={6} accessibilityRole="button">
+                <CalendarDays size={13} color="#fff" />
+                <Text style={s.emptyBtnText}>This month</Text>
+              </Pressable>
+            ) : null}
+          </View>
         ) : (
           list.map((tk, i) => (
             <View key={tk.id} style={[s.ticketRow, i > 0 && s.tRowBorder]}>
@@ -265,7 +326,7 @@ function PropertyTicketsHero({ name, t, period, onPeriod, onOpen }: { name: stri
       {/* Figma "2 waiting for your review": a property admin cannot validate (tenant / client does, web
           POST /api/tickets/[id]/validate), so this counts tickets awaiting the tenant's sign-off. */}
       <HeroFooter
-        left={t.review > 0 ? `${t.review} awaiting tenant sign-off` : more > 0 ? `${more} more open tickets` : 'All caught up'}
+        left={t.review > 0 ? `${t.review} awaiting tenant sign-off` : more > 0 ? `${more} more open tickets` : ''}
         right="View all"
         onRight={onOpen}
       />
@@ -281,7 +342,19 @@ function UtilityHero({ title, u, unit, onOpen }: { title: string; u: UtilitySumm
       <HeroTop title={title} chip="This month" />
       {!u.available ? (
         <View style={{ flex: 1, justifyContent: 'center' }}>
-          <Text style={[s.bigSub, { marginLeft: 0 }]}>No readings logged this month yet.</Text>
+          <View style={s.empty}>
+            <View style={[s.emptyIcon, { backgroundColor: 'rgba(250,204,21,0.16)' }]}>
+              <CalendarDays size={18} color={OC.heroYellow} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.emptyTitle}>No readings yet</Text>
+              <Text style={s.emptySub} numberOfLines={1}>Nothing logged this month</Text>
+            </View>
+            <Pressable onPress={onOpen} style={({ pressed }) => [s.emptyBtn, pressed && { opacity: 0.7 }]} hitSlop={6} accessibilityRole="button">
+              <Text style={s.emptyBtnText}>Open</Text>
+              <ChevronRight size={13} color="#fff" />
+            </Pressable>
+          </View>
         </View>
       ) : (
         <>
@@ -342,7 +415,7 @@ function VendorHero({ name, v, onOpen }: { name: string; v: VendorRevenueSummary
   const max = Math.max(1, ...v.rows.map((r) => r.amount));
   return (
     <View style={{ flex: 1 }}>
-      <HeroTop title={`Vendor revenue at ${name}`} chip="This month" />
+      <HeroTop title="Vendor revenue" chip="This month" />
       {!v.available ? (
         <View style={{ flex: 1, justifyContent: 'center' }}>
           <Text style={[s.bigSub, { marginLeft: 0 }]}>No vendors set up for this property.</Text>
@@ -427,7 +500,7 @@ const s = StyleSheet.create({
   ringInner: { position: 'absolute', right: 2, top: 2, width: 106, height: 106, borderRadius: 53, backgroundColor: 'rgba(0,0,0,0.12)' },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   topTitle: { flex: 1, fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.heroMuted },
-  periodChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: OR.pill, paddingHorizontal: 10, paddingVertical: 4 },
+  periodChip: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: OR.pill, paddingHorizontal: 10, paddingVertical: 4 },
   periodText: { fontFamily: OF.displayMedium, fontSize: 11.5, color: '#fff' },
   bigRow: { flexDirection: 'row', alignItems: 'flex-end', marginTop: 10 },
   big: { fontFamily: OF.display, fontSize: 28, lineHeight: 34, color: '#fff' },
@@ -448,6 +521,17 @@ const s = StyleSheet.create({
   ticketTitle: { flex: 1, fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: '#fff' },
   ticketAssignee: { maxWidth: 70, fontFamily: OF.body, fontWeight: '600', fontSize: 11, color: OC.heroMuted },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 14 },
+  tabs: { paddingHorizontal: H_PAD, gap: 8, paddingTop: 14, paddingBottom: 2 },
+  tab: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 12, borderRadius: OR.pill, borderWidth: 1 },
+  tabText: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.textMuted },
+  tabTextOn: { color: '#fff', fontFamily: OF.display, fontWeight: '400' },
+  viewAll: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 12, paddingRight: 8, height: 30, borderRadius: OR.pill, backgroundColor: 'rgba(255,255,255,0.14)' },
+  empty: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.07)' },
+  emptyIcon: { width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(110,231,183,0.16)', alignItems: 'center', justifyContent: 'center' },
+  emptyTitle: { fontFamily: OF.display, fontSize: 13.5, color: '#fff' },
+  emptySub: { fontFamily: OF.body, fontWeight: '600', fontSize: 11.5, color: OC.heroMuted, marginTop: 1 },
+  emptyBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, height: 30, borderRadius: OR.pill, backgroundColor: 'rgba(255,255,255,0.16)' },
+  emptyBtnText: { fontFamily: OF.displayMedium, fontSize: 11.5, color: '#fff' },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#CBD5DC' },
   dotOn: { width: 22, backgroundColor: OC.navy },
   caption: { textAlign: 'center', marginTop: 8, fontFamily: OF.body, fontWeight: '600', fontSize: 12, color: OC.textMuted },
