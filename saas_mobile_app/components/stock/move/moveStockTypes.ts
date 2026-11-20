@@ -1,7 +1,7 @@
 /**
  * Shared types and pure helpers for the Move Stock flow.
  */
-import { cleanUnitLabel, formatQty, getUnitConversion, toBaseQuantity, type EntryUnit } from '../stockUnits';
+import { cleanUnitLabel, formatQty, getUnitConversion, toBaseQuantity, type EntryUnit } from '@/components/stock/stockUnits';
 
 export type Direction = 'IN' | 'OUT';
 export type ScanSource = 'camera' | 'photo' | 'manual';
@@ -27,6 +27,10 @@ export interface QueuedItem extends MoveStockItem {
   /** 'sub' = typed in the sub-unit (ml for a litre item), see stockUnits. */
   entryUnit: EntryUnit;
   scanMode: ScanSource;
+  /** Per-item note (web BarcodeScannerModal cart "Add note (optional)…"), sent as that movement's notes. */
+  note?: string;
+  /** Catalog photo for the move-order rows (getItems withInsights; stock_items has no photo column). */
+  photo_url?: string | null;
   /** Server error from the last submit (the item stays in the queue). */
   error?: string;
 }

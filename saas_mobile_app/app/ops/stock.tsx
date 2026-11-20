@@ -6,66 +6,25 @@
  * Changing stock stays in the existing stock flow (/property/{id}/stock); requests open material requests.
  */
 import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, TextInput, Pressable, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, Pressable, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
-import { Image } from 'expo-image';
-import { Package, Search, Plus, FlaskConical, BrushCleaning, Coffee, ScrollText, Droplet, Clock, MapPin, ArrowUpDown, ChevronRight, X } from 'lucide-react-native';
+import { Package, Plus, Clock, MapPin, ArrowUpDown, ChevronRight } from 'lucide-react-native';
 import OpsPage from '@/components/ops/OpsPage';
 import { Segmented, OBar } from '@/components/ops/primitives';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { FilterBar, ActiveFilters, FilterSheet, Appear, type FilterSection, type FilterValues } from '@/components/ops/Filters';
 import { DarkCard, BigNumber, SectionHead } from '@/components/ops/DetailParts';
 import { OpsSheet } from '@/components/ops/Sheets';
-import { OC, OF, TINT, TintName, formatINR, shadowCard } from '@/components/ops/theme';
+import { OC, OF, TINT, formatINR, shadowCard } from '@/components/ops/theme';
 import { useOpsScope } from '@/hooks/useOpsDetail';
 import { useOpsDashboard } from '@/hooks/useOpsDashboard';
 import { stockService, type StockItem } from '@/services/stockService';
+import { type Health, limitOf, qtyOf, healthOf, qtyText, daysLeft, HEALTH, lookOf, Thumb } from '@/components/stock/v2/stockLook';
 
 type Tab = 'low' | 'all' | 'requests';
-type Health = 'out' | 'low' | 'ok';
-
-const limitOf = (i: StockItem) => Number(i.min_threshold) || 10;
-const qtyOf = (i: StockItem) => Number(i.quantity) || 0;
-const healthOf = (i: StockItem): Health => (qtyOf(i) === 0 ? 'out' : qtyOf(i) < limitOf(i) ? 'low' : 'ok');
-/** Some rows store a number ("1") as the unit; show a unit only when it is a word (pcs, cans, L). */
-const unitOf = (i: StockItem) => (i.unit && /[A-Za-z]/.test(i.unit) ? i.unit.trim() : '');
-const qtyText = (i: StockItem) => `${qtyOf(i)}${unitOf(i) ? ` ${unitOf(i)}` : ''}`;
-/** Days until it runs out at the last 30 days' pace; null when nothing was used. */
-const daysLeft = (i: StockItem) => {
-  const perDay = (Number(i.used_30d) || 0) / 30;
-  return perDay > 0 ? Math.floor(qtyOf(i) / perDay) : null;
-};
-
-const HEALTH: Record<Health, { label: string; fg: string; bg: string; bar: string }> = {
-  out: { label: 'OUT', fg: OC.errorText, bg: '#FDECEC', bar: OC.error },
-  low: { label: 'LOW', fg: OC.warningText, bg: '#FEF3C7', bar: OC.warning },
-  ok: { label: 'OK', fg: OC.successText, bg: '#E7F8F1', bar: OC.success },
-};
-
-/** A look per category so items without a catalog photo still read at a glance. */
-function lookOf(category?: string | null): { Icon: any; tint: TintName } {
-  const c = String(category || '').toLowerCase();
-  if (/chemical|clean|liquid|acid/.test(c)) return { Icon: FlaskConical, tint: 'blue' };
-  if (/equipment|material|broom|mop/.test(c)) return { Icon: BrushCleaning, tint: 'purple' };
-  if (/tea|coffee|pantry|sugar/.test(c)) return { Icon: Coffee, tint: 'orange' };
-  if (/tissue|paper/.test(c)) return { Icon: ScrollText, tint: 'slate' };
-  if (/water/.test(c)) return { Icon: Droplet, tint: 'green' };
-  return { Icon: Package, tint: 'purple' };
-}
-
-function Thumb({ item, size }: { item: StockItem; size: number }) {
-  const look = lookOf(item.category);
-  if (item.photo_url) {
-    return <Image source={{ uri: item.photo_url }} style={{ width: size, height: size, borderRadius: size * 0.28, backgroundColor: OC.hairline }} contentFit="cover" transition={150} />;
-  }
-  return (
-    <View style={{ width: size, height: size, borderRadius: size * 0.28, backgroundColor: TINT[look.tint].bg, alignItems: 'center', justifyContent: 'center' }}>
-      <look.Icon size={size * 0.45} color={TINT[look.tint].fg} />
-    </View>
-  );
-}
+// Look + rules shared with the property stock screen (components/stock/v2/stockLook).
 
 export default function OpsStockScreen() {
   const router = useRouter();

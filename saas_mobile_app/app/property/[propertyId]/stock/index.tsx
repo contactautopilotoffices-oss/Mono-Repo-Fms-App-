@@ -1,2633 +1,812 @@
-// @ts-nocheck
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+/**
+ * Stock — store home, every role (owner 2026-11-20: the new design replaces the old stock screen for all roles).
+ *
+ * Figma (mobile-studio/design-workspace/figma/04 Stock):
+ *   01 Stock store home   → this screen (hero, restock strip, Take / Add switch, category chips, item grid)
+ *   02 Stock items in cart → ADD becomes a stepper + the floating "N items · Stock OUT · Review" bar (CartBar)
+ *   03 Sheet Move order    → MoveOrderSheet (per-item qty, per-item note, one movement per item)
+ *   04 Add or take one item → RecordMovement (tap a tile)
+ * Figma is the look; web (saas_one) decides the steps and rules — swaps from
+ * mobile-studio/engineering/figma-services-flow-check-2026-11-20.md:
+ *   - low = quantity < (min_threshold || 10), out = 0 (web StockDashboard / StockItemList);
+ *   - quantities are any number (web input step "any"), no 0.5 steps; add / remove need qty > 0,
+ *     a recount (Update stock → POST /api/stock/current, 'adjust') may set 0;
+ *   - the cart is web's move order (frontend/components/stock/BarcodeScannerModal.tsx): one IN / OUT for
+ *     the order, per-item quantity and note, one POST per item; "Cannot take more than current stock (x)";
+ *   - item photos: procurement_catalog.photo_url via getItems(withInsights), else a category icon;
+ *   - store name has no source: property name + the most used item location;
+ *   - items on the old list are locked (server 409): the Old stock list opens read-only.
+ * Access: the route is gated by utils/roleNavFilter (stock module) in the property layout; every write is
+ * re-checked by the server (canManageStock = internal property member); Stock settings only when the server
+ * says can_manage_settings; add / import / edit / delete only on the property's own list (a requisition
+ * list is owned by procurement, web StockItemList canEditItems).
+ * Kept from the old screen (all reachable from the header): scanner (move order by scan), Update stock
+ * (recount), history, reports + Excel export, QR labels PDF, add item, bulk import, select + delete,
+ * stock settings, old stock list, item barcode / QR, share one QR label, edit / delete item.
+ */
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { View, Text, StyleSheet, Pressable, TextInput, ScrollView, FlatList, RefreshControl, ActivityIndicator, Alert, Modal, StatusBar, useWindowDimensions } from 'react-native';
+import { useGlobalSearchParams, Stack } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { LinearGradient } from 'expo-linear-gradient';
 import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  TextInput,
-  Alert,
-  ActivityIndicator,
-  RefreshControl,
-  ScrollView,
-  KeyboardAvoidingView,
-  Platform,
-  Dimensions,
-  useWindowDimensions,
-} from "react-native";
-import { useGlobalSearchParams, useRouter, Stack } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useTheme } from "@/context";
-import { useAuth } from "@/hooks/useAuth";
-import { useQueryClient } from "@tanstack/react-query";
-import { Colors } from "@/constants/Colors";
-import { stockService } from "@/services/stockService";
-import { LinearGradient } from "expo-linear-gradient";
-import { FlashList } from "@shopify/flash-list";
-import Animated, { FadeInUp } from "react-native-reanimated";
-import SkeletonLoader from '@/components/ui/SkeletonLoader';
-import SafeBlurView from "@/components/ui/SafeBlurView";
-import { EmptyState, NoSearchResults, CachedDataBadge } from "@/components/ui/StateViews";
-import SwipeableCard, { SwipeAction } from "@/components/ui/SwipeableCard";
-import { useNetworkStatus } from "@/hooks/useNetworkStatus";
-import BulkImportModal from "@/components/stock/BulkImportModal";
-import StockScannerModal from "@/components/stock/StockScannerModal";
-import { StockHistoryModal } from "@/components/stock/StockHistoryModal";
-import CurrentStockModal from "@/components/stock/CurrentStockModal";
-import StockQRSheetModal from "@/components/stock/StockQRSheetModal";
-import StockReportView from "@/components/stock/StockReportView";
-import StockItemEditModal from "@/components/stock/StockItemEditModal";
-import StockSettingsModal from "@/components/stock/StockSettingsModal";
-import { bulkDeleteStockItems, shareItemQr } from "@/components/stock/stockItemActions";
-import {
-  getUnitConversion,
-  toBaseQuantity,
-  entryUnitLabel,
-  cleanUnitLabel,
-  formatQty,
-} from "@/components/stock/stockUnits";
-
-import {
-  STATUS_COLORS,
-  type StatusType,
-} from "@/constants/designSystem";
-import {
-  Package,
-  Plus,
-  Search,
-  Filter,
-  AlertTriangle,
-  ArrowUpCircle,
-  ArrowDownCircle,
-  X,
   QrCode,
+  Search,
+  X,
+  MoreHorizontal,
   ChevronRight,
-  TrendingDown,
-  History,
-  ArrowLeft,
-  Scan,
-  RefreshCw,
-  Download,
-  Upload,
-  Settings,
-  Pencil,
-  Trash2,
+  ChevronLeft,
+  Package,
+  ScanLine,
   ClipboardList,
-  Archive,
+  History,
+  BarChart3,
+  FileText,
+  Plus,
+  Upload,
   CheckSquare,
-  Square,
-} from "lucide-react-native";
-import { useServerQuery } from "@/hooks/useServerQuery";
-import { queryKeys } from '@/utils/queryKeys';
-import { usePullToRefresh } from '@/hooks/usePullToRefresh';
-import { useDebouncedValue } from '@/hooks/useDebouncedValue';
-import AppSheet from '@/components/ui/AppSheet';
-import IconButton from '@/components/ui/IconButton';
-import Skeleton from '@/components/ui/Skeleton';
+  Archive,
+  Settings,
+  Trash2,
+  CloudOff,
+} from 'lucide-react-native';
+import { LightThemeScope } from '@/context/ThemeContext';
+import { useAuth } from '@/hooks/useAuth';
+import { useNetworkStatus } from '@/hooks/useNetworkStatus';
+import { Segmented, FilterChip, EmptyState } from '@/components/ops/primitives';
+import { OpsSheet } from '@/components/ops/Sheets';
+import { OC, OF, shadowCard } from '@/components/ops/theme';
+import { stockService, type StockItem, type StockMovement } from '@/services/stockService';
 import { toast } from '@/lib/toast';
-import * as haptics from '@/lib/haptics';
-
-Dimensions.get("window");
+import { haptics } from '@/lib/haptics';
+import BulkImportModal from '@/components/stock/BulkImportModal';
+import StockScannerModal from '@/components/stock/StockScannerModal';
+import { StockHistoryModal } from '@/components/stock/StockHistoryModal';
+import CurrentStockModal from '@/components/stock/CurrentStockModal';
+import StockQRSheetModal from '@/components/stock/StockQRSheetModal';
+import StockReportView from '@/components/stock/StockReportView';
+import StockItemEditModal from '@/components/stock/StockItemEditModal';
+import StockSettingsModal from '@/components/stock/StockSettingsModal';
+import { bulkDeleteStockItems, shareItemQr } from '@/components/stock/stockItemActions';
+import type { Direction } from '@/components/stock/move/moveStockTypes';
+import { healthOf, lookOf } from '@/components/stock/v2/stockLook';
+import { useMoveCart, cartRowError } from '@/components/stock/v2/useMoveCart';
+import StockHero from '@/components/stock/v2/StockHero';
+import ItemTile from '@/components/stock/v2/ItemTile';
+import CartBar from '@/components/stock/v2/CartBar';
+import MoveOrderSheet from '@/components/stock/v2/MoveOrderSheet';
+import RecordMovement, { type ItemAction } from '@/components/stock/v2/RecordMovement';
+import ItemCodeSheet from '@/components/stock/v2/ItemCodeSheet';
+import AddItemSheet from '@/components/stock/v2/AddItemSheet';
 
 // Properties whose requisition list was synced this app session (web StockDashboard runs the
 // requisition-items POST once per property). Module-level so remounting the screen doesn't re-POST.
 const syncedRequisitionProperties = new Set<string>();
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+type Mode = 'live' | 'old';
+type Tool = 'scan' | 'recount' | 'history' | 'reports' | 'qr' | 'add' | 'import' | 'select' | 'old' | 'settings';
 
-interface StockItem {
-  id: string;
-  name: string;
-  item_code: string;
-  category: string;
-  quantity: number;
-  min_threshold: number;
-  unit: string;
-  per_unit_cost?: number | null;
-  property_id: string;
-  item_source?: string | null;
-  created_at: string;
-  barcode?: string | null;
-  location?: string | null;
-  qr_code_data?: string | null;
-  barcode_format?: string | null;
+const shortCat = (c: string) => c.replace(/ Expenses?( Sources)?$/i, '');
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export default function StockRoute() {
+  // Figma 04 Stock is a light design; reused stock modals read useTheme(), so force the light palette here.
+  return (
+    <LightThemeScope>
+      <StockHome />
+    </LightThemeScope>
+  );
 }
 
-interface StockMovement {
-  id: string;
-  item_id: string;
-  action: "add" | "remove";
-  quantity_change: number;
-  quantity_before: number;
-  quantity_after: number;
-  notes: string | null;
-  created_at: string;
-  item_name?: string;
-  item_code?: string;
-  unit?: string;
-  user_name?: string;
-}
-
-// ─── Design Tokens (Craxinno Glass) ───────────────────────────────────────────
-
-// Built from the app theme (light + dark): no hard-coded white text / dark sheets.
-function makeTokens(c: any, isDark: boolean) {
-  const ink = isDark ? "255,255,255" : "15,23,42";
-  return {
-    isDark,
-    surface: c.surface,
-    glass: {
-      border: `rgba(${ink},${isDark ? 0.18 : 0.12})`,
-      bg: `rgba(${ink},${isDark ? 0.06 : 0.04})`,
-      highlight: `rgba(${ink},${isDark ? 0.10 : 0.06})`,
-      subtle: `rgba(${ink},${isDark ? 0.05 : 0.03})`,
-      line: `rgba(${ink},0.08)`,
-    },
-    tint: {
-      blue: { start: "rgba(59,130,246,0.18)", end: "rgba(59,130,246,0.04)" },
-      green: { start: "rgba(16,185,129,0.18)", end: "rgba(16,185,129,0.04)" },
-      amber: { start: "rgba(245,158,11,0.18)", end: "rgba(245,158,11,0.04)" },
-      rose: { start: "rgba(239,68,68,0.18)", end: "rgba(239,68,68,0.04)" },
-    },
-    // Accent colours for icons / coloured text. Dark keeps the original pastels;
-    // light uses deeper shades so text stays >= 4.5:1 on white.
-    acc: isDark
-      ? { green: "#34D399", greenSoft: "#6EE7B7", blue: "#60A5FA", blueSoft: "#93C5FD", amber: "#FBBF24", roseSoft: "#FCA5A5", rose: "#F87171" }
-      : { green: "#047857", greenSoft: "#047857", blue: "#2563EB", blueSoft: "#1D4ED8", amber: "#B45309", roseSoft: "#DC2626", rose: "#DC2626" },
-    text: {
-      primary: c.textPrimary,
-      secondary: c.textSecondary,
-      tertiary: c.textTertiary,
-    },
-    radius: {
-      card: 20,
-      btn: 14,
-      chip: 20,
-      sheet: 24,
-    },
-    shadow: {
-      card: {
-        shadowColor: "#000",
-        shadowOpacity: isDark ? 0.3 : 0.08,
-        shadowRadius: 18,
-        shadowOffset: { width: 0, height: 10 },
-        elevation: isDark ? 10 : 3,
-      },
-    },
-  };
-}
-
-function useStockStyles() {
-  const { colors, isDark } = useTheme();
-  return useMemo(() => {
-    const TOKENS = makeTokens(colors, isDark);
-    return { TOKENS, styles: createStyles(TOKENS) };
-  }, [colors, isDark]);
-}
-
-// ─── Utility ───────────────────────────────────────────────────────────────────
-
-function formatCurrency(value: number): string {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 0,
-  }).format(value);
-}
-
-function getStockStatus(item: StockItem): StatusType {
-  if (item.quantity === 0) return "critical";
-  if (item.quantity < (item.min_threshold || 10)) return "watch";
-  return "optimal";
-}
-
-// ─── Main Screen ───────────────────────────────────────────────────────────────
-
-export default function StockScreen() {
-  const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
-  const router = useRouter();
-  const queryClient = useQueryClient();
-  const { theme } = useTheme();
-  const { user } = useAuth();
-  const colors = Colors[theme];
-  const { TOKENS, styles } = useStockStyles();
+function StockHome() {
+  const { propertyId: rawPid } = useGlobalSearchParams<{ propertyId: string }>();
+  const pid = String(rawPid || '');
+  const { user, membership } = useAuth();
   const insets = useSafeAreaInsets();
-  const { width: windowWidth } = useWindowDimensions();
-  const isCompact = windowWidth < 380;
+  const { width } = useWindowDimensions();
+  const qc = useQueryClient();
   const { isOffline } = useNetworkStatus();
 
-  // ── State ────────────────────────────────────────────────────────────────────
-
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState<string>("");
-  const [showCategoryFilter, setShowCategoryFilter] = useState(false);
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [showBulkImportModal, setShowBulkImportModal] = useState(false);
-  const [showMovementModal, setShowMovementModal] = useState(false);
-  const [showDetailSheet, setShowDetailSheet] = useState(false);
-  const [showQRModal, setShowQRModal] = useState(false);
-  const [showScannerModal, setShowScannerModal] = useState(false);
-  const [showHistoryModal, setShowHistoryModal] = useState(false);
-  const [selectedItem, setSelectedItem] = useState<StockItem | null>(null);
-  const [movementType, setMovementType] = useState<"add" | "remove">("add");
-  // Inventory | Reports | Old Stock (web StockDashboard sub tabs).
-  const [activeTab, setActiveTab] = useState<"inventory" | "reports" | "old">("inventory");
-  const [showCurrentStock, setShowCurrentStock] = useState(false);
-  const [showQRSheet, setShowQRSheet] = useState(false);
-  const [showStockSettings, setShowStockSettings] = useState(false);
-  const [editingItem, setEditingItem] = useState<StockItem | null>(null);
-  // Multi-select + bulk delete (web StockItemList selectedItems / handleBulkDelete).
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
-  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+  const [mode, setMode] = useState<Mode>('live');
+  const [category, setCategory] = useState<string | null>(null);
+  const [restockOnly, setRestockOnly] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [q, setQ] = useState('');
   const [selecting, setSelecting] = useState(false);
-  // Per-row "Download QR" in progress (web handleDownloadBarcode).
-  const [qrBusyId, setQrBusyId] = useState<string | null>(null);
-  const [reportRefreshKey, setReportRefreshKey] = useState(0);
-  // Sub-unit entry (web StockMovementModal: ml for a litre item, grams for kg).
-  const [moveUnit, setMoveUnit] = useState<"base" | "sub">("base");
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [deleting, setDeleting] = useState(false);
+  const [openItem, setOpenItem] = useState<StockItem | null>(null);
+  const [codeItem, setCodeItem] = useState<StockItem | null>(null);
+  const [editItem, setEditItem] = useState<StockItem | null>(null);
+  const [tools, setTools] = useState(false);
+  const [review, setReview] = useState(false);
+  const [scanner, setScanner] = useState(false);
+  const [modal, setModal] = useState<Tool | null>(null);
+  const [reportKey, setReportKey] = useState(0);
 
-  // Barcode state
-  const [barcodeInfo, setBarcodeInfo] = useState<{
-    barcode: string;
-    barcode_format: string | null;
-    qr_code_data: string | null;
-    item_name: string;
-    item_code: string;
-  } | null>(null);
-  const [isLoadingBarcode, setIsLoadingBarcode] = useState(false);
-
-  // Convert QRCodeData object to string for barcode state
-  const convertBarcodeData = (data: {
-    barcode: string;
-    barcode_format: string | null;
-    qr_code_data: { id: string; item_code: string; name: string; category?: string } | null;
-    item_name: string;
-    item_code: string;
-  } | null) => {
-    if (!data) return null;
-    return {
-      ...data,
-      qr_code_data: data.qr_code_data ? JSON.stringify(data.qr_code_data) : null,
-    };
-  };
-
-  // Add form state
-  const [formName, setFormName] = useState("");
-  const [formCode, setFormCode] = useState("");
-  const [formCategory, setFormCategory] = useState("");
-  const [formQuantity, setFormQuantity] = useState("");
-  const [formMinThreshold, setFormMinThreshold] = useState("");
-  const [formUnit, setFormUnit] = useState("");
-  const [formPrice, setFormPrice] = useState("");
-  // Web StockItemFormModal also has Location and Description.
-  const [formLocation, setFormLocation] = useState("");
-  const [formDescription, setFormDescription] = useState("");
-  const [isSaving, setIsSaving] = useState(false);
-
-  // Movement form state
-  const [moveQty, setMoveQty] = useState("");
-  const [moveNotes, setMoveNotes] = useState("");
-  const [isSubmittingMovement, setIsSubmittingMovement] = useState(false);
-
-  // ── Fetch ───────────────────────────────────────────────────────────────────
-  // Base query: the full (unfiltered) list + movements. Stats, categories and the requisition
-  // flag come from here so they don't shrink when a search or category filter is applied.
-  const fetchAll = useCallback(async () => {
-    if (!propertyId) return { items: [] as StockItem[], movements: [] as StockMovement[], categories: [] as string[], itemSource: 'legacy' as const };
-    try {
-      const [itemsRes, movementsRes] = await Promise.all([
-        stockService.getItems(propertyId),
-        stockService.getMovements(propertyId),
-      ]);
-      let itemsData: StockItem[] = [];
-      const itemSource: 'legacy' | 'catalog' = itemsRes.itemSource === 'catalog' ? 'catalog' : 'legacy';
-      let categoriesData: string[] = [];
-      let movementsData: StockMovement[] = [];
-      if (itemsRes.success && itemsRes.data) {
-        itemsData = itemsRes.data as StockItem[];
-        categoriesData = [...new Set(itemsRes.data.map((i: any) => i.category).filter(Boolean))] as string[];
-      } else {
-        console.error("[Stock] getStockItems error:", itemsRes.error);
-      }
-      if (movementsRes.success && movementsRes.data) {
-        movementsData = movementsRes.data as StockMovement[];
-      } else {
-        console.error("[Stock] getMovements error:", movementsRes.error);
-      }
-      return { items: itemsData, movements: movementsData, categories: categoriesData, itemSource };
-    } catch (err) {
-      console.error("Error fetching stock:", err);
-      return { items: [] as StockItem[], movements: [] as StockMovement[], categories: [] as string[], itemSource: 'legacy' as const };
-    }
-  }, [propertyId]);
-
-  const { data, isLoading, refetch: refetchBase } = useServerQuery<{
-    items: StockItem[];
-    movements: StockMovement[];
-    categories: string[];
-    itemSource: 'legacy' | 'catalog';
-  }>(
-    queryKeys.property.stock(propertyId),
-    fetchAll,
-    { staleTime: 1000 * 60 * 5 }
-  );
-
-  // Filtered query: server-side search/category, keyed by both (debounced search, so typing
-  // doesn't fire a request per keystroke). Under the base key so stock invalidation covers it.
-  const debouncedSearch = useDebouncedValue(searchQuery.trim(), 350);
-  const serverFilterActive = activeTab === "inventory" && (!!debouncedSearch || !!selectedCategory);
-  const {
-    data: serverFilteredItems,
-    isPlaceholderData: serverFilterIsPlaceholder,
-    refetch: refetchFiltered,
-  } = useServerQuery<StockItem[]>(
-    [...queryKeys.property.stock(propertyId), "filtered", debouncedSearch, selectedCategory],
-    async () => {
-      const res = await stockService.getItems(propertyId as string, {
-        search: debouncedSearch || undefined,
-        category: selectedCategory || undefined,
-      });
-      if (!res.success) throw new Error(String(res.error || "Failed to load stock items"));
-      return (res.data ?? []) as StockItem[];
+  // ── Data ────────────────────────────────────────────────────────────────────
+  // The list the property uses (GET /api/stock/items), with the catalog photo and 30-day use.
+  const itemsQ = useQuery({
+    queryKey: ['stock', pid, 'home', 'insights'],
+    enabled: !!pid,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const r = await stockService.getItems(pid, { withInsights: true });
+      if (!r.success) throw new Error(String(r.error || 'Could not load stock'));
+      return { items: (r.data ?? []) as StockItem[], itemSource: r.itemSource ?? 'legacy' };
     },
-    {
-      staleTime: 1000 * 60 * 5,
-      enabled: !!propertyId && serverFilterActive,
-      // Keep the previous result while the next filter loads instead of flashing empty
-      placeholderData: (prev) => prev,
-    }
-  );
-
-  const refetch = useCallback(async () => {
-    await Promise.all([refetchBase(), serverFilterActive ? refetchFiltered() : Promise.resolve()]);
-  }, [refetchBase, refetchFiltered, serverFilterActive]);
-
-  // Pull-to-refresh spinner is driven by the gesture, not by isFetching:
-  // bound to isFetching, every background revalidation looked like a full reload.
-  const { refreshing: pullRefreshing, onRefresh: onPullRefresh } = usePullToRefresh(refetch);
-
-  const items = data?.items ?? [];
-  const movements = data?.movements ?? [];
-  const categories: string[] = data?.categories ?? [];
-  // Requisition-item lists are owned by procurement: no adding or bulk import (web StockItemList).
-  const isRequisitionList = data?.itemSource === 'catalog';
-
-  // Which list the property uses, whether it has an Old Stock list, and whether this
-  // user may open Stock Settings (web usePropertyStockSource + StockSettingsPanel roles).
-  const { data: stockSettings, refetch: refetchSettings } = useServerQuery(
-    ["stock", propertyId as string, "settings"],
-    async () => {
-      const res = await stockService.getStockSettings(propertyId as string);
+  });
+  const settingsQ = useQuery({
+    queryKey: ['stock', pid, 'settings'],
+    enabled: !!pid,
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const res = await stockService.getStockSettings(pid);
       return res.success && res.data
         ? res.data
-        : {
-            itemSource: "legacy" as const,
-            oldItemCount: 0,
-            organizationId: null,
-            canManageSettings: false,
-            propertyName: null,
-            propertyCode: null,
-          };
+        : { itemSource: 'legacy' as const, oldItemCount: 0, organizationId: null, canManageSettings: false, propertyName: null, propertyCode: null };
     },
-    { staleTime: 1000 * 60 * 5 }
-  );
-  // Old Stock only for properties that really kept stock before switching (web showOldStock).
-  const showOldStock = isRequisitionList && (stockSettings?.oldItemCount ?? 0) > 0;
-  const canManageStockSettings = !!stockSettings?.canManageSettings && !!stockSettings?.organizationId;
-  const propertyName = stockSettings?.propertyName || stockSettings?.propertyCode || undefined;
+  });
+  // Last 7 days of movements for the hero (Figma 01 "LAST 7 DAYS").
+  const weekQ = useQuery({
+    queryKey: ['stock', pid, 'movements', '7d'],
+    enabled: !!pid && mode === 'live',
+    staleTime: 60_000,
+    queryFn: async () => {
+      const r = await stockService.getMovements(pid, 1000, { startDate: new Date(Date.now() - 7 * DAY_MS).toISOString() });
+      if (!r.success) throw new Error(String(r.error || 'Could not load movements'));
+      return (r.data ?? []) as StockMovement[];
+    },
+  });
+  const historyQ = useQuery({
+    queryKey: ['stock', pid, 'movements', 'recent'],
+    enabled: !!pid && modal === 'history',
+    staleTime: 30_000,
+    queryFn: async () => {
+      const r = await stockService.getMovements(pid);
+      return (r.success ? r.data ?? [] : []) as StockMovement[];
+    },
+  });
+  const oldQ = useQuery({
+    queryKey: ['stock', pid, 'old'],
+    enabled: !!pid && mode === 'old',
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const r = await stockService.getItems(pid, { source: 'legacy' });
+      return (r.success ? r.data ?? [] : []) as StockItem[];
+    },
+  });
 
-  // Old Stock tab: the frozen 'legacy' list, read-only (web StockItemList readOnly).
-  const { data: oldItemsData, isLoading: isLoadingOld } = useServerQuery<StockItem[]>(
-    ["stock", propertyId as string, "old", showOldStock && activeTab === "old" ? "on" : undefined],
-    async () => {
-      const res = await stockService.getItems(propertyId as string, { source: "legacy" });
-      return (res.success ? res.data ?? [] : []) as StockItem[];
-    },
-    { staleTime: 1000 * 60 * 5 }
-  );
-  const oldItems = oldItemsData ?? [];
+  const items = itemsQ.data?.items ?? [];
+  const isRequisitionList = itemsQ.data?.itemSource === 'catalog';
+  const settings = settingsQ.data;
+  const showOldStock = isRequisitionList && (settings?.oldItemCount ?? 0) > 0;
+  const canManageSettings = !!settings?.canManageSettings && !!settings?.organizationId;
+  const canEditItems = !isRequisitionList && mode === 'live';
+  const propertyName =
+    settings?.propertyName || settings?.propertyCode || (membership?.properties?.find((p: any) => p.id === pid) as any)?.name || undefined;
 
   useEffect(() => {
-    if (activeTab === "old" && !showOldStock) setActiveTab("inventory");
-  }, [activeTab, showOldStock]);
+    if (mode === 'old' && !showOldStock && settingsQ.isSuccess && itemsQ.isSuccess) setMode('live');
+  }, [mode, showOldStock, settingsQ.isSuccess, itemsQ.isSuccess]);
 
-  // Items procurement added to this property's requisition list since the last visit
-  // (web StockDashboard requisition-items POST, once per property while on that list).
-  // Runs at most once per property per app session, not on every mount.
+  const refreshAll = useCallback(async () => {
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ['stock', pid] }),
+      qc.invalidateQueries({ queryKey: ['ops', 'stock', pid] }),
+    ]);
+    setReportKey((k) => k + 1);
+  }, [qc, pid]);
+
+  // Items procurement added to this property's requisition list since the last visit (web StockDashboard
+  // requisition-items POST, once per property while on that list, at most once per app session).
   useEffect(() => {
-    if (!propertyId || !isRequisitionList || syncedRequisitionProperties.has(propertyId as string)) return;
-    syncedRequisitionProperties.add(propertyId as string);
-    stockService.syncRequisitionItems(propertyId as string).then((res) => {
-      // Refetch even if the screen was left meanwhile: the sync won't run again this session,
-      // so the cached list must pick up the added rows now.
-      if (res.success && (res.data?.added ?? 0) > 0) refetch();
-    }).catch(() => { /* the list still shows what is there */ });
-  }, [propertyId, isRequisitionList]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!pid || !isRequisitionList || syncedRequisitionProperties.has(pid)) return;
+    syncedRequisitionProperties.add(pid);
+    stockService
+      .syncRequisitionItems(pid)
+      .then((res) => {
+        if (res.success && (res.data?.added ?? 0) > 0) itemsQ.refetch();
+      })
+      .catch(() => undefined);
+  }, [pid, isRequisitionList]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── Computed ────────────────────────────────────────────────────────────────
-  // Inventory with a filter: show the server's result once it is for the current filter.
-  // Until then (debounce / loading), filter the full list locally so the list stays visible.
-  const serverResultIsCurrent =
-    serverFilterActive && !!serverFilteredItems && !serverFilterIsPlaceholder && debouncedSearch === searchQuery.trim();
-  const listItems = activeTab === "old"
-    ? oldItems
-    : serverResultIsCurrent
-      ? serverFilteredItems
-      : items.length > 0 || !serverFilteredItems ? items : serverFilteredItems;
-  const filteredItems = useMemo(() => {
-    let result = listItems;
-    if (serverResultIsCurrent) return result;
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      result = result.filter(
-        (i) =>
-          i.name.toLowerCase().includes(q) ||
-          (i.item_code || "").toLowerCase().includes(q),
-      );
-    }
-    if (selectedCategory) {
-      result = result.filter((i) => i.category === selectedCategory);
-    }
-    return result;
-  }, [listItems, searchQuery, selectedCategory, serverResultIsCurrent]);
-  const oldCategories = useMemo(
-    () => [...new Set(oldItems.map((i) => i.category).filter(Boolean))] as string[],
-    [oldItems]
-  );
-  const tabCategories = activeTab === "old" ? oldCategories : categories;
+  // ── Move-order cart (on-device draft shared with the scanner) ────────────────
+  const cart = useMoveCart(pid);
+  useEffect(() => {
+    if (itemsQ.data) cart.syncStock(itemsQ.data.items);
+  }, [itemsQ.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cartById = useMemo(() => new Map(cart.items.map((i) => [i.id, i])), [cart.items]);
+  const cartProblems = cart.items.filter((i) => cartRowError(i, cart.direction)).length;
 
-  const stats = useMemo(() => {
-    const total = items.length;
-    // Web counts low stock as quantity < threshold, so empty items are included.
-    const lowStock = items.filter(
-      (i) => i.quantity < (i.min_threshold || 10),
-    ).length;
-    const outOfStock = items.filter((i) => i.quantity <= 0).length;
-    // stock_items has no unit_price; the cost column is per_unit_cost (web form + reports).
-    const totalValue = items.reduce(
-      (sum, i) => sum + Number(i.quantity || 0) * Number(i.per_unit_cost || 0),
-      0,
-    );
-    return { total, lowStock, outOfStock, totalValue };
+  // ── Derived ─────────────────────────────────────────────────────────────────
+  const counts = useMemo(() => {
+    let out = 0;
+    let low = 0;
+    for (const i of items) {
+      const h = healthOf(i);
+      if (h === 'out') out++;
+      else if (h === 'low') low++;
+    }
+    return { out, low };
   }, [items]);
-
-  // ── Handlers ────────────────────────────────────────────────────────────────
-  const handleBulkImportSuccess = (count: number) => {
-    refetch();
-    toast.success(`Imported ${count} item${count === 1 ? "" : "s"}`);
-  };
-
-  // Selecting / bulk delete only where single edit + delete are offered: the property's
-  // own list on the Inventory tab (web canEditItems). The server re-checks canManageStock
-  // and refuses requisition-list / frozen Old Stock rows, as for a single delete.
-  const canSelectItems = !isRequisitionList && activeTab === "inventory";
-  const selectionMode = canSelectItems && (selecting || selectedIds.size > 0);
-  const exitSelection = useCallback(() => {
-    setSelecting(false);
-    setSelectedIds(new Set());
-  }, []);
-  useEffect(() => {
-    if (!canSelectItems) exitSelection();
-  }, [canSelectItems, exitSelection]);
-
-  const toggleSelect = useCallback((item: StockItem) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(item.id)) next.delete(item.id);
-      else next.add(item.id);
-      return next;
-    });
-  }, []);
-
-  // Stable so the memoised StockItemCard rows don't re-render on every screen update.
-  const handleItemPress = useCallback((item: StockItem) => {
-    setSelectedItem(item);
-    setShowDetailSheet(true);
-  }, []);
-
-  const qrBusyRef = React.useRef(false);
-  const handleDownloadQr = useCallback(async (item: StockItem) => {
-    if (qrBusyRef.current) return;
-    qrBusyRef.current = true;
-    setQrBusyId(item.id);
-    try {
-      const kind = await shareItemQr(
-        { id: item.id, name: item.name, item_code: item.item_code, barcode: item.barcode, category: item.category },
-        stockSettings?.propertyName || stockSettings?.propertyCode || undefined
-      );
-      if (kind === "html") {
-        toast.info("Shared as HTML", "PDF export is not available in this build. Open the file in a browser to print it.");
-      }
-    } catch (err: any) {
-      toast.fromError(err, "Couldn't create the QR code.");
-    } finally {
-      qrBusyRef.current = false;
-      setQrBusyId(null);
+  const week = useMemo(() => {
+    let added = 0;
+    let taken = 0;
+    for (const m of weekQ.data ?? []) {
+      const c = Math.abs(Number(m.quantity_change) || 0);
+      if (m.action === 'add') added += c;
+      else if (m.action === 'remove') taken += c;
     }
-  }, [stockSettings?.propertyName, stockSettings?.propertyCode]);
+    return { added: Math.round(added * 1000) / 1000, taken: Math.round(taken * 1000) / 1000 };
+  }, [weekQ.data]);
+  // "TOWER A · HOUSEKEEPING STORE": property name + the location most items carry.
+  const storeLabel = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const i of items) if (i.location?.trim()) m.set(i.location.trim(), (m.get(i.location.trim()) || 0) + 1);
+    const top = [...m.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+    return [propertyName, top].filter(Boolean).join(' · ').toUpperCase();
+  }, [items, propertyName]);
 
-  const updateStockItemQty = useCallback(
-    (itemId: string, delta: number) => {
-      const baseKey = queryKeys.property.stock(propertyId);
-      queryClient.setQueryData(baseKey, (old: any) => {
-        if (!old?.items) return old;
-        return {
-          ...old,
-          items: old.items.map((it: StockItem) =>
-            it.id === itemId
-              ? { ...it, quantity: Math.max(0, Number(it.quantity || 0) + delta) }
-              : it
-          ),
-        };
-      });
+  const list = mode === 'old' ? oldQ.data ?? [] : items;
+  const categories = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const i of list) m.set(i.category || 'Other', (m.get(i.category || 'Other') || 0) + 1);
+    return [...m.entries()].sort((a, b) => b[1] - a[1]).map(([c]) => c);
+  }, [list]);
+  const term = q.trim().toLowerCase();
+  const visible = useMemo(() => {
+    const rank = (i: StockItem) => (healthOf(i) === 'out' ? 0 : healthOf(i) === 'low' ? 1 : 2);
+    const l = list.filter(
+      (i) =>
+        (!category || (i.category || 'Other') === category) &&
+        (!restockOnly || mode === 'old' || healthOf(i) !== 'ok') &&
+        (!term || i.name.toLowerCase().includes(term) || (i.item_code || '').toLowerCase().includes(term) || (i.location || '').toLowerCase().includes(term))
+    );
+    return restockOnly ? [...l].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)) : l;
+  }, [list, category, restockOnly, term, mode]);
 
-      if (serverFilterActive) {
-        const filterKey = [...queryKeys.property.stock(propertyId), "filtered", debouncedSearch, selectedCategory];
-        queryClient.setQueryData(filterKey, (old: StockItem[] | undefined) => {
-          if (!old) return old;
-          return old.map((it: StockItem) =>
-            it.id === itemId
-              ? { ...it, quantity: Math.max(0, Number(it.quantity || 0) + delta) }
-              : it
-          );
-        });
-      }
-    },
-    [queryClient, propertyId, serverFilterActive, debouncedSearch, selectedCategory]
-  );
-
-  const handleQuickAdd = useCallback(
-    async (item: StockItem) => {
-      haptics.tap();
-      const prevBase = queryClient.getQueryData(queryKeys.property.stock(propertyId));
-      const newQty = (item.quantity || 0) + 1;
-      updateStockItemQty(item.id, 1);
-      toast.success(`${item.name}: +1 added`);
-
-      try {
-        const res = await stockService.recordMovement({
-          propertyId: propertyId as string,
-          itemId: item.id,
-          action: "add",
-          quantityChange: 1,
-          quantityBefore: item.quantity,
-          quantityAfter: newQty,
-          notes: "Quick Add (+1)",
-          userId: user?.id || undefined,
-        });
-        if (!res.success) throw new Error(String(res.error || "Failed to add stock"));
-        refetch();
-      } catch (err: any) {
-        if (prevBase) queryClient.setQueryData(queryKeys.property.stock(propertyId), prevBase);
-        toast.fromError(err, "Couldn't add stock");
-      }
-    },
-    [propertyId, user?.id, queryClient, updateStockItemQty, refetch]
-  );
-
-  const handleQuickConsume = useCallback(
-    async (item: StockItem) => {
-      if (item.quantity <= 0) {
-        haptics.notificationError();
-        toast.warning(`${item.name} is already out of stock`);
+  // ── Actions ─────────────────────────────────────────────────────────────────
+  const onAdd = useCallback(
+    (item: StockItem) => {
+      // Taking needs stock: web refuses OUT beyond current stock, so an empty item is not put in a Take order.
+      if (cart.direction === 'OUT' && (Number(item.quantity) || 0) <= 0) {
+        haptics.warning();
+        toast.warning(`${item.name} is out of stock`, 'Switch to Add stock to record a delivery.');
         return;
       }
       haptics.tap();
-      const prevBase = queryClient.getQueryData(queryKeys.property.stock(propertyId));
-      const newQty = Math.max(0, (item.quantity || 0) - 1);
-      updateStockItemQty(item.id, -1);
-      toast.info(`${item.name}: -1 consumed`);
-
-      try {
-        const res = await stockService.recordMovement({
-          propertyId: propertyId as string,
-          itemId: item.id,
-          action: "remove",
-          quantityChange: -1,
-          quantityBefore: item.quantity,
-          quantityAfter: newQty,
-          notes: "Quick Consume (-1)",
-          userId: user?.id || undefined,
+      cart.add(item);
+    },
+    [cart.direction, cart.add] // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const onStep = useCallback((id: string, d: number) => cart.step(id, d, true), [cart.step]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The scanner reads the same move-order draft on open: write the cart first so it sees every item.
+  const openScanner = useCallback(async () => {
+    await cart.flush();
+    setScanner(true);
+  }, [cart.flush]); // eslint-disable-line react-hooks/exhaustive-deps
+  const onOpen = useCallback(
+    (item: StockItem) => {
+      if (selecting) {
+        setSelectedIds((prev) => {
+          const next = new Set(prev);
+          if (next.has(item.id)) next.delete(item.id);
+          else next.add(item.id);
+          return next;
         });
-        if (!res.success) throw new Error(String(res.error || "Failed to consume stock"));
-        refetch();
-      } catch (err: any) {
-        if (prevBase) queryClient.setQueryData(queryKeys.property.stock(propertyId), prevBase);
-        toast.fromError(err, "Couldn't record stock consumption");
+        return;
       }
+      setOpenItem(item);
     },
-    [propertyId, user?.id, queryClient, updateStockItemQty, refetch]
+    [selecting]
   );
-
-  const renderStockItem = useCallback(
-    ({ item }: { item: StockItem }) => {
-      const isRequisition = isRequisitionList || activeTab === "old";
-
-      const leftActions: SwipeAction[] = !isRequisition
-        ? [
-            {
-              id: "quick-add",
-              label: "+1 Add",
-              icon: "add-circle",
-              backgroundColor: "#10B981",
-              onPress: () => handleQuickAdd(item),
-            },
-          ]
-        : [];
-
-      const rightActions: SwipeAction[] = !isRequisition
-        ? [
-            {
-              id: "quick-consume",
-              label: "Consume",
-              icon: "remove-circle",
-              backgroundColor: "#EF4444",
-              onPress: () => handleQuickConsume(item),
-            },
-            {
-              id: "move",
-              label: "Move",
-              icon: "swap-horizontal",
-              backgroundColor: "#3B82F6",
-              onPress: () => openMovementSheet(item, "remove"),
-            },
-          ]
-        : [];
-
-      return (
-        <SwipeableCard
-          leftActions={leftActions.length > 0 && !selectionMode ? leftActions : undefined}
-          rightActions={rightActions.length > 0 && !selectionMode ? rightActions : undefined}
-          containerStyle={{ marginHorizontal: 16, marginBottom: 10, borderRadius: 18 }}
-        >
-          <StockItemCard
-            item={item}
-            onPress={selectionMode ? toggleSelect : handleItemPress}
-            onLongPress={canSelectItems ? toggleSelect : undefined}
-            selectionMode={selectionMode}
-            selected={selectedIds.has(item.id)}
-            onDownloadQr={handleDownloadQr}
-            qrBusy={qrBusyId === item.id}
-            style={{ marginHorizontal: 0, marginBottom: 0 }}
-          />
-        </SwipeableCard>
-      );
-    },
-    [
-      selectionMode,
-      toggleSelect,
-      handleItemPress,
-      canSelectItems,
-      selectedIds,
-      handleDownloadQr,
-      qrBusyId,
-      isRequisitionList,
-      activeTab,
-      handleQuickAdd,
-      handleQuickConsume,
-    ]
-  );
-
-  // Guards against a double tap landing before the disabled state renders.
-  const savingRef = React.useRef(false);
-  const movementRef = React.useRef(false);
-
-  const handleAddItem = async () => {
-    if (!formName.trim() || !formQuantity.trim() || !propertyId) {
-      toast.warning("Please fill in required fields");
-      return;
-    }
-    if (savingRef.current) return;
-    savingRef.current = true;
-    setIsSaving(true);
-    try {
-      const res = await stockService.createItem({
-        property_id: propertyId as string,
-        name: formName.trim(),
-        item_code: formCode.trim() || undefined,
-        category: formCategory.trim() || undefined,
-        quantity: parseFloat(formQuantity) || 0,
-        // An explicit 0 is a real threshold; only an empty (or non-numeric) field gets the default 10
-        min_threshold:
-          formMinThreshold.trim() === "" || isNaN(parseFloat(formMinThreshold))
-            ? 10
-            : parseFloat(formMinThreshold),
-        per_unit_cost: parseFloat(formPrice) || 0,
-        unit: formUnit.trim() || undefined,
-        location: formLocation.trim() || undefined,
-        description: formDescription.trim() || undefined,
-      });
-      if (!res.success) throw new Error(String(res.error) || "Failed to add item");
-      setShowAddModal(false);
-      resetForm();
-      await refetch();
-      toast.success("Item added");
-    } catch (err: any) {
-      toast.fromError(err, "Couldn't add the item.");
-    } finally {
-      savingRef.current = false;
-      setIsSaving(false);
-    }
+  const exitSelection = () => {
+    setSelecting(false);
+    setSelectedIds(new Set());
   };
+  useEffect(() => {
+    if (!canEditItems) exitSelection();
+  }, [canEditItems]);
 
-  const handleRecordMovement = async () => {
-    if (!selectedItem || !moveQty.trim() || !propertyId) {
-      toast.warning("Please enter a quantity");
-      return;
-    }
-    // Decimal quantities allowed, like web (parseFloat, step "any").
-    const enteredQty = parseFloat(moveQty.replace(",", "."));
-    // Sub-unit entry is converted to the item's own unit (web computeBaseQuantity).
-    const qty = toBaseQuantity(enteredQty, selectedItem.unit, moveUnit);
-    if (isNaN(qty) || qty <= 0) {
-      toast.warning("Quantity must be a positive number");
-      return;
-    }
-    if (movementType === "remove" && qty > selectedItem.quantity) {
-      toast.warning("Cannot remove more than available quantity");
-      return;
-    }
-    if (movementRef.current) return;
-    movementRef.current = true;
-    setIsSubmittingMovement(true);
-    try {
-      const qtyChange = movementType === "add" ? qty : -qty;
-      const qtyAfter = selectedItem.quantity + qtyChange;
-
-      const res = await stockService.recordMovement({
-        propertyId: propertyId as string,
-        itemId: selectedItem.id,
-        action: movementType,
-        quantityChange: qtyChange,
-        quantityBefore: selectedItem.quantity,
-        quantityAfter: qtyAfter,
-        notes:
-          moveNotes.trim() ||
-          (moveUnit === "sub" && getUnitConversion(selectedItem.unit)
-            ? `${enteredQty} ${entryUnitLabel(selectedItem.unit, "sub")}`
-            : `Stock ${movementType === "add" ? "In" : "Out"}`),
-        userId: user?.id || undefined,
-      });
-
-      if (!res.success) throw new Error(String(res.error) || "Failed to record movement");
-
-      setSelectedItem((prev) =>
-        prev ? { ...prev, quantity: qtyAfter } : null,
-      );
-      setShowMovementModal(false);
-      setMoveQty("");
-      setMoveNotes("");
-      setMoveUnit("base");
-      await refetch();
-      setReportRefreshKey((k) => k + 1);
-      toast.success("Stock movement recorded");
-    } catch (err: any) {
-      toast.fromError(err, "Couldn't record the movement.");
-    } finally {
-      movementRef.current = false;
-      setIsSubmittingMovement(false);
-    }
-  };
-
-  const resetForm = () => {
-    setFormName("");
-    setFormCode("");
-    setFormCategory("");
-    setFormQuantity("");
-    setFormMinThreshold("");
-    setFormUnit("");
-    setFormPrice("");
-    setFormLocation("");
-    setFormDescription("");
-  };
-
-  const openMovementSheet = (item: StockItem, type: "add" | "remove") => {
-    setSelectedItem(item);
-    setMovementType(type);
-    setMoveUnit("base");
-    setMoveQty("");
-    setShowDetailSheet(false);
-    setShowMovementModal(true);
-  };
-
-  // Edit / delete only on the property's own list, never on a requisition list or
-  // the frozen Old Stock list (web StockItemList canEditItems). The server also
-  // checks canManageStock and the list lock.
-  const canEditItems = !isRequisitionList && activeTab === "inventory";
-
-  const handleEditItem = (item: StockItem) => {
-    setShowDetailSheet(false);
-    setEditingItem(item);
-  };
-
-  const handleDeleteItem = (item: StockItem) => {
-    Alert.alert("Delete item", `Are you sure you want to delete "${item.name}"?`, [
-      { text: "Cancel", style: "cancel" },
+  const deleteOne = (item: StockItem) => {
+    Alert.alert('Delete item', `Are you sure you want to delete "${item.name}"?`, [
+      { text: 'Cancel', style: 'cancel' },
       {
-        text: "Delete",
-        style: "destructive",
+        text: 'Delete',
+        style: 'destructive',
         onPress: async () => {
-          const res = await stockService.deleteItem(item.id, propertyId as string);
+          const res = await stockService.deleteItem(item.id, pid);
           if (!res.success) {
             toast.fromError(res.error, "Couldn't delete the item.");
             return;
           }
-          setShowDetailSheet(false);
-          setSelectedItem(null);
-          await refetch();
-          setReportRefreshKey((k) => k + 1);
-          toast.success("Item deleted");
+          cart.remove(item.id);
+          await refreshAll();
+          toast.success('Item deleted');
         },
       },
     ]);
   };
-
-  const bulkDeleteRef = React.useRef(false);
-  const handleBulkDelete = () => {
-    const ids = filteredItems.filter((i) => selectedIds.has(i.id)).map((i) => i.id);
-    if (ids.length === 0) return;
-    Alert.alert(
-      "Delete items",
-      `Are you sure you want to delete ${ids.length} item(s)? Stock movement history will be preserved.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: async () => {
-            if (bulkDeleteRef.current) return;
-            bulkDeleteRef.current = true;
-            setIsBulkDeleting(true);
-            try {
-              const deleted = await bulkDeleteStockItems(propertyId as string, ids);
-              exitSelection();
-              await refetch();
-              setReportRefreshKey((k) => k + 1);
-              toast.success(`${deleted} item(s) deleted`);
-            } catch (err: any) {
-              toast.fromError(err, "Couldn't delete the items.");
-            } finally {
-              bulkDeleteRef.current = false;
-              setIsBulkDeleting(false);
-            }
-          },
+  const bulkDelete = () => {
+    const ids = visible.filter((i) => selectedIds.has(i.id)).map((i) => i.id);
+    if (!ids.length) return;
+    Alert.alert('Delete items', `Are you sure you want to delete ${ids.length} item(s)? Stock movement history will be preserved.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          if (deleting) return;
+          setDeleting(true);
+          try {
+            const n = await bulkDeleteStockItems(pid, ids);
+            ids.forEach((id) => cart.remove(id));
+            exitSelection();
+            await refreshAll();
+            toast.success(`${n} item(s) deleted`);
+          } catch (err) {
+            toast.fromError(err, "Couldn't delete the items.");
+          } finally {
+            setDeleting(false);
+          }
         },
-      ]
-    );
+      },
+    ]);
   };
-
-  const handleShowQR = async (item: StockItem) => {
-    setShowDetailSheet(false);
-    setShowQRModal(true);
-    setIsLoadingBarcode(true);
+  const shareQr = async (item: StockItem) => {
     try {
-      const res = await stockService.getBarcode(item.id);
-      if (res.success && res.data) {
-        setBarcodeInfo(convertBarcodeData(res.data as any));
-      } else {
-        setBarcodeInfo(null);
-      }
+      const kind = await shareItemQr({ id: item.id, name: item.name, item_code: item.item_code, barcode: item.barcode, category: item.category }, propertyName);
+      if (kind === 'html') toast.info('Shared as HTML', 'PDF export is not available in this build. Open the file in a browser to print it.');
     } catch (err) {
-      console.error("Error fetching barcode:", err);
-      setBarcodeInfo(null);
-    } finally {
-      setIsLoadingBarcode(false);
+      toast.fromError(err, "Couldn't create the QR code.");
     }
   };
-
-  const handleRegenerateBarcode = async () => {
-    if (!selectedItem) return;
-    setIsLoadingBarcode(true);
-    try {
-      const res = await stockService.regenerateBarcode(selectedItem.id);
-      if (res.success && res.data) {
-        setBarcodeInfo(convertBarcodeData(res.data as any));
-        toast.success("Barcode regenerated");
-        await refetch();
-      } else {
-        throw new Error(String(res.error) || "Failed to regenerate barcode");
-      }
-    } catch (err: any) {
-      toast.fromError(err, "Couldn't regenerate the barcode.");
-    } finally {
-      setIsLoadingBarcode(false);
-    }
+  const onItemAction = (a: ItemAction, item: StockItem) => {
+    setOpenItem(null);
+    // Let the item screen close before the next sheet opens (one modal at a time).
+    setTimeout(() => {
+      if (a === 'edit') setEditItem(item);
+      else if (a === 'delete') deleteOne(item);
+      else if (a === 'qr') setCodeItem(item);
+      else shareQr(item);
+    }, 320);
+  };
+  const runTool = (t: Tool) => {
+    setTools(false);
+    setTimeout(() => {
+      if (t === 'scan') openScanner();
+      else if (t === 'select') {
+        setMode('live');
+        setSelecting(true);
+      } else if (t === 'old') {
+        exitSelection();
+        setCategory(null);
+        setRestockOnly(false);
+        setMode((m) => (m === 'old' ? 'live' : 'old'));
+      } else setModal(t);
+    }, 260);
   };
 
-  // ─── Render ─────────────────────────────────────────────────────────────────
-  const showSkeleton = isLoading && items.length === 0;
-  // Header entering animations play only on the header's first mount; after that a section that
-  // re-appears (e.g. search after leaving Reports) shows without replaying the fade.
-  const headerEnteredRef = React.useRef(false);
-  useEffect(() => {
-    if (!showSkeleton) headerEnteredRef.current = true;
-  });
-  const enterOnce = (anim: any) => (headerEnteredRef.current ? undefined : anim);
+  // ── Layout ──────────────────────────────────────────────────────────────────
+  const navSpace = Math.max(insets.bottom, 12) + 70;
+  const gap = 12;
+  const tileW = Math.floor((Math.min(width, 640) - 40 - gap) / 2);
+  const loading = itemsQ.isLoading && !itemsQ.data;
+  const loadError = !itemsQ.data && itemsQ.error;
 
-  if (showSkeleton) {
-    return (
-      <View
-        style={[
-          styles.container,
-          { backgroundColor: colors.background, paddingTop: insets.top, paddingBottom: insets.bottom },
-        ]}
-      >
-        <View style={{ flex: 1, paddingHorizontal: 16 }}>
-          <SkeletonLoader type="list" count={5} />
+  const header = (
+    <View style={{ gap: 14, marginBottom: 14 }}>
+      <View style={s.head}>
+        <View style={{ flex: 1, marginRight: 10 }}>
+          {storeLabel ? (
+            <Text style={s.eyebrow} numberOfLines={1}>
+              {storeLabel}
+            </Text>
+          ) : null}
+          <Text style={s.title}>{mode === 'old' ? 'Old stock' : 'Stock'}</Text>
         </View>
+        {mode === 'live' ? (
+          <Pressable onPress={openScanner} style={s.round} accessibilityLabel="Scan item codes">
+            <QrCode size={21} color={OC.text} />
+          </Pressable>
+        ) : null}
+        <Pressable
+          onPress={() => {
+            setSearchOpen((o) => !o);
+            if (searchOpen) setQ('');
+          }}
+          style={[s.round, searchOpen && { backgroundColor: OC.navy }]}
+          accessibilityLabel={searchOpen ? 'Close search' : 'Search items'}
+        >
+          {searchOpen ? <X size={20} color="#fff" /> : <Search size={20} color={OC.text} />}
+        </Pressable>
+        <Pressable onPress={() => setTools(true)} style={s.round} accessibilityLabel="Stock tools">
+          <MoreHorizontal size={20} color={OC.text} />
+        </Pressable>
       </View>
-    );
-  }
 
-  // Passed to FlashList as an element, not a function: a function recreated every render is
-  // treated as a new component type and remounted, which dropped focus from the search input
-  // on each keystroke and replayed the entering animations.
-  const listHeader = (
-    <>
-  {/* ── Header ── */}
-        <Animated.View
-          entering={enterOnce(FadeInUp.duration(400))}
-          style={styles.headerWrap}
-        >
-          <View style={styles.headerTop}>
-            <IconButton
-              accessibilityLabel="Go back"
-              onPress={() => router.back()}
-              style={styles.headerBackBtn}
-            >
-              <ArrowLeft size={20} color={TOKENS.text.primary} />
-            </IconButton>
-            <View style={{ flex: 1, marginLeft: 12 }}>
-              <Text style={styles.headerTitle} adjustsFontSizeToFit numberOfLines={1}>Stock Management</Text>
-              <Text style={styles.headerSubtitle} adjustsFontSizeToFit numberOfLines={1}>Inventory Overview</Text>
-            </View>
-            <View style={{ flexDirection: "row", gap: isCompact ? 5 : 8 }}>
-              <TouchableOpacity
-                style={[
-                  styles.headerIconBtn,
-                  isCompact && { width: 34, height: 34, borderRadius: 17 },
-                  { backgroundColor: "rgba(16,185,129,0.15)", borderColor: "rgba(16,185,129,0.25)" }
-                ]}
-                onPress={() => setShowScannerModal(true)}
-                activeOpacity={0.7}
-              >
-                <Scan size={isCompact ? 16 : 18} color={TOKENS.acc.green} />
-              </TouchableOpacity>
-              {canManageStockSettings && (
-              <TouchableOpacity
-                style={[styles.headerIconBtn, isCompact && { width: 34, height: 34, borderRadius: 17 }]}
-                onPress={() => setShowStockSettings(true)}
-                activeOpacity={0.7}
-                accessibilityLabel="Stock settings"
-              >
-                <Settings size={isCompact ? 16 : 18} color={TOKENS.text.secondary} />
-              </TouchableOpacity>
-              )}
-              <TouchableOpacity
-                style={[styles.headerIconBtn, isCompact && { width: 34, height: 34, borderRadius: 17 }]}
-                onPress={() => setShowHistoryModal(true)}
-                activeOpacity={0.7}
-              >
-                <History size={isCompact ? 16 : 18} color={TOKENS.text.secondary} />
-              </TouchableOpacity>
-              {!isRequisitionList && (
-              <TouchableOpacity
-                style={[styles.headerIconBtn, isCompact && { width: 34, height: 34, borderRadius: 17 }]}
-                onPress={() => setShowBulkImportModal(true)}
-                activeOpacity={0.7}
-              >
-                <Upload size={isCompact ? 16 : 18} color={TOKENS.text.secondary} />
-              </TouchableOpacity>
-              )}
-              {!isRequisitionList && (
-              <TouchableOpacity
-                style={[
-                  styles.headerIconBtn,
-                  isCompact && { width: 34, height: 34, borderRadius: 17 },
-                  {
-                    backgroundColor: "#3B82F6",
-                    borderColor: "#3B82F6",
-                  },
-                ]}
-                onPress={() => setShowAddModal(true)}
-                activeOpacity={0.7}
-              >
-                <Plus size={isCompact ? 18 : 20} color="#FFFFFF" />
-              </TouchableOpacity>
-              )}
-            </View>
-          </View>
-        </Animated.View>
-  
-        {/* ── KPI Tinted Glass Cards ── */}
-        <Animated.View
-          entering={enterOnce(FadeInUp.delay(100).duration(500))}
-          style={styles.kpiWrap}
-        >
-          <View style={styles.kpiRow}>
-            <TintedGlassCard
-              label="Total Items"
-              value={stats.total}
-              subtitle="All Items"
-              icon={<Package size={16} color={TOKENS.acc.blue} />}
-              tint="blue"
-              delay={0}
-            />
-            <TintedGlassCard
-              label="Low Stock"
-              value={stats.lowStock}
-              subtitle="Need Attention"
-              icon={<AlertTriangle size={16} color={TOKENS.acc.amber} />}
-              tint="amber"
-              delay={80}
-            />
-          </View>
-          <View style={styles.kpiRow}>
-            <TintedGlassCard
-              label="Out Of Stock"
-              value={stats.outOfStock}
-              subtitle="Not Available"
-              icon={<TrendingDown size={16} color={TOKENS.acc.roseSoft} />}
-              tint="rose"
-              delay={160}
-            />
-            <TintedGlassCard
-              label="Total Value"
-              value={formatCurrency(stats.totalValue).replace("₹", "₹")}
-              subtitle="Inventory Value"
-              icon={<Package size={16} color={TOKENS.acc.greenSoft} />}
-              tint="green"
-              isCurrency
-              delay={240}
-            />
-          </View>
-        </Animated.View>
-  
-        {/* ── Sub tabs (web StockDashboard: Inventory / Reports / Old Stock) ── */}
-        <View style={styles.tabBar}>
-          {([
-            { id: "inventory", label: "Inventory" },
-            { id: "reports", label: "Reports" },
-            ...(showOldStock ? [{ id: "old", label: "Old Stock" }] : []),
-          ] as { id: "inventory" | "reports" | "old"; label: string }[]).map((t) => (
-            <TouchableOpacity
-              key={t.id}
-              style={[styles.tabBtn, activeTab === t.id && styles.tabBtnActive]}
-              onPress={() => {
-                if (activeTab !== t.id) haptics.select();
-                setActiveTab(t.id);
-                setSelectedCategory("");
-              }}
-            >
-              <Text style={[styles.tabText, activeTab === t.id && styles.tabTextActive]}>{t.label}</Text>
-            </TouchableOpacity>
-          ))}
+      {searchOpen ? (
+        <View style={s.search}>
+          <Search size={17} color={OC.textSoft} />
+          <TextInput value={q} onChangeText={setQ} placeholder="Search item, code or location" placeholderTextColor={OC.textSoft} style={s.searchInput} autoFocus returnKeyType="search" />
+          {q ? (
+            <Pressable onPress={() => setQ('')} hitSlop={10} accessibilityLabel="Clear search">
+              <X size={16} color={OC.textMuted} />
+            </Pressable>
+          ) : null}
         </View>
+      ) : null}
 
-        {activeTab === "inventory" && items.length > 0 && !selectionMode && (
-          <View style={styles.toolbar}>
-            <TouchableOpacity style={styles.toolBtn} onPress={() => setShowQRSheet(true)} activeOpacity={0.75}>
-              <QrCode size={15} color={TOKENS.acc.blueSoft} />
-              <Text style={styles.toolBtnText}>QR PDF</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.toolBtn} onPress={() => setShowCurrentStock(true)} activeOpacity={0.75}>
-              <ClipboardList size={15} color={TOKENS.acc.blueSoft} />
-              <Text style={styles.toolBtnText}>Update Stock</Text>
-            </TouchableOpacity>
-            {canSelectItems && (
-              <TouchableOpacity
-                style={[styles.toolBtn, { flex: 0, paddingHorizontal: 14 }]}
-                onPress={() => setSelecting(true)}
-                activeOpacity={0.75}
-                accessibilityLabel="Select items"
-              >
-                <CheckSquare size={15} color={TOKENS.acc.blueSoft} />
-                <Text style={styles.toolBtnText}>Select</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        )}
-        {selectionMode && (
-          <View style={styles.toolbar}>
-            <TouchableOpacity
-              style={[styles.toolBtn, { flex: 0, paddingHorizontal: 12 }]}
-              onPress={() =>
-                setSelectedIds(
-                  filteredItems.length > 0 && filteredItems.every((i) => selectedIds.has(i.id))
-                    ? new Set()
-                    : new Set(filteredItems.map((i) => i.id))
-                )
-              }
-              activeOpacity={0.75}
-            >
-              <CheckSquare size={15} color={TOKENS.acc.blueSoft} />
-              <Text style={styles.toolBtnText}>
-                {filteredItems.length > 0 && filteredItems.every((i) => selectedIds.has(i.id)) ? "None" : "All"}
+      {isOffline ? (
+        <View style={s.offline}>
+          <CloudOff size={14} color={OC.textMuted} />
+          <Text style={s.offlineText}>Offline · showing the last loaded stock</Text>
+        </View>
+      ) : null}
+
+      {mode === 'old' ? (
+        <View style={[s.banner, { backgroundColor: '#FEF6E4' }]}>
+          <Archive size={16} color={OC.warningText} />
+          <Text style={[s.bannerText, { color: OC.warningText }]}>Your stock list before the switch to requisition items. Kept with its full history; nothing here can be changed.</Text>
+          <Pressable onPress={() => setMode('live')} hitSlop={8}>
+            <Text style={s.bannerLink}>Back</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <>
+          <StockHero added={week.added} taken={week.taken} items={items.length} loading={weekQ.isLoading} onPress={() => setModal('history')} />
+          {counts.out + counts.low > 0 ? (
+            <Pressable onPress={() => setRestockOnly((r) => !r)} style={[s.strip, restockOnly && s.stripOn]} accessibilityRole="button" accessibilityState={{ selected: restockOnly }}>
+              <View style={s.stripDot} />
+              <Text style={s.stripText} numberOfLines={1}>
+                {counts.out} out of stock · {counts.low} running low
               </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.toolBtn, { flex: 0, paddingHorizontal: 12 }]}
-              onPress={exitSelection}
-              activeOpacity={0.75}
-            >
-              <X size={15} color={TOKENS.acc.blueSoft} />
-              <Text style={styles.toolBtnText}>Cancel</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[
-                styles.toolBtn,
-                { backgroundColor: "rgba(239,68,68,0.15)", borderColor: "rgba(239,68,68,0.35)" },
-                isBulkDeleting && { opacity: 0.6 },
-              ]}
-              onPress={handleBulkDelete}
-              disabled={isBulkDeleting || selectedIds.size === 0}
-              activeOpacity={0.75}
-            >
-              {isBulkDeleting ? <ActivityIndicator size="small" color={TOKENS.acc.rose} /> : <Trash2 size={15} color={TOKENS.acc.rose} />}
-              <Text style={[styles.toolBtnText, { color: TOKENS.acc.rose }]}>Delete {selectedIds.size}</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-        {activeTab === "inventory" && isRequisitionList && (
-          <View style={[styles.infoBanner, { backgroundColor: "rgba(59,130,246,0.10)", borderColor: "rgba(59,130,246,0.25)" }]}>
-            <Text style={styles.infoBannerText}>
-              These are the items on your monthly requisition list. Delivery challans add to them automatically. Use Update Stock to enter what is in the store now.
-            </Text>
-          </View>
-        )}
-        {activeTab === "old" && (
-          <View style={[styles.infoBanner, { backgroundColor: "rgba(245,158,11,0.10)", borderColor: "rgba(245,158,11,0.25)" }]}>
-            <Archive size={14} color={TOKENS.acc.amber} />
-            <Text style={styles.infoBannerText}>
-              Your stock list before the switch to requisition items. Kept for reference with its full history. Nothing here can be changed.
-            </Text>
-          </View>
-        )}
-
-        {/* ── Search + Filter ── */}
-        {activeTab !== "reports" && (
-        <Animated.View
-          entering={enterOnce(FadeInUp.delay(300).duration(500))}
-          style={styles.searchWrap}
-        >
-          <View style={styles.searchRow}>
-            <View style={styles.searchInputWrap}>
-              <Search size={16} color={TOKENS.text.tertiary} />
-              <TextInput
-                style={styles.searchInput}
-                placeholder="Search stock..."
-                placeholderTextColor={TOKENS.text.tertiary}
-                value={searchQuery}
-                onChangeText={setSearchQuery}
-              />
-              {searchQuery.length > 0 && (
-                <IconButton
-                  accessibilityLabel="Clear search"
-                  onPress={() => setSearchQuery("")}
-                  haptic={false}
-                  style={styles.inlineIconBtn}
-                >
-                  <X size={14} color={TOKENS.text.tertiary} />
-                </IconButton>
-              )}
-            </View>
-            <TouchableOpacity
-              style={[
-                styles.filterBtn,
-                selectedCategory ? { borderColor: "rgba(59,130,246,0.40)" } : {},
-              ]}
-              onPress={() => setShowCategoryFilter(!showCategoryFilter)}
-            >
-              <Filter
-                size={16}
-                color={selectedCategory ? TOKENS.acc.blue : TOKENS.text.secondary}
-              />
-            </TouchableOpacity>
-          </View>
-  
-          {showCategoryFilter && (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.chipScroll}
-            >
-              <TouchableOpacity
-                style={[
-                  styles.categoryChip,
-                  selectedCategory === "" && styles.categoryChipActive,
-                ]}
-                onPress={() => {
-                  setSelectedCategory("");
-                  setShowCategoryFilter(false);
-                }}
-              >
-                <Text
-                  style={[
-                    styles.categoryChipText,
-                    selectedCategory === "" && styles.categoryChipTextActive,
-                  ]}
-                >
-                  All
-                </Text>
-              </TouchableOpacity>
-              {tabCategories.map((cat) => (
-                <TouchableOpacity
-                  key={cat}
-                  style={[
-                    styles.categoryChip,
-                    selectedCategory === cat && styles.categoryChipActive,
-                  ]}
-                  onPress={() => {
-                    setSelectedCategory(cat);
-                    setShowCategoryFilter(false);
-                  }}
-                >
-                  <Text
-                    style={[
-                      styles.categoryChipText,
-                      selectedCategory === cat && styles.categoryChipTextActive,
-                    ]}
-                  >
-                    {cat}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          )}
-  
-          {selectedCategory ? (
-            <View style={styles.activeFilter}>
-              <Text style={styles.activeFilterText}>{selectedCategory}</Text>
-              <IconButton
-                accessibilityLabel="Clear category filter"
-                onPress={() => setSelectedCategory("")}
-                style={styles.inlineIconBtn}
-              >
-                <X size={12} color={TOKENS.text.tertiary} />
-              </IconButton>
+              <Text style={s.stripLink}>{restockOnly ? 'Show all' : 'See list'}</Text>
+              <ChevronRight size={15} color={OC.errorText} />
+            </Pressable>
+          ) : items.length ? (
+            <View style={[s.strip, { borderColor: '#BBF7D0' }]}>
+              <View style={[s.stripDot, { backgroundColor: OC.success }]} />
+              <Text style={s.stripText}>Every item is above its minimum</Text>
             </View>
           ) : null}
-        </Animated.View>
-        )}
-        {isOffline && <CachedDataBadge style={{ marginHorizontal: 16, marginBottom: 8 }} />}
-            </>
+          {isRequisitionList ? (
+            <View style={[s.banner, { backgroundColor: '#EAF1FE' }]}>
+              <Text style={[s.bannerText, { color: '#1D4ED8' }]}>
+                Items on your monthly requisition list. Delivery challans add to them automatically; use Update stock in ⋯ to enter what is in the store now.
+              </Text>
+            </View>
+          ) : null}
+          <Segmented<Direction>
+            value={cart.direction}
+            onChange={cart.setDirection}
+            options={[
+              { key: 'OUT', label: '− Take stock' },
+              { key: 'IN', label: '+ Add stock' },
+            ]}
+          />
+        </>
+      )}
+
+      {categories.length > 1 || category || restockOnly ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20 }}>
+          {restockOnly && mode === 'live' ? <FilterChip label="Needs restock  ✕" active onPress={() => setRestockOnly(false)} /> : null}
+          <FilterChip label="All" active={!category} onPress={() => setCategory(null)} />
+          {categories.map((c) => (
+            <FilterChip key={c} label={shortCat(c)} icon={lookOf(c).Icon} active={category === c} onPress={() => setCategory(category === c ? null : c)} />
+          ))}
+        </ScrollView>
+      ) : null}
+
+      {selecting ? (
+        <View style={s.selectBar}>
+          <Pressable
+            onPress={() => setSelectedIds(visible.length && visible.every((i) => selectedIds.has(i.id)) ? new Set() : new Set(visible.map((i) => i.id)))}
+            style={s.selectBtn}
+          >
+            <CheckSquare size={15} color={OC.text} />
+            <Text style={s.selectText}>{visible.length && visible.every((i) => selectedIds.has(i.id)) ? 'None' : 'All'}</Text>
+          </Pressable>
+          <Pressable onPress={exitSelection} style={s.selectBtn}>
+            <X size={15} color={OC.text} />
+            <Text style={s.selectText}>Cancel</Text>
+          </Pressable>
+          <Pressable onPress={bulkDelete} disabled={deleting || selectedIds.size === 0} style={[s.selectBtn, s.deleteBtn, (deleting || selectedIds.size === 0) && { opacity: 0.5 }]}>
+            {deleting ? <ActivityIndicator size="small" color={OC.errorText} /> : <Trash2 size={15} color={OC.errorText} />}
+            <Text style={[s.selectText, { color: OC.errorText }]}>Delete {selectedIds.size}</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      {list.length ? (
+        <Text style={s.count}>
+          {visible.length} {visible.length === 1 ? 'item' : 'items'}
+          {term ? ` for “${q.trim()}”` : ''}
+          {restockOnly && mode === 'live' ? ' · out first' : ''}
+        </Text>
+      ) : null}
+    </View>
   );
 
+  const empty =
+    mode === 'old' && oldQ.isLoading ? (
+      <ActivityIndicator color={OC.primary} style={{ marginTop: 30 }} />
+    ) : list.length === 0 ? (
+      <View>
+        <EmptyState
+          icon={Package}
+          title={mode === 'old' ? 'No old stock items' : isRequisitionList ? 'No requisition items yet' : 'Your inventory is waiting to be added'}
+          sub={
+            mode === 'old'
+              ? undefined
+              : isRequisitionList
+                ? 'No requisitions have been requested for this property.'
+                : 'Add consumables, spare parts and tools to track stock levels.'
+          }
+        />
+        {canEditItems ? (
+          <Pressable onPress={() => setModal('add')} style={[s.cta, { alignSelf: 'center', paddingHorizontal: 24 }]}>
+            <Plus size={18} color="#fff" />
+            <Text style={s.ctaText}>Add stock item</Text>
+          </Pressable>
+        ) : null}
+      </View>
+    ) : (
+      <View style={s.noMatch}>
+        <Package size={26} color={OC.textSoft} />
+        <Text style={s.noMatchText}>{restockOnly && !term && !category ? 'Nothing is below its minimum.' : 'No item matches.'}</Text>
+        <Pressable
+          onPress={() => {
+            setQ('');
+            setCategory(null);
+            setRestockOnly(false);
+          }}
+        >
+          <Text style={s.bannerLink}>Clear filters</Text>
+        </Pressable>
+      </View>
+    );
+
+  const toolRows: { key: Tool; icon: any; label: string; sub: string; show: boolean }[] = [
+    { key: 'scan', icon: ScanLine, label: 'Scan to move', sub: 'Camera, photo or typed code into the move order', show: mode === 'live' },
+    { key: 'recount', icon: ClipboardList, label: 'Update stock', sub: 'Count what is in the store now', show: mode === 'live' && items.length > 0 },
+    { key: 'history', icon: History, label: 'History', sub: 'Latest stock movements', show: true },
+    { key: 'reports', icon: BarChart3, label: 'Reports', sub: 'Use by day, low stock, export to Excel', show: true },
+    { key: 'qr', icon: FileText, label: 'QR labels PDF', sub: 'Every item’s QR code on A4', show: items.length > 0 },
+    { key: 'add', icon: Plus, label: 'Add item', sub: 'New item on this property’s list', show: canEditItems },
+    { key: 'import', icon: Upload, label: 'Import items', sub: 'Excel / CSV upload', show: canEditItems },
+    { key: 'select', icon: CheckSquare, label: 'Select items', sub: 'Delete several items', show: canEditItems && items.length > 0 },
+    { key: 'old', icon: Archive, label: mode === 'old' ? 'Current stock list' : 'Old stock list', sub: mode === 'old' ? 'Back to the list in use' : 'Read-only list from before requisitions', show: showOldStock },
+    { key: 'settings', icon: Settings, label: 'Stock settings', sub: 'Which list each property uses', show: canManageSettings },
+  ];
+
   return (
-    <View style={styles.container}>
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-      style={[
-        styles.container,
-        {
-          backgroundColor: colors.background,
-          paddingTop: insets.top,
-          paddingBottom: Math.max(insets.bottom, 12) + 90,
-        },
-      ]}
-    >
+    <View style={{ flex: 1, backgroundColor: OC.bg }}>
       <Stack.Screen options={{ headerShown: false }} />
+      <StatusBar barStyle="dark-content" />
+      <LinearGradient colors={[OC.bgTop, OC.bg]} style={StyleSheet.absoluteFill} />
 
-{/* ── Item List ── */}
-      <FlashList
-        ListHeaderComponent={listHeader}
-        data={activeTab === "reports" ? [] : filteredItems}
-        extraData={`${activeTab}|${selectionMode}|${selectedIds.size}|${qrBusyId}`}
-        keyExtractor={(item) => item.id}
-        refreshControl={
-          <RefreshControl
-            refreshing={pullRefreshing}
-            onRefresh={onPullRefresh}
-            tintColor={colors.primary || "#3B82F6"}
-            colors={[colors.primary || "#3B82F6"]}
-            progressBackgroundColor={theme === 'dark' ? '#1E2633' : '#FFFFFF'}
-          />
-        }
-        contentContainerStyle={styles.listContent}
-        showsVerticalScrollIndicator={false}
-        estimatedItemSize={120}
-        ListEmptyComponent={
-          activeTab === "reports" ? null : activeTab === "old" && isLoadingOld ? (
-            <View style={{ paddingTop: 8 }}>
-              <SkeletonLoader type="list" count={4} />
-            </View>
-          ) : (searchQuery.trim().length > 0 || selectedCategory) ? (
-            <NoSearchResults
-              query={searchQuery || selectedCategory}
-              onClear={() => {
-                setSearchQuery("");
-                setSelectedCategory("");
-              }}
-              style={{ marginTop: 24, marginHorizontal: 16 }}
+      {loading ? (
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <ActivityIndicator color={OC.primary} />
+        </View>
+      ) : loadError ? (
+        <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 20 }}>
+          <Pressable onPress={() => itemsQ.refetch()}>
+            <EmptyState icon={CloudOff} title="Couldn't load stock" sub="Check your connection and tap to try again." />
+          </Pressable>
+        </View>
+      ) : (
+        <FlatList
+          data={visible}
+          keyExtractor={(i) => i.id}
+          numColumns={2}
+          columnWrapperStyle={{ gap }}
+          ListHeaderComponent={header}
+          ListEmptyComponent={empty}
+          contentContainerStyle={{ paddingTop: insets.top + 12, paddingHorizontal: 20, paddingBottom: navSpace + (cart.items.length ? 96 : 24), gap }}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          extraData={`${cart.items.length}|${cart.direction}|${selecting}|${selectedIds.size}|${mode}`}
+          initialNumToRender={8}
+          windowSize={7}
+          refreshControl={<RefreshControl refreshing={itemsQ.isRefetching && !itemsQ.isLoading} onRefresh={refreshAll} tintColor={OC.primary} />}
+          renderItem={({ item }) => (
+            <ItemTile
+              item={item}
+              width={tileW}
+              inCart={cartById.get(item.id)}
+              onOpen={onOpen}
+              onAdd={onAdd}
+              onStep={onStep}
+              onType={cart.typeQty}
+              readOnly={mode === 'old'}
+              selecting={selecting}
+              selected={selectedIds.has(item.id)}
             />
-          ) : (
-            <EmptyState
-              icon="cube-outline"
-              title={activeTab === "old" ? "No Archived Stock" : "Your inventory is waiting to be added"}
-              message={
-                activeTab === "old"
-                  ? "Items removed or consumed will appear in the archive log."
-                  : isRequisitionList
-                  ? "No requisitions have been requested for this property."
-                  : "Add consumables, spare parts, and tools to track stock levels accurately."
-              }
-              actionLabel={!isRequisitionList && activeTab !== "old" ? "Add Stock Item" : undefined}
-              onAction={!isRequisitionList && activeTab !== "old" ? () => setShowAddModal(true) : undefined}
-              style={{ marginTop: 24, marginHorizontal: 16 }}
-            />
-          )
-        }
-        ListFooterComponent={
-          activeTab === "reports" ? (
-            <View style={{ paddingTop: 4 }}>
-              <StockReportView propertyId={propertyId as string} refreshKey={reportRefreshKey} />
-            </View>
-          ) : activeTab === "old" ? (
-            <View style={{ paddingTop: 16 }}>
-              <StockReportView propertyId={propertyId as string} itemSource="legacy" title="Old Stock Analytics" />
-            </View>
-          ) : null
-        }
-        renderItem={renderStockItem}
+          )}
+        />
+      )}
+
+      {mode === 'live' && !selecting ? (
+        <CartBar count={cart.items.length} direction={cart.direction} problems={cartProblems} bottom={navSpace + 8} onReview={() => setReview(true)} />
+      ) : null}
+
+      {/* ── Sheets and screens ── */}
+      <MoveOrderSheet visible={review} onClose={() => setReview(false)} cart={cart} propertyId={pid} userId={user?.id} onMoved={() => refreshAll()} />
+
+      {openItem ? (
+        <RecordMovement
+          item={openItem}
+          initialKind={cart.direction === 'IN' ? 'add' : 'remove'}
+          propertyId={pid}
+          userId={user?.id}
+          readOnly={mode === 'old'}
+          canEdit={canEditItems}
+          onClose={() => setOpenItem(null)}
+          onRecorded={() => {
+            setOpenItem(null);
+            refreshAll();
+          }}
+          onAction={onItemAction}
+        />
+      ) : null}
+
+      <ItemCodeSheet item={codeItem} readOnly={mode === 'old'} onClose={() => setCodeItem(null)} onChanged={() => itemsQ.refetch()} />
+
+      <OpsSheet visible={tools} onClose={() => setTools(false)} title="Stock tools">
+        <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8, paddingBottom: 4 }}>
+          {toolRows
+            .filter((t) => t.show)
+            .map((t) => (
+              <ToolRow key={t.key} icon={t.icon} label={t.label} sub={t.sub} onPress={() => runTool(t.key)} />
+            ))}
+        </ScrollView>
+      </OpsSheet>
+
+      <AddItemSheet
+        visible={modal === 'add'}
+        propertyId={pid}
+        onClose={() => setModal(null)}
+        onSaved={() => {
+          setModal(null);
+          refreshAll();
+        }}
       />
-    </KeyboardAvoidingView>
 
-      {/* ── Add Item Sheet ── */}
-      <AppSheet
-        visible={showAddModal}
-        onClose={() => {
-          setShowAddModal(false);
-          resetForm();
-        }}
-        title="Add Stock Item"
-        footer={
-          <TouchableOpacity
-            style={[styles.submitBtn, isSaving && { opacity: 0.6 }]}
-            onPress={handleAddItem}
-            disabled={isSaving}
-          >
-            {isSaving ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
-            ) : (
-              <Text style={styles.submitBtnText}>Save Stock Item</Text>
-            )}
-          </TouchableOpacity>
-        }
-      >
-        <Text style={styles.inputLabel}>Item name *</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="e.g. Hydraulic Fluid"
-          placeholderTextColor={TOKENS.text.tertiary}
-          value={formName}
-          onChangeText={setFormName}
-        />
-        <Text style={styles.inputLabel}>SKU / Item code</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="e.g. SKU-001"
-          placeholderTextColor={TOKENS.text.tertiary}
-          value={formCode}
-          onChangeText={setFormCode}
-        />
-        <Text style={styles.inputLabel}>Category</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="e.g. Lubricants"
-          placeholderTextColor={TOKENS.text.tertiary}
-          value={formCategory}
-          onChangeText={setFormCategory}
-        />
-        <View style={styles.rowInputs}>
-          <View style={styles.halfInput}>
-            <Text style={styles.inputLabel}>Initial qty *</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="0"
-              placeholderTextColor={TOKENS.text.tertiary}
-              keyboardType="decimal-pad"
-              value={formQuantity}
-              onChangeText={setFormQuantity}
-            />
-          </View>
-          <View style={styles.halfInput}>
-            <Text style={styles.inputLabel}>Min threshold</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="10"
-              placeholderTextColor={TOKENS.text.tertiary}
-              keyboardType="numeric"
-              value={formMinThreshold}
-              onChangeText={setFormMinThreshold}
-            />
-          </View>
-        </View>
-        <View style={styles.rowInputs}>
-          <View style={styles.halfInput}>
-            <Text style={styles.inputLabel}>Unit</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="litres, kg, pcs"
-              placeholderTextColor={TOKENS.text.tertiary}
-              value={formUnit}
-              onChangeText={setFormUnit}
-            />
-          </View>
-          <View style={styles.halfInput}>
-            <Text style={styles.inputLabel}>Unit price (₹)</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="0.00"
-              placeholderTextColor={TOKENS.text.tertiary}
-              keyboardType="decimal-pad"
-              value={formPrice}
-              onChangeText={setFormPrice}
-            />
-          </View>
-        </View>
-        <Text style={styles.inputLabel}>Location</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="e.g. Basement store, Rack A"
-          placeholderTextColor={TOKENS.text.tertiary}
-          value={formLocation}
-          onChangeText={setFormLocation}
-        />
-        <Text style={styles.inputLabel}>Description</Text>
-        <TextInput
-          style={[styles.input, { minHeight: 70, textAlignVertical: "top" }]}
-          placeholder="Optional notes about this item"
-          placeholderTextColor={TOKENS.text.tertiary}
-          multiline
-          value={formDescription}
-          onChangeText={setFormDescription}
-        />
-      </AppSheet>
-
-      {/* ── Item Detail Sheet ── */}
-      <AppSheet
-        visible={showDetailSheet && !!selectedItem}
-        onClose={() => setShowDetailSheet(false)}
-        title={selectedItem?.name}
-        subtitle={selectedItem ? `${selectedItem.item_code || "No SKU"} · ${selectedItem.category || "Uncategorized"}` : undefined}
-      >
-        {selectedItem && (
-          <>
-            <View style={styles.detailStatsRow}>
-              <View style={styles.detailStatCard}>
-                <Text style={styles.detailStatValue}>
-                  {selectedItem.quantity}
-                </Text>
-                <Text style={styles.detailStatLabel}>Current qty</Text>
-              </View>
-              <View style={styles.detailStatCard}>
-                <Text style={styles.detailStatValue}>
-                  {selectedItem.min_threshold || 10}
-                </Text>
-                <Text style={styles.detailStatLabel}>Min threshold</Text>
-              </View>
-              <View style={styles.detailStatCard}>
-                <Text style={styles.detailStatValue}>
-                  {selectedItem.unit || "-"}
-                </Text>
-                <Text style={styles.detailStatLabel}>Unit</Text>
-              </View>
-              <View style={styles.detailStatCard}>
-                <Text style={styles.detailStatValue}>
-                  {formatCurrency(Number(selectedItem.per_unit_cost || 0))}
-                </Text>
-                <Text style={styles.detailStatLabel}>Unit price</Text>
-              </View>
-            </View>
-            <View
-              style={[
-                styles.valueBanner,
-                { backgroundColor: "rgba(59,130,246,0.12)" },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.valueBannerLabel,
-                  { color: TOKENS.text.secondary },
-                ]}
-              >
-                Total value
-              </Text>
-              <Text style={[styles.valueBannerValue, { color: TOKENS.acc.blue }]}>
-                {formatCurrency(
-                  Number(selectedItem.quantity || 0) * Number(selectedItem.per_unit_cost || 0),
-                )}
-              </Text>
-            </View>
-            {activeTab !== "old" && (
-            <View style={styles.actionBtns}>
-              <TouchableOpacity
-                style={[
-                  styles.actionBtn,
-                  { backgroundColor: "rgba(16,185,129,0.15)" },
-                ]}
-                onPress={() => openMovementSheet(selectedItem, "add")}
-              >
-                <ArrowUpCircle size={20} color={TOKENS.acc.green} />
-                <Text style={[styles.actionBtnText, { color: TOKENS.acc.green }]}>
-                  Add stock
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[
-                  styles.actionBtn,
-                  { backgroundColor: "rgba(239,68,68,0.15)" },
-                ]}
-                onPress={() => openMovementSheet(selectedItem, "remove")}
-              >
-                <ArrowDownCircle size={20} color={TOKENS.acc.roseSoft} />
-                <Text style={[styles.actionBtnText, { color: TOKENS.acc.roseSoft }]}>
-                  Remove stock
-                </Text>
-              </TouchableOpacity>
-            </View>
-            )}
-            {canEditItems && (
-            <View style={styles.actionBtns}>
-              <TouchableOpacity
-                style={[styles.actionBtn, { backgroundColor: "rgba(59,130,246,0.15)" }]}
-                onPress={() => handleEditItem(selectedItem)}
-              >
-                <Pencil size={18} color={TOKENS.acc.blue} />
-                <Text style={[styles.actionBtnText, { color: TOKENS.acc.blue }]}>Edit</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.actionBtn, { backgroundColor: "rgba(239,68,68,0.10)" }]}
-                onPress={() => handleDeleteItem(selectedItem)}
-              >
-                <Trash2 size={18} color={TOKENS.acc.rose} />
-                <Text style={[styles.actionBtnText, { color: TOKENS.acc.rose }]}>Delete</Text>
-              </TouchableOpacity>
-            </View>
-            )}
-            <TouchableOpacity
-              style={[
-                styles.qrBtn,
-                { borderColor: TOKENS.glass.line },
-              ]}
-              onPress={() => handleShowQR(selectedItem)}
-            >
-              <QrCode size={18} color={TOKENS.text.secondary} />
-              <Text
-                style={[styles.qrBtnText, { color: TOKENS.text.secondary }]}
-              >
-                Show barcode / QR
-              </Text>
-            </TouchableOpacity>
-          </>
-        )}
-      </AppSheet>
-
-      {/* ── Stock Movement Sheet ── */}
-      <AppSheet
-        visible={showMovementModal && !!selectedItem}
-        onClose={() => {
-          setShowMovementModal(false);
-          setMoveQty("");
-          setMoveNotes("");
-          setMoveUnit("base");
-        }}
-        title={movementType === "add" ? "Add stock" : "Remove stock"}
-        footer={
-          <TouchableOpacity
-            style={[
-              styles.submitBtn,
-              {
-                backgroundColor:
-                  movementType === "add" ? "#10B981" : "#EF4444",
-              },
-              isSubmittingMovement && { opacity: 0.6 },
-            ]}
-            onPress={handleRecordMovement}
-            disabled={isSubmittingMovement}
-          >
-            {isSubmittingMovement ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
-            ) : (
-              <Text style={styles.submitBtnText}>
-                {movementType === "add" ? "Add stock" : "Remove stock"}
-              </Text>
-            )}
-          </TouchableOpacity>
-        }
-      >
-        {selectedItem && (
-          <>
-            <View
-              style={[
-                styles.moveItemBanner,
-                {
-                  backgroundColor: TOKENS.glass.subtle,
-                  borderColor: TOKENS.glass.line,
-                },
-              ]}
-            >
-              <Text style={styles.moveItemName}>{selectedItem.name}</Text>
-              <Text
-                style={[
-                  styles.moveItemQty,
-                  { color: TOKENS.text.secondary },
-                ]}
-              >
-                Current: {selectedItem.quantity}{" "}
-                {selectedItem.unit || "units"}
-              </Text>
-            </View>
-            <View style={styles.movementToggle}>
-              <TouchableOpacity
-                style={[
-                  styles.toggleBtn,
-                  movementType === "add"
-                    ? {
-                        backgroundColor: "rgba(16,185,129,0.18)",
-                        borderColor: "rgba(16,185,129,0.30)",
-                      }
-                    : {
-                        backgroundColor: TOKENS.glass.subtle,
-                        borderColor: TOKENS.glass.line,
-                      },
-                ]}
-                onPress={() => {
-                  haptics.select();
-                  setMovementType("add");
-                }}
-              >
-                <ArrowUpCircle
-                  size={16}
-                  color={
-                    movementType === "add"
-                      ? TOKENS.acc.green
-                      : TOKENS.text.tertiary
-                  }
-                />
-                <Text
-                  style={[
-                    styles.toggleBtnText,
-                    {
-                      color:
-                        movementType === "add"
-                          ? TOKENS.acc.green
-                          : TOKENS.text.tertiary,
-                    },
-                  ]}
-                >
-                  Add
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[
-                  styles.toggleBtn,
-                  movementType === "remove"
-                    ? {
-                        backgroundColor: "rgba(239,68,68,0.18)",
-                        borderColor: "rgba(239,68,68,0.30)",
-                      }
-                    : {
-                        backgroundColor: TOKENS.glass.subtle,
-                        borderColor: TOKENS.glass.line,
-                      },
-                ]}
-                onPress={() => {
-                  haptics.select();
-                  setMovementType("remove");
-                }}
-              >
-                <ArrowDownCircle
-                  size={16}
-                  color={
-                    movementType === "remove"
-                      ? TOKENS.acc.roseSoft
-                      : TOKENS.text.tertiary
-                  }
-                />
-                <Text
-                  style={[
-                    styles.toggleBtnText,
-                    {
-                      color:
-                        movementType === "remove"
-                          ? TOKENS.acc.roseSoft
-                          : TOKENS.text.tertiary,
-                    },
-                  ]}
-                >
-                  Remove
-                </Text>
-              </TouchableOpacity>
-            </View>
-            {(() => {
-              const conversion = getUnitConversion(selectedItem.unit);
-              if (!conversion) return null;
-              return (
-                <>
-                  <Text style={styles.inputLabel}>Unit</Text>
-                  <View style={styles.movementToggle}>
-                    {(["base", "sub"] as const).map((u) => (
-                      <TouchableOpacity
-                        key={u}
-                        style={[
-                          styles.toggleBtn,
-                          moveUnit === u
-                            ? { backgroundColor: "rgba(59,130,246,0.18)", borderColor: "rgba(59,130,246,0.35)" }
-                            : { backgroundColor: TOKENS.glass.subtle, borderColor: TOKENS.glass.line },
-                        ]}
-                        onPress={() => {
-                          haptics.select();
-                          setMoveUnit(u);
-                          setMoveQty("");
-                        }}
-                      >
-                        <Text style={[styles.toggleBtnText, { color: moveUnit === u ? TOKENS.acc.blueSoft : TOKENS.text.tertiary }]}>
-                          {u === "base" ? conversion.label : conversion.subLabel}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                </>
-              );
-            })()}
-            <Text style={styles.inputLabel}>Quantity ({entryUnitLabel(selectedItem.unit, moveUnit)}) *</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Enter quantity"
-              placeholderTextColor={TOKENS.text.tertiary}
-              keyboardType="decimal-pad"
-              value={moveQty}
-              onChangeText={setMoveQty}
-            />
-            {movementType === "remove" && selectedItem && (
-              <Text
-                style={[
-                  styles.helperText,
-                  { color: TOKENS.text.tertiary },
-                ]}
-              >
-                Available: {selectedItem.quantity}{" "}
-                {selectedItem.unit || "units"}
-              </Text>
-            )}
-            {(() => {
-              // Result preview in the item's own unit (web StockMovementModal).
-              const entered = parseFloat(moveQty.replace(",", "."));
-              if (!moveQty.trim() || isNaN(entered) || entered <= 0) return null;
-              const base = toBaseQuantity(entered, selectedItem.unit, moveUnit);
-              const result = movementType === "add" ? selectedItem.quantity + base : Math.max(0, selectedItem.quantity - base);
-              const tooMuch = movementType === "remove" && base > selectedItem.quantity;
-              const baseUnit = cleanUnitLabel(selectedItem.unit);
-              const sign = movementType === "add" ? "+" : "−";
-              const subNote = moveUnit === "sub" ? ` (${formatQty(entered)} ${entryUnitLabel(selectedItem.unit, "sub")})` : "";
-              return (
-                <Text style={[styles.helperText, { color: tooMuch ? TOKENS.acc.roseSoft : TOKENS.text.secondary }]}>
-                  {tooMuch
-                    ? `Cannot take more than current stock (${selectedItem.quantity} ${baseUnit})`
-                    : `Result: ${selectedItem.quantity} ${sign} ${formatQty(base)} = ${formatQty(result)} ${baseUnit}${subNote}`}
-                </Text>
-              );
-            })()}
-            <Text style={styles.inputLabel}>Notes / reason</Text>
-            <TextInput
-              style={[styles.input, styles.textArea]}
-              placeholder="Optional notes..."
-              placeholderTextColor={TOKENS.text.tertiary}
-              multiline
-              numberOfLines={3}
-              value={moveNotes}
-              onChangeText={setMoveNotes}
-            />
-          </>
-        )}
-      </AppSheet>
-
-      {/* ── QR Sheet ── */}
-      <AppSheet
-        visible={showQRModal}
-        onClose={() => setShowQRModal(false)}
-        title="Item QR / Barcode"
-      >
-        {isLoadingBarcode ? (
-          <View style={styles.qrContent}>
-            <Skeleton width={160} height={160} borderRadius={20} />
-            <Skeleton width={140} height={16} style={{ marginTop: 16 }} />
-            <Skeleton width={100} height={12} style={{ marginTop: 8 }} />
-          </View>
-        ) : barcodeInfo ? (
-          <View style={styles.qrContent}>
-            <View style={styles.qrPlaceholder}>
-              <QrCode size={64} color={TOKENS.text.tertiary} />
-              <Text style={[styles.qrItemCode, { color: TOKENS.text.tertiary }]}>
-                {barcodeInfo.barcode || selectedItem?.item_code || selectedItem?.id}
-              </Text>
-            </View>
-            <Text style={[styles.qrName, { color: TOKENS.text.primary }]}>
-              {barcodeInfo.item_name || selectedItem?.name}
-            </Text>
-            <Text style={[styles.qrCategory, { color: TOKENS.text.secondary }]}>
-              {selectedItem?.category || "Uncategorized"}
-            </Text>
-            {barcodeInfo.qr_code_data && (
-              <Text
-                style={[
-                  styles.qrCategory,
-                  {
-                    color: TOKENS.text.tertiary,
-                    fontSize: 10,
-                    marginTop: 8,
-                  },
-                ]}
-                numberOfLines={2}
-              >
-                {barcodeInfo.qr_code_data}
-              </Text>
-            )}
-            <View style={styles.qrActions}>
-              {activeTab !== "old" && (
-              <TouchableOpacity
-                style={[styles.qrActionBtn, { backgroundColor: "rgba(59,130,246,0.15)" }]}
-                onPress={handleRegenerateBarcode}
-                disabled={isLoadingBarcode}
-              >
-                <RefreshCw size={14} color={TOKENS.acc.blue} />
-                <Text style={[styles.qrActionText, { color: TOKENS.acc.blue }]}>
-                  Regenerate
-                </Text>
-              </TouchableOpacity>
-              )}
-            </View>
-          </View>
-        ) : (
-          <View style={styles.qrContent}>
-            <Text style={[styles.qrCategory, { color: TOKENS.text.secondary }]}>
-              No barcode info available
-            </Text>
-            {selectedItem && activeTab !== "old" && (
-              <TouchableOpacity
-                style={[styles.qrActionBtn, { backgroundColor: "rgba(59,130,246,0.15)", marginTop: 16 }]}
-                onPress={handleRegenerateBarcode}
-                disabled={isLoadingBarcode}
-              >
-                <RefreshCw size={14} color={TOKENS.acc.blue} />
-                <Text style={[styles.qrActionText, { color: TOKENS.acc.blue }]}>
-                  Generate Barcode
-                </Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        )}
-      </AppSheet>
       <CurrentStockModal
-        visible={showCurrentStock}
-        propertyId={propertyId as string}
+        visible={modal === 'recount'}
+        propertyId={pid}
         items={items}
-        onClose={() => setShowCurrentStock(false)}
+        onClose={() => setModal(null)}
         onSaved={async (updated) => {
-          setShowCurrentStock(false);
-          await refetch();
-          setReportRefreshKey((k) => k + 1);
-          toast.success(`Stock updated for ${updated} item${updated === 1 ? "" : "s"}`);
+          setModal(null);
+          await refreshAll();
+          toast.success(`Stock updated for ${updated} item${updated === 1 ? '' : 's'}`);
         }}
       />
 
-      <StockQRSheetModal
-        visible={showQRSheet}
-        items={items}
-        propertyName={propertyName}
-        onClose={() => setShowQRSheet(false)}
-      />
+      <StockQRSheetModal visible={modal === 'qr'} items={items} propertyName={propertyName} onClose={() => setModal(null)} />
+
+      <StockHistoryModal visible={modal === 'history'} onClose={() => setModal(null)} movements={historyQ.data ?? []} />
+
+      <Modal visible={modal === 'reports'} animationType="slide" onRequestClose={() => setModal(null)} statusBarTranslucent>
+        <View style={{ flex: 1, backgroundColor: OC.bg }}>
+          <ScrollView contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + 24 }}>
+            <View style={[s.head, { paddingHorizontal: 20, marginBottom: 12 }]}>
+              <Pressable onPress={() => setModal(null)} style={s.round} accessibilityLabel="Back">
+                <ChevronLeft size={22} color={OC.text} />
+              </Pressable>
+              <View style={{ flex: 1, marginLeft: 12 }}>
+                <Text style={[s.title, { fontSize: 22, lineHeight: 28 }]}>Reports</Text>
+                {propertyName ? <Text style={s.count}>{propertyName}</Text> : null}
+              </View>
+            </View>
+            {modal === 'reports' ? (
+              mode === 'old' ? (
+                <StockReportView propertyId={pid} itemSource="legacy" title="Old Stock Analytics" />
+              ) : (
+                <StockReportView propertyId={pid} refreshKey={reportKey} />
+              )
+            ) : null}
+          </ScrollView>
+        </View>
+      </Modal>
 
       <StockItemEditModal
-        visible={!!editingItem}
-        propertyId={propertyId as string}
-        item={editingItem as any}
-        onClose={() => setEditingItem(null)}
+        visible={!!editItem}
+        propertyId={pid}
+        item={editItem}
+        onClose={() => setEditItem(null)}
         onSaved={async () => {
-          setEditingItem(null);
-          await refetch();
-          toast.success("Item updated");
+          setEditItem(null);
+          await refreshAll();
+          toast.success('Item updated');
         }}
       />
 
       <StockSettingsModal
-        visible={showStockSettings}
-        organizationId={stockSettings?.organizationId ?? null}
-        onClose={() => setShowStockSettings(false)}
-        onChanged={(changedPropertyId) => {
-          if (changedPropertyId === propertyId) {
-            setActiveTab("inventory");
-            refetch();
-            refetchSettings();
+        visible={modal === 'settings'}
+        organizationId={settings?.organizationId ?? null}
+        onClose={() => setModal(null)}
+        onChanged={(changed) => {
+          if (changed === pid) {
+            setMode('live');
+            refreshAll();
           }
         }}
       />
 
-{/* ─── Bulk Import Modal ───────────────────────────────────────────────────────── */}
       <BulkImportModal
-        visible={showBulkImportModal}
-        onClose={() => setShowBulkImportModal(false)}
-        onSuccess={handleBulkImportSuccess}
-        propertyId={propertyId as string}
-      />
-
-      <StockHistoryModal
-        visible={showHistoryModal}
-        onClose={() => setShowHistoryModal(false)}
-        movements={movements}
-      />
-
-      {/* ─── Stock Scanner Modal ───────────────────────────────────────────────── */}
-      <StockScannerModal
-        isOpen={showScannerModal}
-        onClose={() => {
-          setShowScannerModal(false);
-          refetch();
+        visible={modal === 'import'}
+        onClose={() => setModal(null)}
+        onSuccess={(n: number) => {
+          refreshAll();
+          toast.success(`Imported ${n} item${n === 1 ? '' : 's'}`);
         }}
-        propertyId={propertyId as string}
+        propertyId={pid}
+      />
+
+      <StockScannerModal
+        isOpen={scanner}
+        onClose={() => {
+          setScanner(false);
+          // The scanner saves / clears the same move-order draft: pick up what it left.
+          cart.reload();
+          refreshAll();
+        }}
+        propertyId={pid}
         userId={user?.id}
       />
     </View>
   );
 }
 
-// ─── Stock Item Card (memoized for FlashList) ─────────────────────────────────
-
-interface StockItemCardProps {
-  item: StockItem;
-  onPress: (item: StockItem) => void;
-  /** Long-press starts multi-select (only where items can be deleted). */
-  onLongPress?: (item: StockItem) => void;
-  selectionMode?: boolean;
-  selected?: boolean;
-  /** Per-row "Download QR" (web: shown when the item has a barcode). */
-  onDownloadQr?: (item: StockItem) => void;
-  qrBusy?: boolean;
-  style?: any;
-}
-
-const StockItemCard = React.memo(function StockItemCard({
-  item,
-  onPress,
-  onLongPress,
-  selectionMode,
-  selected,
-  onDownloadQr,
-  qrBusy,
-  style,
-}: StockItemCardProps) {
-  const { TOKENS, styles } = useStockStyles();
-  const status = getStockStatus(item);
-  const palette = STATUS_COLORS[status];
-
+function ToolRow({ icon: Icon, label, sub, onPress }: { icon: any; label: string; sub: string; onPress: () => void }) {
   return (
-    <TouchableOpacity
-      style={[
-        styles.itemCard,
-        { borderLeftColor: palette.bg },
-        selected && { borderColor: "#3B82F6", borderWidth: 2 },
-        style,
-      ]}
-      onPress={() => onPress(item)}
-      onLongPress={onLongPress ? () => onLongPress(item) : undefined}
-      activeOpacity={0.85}
-      accessibilityState={selectionMode ? { selected: !!selected } : undefined}
-    >
-      <View style={styles.itemRow}>
-        {selectionMode ? (
-          selected ? <CheckSquare size={20} color="#3B82F6" /> : <Square size={20} color={TOKENS.text.tertiary} />
-        ) : null}
-        <View
-          style={[styles.itemIconWrap, { backgroundColor: palette.surface }]}
-        >
-          <Package size={20} color={palette.bg} />
-        </View>
-        <View style={styles.itemContent}>
-          <Text style={styles.itemName} numberOfLines={1}>
-            {item.name}
-          </Text>
-          <Text style={styles.itemMeta}>
-            {item.item_code || "No SKU"} · {item.category || "Uncategorized"}
-          </Text>
-        </View>
-        <View style={styles.itemRight}>
-          <Text style={[styles.qtyValue, { color: palette.text }]}>
-            {item.quantity}
-          </Text>
-          <Text style={styles.itemUnit}>{item.unit || "units"}</Text>
-        </View>
-        {!selectionMode && onDownloadQr && item.barcode ? (
-          <IconButton
-            accessibilityLabel={`Download QR for ${item.name}`}
-            onPress={() => onDownloadQr(item)}
-            disabled={qrBusy}
-            size={16}
-            style={{ minWidth: 36, minHeight: 36 }}
-          >
-            {qrBusy ? <ActivityIndicator size="small" color={TOKENS.acc.green} /> : <Download size={16} color={TOKENS.acc.green} />}
-          </IconButton>
-        ) : null}
-        {!selectionMode && <ChevronRight size={16} color={TOKENS.text.tertiary} />}
+    <Pressable onPress={onPress} style={({ pressed }) => [s.toolRow, pressed && { opacity: 0.8 }]} accessibilityRole="button">
+      <View style={s.toolIcon}>
+        <Icon size={18} color={OC.text} />
       </View>
-    </TouchableOpacity>
-  );
-});
-
-// ─── Tinted Glass Card Sub-component ──────────────────────────────────────────
-
-function TintedGlassCard({
-  label,
-  value,
-  subtitle,
-  icon,
-  tint,
-  isCurrency,
-  delay = 0,
-}: {
-  label: string;
-  value: string | number;
-  subtitle?: string;
-  icon: React.ReactNode;
-  tint: "blue" | "green" | "amber" | "rose";
-  isCurrency?: boolean;
-  delay?: number;
-}) {
-  const { TOKENS, styles } = useStockStyles();
-  const tintDef = TOKENS.tint[tint];
-
-  // Sparkline points for each tint
-  const sparklineColors: Record<string, string> = {
-    blue: '#3B82F6',
-    green: '#10B981',
-    amber: '#F59E0B',
-    rose: '#EF4444',
-  };
-  const sparkColor = sparklineColors[tint] || '#3B82F6';
-
-  return (
-    <Animated.View
-      entering={FadeInUp.delay(delay).duration(500)}
-      style={{ flex: 1 }}
-    >
-      <View style={[styles.tintedCard, TOKENS.shadow.card]}>
-        <SafeBlurView
-          intensity={40}
-          style={StyleSheet.absoluteFill}
-          tint={TOKENS.isDark ? "dark" : "light"}
-        />
-        <LinearGradient
-          colors={[
-            tintDef.start,
-            TOKENS.glass.bg,
-            tintDef.end,
-            TOKENS.isDark ? "rgba(0,0,0,0.15)" : "rgba(15,23,42,0.03)",
-          ]}
-          locations={[0, 0.3, 0.7, 1]}
-          style={StyleSheet.absoluteFill}
-        />
-        <View style={styles.tintedCardInner}>
-          {/* Top: icon + label */}
-          <View style={styles.tintedCardHeader}>
-            <View
-              style={[
-                styles.tintedIconWrap,
-                { backgroundColor: TOKENS.glass.highlight },
-              ]}
-            >
-              {icon}
-            </View>
-            <Text style={styles.tintedLabel}>{label}</Text>
-          </View>
-          {/* Bottom: value+subtitle left, sparkline right */}
-          <View style={styles.tintedCardBottom}>
-            <View style={styles.tintedCardValueCol}>
-              <Text
-                style={[styles.tintedValue, isCurrency && { fontSize: 20 }]}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.65}
-              >
-                {value}
-              </Text>
-              {subtitle && (
-                <Text style={styles.tintedSubtitle} numberOfLines={1}>{subtitle}</Text>
-              )}
-            </View>
-            {/* Decorative sparkline */}
-            <View style={styles.sparklineWrap}>
-              <View style={[styles.sparklineLine, { backgroundColor: sparkColor + '30' }]}>
-                <View style={[
-                  styles.sparklineDot,
-                  { backgroundColor: sparkColor, left: tint === 'rose' ? '20%' : '80%' as any }
-                ]} />
-                <View style={[
-                  styles.sparklineGlow,
-                  { backgroundColor: sparkColor + '40' }
-                ]} />
-              </View>
-            </View>
-          </View>
-        </View>
+      <View style={{ flex: 1, marginLeft: 12 }}>
+        <Text style={s.toolLabel}>{label}</Text>
+        <Text style={s.toolSub}>{sub}</Text>
       </View>
-    </Animated.View>
+      <ChevronRight size={17} color={OC.textSoft} />
+    </Pressable>
   );
 }
 
-// ─── Styles ───────────────────────────────────────────────────────────────────
-
-const createStyles = (TOKENS: ReturnType<typeof makeTokens>) => StyleSheet.create({
-  container: { flex: 1 },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    gap: 16,
-  },
-  loadingText: {
-    fontSize: 14,
-    fontFamily: "Urbanist-Medium",
-    color: TOKENS.text.secondary,
-  },
-
-  // Header
-  headerWrap: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 16 },
-  headerTop: { flexDirection: "row", alignItems: "center" },
-  headerTitle: {
-    fontSize: 20,
-    fontFamily: "Poppins-Bold",
-    color: TOKENS.text.primary,
-    letterSpacing: -0.5,
-  },
-  headerSubtitle: {
-    fontSize: 12,
-    fontFamily: "Urbanist-Medium",
-    color: TOKENS.text.secondary,
-    marginTop: 2,
-  },
-  headerBackBtn: {
-    width: 40,
-    height: 40,
-    minWidth: 40,
-    minHeight: 40,
-    borderRadius: 20,
-    backgroundColor: TOKENS.glass.line,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  headerIconBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: TOKENS.glass.bg,
-    borderWidth: 1,
-    borderColor: TOKENS.glass.line,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-
-  // KPI Tinted Glass Cards
-  kpiWrap: { paddingHorizontal: 20, gap: 10, marginBottom: 18 },
-  kpiRow: { flexDirection: "row", gap: 10 },
-  tintedCard: {
-    borderRadius: TOKENS.radius.card,
-    borderWidth: 1,
-    borderColor: TOKENS.glass.border,
-    overflow: "hidden",
-    minHeight: 106,
-  },
-  tintedCardInner: { padding: 12, position: "relative", zIndex: 1, flex: 1 },
-  tintedCardHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginBottom: 8,
-  },
-  tintedIconWrap: {
-    width: 30,
-    height: 30,
-    borderRadius: 10,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  tintedLabel: {
-    fontFamily: "Urbanist-Bold",
-    fontSize: 11,
-    color: TOKENS.text.secondary,
-    letterSpacing: 0.8,
-    textTransform: "capitalize",
-  },
-  tintedCardBottom: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    justifyContent: "space-between",
-    flex: 1,
-  },
-  tintedCardValueCol: {
-    flex: 1,
-  },
-  tintedValue: {
-    fontFamily: "Poppins-Bold",
-    fontSize: 24,
-    color: TOKENS.text.primary,
-    letterSpacing: -0.5,
-    lineHeight: 28,
-  },
-  tintedSubtitle: {
-    fontFamily: "Urbanist-Medium",
-    fontSize: 11,
-    color: TOKENS.text.tertiary,
-    marginTop: 2,
-  },
-  sparklineWrap: {
-    width: 60,
-    height: 30,
-    justifyContent: "flex-end",
-    alignItems: "center",
-    marginBottom: 4,
-  },
-  sparklineLine: {
-    width: "100%",
-    height: 2,
-    borderRadius: 1,
-    position: "relative",
-  },
-  sparklineDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    position: "absolute",
-    top: -2,
-  },
-  sparklineGlow: {
-    width: 20,
-    height: 12,
-    borderRadius: 6,
-    position: "absolute",
-    top: -5,
-    right: 0,
-    opacity: 0.5,
-  },
-
-  // Search
-  searchWrap: { paddingHorizontal: 20, marginBottom: 14 },
-  searchRow: { flexDirection: "row", gap: 10, marginBottom: 10 },
-  searchInputWrap: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    borderRadius: TOKENS.radius.card,
-    borderWidth: 1,
-    borderColor: TOKENS.glass.border,
-    backgroundColor: TOKENS.glass.bg,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    gap: 10,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
-    fontFamily: "Urbanist-Regular",
-    color: TOKENS.text.primary,
-  },
-  filterBtn: {
-    width: 46,
-    height: 46,
-    borderRadius: TOKENS.radius.card,
-    borderWidth: 1,
-    borderColor: TOKENS.glass.border,
-    backgroundColor: TOKENS.glass.bg,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  chipScroll: { paddingRight: 20, gap: 8 },
-  categoryChip: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: TOKENS.radius.chip,
-    backgroundColor: TOKENS.glass.bg,
-    borderWidth: 1,
-    borderColor: TOKENS.glass.line,
-  },
-  categoryChipActive: {
-    backgroundColor: "rgba(59,130,246,0.20)",
-    borderColor: "rgba(59,130,246,0.40)",
-  },
-  categoryChipText: {
-    fontSize: 12,
-    fontFamily: "Urbanist-Medium",
-    color: TOKENS.text.secondary,
-  },
-  categoryChipTextActive: {
-    color: TOKENS.text.primary,
-    fontFamily: "Urbanist-Bold",
-  },
-  activeFilter: { flexDirection: "row", alignItems: "center", gap: 6 },
-  inlineIconBtn: { minWidth: 28, minHeight: 28, width: 28, height: 28 },
-  activeFilterText: {
-    fontSize: 12,
-    fontFamily: "Urbanist-Medium",
-    color: TOKENS.text.secondary,
-  },
-
-  // List
-  listContent: { paddingHorizontal: 20, paddingBottom: 120 },
-  tabBar: {
-    flexDirection: "row",
-    marginHorizontal: 20,
-    marginBottom: 12,
-    padding: 3,
-    borderRadius: 14,
-    backgroundColor: TOKENS.glass.subtle,
-    borderWidth: 1,
-    borderColor: TOKENS.glass.line,
-  },
-  tabBtn: { flex: 1, paddingVertical: 9, borderRadius: 11, alignItems: "center" },
-  tabBtnActive: { backgroundColor: "rgba(59,130,246,0.22)" },
-  tabText: { fontSize: 13, fontFamily: "Urbanist-Bold", color: TOKENS.text.tertiary },
-  tabTextActive: { color: TOKENS.acc.blueSoft },
-  toolbar: { flexDirection: "row", gap: 10, marginHorizontal: 20, marginBottom: 12 },
-  toolBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: "rgba(59,130,246,0.10)",
-    borderWidth: 1,
-    borderColor: "rgba(59,130,246,0.25)",
-  },
-  toolBtnText: { fontSize: 13, fontFamily: "Urbanist-Bold", color: TOKENS.acc.blueSoft },
-  infoBanner: {
-    flexDirection: "row",
-    gap: 8,
-    alignItems: "flex-start",
-    marginHorizontal: 20,
-    marginBottom: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  infoBannerText: { flex: 1, fontSize: 12, lineHeight: 17, fontFamily: "Urbanist-Medium", color: TOKENS.text.secondary },
-  emptyState: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingTop: 60,
-    gap: 12,
-  },
-  emptyTitle: {
-    fontSize: 16,
-    fontFamily: "Poppins-Bold",
-    color: TOKENS.text.secondary,
-  },
-  emptySubtitle: {
-    fontSize: 13,
-    fontFamily: "Urbanist-Regular",
-    color: TOKENS.text.tertiary,
-    textAlign: "center",
-  },
-
-  itemCard: {
-    borderRadius: TOKENS.radius.card,
-    borderLeftWidth: 3,
-    borderWidth: 1,
-    borderColor: TOKENS.glass.line,
-    backgroundColor: TOKENS.surface,
-    overflow: "hidden",
-    marginBottom: 10,
-    ...TOKENS.shadow.card,
-  },
-  itemRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: 14,
-    gap: 12,
-  },
-  itemIconWrap: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  itemContent: { flex: 1 },
-  itemName: {
-    fontSize: 15,
-    fontFamily: "Poppins-Bold",
-    color: TOKENS.text.primary,
-    marginBottom: 3,
-  },
-  itemMeta: {
-    fontSize: 11,
-    fontFamily: "Urbanist-Regular",
-    color: TOKENS.text.tertiary,
-  },
-  itemRight: { alignItems: "flex-end", marginRight: 4 },
-  qtyValue: {
-    fontSize: 22,
-    fontFamily: "Poppins-Bold",
-  },
-  itemUnit: {
-    fontSize: 10,
-    fontFamily: "Urbanist-Regular",
-    color: TOKENS.text.tertiary,
-    marginTop: 1,
-  },
-
-  // Sheets
-  inputLabel: {
-    fontSize: 11,
-    fontFamily: "Urbanist-Bold",
-    textTransform: "capitalize",
-    letterSpacing: 0.5,
-    marginBottom: 6,
-    marginTop: 12,
-    color: TOKENS.text.secondary,
-  },
-  input: {
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: TOKENS.glass.border,
-    backgroundColor: TOKENS.glass.bg,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 14,
-    fontFamily: "Urbanist-Regular",
-    color: TOKENS.text.primary,
-  },
-  textArea: { minHeight: 80, textAlignVertical: "top" },
-  rowInputs: { flexDirection: "row", gap: 12 },
-  halfInput: { flex: 1 },
-  submitBtn: {
-    borderRadius: 14,
-    paddingVertical: 16,
-    alignItems: "center",
-    marginTop: 20,
-    backgroundColor: "#3B82F6",
-  },
-  submitBtnText: {
-    color: "#FFFFFF",
-    fontSize: 15,
-    fontFamily: "Poppins-Bold",
-  },
-
-  // Detail Sheet
-  detailStatsRow: { flexDirection: "row", gap: 8, marginBottom: 14 },
-  detailStatCard: {
-    flex: 1,
-    borderRadius: 12,
-    padding: 12,
-    alignItems: "center",
-    backgroundColor: TOKENS.glass.subtle,
-    borderWidth: 1,
-    borderColor: TOKENS.glass.line,
-  },
-  detailStatValue: {
-    fontSize: 16,
-    fontFamily: "Poppins-Bold",
-    color: TOKENS.text.primary,
-  },
-  detailStatLabel: {
-    fontSize: 9,
-    fontFamily: "Urbanist-Medium",
-    textTransform: "capitalize",
-    letterSpacing: 0.3,
-    color: TOKENS.text.tertiary,
-    marginTop: 3,
-  },
-  valueBanner: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    borderRadius: 12,
-    padding: 14,
-    marginBottom: 14,
-  },
-  valueBannerLabel: {
-    fontSize: 12,
-    fontFamily: "Urbanist-Medium",
-  },
-  valueBannerValue: {
-    fontSize: 18,
-    fontFamily: "Poppins-Bold",
-  },
-  actionBtns: { flexDirection: "row", gap: 12, marginBottom: 12 },
-  actionBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    borderRadius: 14,
-    paddingVertical: 16,
-  },
-  actionBtnText: {
-    fontSize: 14,
-    fontFamily: "Poppins-Bold",
-  },
-  qrBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    borderRadius: 14,
-    borderWidth: 1,
-    paddingVertical: 14,
-    backgroundColor: TOKENS.glass.subtle,
-  },
-  qrBtnText: {
-    fontSize: 13,
-    fontFamily: "Urbanist-Medium",
-  },
-
-  // Movement
-  moveItemBanner: {
-    borderRadius: 12,
-    padding: 14,
-    marginBottom: 16,
-    borderWidth: 1,
-  },
-  moveItemName: {
-    fontSize: 16,
-    fontFamily: "Poppins-Bold",
-    color: TOKENS.text.primary,
-  },
-  moveItemQty: {
-    fontSize: 12,
-    fontFamily: "Urbanist-Medium",
-    marginTop: 2,
-  },
-  movementToggle: { flexDirection: "row", gap: 12, marginBottom: 16 },
-  toggleBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    borderRadius: 12,
-    paddingVertical: 14,
-    borderWidth: 1,
-  },
-  toggleBtnText: {
-    fontSize: 14,
-    fontFamily: "Poppins-Bold",
-  },
-  helperText: {
-    fontSize: 11,
-    fontFamily: "Urbanist-Regular",
-    marginTop: 4,
-    marginBottom: 8,
-  },
-
-  // QR Modal
-  qrContent: { alignItems: "center", paddingVertical: 20 },
-  qrPlaceholder: {
-    width: 160,
-    height: 160,
-    borderRadius: 20,
-    borderWidth: 2,
-    borderStyle: "dashed",
-    borderColor: TOKENS.glass.border,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 20,
-    backgroundColor: TOKENS.glass.subtle,
-  },
-  qrItemCode: {
-    fontSize: 11,
-    fontFamily: "Urbanist-Medium",
-    marginTop: 10,
-    letterSpacing: 1,
-  },
-  qrName: {
-    fontSize: 18,
-    fontFamily: "Poppins-Bold",
-    marginTop: 4,
-  },
-  qrCategory: {
-    fontSize: 13,
-    fontFamily: "Urbanist-Regular",
-    marginTop: 4,
-  },
-  qrActions: {
-    flexDirection: "row",
-    gap: 10,
-    marginTop: 16,
-  },
-  qrActionBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 12,
-  },
-  qrActionText: {
-    fontSize: 12,
-    fontFamily: "Urbanist-Bold",
-  },
+const s = StyleSheet.create({
+  head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  eyebrow: { fontFamily: OF.display, fontSize: 12.5, letterSpacing: 1.2, color: '#8DA0B3' },
+  title: { fontFamily: OF.display, fontSize: 30, lineHeight: 38, color: OC.text },
+  round: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', ...shadowCard },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 48, borderRadius: 16, backgroundColor: '#fff', paddingHorizontal: 14, ...shadowCard },
+  searchInput: { flex: 1, fontFamily: OF.body, fontSize: 14.5, color: OC.text, paddingVertical: 0 },
+  offline: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  offlineText: { fontFamily: OF.body, fontWeight: '600', fontSize: 12, color: OC.textMuted },
+  strip: { flexDirection: 'row', alignItems: 'center', height: 52, borderRadius: 18, backgroundColor: '#fff', borderWidth: 1.5, borderColor: '#FBCFD8', paddingHorizontal: 16 },
+  stripOn: { backgroundColor: '#FFF5F6' },
+  stripDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: '#E11D48', marginRight: 12 },
+  stripText: { flex: 1, fontFamily: OF.body, fontWeight: '600', fontSize: 14.5, color: OC.text },
+  stripLink: { fontFamily: OF.display, fontSize: 14, color: '#E11D48' },
+  banner: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, borderRadius: 16, padding: 12 },
+  bannerText: { flex: 1, fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, lineHeight: 17 },
+  bannerLink: { fontFamily: OF.display, fontSize: 13, color: OC.primaryDark },
+  count: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.textMuted },
+  selectBar: { flexDirection: 'row', gap: 8 },
+  selectBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: 14, borderRadius: 14, backgroundColor: '#fff', borderWidth: 1, borderColor: OC.border },
+  deleteBtn: { flex: 1, justifyContent: 'center', borderColor: '#FBCFD8', backgroundColor: '#FFF5F6' },
+  selectText: { fontFamily: OF.display, fontSize: 13, color: OC.text },
+  noMatch: { alignItems: 'center', gap: 8, paddingVertical: 30 },
+  noMatchText: { fontFamily: OF.body, fontWeight: '600', fontSize: 13, color: OC.textMuted },
+  cta: { flexDirection: 'row', gap: 8, height: 52, borderRadius: 18, backgroundColor: OC.navy, alignItems: 'center', justifyContent: 'center' },
+  ctaText: { fontFamily: OF.display, fontSize: 15, color: '#fff' },
+  toolRow: { flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 16, borderWidth: 1, borderColor: OC.border, backgroundColor: '#fff' },
+  toolIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: '#EEF2F5', alignItems: 'center', justifyContent: 'center' },
+  toolLabel: { fontFamily: OF.display, fontSize: 14, color: OC.text },
+  toolSub: { fontFamily: OF.body, fontWeight: '600', fontSize: 11.5, color: OC.textMuted, marginTop: 1 },
 });

@@ -486,7 +486,8 @@ export default function StockScannerModal({ isOpen, onClose, propertyId, userId 
             quantityChange,
             quantityBefore,
             quantityAfter,
-            notes: notes || `Scanned via mobile (${scanModeLabel(item.scanMode)})`,
+            // Per-item note from the move-order cart (web: item.notes || default) after the order's From/To/remarks.
+            notes: [notes, item.note?.trim()].filter(Boolean).join(' | ') || `Scanned via mobile (${scanModeLabel(item.scanMode)})`,
             userId: userId || undefined,
           });
           if (!res.success) throw new Error(cleanStockError(errorText(res.error), 'Failed to record movement'));
