@@ -548,7 +548,10 @@ export const stockService = {
         propertyId: params.propertyId,
         itemId: params.itemId,
         action: params.action,
-        quantity: Math.abs(params.quantityChange), // the backend infers sign from action
+        // add / remove: the amount (the backend infers sign from action).
+        // adjust: the new total count, which the server sets as quantity_after
+        // (saas_mobileApp_server app/api/stock/movements/route.ts; web stock/movements/route.ts:128-129).
+        quantity: params.action === 'adjust' ? params.quantityAfter : Math.abs(params.quantityChange),
         notes: params.notes,
       });
 

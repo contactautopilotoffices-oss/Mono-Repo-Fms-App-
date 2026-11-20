@@ -81,12 +81,26 @@ export async function POST(request: NextRequest) {
     const propertyId = body.propertyId || body.property_id;
     const itemId = body.itemId || body.item_id;
     const action = body.action;
-    const quantity = Math.abs(Number(body.quantity ?? body.quantity_change ?? 0));
-    if (!propertyId || !itemId || !action || !quantity) {
+    const rawQuantity = body.quantity ?? body.quantity_change;
+    if (!propertyId || !itemId || !action || rawQuantity === undefined || rawQuantity === null) {
       return NextResponse.json({ error: "Missing movement fields" }, { status: 400 });
     }
     if (!(await canManageStock(auth.user.id, propertyId))) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    // intake / outflow are the app's aliases for add / remove.
+    const normalizedAction = action === "intake" ? "add" : action === "outflow" ? "remove" : action;
+    if (!["add", "remove", "adjust"].includes(normalizedAction)) {
+      return NextResponse.json({ error: "action must be add, remove, or adjust" }, { status: 400 });
+    }
+    // Web rule (saas_one app/api/properties/[propertyId]/stock/movements/route.ts:96-103): add/remove
+    // need more than 0; adjust sets the count and may be 0, never negative. No abs(): a negative is refused.
+    const quantity = Number(rawQuantity);
+    if (!Number.isFinite(quantity) || (normalizedAction === "adjust" ? quantity < 0 : quantity <= 0)) {
+      return NextResponse.json(
+        { error: normalizedAction === "adjust" ? "quantity cannot be negative" : "quantity must be more than 0" },
+        { status: 400 }
+      );
     }
 
     const admin = createAdminClient();
@@ -105,7 +119,6 @@ export async function POST(request: NextRequest) {
     }
 
     const quantityBefore = Number(item.quantity ?? 0);
-    const normalizedAction = action === "intake" ? "add" : action === "outflow" ? "remove" : action;
     const quantityAfter =
       normalizedAction === "add" ? quantityBefore + quantity :
       normalizedAction === "remove" ? quantityBefore - quantity :

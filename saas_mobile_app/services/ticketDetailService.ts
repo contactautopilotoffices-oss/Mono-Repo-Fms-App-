@@ -108,6 +108,82 @@ export async function forceCloseTicket(ticketId: string): Promise<void> {
   if (res.error) throw new Error(serverErrorMessage(res.error, 'Failed to close request'));
 }
 
+/** POST /api/tickets/[id]/pause-work — web action 'pause_work' (assignee only, reason required). */
+export async function pauseWork(ticketId: string, reason: string): Promise<Record<string, any> | null> {
+  const res = await serverApi.post<{ ticket?: Record<string, any> }>(`/api/tickets/${ticketId}/pause-work`, {
+    reason: reason.trim(),
+  });
+  if (res.error) throw new Error(serverErrorMessage(res.error, 'Failed to pause work'));
+  return res.data?.ticket ?? null;
+}
+
+/** POST /api/tickets/[id]/resume-work — web action 'resume_work' (assignee only). */
+export async function resumeWork(ticketId: string): Promise<Record<string, any> | null> {
+  const res = await serverApi.post<{ ticket?: Record<string, any> }>(`/api/tickets/${ticketId}/resume-work`, {});
+  if (res.error) throw new Error(serverErrorMessage(res.error, 'Failed to resume work'));
+  return res.data?.ticket ?? null;
+}
+
+export interface TicketRating {
+  rating: number | null;
+  comment: string | null;
+  rated_at: string | null;
+  /** The caller raised the ticket and it is resolved / closed. */
+  can_rate: boolean;
+}
+
+/** GET /api/tickets/[id]/rating — saved rating + comment, and whether the caller may rate. */
+export async function getRating(ticketId: string): Promise<TicketRating> {
+  const res = await serverApi.get<Partial<TicketRating>>(`/api/tickets/${ticketId}/rating`);
+  if (res.error) throw new Error(serverErrorMessage(res.error, 'Failed to load rating'));
+  return {
+    rating: res.data?.rating ?? null,
+    comment: res.data?.comment ?? null,
+    rated_at: res.data?.rated_at ?? null,
+    can_rate: !!res.data?.can_rate,
+  };
+}
+
+/** POST /api/tickets/[id]/rating — raiser rates a resolved / closed ticket 1–5 (web rating route). */
+export async function rateTicket(ticketId: string, rating: number, comment?: string): Promise<Record<string, any> | null> {
+  const body: { rating: number; comment?: string } = { rating };
+  if (comment && comment.trim()) body.comment = comment.trim();
+  const res = await serverApi.post<{ ticket?: Record<string, any> }>(`/api/tickets/${ticketId}/rating`, body);
+  if (res.error) throw new Error(serverErrorMessage(res.error, 'Failed to save rating'));
+  return res.data?.ticket ?? null;
+}
+
+export interface ReclassifyResult {
+  ticket: Record<string, any> | null;
+  classification: { category: string | null; confidence: 'high' | 'low'; isVague: boolean } | null;
+}
+
+/** POST /api/tickets/[id]/reclassify — web "Re-run AI classification" (staff); also smart-assigns. */
+export async function reclassifyTicket(ticketId: string): Promise<ReclassifyResult> {
+  const res = await serverApi.post<{ ticket?: Record<string, any>; classification?: ReclassifyResult['classification'] }>(
+    `/api/tickets/${ticketId}/reclassify`,
+    {},
+  );
+  if (res.error) throw new Error(serverErrorMessage(res.error, 'Failed to re-run AI classification'));
+  return { ticket: res.data?.ticket ?? null, classification: res.data?.classification ?? null };
+}
+
+/** PATCH /api/tickets/[id]/override-classification — web manual category override (staff). */
+export async function overrideClassification(
+  ticketId: string,
+  categoryId: string,
+  skillGroupId?: string | null,
+  reason?: string,
+): Promise<Record<string, any> | null> {
+  const res = await serverApi.patch<{ ticket?: Record<string, any> }>(`/api/tickets/${ticketId}/override-classification`, {
+    category_id: categoryId,
+    skill_group_id: skillGroupId || null,
+    reason: reason?.trim() || 'Manual Admin Override',
+  });
+  if (res.error) throw new Error(serverErrorMessage(res.error, 'Failed to override classification'));
+  return res.data?.ticket ?? null;
+}
+
 /** GET /api/tickets/[id]/assets — "Asset(s) Worked On" events. Non-critical: [] on error. */
 export async function getTicketAssets(ticketId: string): Promise<LinkedAssetEvent[]> {
   const res = await serverApi.get<{ events?: LinkedAssetEvent[] }>(`/api/tickets/${ticketId}/assets`);

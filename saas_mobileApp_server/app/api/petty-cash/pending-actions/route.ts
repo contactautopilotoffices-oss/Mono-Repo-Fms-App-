@@ -44,7 +44,11 @@ export async function GET(request: NextRequest) {
     const canDisburseOrgMap = new Map<string, boolean>();
     targetOrgs.forEach(orgId => {
         const orgRoles = allMemberships.filter(m => m.organization_id === orgId).map(m => m.role);
-        const canDisburse = isMaster || orgRoles.some(r => r === 'accounts' || r === 'org_super_admin' || r === 'ops_super_admin');
+        // "To pay" / reconciliation only for the `accounts` role (org or property membership), the same
+        // rule that guards the pay action: saas_one backend/lib/pettyCash/access.ts:75 and SQL pc_finance
+        // (20261003000001_petty_cash_allocation_wallet.sql:103-105). Master admin is not a payer there either.
+        // (Web pending-actions/route.ts:42 still lists org/ops super admins; that would only show items they get a 403 on.)
+        const canDisburse = orgRoles.some(r => r === 'accounts');
         canDisburseOrgMap.set(orgId, canDisburse);
     });
 

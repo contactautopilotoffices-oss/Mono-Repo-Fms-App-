@@ -80,8 +80,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
     }
 
-    const access = await getPropertyAccess(auth.user.id, propertyId);
-    if (!access.authorized) {
+    // Web diesel-readings POST uses guardProperty (saas_one app/api/properties/[propertyId]/diesel-readings/route.ts:75):
+    // master admin or an internal (not tenant / vendor / client) member of the property or its organisation.
+    if (!(await canManageDiesel(auth.user.id, propertyId))) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

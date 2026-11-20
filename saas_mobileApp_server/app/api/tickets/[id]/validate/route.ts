@@ -41,15 +41,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    // Check ticket is pending validation
-    if (ticket.status !== "pending_validation") {
-      return NextResponse.json({
-        error: "Ticket is not pending validation"
-      }, { status: 400 });
-    }
-
-    // Verify user is a tenant (client) in this property
-    const { data: membership, error: memberError } = await admin
+    // Only a property-level TENANT may validate, and only while pending_validation.
+    // Matches saas_one app/api/tickets/[id]/route.ts:439-458 (action 'validate'):
+    // role check first, then status check, same error messages.
+    const { data: membership } = await admin
       .from("property_memberships")
       .select("role")
       .eq("property_id", ticket.property_id)
@@ -57,17 +52,16 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       .eq("is_active", true)
       .maybeSingle();
 
-    if (memberError || !membership) {
-      return NextResponse.json({
-        error: "You are not a member of this property"
-      }, { status: 403 });
-    }
-
-    const userRole = membership.role?.toUpperCase();
-    if (userRole !== "TENANT" && userRole !== "CLIENT") {
+    if (!membership || membership.role?.toUpperCase() !== "TENANT") {
       return NextResponse.json({
         error: "Only tenants can validate tickets"
       }, { status: 403 });
+    }
+
+    if (ticket.status !== "pending_validation") {
+      return NextResponse.json({
+        error: "Ticket is not pending validation"
+      }, { status: 400 });
     }
 
     const body = await request.json();

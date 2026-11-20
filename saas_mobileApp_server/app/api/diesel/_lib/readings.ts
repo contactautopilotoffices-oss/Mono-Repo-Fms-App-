@@ -67,10 +67,9 @@ export async function buildDieselReading(
   if (closingDiesel !== null && (!Number.isFinite(closingDiesel) || closingDiesel < 0)) {
     return { error: "closing_diesel_level must be a non-negative number" };
   }
-  // The tank cannot hold more at closing than it had (opening + added)
-  if (closingDiesel !== null && closingDiesel > openingDiesel + addedLitres + 1e-9) {
-    return { error: `Closing level (${closingDiesel} L) cannot exceed opening + added (${openingDiesel + addedLitres} L)` };
-  }
+  // No "closing <= opening + added" refusal: web diesel-readings POST has no such rule (it only
+  // runs checkReadings('diesel', ...), saas_one backend/lib/utilities/readingRules.ts, and treats
+  // over-capacity as a non-blocking warning). Consumption below is still clamped at 0.
 
   // Consumption is never negative (web clamps with Math.max(0, ...))
   const suppliedConsumed = body.computed_consumed_litres !== undefined && body.computed_consumed_litres !== null

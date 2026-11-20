@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser } from "@/lib/auth";
-import { UUID_RE, canApproveVisitor, getApproverContext, getUserFullName, getVisitorAccess, isOwnVisitor } from "../../_lib/vmsShared";
+import { UUID_RE, getUserFullName, getVisitorAccess, isOwnVisitor } from "../../_lib/vmsShared";
 
 const APPROVAL_STATUSES = ["pending", "approved", "rejected"];
 
@@ -11,7 +11,7 @@ const APPROVAL_STATUSES = ["pending", "approved", "rejected"];
  *
  * Port of the approval branch of web PATCH /api/vms/[propertyId] (route.ts:326-356).
  * :visitorId may be the visitor_logs row UUID or the human visitor_id (web accepts both).
- * Unlike web (UI-only check), the host-role rule (web isUserHost) is enforced here.
+ * Access matches the web server: staff approve any visitor here, hosts only their own.
  * Host notification on approval change is sent by the DB event_outbox trigger
  * (trg_vms_visitors_outbox), exactly as on web.
  */
@@ -46,22 +46,12 @@ export async function PATCH(
     const { data: visitor, error: findError } = await findQuery.maybeSingle();
     if (findError || !visitor) return NextResponse.json({ error: "Visitor not found" }, { status: 404 });
 
+    // Web server rule (saas_one app/api/vms/[propertyId]/route.ts:364-374): staff (internal member)
+    // may approve / reject any visitor at the property; a host (tenant / vendor / client) only their own
+    // (host_id, whom_to_meet_uid or exact name). The web UI-only isUserHost rule is not enforced server-side.
     if (access === "host") {
-      // Tenant / outside member: exactly web's rule — host_id, whom_to_meet_uid or exact name
       if (!isOwnVisitor(visitor, auth.user.id, await getUserFullName(auth.user.id))) {
         return NextResponse.json({ error: "Forbidden: you can only approve your own visitors" }, { status: 403 });
-      }
-    } else {
-      // Staff: web's UI rule (isUserHost), enforced here
-      const approver = await getApproverContext(auth.user.id, auth.user.email, {
-        organizationIds: [visitor.organization_id],
-        propertyIds: [propertyId],
-      });
-      if (!canApproveVisitor(visitor, approver)) {
-        return NextResponse.json(
-          { error: "Only the visitor's host, security (general visits) or a property / org admin can approve this entry" },
-          { status: 403 }
-        );
       }
     }
 

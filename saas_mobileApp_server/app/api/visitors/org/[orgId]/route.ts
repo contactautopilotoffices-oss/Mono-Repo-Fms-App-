@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getISTDateBounds } from "@/lib/timezone";
-import { UUID_RE, attachCreators, canApproveVisitor, getApproverContext, sanitizeOrTerm } from "../../_lib/vmsShared";
+import { UUID_RE, attachCreators, getUserFullName, getVisitorAccess, isOwnVisitor, sanitizeOrTerm } from "../../_lib/vmsShared";
 
 /**
  * Org roles that see the org-wide visitor dashboard. Web mounts VMSOrgVisitorDashboard
@@ -92,14 +92,20 @@ export async function GET(
 
     const rows: any[] = data ?? [];
     if (rows.length > 0) {
-      const [, approver] = await Promise.all([
+      // can_approve follows the web server approval rule (saas_one app/api/vms/[propertyId]/route.ts:364-374):
+      // staff at the visitor's property may approve any visitor there; a host only their own.
+      const userId = auth.user.id;
+      const propertyIds = [...new Set(rows.map((v) => v.property_id).filter(Boolean))] as string[];
+      const [, accessList, callerName] = await Promise.all([
         attachCreators(rows),
-        getApproverContext(auth.user.id, auth.user.email, {
-          organizationIds: [orgId],
-          propertyIds: rows.map((v) => v.property_id),
-        }),
+        Promise.all(propertyIds.map((pid) => getVisitorAccess(userId, pid))),
+        getUserFullName(userId),
       ]);
-      for (const v of rows) v.can_approve = canApproveVisitor(v, approver);
+      const accessByProperty = new Map(propertyIds.map((pid, i) => [pid, accessList[i]]));
+      for (const v of rows) {
+        const access = accessByProperty.get(v.property_id) ?? "none";
+        v.can_approve = access === "staff" || (access === "host" && isOwnVisitor(v, userId, callerName));
+      }
     }
 
     const buildStatsQuery = (q: any) => {

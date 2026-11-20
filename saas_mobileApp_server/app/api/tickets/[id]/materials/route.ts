@@ -101,7 +101,8 @@ export async function POST(
       ticket_id: ticketId,
       user_id: auth.user.id,
       comment: `[MATERIAL REQUESTED]\n${summary}`,
-      is_internal: false,
+      // Internal so tenants don't see procurement chatter; matches saas_one app/api/tickets/[id]/materials/route.ts:91.
+      is_internal: true,
       metadata: {
         material_request_id: materialRequest.id,
         assignee_uid,

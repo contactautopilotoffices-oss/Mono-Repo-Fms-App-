@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
 import { canWritePropertyMemberData } from "@/lib/authorization";
 import { notifyUser } from "@/lib/whatsapp/whatsappService";
+import { checkReadings } from "@/lib/utilities/readingRules";
 import {
   computeReadingRow,
   loadPropertyMeterNames,
@@ -89,6 +90,13 @@ export async function POST(request: NextRequest) {
     const access = await getPropertyAccess(auth.user.id, propertyId);
     if (!access.authorized) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    // Web reading rules (no negatives / non-numbers; single reading: no future date, closing >= opening
+    // when closing > 0). Same call and messages as saas_one
+    // app/api/properties/[propertyId]/electricity-readings/route.ts:179-182.
+    {
+      const invalid = checkReadings("electricity", isBatch ? body.readings : [body]);
+      if (invalid) return NextResponse.json({ error: invalid }, { status: 400 });
     }
 
     const admin = createAdminClient();

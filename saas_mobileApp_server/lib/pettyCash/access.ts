@@ -131,10 +131,9 @@ export async function resolvePettyCashAccessForUser(
       assignments.data?.some((a) => a.kind === 'approver') ||
         assigned.data?.some((a) => a.assigned_approver_id === user.id)
     ),
-    canDisburse: Boolean(
-      roles.includes('accounts') ||
-        roles.includes('org_super_admin') ||
-        assignments.data?.some((a) => a.kind === 'disburser')
-    ),
+    // Only the `accounts` role (org or property membership) may pay out, matching
+    // saas_one backend/lib/pettyCash/access.ts:75 and SQL pc_finance
+    // (saas_one supabase/migrations/20261003000001_petty_cash_allocation_wallet.sql:103-105).
+    canDisburse: roles.includes('accounts'),
   };
 }

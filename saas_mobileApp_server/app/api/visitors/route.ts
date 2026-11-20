@@ -5,8 +5,6 @@ import { getISTDateBounds } from "@/lib/timezone";
 import {
   UUID_RE,
   attachCreators,
-  canApproveVisitor,
-  getApproverContext,
   getUserFullName,
   getVisitorAccess,
   isOwnVisitor,
@@ -122,16 +120,11 @@ export async function GET(request: NextRequest) {
       await attachCreators(rows);
       for (const v of rows) v.can_approve = isOwnVisitor(v, auth.user.id, callerName);
     } else if (rows.length > 0) {
-      // Web: creator { id, full_name, email } from created_by ("Logged by")
-      // + can_approve: web isUserHost() evaluated server-side for the caller
-      const [, approver] = await Promise.all([
-        attachCreators(rows),
-        getApproverContext(auth.user.id, auth.user.email, {
-          organizationIds: rows.map((v) => v.organization_id),
-          propertyIds: [propertyId],
-        }),
-      ]);
-      for (const v of rows) v.can_approve = canApproveVisitor(v, approver);
+      // Web: creator { id, full_name, email } from created_by ("Logged by").
+      // can_approve follows the web server approval rule (saas_one app/api/vms/[propertyId]/route.ts:364-374):
+      // staff (internal member) may approve / reject any visitor at the property.
+      await attachCreators(rows);
+      for (const v of rows) v.can_approve = true;
     }
 
     // 2. Stats with the same filters
