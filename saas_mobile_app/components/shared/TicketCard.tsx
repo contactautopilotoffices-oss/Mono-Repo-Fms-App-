@@ -220,7 +220,7 @@ const TicketCard = memo(function TicketCard({
           <Text style={[styles.badgeText, { color: sStyle.text }]}>{status.replace(/_/g, ' ')}</Text>
         </View>
         {isInternal && (
-          <View style={[styles.badge, { backgroundColor: '#1E293B', borderColor: isDark ? 'rgba(255,255,255,0.18)' : '#1E293B' }]}>
+          <View style={[styles.badge, { backgroundColor: '#1D4E56', borderColor: '#1D4E56' }]}>
             <Ionicons name="lock-closed" size={10} color="#FFFFFF" />
             <Text style={[styles.badgeText, { color: '#FFFFFF' }]}>Internal</Text>
           </View>

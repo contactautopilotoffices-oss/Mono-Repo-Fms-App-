@@ -2,6 +2,7 @@
  * Ops UI primitives — cards, chips, bars and badges from Figma 00_03 / 00_04 / 00_05.
  */
 import React from 'react';
+import { GrowBar, AnimatedBar } from './Motion';
 import { View, Text, Pressable, StyleSheet, ViewStyle, StyleProp, TextStyle } from 'react-native';
 import { ChevronRight } from 'lucide-react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reanimated';
@@ -79,20 +80,17 @@ export function OBar({
   if (segments && segments.length) {
     const visible = segments.filter((x) => x.value > 0);
     return (
-      <View style={[{ flexDirection: 'row', height, gap: 3 }, style]}>
-        {visible.map((seg, i) => (
-          <View key={i} style={{ flex: Math.max(seg.value, 1.5), backgroundColor: seg.color, borderRadius: height }} />
-        ))}
-        {visible.length === 0 && <View style={{ flex: 1, backgroundColor: track, borderRadius: height }} />}
-      </View>
+      <GrowBar style={style} k={visible.map((x) => Math.round(x.value)).join('-')}>
+        <View style={{ flexDirection: 'row', height, gap: 3 }}>
+          {visible.map((seg, i) => (
+            <View key={i} style={{ flex: Math.max(seg.value, 1.5), backgroundColor: seg.color, borderRadius: height }} />
+          ))}
+          {visible.length === 0 && <View style={{ flex: 1, backgroundColor: track, borderRadius: height }} />}
+        </View>
+      </GrowBar>
     );
   }
-  const v = Math.max(0, Math.min(100, value ?? 0));
-  return (
-    <View style={[{ height, backgroundColor: track, borderRadius: height, overflow: 'hidden' }, style]}>
-      <View style={{ width: `${v}%`, height: '100%', backgroundColor: color, borderRadius: height }} />
-    </View>
-  );
+  return <AnimatedBar value={value ?? 0} color={color} track={track} height={height} style={style} />;
 }
 
 /** Property filter chip (00_04): navy pill when active, white bordered pill otherwise. */

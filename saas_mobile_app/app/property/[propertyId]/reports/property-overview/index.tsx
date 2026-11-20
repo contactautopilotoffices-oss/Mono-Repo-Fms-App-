@@ -929,7 +929,7 @@ const styles = StyleSheet.create({
   howLine: { fontFamily: 'Urbanist-Regular', fontSize: 12, lineHeight: 17, marginTop: 6 },
   loadingText: { fontFamily: 'Urbanist-Regular', fontSize: 13, marginBottom: 8 },
   errorText: { color: '#EF4444', fontFamily: 'Urbanist-Regular', fontSize: 13, marginBottom: 10 },
-  banner: { borderRadius: 18, padding: 16, marginBottom: 12, backgroundColor: '#1E293B', gap: 12 },
+  banner: { borderRadius: 18, padding: 16, marginBottom: 12, backgroundColor: '#1D4E56', gap: 12 },
   bannerIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.1)', alignItems: 'center', justifyContent: 'center' },
   bannerTitle: { color: '#FFFFFF', fontFamily: 'Poppins-Bold', fontSize: 18 },
   bannerSub: { color: '#CBD5E1', fontFamily: 'Urbanist-Regular', fontSize: 11.5 },

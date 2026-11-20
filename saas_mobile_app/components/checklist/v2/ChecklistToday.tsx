@@ -7,6 +7,7 @@
  *  - timeline rows open the run (done), start / resume (due, in progress) or a late entry (missed)
  */
 import React, { useMemo, useState } from 'react';
+import { AnimatedRing, CountUpText, GrowBar } from '@/components/ops/Motion';
 import { OpsSkeleton, OpsState, stateKind } from '@/components/ops/States';
 import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
@@ -140,32 +141,17 @@ export default function ChecklistToday(p: {
 
         {/* Day summary */}
         <Animated.View entering={FadeInDown.duration(320)} style={[s.card, s.sumCard]}>
-          <View style={{ width: 112, height: 112, alignItems: 'center', justifyContent: 'center' }}>
-            <Svg width={112} height={112} style={StyleSheet.absoluteFill}>
-              <Circle cx={56} cy={56} r={R} stroke="#E6EEF0" strokeWidth={11} fill="none" />
-              <Circle
-                cx={56}
-                cy={56}
-                r={R}
-                stroke={OC.primary}
-                strokeWidth={11}
-                fill="none"
-                strokeLinecap="round"
-                strokeDasharray={`${(done / total) * C} ${C}`}
-                transform="rotate(-90 56 56)"
-              />
-            </Svg>
-            <Text style={s.ringNum}>
-              {p.loading ? '–' : `${done}/${sum.total}`}
-            </Text>
+          <AnimatedRing size={112} stroke={11} value={p.loading ? 0 : (done / total) * 100}>
+            <CountUpText style={s.ringNum} text={p.loading ? '–' : `${done}/${sum.total}`} />
             <Text style={s.ringSub}>slots done</Text>
-          </View>
+          </AnimatedRing>
           <View style={{ flex: 1, marginLeft: 16 }}>
             <Text style={s.label}>{isToday ? 'Today' : 'This day'}</Text>
-            <Text style={s.big}>
-              {sum.onTimePct != null ? `${sum.onTimePct}%` : '—'}
+            <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
+              <CountUpText style={s.big} text={sum.onTimePct != null ? `${sum.onTimePct}%` : '—'} />
               <Text style={s.bigSub}> on time</Text>
-            </Text>
+            </View>
+            <GrowBar k={`${day}-${sum.done}-${sum.missed}`}>
             <View style={s.bar}>
               {[
                 [sum.done, OC.primary],
@@ -175,6 +161,7 @@ export default function ChecklistToday(p: {
               ].map(([v, c], i) => (Number(v) > 0 ? <View key={i} style={{ flex: Number(v), backgroundColor: c as string, borderRadius: 3 }} /> : null))}
               {sum.total === 0 ? <View style={{ flex: 1, backgroundColor: '#E6EEF0', borderRadius: 3 }} /> : null}
             </View>
+            </GrowBar>
             <View style={s.legend}>
               {[
                 ['On time', sum.done, OC.primary],

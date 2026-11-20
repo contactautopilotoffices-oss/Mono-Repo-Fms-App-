@@ -327,13 +327,13 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#0F1521',
+    backgroundColor: '#1D4E56',
     padding: 24,
   },
   processingText: {
     marginTop: 16,
     fontSize: 16,
-    color: '#708F96',
+    color: 'rgba(255,255,255,0.85)',
     textAlign: 'center',
   },
   errorText: {

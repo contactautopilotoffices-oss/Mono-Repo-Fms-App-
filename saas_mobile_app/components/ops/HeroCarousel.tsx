@@ -8,6 +8,7 @@ import Animated, { FadeIn, interpolate, interpolateColor, runOnJS, useAnimatedSc
 import { LinearGradient } from 'expo-linear-gradient';
 import { ChevronDown, ChevronRight, CalendarDays, CircleCheck, Ticket, Zap, Fuel, Droplets, Store, ShoppingCart } from 'lucide-react-native';
 import { OC, OF, OR, formatINR, heroRateColor } from './theme';
+import { CountUpText, GrowBar, AnimatedBar } from './Motion';
 import { Badge } from './primitives';
 import type { MoneyRow, Period, PurchasesSummary, TicketsSummary, UtilitySummary, VendorRevenueSummary } from './types';
 
@@ -209,7 +210,7 @@ function AllTicketsHero({ t, period, onPeriod, onOpen }: { t: TicketsSummary; pe
     <View style={{ flex: 1 }}>
       <HeroTop title="Tickets by property" chip={periodLabel(period)} onChip={() => onPeriod(period === 'today' ? 'month' : 'today')} />
       <View style={s.bigRow}>
-        <Text style={s.big}>{t.raised}</Text>
+        <CountUpText style={s.big} text={t.raised} />
         <Text style={s.bigSub}>raised · {t.resolved} resolved</Text>
       </View>
       <Text style={s.stats}>
@@ -249,20 +250,22 @@ function PropertyTicketsHero({ name, t, period, onPeriod, onOpen }: { name: stri
     <View style={{ flex: 1 }}>
       <HeroTop title="Tickets" chip={periodLabel(period)} onChip={() => onPeriod(period === 'today' ? 'month' : 'today')} />
       <View style={s.bigRow}>
-        <Text style={s.big}>{t.raised}</Text>
+        <CountUpText style={s.big} text={t.raised} />
         <Text style={s.bigSub}>raised{t.avgResolveHours != null ? ` · avg ${formatHours(t.avgResolveHours)} to resolve` : ''}</Text>
       </View>
-      <View style={{ flexDirection: 'row', height: 6, gap: 3, marginTop: 10 }}>
+      <GrowBar style={{ marginTop: 10 }} k={`${t.raised}-${t.resolved}`}>
+      <View style={{ flexDirection: 'row', height: 6, gap: 3 }}>
         {seg.filter((x) => x.v > 0).map((x) => (
           <View key={x.label} style={{ flex: x.v / total, backgroundColor: x.c, borderRadius: 3 }} />
         ))}
         {t.raised === 0 && <View style={{ flex: 1, backgroundColor: OC.heroFaint, borderRadius: 3 }} />}
       </View>
+      </GrowBar>
       <View style={{ flexDirection: 'row', marginTop: 10 }}>
         {seg.map((x) => (
           <View key={x.label} style={{ flex: 1 }}>
             <Text style={s.legendLabel}>{x.label}</Text>
-            <Text style={[s.legendValue, { color: x.c === '#fff' ? '#fff' : x.c }]}>{x.v}</Text>
+            <CountUpText style={[s.legendValue, { color: x.c === '#fff' ? '#fff' : x.c }]} text={x.v} />
           </View>
         ))}
       </View>
@@ -335,7 +338,7 @@ function UtilityHero({ title, u, unit, onOpen }: { title: string; u: UtilitySumm
       ) : (
         <>
           <View style={s.bigRow}>
-            <Text style={s.big}>{formatINR(u.total)}</Text>
+            <CountUpText style={s.big} text={formatINR(u.total)} />
             <Text style={s.bigSub}>{unit}</Text>
           </View>
           <StatLine
@@ -366,7 +369,7 @@ function PurchasesHero({ p, onOpen }: { p: PurchasesSummary; onOpen: () => void 
     <View style={{ flex: 1 }}>
       <HeroTop title="Purchases & bills" chip="This month" />
       <View style={s.bigRow}>
-        <Text style={s.big}>{formatINR(p.totalValue)}</Text>
+        <CountUpText style={s.big} text={formatINR(p.totalValue)} />
         <Text style={s.bigSub}>{p.poCount} POs this month</Text>
       </View>
       <StatLine
@@ -399,7 +402,7 @@ function VendorHero({ name, v, onOpen }: { name: string; v: VendorRevenueSummary
       ) : (
         <>
           <View style={s.bigRow}>
-            <Text style={s.big}>{formatINR(v.revenue)}</Text>
+            <CountUpText style={s.big} text={formatINR(v.revenue)} />
             <Text style={s.bigSub}>booked this month</Text>
           </View>
           <StatLine

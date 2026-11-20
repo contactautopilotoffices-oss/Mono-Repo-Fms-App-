@@ -183,7 +183,7 @@ export default function VendorRequestsTab({ propertyId, organizationId, canArran
               </>
             ) : (
               <TouchableOpacity
-                style={[styles.btn, { backgroundColor: '#0F172A' }]}
+                style={[styles.btn, { backgroundColor: '#1D4E56' }]}
                 onPress={() => {
                   setSelectedId(t.id);
                   setDetails(arranged ? t.vendor_arranged_details || '' : '');

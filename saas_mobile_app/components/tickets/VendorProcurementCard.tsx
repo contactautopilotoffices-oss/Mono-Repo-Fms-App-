@@ -11,6 +11,7 @@ import { Tag, Clock, CheckCircle2, Pencil, Check, Users } from 'lucide-react-nat
 import { OpsSheet } from '@/components/ops/Sheets';
 import { OC, OF, shadowCard } from '@/components/ops/theme';
 import { toast } from '@/lib/toast';
+import { showSuccess } from '@/components/ops/Motion';
 import { haptics } from '@/lib/haptics';
 import { getProcurementUsers, removeTicketVendorTag, tagTicketVendor } from '@/utils/api/mobileApi';
 
@@ -53,7 +54,8 @@ export function VendorTagSheet({ visible, onClose, ticket, onChanged }: { visibl
     setBusy(true);
     try {
       await tagTicketVendor(ticket.id, note.trim(), userId);
-      toast.success(isTagged ? 'Vendor request updated' : 'Procurement tagged for a vendor');
+      if (isTagged) toast.success('Vendor request updated');
+      else showSuccess({ kind: 'vendor', title: 'Procurement tagged', sub: 'They will arrange a vendor' });
       onClose();
       onChanged();
     } catch (err: any) {

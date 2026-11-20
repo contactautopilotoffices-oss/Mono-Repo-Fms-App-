@@ -45,7 +45,7 @@ export default function DefectMarksSheet({ visible, imageUrl, title, boxes, isLo
   return (
     <AppSheet visible={visible} onClose={onClose} title={title || 'Defect marks'} subtitle={activeLabel}>
       <View style={{ gap: 10, paddingBottom: 8 }}>
-        <View style={{ width: '100%', aspectRatio: aspect, borderRadius: 12, overflow: 'hidden', backgroundColor: '#0F172A' }}>
+        <View style={{ width: '100%', aspectRatio: aspect, borderRadius: 12, overflow: 'hidden', backgroundColor: '#E6EEF0' }}>
           {!!uri && (
             <ExpoImage
               source={{ uri }}

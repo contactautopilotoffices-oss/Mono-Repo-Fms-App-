@@ -30,6 +30,7 @@ import { FlashList } from "@shopify/flash-list";
 import { useGlobalSearchParams, useRouter, Stack, useFocusEffect } from "expo-router";
 import { useModuleBack } from '@/lib/useModuleBack';
 import ChecklistToday from "@/components/checklist/v2/ChecklistToday";
+import { AnimatedRing, AnimatedBar, CountUpText } from "@/components/ops/Motion";
 import ChecklistSubmitted, { type SubmittedInfo } from "@/components/checklist/v2/ChecklistSubmitted";
 import { OpsSheet } from "@/components/ops/Sheets";
 import { OC, OF, shadowCard } from "@/components/ops/theme";
@@ -2790,7 +2791,7 @@ function ChecklistScreen() {
                     <Text style={rv.cardRight}>{Math.round(progress * 100)}% · {runnerCheckedCount}/{totalItems}</Text>
                   </View>
                   <View style={rv.track}>
-                    <View style={[rv.fill, { width: `${progress * 100}%` }]} />
+                    <AnimatedBar value={progress * 100} color={OC.primary} track="transparent" height={8} />
                   </View>
                   <View style={{ flexDirection: "row", marginTop: 12 }}>
                     <View style={{ flex: 1 }}>
@@ -3540,14 +3541,10 @@ function ChecklistScreen() {
 
                 {/* AI vision inspection (or the audit score when AI is off) */}
                 <View style={[rv.card, { flexDirection: "row", alignItems: "center" }]}>
-                  <View style={{ width: 84, height: 84, alignItems: "center", justifyContent: "center" }}>
-                    <Svg width={84} height={84} style={StyleSheet.absoluteFill}>
-                      <SvgCircle cx={42} cy={42} r={R} stroke="#E6EEF0" strokeWidth={9} fill="none" />
-                      <SvgCircle cx={42} cy={42} r={R} stroke={OC.primary} strokeWidth={9} fill="none" strokeLinecap="round" strokeDasharray={`${((ringVal ?? 0) / 100) * C} ${C}`} transform="rotate(-90 42 42)" />
-                    </Svg>
-                    {evaluating && ringVal == null ? <ActivityIndicator color={OC.primary} /> : <Text style={{ fontFamily: OF.display, fontSize: 20, color: OC.text }}>{ringVal ?? "–"}</Text>}
+                  <AnimatedRing size={84} stroke={9} value={ringVal ?? 0}>
+                    {evaluating && ringVal == null ? <ActivityIndicator color={OC.primary} /> : <CountUpText style={{ fontFamily: OF.display, fontSize: 20, color: OC.text }} text={ringVal ?? "–"} />}
                     <Text style={{ fontFamily: OF.body, fontWeight: "600", fontSize: 10.5, color: OC.textMuted }}>{showAi ? "AI score" : "Audit"}</Text>
-                  </View>
+                  </AnimatedRing>
                   <View style={{ flex: 1, marginLeft: 14 }}>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                       <Text style={rv.cardLabel}>{showAi ? "AI vision inspection" : "Audit score"}</Text>

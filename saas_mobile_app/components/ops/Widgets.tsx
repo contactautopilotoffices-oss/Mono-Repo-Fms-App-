@@ -7,6 +7,7 @@ import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Check, Wallet, Wrench, UserRound, Package, Users, Briefcase, TriangleAlert } from 'lucide-react-native';
 import { OC, OF, formatINR, pct } from './theme';
+import { CountUpText, GrowBar, AnimatedBar } from './Motion';
 import { OCard, IconChip, OBar, Hairline } from './primitives';
 import type { AttendanceSummary, ChecklistsSummary, MaterialSummary, PettyCashSummary, PpmSummary, VisitorsSummary, StockSummary, RoomsSummary } from './types';
 
@@ -22,7 +23,7 @@ export function ChecklistsWidget({ c, onPress }: { c: ChecklistsSummary; onPress
         <View style={{ flex: 1, marginLeft: 12 }}>
           <Text style={s.title}>Checklists today</Text>
           <View style={s.numRow}>
-            <Text style={s.num}>{c.available ? c.done : NA}</Text>
+            <CountUpText style={s.num} text={c.available ? c.done : NA} />
             {c.available ? (
               <Text style={s.numSub}>
                 {' '}/ {c.total} <Text style={s.numSubSmall}>done · {p}%</Text>
@@ -57,7 +58,7 @@ export function PettyCashWidget({ p, onPress }: { p: PettyCashSummary; onPress: 
   const used = p.utilisedPct ?? pct(spent, given);
   return (
     <Tile onPress={onPress} icon={Wallet} tint="slate" title={p.limit ? 'Petty Cash Wallet' : 'Petty Cash Wallets'} testID="ops-widget-petty-cash">
-      <Text style={s.tileNum}>{p.available ? formatINR(p.balance) : NA}</Text>
+      <CountUpText style={s.tileNum} text={p.available ? formatINR(p.balance) : NA} />
       <Text style={s.sub} numberOfLines={1}>
         {p.available ? `with staff · ${p.wallets} ${p.wallets === 1 ? 'wallet' : 'wallets'}` : 'No wallets yet'}
       </Text>
@@ -93,7 +94,7 @@ export function PpmWidget({ p, onPress }: { p: PpmSummary; onPress: () => void }
   return (
     <Tile onPress={onPress} icon={Wrench} tint="orange" title="PPM · this month" testID="ops-widget-ppm">
       <View style={s.numRow}>
-        <Text style={s.tileNum}>{p.available ? done : NA}</Text>
+        <CountUpText style={s.tileNum} text={p.available ? done : NA} />
         {p.available ? <Text style={s.numSub}> / {planned}</Text> : null}
       </View>
       <Text style={s.sub}>{p.available ? `done · ${monthPct}%` : 'No schedule'}</Text>
@@ -110,7 +111,7 @@ export function AttendanceWidget({ a, onPress }: { a: AttendanceSummary; onPress
   return (
     <Tile onPress={onPress} icon={UserRound} tint="green" title="On site now" testID="ops-widget-attendance">
       <View style={s.numRow}>
-        <Text style={s.tileNum}>{a.available ? a.present : NA}</Text>
+        <CountUpText style={s.tileNum} text={a.available ? a.present : NA} />
         {a.available ? <Text style={s.numSub}> / {a.total}</Text> : null}
       </View>
       <Text style={s.sub} numberOfLines={1}>
@@ -131,7 +132,7 @@ export function MaterialWidget({ m, onPress }: { m: MaterialSummary; onPress: ()
   const old = m.oldestDays ?? 0;
   return (
     <Tile onPress={onPress} icon={Package} tint="purple" title="Material requests" testID="ops-widget-material">
-      <Text style={s.tileNum}>{m.available ? open : NA}</Text>
+      <CountUpText style={s.tileNum} text={m.available ? open : NA} />
       <Text style={s.sub} numberOfLines={1}>
         {m.committedValue ? `open · ${formatINR(m.committedValue)} committed` : 'open requests'}
       </Text>
@@ -171,7 +172,7 @@ export function VisitorsWidget({ v, onPress }: { v: VisitorsSummary; onPress: ()
         <View style={{ flex: 1, marginLeft: 12 }}>
           <Text style={s.title}>Visitors today</Text>
           <View style={s.numRow}>
-            <Text style={s.num}>{v.available ? v.checkedIn : NA}</Text>
+            <CountUpText style={s.num} text={v.available ? v.checkedIn : NA} />
             <Text style={s.numSubSmall}> checked in</Text>
           </View>
         </View>
@@ -187,7 +188,7 @@ export function StockWidget({ st, onPress }: { st: StockSummary; onPress: () => 
   return (
     <Tile onPress={onPress} icon={Package} tint="purple" title="Stock" testID="ops-widget-stock">
       <View style={s.numRow}>
-        <Text style={[s.tileNum, st.low > 0 && { color: OC.warningText }]}>{st.available ? st.low : NA}</Text>
+        <CountUpText style={[s.tileNum, st.low > 0 && { color: OC.warningText }]} text={st.available ? st.low : NA} />
         {st.available ? <Text style={s.numSub}> low</Text> : null}
       </View>
       <Text style={s.sub} numberOfLines={1}>
@@ -251,7 +252,7 @@ function Split({ label, value, color }: { label: string; value: number | string;
   return (
     <View style={s.split}>
       <Text style={s.splitLabel}>{label}</Text>
-      <Text style={[s.splitValue, { color }]}>{value}</Text>
+      <CountUpText style={[s.splitValue, { color }]} text={value} />
     </View>
   );
 }

@@ -33,6 +33,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useGlobalSearchParams, useRouter, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { toast, undoable } from '@/lib/toast';
+import { showSuccess } from '@/components/ops/Motion';
 import { haptics } from '@/lib/haptics';
 import { friendlyError } from '@/lib/errors';
 import AppSheet from '@/components/ui/AppSheet';
@@ -630,7 +631,8 @@ function TicketDetailScreen() {
       }
       refetch();
 
-      toast.success('Status updated', `Ticket marked as ${STATUS_LABELS[newStatus] ?? newStatus}.`);
+      if (['resolved', 'closed', 'completed', 'pending_validation'].includes(newStatus)) showSuccess({ kind: 'closed', title: newStatus === 'pending_validation' ? 'Sent for check' : 'Ticket closed', sub: formatTicketNumber(ticket) });
+      else toast.success('Status updated', `Ticket marked as ${STATUS_LABELS[newStatus] ?? newStatus}.`);
     }).catch((err) => {
       console.error('[handleUpdateStatus] Background sync failed:', err);
       // Roll back local state AND every cache entry we patched.
@@ -675,7 +677,8 @@ function TicketDetailScreen() {
       patchTicketEverywhere(propertyId, id, { ...saved, status: finalStatus });
       patchTicketStatusCounts(propertyId, originalTicket.status, finalStatus);
 
-      toast.success('Ticket updated', res.data?.message ?? `Ticket marked as ${STATUS_LABELS[finalStatus] ?? finalStatus}.`);
+      if (['resolved', 'closed', 'completed', 'pending_validation'].includes(finalStatus)) showSuccess({ kind: 'closed', title: finalStatus === 'pending_validation' ? 'Done · sent for check' : 'Ticket completed', sub: formatTicketNumber(ticket) });
+      else toast.success('Ticket updated', res.data?.message ?? `Ticket marked as ${STATUS_LABELS[finalStatus] ?? finalStatus}.`);
       // Pull the new activity entries and validation fields.
       refetch();
       return true;
@@ -710,6 +713,7 @@ function TicketDetailScreen() {
   };
 
   const handleReassign = (mstId: string) => {
+    const wasAssigned = !!ticket?.assigned_to;
     if (!id || !ticket) return;
     haptics.select();
     setShowAssigneePicker(false);
@@ -778,7 +782,8 @@ function TicketDetailScreen() {
       // Pick up the auto-assigned resolver (on unassign) and the new activity entry.
       refetch();
 
-      toast.success(mstId ? 'Ticket assigned' : 'Ticket unassigned');
+      if (mstId) showSuccess({ kind: 'reassigned', title: wasAssigned ? 'Reassigned' : 'Assigned', sub: assigneeOptions.find((m) => m.id === mstId)?.full_name });
+      else toast.success('Ticket unassigned');
     }).catch((err) => {
       console.error('[handleReassign] Error:', err);
       // Roll back local state AND every cache entry we patched.
@@ -1209,7 +1214,8 @@ function TicketDetailScreen() {
     setActingCompId(comparativeId);
     try {
       await actOnMaterialRequestComparative(requestId, comparativeId, status, note.trim());
-      toast.success(status === 'approved' ? 'Quote approved' : 'Sent back for negotiation');
+      if (status === 'approved') showSuccess({ kind: 'approved', title: 'Quote approved', sub: 'Procurement can place the order' });
+      else toast.success('Sent back for negotiation');
       refetch();
     } catch (err) {
       toast.fromError(err, "Couldn't update the quote.");

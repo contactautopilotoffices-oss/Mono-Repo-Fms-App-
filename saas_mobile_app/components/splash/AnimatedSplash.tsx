@@ -170,7 +170,7 @@ export function AnimatedSplash({ onAnimationComplete, startupComplete }: Animate
     <Animated.View style={[styles.container, containerStyle]} pointerEvents="none" onLayout={onLayout}>
       <View style={StyleSheet.absoluteFill}>
         <LinearGradient
-          colors={['#0F1521', '#0F1521', '#0F1521']}
+          colors={['#1D4E56', '#245B63', '#2F6B73']}
           style={StyleSheet.absoluteFill}
         />
       </View>
@@ -188,7 +188,7 @@ export function AnimatedSplash({ onAnimationComplete, startupComplete }: Animate
 const styles = StyleSheet.create({
   container: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: '#0F1521',
+    backgroundColor: '#1D4E56',
     justifyContent: 'center',
     alignItems: 'center',
     zIndex: 9999,

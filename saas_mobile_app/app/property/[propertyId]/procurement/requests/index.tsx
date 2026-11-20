@@ -7,6 +7,7 @@
  *  - "+" asks which ticket first (web and the server require ticket_id), then the item picker
  */
 import React, { useMemo, useState } from 'react';
+import { CountUpText } from '@/components/ops/Motion';
 import { OpsSkeleton, OpsState, stateKind } from '@/components/ops/States';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -85,7 +86,7 @@ function MaterialRequestsScreen() {
             ['Delivered', stats.delivered],
           ].map(([l, v], i) => (
             <View key={l as string} style={[s.stat, i > 0 && s.statDivider]}>
-              <Text style={[s.statNum, l === 'Delivered' && { color: OC.primary }]}>{isLoading ? '–' : v}</Text>
+              <CountUpText style={[s.statNum, l === 'Delivered' && { color: OC.primary }]} text={isLoading ? '–' : (v as number)} />
               <Text style={s.statLabel}>{l}</Text>
             </View>
           ))}

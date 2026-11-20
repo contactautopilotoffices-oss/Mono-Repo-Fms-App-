@@ -131,7 +131,7 @@ export default function BenchmarkComparison({ benchmarks, photos, matches, itemS
                 <TouchableOpacity activeOpacity={0.9} onPress={() => onPreview(pair.cleanUrl)} accessibilityLabel={`Open clean standard photo for ${pair.label}`}>
                   <ExpoImage
                     source={{ uri: resolveStorageUrl(pair.cleanUrl) }}
-                    style={{ width: '100%', aspectRatio: 4 / 3, borderRadius: 10, borderWidth: 1, borderColor: '#A7F3D0', backgroundColor: '#0F172A' }}
+                    style={{ width: '100%', aspectRatio: 4 / 3, borderRadius: 10, borderWidth: 1, borderColor: '#A7F3D0', backgroundColor: '#E6EEF0' }}
                     contentFit="cover"
                     cachePolicy="memory-disk"
                     transition={150}
@@ -146,7 +146,7 @@ export default function BenchmarkComparison({ benchmarks, photos, matches, itemS
                   <TouchableOpacity activeOpacity={0.9} onPress={() => onPreview(pair.execUrl as string)} accessibilityLabel={`Open uploaded photo for ${pair.label}`}>
                     <ExpoImage
                       source={{ uri: resolveStorageUrl(pair.execUrl) }}
-                      style={{ width: '100%', aspectRatio: 4 / 3, borderRadius: 10, borderWidth: 1, borderColor: '#BFDBFE', backgroundColor: '#0F172A' }}
+                      style={{ width: '100%', aspectRatio: 4 / 3, borderRadius: 10, borderWidth: 1, borderColor: '#BFDBFE', backgroundColor: '#E6EEF0' }}
                       contentFit="cover"
                       cachePolicy="memory-disk"
                       transition={150}

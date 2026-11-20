@@ -1,5 +1,6 @@
 /** Building blocks shared by the drill-down screens (Figma 02_09 – 02_22). */
 import React, { useEffect, useMemo, useState } from 'react';
+import { CountUpText, GrowBar } from './Motion';
 import { View, Text, Pressable, StyleSheet, LayoutChangeEvent, Linking } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path, Line, Circle, Defs, LinearGradient as SvgGrad, Stop } from 'react-native-svg';
@@ -31,7 +32,7 @@ export function DarkCard({ label, chip, onChip, children }: { label: string; chi
 export function BigNumber({ value, unit }: { value: string; unit?: string }) {
   return (
     <View style={d.bigRow}>
-      <Text style={d.big}>{value}</Text>
+      <CountUpText style={d.big} text={value} />
       {unit ? <Text style={d.bigUnit}>{unit}</Text> : null}
     </View>
   );

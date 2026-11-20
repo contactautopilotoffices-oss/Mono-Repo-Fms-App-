@@ -41,7 +41,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   overlay: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: '#0B0F1A',
+    backgroundColor: '#1D4E56',
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 9999,
@@ -49,14 +49,14 @@ const styles = StyleSheet.create({
   },
   icon: { fontSize: 48, marginBottom: 16 },
   title: { color: '#FFFFFF', fontSize: 20, fontWeight: '700', marginBottom: 6 },
-  subtitle: { color: '#9CA3AF', fontSize: 14, marginBottom: 28 },
+  subtitle: { color: 'rgba(255,255,255,0.75)', fontSize: 14, marginBottom: 28 },
   btn: {
-    backgroundColor: '#8B5CF6',
+    backgroundColor: '#FFFFFF',
     paddingHorizontal: 32,
     paddingVertical: 14,
     borderRadius: 12,
   },
-  btnText: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },
+  btnText: { color: '#1D4E56', fontSize: 16, fontWeight: '600' },
 });
 
 export default BiometricGate;

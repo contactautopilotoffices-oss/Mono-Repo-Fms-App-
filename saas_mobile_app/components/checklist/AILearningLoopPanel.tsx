@@ -367,7 +367,7 @@ export default function AILearningLoopPanel({ propertyId }: { propertyId: string
                 )}
               </View>
 
-              <View style={{ padding: 10, borderRadius: 12, backgroundColor: '#0F172A', gap: 4 }}>
+              <View style={{ padding: 10, borderRadius: 12, backgroundColor: '#1D4E56', gap: 4 }}>
                 <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#C4B5FD' }}>Standing rule added to the vision prompt</Text>
                 <Text style={{ fontSize: 11, fontFamily: 'Urbanist-Medium', color: '#6EE7B7', lineHeight: 16 }}>{rule.compiled_prompt_rule}</Text>
               </View>
@@ -595,7 +595,7 @@ export default function AILearningLoopPanel({ propertyId }: { propertyId: string
                     <Text style={{ fontSize: 12, fontFamily: 'Urbanist-Medium', color: colors.text, lineHeight: 17 }}>{simResult.result.reasoning}</Text>
                   </View>
                 )}
-                <View style={{ padding: 12, borderRadius: 12, backgroundColor: '#0F172A', gap: 4 }}>
+                <View style={{ padding: 12, borderRadius: 12, backgroundColor: '#1D4E56', gap: 4 }}>
                   <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#94A3B8', textTransform: 'uppercase' }}>Rule added to the prompt</Text>
                   <Text style={{ fontSize: 11, fontFamily: 'Urbanist-Medium', color: '#6EE7B7', lineHeight: 16 }}>
                     {simResult.feedback_block || simulatingRule.compiled_prompt_rule}

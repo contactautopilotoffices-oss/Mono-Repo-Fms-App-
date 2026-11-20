@@ -440,7 +440,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: '#1E293B',
+    backgroundColor: '#1D4E56',
     borderWidth: 1,
     borderColor: tp.isDark ? 'rgba(255,255,255,0.18)' : '#1E293B',
     paddingHorizontal: 8,

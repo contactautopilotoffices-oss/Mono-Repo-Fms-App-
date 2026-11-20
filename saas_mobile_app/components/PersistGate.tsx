@@ -78,7 +78,7 @@ import SkeletonLoader from '@/components/dashboard/lovable/SkeletonLoader';
 export function PersistLoadingScreen() {
   return (
     <View style={styles.loading}>
-      <ActivityIndicator size="large" color="#708F96" />
+      <ActivityIndicator size="large" color="#FFFFFF" />
       <Text style={styles.loadingText}>Loading...</Text>
     </View>
   );
@@ -89,11 +89,11 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#000',
+    backgroundColor: '#1D4E56',
   },
   loadingText: {
     marginTop: 16,
-    color: 'rgba(255, 255, 255, 0.5)',
+    color: 'rgba(255, 255, 255, 0.75)',
     fontSize: 14,
   },
 });

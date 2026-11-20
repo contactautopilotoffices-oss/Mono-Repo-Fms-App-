@@ -22,6 +22,7 @@ import PopoverMenu, { usePopoverAnchor } from '@/components/ops/PopoverMenu';
 import { LightThemeScope } from '@/context/ThemeContext';
 import { useAuth } from '@/hooks/useAuth';
 import { toast, undoable } from '@/lib/toast';
+import { showSuccess } from '@/components/ops/Motion';
 import { useQueryClient } from '@tanstack/react-query';
 import { haptics } from '@/lib/haptics';
 import { resolveStorageUrl } from '@/lib/storageUrl';
@@ -118,7 +119,8 @@ function MaterialRequestScreen() {
     setActing(cid);
     try {
       await actOnMaterialRequestComparative(r.id, cid, status, (comments[cid] ?? '').trim());
-      toast.success(status === 'approved' ? 'Quote approved' : 'Sent back for negotiation');
+      if (status === 'approved') showSuccess({ kind: 'approved', title: 'Quote approved', sub: 'Procurement can place the order' });
+      else toast.success('Sent back for negotiation');
       refetch();
     } catch (e) {
       toast.fromError(e, "Couldn't update the quote.");
@@ -143,7 +145,7 @@ function MaterialRequestScreen() {
           try {
             await markMaterialRequestDelivered(r.id, photos);
             setPhotos([]);
-            toast.success('Marked as received');
+            showSuccess({ kind: 'material', title: 'Marked as received', sub: mrNumber(r) });
             refetch();
           } catch (e) {
             toast.fromError(e, "Couldn't update the order.");

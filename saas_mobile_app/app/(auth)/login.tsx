@@ -844,7 +844,7 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0B1527',
+    backgroundColor: '#1D4E56',
   },
   scrollContent: {
     flexGrow: 1,
@@ -894,7 +894,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: 'rgba(11, 21, 39, 0.4)',
+    backgroundColor: 'rgba(13, 48, 54, 0.35)',
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 12,

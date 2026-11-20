@@ -7,7 +7,7 @@
     "androidStatusBar": {
       "translucent": true,
       "barStyle": "light-content",
-      "backgroundColor": "#0F1521"
+      "backgroundColor": "#1D4E56"
     },
     "icon": "./assets/images/autopilot-icon-white.png",
     "scheme": "autopilot",
@@ -16,7 +16,7 @@
     "splash": {
       "image": "./assets/images/splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#0F1521"
+      "backgroundColor": "#1D4E56"
     },
     "ios": {
       "supportsTablet": true,
@@ -57,7 +57,7 @@
           "image": "./assets/images/splash.png",
           "imageWidth": 280,
           "resizeMode": "contain",
-          "backgroundColor": "#0F1521"
+          "backgroundColor": "#1D4E56"
         }
       ],
       [
@@ -113,7 +113,9 @@
       ],
       "@react-native-firebase/messaging",
       "react-native-compressor",
-      "expo-font"
+      "expo-font",
+      "expo-sharing",
+      "expo-status-bar"
     ],
     "updates": {
       "enabled": false
