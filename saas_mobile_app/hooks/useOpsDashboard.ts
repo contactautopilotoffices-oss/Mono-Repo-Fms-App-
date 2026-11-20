@@ -139,6 +139,9 @@ export function useOpsDashboard({ propertyId, period, properties }: { propertyId
     enabled: !!orgId,
     staleTime: 2 * 60_000,
     placeholderData: (prev) => prev,
+    // Home is the first screen: try a little harder before showing "didn't load" (1.5s, 3s backoff).
+    retry: 2,
+    retryDelay: (n) => Math.min(1500 * 2 ** n, 6000),
     queryFn: async () => {
       const res = await serverApi.get<OpsDashboardData>('/api/dashboard/ops-home', { orgId, propertyId: propertyId ?? undefined, period });
       if (res.error) throw new Error(res.error.message);

@@ -58,7 +58,13 @@ export default function OpsShell() {
     router.push(`/property/${targetPid}/checklist/scan` as any);
   }
 
-  const onTab = (t: OpsTab) => (t === 'scan' ? openScan() : setTab(t));
+  const onTab = (t: OpsTab) => {
+    if (t === 'scan') return openScan();
+    // Owner 2026-11-20: a property admin's Tickets tab opens the ticket list itself
+    // (the analytics overview stays one tap away from the home Tickets card → View all).
+    if (t === 'tickets' && propertyMode && selectedPropertyId) return router.push(`/property/${selectedPropertyId}/tickets` as any);
+    setTab(t);
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: OC.bg }}>

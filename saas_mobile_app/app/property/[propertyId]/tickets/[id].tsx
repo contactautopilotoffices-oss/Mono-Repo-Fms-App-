@@ -23,7 +23,7 @@ import {
   Linking,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { PackagePlus, Store, UserCog, Search, PauseCircle, ChevronLeft, ChevronRight, MoreHorizontal, Send, Clock, Check, Users, Package, ClipboardList, Tag, QrCode, FileText, Trash2, XCircle, Phone, MessageCircle, MapPin, Plus, Play } from 'lucide-react-native';
+import { AtSign, PackagePlus, Store, UserCog, Search, PauseCircle, ChevronLeft, ChevronRight, MoreHorizontal, Send, Clock, Check, Users, Package, ClipboardList, Tag, QrCode, FileText, Trash2, XCircle, Phone, MessageCircle, MapPin, Plus, Play } from 'lucide-react-native';
 import { OC, OF, shadowCard } from '@/components/ops/theme';
 import { Segmented } from '@/components/ops/primitives';
 import { OpsSheet } from '@/components/ops/Sheets';
@@ -58,6 +58,9 @@ import { VendorStatusCard, VendorTagSheet } from '@/components/tickets/VendorPro
 import { compressImage, getStoragePath, getStoragePathForSlot, readFileAsArrayBuffer } from '@/utils/mediaUtils';
 import { MOBILE_API_BASE, uploadTicketMedia, deleteTicketMedia, markMaterialRequestDelivered, deleteMaterialRequest, fetchUsersList, actOnMaterialRequestComparative } from '@/utils/api/mobileApi';
 import MaterialRequestCard from '@/components/tickets/MaterialRequestCard';
+import PopoverMenu, { usePopoverAnchor, type PopoverItem } from '@/components/ops/PopoverMenu';
+import TicketTimeline, { buildTimelineEvents } from '@/components/tickets/TicketTimeline';
+import TicketChat from '@/components/tickets/TicketChat';
 import { isTicketStaffMember, isInternalTicket, isInternalTicketRole, NON_ASSIGNABLE_ROLES, formatTicketNumber } from '@/components/tickets/ticketAccess';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system';
@@ -342,6 +345,10 @@ function TicketDetailScreen() {
   const [pickedAssignee, setPickedAssignee] = useState<string | null>(null);
   const [showMaterialModal, setShowMaterialModal] = useState(false);
   const [showMore, setShowMore] = useState(false);
+  // Gmail-style anchored menus (owner 2026-11-20): one for the hero ⋯, one for the bottom bar ⋯.
+  const topMenu = usePopoverAnchor();
+  const barMenu = usePopoverAnchor();
+  const chatMenu = usePopoverAnchor();
   const [showVendorSheet, setShowVendorSheet] = useState(false);
   const [showPause, setShowPause] = useState(false);
   const [pauseReason, setPauseReason] = useState('');
@@ -1238,49 +1245,16 @@ function TicketDetailScreen() {
   // Chat rows are memoised: the comment input lives on this tab, so every
   // keystroke re-rendered the whole feed. They only depend on these values.
   const chatFeedRows = useMemo(() => (
-    [
-        ...comments
-          .filter(c => !(isTenant && c.is_internal))
-          .map(c => ({ ...c, type: 'comment' as const }))
-      ].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
-       .map(event => {
-          const isMe = Boolean(authUser?.id && event.user_id === authUser.id);
-          return (
-            <View key={`com_${event.id}`} style={[styles.chatRow, isMe ? styles.chatRowRight : styles.chatRowLeft]}>
-              {!isMe && (
-                <View style={[styles.chatAvatar, { backgroundColor: isDark ? '#2D3748' : '#E2E8F0' }]}>
-                  {event.user?.user_photo_url ? (
-                    <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: event.user.user_photo_url }} style={styles.chatAvatarImg} />
-                  ) : (
-                    <Text style={[styles.chatAvatarText, { color: isDark ? '#A0AEC0' : '#64748B' }]}>
-                      {event.user?.full_name?.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase() ?? '?'}
-                    </Text>
-                  )}
-                </View>
-              )}
-              <View style={[
-                styles.chatBubble,
-                isMe ? [styles.chatBubbleMe, { backgroundColor: isDark ? '#005C4B' : '#D9FDD3' }]
-                     : [styles.chatBubbleOther, { backgroundColor: isDark ? '#202C33' : '#FFFFFF', borderColor: isDark ? 'transparent' : '#E2E8F0', borderWidth: isDark ? 0 : 1 }]
-              ]}>
-                {!isMe && (
-                  <Text style={[styles.chatAuthorName, { color: isDark ? '#A0AEC0' : '#3B82F6' }]}>
-                    {event.user?.full_name ?? 'Unknown'}
-                  </Text>
-                )}
-                <MentionText
-                  text={event.comment}
-                  style={[styles.chatMessageText, { color: isMe ? (isDark ? '#FFF' : '#111') : textPrimary }]}
-                  mentionColor={isDark ? '#53BDEB' : '#027EB5'}
-                />
-                <Text style={[styles.chatMessageTime, { color: isMe ? (isDark ? 'rgba(255,255,255,0.7)' : 'rgba(0,0,0,0.45)') : textSecondary }]}>
-                  {formatDate(event.created_at)}
-                </Text>
-              </View>
-            </View>
-          );
-      })
-  ), [comments, isTenant, authUser?.id, isDark, textPrimary, textSecondary]);
+    <TicketChat
+      comments={comments ?? []}
+      meId={authUser?.id}
+      isTenant={isTenant}
+      renderText={(text, mine) => (
+        <MentionText text={text} style={[tv.chatText, mine && { color: '#fff' }]} mentionColor={mine ? '#9CD3FF' : '#027EB5'} />
+      )}
+      onSuggest={(t) => handleCommentChange(t)}
+    />
+  ), [comments, isTenant, authUser?.id]);
 
   if (loading || isLoading || (!ticket && (isLoading || isFetching))) {
     return <TicketDetailSkeleton />;
@@ -1407,7 +1381,11 @@ function TicketDetailScreen() {
     return ms >= 0 ? { text: `${span} left`, bg: '#E7F8F1', fg: '#047857', urgent: ms < 3_600_000 } : { text: `Breached ${span}`, bg: '#FDECEC', fg: '#B91C1C', urgent: true };
   })();
   const photoCount = [ticket.photo_before_url || ticket.video_before_url, ticket.photo_after_url || ticket.video_after_url].filter(Boolean).length;
-  const heroPhoto = ticket.photo_before_url ? resolveStorageUrl(ticket.photo_before_url) : ticket.photo_after_url ? resolveStorageUrl(ticket.photo_after_url) : null;
+  // Owner 2026-11-20: once the work is done the hero shows the after (closing) photo; before that, the before photo.
+  const workDone = ['resolved', 'closed', 'completed', 'pending_validation'].includes(String(ticket.status));
+  const heroPhotoUrl = workDone ? ticket.photo_after_url || ticket.photo_before_url : ticket.photo_before_url || ticket.photo_after_url;
+  const heroPhoto = heroPhotoUrl ? resolveStorageUrl(heroPhotoUrl) : null;
+  const heroIsAfter = !!heroPhotoUrl && heroPhotoUrl === ticket.photo_after_url;
   const propertyName = String((ticket as any).property?.name ?? (membership?.properties ?? []).find((p: any) => p.id === propertyId)?.name ?? '').replace(/[\s,]+$/, '');
   const raisedAt = ticket.created_at ? new Date(ticket.created_at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '';
   const creatorRole = ticket.creator?.property_memberships?.find((m: any) => m.property_id === propertyId)?.role?.replace(/_/g, ' ')?.replace(/\b\w/g, (l: string) => l.toUpperCase());
@@ -1471,10 +1449,22 @@ function TicketDetailScreen() {
     canDelete && { key: 'delete', label: 'Delete request', sub: 'Removes the ticket for everyone', icon: Trash2, danger: true, onPress: handleDelete },
     canForceClose && { key: 'force', label: 'Force close', sub: 'Admin only', icon: XCircle, danger: true, onPress: handleForceClose },
   ].filter(Boolean) as MoreItem[];
-  const openMore = () => {
-    haptics.tap();
-    setShowMore(true);
-  };
+  const openMore = () => topMenu.open();
+  // Grouped like the Gmail menu: assign & procurement · work · share · destructive.
+  const MENU_GROUPS = [['reassign', 'material', 'materials', 'vendor'], ['pause', 'asset', 'edit'], ['share'], ['delete', 'force']];
+  const menuSections: PopoverItem[][] = MENU_GROUPS.map((keys) =>
+    keys
+      .map((k) => moreItems.find((m) => m.key === k))
+      .filter(Boolean)
+      .map((m: any) => ({
+        key: m.key,
+        label: m.key === 'materials' ? 'Material requests' : m.label,
+        meta: m.key === 'materials' ? String(procurementRequests?.length ?? '') : undefined,
+        icon: m.icon,
+        danger: m.danger,
+        onPress: m.onPress,
+      })),
+  );
   const runMore = (fn: () => void) => {
     setShowMore(false);
     setTimeout(fn, 250);
@@ -1500,7 +1490,7 @@ function TicketDetailScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={OC.primary} colors={[OC.primary]} progressViewOffset={insets.top + 40} />}
         >
           {/* Hero: before photo (else the after photo, else a dark card), status, SLA, title */}
-          <View style={[tv.hero, { paddingTop: insets.top + 8 }]}>
+          <View style={[tv.hero, activeTab === 'chat' && tv.heroCompact, { paddingTop: insets.top + 8 }]}>
             {heroPhoto ? (
               <Pressable style={StyleSheet.absoluteFill} onPress={() => { setPreviewMediaUrl(heroPhoto); setShowImagePreview(true); }} accessibilityLabel="Open photo">
                 <ExpoImage source={{ uri: heroPhoto }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={150} />
@@ -1553,7 +1543,7 @@ function TicketDetailScreen() {
                   <Send size={18} color="#fff" />
                 </Pressable>
                 {moreItems.length ? (
-                  <Pressable onPress={openMore} style={tv.glassBtn} accessibilityLabel="More actions">
+                  <Pressable ref={topMenu.ref} onPress={topMenu.open} style={tv.glassBtn} accessibilityLabel="More actions">
                     <MoreHorizontal size={20} color="#fff" />
                   </Pressable>
                 ) : null}
@@ -1578,11 +1568,11 @@ function TicketDetailScreen() {
                 ) : null}
                 {photoCount ? (
                   <View style={[tv.chip, { backgroundColor: 'rgba(255,255,255,0.18)' }]}>
-                    <Text style={[tv.chipText, { color: '#fff' }]}>{photoCount}/2 photos</Text>
+                    <Text style={[tv.chipText, { color: '#fff' }]}>{heroIsAfter ? 'After photo · ' : ''}{photoCount}/2 photos</Text>
                   </View>
                 ) : null}
               </View>
-              <Text style={tv.heroTitle} numberOfLines={3}>
+              <Text style={[tv.heroTitle, activeTab === 'chat' && { fontSize: 19, lineHeight: 24 }]} numberOfLines={activeTab === 'chat' ? 1 : 3}>
                 {ticket.title}
               </Text>
               <Text style={tv.heroMeta} numberOfLines={1}>
@@ -1592,8 +1582,9 @@ function TicketDetailScreen() {
           </View>
 
           <View style={{ paddingHorizontal: 16, gap: 12, marginTop: 14 }}>
-            {/* Progress: Raised → Assigned → Working → (Check) → Done; Check only when the client validates */}
-            <View style={tv.card}>
+            {/* Progress: Raised → Assigned → Working → (Check) → Done; Check only when the client validates.
+                Hidden while chatting so the conversation gets the screen. */}
+            <View style={[tv.card, activeTab === 'chat' && { display: 'none' }]}>
               <View style={tv.stepRow}>
                 {STEP_LABELS.map((label, i) => {
                   const done = i < stepIndex || (i === stepIndex && i === STEP_LABELS.length - 1);
@@ -1939,391 +1930,16 @@ function TicketDetailScreen() {
           )}
 
           {activeTab === 'timeline' && (
-            <View style={[styles.card, { backgroundColor: cardBg, borderColor }]}>
-              <View style={styles.seqHeader}>
-                <Ionicons name="git-commit" size={16} color={textPrimary} />
-                <Text style={[styles.sectionTitle, { color: textPrimary, marginBottom: 0 }]}>
-                  Sequence of Events
-                </Text>
-                <Text style={[styles.seqCount, { color: textSecondary }]}>
-                  {1 + (activities?.length ?? 0) + (escalationLogs?.length ?? 0) + (procurementLogs?.length ?? 0)} events
-                </Text>
-              </View>
-
-              <View style={styles.seqTimeline}>
-                {/* 1. Ticket Created */}
-                <View style={styles.seqEvent}>
-                  <View style={styles.seqLeft}>
-                    <View style={[styles.seqDot, { backgroundColor: '#94A3B8' }]}>
-                      <Ionicons name="add-circle" size={14} color="#FFF" />
-                    </View>
-                    <View style={[styles.seqLine, { backgroundColor: borderColor }]} />
-                  </View>
-                  <View style={styles.seqRight}>
-                    <View style={[styles.seqCard, { borderColor: 'rgba(148,163,184,0.2)', backgroundColor: isDark ? 'rgba(148,163,184,0.05)' : 'rgba(148,163,184,0.05)' }]}>
-                      <View style={styles.seqCardHeader}>
-                        <Text style={[styles.seqAction, { color: tp.accent('#94A3B8') }]}>Ticket Created</Text>
-                        <Text style={[styles.seqTime, { color: textSecondary }]}>
-                          {ticket.created_at ? formatDate(ticket.created_at) : '—'}
-                        </Text>
-                      </View>
-                      <View style={styles.seqUserRow}>
-                        <View style={[styles.seqAvatar, { backgroundColor: 'rgba(148,163,184,0.12)' }]}>
-                          <Text style={[styles.seqAvatarText, { color: tp.accent('#94A3B8') }]}>
-                            {ticket.creator?.full_name?.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() ?? '?'}
-                          </Text>
-                        </View>
-                        <Text style={[styles.seqUserName, { color: textPrimary }]}>
-                          {ticket.creator?.full_name ?? 'Unknown'}
-                        </Text>
-                      </View>
-                      {ticket.description && (
-                        <Text style={[styles.seqNote, { color: textSecondary }]} numberOfLines={2}>
-                          {ticket.description}
-                        </Text>
-                      )}
-                    </View>
-                  </View>
-                </View>
-
-                {/* 2. Activity Log Events */}
-                {activities.map((act, idx) => {
-                  const detailObj = activityValues(act);
-                  const isReassign = act.action?.includes('reassign') || act.action === 'assigned' || act.action === 'reopened';
-                  const isStart = act.action === 'work_started' || act.action === 'in_progress';
-                  const isComplete = act.action === 'completed' || act.action === 'resolved' || act.action === 'closed';
-                  const isPriority = act.action === 'priority_changed' || act.action === 'priority';
-
-                  // Determine icon, color, and label for this action
-                  let iconName: keyof typeof Ionicons.glyphMap = 'ellipse';
-                  let dotColor = '#708F96';
-                  let actionLabel = act.action?.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase()) ?? 'Event';
-
-                  if (isReassign) {
-                    dotColor = '#3B82F6';
-                    if (act.action === 'reopened') {
-                      iconName = 'refresh-circle';
-                      actionLabel = 'Ticket Reopened';
-                    } else {
-                      iconName = 'swap-horizontal';
-                      actionLabel = act.action === 'assigned' ? 'Ticket Assigned' : 'Ticket Reassigned';
-                    }
-                  } else if (isStart) {
-                    iconName = 'play-circle';
-                    dotColor = '#F59E0B';
-                    actionLabel = 'Work Started';
-                  } else if (isComplete) {
-                    iconName = 'checkmark-circle';
-                    dotColor = '#10B981';
-                    actionLabel = act.action === 'closed' ? 'Ticket Closed' : 'Ticket Completed';
-                  } else if (isPriority) {
-                    iconName = 'flag';
-                    dotColor = '#F97316';
-                    actionLabel = 'Priority Changed';
-                  } else if (act.action === 'asset_worked_on') {
-                    iconName = 'construct';
-                    dotColor = '#3B82F6';
-                    actionLabel = 'Asset Work Logged';
-                  } else if (act.action === 'force_closed') {
-                    iconName = 'close-circle';
-                    dotColor = '#F43F5E';
-                    actionLabel = 'Force Closed';
-                  } else if (act.action === 'sla_breached') {
-                    iconName = 'warning';
-                    dotColor = '#F43F5E';
-                    actionLabel = 'SLA Breached';
-                  } else if (act.action?.startsWith('vendor_procurement_')) {
-                    iconName = 'bag-handle';
-                    dotColor = '#F59E0B';
-                    actionLabel = ({
-                      vendor_procurement_tagged: 'Procurement Tagged for Vendor',
-                      vendor_procurement_updated: 'Vendor Request Updated',
-                      vendor_procurement_removed: 'Vendor Request Removed',
-                      vendor_procurement_arranged: 'Vendor Arranged',
-                      vendor_procurement_arranged_updated: 'Vendor Details Updated',
-                    } as Record<string, string>)[act.action] ?? actionLabel;
-                  }
-
-                  // For reassignments, resolve user names
-                  // Use userNameMap as fallback for robust name resolution
-                  const actorId = act.performed_by || (act as any).user_id;
-                  const performerName = act.user?.full_name
-                    || (actorId && userNameMap[actorId])
-                    || (actorId && actorId.length === 36 ? 'System' : (actorId || 'System'));
-                  let fromName: string | null = null;
-                  let toName: string | null = null;
-
-                  if (isReassign && detailObj?.new_value) {
-                    // new_value is the assignee UUID
-                    toName = userNameMap[detailObj.new_value] ?? detailObj.new_value;
-                    // old_value might be a previous assignee UUID
-                    if (detailObj.old_value && userNameMap[detailObj.old_value]) {
-                      fromName = userNameMap[detailObj.old_value];
-                    } else if (detailObj.old_value) {
-                      fromName = userNameMap[detailObj.old_value] ?? null;
-                    }
-                  }
-
-                  const isLast = idx === (activities?.length ?? 0) - 1 && (escalationLogs?.length ?? 0) === 0 && (procurementLogs?.length ?? 0) === 0;
-
-                  return (
-                    <View key={act.id} style={styles.seqEvent}>
-                      <View style={styles.seqLeft}>
-                        <View style={[styles.seqDot, { backgroundColor: dotColor }]}>
-                          <Ionicons name={iconName} size={12} color="#FFF" />
-                        </View>
-                        {!isLast && (
-                          <View style={[styles.seqLine, { backgroundColor: borderColor }]} />
-                        )}
-                      </View>
-                      <View style={styles.seqRight}>
-                        <View style={[styles.seqCard, {
-                          borderColor: isReassign ? 'rgba(59,130,246,0.2)'
-                            : isComplete ? 'rgba(16,185,129,0.2)'
-                            : 'rgba(99,102,241,0.15)',
-                          backgroundColor: isDark ? 'rgba(30,38,51,0.6)' : '#FAFBFF',
-                        }]}>
-                          <View style={styles.seqCardHeader}>
-                            <Text style={[styles.seqAction, { color: dotColor }]}>{actionLabel}</Text>
-                            <Text style={[styles.seqTime, { color: textSecondary }]}>
-                              {formatDate(act.created_at)}
-                            </Text>
-                          </View>
-
-                          {/* Performer */}
-                          <View style={styles.seqUserRow}>
-                            <View style={[styles.seqAvatar, { backgroundColor: `${dotColor}20` }]}>
-                              <Text style={[styles.seqAvatarText, { color: dotColor }]}>
-                                {performerName.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase()}
-                              </Text>
-                            </View>
-                            <Text style={[styles.seqUserName, { color: textPrimary }]}>
-                              {performerName}
-                            </Text>
-                          </View>
-
-                          {/* Reassignment detail: from → to */}
-                          {isReassign && (
-                            <View style={[styles.seqReassignRow, { borderColor: 'rgba(59,130,246,0.15)' }]}>
-                              <View style={styles.seqReassignPerson}>
-                                <Ionicons name="person-outline" size={12} color={textSecondary} />
-                                <Text style={[styles.seqReassignLabel, { color: textSecondary }]}>From</Text>
-                                <Text style={[styles.seqReassignName, { color: textSecondary }]} numberOfLines={1}>
-                                  {fromName ?? 'Unassigned'}
-                                </Text>
-                              </View>
-                              <Ionicons name="arrow-forward" size={12} color="#3B82F6" />
-                              <View style={styles.seqReassignPerson}>
-                                <Ionicons name="person" size={12} color="#3B82F6" />
-                                <Text style={[styles.seqReassignLabel, { color: textSecondary }]}>To</Text>
-                                <Text style={[styles.seqReassignName, { color: '#3B82F6' }]} numberOfLines={1}>
-                                  {toName ?? 'No Assignee'}
-                                </Text>
-                              </View>
-                            </View>
-                          )}
-
-                          {/* Priority change detail */}
-                          {isPriority && detailObj?.new_value && (
-                            <View style={styles.seqChangeRow}>
-                              <Text style={[styles.seqChangeLabel, { color: textSecondary }]}>
-                                {detailObj.old_value ? `${detailObj.old_value?.toUpperCase()} → ` : ''}
-                              </Text>
-                              <View style={[styles.seqPriorityBadge, { backgroundColor: `${dotColor}15` }]}>
-                                <Text style={[styles.seqPriorityText, { color: dotColor }]}>
-                                  {detailObj.new_value?.toUpperCase()}
-                                </Text>
-                              </View>
-                            </View>
-                          )}
-
-                          {/* Free-text note (vendor procurement entries carry their text in `notes`) */}
-                          {!detailObj?.new_value && !!(act as any).notes && (
-                            <Text style={[styles.seqChangeLabel, { color: textSecondary }]}>{(act as any).notes}</Text>
-                          )}
-
-                          {/* Asset work (web: "logged work on <code> — "<note>"") */}
-                          {act.action === 'asset_worked_on' && (
-                            <Text style={[styles.seqChangeLabel, { color: textSecondary }]}>
-                              logged work on <Text style={{ color: '#3B82F6', fontWeight: '700' }}>{detailObj?.old_value}</Text>
-                              {detailObj?.new_value ? <Text style={{ fontStyle: 'italic' }}>{` — "${detailObj.new_value}"`}</Text> : null}
-                            </Text>
-                          )}
-
-                          {/* Status change detail (non-reassign) */}
-                          {!isReassign && !isPriority && act.action !== 'asset_worked_on' && detailObj?.new_value && (
-                            <View style={styles.seqChangeRow}>
-                              {detailObj.old_value && (
-                                <>
-                                  <Text style={[styles.seqChangeLabel, { color: textSecondary }]}>
-                                    {detailObj.old_value?.replace(/_/g, ' ').replace(/\b\w/g, (l: string) => l.toUpperCase())}
-                                  </Text>
-                                  <Ionicons name="arrow-forward" size={10} color={textSecondary} style={{ marginHorizontal: 4 }} />
-                                </>
-                              )}
-                              <Text style={[styles.seqChangeLabel, { color: dotColor, fontWeight: '600' }]}>
-                                {detailObj.new_value?.replace(/_/g, ' ').replace(/\b\w/g, (l: string) => l.toUpperCase())}
-                              </Text>
-                            </View>
-                          )}
-                        </View>
-                      </View>
-                    </View>
-                  );
-                })}
-
-                {/* 3. Escalation Events */}
-                {(escalationLogs ?? []).map((log, idx) => {
-                  const reasonLabel = log.reason === 'timeout' ? 'SLA Timeout'
-                    : log.reason === 'manual' ? 'Manual Escalation' : log.reason || 'Escalation';
-                  const isLast = idx === (escalationLogs?.length ?? 0) - 1 && (procurementLogs?.length ?? 0) === 0;
-                  return (
-                    <View key={log.id} style={styles.seqEvent}>
-                      <View style={styles.seqLeft}>
-                        <View style={[styles.seqDot, { backgroundColor: '#F43F5E' }]}>
-                          <Ionicons name="arrow-up-circle" size={12} color="#FFF" />
-                        </View>
-                        {!isLast && (
-                          <View style={[styles.seqLine, { backgroundColor: borderColor }]} />
-                        )}
-                      </View>
-                      <View style={styles.seqRight}>
-                        <View style={[styles.seqCard, {
-                          borderColor: 'rgba(244,63,94,0.2)',
-                          backgroundColor: 'rgba(244,63,94,0.04)',
-                        }]}>
-                          <View style={styles.seqCardHeader}>
-                            <Text style={[styles.seqAction, { color: '#F43F5E' }]}>Escalated</Text>
-                            <View style={[styles.seqReasonBadge, { backgroundColor: 'rgba(245,158,11,0.1)' }]}>
-                              <Text style={[styles.seqReasonText, { color: '#F59E0B' }]}>{reasonLabel}</Text>
-                            </View>
-                            <Text style={[styles.seqTime, { color: textSecondary }]}>
-                              {formatDate(log.escalated_at)}
-                            </Text>
-                          </View>
-
-                          {/* Level change */}
-                          <View style={styles.seqLevelRow}>
-                            <View style={[styles.seqLevelBadge, { backgroundColor: 'rgba(148,163,184,0.12)' }]}>
-                              <Text style={[styles.seqLevelText, { color: tp.accent('#94A3B8') }]}>L{log.from_level}</Text>
-                            </View>
-                            <Ionicons name="arrow-forward" size={12} color="#F43F5E" />
-                            <View style={[styles.seqLevelBadge, styles.seqLevelBadgeActive]}>
-                              <Text style={[styles.seqLevelTextActive, { color: '#F43F5E' }]}>
-                                L{log.to_level ?? 'Final'}
-                              </Text>
-                            </View>
-                          </View>
-
-                          {/* Employee change */}
-                          <View style={styles.seqEscEmployeeRow}>
-                            <View style={styles.seqEscEmployee}>
-                              <View style={[styles.seqAvatar, { backgroundColor: isDark ? '#2D3748' : '#E2E8F0' }]}>
-                                <Text style={[styles.seqAvatarText, { color: '#64748B' }]}>
-                                  {log.from_employee?.full_name?.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() ?? '?'}
-                                </Text>
-                              </View>
-                              <Text style={[styles.seqUserName, { color: textSecondary }]} numberOfLines={1}>
-                                {log.from_employee?.full_name ?? 'Unassigned'}
-                              </Text>
-                            </View>
-                            <Ionicons name="arrow-forward" size={12} color="#F43F5E" />
-                            <View style={styles.seqEscEmployee}>
-                              <View style={[styles.seqAvatar, { backgroundColor: 'rgba(244,63,94,0.12)' }]}>
-                                <Text style={[styles.seqAvatarText, { color: '#F43F5E' }]}>
-                                  {log.to_employee?.full_name?.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() ?? '?'}
-                                </Text>
-                              </View>
-                              <Text style={[styles.seqUserName, { color: textPrimary }]} numberOfLines={1}>
-                                {log.to_employee?.full_name ?? 'No Assignee'}
-                              </Text>
-                            </View>
-                          </View>
-                        </View>
-                      </View>
-                    </View>
-                  );
-                })}
-
-                {/* 4. Procurement Activity Events */}
-                {(procurementLogs ?? []).map((log, idx) => {
-                  const isLast = idx === (procurementLogs?.length ?? 0) - 1;
-                  const actionLabel = log.action?.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase()) || 'Procurement Update';
-                  const statusLabel = log.status
-                    ? log.status === 'pending_quotation'
-                      ? 'Pending Quotation'
-                      : log.status.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())
-                    : null;
-                  const actorName = log.user?.full_name || userNameMap[log.user_id || ''] || 'System';
-                  let iconName: keyof typeof Ionicons.glyphMap = 'cart-outline';
-                  let dotColor = '#3B82F6';
-                  if (log.action === 'approved') { iconName = 'checkmark-circle'; dotColor = '#10B981'; }
-                  else if (log.action === 'rejected' || log.action === 'cancelled') { iconName = 'close-circle'; dotColor = '#EF4444'; }
-                  else if (log.action === 'ordered') { iconName = 'cube'; dotColor = '#708F96'; }
-                  else if (log.action === 'delivered') { iconName = 'checkmark-done-circle'; dotColor = '#10B981'; }
-                  else if (log.action === 'quoted') { iconName = 'document-text'; dotColor = '#F59E0B'; }
-
-                  return (
-                    <View key={log.id} style={styles.seqEvent}>
-                      <View style={styles.seqLeft}>
-                        <View style={[styles.seqDot, { backgroundColor: dotColor }]}>
-                          <Ionicons name={iconName} size={12} color="#FFF" />
-                        </View>
-                        {!isLast && (
-                          <View style={[styles.seqLine, { backgroundColor: borderColor }]} />
-                        )}
-                      </View>
-                      <View style={styles.seqRight}>
-                        <View style={[styles.seqCard, {
-                          borderColor: `${dotColor}33`,
-                          backgroundColor: isDark ? 'rgba(30,38,51,0.6)' : `${dotColor}0D`,
-                        }]}>
-                          <View style={styles.seqCardHeader}>
-                            <Text style={[styles.seqAction, { color: dotColor }]}>{actionLabel}</Text>
-                            {statusLabel && (
-                              <View style={[styles.seqReasonBadge, { backgroundColor: `${dotColor}1A` }]}>
-                                <Text style={[styles.seqReasonText, { color: dotColor }]}>{statusLabel}</Text>
-                              </View>
-                            )}
-                            <Text style={[styles.seqTime, { color: textSecondary }]}>
-                              {formatDate(log.created_at)}
-                            </Text>
-                          </View>
-
-                          <View style={styles.seqUserRow}>
-                            <View style={[styles.seqAvatar, { backgroundColor: `${dotColor}20` }]}>
-                              <Text style={[styles.seqAvatarText, { color: dotColor }]}>
-                                {actorName.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase()}
-                              </Text>
-                            </View>
-                            <Text style={[styles.seqUserName, { color: textPrimary }]}>
-                              {actorName}
-                            </Text>
-                          </View>
-
-                          {log.notes && (
-                            <Text style={[styles.seqNote, { color: textSecondary }]} numberOfLines={2}>
-                              {log.notes}
-                            </Text>
-                          )}
-                        </View>
-                      </View>
-                    </View>
-                  );
-                })}
-              </View>
-            </View>
+            <TicketTimeline
+              events={buildTimelineEvents({ ticket, activities, escalationLogs: escalationLogs ?? [], procurementLogs: procurementLogs ?? [], userNameMap, activityValues })}
+              statusLabel={statusLook.label}
+              statusTone={(({ resolved: 'green', closed: 'green', completed: 'green', in_progress: 'amber', paused: 'amber', pending_validation: 'purple', assigned: 'blue' } as Record<string, any>)[ticket.status] ?? 'slate')}
+              raisedAt={['resolved', 'closed'].includes(ticket.status) ? null : ticket.created_at}
+            />
           )}
 
           {activeTab === 'chat' && (
-            <View style={[styles.whatsappBackground, { backgroundColor: isDark ? '#0B141A' : '#EFEAE2' }]}>
-              {/* Chat Feed */}
-              {((comments?.length ?? 0) > 0) && (
-              <View style={styles.whatsappChatContainer}>
-                {chatFeedRows}
-              </View>
-          )}
-            </View>
+            <View style={{ paddingHorizontal: 4 }}>{chatFeedRows}</View>
           )}
             </PageTransition>
           </View>
@@ -2348,41 +1964,30 @@ function TicketDetailScreen() {
             styles.whatsappInputBar,
             // +70 clears the bottom nav; while the keyboard is up the nav is covered,
             // so the composer sits right on the keyboard instead of 70 px above it.
-            { backgroundColor: isDark ? '#1F2C34' : '#F0F2F5', marginBottom: keyboardUp ? 8 : Math.max(insets.bottom, 10) + 96 },
+            tv.composer,
+            { marginBottom: keyboardUp ? 8 : Math.max(insets.bottom, 10) + 96 },
           ]}>
-            <TouchableOpacity 
-              style={{ marginRight: 8, padding: 8 }} 
-              onPress={() => setShowMaterialModal(true)}
-            >
-              <Ionicons name="add" size={24} color={isDark ? '#8696A0' : '#54656F'} />
-            </TouchableOpacity>
+            <Pressable ref={chatMenu.ref} onPress={chatMenu.open} style={tv.composerBtn} accessibilityLabel="Add to message">
+              <Plus size={20} color={OC.text} />
+            </Pressable>
             <TextInput
-              style={[
-                styles.whatsappInput,
-                {
-                  backgroundColor: isDark ? '#2A3942' : '#FFFFFF',
-                  color: textPrimary,
-                },
-              ]}
-              placeholder="Type a message..."
-              placeholderTextColor={isDark ? '#8696A0' : '#8696A0'}
+              style={tv.composerInput}
+              placeholder={isTenant ? 'Message the team…' : 'Message · type @ to tag'}
+              placeholderTextColor={OC.textSoft}
               value={newComment}
               onChangeText={handleCommentChange}
               multiline
             />
             <View style={styles.whatsappSendWrapper}>
               <TouchableOpacity
-                style={[
-                  styles.whatsappSendBtn,
-                  !newComment.trim() && styles.sendBtnDisabled,
-                ]}
+                style={[tv.composerSend, !newComment.trim() && { opacity: 0.35 }]}
                 onPress={() => { haptics.tap(); handleSendComment(); }}
                 disabled={!newComment.trim() || sendingComment}
               >
                 {sendingComment ? (
                   <ActivityIndicator size="small" color="#FFF" />
                 ) : (
-                  <Ionicons name="send" size={18} color="#FFF" style={{ marginLeft: 4 }} />
+                  <Send size={17} color="#FFF" style={{ marginLeft: -2 }} />
                 )}
               </TouchableOpacity>
             </View>
@@ -2433,30 +2038,23 @@ function TicketDetailScreen() {
             </Pressable>
           ) : null}
           {moreItems.length ? (
-            <Pressable onPress={openMore} style={tv.barSquare} accessibilityLabel="More actions">
+            <Pressable ref={barMenu.ref} onPress={barMenu.open} style={tv.barSquare} accessibilityLabel="More actions">
               <MoreHorizontal size={22} color={OC.text} />
             </Pressable>
           ) : null}
         </View>
       ) : null}
 
-      {/* More actions (Figma 15): only what this person may do (web gates) */}
-      <OpsSheet visible={showMore} onClose={() => setShowMore(false)} title="More actions">
-        <ScrollView contentContainerStyle={{ gap: 4, paddingBottom: 6 }}>
-          {moreItems.map((it) => (
-            <Pressable key={it.key} onPress={() => runMore(it.onPress)} style={tv.moreRow}>
-              <View style={[tv.moreIcon, it.danger && { backgroundColor: '#FDECEC' }]}>
-                <it.icon size={20} color={it.danger ? OC.errorText : OC.text} />
-              </View>
-              <View style={{ flex: 1, marginLeft: 14 }}>
-                <Text style={[tv.cardTitle, it.danger && { color: OC.errorText }]}>{it.label}</Text>
-                <Text style={tv.cardSub}>{it.sub}</Text>
-              </View>
-              <ChevronRight size={18} color={OC.textSoft} />
-            </Pressable>
-          ))}
-        </ScrollView>
-      </OpsSheet>
+      {/* More actions: anchored popover (web gates decide which items exist) */}
+      <PopoverMenu {...topMenu.props} sections={menuSections} />
+      <PopoverMenu {...barMenu.props} sections={menuSections} />
+      <PopoverMenu
+        {...chatMenu.props}
+        sections={[
+          [{ key: 'mention', label: 'Mention someone', icon: AtSign, onPress: () => handleCommentChange(newComment ? `${newComment.replace(/\s*$/, ' ')}@` : '@') }],
+          canRequestMaterial ? [{ key: 'material', label: 'Request materials', icon: Package, onPress: () => setShowMaterialModal(true) }] : [],
+        ]}
+      />
 
       {/* Pause work: web requires a reason (work_pause_reason) */}
       <OpsSheet visible={showPause} onClose={() => { setShowPause(false); setPauseReason(''); }} title="Pause work">
@@ -3908,6 +3506,12 @@ const useStyles = createThemedStyles(makeStyles);
 /** Figma 01 Tickets styles (Ops design tokens). */
 const tv = StyleSheet.create({
   hero: { height: 340, paddingHorizontal: 20, paddingBottom: 18, backgroundColor: OC.heroFrom, overflow: 'hidden' },
+  heroCompact: { height: 210 },
+  chatText: { fontFamily: OF.bodyRegular, fontSize: 14.5, lineHeight: 20, color: OC.text },
+  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 12, paddingVertical: 8, marginHorizontal: 12, borderRadius: 26, backgroundColor: '#fff', borderWidth: 1, borderColor: OC.hairline, ...shadowCard },
+  composerBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: OC.bg, alignItems: 'center', justifyContent: 'center' },
+  composerInput: { flex: 1, minHeight: 40, maxHeight: 120, paddingHorizontal: 6, paddingTop: 10, paddingBottom: 10, fontFamily: OF.bodyRegular, fontSize: 15, color: OC.text },
+  composerSend: { width: 40, height: 40, borderRadius: 20, backgroundColor: OC.navy, alignItems: 'center', justifyContent: 'center' },
   heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   addPill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, height: 30, borderRadius: 15, backgroundColor: '#fff', borderWidth: 1, borderColor: OC.border },
   addPillText: { fontFamily: OF.display, fontSize: 12, color: OC.navy },

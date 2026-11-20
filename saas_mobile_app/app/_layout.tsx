@@ -14,7 +14,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import NotificationBanner from '@/components/notifications/NotificationBanner';
 import { PersistGate } from '@/components/PersistGate';
-import { focusManager } from '@tanstack/react-query';
+import { focusManager, onlineManager } from '@tanstack/react-query';
+import NetInfo from '@react-native-community/netinfo';
 import { AppToast } from '@/components/ui/AppToast';
 import { AnimatedSplash } from '@/components/splash/AnimatedSplash';
 import { useAuth } from '@/hooks/useAuth';
@@ -168,6 +169,16 @@ function RootLayoutInner() {
       }
     }
     loadFonts();
+  }, []);
+
+  // Tell React Query when the connection drops / comes back, so failed screens refetch on reconnect
+  // instead of staying on "couldn't load" until a manual pull-to-refresh.
+  useEffect(() => {
+    return onlineManager.setEventListener((setOnline) =>
+      NetInfo.addEventListener((state) => {
+        setOnline(state.isConnected !== false && state.isInternetReachable !== false);
+      }),
+    );
   }, []);
 
   // Wire up React Query focus manager to AppState changes

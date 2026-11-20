@@ -20,7 +20,7 @@ const CAPTIONS: { key: HeroKey; label: string; icon: any }[] = [
   { key: 'purchases', label: 'Purchases', icon: ShoppingCart },
 ];
 /** Property admin (03_01): the fifth card is vendor revenue instead of org purchases. */
-const PROPERTY_CAPTIONS: { key: HeroKey; label: string; icon: any }[] = [...CAPTIONS.slice(0, 4), { key: 'vendor', label: 'Vendor', icon: Store }];
+const PROPERTY_CAPTIONS: { key: HeroKey; label: string; icon: any }[] = [...CAPTIONS.slice(0, 4), { key: 'vendor', label: 'Vendor revenue', icon: Store }];
 
 const H_PAD = 20;
 const GAP = 12;
@@ -116,7 +116,22 @@ export default function HeroCarousel({
         </HeroShell>
       </Animated.ScrollView>
 
-      <HeroTabs captions={captions} index={index} onPick={goTo} />
+      {/* Owner 2026-11-20: keep the dots + caption line (the icon pill tabs were reverted). */}
+      <View style={s.dots}>
+        {captions.map((c, i) => (
+          <Pressable key={c.key} onPress={() => goTo(i)} hitSlop={6} accessibilityLabel={c.label}>
+            <View style={[s.dot, i === index && s.dotOn]} />
+          </Pressable>
+        ))}
+      </View>
+      <Text style={s.caption} numberOfLines={1}>
+        {captions.map((c, i) => (
+          <Text key={c.key} onPress={() => goTo(i)} style={i === index ? s.captionOn : null}>
+            {c.label}
+            {i < captions.length - 1 ? ' · ' : ''}
+          </Text>
+        ))}
+      </Text>
     </View>
   );
 }
@@ -138,45 +153,6 @@ function HeroShell({ width, children, loading, index, step, scrollX }: { width: 
         {loading ? <HeroSkeleton /> : <Animated.View entering={FadeIn.duration(260)} style={{ flex: 1 }}>{children}</Animated.View>}
       </LinearGradient>
     </Animated.View>
-  );
-}
-
-/** Icon pill tabs under the cards (audit 2026-11-20: the tiny "A · B · C" text links were hard to see and tap). */
-function HeroTabs({ captions, index, onPick }: { captions: { key: HeroKey; label: string; icon: any }[]; index: number; onPick: (i: number) => void }) {
-  const ref = useRef<any>(null);
-  const xs = useRef<number[]>([]);
-  useEffect(() => {
-    const x = xs.current[index];
-    if (x != null) ref.current?.scrollTo({ x: Math.max(0, x - 40), animated: true });
-  }, [index]);
-  return (
-    <ScrollView ref={ref} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabs}>
-      {captions.map((c, i) => (
-        <View key={c.key} onLayout={(e) => { xs.current[i] = e.nativeEvent.layout.x; }}>
-          <HeroTab label={c.label} icon={c.icon} on={i === index} onPress={() => onPick(i)} />
-        </View>
-      ))}
-    </ScrollView>
-  );
-}
-
-function HeroTab({ label, icon: Icon, on, onPress }: { label: string; icon: any; on: boolean; onPress: () => void }) {
-  const p = useSharedValue(on ? 1 : 0);
-  useEffect(() => {
-    p.value = withTiming(on ? 1 : 0, { duration: 220 });
-  }, [on, p]);
-  const bg = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(p.value, [0, 1], ['#FFFFFF', OC.navy]),
-    borderColor: interpolateColor(p.value, [0, 1], [OC.border, OC.navy]),
-    transform: [{ scale: 0.96 + p.value * 0.04 }],
-  }));
-  return (
-    <Pressable onPress={onPress} hitSlop={4} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={label}>
-      <Animated.View style={[s.tab, bg]}>
-        <Icon size={14} color={on ? '#fff' : OC.textMuted} strokeWidth={2.2} />
-        <Text style={[s.tabText, on && s.tabTextOn]}>{label}</Text>
-      </Animated.View>
-    </Pressable>
   );
 }
 
