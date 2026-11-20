@@ -1,4 +1,7 @@
 /**
+ * Figma "03 Meeting rooms" 01–03 (light Ops design) for HR / CRM users: the Rooms tab is components/meeting-rooms/v2
+ * RoomsBrowse (capacity Any / 2-4 / 6-10 / 12+, one admin slot per booking, no custom time, no credits, no company field).
+ *
  * Book Meeting Room (port of web app/(dashboard)/[orgId]/book-room/page.tsx) for HR and CRM users.
  *
  *  Step 1: choose a property from GET /api/meeting-rooms/bookable-properties (org properties with an
@@ -26,7 +29,10 @@ import { rowEntering } from '@/components/ui/FadeInView';
 import Animated from 'react-native-reanimated';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews';
 import AppSheet from '@/components/ui/AppSheet';
-import { RoomBookingTab } from '@/components/tenant/tabs/RoomBookingTab';
+import { RoomsBrowse } from '@/components/meeting-rooms/v2/RoomsBrowse';
+import { LightThemeScope } from '@/context/ThemeContext';
+import { FilterChip } from '@/components/ops/primitives';
+import { OC, OF, shadowCard } from '@/components/ops/theme';
 import MyRoomBookings, { myRoomBookingsKey } from '@/components/book-room/MyRoomBookings';
 import { getBookablePropertiesApi, type BookableProperty } from '@/services/meetingRoomService';
 import { mmkvAsyncStorage } from '@/utils/storage';
@@ -36,7 +42,15 @@ const FORBIDDEN_MESSAGE = 'Meeting room booking is available for HR, CRM, IT, De
 
 type Tab = 'rooms' | 'bookings';
 
-export default function BookRoomScreen() {
+export default function BookRoomRoute() {
+  return (
+    <LightThemeScope>
+      <BookRoomScreen />
+    </LightThemeScope>
+  );
+}
+
+function BookRoomScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
@@ -165,28 +179,15 @@ export default function BookRoomScreen() {
           )}
         </PressableScale>
 
-        <View style={styles.tabBar} accessibilityRole="tablist">
-          {(['rooms', 'bookings'] as Tab[]).map((t) => {
-            const active = tab === t;
-            return (
-              <PressableScale
-                key={t}
-                onPress={() => switchTab(t)}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
-                style={[styles.tab, active && styles.tabActive]}
-                haptic={false}
-              >
-                <Text style={[styles.tabText, active && styles.tabTextActive]}>{t === 'rooms' ? 'Rooms' : 'My Bookings'}</Text>
-              </PressableScale>
-            );
-          })}
+        <View style={{ flexDirection: 'row', paddingHorizontal: 20, marginTop: 14, marginBottom: 8 }} accessibilityRole="tablist">
+          <FilterChip label="Rooms" active={tab === 'rooms'} onPress={() => switchTab('rooms')} />
+          <FilterChip label="My bookings" active={tab === 'bookings'} onPress={() => switchTab('bookings')} />
         </View>
 
         <PageTransition key={`${selected.id}-${tab}`}>
           {tab === 'rooms' ? (
-            <View style={{ flex: 1, paddingTop: 8 }}>
-              <RoomBookingTab key={selected.id} propertyId={selected.id} userId={user?.id || ''} onRefresh={onBooked} />
+            <View style={{ flex: 1, paddingTop: 4 }}>
+              <RoomsBrowse key={selected.id} propertyId={selected.id} onBooked={onBooked} bottomPad={Math.max(insets.bottom, 12) + 40} />
             </View>
           ) : (
             <MyRoomBookings key={selected.id} propertyId={selected.id} userId={user?.id || ''} />
@@ -235,11 +236,10 @@ export default function BookRoomScreen() {
   return (
     <View style={[styles.container, { paddingTop: insets.top + 8 }]}>
       <View style={styles.header}>
-        <IconButton icon="chevron-back" accessibilityLabel="Back" onPress={goBack} variant="tinted" />
-        <View style={{ flex: 1 }}>
-          <Text style={styles.title}>Book Meeting Room</Text>
-          <Text style={styles.subtitle} numberOfLines={2}>{subtitle}</Text>
-        </View>
+        <IconButton icon="chevron-back" accessibilityLabel="Back" onPress={goBack} style={styles.back} color={OC.text} />
+        <Text style={styles.eyebrow}>Book your workspace</Text>
+        <Text style={styles.title}>Meeting rooms</Text>
+        <Text style={styles.subtitle} numberOfLines={2}>{subtitle}</Text>
       </View>
       {body}
 
@@ -275,30 +275,23 @@ export default function BookRoomScreen() {
 
 const makeStyles = (c: ReturnType<typeof useTheme>['colors'], isDark: boolean) =>
   StyleSheet.create({
-    container: { flex: 1, backgroundColor: c.background },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-      paddingHorizontal: 12,
-      paddingBottom: 12,
-      borderBottomWidth: 1,
-      borderBottomColor: c.border,
-    },
-    title: { fontSize: 20, fontFamily: 'Poppins-Bold', color: c.textPrimary },
-    subtitle: { fontSize: 12.5, fontFamily: 'Urbanist-Medium', color: c.textSecondary, marginTop: 1 },
+    container: { flex: 1, backgroundColor: OC.bg },
+    header: { paddingHorizontal: 20, paddingBottom: 4 },
+    back: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', marginBottom: 14, ...shadowCard },
+    eyebrow: { fontFamily: OF.display, fontSize: 12.5, letterSpacing: 1.6, color: OC.textSoft, textTransform: 'uppercase', marginBottom: 4 },
+    title: { fontFamily: OF.display, fontSize: 32, lineHeight: 40, color: OC.text },
+    subtitle: { fontFamily: OF.body, fontWeight: '600', fontSize: 13.5, color: OC.textMuted, marginTop: 4 },
     propertyBar: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 8,
-      marginHorizontal: 16,
+      marginHorizontal: 20,
       marginTop: 12,
       paddingHorizontal: 14,
       paddingVertical: 10,
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : c.surface,
+      borderRadius: 20,
+      backgroundColor: '#fff',
+      ...shadowCard,
     },
     propertyBarLabel: { fontSize: 11, fontFamily: 'Urbanist-SemiBold', color: c.textSecondary },
     propertyBarText: { fontSize: 15, fontFamily: 'Urbanist-Bold', color: c.textPrimary },
@@ -330,11 +323,10 @@ const makeStyles = (c: ReturnType<typeof useTheme>['colors'], isDark: boolean) =
       alignItems: 'center',
       gap: 12,
       padding: 14,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : c.surface,
+      borderRadius: 22,
+      backgroundColor: '#fff',
       marginBottom: 10,
+      ...shadowCard,
     },
     propertyIcon: {
       width: 40,

@@ -1,4 +1,14 @@
 // @ts-nocheck
+/**
+ * Meeting rooms (every role) — Figma "03 Meeting rooms": 01 Meeting rooms (credits card, capacity chips, room cards),
+ * 02 Room pick time and 03 Confirm booking sheet (components/meeting-rooms/v2).
+ * Web rule sources (saas_one): frontend/components/meeting-rooms/TenantRoomBooking.tsx (credits, refill below half quota,
+ * capacity Any / 2-4 / 6-10 / 12+, one admin slot per booking, company picker only when canViewAll), RoomCard.tsx
+ * (PAST / PARTIAL slots), AdminRoomManager / AdminBookingList / AdminRevenuePanel (Manage, All, Revenue tabs),
+ * app/api/meeting-room-bookings (canViewAll = bookingVisibility; credit deduction), book-room page (HR / CRM, no credits).
+ * Swaps (mobile-studio/engineering/figma-services-flow-check-2026-11-20.md): multi-slot + Custom time → one admin slot
+ * (largest free ≥30 min segment for a partly booked slot); Company field → admins (canViewAll) only.
+ */
 import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import {
   View,
@@ -81,7 +91,11 @@ import {
 import { format, addDays } from 'date-fns';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { queryKeys } from '@/utils/queryKeys';
-import { RoomBookingTab } from '@/components/tenant/tabs/RoomBookingTab';
+import { LightThemeScope } from '@/context/ThemeContext';
+import { FilterChip } from '@/components/ops/primitives';
+import { OC, OF, shadowCard } from '@/components/ops/theme';
+import { RoomsBrowse } from '@/components/meeting-rooms/v2/RoomsBrowse';
+import { CreditsCard } from '@/components/meeting-rooms/v2/CreditsCard';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -396,7 +410,15 @@ function RoomDetailSheet({
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 
-export default function RoomsScreen() {
+export default function RoomsRoute() {
+  return (
+    <LightThemeScope>
+      <RoomsScreen />
+    </LightThemeScope>
+  );
+}
+
+function RoomsScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const router = useRouter();
   const { theme } = useTheme();
@@ -678,117 +700,56 @@ export default function RoomsScreen() {
   }
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      {/* Header */}
-      <SafeBlurView intensity={80} tint={isDark ? 'dark' : 'light'} style={[styles.header, { paddingTop: insets.top + 10 }]}>
+    <View style={[styles.container, { backgroundColor: OC.bg }]}>
+      {/* Figma 01 head: back, eyebrow + title, calendar (my bookings) and admin buttons */}
+      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+        <IconButton accessibilityLabel="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/' as never))} style={styles.backBtn}>
+          <ChevronLeft size={22} color={OC.text} />
+        </IconButton>
         <View style={styles.headerTop}>
-          <IconButton accessibilityLabel="Back" onPress={() => router.back()} style={styles.backBtn}>
-            <ChevronLeft size={24} color={colors.text} />
-          </IconButton>
-          <View style={{ flex: 1, alignItems: 'center' }}>
-            <Text style={styles.headerTitle}>Meeting Rooms</Text>
-            <Text style={styles.headerSubtitle}>
-              {creditFree && !activePropertyId
-                ? 'Choose a property'
-                : activeTab === 'rooms' || activeTab === 'manage'
-                ? `${rooms.length} room${rooms.length !== 1 ? 's' : ''}${activeTab === 'rooms' ? ' available' : ''}`
-                : activeTab === 'refills'
-                ? `${myRequests.length} refill request${myRequests.length !== 1 ? 's' : ''}`
-                : `${displayedBookings.length} booking${displayedBookings.length !== 1 ? 's' : ''}`}
+          <View style={{ flex: 1 }}>
+            <Text style={styles.headerEyebrow} numberOfLines={1}>
+              {creditFree && bookingProperty ? bookingProperty.name : 'Book your workspace'}
             </Text>
+            <Text style={styles.headerTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>Meeting rooms</Text>
           </View>
-          {isAdmin ? (
-            <View style={{ flexDirection: 'row', gap: 8 }}>
+          {!(creditFree && !activePropertyId) && (
+            <IconButton accessibilityLabel="My bookings" style={styles.adminBtn} onPress={() => switchTab('bookings')}>
+              <CalendarDays size={21} color={OC.text} />
+            </IconButton>
+          )}
+          {isAdmin && (
+            <>
               <IconButton accessibilityLabel="Add room" style={styles.adminBtn} onPress={() => router.push(`/property/${propertyId}/rooms/add-room`)}>
-                <Plus size={20} color="#708F96" />
+                <Plus size={21} color={OC.text} />
               </IconButton>
               <IconButton accessibilityLabel="Credits and settings" style={styles.adminBtn} onPress={() => router.push(`/property/${propertyId}/rooms/admin-credits`)}>
-                <Settings2 size={20} color="#708F96" />
+                <Settings2 size={21} color={OC.text} />
               </IconButton>
-            </View>
-          ) : (
-            <View style={{ width: 44 }} />
+            </>
           )}
         </View>
-      </SafeBlurView>
 
-      {/* HR / CRM: which property is being booked (web book-room page) */}
-      {creditFree && bookingProperty && (
-        <View style={styles.creditBanner}>
-          <View style={styles.propertyBar}>
-            <Building2 size={16} color="#708F96" />
-            <Text style={styles.propertyBarText} numberOfLines={1}>{bookingProperty.name}</Text>
-            {(bookable?.length ?? 0) > 1 && (
-              <TouchableOpacity style={styles.changePropertyBtn} onPress={() => selectBookingProperty('')}>
-                <ChevronLeft size={14} color={colors.textSecondary} />
-                <Text style={styles.changePropertyText}>Change property</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-          <Text style={[styles.cardMetaText, { marginTop: 6, marginLeft: 2 }]}>Pick a room and a time slot. No credits needed.</Text>
-        </View>
-      )}
-
-      {/* Credit Banner (non-admin, not HR/CRM): web colours, plus Request Refill below half the quota */}
-      {!isAdmin && !creditFree && credit && (() => {
-        const remaining = Number(credit.remaining_hours);
-        const monthly = Number(credit.monthly_hours);
-        const tone = remaining <= 0 ? '#F43F5E' : remaining < monthly * 0.25 ? '#F59E0B' : '#10B981';
-        return (
-          <View style={styles.creditBanner}>
-            <SafeBlurView intensity={60} tint={isDark ? 'dark' : 'light'} style={[styles.creditBannerInner, { borderColor: `${tone}55` }]}>
-              <LinearGradient colors={[`${tone}22`, `${tone}0A`]} style={StyleSheet.absoluteFill} />
-              {remaining <= 0 ? <AlertTriangle size={18} color={tone} /> : <Zap size={18} color={tone} />}
-              <Text style={[styles.creditBannerText, { flex: 1 }]}>
-                {remaining <= 0 ? (
-                  'No meeting credits remaining'
-                ) : (
-                  <>
-                    Monthly Quota: <Text style={{ fontFamily: 'Poppins-Bold' }}>{credit.monthly_hours}h</Text> · <Text style={[styles.creditBannerHighlight, { color: readableTone(tone, isDark) }]}>{formatRemainingHours(credit.remaining_hours)}</Text> remaining
-                  </>
-                )}
-              </Text>
-              {remaining < monthly * 0.5 && (
-                <TouchableOpacity style={[styles.refillBtn, { borderColor: `${tone}66` }]} onPress={openRefill}>
-                  <Text style={[styles.refillBtnText, { color: readableTone(tone, isDark) }]}>Request Refill</Text>
-                </TouchableOpacity>
-              )}
-            </SafeBlurView>
-          </View>
-        );
-      })()}
-
-      {/* Tabs (hidden while an HR/CRM user is still choosing a property) */}
-      {!(creditFree && !activePropertyId) && (
-      <View style={styles.tabBar}>
-        <TouchableOpacity style={[styles.tab, activeTab === 'rooms' && styles.tabActive]} onPress={() => switchTab('rooms')}>
-          <Text style={[styles.tabText, activeTab === 'rooms' && styles.tabTextActive]}>Rooms</Text>
-        </TouchableOpacity>
-        {isAdmin && (
-          <TouchableOpacity style={[styles.tab, activeTab === 'manage' && styles.tabActive]} onPress={() => switchTab('manage')}>
-            <Text style={[styles.tabText, activeTab === 'manage' && styles.tabTextActive]}>Manage</Text>
+        {/* HR / CRM: which property is being booked (web book-room page) */}
+        {creditFree && bookingProperty && (bookable?.length ?? 0) > 1 && (
+          <TouchableOpacity style={styles.changePropertyBtn} onPress={() => selectBookingProperty('')}>
+            <Building2 size={14} color={OC.textMuted} />
+            <Text style={styles.changePropertyText}>Change property · no credits needed</Text>
           </TouchableOpacity>
         )}
-        <TouchableOpacity style={[styles.tab, activeTab === 'bookings' && styles.tabActive]} onPress={() => switchTab('bookings')}>
-          <Text style={[styles.tabText, activeTab === 'bookings' && styles.tabTextActive]}>My Bookings</Text>
-        </TouchableOpacity>
-        {showRefills && (
-          <TouchableOpacity style={[styles.tab, activeTab === 'refills' && styles.tabActive]} onPress={() => switchTab('refills')}>
-            <Text style={[styles.tabText, activeTab === 'refills' && styles.tabTextActive]}>Refills</Text>
-          </TouchableOpacity>
-        )}
-        {canViewAll && (
-          <TouchableOpacity style={[styles.tab, activeTab === 'all-bookings' && styles.tabActive]} onPress={() => switchTab('all-bookings')}>
-            <Text style={[styles.tabText, activeTab === 'all-bookings' && styles.tabTextActive]}>All</Text>
-          </TouchableOpacity>
-        )}
-        {(isAdmin || canViewAll) && (
-          <TouchableOpacity style={[styles.tab, activeTab === 'revenue' && styles.tabActive]} onPress={() => switchTab('revenue')}>
-            <Text style={[styles.tabText, activeTab === 'revenue' && styles.tabTextActive]}>Revenue</Text>
-          </TouchableOpacity>
+
+        {/* Tabs (hidden while an HR/CRM user is still choosing a property) */}
+        {!(creditFree && !activePropertyId) && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20, marginTop: 14 }} contentContainerStyle={{ paddingHorizontal: 20 }}>
+            <FilterChip label="Rooms" active={activeTab === 'rooms'} onPress={() => switchTab('rooms')} />
+            <FilterChip label="My bookings" active={activeTab === 'bookings'} onPress={() => switchTab('bookings')} />
+            {showRefills && <FilterChip label="Refills" active={activeTab === 'refills'} onPress={() => switchTab('refills')} />}
+            {isAdmin && <FilterChip label="Manage" active={activeTab === 'manage'} onPress={() => switchTab('manage')} />}
+            {canViewAll && <FilterChip label="All bookings" active={activeTab === 'all-bookings'} onPress={() => switchTab('all-bookings')} />}
+            {(isAdmin || canViewAll) && <FilterChip label="Revenue" active={activeTab === 'revenue'} onPress={() => switchTab('revenue')} />}
+          </ScrollView>
         )}
       </View>
-      )}
 
       {/* Content */}
       <PageTransition key={creditFree && !activePropertyId ? 'pick-property' : activeTab}>
@@ -825,8 +786,16 @@ export default function RoomsScreen() {
           <SkeletonLoader type="list" count={4} />
         </View>
       ) : activeTab === 'rooms' ? (
-        <View style={{ flex: 1, paddingTop: 8 }}>
-          <RoomBookingTab key={activePropertyId} propertyId={activePropertyId} userId={user?.id || ''} onRefresh={refetch} />
+        <View style={{ flex: 1, paddingTop: 4 }}>
+          <RoomsBrowse
+            key={activePropertyId}
+            propertyId={activePropertyId}
+            credit={!isAdmin && !creditFree ? credit : null}
+            canViewAll={canViewAll}
+            onBooked={refetch}
+            bottomPad={Math.max(insets.bottom, 12) + 160}
+            header={!isAdmin && !creditFree && credit ? <CreditsCard credit={credit} onRefill={openRefill} /> : null}
+          />
         </View>
       ) : activeTab === 'manage' && isAdmin ? (
         <FlatList
@@ -904,7 +873,7 @@ export default function RoomsScreen() {
           renderItem={({ item: req }) => {
             const tone = REFILL_STATUS_COLORS[req.status] || '#94A3B8';
             return (
-              <SafeBlurView intensity={40} style={styles.bookingCard} tint={isDark ? 'dark' : 'light'}>
+              <View style={styles.bookingCard}>
                 <View style={styles.cardContent}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                     <View style={{ flex: 1 }}>
@@ -924,7 +893,7 @@ export default function RoomsScreen() {
                     </Text>
                   ) : null}
                 </View>
-              </SafeBlurView>
+              </View>
             );
           }}
           ListEmptyComponent={
@@ -967,11 +936,7 @@ export default function RoomsScreen() {
             </View>
           }
           renderItem={({ item }) => (
-            <SafeBlurView intensity={40} style={styles.bookingCard} tint={isDark ? 'dark' : 'light'}>
-              <LinearGradient
-                colors={isDark ? ['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.15)'] : ['rgba(255,255,255,0.85)', 'rgba(255,255,255,0.65)', 'rgba(241,245,249,0.6)']}
-                style={StyleSheet.absoluteFill}
-              />
+            <View style={styles.bookingCard}>
               <View style={styles.cardContent}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                   <View style={{ flex: 1 }}>
@@ -1026,7 +991,7 @@ export default function RoomsScreen() {
                   })()}
                 </View>
               </View>
-            </SafeBlurView>
+            </View>
           )}
           ListEmptyComponent={
             <View style={styles.emptyState}>
@@ -1116,12 +1081,13 @@ export default function RoomsScreen() {
 // Themed styles (the screen was dark-only)
 const makeStyles = (c: typeof Colors.light, isDark: boolean) => StyleSheet.create({
   container: { flex: 1 },
-  header: { paddingHorizontal: 16, paddingBottom: 16, borderBottomWidth: 1.5, borderBottomColor: isDark ? 'rgba(255,255,255,0.12)' : c.border, zIndex: 10 },
-  headerTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  backBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.05)', alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { fontSize: 20, fontFamily: 'Poppins-Bold', color: c.text },
+  header: { paddingHorizontal: 20, paddingBottom: 12, zIndex: 10 },
+  headerTop: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
+  backBtn: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', marginBottom: 14, ...shadowCard },
+  headerEyebrow: { fontFamily: OF.display, fontSize: 12.5, letterSpacing: 1.6, color: OC.textSoft, textTransform: 'uppercase', marginBottom: 4 },
+  headerTitle: { fontFamily: OF.display, fontSize: 32, lineHeight: 40, color: OC.text },
   headerSubtitle: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: c.textSecondary, marginTop: 2 },
-  adminBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.05)', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.15)' : c.border },
+  adminBtn: { width: 52, height: 52, borderRadius: 26, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', ...shadowCard },
   creditBanner: { paddingHorizontal: 16, paddingTop: 12 },
   creditBannerInner: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,159,10,0.25)', overflow: 'hidden' },
   creditBannerText: { fontSize: 13, fontFamily: 'Urbanist-SemiBold', color: c.text },
@@ -1130,11 +1096,11 @@ const makeStyles = (c: typeof Colors.light, isDark: boolean) => StyleSheet.creat
   refillBtnText: { fontSize: 10, fontFamily: 'Urbanist-Bold', textTransform: 'uppercase', letterSpacing: 0.5 },
   propertyBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.12)' : c.border, backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.05)' },
   propertyBarText: { flex: 1, fontSize: 14, fontFamily: 'Urbanist-Bold', color: c.text },
-  changePropertyBtn: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.15)' : c.border },
-  changePropertyText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: c.textSecondary },
-  propertyCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.1)' : c.border, backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.05)', marginBottom: 10 },
+  changePropertyBtn: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, marginTop: 10, paddingHorizontal: 12, height: 34, borderRadius: 17, backgroundColor: '#fff', borderWidth: 1, borderColor: OC.border },
+  changePropertyText: { fontFamily: OF.display, fontSize: 12.5, color: OC.textMuted },
+  propertyCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 22, backgroundColor: '#fff', marginBottom: 10, ...shadowCard },
   propertyIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: 'rgba(112,143,150,0.18)', alignItems: 'center', justifyContent: 'center' },
-  newRefillBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 12, borderRadius: 12, backgroundColor: '#4F6E75', marginBottom: 12 },
+  newRefillBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 52, borderRadius: 18, backgroundColor: OC.navy, marginBottom: 12 },
   newRefillText: { fontSize: 13, fontFamily: 'Urbanist-Bold', color: '#FFFFFF' },
   modalOverlay: { flex: 1, backgroundColor: isDark ? 'rgba(0,0,0,0.65)' : 'rgba(15,23,42,0.4)', justifyContent: 'center', padding: 24 },
   modalCard: { backgroundColor: c.card, borderRadius: 20, padding: 18, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.1)' : c.border },
@@ -1143,7 +1109,7 @@ const makeStyles = (c: typeof Colors.light, isDark: boolean) => StyleSheet.creat
   modalBtn: { flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingVertical: 12, borderRadius: 12 },
   modalBtnGhost: { borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.15)' : c.border },
   modalBtnGhostText: { fontSize: 14, fontFamily: 'Urbanist-Bold', color: c.textSecondary },
-  modalBtnPrimary: { backgroundColor: '#4F6E75' },
+  modalBtnPrimary: { backgroundColor: OC.navy },
   modalBtnPrimaryText: { fontSize: 14, fontFamily: 'Urbanist-Bold', color: '#FFFFFF' },
   tabBar: { flexDirection: 'row', marginHorizontal: 16, marginTop: 16, backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.05)', borderRadius: 12, padding: 4 },
   tab: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 10 },
@@ -1152,16 +1118,16 @@ const makeStyles = (c: typeof Colors.light, isDark: boolean) => StyleSheet.creat
   tabTextActive: { color: c.text },
   loadingState: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   loadingText: { fontSize: 14, fontFamily: 'Urbanist-Medium', color: c.textSecondary, marginTop: 16 },
-  listContent: { padding: 16 },
-  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.1)' : c.border, backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.04)', marginBottom: 12 },
-  searchInput: { flex: 1, paddingVertical: 10, fontSize: 14, fontFamily: 'Urbanist-Medium', color: c.text },
-  bookingCard: { borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.1)' : c.border, marginBottom: 12 },
-  cardContent: { padding: 14 },
-  cardName: { fontSize: 16, fontFamily: 'Poppins-Bold', color: c.text },
-  cardMetaText: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: c.textSecondary },
+  listContent: { paddingHorizontal: 20, paddingTop: 8 },
+  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, height: 50, borderRadius: 18, backgroundColor: '#fff', marginBottom: 12, ...shadowCard },
+  searchInput: { flex: 1, paddingVertical: 0, fontSize: 14, fontFamily: OF.body, fontWeight: '600', color: OC.text },
+  bookingCard: { borderRadius: 22, backgroundColor: '#fff', marginBottom: 12, ...shadowCard },
+  cardContent: { padding: 16 },
+  cardName: { fontSize: 16, fontFamily: OF.display, color: OC.text },
+  cardMetaText: { fontSize: 12.5, fontFamily: OF.body, fontWeight: '600', color: OC.textMuted },
   amenityChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.05)', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.08)' : c.border },
   amenityText: { fontSize: 10, fontFamily: 'Urbanist-SemiBold', color: c.textSecondary },
   emptyState: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 60, paddingHorizontal: 32 },
-  emptyTitle: { fontSize: 18, fontFamily: 'Poppins-Bold', color: c.text, textAlign: 'center', marginBottom: 8 },
+  emptyTitle: { fontSize: 16, fontFamily: OF.display, color: OC.text, textAlign: 'center', marginBottom: 6, marginTop: 12 },
   emptySubtitle: { fontSize: 14, fontFamily: 'Urbanist-Medium', color: c.textSecondary, textAlign: 'center' },
 });
