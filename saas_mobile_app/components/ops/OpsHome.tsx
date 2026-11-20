@@ -74,6 +74,18 @@ export default function OpsHome({
   const photo = profile?.user_photo_url || user?.avatar || null;
   const designation = opsMe.designation || roleLabel(membership);
 
+  // Live status for the property strip (audit 2026-11-20): open + review tickets in the hero's period,
+  // red when any is critical. Hidden until the numbers load so it never shows a wrong "All clear".
+  const propertyStatus = useMemo(() => {
+    if (!propertyMode || isLoading || error || !data?.tickets) return null;
+    const t = data.tickets;
+    const waiting = (t.open ?? 0) + (t.review ?? 0);
+    const when = period === 'today' ? 'today' : 'this month';
+    if (t.critical > 0) return { label: `${t.critical} critical`, tone: 'bad' as const };
+    if (waiting > 0) return { label: `${waiting} open ${when}`, tone: 'warn' as const };
+    return { label: 'All clear', tone: 'good' as const };
+  }, [propertyMode, isLoading, error, data?.tickets, period]);
+
   const go = (path: string) => {
     if (!targetPid && !path.startsWith('/')) return;
     router.push((path.startsWith('/') ? path : `/property/${targetPid}/${path}`) as any);
@@ -130,8 +142,15 @@ export default function OpsHome({
         </View>
 
         {propertyMode ? (
-          <View style={{ paddingHorizontal: 20, paddingVertical: 16 }}>
-            <PropertyBar name={selected?.name ?? 'Your property'} details={selected?.details} canSwitch={properties.length > 1} onSwitch={() => setSwitchOpen(true)} />
+          <View style={{ paddingHorizontal: 20, paddingTop: 14, paddingBottom: 14 }}>
+            <PropertyBar
+              name={selected?.name ?? 'Your property'}
+              details={selected?.details}
+              canSwitch={properties.length > 1}
+              onSwitch={() => setSwitchOpen(true)}
+              status={propertyStatus}
+              onStatus={() => drill('tickets')}
+            />
           </View>
         ) : (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingVertical: 16 }}>
@@ -145,8 +164,9 @@ export default function OpsHome({
 
         {error ? (
           <Pressable onPress={() => refetch()} style={s.error}>
-            <AlertCircle size={16} color={OC.warningText} />
-            <Text style={s.errorText}>Some numbers could not load. Tap to retry.</Text>
+            <AlertCircle size={15} color={OC.warningText} />
+            <Text style={[s.errorText, { flex: 1 }]} numberOfLines={1}>Some numbers didn't load</Text>
+            <Text style={s.retry}>Retry</Text>
           </Pressable>
         ) : null}
 
@@ -214,4 +234,5 @@ export default function OpsHome({
 const s = StyleSheet.create({
   error: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 20, marginBottom: 12, padding: 10, borderRadius: 12, backgroundColor: '#FEF6E4' },
   errorText: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.warningText },
+  retry: { fontFamily: OF.display, fontSize: 12.5, color: OC.warningText, textDecorationLine: 'underline' },
 });

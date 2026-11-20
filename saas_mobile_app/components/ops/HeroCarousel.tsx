@@ -224,7 +224,7 @@ function PropertyTicketsHero({ name, t, period, onPeriod, onOpen }: { name: stri
   const more = Math.max(0, t.open + t.review - list.length);
   return (
     <View style={{ flex: 1 }}>
-      <HeroTop title={`Tickets at ${name}`} chip={periodLabel(period)} onChip={() => onPeriod(period === 'today' ? 'month' : 'today')} />
+      <HeroTop title="Tickets" chip={periodLabel(period)} onChip={() => onPeriod(period === 'today' ? 'month' : 'today')} />
       <View style={s.bigRow}>
         <Text style={s.big}>{t.raised}</Text>
         <Text style={s.bigSub}>raised{t.avgResolveHours != null ? ` · avg ${formatHours(t.avgResolveHours)} to resolve` : ''}</Text>
