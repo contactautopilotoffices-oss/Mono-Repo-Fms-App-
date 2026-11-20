@@ -19,7 +19,15 @@ import {
   Share,
   RefreshControl,
   Keyboard,
+  Pressable,
+  Linking,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { PauseCircle, ChevronLeft, ChevronRight, MoreHorizontal, Send, Clock, Check, Users, Package, ClipboardList, Tag, QrCode, FileText, Trash2, XCircle, Phone, MessageCircle, MapPin, Plus, Play } from 'lucide-react-native';
+import { OC, OF, shadowCard } from '@/components/ops/theme';
+import { Segmented } from '@/components/ops/primitives';
+import { OpsSheet } from '@/components/ops/Sheets';
+import { LightThemeScope } from '@/context/ThemeContext';
 import { Image as ExpoImage } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useGlobalSearchParams, useRouter, Stack } from 'expo-router';
@@ -74,6 +82,8 @@ import { MentionPicker, MentionText, mentionQueryFrom, stripMentionQuery } from 
 import {
   claimTicket,
   deleteTicket,
+  pauseWork,
+  resumeWork,
   getMentionUsers,
   resolveWebTicketRole,
   type LinkedAssetEvent,
@@ -247,7 +257,16 @@ function timeAgo(dateStr: string): string {
   return `${Math.floor(diff / 86400)}d ago`;
 }
 
-export default function TicketDetailScreen() {
+/** Figma 01 Tickets is a light design; reused cards read useTheme(), so force the light palette here. */
+export default function TicketDetailRoute() {
+  return (
+    <LightThemeScope>
+      <TicketDetailScreen />
+    </LightThemeScope>
+  );
+}
+
+function TicketDetailScreen() {
   const tp = useThemedPalette();
   const styles = useStyles();
   const { propertyId, id } = useGlobalSearchParams<{ propertyId: string; id: string }>();
@@ -319,6 +338,11 @@ export default function TicketDetailScreen() {
   // them (active org member, not tenant/client), but /details only lists property members.
   const [orgAssignees, setOrgAssignees] = useState<{ id: string; full_name: string }[] | null>(null);
   const [showMaterialModal, setShowMaterialModal] = useState(false);
+  const [showMore, setShowMore] = useState(false);
+  const [showVendorSheet, setShowVendorSheet] = useState(false);
+  const [showPause, setShowPause] = useState(false);
+  const [pauseReason, setPauseReason] = useState('');
+  const [pausing, setPausing] = useState(false);
   const [showMaterialRequestsModal, setShowMaterialRequestsModal] = useState(false);
   const [expandedMaterialRequests, setExpandedMaterialRequests] = useState<Set<string>>(new Set());
   // Mark Delivered: photos picked per request, and which request is being saved
@@ -1327,181 +1351,240 @@ export default function TicketDetailScreen() {
     )
   );
 
+  // ── Figma 01 Tickets (12–24) layout ─────────────────────────────────────────────────────────
+  // Look from the owner's Figma; every action, gate and label rule below comes from the web
+  // ticket page / server (see mobile-studio/engineering/figma-services-flow-check-2026-11-20.md).
+  const needsCheck = validationEnabled && !(ticket.internal || ticket.is_internal);
+  const STEP_LABELS = needsCheck ? ['Raised', 'Assigned', 'Working', 'Check', 'Done'] : ['Raised', 'Assigned', 'Working', 'Done'];
+  const st = String(ticket.status ?? 'open');
+  const stepIndex = (() => {
+    if (['resolved', 'closed'].includes(st)) return STEP_LABELS.length - 1;
+    if (st === 'pending_validation') return needsCheck ? 3 : STEP_LABELS.length - 1;
+    if (['in_progress', 'paused', 'work_started'].includes(st) || ticket.work_started_at) return 2;
+    if (ticket.assigned_to || st === 'assigned') return 1;
+    return 0;
+  })();
+  const STATUS_LOOK: Record<string, { label: string; bg: string; fg: string }> = {
+    open: { label: 'OPEN', bg: '#FFFFFF', fg: '#1A2332' },
+    waitlist: { label: 'WAITLIST', bg: '#FFFFFF', fg: '#1A2332' },
+    blocked: { label: 'BLOCKED', bg: '#FDECEC', fg: '#B91C1C' },
+    assigned: { label: 'ASSIGNED', bg: '#DBEAFE', fg: '#1D4ED8' },
+    in_progress: { label: 'IN PROGRESS', bg: '#FEF3C7', fg: '#92400E' },
+    paused: { label: 'PAUSED', bg: '#E2E8F0', fg: '#334155' },
+    pending_validation: { label: 'WAITING FOR CHECK', bg: '#EDE9FE', fg: '#6D28D9' },
+    resolved: { label: 'RESOLVED', bg: '#D1FAE5', fg: '#047857' },
+    closed: { label: 'CLOSED', bg: '#D1FAE5', fg: '#047857' },
+  };
+  const statusLook = STATUS_LOOK[st] ?? { label: st.replace(/_/g, ' ').toUpperCase(), bg: '#FFFFFF', fg: '#1A2332' };
+  // SLA clock starts on assignment (web): no countdown while nobody has the ticket.
+  const slaChip = (() => {
+    if (!slaDeadline || isResolved || !ticket.assigned_to) return null;
+    const ms = slaDeadline.getTime() - Date.now();
+    const abs = Math.abs(ms);
+    const h = Math.floor(abs / 3_600_000);
+    const m = Math.max(1, Math.floor((abs % 3_600_000) / 60_000));
+    const span = h >= 24 ? `${Math.floor(h / 24)}d ${h % 24}h` : h > 0 ? `${h}h ${m}m` : `${m}m`;
+    return ms >= 0 ? { text: `${span} left`, bg: '#E7F8F1', fg: '#047857', urgent: ms < 3_600_000 } : { text: `Breached ${span}`, bg: '#FDECEC', fg: '#B91C1C', urgent: true };
+  })();
+  const photoCount = [ticket.photo_before_url || ticket.video_before_url, ticket.photo_after_url || ticket.video_after_url].filter(Boolean).length;
+  const heroPhoto = ticket.photo_before_url ? resolveStorageUrl(ticket.photo_before_url) : ticket.photo_after_url ? resolveStorageUrl(ticket.photo_after_url) : null;
+  const propertyName = (ticket as any).property?.name ?? (membership?.properties ?? []).find((p: any) => p.id === propertyId)?.name ?? '';
+  const raisedAt = ticket.created_at ? new Date(ticket.created_at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '';
+  const creatorRole = ticket.creator?.property_memberships?.find((m: any) => m.property_id === propertyId)?.role?.replace(/_/g, ' ')?.replace(/\b\w/g, (l: string) => l.toUpperCase());
+  const assigneeRole = ticket.assignee?.property_memberships?.find((m: any) => m.property_id === propertyId)?.role?.replace(/_/g, ' ')?.replace(/\b\w/g, (l: string) => l.toUpperCase());
+  const skillName = ticket.skill_group ? (typeof ticket.skill_group === 'string' ? ticket.skill_group.replace(/_/g, ' ').replace(/\b\w/g, (l: string) => l.toUpperCase()) : (ticket.skill_group as any).name) : null;
+  const initialsOf = (n?: string | null) => (n || '?').split(' ').filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+  const canEditContent = authUser?.id === ticket.creator?.id || isAssignee || isMSTUser;
+  const shareTicket = async () => {
+    try {
+      const shareUrl = `${MOBILE_API_BASE}/tickets/${id}`;
+      await Share.share({ message: `Ticket ${formatTicketNumber(ticket)}: ${ticket.title}\n${shareUrl}`, url: shareUrl });
+    } catch (err) {
+      console.error('Share error:', err);
+    }
+  };
+  const chatCount = comments.filter((c) => !(isTenant && c.is_internal)).length;
+  const canStart = showWorkActions && isAssignee && ['assigned', 'open', 'waitlist'].includes(st);
+  // Web pause_work / resume_work: assignee only; pausing needs a reason.
+  const canPause = isAssignee && st === 'in_progress';
+  const canResume = isAssignee && (st === 'paused' || (ticket as any).work_paused === true);
+  const doPause = async () => {
+    if (!pauseReason.trim() || pausing) return;
+    setPausing(true);
+    try {
+      await pauseWork(ticket.id, pauseReason);
+      toast.success('Work paused');
+      setShowPause(false);
+      setPauseReason('');
+      refetch();
+    } catch (err) {
+      toast.fromError(err, "Couldn't pause the work.");
+    } finally {
+      setPausing(false);
+    }
+  };
+  const doResume = async () => {
+    if (pausing) return;
+    setPausing(true);
+    try {
+      await resumeWork(ticket.id);
+      toast.success('Work resumed');
+      refetch();
+    } catch (err) {
+      toast.fromError(err, "Couldn't resume the work.");
+    } finally {
+      setPausing(false);
+    }
+  };
+  const canComplete = showWorkActions && isAssignee && st === 'in_progress';
+  const tenantCheck = canValidate && st === 'pending_validation';
+  type MoreItem = { key: string; label: string; sub: string; icon: any; danger?: boolean; onPress: () => void };
+  const moreItems: MoreItem[] = [
+    canReassign && { key: 'reassign', label: ticket.assigned_to ? 'Reassign' : 'Assign', sub: 'Pick another technician or staff member', icon: Users, onPress: () => setShowAssigneePicker(true) },
+    !isTenant && { key: 'material', label: 'Material request', sub: 'Ask for parts or items', icon: Package, onPress: () => setShowMaterialModal(true) },
+    !isTenant && (procurementRequests?.length ?? 0) > 0 && { key: 'materials', label: `Material requests · ${procurementRequests.length}`, sub: 'See requests raised on this ticket', icon: ClipboardList, onPress: () => setShowMaterialRequestsModal(true) },
+    !isTenant && { key: 'vendor', label: 'Tag procurement', sub: 'Vendor needed for this job', icon: Tag, onPress: () => setShowVendorSheet(true) },
+    canPause && { key: 'pause', label: 'Pause work', sub: 'Waiting on parts, access or approval', icon: PauseCircle, onPress: () => setShowPause(true) },
+    canLogAssetWork && { key: 'asset', label: 'Log asset work', sub: 'Scan the asset you worked on', icon: QrCode, onPress: () => setShowLogAssetWork(true) },
+    canEditContent && { key: 'edit', label: 'Edit request', sub: 'Change title or description', icon: FileText, onPress: () => { setEditTitle(ticket.title); setEditDescription(ticket.description); setIsEditing(true); } },
+    { key: 'share', label: 'Share ticket', sub: 'Send a link', icon: Send, onPress: shareTicket },
+    canDelete && { key: 'delete', label: 'Delete request', sub: 'Removes the ticket for everyone', icon: Trash2, danger: true, onPress: handleDelete },
+    canForceClose && { key: 'force', label: 'Force close', sub: 'Admin only', icon: XCircle, danger: true, onPress: handleForceClose },
+  ].filter(Boolean) as MoreItem[];
+  const openMore = () => {
+    haptics.tap();
+    setShowMore(true);
+  };
+  const runMore = (fn: () => void) => {
+    setShowMore(false);
+    setTimeout(fn, 250);
+  };
+  const barBottom = keyboardUp ? 8 : Math.max(insets.bottom, 8) + 70;
+
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <Stack.Screen
-        options={{
-          headerShown: false,
-        }}
-      />
-      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} />
+    <View style={{ flex: 1, backgroundColor: OC.bg }}>
+      <Stack.Screen options={{ headerShown: false }} />
+      <StatusBar barStyle="light-content" />
 
-      {/* Top Navigation */}
-      <SafeBlurView intensity={80} tint={blurTint} style={[styles.topNav, {
-        backgroundColor: 'transparent',
-        borderBottomColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.08)',
-        paddingTop: Math.max(insets.top, 16)
-      }]}>
-        <TouchableOpacity onPress={() => router.back()} activeOpacity={0.7} style={{ padding: 4 }}>
-          <Ionicons name="chevron-back" size={26} color={textPrimary} />
-        </TouchableOpacity>
-        <Text style={[styles.topNavTitle, { color: textPrimary }]}>Request Details</Text>
-        <View style={{ flexDirection: 'row', gap: 4 }}>
-          {/* Share Button */}
-          <TouchableOpacity
-            style={styles.headerActionBtn}
-            onPress={async () => {
-              try {
-                const shareUrl = `${MOBILE_API_BASE}/tickets/${id}`;
-                const shareText = `Ticket ${formatTicketNumber(ticket)}: ${ticket.title}`;
-                await Share.share({
-                  message: `${shareText}\n${shareUrl}`,
-                  url: shareUrl,
-                });
-              } catch (err) {
-                console.error('Share error:', err);
-              }
-            }}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="share-outline" size={22} color={textSecondary} />
-          </TouchableOpacity>
-          {/* Material Request Button — for non-tenant users */}
-          {!isTenant && (
-            <TouchableOpacity
-              style={styles.headerActionBtn}
-              onPress={() => {
-                if ((procurementRequests?.length ?? 0) > 0) {
-                  setShowMaterialRequestsModal(true);
-                } else {
-                  setShowMaterialModal(true);
-                }
-              }}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="cart-outline" size={22} color={textSecondary} />
-              {(procurementRequests?.length ?? 0) > 0 && (
-                <View style={styles.cartBadge}>
-                  <Text style={styles.cartBadgeText}>{procurementRequests?.length ?? 0}</Text>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView
+          ref={scrollRef}
+          style={{ flex: 1 }}
+          contentContainerStyle={{ paddingBottom: activeTab === 'chat' ? 12 : 140 }}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          onContentSizeChange={() => {
+            if (activeTab === 'chat' && stickToBottomRef.current) scrollRef.current?.scrollToEnd({ animated: false });
+          }}
+          onScrollBeginDrag={() => { stickToBottomRef.current = false; }}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={OC.primary} colors={[OC.primary]} progressViewOffset={insets.top + 40} />}
+        >
+          {/* Hero: before photo (else the after photo, else a dark card), status, SLA, title */}
+          <View style={[tv.hero, { paddingTop: insets.top + 8 }]}>
+            {heroPhoto ? (
+              <Pressable style={StyleSheet.absoluteFill} onPress={() => { setPreviewMediaUrl(heroPhoto); setShowImagePreview(true); }} accessibilityLabel="Open photo">
+                <ExpoImage source={{ uri: heroPhoto }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={150} />
+              </Pressable>
+            ) : null}
+            <LinearGradient colors={heroPhoto ? ['rgba(15,23,32,0.15)', 'rgba(15,23,32,0.35)', 'rgba(15,23,32,0.92)'] : [OC.heroFrom, OC.heroTo]} style={StyleSheet.absoluteFill} pointerEvents="none" />
+            <View style={tv.heroTop}>
+              <Pressable onPress={() => router.back()} style={tv.glassBtn} accessibilityLabel="Back">
+                <ChevronLeft size={22} color="#fff" />
+              </Pressable>
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <Pressable onPress={shareTicket} style={tv.glassBtn} accessibilityLabel="Share ticket">
+                  <Send size={18} color="#fff" />
+                </Pressable>
+                {moreItems.length ? (
+                  <Pressable onPress={openMore} style={tv.glassBtn} accessibilityLabel="More actions">
+                    <MoreHorizontal size={20} color="#fff" />
+                  </Pressable>
+                ) : null}
+              </View>
+            </View>
+            <View style={{ flex: 1 }} pointerEvents="none" />
+            <View pointerEvents="box-none">
+              <View style={tv.chips}>
+                <View style={[tv.chip, { backgroundColor: statusLook.bg }]}>
+                  <Text style={[tv.chipText, { color: statusLook.fg }]}>{statusLook.label}</Text>
                 </View>
-              )}
-            </TouchableOpacity>
-          )}
-          {/* Edit Button — show for creator, assignee, or admin/MST users */}
-          {(authUser?.id === ticket.creator?.id || isAssignee || isMSTUser) && (
-            <TouchableOpacity
-              style={styles.headerActionBtn}
-              onPress={() => {
-                setEditTitle(ticket.title);
-                setEditDescription(ticket.description);
-                setIsEditing(true);
-              }}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="create-outline" size={22} color={textSecondary} />
-            </TouchableOpacity>
-          )}
-          {/* Delete Button — web rule: creator who is MST/staff, or an admin */}
-          {canDelete && (
-            <TouchableOpacity
-              style={styles.headerActionBtn}
-              onPress={handleDelete}
-              disabled={isDeleting}
-              activeOpacity={0.7}
-            >
-              {isDeleting ? (
-                <ActivityIndicator size="small" color="#F43F5E" />
-              ) : (
-                <Ionicons name="trash-outline" size={22} color="#F43F5E" />
-              )}
-            </TouchableOpacity>
-          )}
-        </View>
-      </SafeBlurView>
+                {slaChip ? (
+                  <View style={[tv.chip, { backgroundColor: slaChip.bg, flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
+                    <Clock size={12} color={slaChip.fg} />
+                    <Text style={[tv.chipText, { color: slaChip.fg }]}>{slaChip.text}</Text>
+                  </View>
+                ) : null}
+                {String(ticket.priority ?? '').toLowerCase() === 'critical' ? (
+                  <View style={[tv.chip, { backgroundColor: '#FDECEC' }]}>
+                    <Text style={[tv.chipText, { color: '#B91C1C' }]}>CRITICAL</Text>
+                  </View>
+                ) : null}
+                {photoCount ? (
+                  <View style={[tv.chip, { backgroundColor: 'rgba(255,255,255,0.18)' }]}>
+                    <Text style={[tv.chipText, { color: '#fff' }]}>{photoCount}/2 photos</Text>
+                  </View>
+                ) : null}
+              </View>
+              <Text style={tv.heroTitle} numberOfLines={3}>
+                {ticket.title}
+              </Text>
+              <Text style={tv.heroMeta} numberOfLines={1}>
+                {[formatTicketNumber(ticket), propertyName, raisedAt ? `Raised ${raisedAt}` : null].filter(Boolean).join(' · ')}
+              </Text>
+            </View>
+          </View>
 
-      <KeyboardAvoidingView
-        style={{ flex: 1, paddingBottom: 0 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        {/* Sub-section tabs */}
-        <View style={[styles.tabContainer, { backgroundColor: 'transparent', borderBottomColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.08)' }]}>
-          {(['details', 'timeline', 'chat'] as const).map(tab => (
-            <TouchableOpacity
-              key={tab}
-              style={[styles.tabBtn, activeTab === tab && styles.tabBtnActive]}
-              onPress={() => {
+          <View style={{ paddingHorizontal: 16, gap: 12, marginTop: 14 }}>
+            {/* Progress: Raised → Assigned → Working → (Check) → Done; Check only when the client validates */}
+            <View style={tv.card}>
+              <View style={tv.stepRow}>
+                {STEP_LABELS.map((label, i) => {
+                  const done = i < stepIndex || (i === stepIndex && i === STEP_LABELS.length - 1);
+                  const current = i === stepIndex && !done;
+                  return (
+                    <React.Fragment key={label}>
+                      {i > 0 ? <View style={[tv.stepLine, i <= stepIndex && { backgroundColor: OC.success }]} /> : null}
+                      <View style={tv.stepItem}>
+                        <View style={[tv.stepDot, done && tv.stepDone, current && tv.stepCurrent]}>
+                          {done ? <Check size={14} color="#fff" /> : current ? <View style={tv.stepInner} /> : null}
+                        </View>
+                        <Text style={[tv.stepLabel, (done || current) && { color: OC.text }]}>{label}</Text>
+                      </View>
+                    </React.Fragment>
+                  );
+                })}
+              </View>
+            </View>
+
+            <Segmented<'details' | 'timeline' | 'chat'>
+              value={activeTab}
+              onChange={(tab) => {
                 if (tab === activeTab) return;
-                haptics.select();
                 if (tab === 'chat') stickToBottomRef.current = true;
                 setActiveTab(tab);
                 if (tab === 'chat') useUnreadStore.getState().clearTicketChat();
               }}
-            >
-              <Text style={[
-                styles.tabBtnText,
-                { color: textSecondary },
-                activeTab === tab && { color: '#3B82F6', fontWeight: '800' }
-              ]}>
-                {tab.toUpperCase()}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        <ScrollView
-          ref={scrollRef}
-          style={{ flex: 1, backgroundColor: activeTab === 'chat' ? (isDark ? 'rgba(11,20,26,0.5)' : 'rgba(239,234,226,0.5)') : 'transparent' }}
-          contentContainerStyle={[
-            styles.scrollContent,
-            activeTab === 'chat' && styles.chatScrollContent
-          ]}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          onContentSizeChange={() => {
-            // Chat opens (and stays, after a send) on the newest message.
-            if (activeTab === 'chat' && stickToBottomRef.current) {
-              scrollRef.current?.scrollToEnd({ animated: false });
-            }
-          }}
-          onScrollBeginDrag={() => { stickToBottomRef.current = false; }}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              tintColor={primary}
-              colors={[primary]}
-              progressBackgroundColor={isDark ? '#1E293B' : '#FFFFFF'}
+              options={[
+                { key: 'details', label: 'Overview' },
+                { key: 'timeline', label: 'Timeline' },
+                { key: 'chat', label: chatCount ? `Chat · ${chatCount}` : 'Chat' },
+              ]}
             />
-          }
-        >
-          <PageTransition
-            key={activeTab}
-            style={activeTab === 'chat' ? { flex: 1 } : { flex: 0, gap: 12 }}
-          >
+
+            <PageTransition key={activeTab} style={activeTab === 'chat' ? { flex: 1 } : { flex: 0, gap: 12 }}>
           {activeTab === 'details' && (
             <>
-              {/* Title + Badges */}
-          <SafeBlurView intensity={60} tint={blurTint} style={[styles.card, { borderColor, backgroundColor: glassCardBg }]}>
-            <Text style={[styles.ticketNumberLabel, { color: textSecondary }]}>
-              {formatTicketNumber(ticket)}
-            </Text>
-            <Text style={[styles.ticketTitle, { color: textPrimary }]}>{ticket.title}</Text>
-            <View style={styles.badgeRow}>
-              <StatusBadge status={ticket.status} />
-              <View style={[styles.priorityBadge, { backgroundColor: pCfg.bg }]}>
-                <Text style={[styles.priorityText, { color: pCfg.text }]}>{pCfg.label}</Text>
-              </View>
-              {/* Web #203: Internal badge (tenants never get internal tickets) */}
-              {isInternalTicket(ticket) && (
-                <View style={[styles.priorityBadge, { backgroundColor: '#1E293B', flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
-                  <Ionicons name="lock-closed" size={11} color="#FFFFFF" />
-                  <Text style={[styles.priorityText, { color: '#FFFFFF' }]}>Internal</Text>
+              {!ticket.assigned_to && !isResolved ? (
+                <View style={[tv.card, tv.row]}>
+                  <View style={[tv.iconTile, { backgroundColor: '#FEF6E4' }]}>
+                    <Users size={20} color="#B45309" />
+                  </View>
+                  <View style={{ flex: 1, marginLeft: 12 }}>
+                    <Text style={tv.cardTitle}>Nobody has this yet</Text>
+                    <Text style={tv.cardSub}>{[`Raised ${timeAgo(ticket.created_at)}`, skillName ? `${skillName} skill group` : null].filter(Boolean).join(' · ')}</Text>
+                  </View>
                 </View>
-              )}
-              <TicketEscalationBadge ticketId={ticket.id} />
-            </View>
-          </SafeBlurView>
-
+              ) : null}
           {/* AI Classification — web header block (category, skill group, confidence, reasoning) */}
           <AIClassificationCard
             ticket={ticket as any}
@@ -1509,96 +1592,6 @@ export default function TicketDetailScreen() {
             textPrimary={textPrimary}
             textSecondary={textSecondary}
           />
-
-          {/* Actions Section — Accessible to all roles for reassignment/management */}
-          {(showWorkActions || canReassign || canClaim || canForceClose || canLogAssetWork) && (
-            <SafeBlurView intensity={60} tint={blurTint} style={[styles.card, { borderColor, backgroundColor: glassCardBg }]}>
-              <Text style={[styles.sectionTitle, { color: textPrimary }]}>Ticket Actions</Text>
-
-              {/* Claim Request — web: staff, open/waitlist, unassigned (server checks skill + manual-assign) */}
-              {canClaim && (
-                <TouchableOpacity
-                  style={[styles.primaryBlockBtn, { backgroundColor: '#3B82F6', marginBottom: 12 }]}
-                  onPress={handleClaim}
-                  disabled={claiming}
-                >
-                  {claiming ? (
-                    <ActivityIndicator size="small" color="#FFF" />
-                  ) : (
-                    <Ionicons name="hand-left" size={18} color="#FFF" />
-                  )}
-                  <Text style={styles.primaryBlockBtnText}>Claim Request</Text>
-                </TouchableOpacity>
-              )}
-
-              {(showWorkActions || canReassign) && (
-              <View style={styles.primaryActionRow}>
-                {/* Start Work — Only for the assigned technician */}
-                {showWorkActions && isAssignee && ['assigned', 'open', 'waitlist'].includes(ticket.status) && (
-                  <TouchableOpacity
-                    style={[styles.primaryBlockBtn, { backgroundColor: '#3B82F6', flex: 1 }]}
-                    onPress={handleStartWork}
-                    disabled={updatingStatus}
-                  >
-                    <Ionicons name="play-circle" size={20} color="#FFF" />
-                    <Text style={styles.primaryBlockBtnText}>Start Work</Text>
-                  </TouchableOpacity>
-                )}
-                {/* Complete / Send for Validation — Only for the assigned technician */}
-                {showWorkActions && isAssignee && ticket.status === 'in_progress' && (
-                  <TouchableOpacity
-                    style={[styles.primaryBlockBtn, { backgroundColor: validationEnabled && !ticket.internal ? '#4F6E75' : '#10B981', flex: 1 }]}
-                    onPress={handleCompleteWork}
-                    disabled={updatingStatus}
-                  >
-                    <Ionicons name={validationEnabled && !ticket.internal ? 'shield-checkmark' : 'checkmark-circle'} size={20} color="#FFF" />
-                    <Text style={styles.primaryBlockBtnText}>
-                      {validationEnabled && !ticket.internal ? 'Send for Approval' : 'Complete'}
-                    </Text>
-                  </TouchableOpacity>
-                )}
-
-                {/* Reassign — web: MST / staff / admins, at any status */}
-                {canReassign && (
-                  <TouchableOpacity
-                    style={[styles.primaryBlockBtn, { backgroundColor: isDark ? '#2D3748' : '#F1F5F9', flex: 1, shadowOpacity: 0 }]}
-                    onPress={() => setShowAssigneePicker(true)}
-                  >
-                    <Ionicons name="swap-horizontal" size={18} color={textPrimary} />
-                    <Text style={[styles.primaryBlockBtnText, { color: textPrimary }]}>Reassign</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-              )}
-
-              {/* Log Asset Work — web: same gate as Complete Task */}
-              {canLogAssetWork && (
-                <TouchableOpacity
-                  style={[styles.primaryBlockBtn, { backgroundColor: isDark ? '#2D3748' : '#F1F5F9', marginTop: 12, shadowOpacity: 0 }]}
-                  onPress={() => setShowLogAssetWork(true)}
-                >
-                  <Ionicons name="qr-code-outline" size={18} color={textPrimary} />
-                  <Text style={[styles.primaryBlockBtnText, { color: textPrimary }]}>Log Asset Work</Text>
-                </TouchableOpacity>
-              )}
-
-              {/* Force Close — web admin action while not closed */}
-              {canForceClose && (
-                <TouchableOpacity
-                  style={[styles.primaryBlockBtn, {
-                    backgroundColor: 'rgba(244,63,94,0.10)', borderWidth: 1, borderColor: 'rgba(244,63,94,0.25)',
-                    marginTop: 12, shadowOpacity: 0, elevation: 0,
-                  }]}
-                  onPress={handleForceClose}
-                  disabled={updatingStatus}
-                >
-                  <Ionicons name="close-circle" size={18} color="#F43F5E" />
-                  <Text style={[styles.primaryBlockBtnText, { color: '#F43F5E' }]}>Force Close</Text>
-                </TouchableOpacity>
-              )}
-            </SafeBlurView>
-          )}
-
           {/* Tenant Validation — shown when ticket is pending client approval */}
           {/* Awaiting-approval notice for the service team */}
           {!isTenant && ticket.status === 'pending_validation' && (
@@ -1624,6 +1617,209 @@ export default function TicketDetailScreen() {
             </View>
           )}
 
+              {/* People: raised by / assigned to */}
+              <View style={tv.card}>
+                <View style={tv.row}>
+                  <View style={[tv.avatar, { backgroundColor: '#94A3B8' }]}>
+                    <Text style={tv.avatarText}>{initialsOf(ticket.creator?.full_name)}</Text>
+                  </View>
+                  <View style={{ flex: 1, marginLeft: 12 }}>
+                    <Text style={tv.cardSub}>Raised by</Text>
+                    <Text style={tv.cardTitle} numberOfLines={1}>{ticket.creator?.full_name || 'System'}</Text>
+                    {creatorRole ? <Text style={tv.cardSub}>{creatorRole}</Text> : null}
+                  </View>
+                  {(ticket.creator as any)?.phone ? (
+                    <Pressable onPress={() => Linking.openURL(`tel:${(ticket.creator as any).phone}`)} style={tv.roundBtn} accessibilityLabel="Call">
+                      <Phone size={17} color={OC.text} />
+                    </Pressable>
+                  ) : null}
+                  <Pressable onPress={() => { stickToBottomRef.current = true; setActiveTab('chat'); }} style={tv.roundBtn} accessibilityLabel="Open chat">
+                    <MessageCircle size={17} color={OC.text} />
+                  </Pressable>
+                </View>
+                <View style={tv.divider} />
+                <Pressable onPress={canReassign ? () => setShowAssigneePicker(true) : undefined} style={tv.row}>
+                  {ticket.assignee ? (
+                    <View style={[tv.avatar, { backgroundColor: OC.primary }]}>
+                      <Text style={tv.avatarText}>{initialsOf(ticket.assignee.full_name)}</Text>
+                    </View>
+                  ) : (
+                    <View style={[tv.avatar, { backgroundColor: OC.hairline }]}>
+                      <Text style={[tv.avatarText, { color: OC.textMuted }]}>?</Text>
+                    </View>
+                  )}
+                  <View style={{ flex: 1, marginLeft: 12 }}>
+                    <Text style={tv.cardSub}>Assigned to</Text>
+                    {ticket.assignee ? (
+                      <>
+                        <Text style={tv.cardTitle} numberOfLines={1}>{ticket.assignee.full_name}</Text>
+                        <Text style={tv.cardSub}>{[assigneeRole, skillName, ticket.assigned_at ? `assigned ${timeAgo(ticket.assigned_at)}` : null].filter(Boolean).join(' · ')}</Text>
+                      </>
+                    ) : (
+                      <Text style={[tv.cardTitle, { color: OC.warningText }]}>Awaiting assignment</Text>
+                    )}
+                  </View>
+                  {canReassign ? <Text style={tv.link}>{ticket.assignee ? 'Reassign' : 'Assign'}</Text> : null}
+                </Pressable>
+              </View>
+
+              {/* Media Section */}
+              <View style={[styles.card, { backgroundColor: cardBg, borderColor }]}>
+            <Text style={[styles.sectionTitle, { color: textPrimary }]}>Photos & Videos</Text>
+            {/* isUploading global overlay removed for optimistic media updates */}
+            <View style={styles.mediaGrid}>
+              {/* Before */}
+              <View style={{ flex: 1, gap: 6 }}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 }}>Before Photo</Text>
+                <TouchableOpacity
+                  style={[styles.mediaSlot, { backgroundColor: isDark ? '#1E2633' : '#F8FAFC', borderColor }]}
+                  onPress={() => {
+                    const hasMedia = Boolean(ticket.photo_before_url || ticket.video_before_url || optimisticMedia.before);
+                    if (hasMedia) {
+                      setSelectedMediaSlot('before');
+                      setShowMediaActions(true);
+                    } else {
+                      setMediaUploadType('before');
+                      setShowMediaModal(true);
+                    }
+                  }}
+                >
+                  {optimisticMedia.before ? (
+                    optimisticMedia.before.type === 'image' ? (
+                      <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: optimisticMedia.before.uri }} style={styles.mediaImage} />
+                    ) : (
+                      <View style={{ position: 'relative', width: '100%', height: '100%' }}>
+                        <Video source={{ uri: optimisticMedia.before.uri }} style={[styles.mediaImage, { width: '100%', height: '100%' }]} resizeMode={ResizeMode.COVER} isMuted shouldPlay isLooping />
+                        <View style={{ position: 'absolute', bottom: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
+                          <Text style={{ color: '#FFF', fontSize: 9, fontWeight: '700' }}>Just now</Text>
+                        </View>
+                      </View>
+                    )
+                  ) : ticket.photo_before_url ? (
+                    <View style={{ position: 'relative', width: '100%', height: '100%' }}>
+                      <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: resolveStorageUrl(ticket.photo_before_url) }} style={[styles.mediaImage, { width: '100%', height: '100%' }]} />
+                      <View style={{ position: 'absolute', bottom: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
+                        <Text style={{ color: '#FFF', fontSize: 9, fontWeight: '700' }}>
+                          {ticket.created_at ? new Date(ticket.created_at).toLocaleString() : ''}
+                        </Text>
+                      </View>
+                    </View>
+                  ) : ticket.video_before_url ? (
+                    <View style={{ position: 'relative', width: '100%', height: '100%' }}>
+                      <Video
+                        source={{ uri: resolveStorageUrl(ticket.video_before_url) }}
+                        style={[styles.mediaImage, { width: '100%', height: '100%' }]}
+                        resizeMode={ResizeMode.COVER}
+                        isMuted
+                        shouldPlay
+                        isLooping
+                      />
+                      <View style={{ position: 'absolute', top: 4, left: 4, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4, flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                        <Ionicons name="videocam" size={10} color="#FFF" />
+                        <Text style={{ color: '#FFF', fontSize: 8, fontWeight: '700' }}>VIDEO</Text>
+                      </View>
+                      <View style={{ position: 'absolute', bottom: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
+                        <Text style={{ color: '#FFF', fontSize: 9, fontWeight: '700' }}>
+                          {ticket.created_at ? new Date(ticket.created_at).toLocaleString() : ''}
+                        </Text>
+                      </View>
+                    </View>
+                  ) : (
+                    <View style={styles.mediaPlaceholder}>
+                      <Ionicons name="camera-outline" size={28} color={isDark ? '#4B5563' : '#CBD5E1'} />
+                      <Text style={[styles.mediaSlotLabel, { color: textSecondary }]}>Add Before</Text>
+                    </View>
+                  )}
+                  {optimisticUploading.before && (
+                    <View style={styles.optimisticOverlay}>
+                      <ActivityIndicator size="small" color="#FFF" />
+                    </View>
+                  )}
+                </TouchableOpacity>
+              </View>
+
+              {/* After */}
+              <View style={{ flex: 1, gap: 6 }}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 }}>After Photo</Text>
+                <TouchableOpacity
+                  style={[styles.mediaSlot, { backgroundColor: isDark ? '#1E2633' : '#F8FAFC', borderColor }]}
+                  onPress={() => {
+                    const hasMedia = Boolean(ticket.photo_after_url || ticket.video_after_url || optimisticMedia.after);
+                    if (hasMedia) {
+                      setSelectedMediaSlot('after');
+                      setShowMediaActions(true);
+                    } else {
+                      setMediaUploadType('after');
+                      setShowMediaModal(true);
+                    }
+                  }}
+                >
+                  {optimisticMedia.after ? (
+                    optimisticMedia.after.type === 'image' ? (
+                      <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: optimisticMedia.after.uri }} style={styles.mediaImage} />
+                    ) : (
+                      <View style={{ position: 'relative', width: '100%', height: '100%' }}>
+                        <Video source={{ uri: optimisticMedia.after.uri }} style={[styles.mediaImage, { width: '100%', height: '100%' }]} resizeMode={ResizeMode.COVER} isMuted shouldPlay isLooping />
+                        <View style={{ position: 'absolute', bottom: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
+                          <Text style={{ color: '#FFF', fontSize: 9, fontWeight: '700' }}>Just now</Text>
+                        </View>
+                      </View>
+                    )
+                  ) : ticket.photo_after_url ? (
+                    <View style={{ position: 'relative', width: '100%', height: '100%' }}>
+                      <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: resolveStorageUrl(ticket.photo_after_url) }} style={[styles.mediaImage, { width: '100%', height: '100%' }]} />
+                      <View style={{ position: 'absolute', bottom: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
+                        <Text style={{ color: '#FFF', fontSize: 9, fontWeight: '700' }}>
+                          {(ticket.resolved_at || ticket.updated_at) ? new Date(ticket.resolved_at || ticket.updated_at).toLocaleString() : ''}
+                        </Text>
+                      </View>
+                    </View>
+                  ) : ticket.video_after_url ? (
+                    <View style={{ position: 'relative', width: '100%', height: '100%' }}>
+                      <Video
+                        source={{ uri: resolveStorageUrl(ticket.video_after_url) }}
+                        style={[styles.mediaImage, { width: '100%', height: '100%' }]}
+                        resizeMode={ResizeMode.COVER}
+                        isMuted
+                        shouldPlay
+                        isLooping
+                      />
+                      <View style={{ position: 'absolute', top: 4, left: 4, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4, flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                        <Ionicons name="videocam" size={10} color="#FFF" />
+                        <Text style={{ color: '#FFF', fontSize: 8, fontWeight: '700' }}>VIDEO</Text>
+                      </View>
+                      <View style={{ position: 'absolute', bottom: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
+                        <Text style={{ color: '#FFF', fontSize: 9, fontWeight: '700' }}>
+                          {(ticket.resolved_at || ticket.updated_at) ? new Date(ticket.resolved_at || ticket.updated_at).toLocaleString() : ''}
+                        </Text>
+                      </View>
+                    </View>
+                  ) : (
+                    <View style={styles.mediaPlaceholder}>
+                      <Ionicons name="camera-outline" size={28} color={isDark ? '#4B5563' : '#CBD5E1'} />
+                      <Text style={[styles.mediaSlotLabel, { color: textSecondary }]}>Add After</Text>
+                    </View>
+                  )}
+                  {optimisticUploading.after && (
+                    <View style={styles.optimisticOverlay}>
+                      <ActivityIndicator size="small" color="#FFF" />
+                    </View>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+              {/* Description */}
+              <View style={tv.card}>
+                <Text style={tv.cardSub}>Description</Text>
+                <Text style={tv.desc}>{ticket.description}</Text>
+                {ticket.location ? (
+                  <View style={[tv.row, { marginTop: 10, gap: 6 }]}>
+                    <MapPin size={14} color={OC.textMuted} />
+                    <Text style={tv.cardSub}>{ticket.location}</Text>
+                  </View>
+                ) : null}
+              </View>
           {/* Tag Procurement (Vendor Needed) — same as web, hidden for requester roles */}
           <VendorProcurementCard
             ticket={ticket as any}
@@ -1635,74 +1831,125 @@ export default function TicketDetailScreen() {
             borderColor={borderColor}
             onChanged={refetch}
           />
+              {/* Material Requests Section */}
+              {(procurementRequests?.length ?? 0) > 0 && (
+                <View style={[styles.card, { backgroundColor: cardBg, borderColor }]}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                    <Text style={[styles.sectionTitle, { color: textPrimary, marginBottom: 0 }]}>Material Requests</Text>
+                    <View style={{ backgroundColor: 'rgba(59,130,246,0.1)', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12 }}>
+                      <Text style={{ color: '#3B82F6', fontSize: 12, fontWeight: '700' }}>{procurementRequests?.length ?? 0} Request(s)</Text>
+                    </View>
+                  </View>
+                  
+                  {procurementRequests.map(req => {
+                    const requesterName = req.requester?.full_name || userNameMap[req.requested_by] || 'Unknown';
+                    const itemCount = Array.isArray(req.items) ? req.items.length : 0;
+                    const isExpanded = expandedMaterialRequests.has(req.id);
+                    return (
+                      <View key={req.id} style={{ backgroundColor: isDark ? '#1E2633' : '#F8FAFC', padding: 14, borderRadius: 16, marginBottom: 12, borderWidth: 1, borderColor }}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={{ color: textPrimary, fontWeight: '700', fontSize: 15 }}>
+                              Order #{req.id.slice(0, 8).toUpperCase()}
+                            </Text>
+                            <Text style={{ color: textSecondary, fontSize: 12, marginTop: 2 }}>
+                              Requested by {requesterName}
+                            </Text>
+                          </View>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                          <View style={{
+                            backgroundColor: req.status === 'delivered' ? 'rgba(16,185,129,0.1)' : req.status === 'rejected' ? 'rgba(239,68,68,0.1)' : 'rgba(245,158,11,0.1)', 
+                            paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 
+                          }}>
+                            <Text style={{ 
+                              fontSize: 11, fontWeight: '700',
+                              color: req.status === 'delivered' ? '#10B981' : req.status === 'rejected' ? '#EF4444' : '#F59E0B'
+                            }}>
+                              {req.status === 'pending_quotation' ? 'PENDING QUOTATION' : req.status?.toUpperCase().replace('_', ' ')}
+                            </Text>
+                          </View>
+                          {renderDeleteMaterialRequest(req)}
+                          </View>
+                        </View>
 
-          {canValidate && ticket.status === 'pending_validation' && (
-            <View style={[styles.card, { backgroundColor: 'rgba(255,159,10,0.08)', borderColor: 'rgba(255,159,10,0.3)' }]}>
-              <View style={styles.validationHeader}>
-                <Ionicons name="shield-checkmark" size={22} color="#FF9F0A" />
-                <Text style={[styles.sectionTitle, { color: '#FF9F0A' }]}>Awaiting Your Approval</Text>
-              </View>
-              <Text style={[styles.validationSubtext, { color: textSecondary }]}>
-                The service team has completed the work. Please review and approve or request changes.
-              </Text>
-              <View style={styles.validationActions}>
-                <TouchableOpacity
-                  style={[styles.validateBtn, { flex: 1 }]}
-                  onPress={() => handleValidate(true)}
-                  disabled={updatingStatus}
-                >
-                  {updatingStatus ? (
-                    <ActivityIndicator size="small" color="#FFF" />
-                  ) : (
-                    <Ionicons name="checkmark-circle" size={18} color="#FFF" />
-                  )}
-                  <Text style={styles.validateBtnText}>Looks Good</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.rejectBtn, { flex: 1 }]}
-                  onPress={() => setShowRejectModal(true)}
-                  disabled={updatingStatus}
-                >
-                  {updatingStatus ? (
-                    <ActivityIndicator size="small" color="#EF4444" />
-                  ) : (
-                    <Ionicons name="close-circle" size={18} color="#EF4444" />
-                  )}
-                  <Text style={styles.rejectBtnText}>Request Changes</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          )}
+                        <Text style={{ color: textSecondary, fontSize: 12, marginBottom: 8 }}>
+                          {formatDate(req.created_at)}
+                        </Text>
+                        {canSeePrices && req.total_amount != null && (
+                          <Text style={{ color: '#10B981', fontWeight: '800', fontSize: 16, marginBottom: 12 }}>
+                            ₹{Number(req.total_amount).toLocaleString()}
+                          </Text>
+                        )}
 
-          {/* Description */}
-          <SafeBlurView intensity={60} tint={blurTint} style={[styles.card, { borderColor, backgroundColor: glassCardBg }]}>
-            <Text style={[styles.sectionTitle, { color: textPrimary }]}>Description</Text>
-            <Text style={[styles.description, { color: textSecondary }]}>{ticket.description}</Text>
-            <View style={[styles.divider, { backgroundColor: borderColor }]} />
-            <View style={styles.metaRow}>
-              {ticket.creator?.full_name && (
-                <View style={styles.metaItem}>
-                  <Ionicons name="person-outline" size={14} color={textSecondary} />
-                  <Text style={[styles.metaText, { color: textSecondary }]}>
-                    {ticket.creator.full_name}
-                  </Text>
+                        {/* Procurement Progress Steps */}
+                        <MaterialRequestProgress status={req.status} isDark={isDark} />
+                        
+                        {/* Expandable Items Section */}
+                        {itemCount > 0 && (
+                          <TouchableOpacity
+                            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.03)', paddingVertical: 10, borderRadius: 10, marginTop: 12 }}
+                            onPress={() => {
+                              const next = new Set(expandedMaterialRequests);
+                              if (next.has(req.id)) next.delete(req.id);
+                              else next.add(req.id);
+                              setExpandedMaterialRequests(next);
+                            }}
+                          >
+                            <Ionicons name={isExpanded ? 'chevron-up' : 'chevron-down'} size={14} color={textSecondary} />
+                            <Text style={{ color: textSecondary, fontSize: 12, fontWeight: '700' }}>
+                              {isExpanded ? 'Hide Items' : `View ${itemCount} Item${itemCount !== 1 ? 's' : ''}`}
+                            </Text>
+                          </TouchableOpacity>
+                        )}
+
+                        {isExpanded && (
+                          <View style={{ marginTop: 12, gap: 10 }}>
+                            {req.items?.map((item: any, i: number) => {
+                              const unitPrice = canSeePrices ? (item.unit_price ?? item.estimated_cost) : null;
+                              const itemTotal = canSeePrices ? (item.total_price ?? (unitPrice != null ? unitPrice * item.quantity : null)) : null;
+                              return (
+                                <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : '#FFFFFF', padding: 10, borderRadius: 10 }}>
+                                  <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : '#F1F5F9', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }}>
+                                    {item.photo_url ? (
+                                      <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: resolveStorageUrl(item.photo_url) }} style={{ width: 36, height: 36 }} />
+                                    ) : (
+                                      <Text style={{ fontSize: 14, fontWeight: '700', color: textSecondary }}>{(item.name || 'I')[0].toUpperCase()}</Text>
+                                    )}
+                                  </View>
+                                  <View style={{ flex: 1 }}>
+                                    <Text style={{ color: textPrimary, fontWeight: '600', fontSize: 14 }} numberOfLines={1}>{item.name || item.item_name || 'Unknown Item'}</Text>
+                                    <Text style={{ color: textSecondary, fontSize: 12 }}>{item.quantity} {item.unit || 'units'}{unitPrice != null ? ` × ₹${Number(unitPrice).toLocaleString()}` : ''}</Text>
+                                  </View>
+                                  {itemTotal != null && (
+                                    <Text style={{ color: '#10B981', fontWeight: '700', fontSize: 13 }}>₹{Number(itemTotal).toLocaleString()}</Text>
+                                  )}
+                                </View>
+                              );
+                            })}
+                          </View>
+                        )}
+                      </View>
+                    );
+                  })}
+
+                  <TouchableOpacity 
+                    style={{ backgroundColor: 'rgba(59,130,246,0.1)', paddingVertical: 12, borderRadius: 12, alignItems: 'center', marginTop: 4 }}
+                    onPress={() => router.push(`/property/${propertyId}/procurement` as any)}
+                  >
+                    <Text style={{ color: '#3B82F6', fontWeight: '700' }}>View in Procurement</Text>
+                  </TouchableOpacity>
                 </View>
               )}
-              <View style={styles.metaItem}>
-                <Ionicons name="time-outline" size={14} color={textSecondary} />
-                <Text style={[styles.metaText, { color: textSecondary }]}>
-                  {formatDate(ticket.created_at)}
-                </Text>
-              </View>
-              {ticket.location && (
-                <View style={styles.metaItem}>
-                  <Ionicons name="location-outline" size={14} color={textSecondary} />
-                  <Text style={[styles.metaText, { color: textSecondary }]}>{ticket.location}</Text>
-                </View>
-              )}
-            </View>
-          </SafeBlurView>
 
+              {/* Asset(s) Worked On — web #section-assets, every role */}
+              <AssetsWorkedOnCard
+                events={linkedAssets}
+                isDark={isDark}
+                cardBg={cardBg}
+                borderColor={borderColor}
+                textPrimary={textPrimary}
+                textSecondary={textSecondary}
+              />
           {/* SLA breakdown — web SLABreachDetailsCard (target, overdue, paused time + reason, clock start) */}
           <SLABreakdownCard
             ticket={ticket as any}
@@ -1712,44 +1959,8 @@ export default function TicketDetailScreen() {
             textPrimary={textPrimary}
             textSecondary={textSecondary}
           />
-
-          {/* Ticket Information */}
-          <SafeBlurView intensity={60} tint={blurTint} style={[styles.card, { borderColor, backgroundColor: glassCardBg }]}>
-            <Text style={[styles.sectionTitle, { color: textPrimary }]}>Ticket Information</Text>
-            
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 16 }}>
-              <Text style={{ color: textSecondary, fontSize: 14 }}>Department</Text>
-              <Text style={{ color: textPrimary, fontSize: 14, fontWeight: '500' }}>
-                {ticket.skill_group
-                  ? (typeof ticket.skill_group === 'string'
-                      ? ticket.skill_group.replace(/_/g, ' ').replace(/\b\w/g, (l: string) => l.toUpperCase())
-                      : ticket.skill_group.name)
-                  : 'N/A'}
-              </Text>
-            </View>
-
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 16 }}>
-              <Text style={{ color: textSecondary, fontSize: 14 }}>Raised By</Text>
-              <Text style={{ color: textPrimary, fontSize: 14, fontWeight: '500', textAlign: 'right' }}>
-                {ticket.creator?.full_name || 'System / Unknown'}{'\n'}
-                <Text style={{ color: textSecondary, fontSize: 12, fontWeight: '400' }}>
-                  {ticket.creator?.property_memberships?.find(m => m.property_id === propertyId)?.role?.replace('_', ' ')?.replace(/\b\w/g, l => l.toUpperCase()) || 'User'}
-                </Text>
-              </Text>
-            </View>
-
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              <Text style={{ color: textSecondary, fontSize: 14 }}>Served By</Text>
-              <Text style={{ color: textPrimary, fontSize: 14, fontWeight: '500', textAlign: 'right' }}>
-                {ticket.assignee?.full_name || 'Unassigned'}{'\n'}
-                {ticket.assignee && (
-                  <Text style={{ color: textSecondary, fontSize: 12, fontWeight: '400' }}>
-                    {ticket.assignee.property_memberships?.find(m => m.property_id === propertyId)?.role?.replace('_', ' ')?.replace(/\b\w/g, l => l.toUpperCase()) || 'Technician'}
-                  </Text>
-                )}
-              </Text>
-            </View>
-          </SafeBlurView>
+          {/* Ticket Document & File Attachments */}
+          <TicketAttachmentsView ticketId={ticket.id} />
             </>
           )}
 
@@ -2130,376 +2341,6 @@ export default function TicketDetailScreen() {
             </View>
           )}
 
-          {activeTab === 'timeline' && (
-            <View style={{ paddingVertical: 16 }}>
-              <Text style={[styles.sectionTitle, { color: textPrimary, marginLeft: 16, marginBottom: 16 }]}>Ticket Timeline</Text>
-              
-              <View style={[styles.card, { backgroundColor: cardBg, borderColor, marginHorizontal: 16 }]}>
-                <View style={{ gap: 16 }}>
-                  {[
-                    { title: 'Created', time: ticket.created_at, icon: 'add-circle', color: '#10B981' },
-                    { title: 'Assigned', time: ticket.assigned_at, icon: 'person-add', color: '#3B82F6' },
-                    { title: 'Work Started', time: ticket.work_started_at, icon: 'play', color: '#F59E0B' },
-                    { title: 'Resolved/Closed', time: ticket.resolved_at, icon: 'checkmark-circle', color: '#10B981' }
-                  ].map((step, idx, arr) => (
-                    <View key={step.title} style={{ flexDirection: 'row' }}>
-                      <View style={{ alignItems: 'center', width: 32 }}>
-                        <Ionicons 
-                          name={step.time ? step.icon as any : 'ellipse-outline'} 
-                          size={step.time ? 24 : 16} 
-                          color={step.time ? step.color : tp.accent('#CBD5E1')} 
-                        />
-                        {idx < arr.length - 1 && (
-                          <View style={{ width: 2, flex: 1, backgroundColor: step.time ? step.color : isDark ? '#334155' : '#E2E8F0', marginTop: 4, minHeight: 24 }} />
-                        )}
-                      </View>
-                      <View style={{ flex: 1, paddingLeft: 12, paddingBottom: idx < arr.length - 1 ? 24 : 0 }}>
-                        <Text style={{ fontSize: 16, fontWeight: step.time ? '700' : '500', color: step.time ? textPrimary : textSecondary }}>
-                          {step.title}
-                        </Text>
-                        {step.time ? (
-                          <Text style={{ fontSize: 13, color: textTertiary, marginTop: 4 }}>
-                            {formatDate(step.time)} ({timeAgo(step.time)})
-                          </Text>
-                        ) : (
-                          <Text style={{ fontSize: 13, color: textTertiary, marginTop: 4 }}>Pending</Text>
-                        )}
-                      </View>
-                    </View>
-                  ))}
-                </View>
-              </View>
-            </View>
-          )}
-
-          {activeTab === 'details' && (
-            <>
-              {/* Material Requests Section */}
-              {(procurementRequests?.length ?? 0) > 0 && (
-                <View style={[styles.card, { backgroundColor: cardBg, borderColor }]}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-                    <Text style={[styles.sectionTitle, { color: textPrimary, marginBottom: 0 }]}>Material Requests</Text>
-                    <View style={{ backgroundColor: 'rgba(59,130,246,0.1)', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12 }}>
-                      <Text style={{ color: '#3B82F6', fontSize: 12, fontWeight: '700' }}>{procurementRequests?.length ?? 0} Request(s)</Text>
-                    </View>
-                  </View>
-                  
-                  {procurementRequests.map(req => {
-                    const requesterName = req.requester?.full_name || userNameMap[req.requested_by] || 'Unknown';
-                    const itemCount = Array.isArray(req.items) ? req.items.length : 0;
-                    const isExpanded = expandedMaterialRequests.has(req.id);
-                    return (
-                      <View key={req.id} style={{ backgroundColor: isDark ? '#1E2633' : '#F8FAFC', padding: 14, borderRadius: 16, marginBottom: 12, borderWidth: 1, borderColor }}>
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
-                          <View style={{ flex: 1 }}>
-                            <Text style={{ color: textPrimary, fontWeight: '700', fontSize: 15 }}>
-                              Order #{req.id.slice(0, 8).toUpperCase()}
-                            </Text>
-                            <Text style={{ color: textSecondary, fontSize: 12, marginTop: 2 }}>
-                              Requested by {requesterName}
-                            </Text>
-                          </View>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                          <View style={{
-                            backgroundColor: req.status === 'delivered' ? 'rgba(16,185,129,0.1)' : req.status === 'rejected' ? 'rgba(239,68,68,0.1)' : 'rgba(245,158,11,0.1)', 
-                            paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 
-                          }}>
-                            <Text style={{ 
-                              fontSize: 11, fontWeight: '700',
-                              color: req.status === 'delivered' ? '#10B981' : req.status === 'rejected' ? '#EF4444' : '#F59E0B'
-                            }}>
-                              {req.status === 'pending_quotation' ? 'PENDING QUOTATION' : req.status?.toUpperCase().replace('_', ' ')}
-                            </Text>
-                          </View>
-                          {renderDeleteMaterialRequest(req)}
-                          </View>
-                        </View>
-
-                        <Text style={{ color: textSecondary, fontSize: 12, marginBottom: 8 }}>
-                          {formatDate(req.created_at)}
-                        </Text>
-                        {canSeePrices && req.total_amount != null && (
-                          <Text style={{ color: '#10B981', fontWeight: '800', fontSize: 16, marginBottom: 12 }}>
-                            ₹{Number(req.total_amount).toLocaleString()}
-                          </Text>
-                        )}
-
-                        {/* Procurement Progress Steps */}
-                        <MaterialRequestProgress status={req.status} isDark={isDark} />
-                        
-                        {/* Expandable Items Section */}
-                        {itemCount > 0 && (
-                          <TouchableOpacity
-                            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.03)', paddingVertical: 10, borderRadius: 10, marginTop: 12 }}
-                            onPress={() => {
-                              const next = new Set(expandedMaterialRequests);
-                              if (next.has(req.id)) next.delete(req.id);
-                              else next.add(req.id);
-                              setExpandedMaterialRequests(next);
-                            }}
-                          >
-                            <Ionicons name={isExpanded ? 'chevron-up' : 'chevron-down'} size={14} color={textSecondary} />
-                            <Text style={{ color: textSecondary, fontSize: 12, fontWeight: '700' }}>
-                              {isExpanded ? 'Hide Items' : `View ${itemCount} Item${itemCount !== 1 ? 's' : ''}`}
-                            </Text>
-                          </TouchableOpacity>
-                        )}
-
-                        {isExpanded && (
-                          <View style={{ marginTop: 12, gap: 10 }}>
-                            {req.items?.map((item: any, i: number) => {
-                              const unitPrice = canSeePrices ? (item.unit_price ?? item.estimated_cost) : null;
-                              const itemTotal = canSeePrices ? (item.total_price ?? (unitPrice != null ? unitPrice * item.quantity : null)) : null;
-                              return (
-                                <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : '#FFFFFF', padding: 10, borderRadius: 10 }}>
-                                  <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : '#F1F5F9', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }}>
-                                    {item.photo_url ? (
-                                      <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: resolveStorageUrl(item.photo_url) }} style={{ width: 36, height: 36 }} />
-                                    ) : (
-                                      <Text style={{ fontSize: 14, fontWeight: '700', color: textSecondary }}>{(item.name || 'I')[0].toUpperCase()}</Text>
-                                    )}
-                                  </View>
-                                  <View style={{ flex: 1 }}>
-                                    <Text style={{ color: textPrimary, fontWeight: '600', fontSize: 14 }} numberOfLines={1}>{item.name || item.item_name || 'Unknown Item'}</Text>
-                                    <Text style={{ color: textSecondary, fontSize: 12 }}>{item.quantity} {item.unit || 'units'}{unitPrice != null ? ` × ₹${Number(unitPrice).toLocaleString()}` : ''}</Text>
-                                  </View>
-                                  {itemTotal != null && (
-                                    <Text style={{ color: '#10B981', fontWeight: '700', fontSize: 13 }}>₹{Number(itemTotal).toLocaleString()}</Text>
-                                  )}
-                                </View>
-                              );
-                            })}
-                          </View>
-                        )}
-                      </View>
-                    );
-                  })}
-
-                  <TouchableOpacity 
-                    style={{ backgroundColor: 'rgba(59,130,246,0.1)', paddingVertical: 12, borderRadius: 12, alignItems: 'center', marginTop: 4 }}
-                    onPress={() => router.push(`/property/${propertyId}/procurement` as any)}
-                  >
-                    <Text style={{ color: '#3B82F6', fontWeight: '700' }}>View in Procurement</Text>
-                  </TouchableOpacity>
-                </View>
-              )}
-
-              {/* Asset(s) Worked On — web #section-assets, every role */}
-              <AssetsWorkedOnCard
-                events={linkedAssets}
-                isDark={isDark}
-                cardBg={cardBg}
-                borderColor={borderColor}
-                textPrimary={textPrimary}
-                textSecondary={textSecondary}
-              />
-
-              {/* Media Section */}
-              <View style={[styles.card, { backgroundColor: cardBg, borderColor }]}>
-            <Text style={[styles.sectionTitle, { color: textPrimary }]}>Photos & Videos</Text>
-            {/* isUploading global overlay removed for optimistic media updates */}
-            <View style={styles.mediaGrid}>
-              {/* Before */}
-              <View style={{ flex: 1, gap: 6 }}>
-                <Text style={{ fontSize: 12, fontWeight: '700', color: textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 }}>Before Photo</Text>
-                <TouchableOpacity
-                  style={[styles.mediaSlot, { backgroundColor: isDark ? '#1E2633' : '#F8FAFC', borderColor }]}
-                  onPress={() => {
-                    const hasMedia = Boolean(ticket.photo_before_url || ticket.video_before_url || optimisticMedia.before);
-                    if (hasMedia) {
-                      setSelectedMediaSlot('before');
-                      setShowMediaActions(true);
-                    } else {
-                      setMediaUploadType('before');
-                      setShowMediaModal(true);
-                    }
-                  }}
-                >
-                  {optimisticMedia.before ? (
-                    optimisticMedia.before.type === 'image' ? (
-                      <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: optimisticMedia.before.uri }} style={styles.mediaImage} />
-                    ) : (
-                      <View style={{ position: 'relative', width: '100%', height: '100%' }}>
-                        <Video source={{ uri: optimisticMedia.before.uri }} style={[styles.mediaImage, { width: '100%', height: '100%' }]} resizeMode={ResizeMode.COVER} isMuted shouldPlay isLooping />
-                        <View style={{ position: 'absolute', bottom: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
-                          <Text style={{ color: '#FFF', fontSize: 9, fontWeight: '700' }}>Just now</Text>
-                        </View>
-                      </View>
-                    )
-                  ) : ticket.photo_before_url ? (
-                    <View style={{ position: 'relative', width: '100%', height: '100%' }}>
-                      <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: resolveStorageUrl(ticket.photo_before_url) }} style={[styles.mediaImage, { width: '100%', height: '100%' }]} />
-                      <View style={{ position: 'absolute', bottom: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
-                        <Text style={{ color: '#FFF', fontSize: 9, fontWeight: '700' }}>
-                          {ticket.created_at ? new Date(ticket.created_at).toLocaleString() : ''}
-                        </Text>
-                      </View>
-                    </View>
-                  ) : ticket.video_before_url ? (
-                    <View style={{ position: 'relative', width: '100%', height: '100%' }}>
-                      <Video
-                        source={{ uri: resolveStorageUrl(ticket.video_before_url) }}
-                        style={[styles.mediaImage, { width: '100%', height: '100%' }]}
-                        resizeMode={ResizeMode.COVER}
-                        isMuted
-                        shouldPlay
-                        isLooping
-                      />
-                      <View style={{ position: 'absolute', top: 4, left: 4, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4, flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                        <Ionicons name="videocam" size={10} color="#FFF" />
-                        <Text style={{ color: '#FFF', fontSize: 8, fontWeight: '700' }}>VIDEO</Text>
-                      </View>
-                      <View style={{ position: 'absolute', bottom: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
-                        <Text style={{ color: '#FFF', fontSize: 9, fontWeight: '700' }}>
-                          {ticket.created_at ? new Date(ticket.created_at).toLocaleString() : ''}
-                        </Text>
-                      </View>
-                    </View>
-                  ) : (
-                    <View style={styles.mediaPlaceholder}>
-                      <Ionicons name="camera-outline" size={28} color={isDark ? '#4B5563' : '#CBD5E1'} />
-                      <Text style={[styles.mediaSlotLabel, { color: textSecondary }]}>Add Before</Text>
-                    </View>
-                  )}
-                  {optimisticUploading.before && (
-                    <View style={styles.optimisticOverlay}>
-                      <ActivityIndicator size="small" color="#FFF" />
-                    </View>
-                  )}
-                </TouchableOpacity>
-              </View>
-
-              {/* After */}
-              <View style={{ flex: 1, gap: 6 }}>
-                <Text style={{ fontSize: 12, fontWeight: '700', color: textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 }}>After Photo</Text>
-                <TouchableOpacity
-                  style={[styles.mediaSlot, { backgroundColor: isDark ? '#1E2633' : '#F8FAFC', borderColor }]}
-                  onPress={() => {
-                    const hasMedia = Boolean(ticket.photo_after_url || ticket.video_after_url || optimisticMedia.after);
-                    if (hasMedia) {
-                      setSelectedMediaSlot('after');
-                      setShowMediaActions(true);
-                    } else {
-                      setMediaUploadType('after');
-                      setShowMediaModal(true);
-                    }
-                  }}
-                >
-                  {optimisticMedia.after ? (
-                    optimisticMedia.after.type === 'image' ? (
-                      <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: optimisticMedia.after.uri }} style={styles.mediaImage} />
-                    ) : (
-                      <View style={{ position: 'relative', width: '100%', height: '100%' }}>
-                        <Video source={{ uri: optimisticMedia.after.uri }} style={[styles.mediaImage, { width: '100%', height: '100%' }]} resizeMode={ResizeMode.COVER} isMuted shouldPlay isLooping />
-                        <View style={{ position: 'absolute', bottom: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
-                          <Text style={{ color: '#FFF', fontSize: 9, fontWeight: '700' }}>Just now</Text>
-                        </View>
-                      </View>
-                    )
-                  ) : ticket.photo_after_url ? (
-                    <View style={{ position: 'relative', width: '100%', height: '100%' }}>
-                      <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: resolveStorageUrl(ticket.photo_after_url) }} style={[styles.mediaImage, { width: '100%', height: '100%' }]} />
-                      <View style={{ position: 'absolute', bottom: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
-                        <Text style={{ color: '#FFF', fontSize: 9, fontWeight: '700' }}>
-                          {(ticket.resolved_at || ticket.updated_at) ? new Date(ticket.resolved_at || ticket.updated_at).toLocaleString() : ''}
-                        </Text>
-                      </View>
-                    </View>
-                  ) : ticket.video_after_url ? (
-                    <View style={{ position: 'relative', width: '100%', height: '100%' }}>
-                      <Video
-                        source={{ uri: resolveStorageUrl(ticket.video_after_url) }}
-                        style={[styles.mediaImage, { width: '100%', height: '100%' }]}
-                        resizeMode={ResizeMode.COVER}
-                        isMuted
-                        shouldPlay
-                        isLooping
-                      />
-                      <View style={{ position: 'absolute', top: 4, left: 4, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4, flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                        <Ionicons name="videocam" size={10} color="#FFF" />
-                        <Text style={{ color: '#FFF', fontSize: 8, fontWeight: '700' }}>VIDEO</Text>
-                      </View>
-                      <View style={{ position: 'absolute', bottom: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
-                        <Text style={{ color: '#FFF', fontSize: 9, fontWeight: '700' }}>
-                          {(ticket.resolved_at || ticket.updated_at) ? new Date(ticket.resolved_at || ticket.updated_at).toLocaleString() : ''}
-                        </Text>
-                      </View>
-                    </View>
-                  ) : (
-                    <View style={styles.mediaPlaceholder}>
-                      <Ionicons name="camera-outline" size={28} color={isDark ? '#4B5563' : '#CBD5E1'} />
-                      <Text style={[styles.mediaSlotLabel, { color: textSecondary }]}>Add After</Text>
-                    </View>
-                  )}
-                  {optimisticUploading.after && (
-                    <View style={styles.optimisticOverlay}>
-                      <ActivityIndicator size="small" color="#FFF" />
-                    </View>
-                  )}
-                </TouchableOpacity>
-              </View>
-            </View>
-          </View>
-
-          {/* Ticket Document & File Attachments */}
-          <TicketAttachmentsView ticketId={ticket.id} />
-
-          {/* Assignee */}
-          <View style={[styles.card, { backgroundColor: cardBg, borderColor }]}>
-            <Text style={[styles.sectionTitle, { color: textPrimary }]}>
-              Assigned Technician
-            </Text>
-            {ticket.assignee ? (
-              <View style={styles.assigneeRow}>
-                <View style={[styles.assigneeAvatar, { backgroundColor: 'rgba(59,130,246,0.15)' }]}>
-                  {ticket.assignee.user_photo_url ? (
-                    <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: ticket.assignee.user_photo_url }} style={styles.assigneeAvatarImg} />
-                  ) : (
-                    <Text style={styles.assigneeInitials}>
-                      {ticket.assignee.full_name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()}
-                    </Text>
-                  )}
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.assigneeName, { color: textPrimary }]}>
-                    {ticket.assignee.full_name}
-                  </Text>
-                  {ticket.assigned_at && (
-                    <Text style={[styles.assigneeMeta, { color: textSecondary }]}>
-                      Assigned {timeAgo(ticket.assigned_at)}
-                    </Text>
-                  )}
-                </View>
-                {canReassign && (
-                <TouchableOpacity
-                  style={styles.reassignBtn}
-                  onPress={() => setShowAssigneePicker(true)}
-                >
-                  <Ionicons name="swap-horizontal" size={16} color="#3B82F6" />
-                  <Text style={styles.reassignBtnText}>Reassign</Text>
-                </TouchableOpacity>
-                )}
-              </View>
-            ) : (
-              <View style={styles.noAssignee}>
-                <Ionicons name="person-outline" size={28} color={isDark ? '#4B5563' : '#CBD5E1'} />
-                <Text style={[styles.noAssigneeText, { color: textSecondary }]}>
-                  No technician assigned yet
-                </Text>
-                {canReassign && (
-                <TouchableOpacity
-                  style={styles.assignNowBtn}
-                  onPress={() => setShowAssigneePicker(true)}
-                >
-                  <Text style={styles.assignNowBtnText}>Assign Now</Text>
-                </TouchableOpacity>
-                )}
-              </View>
-            )}
-          </View>
-            </>
-          )}
-
           {activeTab === 'chat' && (
             <View style={[styles.whatsappBackground, { backgroundColor: isDark ? '#0B141A' : '#EFEAE2' }]}>
               {/* Chat Feed */}
@@ -2510,12 +2351,10 @@ export default function TicketDetailScreen() {
           )}
             </View>
           )}
-
-          </PageTransition>
-
-          {/* Bottom padding for comment input */}
-          <View style={{ height: activeTab === 'chat' ? 0 : 100 }} />
+            </PageTransition>
+          </View>
         </ScrollView>
+
 
         {/* @mention list (web "Tag Procurement Team") */}
         {activeTab === 'chat' && mentionQuery !== null && (
@@ -2579,6 +2418,110 @@ export default function TicketDetailScreen() {
 
 
 
+      {/* Bottom action bar (Figma 12/13/14/21): one primary action for this person at this status, plus More */}
+      {activeTab !== 'chat' && (canClaim || canStart || canComplete || canResume || tenantCheck || canLogAssetWork || moreItems.length > 0) ? (
+        <View style={[tv.bar, { bottom: barBottom }]}>
+          {canLogAssetWork ? (
+            <Pressable onPress={() => setShowLogAssetWork(true)} style={tv.barSquare} accessibilityLabel="Log asset work">
+              <QrCode size={22} color={OC.text} />
+            </Pressable>
+          ) : null}
+          {tenantCheck ? (
+            <>
+              <Pressable onPress={() => setShowRejectModal(true)} disabled={updatingStatus} style={[tv.barBtn, tv.barGhost]}>
+                <Text style={[tv.barText, { color: OC.errorText }]}>Not resolved</Text>
+              </Pressable>
+              <Pressable onPress={() => handleValidate(true)} disabled={updatingStatus} style={[tv.barBtn, { backgroundColor: OC.success }]}>
+                {updatingStatus ? <ActivityIndicator color="#fff" /> : <Check size={18} color="#fff" />}
+                <Text style={tv.barText}>Looks good</Text>
+              </Pressable>
+            </>
+          ) : canResume ? (
+            <Pressable onPress={doResume} disabled={pausing} style={[tv.barBtn, { backgroundColor: OC.navy }]}>
+              {pausing ? <ActivityIndicator color="#fff" /> : <Play size={18} color="#fff" />}
+              <Text style={tv.barText}>Resume work</Text>
+            </Pressable>
+          ) : canClaim ? (
+            <Pressable onPress={handleClaim} disabled={claiming} style={[tv.barBtn, { backgroundColor: OC.navy }]}>
+              {claiming ? <ActivityIndicator color="#fff" /> : <Plus size={18} color="#fff" />}
+              <Text style={tv.barText}>Claim request</Text>
+            </Pressable>
+          ) : canStart ? (
+            <Pressable onPress={handleStartWork} disabled={updatingStatus} style={[tv.barBtn, { backgroundColor: OC.navy }]}>
+              {updatingStatus ? <ActivityIndicator color="#fff" /> : <Play size={18} color="#fff" />}
+              <Text style={tv.barText}>Start work</Text>
+            </Pressable>
+          ) : canComplete ? (
+            <Pressable onPress={handleCompleteWork} disabled={updatingStatus} style={[tv.barBtn, { backgroundColor: OC.success }]}>
+              {updatingStatus ? <ActivityIndicator color="#fff" /> : <Check size={18} color="#fff" />}
+              <Text style={tv.barText}>{needsCheck ? 'Complete · send for check' : 'Complete task'}</Text>
+            </Pressable>
+          ) : (
+            <View style={[tv.barBtn, tv.barInfo]}>
+              <Text style={[tv.barText, { color: OC.textMuted }]} numberOfLines={1}>
+                {st === 'pending_validation' ? 'Waiting for the client to check' : isResolved ? 'This request is done' : ticket.assignee ? `With ${ticket.assignee.full_name}` : 'Waiting for assignment'}
+              </Text>
+            </View>
+          )}
+          {moreItems.length ? (
+            <Pressable onPress={openMore} style={tv.barSquare} accessibilityLabel="More actions">
+              <MoreHorizontal size={22} color={OC.text} />
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+
+      {/* More actions (Figma 15): only what this person may do (web gates) */}
+      <OpsSheet visible={showMore} onClose={() => setShowMore(false)} title="More actions">
+        <ScrollView contentContainerStyle={{ gap: 4, paddingBottom: 6 }}>
+          {moreItems.map((it) => (
+            <Pressable key={it.key} onPress={() => runMore(it.onPress)} style={tv.moreRow}>
+              <View style={[tv.moreIcon, it.danger && { backgroundColor: '#FDECEC' }]}>
+                <it.icon size={20} color={it.danger ? OC.errorText : OC.text} />
+              </View>
+              <View style={{ flex: 1, marginLeft: 14 }}>
+                <Text style={[tv.cardTitle, it.danger && { color: OC.errorText }]}>{it.label}</Text>
+                <Text style={tv.cardSub}>{it.sub}</Text>
+              </View>
+              <ChevronRight size={18} color={OC.textSoft} />
+            </Pressable>
+          ))}
+        </ScrollView>
+      </OpsSheet>
+
+      {/* Pause work: web requires a reason (work_pause_reason) */}
+      <OpsSheet visible={showPause} onClose={() => { setShowPause(false); setPauseReason(''); }} title="Pause work">
+        <Text style={tv.cardSub}>Tell the team why the job is on hold. It shows on the ticket and in the timeline.</Text>
+        <TextInput
+          value={pauseReason}
+          onChangeText={setPauseReason}
+          placeholder="e.g. Waiting for the part to arrive"
+          placeholderTextColor={OC.textSoft}
+          multiline
+          style={tv.reasonInput}
+        />
+        <Pressable onPress={doPause} disabled={!pauseReason.trim() || pausing} style={[tv.barBtn, { backgroundColor: OC.navy, flex: 0, marginTop: 14, opacity: pauseReason.trim() ? 1 : 0.5 }]}>
+          {pausing ? <ActivityIndicator color="#fff" /> : <PauseCircle size={18} color="#fff" />}
+          <Text style={tv.barText}>Pause work</Text>
+        </Pressable>
+      </OpsSheet>
+
+      {/* Tag procurement (vendor needed): web tag-vendor flow, same card as before */}
+      <OpsSheet visible={showVendorSheet} onClose={() => setShowVendorSheet(false)} title="Tag procurement">
+        <ScrollView contentContainerStyle={{ paddingBottom: 6 }}>
+          <VendorProcurementCard
+            ticket={ticket as any}
+            canTag={!isTenant}
+            isDark={false}
+            textPrimary={OC.text}
+            textSecondary={OC.textMuted}
+            cardBg="#FFFFFF"
+            borderColor={OC.border}
+            onChanged={() => { refetch(); }}
+          />
+        </ScrollView>
+      </OpsSheet>
+
       {/* Reject validation: the client says what is still wrong */}
       <AppSheet
         visible={showRejectModal}
@@ -2595,9 +2538,9 @@ export default function TicketDetailScreen() {
                 <Text style={styles.rejectBtnText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.validateBtn, { flex: 1, backgroundColor: '#EF4444', opacity: rejectNote.trim() ? 1 : 0.5 }]}
+                style={[styles.validateBtn, { flex: 1, backgroundColor: '#EF4444', opacity: 1 }]}
                 onPress={() => handleValidate(false, rejectNote)}
-                disabled={updatingStatus || !rejectNote.trim()}
+                disabled={updatingStatus}
               >
                 {updatingStatus ? (
                   <ActivityIndicator size="small" color="#FFF" />
@@ -4124,3 +4067,43 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
 });
 const useStyles = createThemedStyles(makeStyles);
+
+/** Figma 01 Tickets styles (Ops design tokens). */
+const tv = StyleSheet.create({
+  hero: { height: 340, paddingHorizontal: 20, paddingBottom: 18, backgroundColor: OC.heroFrom, overflow: 'hidden' },
+  heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  glassBtn: { width: 46, height: 46, borderRadius: 23, backgroundColor: 'rgba(255,255,255,0.22)', alignItems: 'center', justifyContent: 'center' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
+  chip: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  chipText: { fontFamily: OF.display, fontSize: 11.5, letterSpacing: 0.4 },
+  heroTitle: { fontFamily: OF.display, fontSize: 24, lineHeight: 30, color: '#fff' },
+  heroMeta: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: 'rgba(255,255,255,0.75)', marginTop: 4 },
+  card: { backgroundColor: '#fff', borderRadius: 22, padding: 16, ...shadowCard },
+  row: { flexDirection: 'row', alignItems: 'center' },
+  stepRow: { flexDirection: 'row', alignItems: 'flex-start' },
+  stepItem: { alignItems: 'center', width: 58 },
+  stepLine: { flex: 1, height: 3, borderRadius: 2, backgroundColor: OC.border, marginTop: 13, marginHorizontal: -10 },
+  stepDot: { width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: OC.border, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  stepDone: { backgroundColor: OC.success, borderColor: OC.success },
+  stepCurrent: { backgroundColor: OC.navy, borderColor: '#CBD5E1', borderWidth: 4 },
+  stepInner: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#fff' },
+  stepLabel: { fontFamily: OF.body, fontWeight: '600', fontSize: 11.5, color: OC.textSoft, marginTop: 6 },
+  iconTile: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  cardTitle: { fontFamily: OF.display, fontSize: 15, color: OC.text },
+  cardSub: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.textMuted, marginTop: 1 },
+  avatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { fontFamily: OF.display, fontSize: 15, color: '#fff' },
+  roundBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#fff', borderWidth: 1, borderColor: OC.hairline, alignItems: 'center', justifyContent: 'center', marginLeft: 8, ...shadowCard },
+  divider: { height: 1, backgroundColor: OC.hairline, marginVertical: 12 },
+  link: { fontFamily: OF.display, fontSize: 13, color: OC.primaryDark },
+  desc: { fontFamily: OF.body, fontSize: 15, lineHeight: 22, color: OC.text, marginTop: 6 },
+  bar: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: 'rgba(255,255,255,0.97)', borderRadius: 26, padding: 8, ...shadowCard },
+  barBtn: { flex: 1, height: 54, borderRadius: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  barGhost: { backgroundColor: '#FDECEC' },
+  barInfo: { backgroundColor: '#F4F7F8', paddingHorizontal: 12 },
+  barText: { fontFamily: OF.display, fontSize: 15, color: '#fff' },
+  barSquare: { width: 54, height: 54, borderRadius: 18, backgroundColor: '#F4F7F8', alignItems: 'center', justifyContent: 'center' },
+  moreRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10 },
+  reasonInput: { minHeight: 90, borderRadius: 16, borderWidth: 1, borderColor: OC.border, backgroundColor: '#fff', padding: 12, marginTop: 12, fontFamily: OF.body, fontSize: 14.5, color: OC.text, textAlignVertical: 'top' },
+  moreIcon: { width: 48, height: 48, borderRadius: 16, backgroundColor: '#F4F7F8', alignItems: 'center', justifyContent: 'center' },
+});

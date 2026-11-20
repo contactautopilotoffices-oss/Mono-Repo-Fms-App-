@@ -20,6 +20,7 @@ import { apiFetch } from '@/utils/api/mobileApi';
 import { createTicket, uploadTicketMedia, fetchUsersList } from '@/utils/api/mobileApi';
 import MediaCaptureModal, { MediaFile } from '../shared/MediaCaptureModal';
 import { useTheme, useAuth } from '@/context';
+import RaiseRequest from '@/components/ops/RaiseRequest';
 import { cannotCreateInternalTicket, canMarkTicketCritical } from './ticketAccess';
 import { enhancePrompt } from '@/utils/ai/promptEnhancer';
 import { startRecording, stopRecording, transcribeAudio } from '@/utils/ai/voiceTranscription';
@@ -51,7 +52,30 @@ interface TicketCreateModalProps {
   properties?: any[];
 }
 
-export function TicketCreateModal({
+/**
+ * Every "raise a request" entry point now opens the Figma 01 Tickets raise flow (components/ops/RaiseRequest),
+ * which keeps the web form's rules: description only (the AI picks the category), one before photo / video,
+ * @mention to assign (not for tenants), Internal hidden for tenants / clients, Critical only for org / ops super admins.
+ * The previous implementation stays below as LegacyTicketCreateModal.
+ */
+export function TicketCreateModal({ isOpen, onClose, propertyId, organizationId, onSuccess, properties = [] }: TicketCreateModalProps) {
+  const { membership } = useAuth();
+  const list = (properties?.length ? properties : (membership as any)?.properties ?? [])
+    .filter((p: any) => p?.id)
+    .map((p: any) => ({ id: p.id, name: p.name ?? p.property_name ?? 'Property' }));
+  return (
+    <RaiseRequest
+      visible={isOpen}
+      onClose={onClose}
+      organizationId={organizationId || (membership as any)?.org_id || ''}
+      properties={list}
+      initialPropertyId={propertyId}
+      onCreated={onSuccess}
+    />
+  );
+}
+
+export function LegacyTicketCreateModal({
   isOpen,
   onClose,
   propertyId,

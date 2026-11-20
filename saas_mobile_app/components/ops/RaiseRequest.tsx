@@ -21,6 +21,7 @@ import { Image } from 'expo-image';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import { X, ImagePlus, Sparkles, Mic, Square, EyeOff, TriangleAlert, AtSign, Brain, Check, Video, Building2 } from 'lucide-react-native';
 import { useAuth } from '@/context';
+import { useRouter } from 'expo-router';
 import { createTicket, uploadTicketMedia, fetchUsersList } from '@/utils/api/mobileApi';
 import MediaCaptureModal, { MediaFile } from '@/components/shared/MediaCaptureModal';
 import { cannotCreateInternalTicket, canMarkTicketCritical } from '@/components/tickets/ticketAccess';
@@ -67,6 +68,7 @@ export default function RaiseRequest({
   onCreated?: (ticket: any) => void;
 }) {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const { membership } = useAuth() as any;
   const [propertyId, setPropertyId] = useState<string>(initialPropertyId || (properties.length === 1 ? properties[0].id : ''));
   const [description, setDescription] = useState('');
@@ -77,6 +79,8 @@ export default function RaiseRequest({
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
+  /** Figma 07: after a successful submit, show what was created (number + the AI's sorting) before closing. */
+  const [created, setCreated] = useState<{ id: string; number: string | null; propertyId: string; ai: ClassificationResult | null; priority: string | null } | null>(null);
 
   const [classification, setClassification] = useState<ClassificationResult | null>(null);
   const [classifying, setClassifying] = useState(false);
@@ -101,7 +105,11 @@ export default function RaiseRequest({
 
   // Staff of the chosen property for @mentions.
   useEffect(() => {
-    if (!visible || !propertyId) return;
+    // Tenants / clients never @mention (web TicketCreateModal disables mentions for them).
+    if (!visible || !propertyId || internalBlocked) {
+      setUsers([]);
+      return;
+    }
     let cancelled = false;
     fetchUsersList(undefined, propertyId)
       .then((res: any) => {
@@ -116,7 +124,7 @@ export default function RaiseRequest({
     return () => {
       cancelled = true;
     };
-  }, [visible, propertyId]);
+  }, [visible, propertyId, internalBlocked]);
 
   // Live AI preview of the category, as the user types (debounced like the existing form).
   useEffect(() => {
@@ -146,7 +154,7 @@ export default function RaiseRequest({
     setDescription(text);
     const at = text.lastIndexOf('@');
     const q = at >= 0 ? text.slice(at + 1) : null;
-    setMentionQuery(q != null && !/[\s\n]/.test(q) ? q : null);
+    setMentionQuery(!internalBlocked && q != null && !/[\s\n]/.test(q) ? q : null);
   };
 
   const pickMention = (u: { id: string; full_name: string }) => {
@@ -174,7 +182,14 @@ export default function RaiseRequest({
   const close = () => {
     if (submittingRef.current) return;
     reset();
+    setCreated(null);
     onClose();
+  };
+  const track = () => {
+    const c = created;
+    setCreated(null);
+    onClose();
+    if (c?.id) router.push(`/property/${c.propertyId}/tickets/${c.id}` as any);
   };
 
   const enhance = async () => {
@@ -230,7 +245,7 @@ export default function RaiseRequest({
       if ((result as any).error) throw new Error((result as any).error);
       const ticket = (result as any).ticket;
       onCreated?.(ticket);
-      toast.success('Request raised', ticket?.ticket_number ? `${ticket.ticket_number} · the team has been notified.` : 'The team has been notified.');
+      setCreated({ id: ticket?.id, number: ticket?.ticket_number ?? null, propertyId, ai: classification, priority: ticket?.priority ?? null });
 
       // Before photo / video uploads in the background once the ticket exists (same as the existing form).
       if (media && ticket?.id) {
@@ -246,7 +261,6 @@ export default function RaiseRequest({
         })();
       }
       reset();
-      onClose();
     } catch (e) {
       setError(friendlyError(e, "Couldn't raise the request. Please try again."));
     } finally {
@@ -261,6 +275,54 @@ export default function RaiseRequest({
     <Modal visible={visible} animationType="slide" onRequestClose={close} statusBarTranslucent>
       <View style={{ flex: 1, backgroundColor: OC.bg }}>
         <LinearGradient colors={[OC.bgTop, OC.bg]} style={StyleSheet.absoluteFill} />
+        {created ? (
+          <View style={[ok.wrap, { paddingTop: insets.top + 60, paddingBottom: insets.bottom + 20 }]}>
+            <View style={ok.ring1}>
+              <View style={ok.ring2}>
+                <View style={ok.dot}>
+                  <Check size={38} color="#fff" strokeWidth={3} />
+                </View>
+              </View>
+            </View>
+            <Text style={ok.title}>Request submitted!</Text>
+            <Text style={ok.sub}>{created.number ? `${created.number} · the team has been notified` : 'The team has been notified'}</Text>
+            {created.ai ? (
+              <LinearGradient colors={[OC.heroFrom, OC.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={ok.card}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Sparkles size={15} color="#fff" />
+                    <Text style={ok.cardLabel}>Sorted by AI</Text>
+                  </View>
+                  {/* Web stores confidence as high / medium / low, not a percentage. */}
+                  <View style={ok.conf}>
+                    <Text style={ok.confText}>{String(created.ai.confidence || 'low').replace(/^./, (c) => c.toUpperCase())} confidence</Text>
+                  </View>
+                </View>
+                <Text style={ok.cat}>{getIssueCodeDisplayName(created.ai.issue_code) || 'General'}</Text>
+                <Text style={ok.cardLabel}>{getSkillGroupDisplayName(created.ai.skill_group)} team will pick this up</Text>
+                <View style={ok.cells}>
+                  <View style={ok.cell}>
+                    <Text style={ok.cellLabel}>Priority</Text>
+                    <Text style={[ok.cellValue, { color: OC.heroYellow }]}>{String(created.priority || created.ai.priority || 'medium').replace(/^./, (c) => c.toUpperCase())}</Text>
+                  </View>
+                  <View style={ok.cell}>
+                    <Text style={ok.cellLabel}>Status</Text>
+                    <Text style={ok.cellValue}>Open</Text>
+                  </View>
+                </View>
+              </LinearGradient>
+            ) : null}
+            <View style={{ flex: 1 }} />
+            <View style={ok.btns}>
+              <Pressable onPress={() => setCreated(null)} style={[ok.btn, ok.btnGhost]}>
+                <Text style={[ok.btnText, { color: OC.text }]}>Raise another</Text>
+              </Pressable>
+              <Pressable onPress={track} style={ok.btn}>
+                <Text style={ok.btnText}>Track request</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : (
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
           <ScrollView
             contentContainerStyle={{ paddingTop: insets.top + 12, paddingHorizontal: 20, paddingBottom: 24, gap: 16 }}
@@ -438,6 +500,7 @@ export default function RaiseRequest({
             </Pressable>
           </View>
         </KeyboardAvoidingView>
+        )}
 
         <MediaCaptureModal isOpen={showMedia} onClose={() => setShowMedia(false)} onCapture={setMedia} title="Add a before photo or video" />
       </View>
@@ -515,4 +578,27 @@ const s = StyleSheet.create({
   footer: { paddingHorizontal: 20, paddingTop: 10, backgroundColor: 'rgba(243,246,247,0.96)', borderTopWidth: 1, borderTopColor: OC.hairline },
   primary: { height: 54, borderRadius: 18, backgroundColor: OC.navy, alignItems: 'center', justifyContent: 'center' },
   primaryText: { fontFamily: OF.display, fontSize: 15, color: '#fff' },
+});
+
+/** Figma 07 · Request submitted. */
+const ok = StyleSheet.create({
+  wrap: { flex: 1, alignItems: 'center', paddingHorizontal: 20 },
+  ring1: { width: 210, height: 210, borderRadius: 105, backgroundColor: '#E7F8F1', alignItems: 'center', justifyContent: 'center' },
+  ring2: { width: 166, height: 166, borderRadius: 83, backgroundColor: '#C9F2DF', alignItems: 'center', justifyContent: 'center' },
+  dot: { width: 110, height: 110, borderRadius: 55, backgroundColor: OC.success, alignItems: 'center', justifyContent: 'center' },
+  title: { fontFamily: OF.display, fontSize: 26, color: OC.text, marginTop: 28 },
+  sub: { fontFamily: OF.body, fontWeight: '600', fontSize: 14, color: OC.textMuted, marginTop: 6, textAlign: 'center' },
+  card: { alignSelf: 'stretch', borderRadius: 26, padding: 20, marginTop: 28 },
+  cardLabel: { fontFamily: OF.body, fontWeight: '600', fontSize: 13, color: 'rgba(255,255,255,0.72)' },
+  conf: { backgroundColor: 'rgba(110,231,183,0.18)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  confText: { fontFamily: OF.display, fontSize: 11.5, color: '#6EE7B7' },
+  cat: { fontFamily: OF.display, fontSize: 26, color: '#fff', marginTop: 12 },
+  cells: { flexDirection: 'row', gap: 10, marginTop: 16 },
+  cell: { flex: 1, borderRadius: 14, padding: 10, backgroundColor: 'rgba(255,255,255,0.08)' },
+  cellLabel: { fontFamily: OF.body, fontWeight: '600', fontSize: 11.5, color: 'rgba(255,255,255,0.6)' },
+  cellValue: { fontFamily: OF.display, fontSize: 16, color: '#fff', marginTop: 2 },
+  btns: { flexDirection: 'row', gap: 12, alignSelf: 'stretch' },
+  btn: { flex: 1, height: 56, borderRadius: 18, backgroundColor: OC.navy, alignItems: 'center', justifyContent: 'center' },
+  btnGhost: { backgroundColor: '#fff', borderWidth: 1, borderColor: OC.border },
+  btnText: { fontFamily: OF.display, fontSize: 15, color: '#fff' },
 });
