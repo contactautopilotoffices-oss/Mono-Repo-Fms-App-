@@ -55,6 +55,7 @@ import {
   Play,
   Clock,
   User,
+  Users,
   ChevronRight,
   X,
   Camera,
@@ -832,6 +833,7 @@ function ChecklistScreen() {
   const [missingItems, setMissingItems] = useState<any[] | null>(null);
   const [submittedRun, setSubmittedRun] = useState<SubmittedInfo | null>(null);
   const runnerListRef = useRef<any>(null);
+  const detailListRef = useRef<any>(null);
 
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [showCreateTemplate, setShowCreateTemplate] = useState(false);
@@ -3459,102 +3461,9 @@ function ChecklistScreen() {
         100,
     );
     return (
-      <Animated.View entering={FadeIn.duration(200)} style={[styles.container, { backgroundColor: colors.background }]}>
-        <View
-          style={[
-            runnerStyles.header,
-            {
-              backgroundColor: colors.card,
-              paddingTop: Math.max(insets.top, 16),
-              borderBottomWidth: 1,
-              borderBottomColor: colors.border,
-              paddingBottom: 16,
-            },
-          ]}
-        >
-          <View style={[runnerStyles.headerRow, { alignItems: 'flex-start' }]}>
-            <TouchableOpacity
-              style={[runnerStyles.backBtn, { backgroundColor: 'transparent', width: 'auto', paddingHorizontal: 0, paddingRight: 10, marginTop: 4 }]}
-              onPress={() => {
-                setHistoryCompletion(null);
-                setView(homeView);
-              }}
-            >
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                <ArrowLeft size={16} color={colors.textSecondary} />
-                <Text style={{ color: colors.textSecondary, fontSize: 12, fontFamily: 'Urbanist-Bold', textTransform: 'uppercase' }}>Back</Text>
-              </View>
-            </TouchableOpacity>
-            
-            <View style={[runnerStyles.headerTitle, { flex: 1 }]}>
-              <Text style={[runnerStyles.headerTitleText, { color: colors.text, fontSize: 18 }]}>
-                {template?.title || "Checklist"}
-              </Text>
-              
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6, flexWrap: "wrap" }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                  <Calendar size={12} color={colors.textSecondary} />
-                  <Text style={{ fontSize: 11, color: colors.textSecondary, fontFamily: "Urbanist-Medium", textTransform: "uppercase" }}>
-                    {historyCompletion.completion_date
-                      ? new Date(historyCompletion.completion_date).toLocaleString("en-US", {
-                          month: "short",
-                          day: "numeric",
-                          year: "numeric",
-                        })
-                      : "Unknown"}
-                  </Text>
-                </View>
-                {(() => {
-                  const slotRange = getCompletionSlot(
-                    historyCompletion.completed_at || historyCompletion.created_at,
-                    template?.frequency,
-                    template?.start_time,
-                    historyCompletion.slot_time,
-                  );
-                  return slotRange ? (
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                      <Clock size={12} color={colors.textSecondary} />
-                      <Text style={{ fontSize: 11, color: colors.textSecondary, fontFamily: "Urbanist-Medium", textTransform: "uppercase" }}>
-                        {slotRange}
-                      </Text>
-                    </View>
-                  ) : null;
-                })()}
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                  <User size={12} color={colors.textSecondary} />
-                  <Text style={{ fontSize: 11, color: colors.textSecondary, fontFamily: "Urbanist-Medium", textTransform: "uppercase" }}>
-                    {(historyCompletion as any).user?.full_name || (historyCompletion as any).completed_by_user?.full_name || "SYSTEM USER"}
-                  </Text>
-                </View>
-              </View>
-            </View>
-
-            <View style={{ alignItems: "flex-end" }}>
-              <View
-                style={{
-                  paddingHorizontal: 12,
-                  paddingVertical: 6,
-                  borderRadius: 16,
-                  borderWidth: 1,
-                  borderColor: historyCompletion.status === "completed" ? colors.success + "50" : colors.primary + "50",
-                  backgroundColor: "transparent",
-                }}
-              >
-                <Text
-                  style={{
-                    fontSize: 10,
-                    fontFamily: "Urbanist-Bold",
-                    letterSpacing: 0.5,
-                    color: historyCompletion.status === "completed" ? colors.success : colors.primary,
-                  }}
-                >
-                  {historyCompletion.status?.replace("_", " ").toUpperCase()}
-                </Text>
-              </View>
-            </View>
-          </View>
-        </View>
+      <Animated.View entering={FadeIn.duration(200)} style={[styles.container, { backgroundColor: OC.bg }]}>
         <FlashList
+          ref={detailListRef}
           style={{ flex: 1 }}
           data={(template?.items || []) as any[]}
           keyExtractor={(item) => (item as any).id}
@@ -3564,119 +3473,124 @@ function ChecklistScreen() {
             paddingBottom: 200,
           }}
           estimatedItemSize={180}
-          ListHeaderComponent={
-            <View style={{ marginBottom: 20 }}>
-              {/* Score Section */}
-              <View style={{ marginBottom: 24 }}>
-                <Text style={{ fontSize: 10, fontFamily: "Urbanist-Bold", color: colors.textSecondary, textTransform: "uppercase", letterSpacing: 1, marginBottom: 8 }}>
-                  Audit Score
-                </Text>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 8 }}>
-                  <Text style={{ fontSize: 24, fontFamily: "Poppins-Bold", color: colors.text, lineHeight: 28 }}>
-                    {auditScore}%
-                  </Text>
-                  <View style={{ backgroundColor: colors.border, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}>
-                    <Text style={{ fontSize: 11, fontFamily: "Urbanist-Bold", color: colors.textSecondary }}>
-                      {completedAuditItems.length}/{template?.items?.length || 0} PTS
+          ListHeaderComponent={(() => {
+            const items = historyCompletion.items || [];
+            const approvedCount = items.filter((i) => i.step_approval_status === "approved").length;
+            const st = historyCompletion.approval_status;
+            const photoItems = items.filter((it) => normalizeItemPhotos(it).length > 0);
+            const evaluated = photoItems.filter((it) => typeof it.ai_cleanliness_score === "number");
+            const avg = evaluated.length ? Math.round(evaluated.reduce((a, it) => a + Number(it.ai_cleanliness_score || 0), 0) / evaluated.length) : null;
+            const evaluating = photoItems.some((it) => aiScoring[it.id]);
+            const showAi = aiEnabled && photoItems.length > 0;
+            const ringVal = showAi ? avg : auditScore;
+            const R = 34;
+            const C = 2 * Math.PI * R;
+            const who = (historyCompletion as any).user?.full_name || (historyCompletion as any).completed_by_user?.full_name || null;
+            const doneAt = historyCompletion.completed_at ? new Date(historyCompletion.completed_at) : null;
+            const slotRange = getCompletionSlot(historyCompletion.completed_at || historyCompletion.created_at, template?.frequency, template?.start_time, historyCompletion.slot_time);
+            const dateLabel = historyCompletion.completion_date
+              ? new Date(`${historyCompletion.completion_date}T12:00:00+05:30`).toLocaleDateString("en-GB", { day: "numeric", month: "short" })
+              : "";
+            const isLate = !!(historyCompletion as any).is_late;
+            const tone =
+              st === "approved"
+                ? { bg: "#E7F8F1", fg: OC.successText, title: "Checklist approved", icon: ShieldCheck }
+                : st === "rejected"
+                  ? { bg: "#FDECEC", fg: OC.errorText, title: "Needs rework", icon: XCircle }
+                  : { bg: "#E6EEF0", fg: OC.primaryDark, title: "Checker review pending", icon: Users };
+            const firstToReview = (template?.items || []).findIndex((it) => {
+              const ci = items.find((c) => c.checklist_item_id === it.id);
+              return ci && ci.step_approval_status !== "approved";
+            });
+            const canEditRun = isAdmin || historyCompletion.completed_by === user?.id;
+            return (
+              <View style={{ paddingHorizontal: 4, marginBottom: 8 }}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", paddingTop: Math.max(insets.top, 16) - 8 }}>
+                  <Pressable onPress={() => { setHistoryCompletion(null); setView(homeView); }} style={rv.round} accessibilityLabel="Back" hitSlop={6}>
+                    <ChevronLeft size={22} color={OC.text} />
+                  </Pressable>
+                  {canEditRun ? (
+                    <Pressable
+                      onPress={() => handleEditCompletion(historyCompletion)}
+                      style={[rv.round, { width: "auto", paddingHorizontal: 14, flexDirection: "row", gap: 6 }]}
+                      accessibilityLabel={historyCompletion.status === "completed" ? "Edit checklist" : "Resume checklist"}
+                    >
+                      {historyCompletion.status === "completed" ? <Edit3 size={15} color={OC.text} /> : <Play size={15} color={OC.text} />}
+                      <Text style={{ fontFamily: OF.display, fontSize: 13, color: OC.text }}>{historyCompletion.status === "completed" ? "Edit" : "Resume"}</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+                <Text style={rv.eyebrow} numberOfLines={1}>{["Completion", dateLabel, slotRange].filter(Boolean).join(" · ")}</Text>
+                <Text style={rv.title} numberOfLines={2}>{template?.title || "Checklist"}</Text>
+                <View style={[rv.chips, { marginTop: 8 }]}>
+                  <View style={[rv.chip, { backgroundColor: historyCompletion.status === "completed" ? (isLate ? "#FEF6E4" : "#E7F8F1") : "#EAF1FE", borderColor: "transparent" }]}>
+                    <Text style={[rv.chipText, { color: historyCompletion.status === "completed" ? (isLate ? OC.warningText : OC.successText) : "#1D4ED8" }]}>
+                      {historyCompletion.status === "completed" ? (isLate ? "Completed late" : "Completed") : String(historyCompletion.status || "").replace(/_/g, " ")}
+                    </Text>
+                  </View>
+                  {who ? (
+                    <View style={rv.chip}>
+                      <User size={13} color={OC.textMuted} />
+                      <Text style={rv.chipText}>{who}{doneAt ? ` · ${doneAt.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }).toLowerCase()}` : ""}</Text>
+                    </View>
+                  ) : null}
+                </View>
+
+                {/* AI vision inspection (or the audit score when AI is off) */}
+                <View style={[rv.card, { flexDirection: "row", alignItems: "center" }]}>
+                  <View style={{ width: 84, height: 84, alignItems: "center", justifyContent: "center" }}>
+                    <Svg width={84} height={84} style={StyleSheet.absoluteFill}>
+                      <SvgCircle cx={42} cy={42} r={R} stroke="#E6EEF0" strokeWidth={9} fill="none" />
+                      <SvgCircle cx={42} cy={42} r={R} stroke={OC.primary} strokeWidth={9} fill="none" strokeLinecap="round" strokeDasharray={`${((ringVal ?? 0) / 100) * C} ${C}`} transform="rotate(-90 42 42)" />
+                    </Svg>
+                    {evaluating && ringVal == null ? <ActivityIndicator color={OC.primary} /> : <Text style={{ fontFamily: OF.display, fontSize: 20, color: OC.text }}>{ringVal ?? "–"}</Text>}
+                    <Text style={{ fontFamily: OF.body, fontWeight: "600", fontSize: 10.5, color: OC.textMuted }}>{showAi ? "AI score" : "Audit"}</Text>
+                  </View>
+                  <View style={{ flex: 1, marginLeft: 14 }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                      <Text style={rv.cardLabel}>{showAi ? "AI vision inspection" : "Audit score"}</Text>
+                      {showAi ? (
+                        <View style={{ backgroundColor: "#E6EEF0", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}>
+                          <Text style={{ fontFamily: OF.display, fontSize: 10.5, color: OC.primaryDark }}>AI on</Text>
+                        </View>
+                      ) : null}
+                    </View>
+                    <Text style={{ fontFamily: OF.display, fontSize: 16, color: OC.text, marginTop: 4 }}>
+                      {showAi ? `${evaluated.length}/${photoItems.length} photos inspected` : `${completedAuditItems.length}/${template?.items?.length || 0} steps done`}
+                    </Text>
+                    <Text style={{ fontFamily: OF.body, fontWeight: "600", fontSize: 12.5, color: OC.textMuted, marginTop: 2 }}>
+                      {showAi
+                        ? `Avg cleanliness ${avg ?? "–"}/100 · Audit ${auditScore}%${evaluating ? " · checking…" : ""}`
+                        : `${auditScore}% of steps complete`}
                     </Text>
                   </View>
                 </View>
-                <View style={{ height: 6, backgroundColor: colors.surface, borderRadius: 3, overflow: 'hidden' }}>
-                  <View style={{ 
-                    height: '100%', 
-                    backgroundColor: colors.success, 
-                    borderRadius: 3, 
-                    width: `${auditScore}%` 
-                  }} />
-                </View>
-              </View>
 
-              {/* AI Vision Inspection summary (web SOPCompletionDetail; only when AI is on and there are photos) */}
-              {aiEnabled && (() => {
-                const photoItems = (historyCompletion.items || []).filter((it) => normalizeItemPhotos(it).length > 0);
-                if (photoItems.length === 0) return null;
-                const evaluated = photoItems.filter((it) => typeof it.ai_cleanliness_score === "number");
-                const avg = evaluated.length > 0
-                  ? Math.round(evaluated.reduce((acc, it) => acc + Number(it.ai_cleanliness_score || 0), 0) / evaluated.length)
-                  : null;
-                const evaluating = photoItems.some((it) => aiScoring[it.id]);
-                return (
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 14, borderWidth: 1, backgroundColor: "#F5F3FF", borderColor: "#DDD6FE", marginBottom: 20 }}>
-                    <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: "#7C3AED", justifyContent: "center", alignItems: "center" }}>
-                      {evaluating ? <ActivityIndicator size="small" color="#FFF" /> : <Eye size={18} color="#FFF" />}
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ fontSize: 11, fontFamily: "Urbanist-ExtraBold", color: "#2E1065", letterSpacing: 0.5, textTransform: "uppercase" }}>
-                        AI Vision Inspection
-                      </Text>
-                      <Text style={{ fontSize: 11, fontFamily: "Urbanist-Medium", color: "#5B21B6", marginTop: 2 }}>
-                        {evaluated.length} of {photoItems.length} photo steps evaluated{evaluating ? " · evaluating..." : ""}
-                      </Text>
-                    </View>
-                    {avg !== null && (
-                      <View style={{ alignItems: "flex-end" }}>
-                        <Text style={{ fontSize: 20, fontFamily: "Poppins-Bold", color: avg >= 80 ? "#059669" : avg >= 50 ? "#D97706" : "#E11D48" }}>{avg}</Text>
-                        <Text style={{ fontSize: 9, fontFamily: "Urbanist-Bold", color: "#6D28D9", textTransform: "uppercase" }}>Avg Score</Text>
-                      </View>
-                    )}
-                  </View>
-                );
-              })()}
-
-              {/* Overall checker review banner (web SOPCompletionDetail) */}
-              {(() => {
-                const items = historyCompletion.items || [];
-                const approvedCount = items.filter((i) => i.step_approval_status === "approved").length;
-                const st = historyCompletion.approval_status;
-                const tone =
-                  st === "approved"
-                    ? { bg: "#ECFDF5", border: "#A7F3D0", fg: "#065F46", icon: "#059669" }
-                    : st === "rejected"
-                    ? { bg: "#FFF1F2", border: "#FECDD3", fg: "#9F1239", icon: "#E11D48" }
-                    : { bg: "#FFFBEB", border: "#FDE68A", fg: "#92400E", icon: "#F59E0B" };
-                return (
-                  <View style={{ flexDirection: "row", gap: 12, padding: 12, borderRadius: 14, borderWidth: 1, backgroundColor: tone.bg, borderColor: tone.border, marginBottom: 20 }}>
-                    <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: tone.icon, justifyContent: "center", alignItems: "center" }}>
-                      {st === "approved" ? <ShieldCheck size={18} color="#FFF" /> : st === "rejected" ? <XCircle size={18} color="#FFF" /> : <Clock size={18} color="#FFF" />}
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ fontSize: 11, fontFamily: "Urbanist-ExtraBold", color: tone.fg, letterSpacing: 0.5, textTransform: "uppercase" }}>
-                        {st === "approved" ? "Checklist Approved" : st === "rejected" ? "Checklist Needs Rework" : "Checker Review Pending"}
-                      </Text>
-                      <Text style={{ fontSize: 10, fontFamily: "Urbanist-Bold", color: tone.fg, marginTop: 2 }}>
-                        {approvedCount} of {items.length} Steps Approved
-                      </Text>
-                      <Text style={{ fontSize: 11, fontFamily: "Urbanist-Medium", color: tone.fg, opacity: 0.8, marginTop: 2 }}>
-                        {st === "approved"
-                          ? `Signed off on ${historyCompletion.approved_at ? new Date(historyCompletion.approved_at).toLocaleDateString() : "all standards met"}.`
-                          : st === "rejected"
-                          ? "One or more steps were rejected by the checker. Please review notes below."
-                          : "Awaiting checker sign-off. Approvers can review each step below."}
-                      </Text>
-                    </View>
-                  </View>
-                );
-              })()}
-
-              {/* Edit after submit (completer or admin; same rule as the server PATCH) */}
-              {(isAdmin || historyCompletion.completed_by === user?.id) && (
-                <TouchableOpacity
-                  onPress={() => handleEditCompletion(historyCompletion)}
-                  style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 12, borderRadius: 24, borderWidth: 1, borderColor: colors.border, marginBottom: 20 }}
+                {/* Checker review */}
+                <Pressable
+                  onPress={() => {
+                    if (firstToReview >= 0) detailListRef.current?.scrollToIndex({ index: firstToReview, animated: true });
+                  }}
+                  disabled={firstToReview < 0}
+                  style={({ pressed }) => [rv.reviewCard, { backgroundColor: tone.bg }, pressed && { opacity: 0.85 }]}
+                  accessibilityRole="button"
                 >
-                  {historyCompletion.status === "completed" ? <Edit3 size={14} color={colors.text} /> : <Play size={14} color={colors.text} />}
-                  <Text style={{ fontSize: 12, fontFamily: "Urbanist-Bold", color: colors.text, textTransform: "uppercase", letterSpacing: 1 }}>
-                    {historyCompletion.status === "completed" ? "Edit Checklist" : "Resume Checklist"}
-                  </Text>
-                </TouchableOpacity>
-              )}
+                  <View style={[rv.reviewIcon]}>
+                    <tone.icon size={18} color={tone.fg} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[rv.reviewTitle, { color: tone.fg }]}>{tone.title}</Text>
+                    <Text style={rv.reviewSub}>{approvedCount} of {items.length} steps approved</Text>
+                  </View>
+                  {firstToReview >= 0 ? (
+                    <Text style={[rv.reviewAction, { color: tone.fg }]}>Review ›</Text>
+                  ) : null}
+                </Pressable>
 
-              {/* Breakdown Label */}
-              <Text style={{ fontSize: 10, fontFamily: "Urbanist-Bold", color: colors.textSecondary, textTransform: "uppercase", letterSpacing: 1 }}>
-                Audit Breakdown
-              </Text>
-            </View>
-          }
+                <Text style={[rv.eyebrow, { marginTop: 22, marginBottom: 4 }]}>Audit breakdown</Text>
+              </View>
+            );
+          })()}
           renderItem={({ item }) => {
             const compItem = historyCompletion.items?.find(
               (ci) => ci.checklist_item_id === item.id,
@@ -3694,10 +3608,10 @@ function ChecklistScreen() {
                 style={[
                   runnerStyles.itemCard,
                   {
-                    backgroundColor: colors.card,
-                    borderColor: colors.border,
-                    marginBottom: 16,
-                    borderRadius: 16,
+                    backgroundColor: "#FFFFFF",
+                    borderColor: OC.hairline,
+                    marginBottom: 12,
+                    borderRadius: 24,
                   },
                 ]}
               >
@@ -5901,4 +5815,9 @@ const rv = StyleSheet.create({
   missSub: { fontFamily: OF.body, fontWeight: "600", fontSize: 12, color: OC.primaryDark, marginTop: 1 },
   sheetBtn: { height: 52, borderRadius: 18, backgroundColor: OC.navy, alignItems: "center", justifyContent: "center", marginTop: 14 },
   sheetBtnText: { fontFamily: OF.display, fontSize: 15, color: "#FFFFFF" },
+  reviewCard: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 22, padding: 14, marginTop: 12 },
+  reviewIcon: { width: 40, height: 40, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.7)", alignItems: "center", justifyContent: "center" },
+  reviewTitle: { fontFamily: OF.display, fontSize: 14.5 },
+  reviewSub: { fontFamily: OF.body, fontWeight: "600", fontSize: 12.5, color: OC.textMuted, marginTop: 1 },
+  reviewAction: { fontFamily: OF.display, fontSize: 13.5 },
 });
