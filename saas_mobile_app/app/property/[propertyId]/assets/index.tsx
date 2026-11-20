@@ -38,7 +38,7 @@ import {
 } from '@/services/assetService';
 
 const GRADE_FILTERS: Array<{ key: AssetGrade | 'ALL'; label: string; icon: keyof typeof Ionicons.glyphMap; color: string }> = [
-  { key: 'ALL', label: 'All Assets', icon: 'hardware-chip-outline', color: '#3B82F6' },
+  { key: 'ALL', label: 'All Assets', icon: 'hardware-chip-outline', color: '#1D4E56' },
   { key: 'P1', label: 'P1 Healthy', icon: 'checkmark-circle-outline', color: '#10B981' },
   { key: 'P2', label: 'P2 Attention', icon: 'alert-circle-outline', color: '#F59E0B' },
   { key: 'P3', label: 'P3 At Risk', icon: 'warning-outline', color: '#EF4444' },
@@ -412,7 +412,7 @@ function AssetRegisterScreen() {
       </View>
 
       {/* Module tools (web tabs: Reports, Categories; manager actions: Import, Print labels) */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.toolsRow}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.toolsRow}>
         {(
           [
             { key: 'reports', label: 'Reports', icon: 'bar-chart-outline', show: true },
@@ -462,8 +462,8 @@ function AssetRegisterScreen() {
           style={[
             styles.metricsCard,
             {
-              backgroundColor: isDark ? colors.surface : '#1E293B',
-              borderColor: isDark ? colors.border : '#334155',
+              backgroundColor: isDark ? colors.surface : '#1D4E56', // dark teal, not black (owner)
+              borderColor: isDark ? colors.border : '#1D4E56',
             },
           ]}
         >
