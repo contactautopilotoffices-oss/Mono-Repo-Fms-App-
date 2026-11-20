@@ -3,6 +3,7 @@
  * subtitle, optional round action on the right, scrolling content, and the Ops bottom nav with Home active.
  */
 import React from 'react';
+import { OpsSkeleton, OpsState, stateKind } from './States';
 import { View, Text, ScrollView, Pressable, StyleSheet, RefreshControl, ActivityIndicator, StatusBar } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -99,13 +100,9 @@ export default function OpsPage({
         </View>
 
         {loading ? (
-          <View style={{ paddingVertical: 80, alignItems: 'center' }}>
-            <ActivityIndicator color={OC.primary} />
-          </View>
+          <OpsSkeleton variant="cards" />
         ) : error ? (
-          <Pressable onPress={onRefresh}>
-            <EmptyState icon={CloudOff} title="Couldn't load this" sub="Check your connection and tap to try again." />
-          </Pressable>
+          <OpsState kind={stateKind(error)} onRetry={onRefresh} />
         ) : empty ? (
           <EmptyState icon={empty.icon} title={empty.title} sub={empty.sub} />
         ) : (

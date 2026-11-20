@@ -8,6 +8,7 @@
  *  - procurement's own steps (acknowledge, quote, order) stay in the Procurement module (⋯ menu)
  */
 import React, { useMemo, useState } from 'react';
+import { OpsSkeleton, OpsState, stateKind } from '@/components/ops/States';
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -63,14 +64,15 @@ function MaterialRequestScreen() {
     return (
       <View style={[s.center, { paddingTop: insets.top }]}>
         {isLoading ? (
-          <ActivityIndicator color={OC.primary} />
+          <OpsSkeleton variant="detail" style={{ alignSelf: 'stretch', paddingHorizontal: 20 }} />
         ) : (
-          <>
-            <Text style={s.emptyTitle}>{error ? "Couldn't load this request" : 'Request not found'}</Text>
-            <Pressable onPress={() => (error ? refetch() : router.back())} style={[s.primaryBtn, { marginTop: 16, paddingHorizontal: 22 }]}>
-              <Text style={s.primaryText}>{error ? 'Try again' : 'Go back'}</Text>
-            </Pressable>
-          </>
+          <OpsState
+            kind={error ? stateKind(error) : 'not_found'}
+            title={error ? undefined : 'Request not found'}
+            sub={error ? undefined : 'It was deleted, or it belongs to another property.'}
+            onRetry={() => refetch()}
+            onBack={() => router.back()}
+          />
         )}
       </View>
     );

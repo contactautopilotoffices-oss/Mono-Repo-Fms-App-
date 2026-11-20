@@ -29,6 +29,7 @@
  * disappears and only the toast confirms.
  */
 import React, { useCallback, useMemo, useState } from 'react';
+import { OpsSkeleton, OpsState, stateKind } from '@/components/ops/States';
 import { View, Text, StyleSheet, Alert, Pressable, ScrollView, ActivityIndicator } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -444,9 +445,9 @@ export default function PettyCashDetailScreen() {
     return (
       <PcPage kicker="Petty cash" title="Request">
         {loading ? (
-          <ActivityIndicator color={OC.primary} style={{ marginTop: 60 }} />
+          <OpsSkeleton variant="detail" style={{ marginTop: 8 }} />
         ) : (
-          <ErrorState error={q.error || ctxQ.error} fallback="Could not load request" onRetry={() => (context ? q.refetch() : ctxQ.refetch())} />
+          <OpsState kind={stateKind(q.error || ctxQ.error)} onRetry={() => (context ? q.refetch() : ctxQ.refetch())} />
         )}
       </PcPage>
     );

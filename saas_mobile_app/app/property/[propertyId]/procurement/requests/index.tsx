@@ -7,6 +7,7 @@
  *  - "+" asks which ticket first (web and the server require ticket_id), then the item picker
  */
 import React, { useMemo, useState } from 'react';
+import { OpsSkeleton, OpsState, stateKind } from '@/components/ops/States';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useModuleBack } from '@/lib/useModuleBack';
@@ -136,7 +137,9 @@ function MaterialRequestsScreen() {
         renderItem={({ item, index }) => <OrderCard r={item} index={index} onPress={() => open(item)} />}
         ListEmptyComponent={
           isLoading ? (
-            <ActivityIndicator color={OC.primary} style={{ marginTop: 30 }} />
+            <OpsSkeleton variant="list" count={3} style={{ marginTop: 10 }} />
+          ) : error ? (
+            <OpsState kind={stateKind(error)} onRetry={() => refetch()} />
           ) : (
             <View style={s.empty}>
               <View style={s.emptyIcon}>

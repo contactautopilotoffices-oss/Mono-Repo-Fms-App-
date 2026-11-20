@@ -199,7 +199,8 @@ async function registerForPushNotificationsAsync(): Promise<string | null> {
       importance: Notifications.AndroidImportance.HIGH,
       vibrationPattern: [0, 500, 250, 500],
       lightColor: '#EF4444',
-      sound: 'default',
+      // No sound name: the channel uses the phone's default sound. 'default' was read as a custom
+      // file that the app does not bundle (expo-notifications "Custom sound 'default' not found").
     });
   }
 

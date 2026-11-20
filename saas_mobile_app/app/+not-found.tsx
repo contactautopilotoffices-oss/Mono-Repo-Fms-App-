@@ -1,42 +1,32 @@
-// @ts-nocheck
-import { useEffect } from 'react';
-import { View, StyleSheet, ActivityIndicator } from 'react-native';
-import { useRouter, Stack } from 'expo-router';
-import { useTheme } from '@/context';
-import { Colors } from '@/constants/Colors';
-
 /**
- * Catch-all for unmatched routes.
- * Instead of showing a "404" error (which can be flagged during review),
- * we silently redirect the user back to the app root.
+ * Unknown link (old notification, wrong URL). Audit 2026-11-20: this used to show a spinner and
+ * silently jump Home, so the user never knew the page did not exist. Now it says so and offers
+ * Back / Home.
  */
+import React from 'react';
+import { StyleSheet, View } from 'react-native';
+import { Stack, useRouter } from 'expo-router';
+import { OpsState } from '@/components/ops/States';
+import { OC } from '@/components/ops/theme';
+
 export default function NotFoundScreen() {
   const router = useRouter();
-  const { theme } = useTheme();
-  const colors = Colors[theme];
-
-  useEffect(() => {
-    // Short delay so the navigation stack is fully mounted
-    const timer = setTimeout(() => {
-      router.replace('/');
-    }, 100);
-    return () => clearTimeout(timer);
-  }, [router]);
-
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
-      <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <ActivityIndicator size="large" color={colors.primary} />
+      <View style={styles.container}>
+        <OpsState
+          kind="not_found"
+          title="Page not found"
+          sub="This link is old or wrong. The item may have been removed."
+          onBack={router.canGoBack() ? () => router.back() : undefined}
+          onHome={() => router.replace('/')}
+        />
       </View>
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  container: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: OC.bg },
 });

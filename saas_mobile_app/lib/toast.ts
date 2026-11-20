@@ -55,7 +55,7 @@ export const showToast = (
       type,
       text1: text,
       text2: description,
-      position: 'top',
+      position: 'bottom',
       visibilityTime: VISIBILITY_MS[type],
     });
   } catch {

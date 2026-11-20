@@ -24,6 +24,7 @@
  *   - Bottom nav (Home/Tickets/Scan/…) is the Ops shell's; this stack screen keeps a back button instead.
  */
 import React, { useCallback, useMemo, useState } from 'react';
+import { OpsSkeleton, OpsState, stateKind } from '@/components/ops/States';
 import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -207,7 +208,7 @@ export default function PettyCashHomeScreen() {
     return (
       <PcPage kicker="My wallet and requests" title="Petty cash">
         {ctxQ.isLoading ? (
-          <ActivityIndicator color={OC.primary} style={{ marginTop: 60 }} />
+          <OpsSkeleton variant="cards" style={{ marginTop: 8 }} />
         ) : (
           <ErrorState error={ctxQ.error} fallback="Could not load wallet and permissions" onRetry={() => ctxQ.refetch()} />
         )}
@@ -383,7 +384,7 @@ export default function PettyCashHomeScreen() {
       <PageTransition key={`${org}:${tab}:${search}`}>
         {tab === 'activity' ? (
           mineQ.isLoading || expQ.isLoading ? (
-            <ActivityIndicator color={OC.primary} style={{ marginTop: 30 }} />
+            <OpsSkeleton variant="list" count={3} style={{ marginTop: 8 }} />
           ) : !feed.length ? (
             <EmptyState icon={ReceiptText} title="No wallet activity yet" sub="Cash received from accounts, expenses and returns show here." />
           ) : (

@@ -90,7 +90,9 @@ export function AppToast({ overlay = false }: { overlay?: boolean }) {
     <Toast
       config={toastConfig}
       topOffset={Math.max(insets.top, 12) + 8}
-      bottomOffset={Math.max(insets.bottom, 12) + 72}
+      // Bottom, above the floating bottom bar (audit 2026-11-20): top toasts covered the header
+      // and the connection pill.
+      bottomOffset={Math.max(insets.bottom, 10) + 100}
     />
   );
   if (overlay && Platform.OS === 'ios') {

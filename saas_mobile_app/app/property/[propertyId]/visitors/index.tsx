@@ -13,6 +13,7 @@
  * (approval_status = pending); "+4 vs usual" → "of N today"; approved-by time / call host / floor-gate are not stored.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { OpsSkeleton, OpsState, stateKind } from '@/components/ops/States';
 import { View, Text, ScrollView, Pressable, StyleSheet, RefreshControl, ActivityIndicator, Modal, StatusBar } from 'react-native';
 import { useRouter, useGlobalSearchParams, Stack } from 'expo-router';
 import { useModuleBack } from '@/lib/useModuleBack';
@@ -122,7 +123,7 @@ function VisitorsScreen() {
     throw new Error(String(res.error || 'Failed to load visitors'));
   }, [propertyId, debouncedSearch, dateFilter, customRange]);
 
-  const { data, isLoading, isError, refetch } = useServerQuery(
+  const { data, isLoading, isError, error, refetch } = useServerQuery(
     [...queryKeys.property.visitors(propertyId), 'v2', dateFilter, dateFilter === 'custom' ? customRange : '', debouncedSearch],
     fetchVisitors,
     { staleTime: 1000 * 60 * 5, refetchOnMount: true },
@@ -250,13 +251,9 @@ function VisitorsScreen() {
           {isOffline ? <CachedDataBadge /> : null}
 
           {isLoading ? (
-            <View style={{ paddingVertical: 80, alignItems: 'center' }}>
-              <ActivityIndicator color={OC.primary} />
-            </View>
+            <OpsSkeleton variant="cards" />
           ) : isError && !data ? (
-            <Pressable onPress={() => refetch()}>
-              <EmptyState icon={CloudOff} title="Couldn't load visitors" sub="Check your connection and tap to try again." />
-            </Pressable>
+            <OpsState kind={stateKind(error)} title={stateKind(error) === 'error' ? "Couldn't load visitors" : undefined} onRetry={() => refetch()} />
           ) : (
             <>
               <VisitorsHero

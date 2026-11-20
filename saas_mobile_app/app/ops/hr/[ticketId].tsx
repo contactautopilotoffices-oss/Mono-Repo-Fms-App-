@@ -4,6 +4,7 @@
  * GET /api/hr/tickets/{id}, already masked by the server; actions appear only when a permissions.can_* flag is true.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { OpsSkeleton, OpsState, stateKind } from '@/components/ops/States';
 import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, KeyboardAvoidingView, Keyboard, Linking, RefreshControl, StatusBar } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -164,22 +165,16 @@ export default function OpsHrTicket() {
   );
 
   let body: React.ReactNode;
-  if (!ticketId) body = <EmptyState icon={CloudOff} title="Ticket not found" sub="This link does not point to an HR ticket." />;
-  else if (isLoading && !t)
-    body = (
-      <View style={{ paddingVertical: 80, alignItems: 'center' }}>
-        <ActivityIndicator color={OC.primary} />
-      </View>
-    );
+  if (!ticketId) body = <OpsState kind="not_found" title="Ticket not found" onBack={() => router.back()} />;
+  else if (isLoading && !t) body = <OpsSkeleton variant="detail" />;
   else if (!t)
     body = (
-      <Pressable onPress={status === 403 || status === 404 ? undefined : () => refetch()}>
-        <EmptyState
-          icon={CloudOff}
-          title={status === 403 ? 'No access' : status === 404 ? 'Ticket not found' : "Couldn't load this ticket"}
-          sub={status === 403 ? "You don't have access to this ticket." : status === 404 ? 'This ticket does not exist or was removed.' : 'Check your connection and tap to try again.'}
-        />
-      </Pressable>
+      <OpsState
+        kind={stateKind(error, status)}
+        title={status === 403 ? "You don't have access to this ticket" : status === 404 ? 'Ticket not found' : undefined}
+        onRetry={() => refetch()}
+        onBack={() => router.back()}
+      />
     );
   else {
     const p = t.permissions;

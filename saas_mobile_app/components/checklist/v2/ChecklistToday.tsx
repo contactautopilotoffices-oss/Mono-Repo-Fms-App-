@@ -7,6 +7,7 @@
  *  - timeline rows open the run (done), start / resume (due, in progress) or a late entry (missed)
  */
 import React, { useMemo, useState } from 'react';
+import { OpsSkeleton, OpsState, stateKind } from '@/components/ops/States';
 import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
@@ -233,7 +234,7 @@ export default function ChecklistToday(p: {
           <Text style={s.tlMeta}>{sum.total} slot{sum.total === 1 ? '' : 's'}</Text>
         </View>
 
-        {p.loading || (!isToday && past.isLoading) ? <ActivityIndicator color={OC.primary} style={{ marginTop: 20 }} /> : null}
+        {p.loading || (!isToday && past.isLoading) ? <OpsSkeleton variant="list" count={3} style={{ marginTop: 6 }} /> : null}
         {!p.loading && !past.isLoading && slots.length === 0 ? (
           <View style={[s.card, s.center]}>
             <ClipboardList size={22} color={OC.textMuted} />
