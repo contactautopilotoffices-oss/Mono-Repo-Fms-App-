@@ -1,7 +1,7 @@
 // @ts-nocheck
 /**
  * Small shared UI pieces for the procurement Manage Items / Monthly Feedback / Settings tabs.
- * Colours follow app/property/[propertyId]/procurement/index.tsx (accent #7CB9A8).
+ * Colours follow app/property/[propertyId]/procurement/index.tsx (accent #708F96).
  */
 import React from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
@@ -11,7 +11,7 @@ import AppSheet from '@/components/ui/AppSheet';
 import IconButton from '@/components/ui/IconButton';
 import { friendlyError } from '@/lib/errors';
 
-export const ACCENT = '#7CB9A8';
+export const ACCENT = '#708F96';
 export const DANGER = '#F43F5E';
 export const WARN = '#F59E0B';
 export const SUCCESS = '#10B981';
@@ -23,7 +23,8 @@ export const INFO = '#3B82F6';
  * (>= 4.5:1 on white). Dark mode keeps the original colour.
  */
 const LIGHT_TEXT_TONES: Record<string, string> = {
-  '#7CB9A8': '#3A7768',
+  '#7CB9A8': '#4A6168',
+  '#708F96': '#4A6168',
   '#10B981': '#047857',
   '#22C55E': '#15803D',
   '#F59E0B': '#B45309',

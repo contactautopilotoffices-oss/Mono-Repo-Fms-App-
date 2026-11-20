@@ -473,7 +473,7 @@ export default function ProcurementCatalogModal({
                       <Ionicons
                         name={type === 'rnm' ? 'pricetag-outline' : 'cube-outline'}
                         size={20}
-                        color={active ? (isDark ? '#7CB9A8' : '#3A7768') : '#64748B'}
+                        color={active ? (isDark ? '#708F96' : '#4A6168') : '#64748B'}
                       />
                       <Text style={[styles.budgetCardText, active && styles.budgetCardTextActive]}>
                         {type === 'rnm' ? 'Repair &\nMaintenance' : 'General\nAccount'}
@@ -825,7 +825,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
     lineHeight: 16,
   },
   budgetCardTextActive: {
-    color: isDark ? '#7CB9A8' : '#3A7768',
+    color: isDark ? '#708F96' : '#4A6168',
   },
   dropdownTrigger: {
     flexDirection: 'row',

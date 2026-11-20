@@ -23,7 +23,7 @@ export interface ComparativeApprover {
   membership_role?: string | null;
 }
 
-const ACCENT = '#7CB9A8';
+const ACCENT = '#708F96';
 
 async function loadApprovers(organizationId: string, propertyId: string): Promise<ComparativeApprover[]> {
   const [employeesRes, superAdmins] = await Promise.all([

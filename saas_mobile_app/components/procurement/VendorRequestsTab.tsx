@@ -99,7 +99,7 @@ export default function VendorRequestsTab({ propertyId, organizationId, canArran
     <TouchableOpacity
       key={id}
       onPress={() => setFilter(id)}
-      style={[styles.chip, { borderColor, backgroundColor: filter === id ? '#7CB9A8' : 'transparent' }]}
+      style={[styles.chip, { borderColor, backgroundColor: filter === id ? '#708F96' : 'transparent' }]}
     >
       <Text style={[styles.chipText, { color: filter === id ? '#FFF' : subtextColor }]}>
         {label}
@@ -205,7 +205,7 @@ export default function VendorRequestsTab({ propertyId, organizationId, canArran
       renderItem={renderItem}
       contentContainerStyle={{ padding: 20, paddingBottom: 60 }}
       keyboardShouldPersistTaps="handled"
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#7CB9A8" />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#708F96" />}
       ListHeaderComponent={
         <View>
           <View style={{ flexDirection: 'row', marginBottom: 12 }}>

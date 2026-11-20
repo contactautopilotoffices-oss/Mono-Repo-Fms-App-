@@ -338,7 +338,7 @@ export default function ProcurementDashboard() {
               accessibilityRole="tab"
               accessibilityState={{ selected: activeTab === tab.id }}
             >
-              <Text style={[styles.tabText, { color: activeTab === tab.id ? toneText('#7CB9A8', isDark) : subtextColor }]}>
+              <Text style={[styles.tabText, { color: activeTab === tab.id ? toneText('#708F96', isDark) : subtextColor }]}>
                 {tab.label.toUpperCase()}
                 {tab.count ? ` (${tab.count})` : ''}
                 {tab.beta ? ' · BETA' : ''}
@@ -356,7 +356,7 @@ export default function ProcurementDashboard() {
               key={s}
               haptic="select"
               onPress={() => setScope(s)}
-              style={[styles.scopeBtn, { borderColor, backgroundColor: scope === s ? '#7CB9A8' : 'transparent' }]}
+              style={[styles.scopeBtn, { borderColor, backgroundColor: scope === s ? '#708F96' : 'transparent' }]}
             >
               <Text style={{ color: scope === s ? '#FFF' : subtextColor, fontWeight: '700', fontSize: 12 }}>
                 {s === 'property' ? 'This property' : 'All properties'}
@@ -373,10 +373,10 @@ export default function ProcurementDashboard() {
           <ScrollView
             style={styles.content}
             contentContainerStyle={styles.contentContainer}
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#7CB9A8" />}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#708F96" />}
           >
             <View style={styles.grid}>
-              {statCard('document-text', '#7CB9A8', stats.total, 'TOTAL REQUESTS')}
+              {statCard('document-text', '#708F96', stats.total, 'TOTAL REQUESTS')}
               {statCard('time', '#F59E0B', stats.pending, 'PENDING')}
               {statCard('cube', '#3B82F6', stats.ordered, 'ORDERED')}
               {statCard('checkmark-circle', '#10B981', stats.delivered, 'DELIVERED')}
@@ -506,11 +506,11 @@ export default function ProcurementDashboard() {
             <ScrollView
               style={styles.content}
               contentContainerStyle={styles.contentContainer}
-              refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#7CB9A8" />}
+              refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#708F96" />}
             >
               {logs.map(log => (
                 <View key={log.id} style={styles.logRow}>
-                  <Ionicons name="ellipse" size={8} color="#7CB9A8" style={{ marginTop: 6, marginRight: 12 }} />
+                  <Ionicons name="ellipse" size={8} color="#708F96" style={{ marginTop: 6, marginRight: 12 }} />
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.logAction, { color: textColor }]}>{log.action.replace(/_/g, ' ')}</Text>
                     <Text style={[styles.logMeta, { color: subtextColor }]}>
@@ -540,7 +540,7 @@ const styles = StyleSheet.create({
   title: { flex: 1, fontSize: 24, fontWeight: '800' },
   tabContainer: { paddingHorizontal: 20 },
   tab: { paddingVertical: 12, marginRight: 22 },
-  underline: { position: 'absolute', left: 0, bottom: 0, height: 2, borderRadius: 1, backgroundColor: '#7CB9A8' },
+  underline: { position: 'absolute', left: 0, bottom: 0, height: 2, borderRadius: 1, backgroundColor: '#708F96' },
   pane: { flex: 1 },
   hidden: { display: 'none' },
   tabText: { fontSize: 12, fontWeight: '700', letterSpacing: 1 },

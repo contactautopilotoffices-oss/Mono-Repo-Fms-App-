@@ -1,7 +1,7 @@
 // @ts-nocheck
 /**
  * Shared UI bits for the Monthly Requisitions tab and its modals.
- * Colours follow app/property/[propertyId]/procurement/index.tsx (accent #7CB9A8).
+ * Colours follow app/property/[propertyId]/procurement/index.tsx (accent #708F96).
  */
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
@@ -12,7 +12,7 @@ import { toast } from '@/lib/toast';
 import { useTheme } from '@/context';
 import { toneText } from './CatalogUi';
 
-export const ACCENT = '#7CB9A8';
+export const ACCENT = '#708F96';
 
 export function usePalette(isDark: boolean) {
   return {

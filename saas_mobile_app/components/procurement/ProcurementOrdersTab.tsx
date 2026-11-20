@@ -150,7 +150,7 @@ function OrderTimeline({ req, status, subtextColor, isDark }) {
           const reached = step >= idx + 1;
           return (
             <View key={s.label} style={{ flex: 1, alignItems: 'center' }}>
-              <Text style={[styles.stepLabel, { color: reached ? toneText('#7CB9A8', isDark) : subtextColor, opacity: reached ? 1 : 0.6 }]} numberOfLines={1}>
+              <Text style={[styles.stepLabel, { color: reached ? toneText('#708F96', isDark) : subtextColor, opacity: reached ? 1 : 0.6 }]} numberOfLines={1}>
                 {s.label.toUpperCase()}
               </Text>
               {reached && !!s.time && (
@@ -164,7 +164,7 @@ function OrderTimeline({ req, status, subtextColor, isDark }) {
       </View>
       <View style={{ flexDirection: 'row', gap: 4, marginTop: 6 }}>
         {[1, 2, 3, 4, 5].map((i) => (
-          <View key={i} style={[styles.stepBar, { backgroundColor: step >= i ? '#7CB9A8' : off }]} />
+          <View key={i} style={[styles.stepBar, { backgroundColor: step >= i ? '#708F96' : off }]} />
         ))}
       </View>
       <Text style={[styles.small, { color: subtextColor, marginTop: 6 }]}>
@@ -229,7 +229,7 @@ export default function ProcurementOrdersTab({
     <TouchableOpacity
       key={label}
       onPress={onPress}
-      style={[styles.chip, { borderColor, backgroundColor: active ? '#7CB9A8' : 'transparent' }]}
+      style={[styles.chip, { borderColor, backgroundColor: active ? '#708F96' : 'transparent' }]}
     >
       <Text style={[styles.chipText, { color: active ? '#FFF' : subtextColor }]}>{label}</Text>
     </TouchableOpacity>
@@ -275,7 +275,7 @@ export default function ProcurementOrdersTab({
       itemLayoutAnimation={CARD_LAYOUT}
       ListHeaderComponent={header}
       contentContainerStyle={{ padding: 20, paddingBottom: 60 }}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onPullRefresh} tintColor="#7CB9A8" />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onPullRefresh} tintColor="#708F96" />}
       keyboardShouldPersistTaps="handled"
       initialNumToRender={8}
       windowSize={7}
@@ -592,7 +592,7 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
             {!!req.quotation_file_url && (
               <Section title="Quotation" color={textColor}>
                 <TouchableOpacity onPress={() => openDocumentUrl(req.quotation_file_url!)}>
-                  <Text style={{ color: toneText('#7CB9A8', isDark), fontWeight: '700', fontSize: 12 }}>View Quotation File</Text>
+                  <Text style={{ color: toneText('#708F96', isDark), fontWeight: '700', fontSize: 12 }}>View Quotation File</Text>
                 </TouchableOpacity>
               </Section>
             )}
@@ -609,13 +609,13 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
 
             {/* PROCUREMENT ACTION: Review & Quote (pending requests) */}
             {canQuote && (
-              <Section title={editingQuote ? 'Edit Quotation' : 'Review & Quote'} color="#7CB9A8">
+              <Section title={editingQuote ? 'Edit Quotation' : 'Review & Quote'} color="#708F96">
                 {!editingQuote ? (
                   <>
                     <Text style={[styles.small, { color: subtextColor }]}>
                       Edit to review items, adjust prices, add vendor details, and submit the final quotation.
                     </Text>
-                    <View style={styles.actions}>{btn('editq', 'Edit', '#7CB9A8', () => setEditingQuote(true), 'create-outline')}</View>
+                    <View style={styles.actions}>{btn('editq', 'Edit', '#708F96', () => setEditingQuote(true), 'create-outline')}</View>
                   </>
                 ) : (
                   <View>
@@ -635,7 +635,7 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
                       <TouchableOpacity
                         onPress={() => setQuoteItems(prev => [...prev, { _key: quoteRowKey(), name: '', quantity: 1, unit_price: 0, photo_url: null }])}
                       >
-                        <Text style={{ color: toneText('#7CB9A8', isDark), fontWeight: '700', fontSize: 12 }}>+ Add Item</Text>
+                        <Text style={{ color: toneText('#708F96', isDark), fontWeight: '700', fontSize: 12 }}>+ Add Item</Text>
                       </TouchableOpacity>
                     </View>
                     {quoteItems.map((item, idx) => (
@@ -682,7 +682,7 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
                     ))}
                     <View style={[styles.rowBetween, { marginTop: 8 }]}>
                       <Text style={[styles.small, { color: subtextColor, fontWeight: '700' }]}>QUOTATION TOTAL</Text>
-                      <Text style={{ color: toneText('#7CB9A8', isDark), fontWeight: '800', fontSize: 16 }}>{money(quoteTotal)}</Text>
+                      <Text style={{ color: toneText('#708F96', isDark), fontWeight: '800', fontSize: 16 }}>{money(quoteTotal)}</Text>
                     </View>
                     <View style={styles.actions}>
                       {btn('cancelq', 'Cancel', isDark ? '#475569' : '#94A3B8', () => setEditingQuote(false))}
@@ -708,7 +708,7 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
                       </View>
                       {c.file_url ? (
                         <TouchableOpacity onPress={() => openDocumentUrl(c.file_url)}>
-                          <Text style={{ color: toneText('#7CB9A8', isDark), fontWeight: '700', fontSize: 12 }}>View File</Text>
+                          <Text style={{ color: toneText('#708F96', isDark), fontWeight: '700', fontSize: 12 }}>View File</Text>
                         </TouchableOpacity>
                       ) : (
                         <Text style={{ color: subtextColor, fontWeight: '700', fontSize: 12 }}>Note Only</Text>
@@ -767,7 +767,7 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
 
               {canUploadComparative && (
                 <View style={[styles.uploadBox, { borderColor }]}>
-                  <Text style={[styles.small, { color: toneText('#7CB9A8', isDark), fontWeight: '800', marginBottom: 6 }]}>SEND FOR APPROVAL / ADD COMPARATIVE</Text>
+                  <Text style={[styles.small, { color: toneText('#708F96', isDark), fontWeight: '800', marginBottom: 6 }]}>SEND FOR APPROVAL / ADD COMPARATIVE</Text>
                   <ComparativeApproverPicker
                     organizationId={req.organization_id || ''}
                     propertyId={req.property_id || req.property?.id || ''}
