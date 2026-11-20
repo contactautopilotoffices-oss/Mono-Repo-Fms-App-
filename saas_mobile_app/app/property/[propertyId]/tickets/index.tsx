@@ -1000,7 +1000,7 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
             <View style={{ flex: 1, marginLeft: 12 }}>
               <Text style={tl.title}>{isNeedsAttentionMode ? 'Needs attention' : 'Tickets'}</Text>
               <Text style={tl.sub} numberOfLines={1}>
-                {isNeedsAttentionMode ? 'Critical, tenant & stale tickets' : countsReady ? `${statusCounts.all ?? 0} requests${statusCounts.sla ? ` · ${statusCounts.sla} past SLA` : ''}` : 'Loading counts…'}
+                {isNeedsAttentionMode ? 'Critical, tenant & stale tickets' : countsReady ? `${statusCounts[statusFilter] ?? 0} ${statusFilter === 'all' ? 'requests' : (FILTER_TABS.find((t) => t.key === statusFilter)?.label ?? '').toLowerCase()}${statusCounts.sla ? ` · ${statusCounts.sla} past SLA` : ''}` : 'Loading counts…'}
               </Text>
             </View>
             {canSeeFlowMap ? (
