@@ -2722,6 +2722,11 @@ function ChecklistScreen() {
           style={{ flex: 1 }}
           keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 20}
         >
+          {/* Items */}
+          <FlashList
+            ref={runnerListRef}
+            ListHeaderComponent={
+              <View style={{ marginHorizontal: -16, marginTop: -16, marginBottom: 12 }}>
           {/* Header (Figma 08-04): light, chips, completion card */}
           {(() => {
             const photosTaken = activeTemplate.items.reduce((n, it) => n + (itemStates[it.id]?.photos?.length ?? 0), 0);
@@ -2854,9 +2859,8 @@ function ChecklistScreen() {
             </View>
           )}
 
-          {/* Items */}
-          <FlashList
-            ref={runnerListRef}
+              </View>
+            }
             style={{ flex: 1 }}
             data={sectionKeys}
             keyExtractor={(s) => s}
@@ -2889,7 +2893,7 @@ function ChecklistScreen() {
                   ) : (
                     <>
                       <Text style={{ fontSize: 15, fontFamily: OF.display, color: "#FFFFFF", marginRight: 8 }}>
-                        {runnerIsReadOnly ? "Read only" : `Submit checklist · ${runnerCheckedCount}/${totalItems}`}
+                        {runnerIsReadOnly ? "Read only" : activeCompletion?.status === "completed" ? "Update checklist" : `Submit checklist · ${runnerCheckedCount}/${totalItems}`}
                       </Text>
                       {!runnerIsReadOnly && <ChevronRight size={14} color="#FFFFFF" strokeWidth={3} />}
                     </>
