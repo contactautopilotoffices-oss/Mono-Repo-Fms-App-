@@ -144,6 +144,9 @@ export function VendorTagSheet({ visible, onClose, ticket, onChanged }: { visibl
             </View>
           )}
         </View>
+
+        {/* Web modal note */}
+        <Text style={v.help}>Procurement gets an email and sees this ticket on their dashboard until a vendor is arranged.</Text>
       </ScrollView>
 
       <View style={v.footer}>

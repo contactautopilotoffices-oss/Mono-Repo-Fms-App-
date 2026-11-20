@@ -23,7 +23,7 @@ import {
   Linking,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Search, PauseCircle, ChevronLeft, ChevronRight, MoreHorizontal, Send, Clock, Check, Users, Package, ClipboardList, Tag, QrCode, FileText, Trash2, XCircle, Phone, MessageCircle, MapPin, Plus, Play } from 'lucide-react-native';
+import { PackagePlus, Store, UserCog, Search, PauseCircle, ChevronLeft, ChevronRight, MoreHorizontal, Send, Clock, Check, Users, Package, ClipboardList, Tag, QrCode, FileText, Trash2, XCircle, Phone, MessageCircle, MapPin, Plus, Play } from 'lucide-react-native';
 import { OC, OF, shadowCard } from '@/components/ops/theme';
 import { Segmented } from '@/components/ops/primitives';
 import { OpsSheet } from '@/components/ops/Sheets';
@@ -56,7 +56,8 @@ import VideoPreviewModal from '@/components/shared/VideoPreviewModal';
 import ProcurementCatalogModal from '@/components/procurement/ProcurementCatalogModal';
 import { VendorStatusCard, VendorTagSheet } from '@/components/tickets/VendorProcurementCard';
 import { compressImage, getStoragePath, getStoragePathForSlot, readFileAsArrayBuffer } from '@/utils/mediaUtils';
-import { MOBILE_API_BASE, uploadTicketMedia, deleteTicketMedia, markMaterialRequestDelivered, deleteMaterialRequest, fetchUsersList } from '@/utils/api/mobileApi';
+import { MOBILE_API_BASE, uploadTicketMedia, deleteTicketMedia, markMaterialRequestDelivered, deleteMaterialRequest, fetchUsersList, actOnMaterialRequestComparative } from '@/utils/api/mobileApi';
+import MaterialRequestCard from '@/components/tickets/MaterialRequestCard';
 import { isTicketStaffMember, isInternalTicket, isInternalTicketRole, NON_ASSIGNABLE_ROLES, formatTicketNumber } from '@/components/tickets/ticketAccess';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system';
@@ -346,7 +347,6 @@ function TicketDetailScreen() {
   const [pauseReason, setPauseReason] = useState('');
   const [pausing, setPausing] = useState(false);
   const [showMaterialRequestsModal, setShowMaterialRequestsModal] = useState(false);
-  const [expandedMaterialRequests, setExpandedMaterialRequests] = useState<Set<string>>(new Set());
   // Mark Delivered: photos picked per request, and which request is being saved
   const [deliveryPhotos, setDeliveryPhotos] = useState<Record<string, string[]>>({});
   const [deliveringReqId, setDeliveringReqId] = useState<string | null>(null);
@@ -1070,6 +1070,8 @@ function TicketDetailScreen() {
     allPropertyRoles: (membership?.properties ?? []).map((p: any) => p.role),
   });
   const canManage = webRole === 'admin';
+  // Web: Material Request + Tag Procurement show for every role except 'tenant' (determineUserRole).
+  const canRequestMaterial = !!ticket && webRole !== 'tenant';
   // Server staff test (staffAccess.isTicketStaff): only staff change status / assignee /
   // priority or reassign. Tenants, clients and vendors keep notes, photos, rating and the
   // creator's own title/description edit; the assignee keeps Start Work (its own route).
@@ -1191,6 +1193,21 @@ function TicketDetailScreen() {
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, quality: 0.7 });
     if (result.canceled) return;
     setDeliveryPhotos(prev => ({ ...prev, [requestId]: result.assets.map(a => a.uri) }));
+  };
+
+  const [actingCompId, setActingCompId] = useState<string | null>(null);
+  const handleComparative = async (requestId: string, comparativeId: string, status: 'approved' | 'rejected', note: string) => {
+    if (actingCompId) return;
+    setActingCompId(comparativeId);
+    try {
+      await actOnMaterialRequestComparative(requestId, comparativeId, status, note.trim());
+      toast.success(status === 'approved' ? 'Quote approved' : 'Sent back for negotiation');
+      refetch();
+    } catch (err) {
+      toast.fromError(err, "Couldn't update the quote.");
+    } finally {
+      setActingCompId(null);
+    }
   };
 
   const handleMarkDelivered = async (requestId: string) => {
@@ -1444,9 +1461,9 @@ function TicketDetailScreen() {
   type MoreItem = { key: string; label: string; sub: string; icon: any; danger?: boolean; onPress: () => void };
   const moreItems: MoreItem[] = [
     canReassign && { key: 'reassign', label: ticket.assigned_to ? 'Reassign' : 'Assign', sub: 'Pick another technician or staff member', icon: Users, onPress: () => setShowAssigneePicker(true) },
-    !isTenant && { key: 'material', label: 'Material request', sub: 'Ask for parts or items', icon: Package, onPress: () => setShowMaterialModal(true) },
-    !isTenant && (procurementRequests?.length ?? 0) > 0 && { key: 'materials', label: `Material requests · ${procurementRequests.length}`, sub: 'See requests raised on this ticket', icon: ClipboardList, onPress: () => setShowMaterialRequestsModal(true) },
-    !isTenant && { key: 'vendor', label: 'Tag procurement', sub: 'Vendor needed for this job', icon: Tag, onPress: () => setShowVendorSheet(true) },
+    canRequestMaterial && { key: 'material', label: 'Material request', sub: 'Ask for parts or items', icon: Package, onPress: () => setShowMaterialModal(true) },
+    canRequestMaterial && (procurementRequests?.length ?? 0) > 0 && { key: 'materials', label: `Material requests · ${procurementRequests.length}`, sub: 'See requests raised on this ticket', icon: ClipboardList, onPress: () => setShowMaterialRequestsModal(true) },
+    canRequestMaterial && { key: 'vendor', label: 'Tag procurement', sub: 'Vendor needed for this job', icon: Tag, onPress: () => setShowVendorSheet(true) },
     canPause && { key: 'pause', label: 'Pause work', sub: 'Waiting on parts, access or approval', icon: PauseCircle, onPress: () => setShowPause(true) },
     canLogAssetWork && { key: 'asset', label: 'Log asset work', sub: 'Scan the asset you worked on', icon: QrCode, onPress: () => setShowLogAssetWork(true) },
     canEditContent && { key: 'edit', label: 'Edit request', sub: 'Change title or description', icon: FileText, onPress: () => { setEditTitle(ticket.title); setEditDescription(ticket.description); setIsEditing(true); } },
@@ -1494,7 +1511,44 @@ function TicketDetailScreen() {
               <Pressable onPress={() => router.back()} style={tv.glassBtn} accessibilityLabel="Back">
                 <ChevronLeft size={22} color="#fff" />
               </Pressable>
-              <View style={{ flexDirection: 'row', gap: 10 }}>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                {/* Web: Material Request + Tag Procurement for everyone but tenants; Reassign for MST / staff / admins */}
+                {canRequestMaterial ? (
+                  <Pressable
+                    onPress={() => { haptics.tap(); (procurementRequests?.length ?? 0) > 0 ? setShowMaterialRequestsModal(true) : setShowMaterialModal(true); }}
+                    onLongPress={() => toast.info('Material request')}
+                    style={tv.glassBtn}
+                    accessibilityLabel={(procurementRequests?.length ?? 0) > 0 ? `Material requests, ${procurementRequests.length}` : 'Material request'}
+                  >
+                    <PackagePlus size={18} color="#fff" />
+                    {(procurementRequests?.length ?? 0) > 0 ? (
+                      <View style={tv.btnBadge}><Text style={tv.btnBadgeText}>{procurementRequests.length}</Text></View>
+                    ) : null}
+                  </Pressable>
+                ) : null}
+                {canRequestMaterial ? (
+                  <Pressable
+                    onPress={() => { haptics.tap(); setShowVendorSheet(true); }}
+                    onLongPress={() => toast.info((ticket as any).needs_vendor_procurement ? ((ticket as any).vendor_procurement_status === 'vendor_arranged' ? 'Vendor arranged' : 'Vendor requested') : 'Tag procurement (vendor needed)')}
+                    style={tv.glassBtn}
+                    accessibilityLabel={(ticket as any).needs_vendor_procurement ? 'Edit vendor request' : 'Tag procurement for vendor'}
+                  >
+                    <Store size={18} color="#fff" />
+                    {(ticket as any).needs_vendor_procurement ? (
+                      <View style={[tv.btnDot, { backgroundColor: (ticket as any).vendor_procurement_status === 'vendor_arranged' ? OC.success : OC.warning }]} />
+                    ) : null}
+                  </Pressable>
+                ) : null}
+                {canReassign ? (
+                  <Pressable
+                    onPress={() => { haptics.tap(); setShowAssigneePicker(true); }}
+                    onLongPress={() => toast.info(ticket.assigned_to ? 'Reassign' : 'Assign')}
+                    style={tv.glassBtn}
+                    accessibilityLabel={ticket.assigned_to ? 'Reassign' : 'Assign'}
+                  >
+                    <UserCog size={18} color="#fff" />
+                  </Pressable>
+                ) : null}
                 <Pressable onPress={shareTicket} style={tv.glassBtn} accessibilityLabel="Share ticket">
                   <Send size={18} color="#fff" />
                 </Pressable>
@@ -1538,41 +1592,6 @@ function TicketDetailScreen() {
           </View>
 
           <View style={{ paddingHorizontal: 16, gap: 12, marginTop: 14 }}>
-            {/* Quick actions (owner 2026-11-20): material request, vendor tag and reassign one tap from the top. */}
-            {!isTenant ? (
-              <View style={tv.quickRow}>
-                <Pressable
-                  onPress={() => { haptics.tap(); (procurementRequests?.length ?? 0) > 0 ? setShowMaterialRequestsModal(true) : setShowMaterialModal(true); }}
-                  style={tv.quick}
-                  accessibilityRole="button"
-                  accessibilityLabel="Material request"
-                >
-                  <View style={[tv.quickIcon, { backgroundColor: '#F1ECFE' }]}>
-                    <Package size={19} color="#6D28D9" />
-                  </View>
-                  <Text style={tv.quickTitle} numberOfLines={1}>Material</Text>
-                  <Text style={tv.quickSub} numberOfLines={1}>{(procurementRequests?.length ?? 0) > 0 ? `${procurementRequests.length} request${procurementRequests.length === 1 ? '' : 's'}` : 'Request parts'}</Text>
-                </Pressable>
-                <Pressable onPress={() => { haptics.tap(); setShowVendorSheet(true); }} style={tv.quick} accessibilityRole="button" accessibilityLabel="Tag vendor">
-                  <View style={[tv.quickIcon, { backgroundColor: '#FEF6E4' }]}>
-                    <Tag size={19} color="#B45309" />
-                  </View>
-                  <Text style={tv.quickTitle} numberOfLines={1}>Vendor</Text>
-                  <Text style={[tv.quickSub, (ticket as any).needs_vendor_procurement && { color: (ticket as any).vendor_procurement_status === 'vendor_arranged' ? OC.successText : OC.warningText }]} numberOfLines={1}>
-                    {(ticket as any).needs_vendor_procurement ? ((ticket as any).vendor_procurement_status === 'vendor_arranged' ? 'Arranged' : 'Requested') : 'Tag vendor'}
-                  </Text>
-                </Pressable>
-                {canReassign ? (
-                  <Pressable onPress={() => { haptics.tap(); setShowAssigneePicker(true); }} style={tv.quick} accessibilityRole="button" accessibilityLabel={ticket.assigned_to ? 'Reassign' : 'Assign'}>
-                    <View style={[tv.quickIcon, { backgroundColor: '#E6EEF0' }]}>
-                      <Users size={19} color={OC.primaryDark} />
-                    </View>
-                    <Text style={tv.quickTitle} numberOfLines={1}>{ticket.assigned_to ? 'Reassign' : 'Assign'}</Text>
-                    <Text style={tv.quickSub} numberOfLines={1}>{ticket.assignee?.full_name?.split(' ')[0] ?? 'Nobody yet'}</Text>
-                  </Pressable>
-                ) : null}
-              </View>
-            ) : null}
             {/* Progress: Raised → Assigned → Working → (Check) → Done; Check only when the client validates */}
             <View style={tv.card}>
               <View style={tv.stepRow}>
@@ -1859,114 +1878,40 @@ function TicketDetailScreen() {
                 ) : null}
               </View>
           {/* Tag Procurement (Vendor Needed) — same as web, hidden for requester roles */}
-          <VendorStatusCard ticket={ticket as any} canTag={!isTenant} onEdit={() => setShowVendorSheet(true)} />
+          <VendorStatusCard ticket={ticket as any} canTag={canRequestMaterial} onEdit={() => setShowVendorSheet(true)} />
               {/* Material Requests Section */}
               {(procurementRequests?.length ?? 0) > 0 && (
-                <View style={[styles.card, { backgroundColor: cardBg, borderColor }]}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-                    <Text style={[styles.sectionTitle, { color: textPrimary, marginBottom: 0 }]}>Material Requests</Text>
-                    <View style={{ backgroundColor: 'rgba(59,130,246,0.1)', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12 }}>
-                      <Text style={{ color: '#3B82F6', fontSize: 12, fontWeight: '700' }}>{procurementRequests?.length ?? 0} Request(s)</Text>
-                    </View>
+                <View>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, paddingHorizontal: 2 }}>
+                    <Text style={tv.cardTitle}>Material timeline</Text>
+                    <Pressable onPress={() => setShowMaterialModal(true)} hitSlop={8} style={tv.addPill} accessibilityLabel="Request more materials">
+                      <Plus size={14} color={OC.navy} />
+                      <Text style={tv.addPillText}>Request</Text>
+                    </Pressable>
                   </View>
                   
-                  {procurementRequests.map(req => {
-                    const requesterName = req.requester?.full_name || userNameMap[req.requested_by] || 'Unknown';
-                    const itemCount = Array.isArray(req.items) ? req.items.length : 0;
-                    const isExpanded = expandedMaterialRequests.has(req.id);
-                    return (
-                      <View key={req.id} style={{ backgroundColor: isDark ? '#1E2633' : '#F8FAFC', padding: 14, borderRadius: 16, marginBottom: 12, borderWidth: 1, borderColor }}>
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
-                          <View style={{ flex: 1 }}>
-                            <Text style={{ color: textPrimary, fontWeight: '700', fontSize: 15 }}>
-                              Order #{req.id.slice(0, 8).toUpperCase()}
-                            </Text>
-                            <Text style={{ color: textSecondary, fontSize: 12, marginTop: 2 }}>
-                              Requested by {requesterName}
-                            </Text>
-                          </View>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                          <View style={{
-                            backgroundColor: req.status === 'delivered' ? 'rgba(16,185,129,0.1)' : req.status === 'rejected' ? 'rgba(239,68,68,0.1)' : 'rgba(245,158,11,0.1)', 
-                            paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 
-                          }}>
-                            <Text style={{ 
-                              fontSize: 11, fontWeight: '700',
-                              color: req.status === 'delivered' ? '#10B981' : req.status === 'rejected' ? '#EF4444' : '#F59E0B'
-                            }}>
-                              {req.status === 'pending_quotation' ? 'PENDING QUOTATION' : req.status?.toUpperCase().replace('_', ' ')}
-                            </Text>
-                          </View>
-                          {renderDeleteMaterialRequest(req)}
-                          </View>
-                        </View>
+                  {procurementRequests.map((req) => (
+                    <MaterialRequestCard
+                      key={req.id}
+                      req={req}
+                      canSeePrices={canSeePrices}
+                      canDelete={canDeleteMaterialRequest(req)}
+                      deleting={deletingReqId === req.id}
+                      onDelete={() => handleDeleteMaterialRequest(req.id)}
+                      canMarkDelivered={canMarkDelivered(req)}
+                      deliveryPhotoCount={deliveryPhotos[req.id]?.length ?? 0}
+                      delivering={deliveringReqId === req.id}
+                      onPickPhotos={() => pickDeliveryPhotos(req.id)}
+                      onMarkDelivered={() => handleMarkDelivered(req.id)}
+                      actingComparativeId={actingCompId}
+                      onComparative={(cid, st, note) => handleComparative(req.id, cid, st, note)}
+                    />
+                  ))}
 
-                        <Text style={{ color: textSecondary, fontSize: 12, marginBottom: 8 }}>
-                          {formatDate(req.created_at)}
-                        </Text>
-                        {canSeePrices && req.total_amount != null && (
-                          <Text style={{ color: '#10B981', fontWeight: '800', fontSize: 16, marginBottom: 12 }}>
-                            ₹{Number(req.total_amount).toLocaleString()}
-                          </Text>
-                        )}
-
-                        {/* Procurement Progress Steps */}
-                        <MaterialRequestProgress status={req.status} isDark={isDark} />
-                        
-                        {/* Expandable Items Section */}
-                        {itemCount > 0 && (
-                          <TouchableOpacity
-                            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.03)', paddingVertical: 10, borderRadius: 10, marginTop: 12 }}
-                            onPress={() => {
-                              const next = new Set(expandedMaterialRequests);
-                              if (next.has(req.id)) next.delete(req.id);
-                              else next.add(req.id);
-                              setExpandedMaterialRequests(next);
-                            }}
-                          >
-                            <Ionicons name={isExpanded ? 'chevron-up' : 'chevron-down'} size={14} color={textSecondary} />
-                            <Text style={{ color: textSecondary, fontSize: 12, fontWeight: '700' }}>
-                              {isExpanded ? 'Hide Items' : `View ${itemCount} Item${itemCount !== 1 ? 's' : ''}`}
-                            </Text>
-                          </TouchableOpacity>
-                        )}
-
-                        {isExpanded && (
-                          <View style={{ marginTop: 12, gap: 10 }}>
-                            {req.items?.map((item: any, i: number) => {
-                              const unitPrice = canSeePrices ? (item.unit_price ?? item.estimated_cost) : null;
-                              const itemTotal = canSeePrices ? (item.total_price ?? (unitPrice != null ? unitPrice * item.quantity : null)) : null;
-                              return (
-                                <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : '#FFFFFF', padding: 10, borderRadius: 10 }}>
-                                  <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : '#F1F5F9', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }}>
-                                    {item.photo_url ? (
-                                      <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: resolveStorageUrl(item.photo_url) }} style={{ width: 36, height: 36 }} />
-                                    ) : (
-                                      <Text style={{ fontSize: 14, fontWeight: '700', color: textSecondary }}>{(item.name || 'I')[0].toUpperCase()}</Text>
-                                    )}
-                                  </View>
-                                  <View style={{ flex: 1 }}>
-                                    <Text style={{ color: textPrimary, fontWeight: '600', fontSize: 14 }} numberOfLines={1}>{item.name || item.item_name || 'Unknown Item'}</Text>
-                                    <Text style={{ color: textSecondary, fontSize: 12 }}>{item.quantity} {item.unit || 'units'}{unitPrice != null ? ` × ₹${Number(unitPrice).toLocaleString()}` : ''}</Text>
-                                  </View>
-                                  {itemTotal != null && (
-                                    <Text style={{ color: '#10B981', fontWeight: '700', fontSize: 13 }}>₹{Number(itemTotal).toLocaleString()}</Text>
-                                  )}
-                                </View>
-                              );
-                            })}
-                          </View>
-                        )}
-                      </View>
-                    );
-                  })}
-
-                  <TouchableOpacity 
-                    style={{ backgroundColor: 'rgba(59,130,246,0.1)', paddingVertical: 12, borderRadius: 12, alignItems: 'center', marginTop: 4 }}
-                    onPress={() => router.push(`/property/${propertyId}/procurement` as any)}
-                  >
-                    <Text style={{ color: '#3B82F6', fontWeight: '700' }}>View in Procurement</Text>
-                  </TouchableOpacity>
+                  <Pressable onPress={() => router.push(`/property/${propertyId}/procurement` as any)} style={tv.linkRow}>
+                    <Text style={tv.link}>Open in Procurement</Text>
+                    <ChevronRight size={16} color={OC.navy} />
+                  </Pressable>
                 </View>
               )}
 
@@ -2448,7 +2393,8 @@ function TicketDetailScreen() {
 
 
       {/* Bottom action bar (Figma 12/13/14/21): one primary action for this person at this status, plus More */}
-      {activeTab !== 'chat' && (canClaim || canStart || canComplete || canResume || tenantCheck || canLogAssetWork || moreItems.length > 0) ? (
+      {/* Only when this person has something to do here (owner 2026-11-20: no 'With <name>' info bar; More stays in the top bar) */}
+      {activeTab !== 'chat' && (canClaim || canStart || canComplete || canResume || tenantCheck || canLogAssetWork) ? (
         <View style={[tv.bar, { bottom: barBottom }]}>
           {canLogAssetWork ? (
             <Pressable onPress={() => setShowLogAssetWork(true)} style={tv.barSquare} accessibilityLabel="Log asset work">
@@ -2485,13 +2431,7 @@ function TicketDetailScreen() {
               {updatingStatus ? <ActivityIndicator color="#fff" /> : <Check size={18} color="#fff" />}
               <Text style={tv.barText}>{needsCheck ? 'Complete · send for check' : 'Complete task'}</Text>
             </Pressable>
-          ) : (
-            <View style={[tv.barBtn, tv.barInfo]}>
-              <Text style={[tv.barText, { color: OC.textMuted }]} numberOfLines={1}>
-                {st === 'pending_validation' ? 'Waiting for the client to check' : isResolved ? 'This request is done' : ticket.assignee ? `With ${ticket.assignee.full_name}` : 'Waiting for assignment'}
-              </Text>
-            </View>
-          )}
+          ) : null}
           {moreItems.length ? (
             <Pressable onPress={openMore} style={tv.barSquare} accessibilityLabel="More actions">
               <MoreHorizontal size={22} color={OC.text} />
@@ -2536,7 +2476,7 @@ function TicketDetailScreen() {
       </OpsSheet>
 
       {/* Tag procurement (vendor needed): web tag-vendor flow, same card as before */}
-      {!isTenant ? <VendorTagSheet visible={showVendorSheet} onClose={() => setShowVendorSheet(false)} ticket={ticket as any} onChanged={() => { refetch(); }} /> : null}
+      {canRequestMaterial ? <VendorTagSheet visible={showVendorSheet} onClose={() => setShowVendorSheet(false)} ticket={ticket as any} onChanged={() => { refetch(); }} /> : null}
 
       {/* Reject validation: the client says what is still wrong */}
       <AppSheet
@@ -2639,104 +2579,24 @@ function TicketDetailScreen() {
                   </TouchableOpacity>
                 </View>
               ) : (
-                procurementRequests.map(req => {
-                  const requesterName = req.requester?.full_name || userNameMap[req.requested_by] || 'Unknown';
-                  const itemCount = Array.isArray(req.items) ? req.items.length : 0;
-                  const isExpanded = expandedMaterialRequests.has(req.id);
-                  const showCosts = canSeePrices;
-                  const totalAmount = showCosts && req.total_amount != null ? Number(req.total_amount) : null;
-                  return (
-                    <View key={req.id} style={[styles.materialRequestSheetCard, { backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#F8FAFC', borderColor }]}>
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                        <View>
-                          <Text style={{ color: textPrimary, fontWeight: '700', fontSize: 15 }}>Order #{req.id.slice(0, 8).toUpperCase()}</Text>
-                          <Text style={{ color: textSecondary, fontSize: 12, marginTop: 2 }}>By {requesterName}</Text>
-                        </View>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                        <View style={{ backgroundColor: req.status === 'delivered' ? 'rgba(16,185,129,0.1)' : req.status === 'rejected' ? 'rgba(239,68,68,0.1)' : 'rgba(245,158,11,0.1)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 }}>
-                          <Text style={{ fontSize: 11, fontWeight: '700', color: req.status === 'delivered' ? '#10B981' : req.status === 'rejected' ? '#EF4444' : '#F59E0B' }}>
-                            {req.status === 'pending_quotation' ? 'PENDING QUOTATION' : req.status?.toUpperCase().replace('_', ' ')}
-                          </Text>
-                        </View>
-                        {renderDeleteMaterialRequest(req)}
-                        </View>
-                      </View>
-                      <Text style={{ color: textSecondary, fontSize: 12, marginTop: 8 }}>{formatDate(req.created_at)}</Text>
-                      {totalAmount != null && (
-                        <Text style={{ color: '#10B981', fontWeight: '800', fontSize: 16, marginTop: 8 }}>₹{totalAmount.toLocaleString()}</Text>
-                      )}
-                      <MaterialRequestProgress status={req.status} isDark={isDark} />
-                      {itemCount > 0 && (
-                        <TouchableOpacity
-                          style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.03)', paddingVertical: 10, borderRadius: 10, marginTop: 12 }}
-                          onPress={() => {
-                            const next = new Set(expandedMaterialRequests);
-                            if (next.has(req.id)) next.delete(req.id);
-                            else next.add(req.id);
-                            setExpandedMaterialRequests(next);
-                          }}
-                        >
-                          <Ionicons name={isExpanded ? 'chevron-up' : 'chevron-down'} size={14} color={textSecondary} />
-                          <Text style={{ color: textSecondary, fontSize: 12, fontWeight: '700' }}>
-                            {isExpanded ? 'Hide Items' : `View ${itemCount} Item${itemCount !== 1 ? 's' : ''}`}
-                          </Text>
-                        </TouchableOpacity>
-                      )}
-                      {isExpanded && (
-                        <View style={{ marginTop: 12, gap: 10 }}>
-                          {req.items?.map((item: any, i: number) => {
-                            const unitPrice = showCosts ? (item.unit_price ?? item.estimated_cost) : null;
-                            const itemTotal = showCosts && item.total_price != null ? Number(item.total_price) : null;
-                            return (
-                              <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#FFFFFF', padding: 10, borderRadius: 10 }}>
-                                <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : '#F1F5F9', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }}>
-                                  {item.photo_url ? (
-                                    <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: resolveStorageUrl(item.photo_url) }} style={{ width: 40, height: 40 }} />
-                                  ) : (
-                                    <Text style={{ fontSize: 16, fontWeight: '700', color: textSecondary }}>{(item.name || 'I')[0].toUpperCase()}</Text>
-                                  )}
-                                </View>
-                                <View style={{ flex: 1 }}>
-                                  <Text style={{ color: textPrimary, fontWeight: '600', fontSize: 14 }} numberOfLines={1}>{item.name || item.item_name || 'Unknown Item'}</Text>
-                                  <Text style={{ color: textSecondary, fontSize: 12 }}>{item.quantity} {item.unit || 'units'}{unitPrice != null ? ` × ₹${Number(unitPrice).toLocaleString()}` : ''}</Text>
-                                </View>
-                                {itemTotal != null && (
-                                  <Text style={{ color: '#10B981', fontWeight: '700', fontSize: 13 }}>₹{itemTotal.toLocaleString()}</Text>
-                                )}
-                              </View>
-                            );
-                          })}
-                        </View>
-                      )}
-                      {canMarkDelivered(req) && (
-                        <View style={{ marginTop: 12, gap: 8 }}>
-                          <TouchableOpacity
-                            onPress={() => pickDeliveryPhotos(req.id)}
-                            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderStyle: 'dashed', borderColor }}
-                          >
-                            <Ionicons name="images-outline" size={16} color={textSecondary} />
-                            <Text style={{ color: textSecondary, fontSize: 12, fontWeight: '700' }}>
-                              {(deliveryPhotos[req.id]?.length ?? 0) > 0
-                                ? `${deliveryPhotos[req.id].length} photo(s) selected`
-                                : 'Upload Received Item Photos'}
-                            </Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            onPress={() => handleMarkDelivered(req.id)}
-                            disabled={deliveringReqId === req.id}
-                            style={{ backgroundColor: '#10B981', paddingVertical: 12, borderRadius: 10, alignItems: 'center', opacity: deliveringReqId === req.id ? 0.6 : 1 }}
-                          >
-                            {deliveringReqId === req.id ? (
-                              <ActivityIndicator size="small" color="#FFF" />
-                            ) : (
-                              <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 13 }}>MARK AS DELIVERED / RECEIVED</Text>
-                            )}
-                          </TouchableOpacity>
-                        </View>
-                      )}
-                    </View>
-                  );
-                })
+                <>{procurementRequests.map((req) => (
+                    <MaterialRequestCard
+                      key={req.id}
+                      req={req}
+                      canSeePrices={canSeePrices}
+                      canDelete={canDeleteMaterialRequest(req)}
+                      deleting={deletingReqId === req.id}
+                      onDelete={() => handleDeleteMaterialRequest(req.id)}
+                      canMarkDelivered={canMarkDelivered(req)}
+                      deliveryPhotoCount={deliveryPhotos[req.id]?.length ?? 0}
+                      delivering={deliveringReqId === req.id}
+                      onPickPhotos={() => pickDeliveryPhotos(req.id)}
+                      onMarkDelivered={() => handleMarkDelivered(req.id)}
+                      actingComparativeId={actingCompId}
+                      onComparative={(cid, st, note) => handleComparative(req.id, cid, st, note)}
+                    />
+                  ))}
+                </>
               )}
       </AppSheet>
 
@@ -2990,67 +2850,6 @@ function TicketDetailScreen() {
               </View>
       </AppSheet>
 
-    </View>
-  );
-}
-
-function MaterialRequestProgress({ status, isDark }: { status?: string; isDark: boolean }) {
-  const steps = [
-    { key: 'requested', label: 'Requested' },
-    { key: 'quoted', label: 'Quoted' },
-    { key: 'approved', label: 'Approved' },
-    { key: 'ordered', label: 'Ordered' },
-    { key: 'delivered', label: 'Delivered' },
-  ];
-  const statusIndex = (() => {
-    if (!status) return 0;
-    const s = status.toLowerCase();
-    if (s === 'pending_quotation') return 0;
-    if (s === 'quoted') return 1;
-    if (s === 'approved') return 2;
-    if (s === 'ordered') return 3;
-    if (s === 'delivered') return 4;
-    if (s === 'rejected' || s === 'cancelled') return -1;
-    return 0;
-  })();
-
-  const lineColor = isDark ? 'rgba(255,255,255,0.08)' : '#E2E8F0';
-  const activeColor = statusIndex === -1 ? '#EF4444' : '#3B82F6';
-  return (
-    <View style={{ marginTop: 4 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        {steps.map((step, idx) => {
-          const isActive = statusIndex >= idx;
-          const isRejected = statusIndex === -1;
-          return (
-            <View key={step.key} style={{ alignItems: 'center', flex: 1 }}>
-              <View
-                style={{
-                  width: 10,
-                  height: 10,
-                  borderRadius: 5,
-                  backgroundColor: isRejected ? (idx === 0 ? '#EF4444' : lineColor) : isActive ? activeColor : lineColor,
-                  borderWidth: 2,
-                  borderColor: isRejected ? (idx === 0 ? '#EF4444' : lineColor) : isActive ? activeColor : lineColor,
-                }}
-              />
-              <Text
-                style={{
-                  fontSize: 9,
-                  marginTop: 4,
-                  color: isRejected ? (idx === 0 ? '#EF4444' : isDark ? 'rgba(255,255,255,0.3)' : '#94A3B8') : isActive ? textPrimaryFor(isDark) : isDark ? 'rgba(255,255,255,0.3)' : '#94A3B8',
-                  fontWeight: isActive ? '700' : '500',
-                }}
-              >
-                {step.label}
-              </Text>
-            </View>
-          );
-        })}
-      </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', position: 'absolute', top: 4, left: '10%', right: '10%', height: 2, backgroundColor: lineColor, zIndex: -1 }}>
-        <View style={{ height: 2, backgroundColor: statusIndex === -1 ? '#EF4444' : '#3B82F6', width: statusIndex === -1 ? '0%' : `${(statusIndex / Math.max(1, (steps?.length ?? 1) - 1)) * 100}%` }} />
-      </View>
     </View>
   );
 }
@@ -4110,7 +3909,13 @@ const useStyles = createThemedStyles(makeStyles);
 const tv = StyleSheet.create({
   hero: { height: 340, paddingHorizontal: 20, paddingBottom: 18, backgroundColor: OC.heroFrom, overflow: 'hidden' },
   heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  glassBtn: { width: 46, height: 46, borderRadius: 23, backgroundColor: 'rgba(255,255,255,0.22)', alignItems: 'center', justifyContent: 'center' },
+  addPill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, height: 30, borderRadius: 15, backgroundColor: '#fff', borderWidth: 1, borderColor: OC.border },
+  addPillText: { fontFamily: OF.display, fontSize: 12, color: OC.navy },
+  linkRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 10 },
+  btnBadge: { position: 'absolute', top: -3, right: -3, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  btnBadgeText: { fontFamily: OF.display, fontSize: 10, color: OC.navy },
+  btnDot: { position: 'absolute', top: 2, right: 2, width: 10, height: 10, borderRadius: 5, borderWidth: 2, borderColor: 'rgba(30,43,51,0.9)' },
+  glassBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(255,255,255,0.22)', alignItems: 'center', justifyContent: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
   chip: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
   chipText: { fontFamily: OF.display, fontSize: 11.5, letterSpacing: 0.4 },
@@ -4142,11 +3947,6 @@ const tv = StyleSheet.create({
   barText: { fontFamily: OF.display, fontSize: 15, color: '#fff' },
   barSquare: { width: 54, height: 54, borderRadius: 18, backgroundColor: '#F4F7F8', alignItems: 'center', justifyContent: 'center' },
   moreRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10 },
-  quickRow: { flexDirection: 'row', gap: 10 },
-  quick: { flex: 1, backgroundColor: '#fff', borderRadius: 20, padding: 12, ...shadowCard },
-  quickIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
-  quickTitle: { fontFamily: OF.display, fontSize: 14, color: OC.text },
-  quickSub: { fontFamily: OF.body, fontWeight: '600', fontSize: 11.5, color: OC.textMuted, marginTop: 1 },
   searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 48, borderRadius: 16, borderWidth: 1, borderColor: OC.border, backgroundColor: '#fff', paddingHorizontal: 14, marginTop: 12, marginBottom: 12 },
   searchInput: { flex: 1, fontFamily: OF.body, fontSize: 14, color: OC.text, paddingVertical: 0 },
   pickRow: { flexDirection: 'row', alignItems: 'center', borderRadius: 18, borderWidth: 1, borderColor: OC.hairline, backgroundColor: '#fff', padding: 12 },
