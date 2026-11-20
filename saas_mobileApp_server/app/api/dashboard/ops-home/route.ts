@@ -122,7 +122,7 @@ export async function GET(request: NextRequest) {
   if (propErr) return NextResponse.json({ error: "Could not load properties" }, { status: 500 });
   const orgProps: Prop[] = ((propData || []) as any[])
     .filter((p) => p.is_active !== false)
-    .map((p) => ({ id: p.id, name: p.name, code: p.code ?? null, city: p.city ?? null, address: p.address ?? null, capacity: p.capacity ?? null }));
+    .map((p) => ({ id: p.id, name: String(p.name || "").replace(/[\s,]+$/, "") || "Property", code: p.code ?? null, city: p.city ?? null, address: p.address ?? null, capacity: p.capacity ?? null }));
   // Org Ops roles see every property; property admins only their own (lib/ops/access).
   const scope = resolveOpsScope(caller, orgId, orgProps.map((p) => p.id));
   if (!scope) return NextResponse.json({ error: "Forbidden" }, { status: 403 });

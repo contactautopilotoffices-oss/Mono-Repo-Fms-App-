@@ -75,7 +75,7 @@ export default function OpsShell() {
           mode={propertyMode ? 'property' : 'org'}
         />
       )}
-      {tab === 'tickets' && <OpsTicketsScreen embedded />}
+      {tab === 'tickets' && <OpsTicketsScreen embedded propertyIdOverride={propertyMode ? selectedPropertyId : null} />}
       {tab === 'properties' && <OpsPropertiesTab tickets={dash.data.tickets} properties={properties} onRefresh={dash.refetch} refreshing={dash.isRefetching} />}
       {tab === 'more' && <OpsMoreTab propertyId={targetPid} isOrgSuperAdmin={isOrgSuperAdmin} />}
 

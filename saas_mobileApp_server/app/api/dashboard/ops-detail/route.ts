@@ -36,6 +36,11 @@ type TicketPeriod = "today" | "month" | "all";
 interface TicketsDetail {
   available: boolean; raised: number; resolved: number; working: number; open: number; critical: number; resolvedPct: number;
   properties: { propertyId: string; name: string; raised: number; resolved: number; open: number; critical: number; resolvedPct: number; avgResolveHours: number | null }[];
+  /** Single property only (Figma 03_08): awaiting tenant sign-off, average hours to resolve, by skill group, by assignee. */
+  review?: number;
+  avgResolveHours?: number | null;
+  byCategory?: { key: string; name: string; total: number; open: number }[];
+  byAssignee?: { userId: string; name: string; closed: number; open: number; avgHours: number | null }[];
 }
 interface SeriesPoint { label: string; value: number }
 interface ElectricityDetail {
@@ -284,7 +289,7 @@ export async function GET(request: NextRequest) {
     .eq("organization_id", orgId)
     .order("name");
   if (propErr) return NextResponse.json({ error: "Could not load properties" }, { status: 500 });
-  const orgProps: Prop[] = ((propData || []) as any[]).filter((p) => p.is_active !== false).map((p) => ({ id: p.id, name: p.name }));
+  const orgProps: Prop[] = ((propData || []) as any[]).filter((p) => p.is_active !== false).map((p) => ({ id: p.id, name: String(p.name || "").replace(/[\s,]+$/, "") || "Property" }));
   // Org Ops roles see every property; property admins only their own (lib/ops/access).
   const scope = resolveOpsScope(caller, orgId, orgProps.map((p) => p.id));
   if (!scope) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -318,7 +323,7 @@ export async function GET(request: NextRequest) {
 
 // ── 02_09 Tickets (ops-home ticketsSection buckets) ───────────────────────────
 async function ticketsDetail(c: Ctx): Promise<TicketsDetail> {
-  let q = c.admin.from("tickets").select("id, status, priority, property_id, created_at, resolved_at").in("property_id", c.ids);
+  let q = c.admin.from("tickets").select("id, status, priority, property_id, created_at, resolved_at, skill_group_id, assigned_to").in("property_id", c.ids);
   if (c.period !== "all") q = q.gte("created_at", getISTDateBounds(c.period).start);
   const list = await rows<any>(q.order("created_at", { ascending: false }).range(0, ROW_CAP - 1));
 
@@ -342,7 +347,52 @@ async function ticketsDetail(c: Ctx): Promise<TicketsDetail> {
       if (h >= 0) { p.hours += h; p.hoursN++; }
     }
   }
+  // Single property (property admin, Figma 03_08): same buckets split by skill group and by assignee.
+  let extra: Partial<TicketsDetail> = {};
+  if (c.propertyId) {
+    const review = list.filter((r) => r.status === "pending_validation").length;
+    const groupIds = [...new Set(list.map((r) => r.skill_group_id).filter(Boolean))] as string[];
+    const userIds = [...new Set(list.map((r) => r.assigned_to).filter(Boolean))] as string[];
+    const [groups, users] = await Promise.all([
+      groupIds.length ? rows<any>(c.admin.from("skill_groups").select("id, name").in("id", groupIds)) : Promise.resolve([] as any[]),
+      userIds.length ? rows<any>(c.admin.from("users").select("id, full_name").in("id", userIds)) : Promise.resolve([] as any[]),
+    ]);
+    const groupName = new Map(groups.map((g) => [g.id, String(g.name || "Other")]));
+    const userName = new Map(users.map((u) => [u.id, String(u.full_name || "Team member")]));
+    const cat = new Map<string, { total: number; open: number }>();
+    const who = new Map<string, { closed: number; open: number; hours: number; n: number }>();
+    let hours = 0, hoursN = 0;
+    for (const r of list) {
+      const st = String(r.status || "");
+      const isOpen = OPEN.includes(st) || IN_PROGRESS.includes(st);
+      const k = r.skill_group_id || "none";
+      const cv = cat.get(k) ?? { total: 0, open: 0 };
+      cv.total++;
+      if (isOpen) cv.open++;
+      cat.set(k, cv);
+      const h = isResolved(st) && r.resolved_at && r.created_at ? (new Date(r.resolved_at).getTime() - new Date(r.created_at).getTime()) / 3_600_000 : null;
+      if (h != null && h >= 0) { hours += h; hoursN++; }
+      if (r.assigned_to) {
+        const wv = who.get(r.assigned_to) ?? { closed: 0, open: 0, hours: 0, n: 0 };
+        if (isResolved(st)) wv.closed++;
+        else if (isOpen) wv.open++;
+        if (h != null && h >= 0) { wv.hours += h; wv.n++; }
+        who.set(r.assigned_to, wv);
+      }
+    }
+    extra = {
+      review,
+      avgResolveHours: hoursN ? round1(hours / hoursN) : null,
+      byCategory: [...cat.entries()]
+        .map(([key, v]) => ({ key, name: key === "none" ? "Not categorised" : groupName.get(key) || "Other", total: v.total, open: v.open }))
+        .sort((a, b) => b.total - a.total),
+      byAssignee: [...who.entries()]
+        .map(([userId, v]) => ({ userId, name: userName.get(userId) || "Team member", closed: v.closed, open: v.open, avgHours: v.n ? round1(v.hours / v.n) : null }))
+        .sort((a, b) => b.closed + b.open - (a.closed + a.open)),
+    };
+  }
   return {
+    ...extra,
     available: true,
     raised: list.length,
     resolved,

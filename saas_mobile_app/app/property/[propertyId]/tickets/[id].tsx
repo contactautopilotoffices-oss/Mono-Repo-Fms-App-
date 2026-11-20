@@ -1388,7 +1388,7 @@ function TicketDetailScreen() {
   })();
   const photoCount = [ticket.photo_before_url || ticket.video_before_url, ticket.photo_after_url || ticket.video_after_url].filter(Boolean).length;
   const heroPhoto = ticket.photo_before_url ? resolveStorageUrl(ticket.photo_before_url) : ticket.photo_after_url ? resolveStorageUrl(ticket.photo_after_url) : null;
-  const propertyName = (ticket as any).property?.name ?? (membership?.properties ?? []).find((p: any) => p.id === propertyId)?.name ?? '';
+  const propertyName = String((ticket as any).property?.name ?? (membership?.properties ?? []).find((p: any) => p.id === propertyId)?.name ?? '').replace(/[\s,]+$/, '');
   const raisedAt = ticket.created_at ? new Date(ticket.created_at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '';
   const creatorRole = ticket.creator?.property_memberships?.find((m: any) => m.property_id === propertyId)?.role?.replace(/_/g, ' ')?.replace(/\b\w/g, (l: string) => l.toUpperCase());
   const assigneeRole = ticket.assignee?.property_memberships?.find((m: any) => m.property_id === propertyId)?.role?.replace(/_/g, ' ')?.replace(/\b\w/g, (l: string) => l.toUpperCase());

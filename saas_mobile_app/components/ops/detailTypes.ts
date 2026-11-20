@@ -14,6 +14,11 @@ export type TicketPeriod = 'today' | 'month' | 'all';
 
 /** 02_09 Tickets by property (period = today | month | all). */
 export interface TicketsDetail {
+  /** Single property only (Figma 03_08). */
+  review?: number;
+  avgResolveHours?: number | null;
+  byCategory?: { key: string; name: string; total: number; open: number }[];
+  byAssignee?: { userId: string; name: string; closed: number; open: number; avgHours: number | null }[];
   available: boolean;
   raised: number;
   resolved: number;
