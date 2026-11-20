@@ -92,7 +92,7 @@ function VisitorsScreen() {
   const canSeeOrgVisitors =
     !!membership?.org_id &&
     (!!user?.user_metadata?.is_master_admin || ['org_super_admin', 'org_admin', 'ops_super_admin', 'owner', 'admin', 'tech'].includes(orgRole));
-  const propertyName = membership?.properties?.find((p) => p.id === propertyId)?.name || 'Property';
+  const propertyName = String(membership?.properties?.find((p) => p.id === propertyId)?.name || 'Property').replace(/[\s,]+$/, '');
 
   // Debounced server-side search (web VMSAdminDashboard debounces too).
   useEffect(() => {

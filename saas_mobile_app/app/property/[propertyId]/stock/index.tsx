@@ -185,7 +185,7 @@ function StockHome() {
   const canManageSettings = !!settings?.canManageSettings && !!settings?.organizationId;
   const canEditItems = !isRequisitionList && mode === 'live';
   const propertyName =
-    settings?.propertyName || settings?.propertyCode || (membership?.properties?.find((p: any) => p.id === pid) as any)?.name || undefined;
+    (settings?.propertyName || settings?.propertyCode || (membership?.properties?.find((p: any) => p.id === pid) as any)?.name || '').replace(/[\s,]+$/, '') || undefined;
 
   useEffect(() => {
     if (mode === 'old' && !showOldStock && settingsQ.isSuccess && itemsQ.isSuccess) setMode('live');

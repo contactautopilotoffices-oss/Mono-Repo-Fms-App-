@@ -213,7 +213,7 @@ function DieselScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={OC.primary} />}
       >
         <PageHead
-          eyebrow={`${property?.name || 'Property'} · Today`}
+          eyebrow={`${String(property?.name || 'Property').replace(/[\s,]+$/, '')} · Today`}
           title="Diesel and DG"
           right={
             <>

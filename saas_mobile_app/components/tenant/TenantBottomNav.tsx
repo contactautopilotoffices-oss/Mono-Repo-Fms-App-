@@ -3,6 +3,7 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { OC, OF, shadowFloat } from '@/components/ops/theme';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams, usePathname } from 'expo-router';
 import SafeBlurView from '@/components/ui/SafeBlurView';
@@ -63,33 +64,45 @@ export default function TenantBottomNav() {
     }
   };
 
+  // Figma 00_05 floating bar (same look as the Ops / property bar): white pill, active tab in a navy box.
   return (
-    <SafeBlurView intensity={80} tint={g.blurTint} style={[styles.container, { paddingBottom: insets.bottom > 0 ? insets.bottom + 6 : 14 }]}>
-      <View style={styles.navBar}>
+    <View pointerEvents="box-none" style={[fb.container, { bottom: Math.max(insets.bottom, 10) + 6 }]}>
+      <View style={fb.bar}>
         {navItems.map((item) => {
           const isActive = activeId === item.id;
           return (
             <TouchableOpacity
               key={item.id}
-              style={[styles.navItem, isActive && styles.navItemActive]}
+              style={fb.item}
               onPress={() => handlePress(item.id)}
-              activeOpacity={0.7}
+              activeOpacity={0.75}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: isActive }}
+              accessibilityLabel={item.label}
             >
-              <Ionicons
-                name={isActive ? item.activeIcon : item.icon}
-                size={22}
-                color={isActive ? g.pick('#FFFFFF', '#5A737A') : g.ink(0.45)}
-              />
-              <Text style={[styles.navLabel, isActive && styles.navLabelActive]}>
+              <View style={[fb.iconBox, isActive && fb.iconBoxOn]}>
+                <Ionicons name={isActive ? item.activeIcon : item.icon} size={20} color={isActive ? '#FFFFFF' : OC.text} />
+              </View>
+              <Text style={[fb.label, isActive && fb.labelOn]} numberOfLines={1}>
                 {item.label}
               </Text>
             </TouchableOpacity>
           );
         })}
       </View>
-    </SafeBlurView>
+    </View>
   );
 }
+
+const fb = StyleSheet.create({
+  container: { position: 'absolute', left: 16, right: 16, zIndex: 1000 },
+  bar: { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 30, paddingVertical: 8, paddingHorizontal: 6, ...shadowFloat },
+  item: { flex: 1, alignItems: 'center', minHeight: 44 },
+  iconBox: { width: 46, height: 32, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  iconBoxOn: { backgroundColor: OC.navy },
+  label: { fontFamily: OF.body, fontWeight: '600', fontSize: 11, color: OC.textMuted, marginTop: 3 },
+  labelOn: { color: OC.text, fontFamily: OF.display, fontWeight: '600' },
+});
 
 const makeStyles = (g: TenantGlass) => StyleSheet.create({
   container: {

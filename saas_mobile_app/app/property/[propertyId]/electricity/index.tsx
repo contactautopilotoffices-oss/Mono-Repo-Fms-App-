@@ -325,7 +325,7 @@ function ElectricityScreen() {
   };
 
   const later = (fn: () => void) => setTimeout(fn, 260);
-  const propName = property?.name || 'Property';
+  const propName = String(property?.name || 'Property').replace(/[\s,]+$/, '');
   const digits = String(Math.round(usedToday)).padStart(6, '0');
   const lead = digits.length - String(Math.round(usedToday)).length;
 

@@ -9,13 +9,14 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePathname, useRouter, useGlobalSearchParams, useNavigationContainerRef } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import SafeBlurView from '@/components/ui/SafeBlurView';
+import { LayoutGrid, Shield, Ticket, Package, ListChecks, Menu } from 'lucide-react-native';
+import Animated, { LinearTransition } from 'react-native-reanimated';
+import { OC, OF, shadowFloat } from '@/components/ops/theme';
 import GlobalNavigationDrawer from '@/components/shared/GlobalNavigationDrawer';
 import { useAuth } from '@/hooks/useAuth';
-import { useTheme } from '@/context';
 import { haptics } from '@/lib/haptics';
 import { isRouteAllowedForRole } from '@/utils/roleNavFilter';
+import { isOpsHomeRole, isPropertyAdminHome } from '@/hooks/useOpsDashboard';
 
 /**
  * Tab-like navigation inside the property Stack, so history never grows from
@@ -51,13 +52,8 @@ export default function GlobalBottomNav() {
   const { propertyId: localPropId } = useGlobalSearchParams<{ propertyId: string }>();
   const insets = useSafeAreaInsets();
   const { membership } = useAuth();
-  const { isDark } = useTheme();
   const navigationRef = useNavigationContainerRef();
   const [showDrawer, setShowDrawer] = useState(false);
-
-  const palette = isDark
-    ? { active: '#FFFFFF', inactive: 'rgba(255,255,255,0.45)', bg: 'rgba(14, 14, 22, 0.94)', border: 'rgba(255,255,255,0.08)' }
-    : { active: '#1A2332', inactive: 'rgba(26,35,50,0.45)', bg: 'rgba(255,255,255,0.94)', border: 'rgba(15,23,42,0.08)' };
 
   // Safely extract propertyId from pathname to prevent stale layout bugs in Expo Router
   const propertyId = useMemo(() => {
@@ -136,101 +132,59 @@ export default function GlobalBottomNav() {
     router.navigate(href as any);
   };
 
+  // Figma 00_05 floating bar (same look as the Ops shell): white pill, active tab in a navy box.
+  const items: { key: string; label: string; Icon: any; onPress: () => void; role: 'tab' | 'button' }[] = [
+    {
+      key: 'dashboard',
+      label: isSecurity ? 'Overview' : 'Dashboard',
+      Icon: isSecurity ? Shield : LayoutGrid,
+      // Ops / property admins have the new home (components/ops/OpsShell at /super-admin); others keep the property dashboard.
+      onPress: () => {
+        if (!isSecurity && (isOpsHomeRole(membership) || isPropertyAdminHome(membership))) {
+          haptics.select();
+          if (router.canDismiss()) router.dismissTo('/super-admin' as any);
+          else router.replace('/super-admin' as any);
+          return;
+        }
+        navigate(isSecurity ? 'security' : 'dashboard');
+      },
+      role: 'tab',
+    },
+    { key: 'tickets', label: 'Tickets', Icon: Ticket, onPress: () => navigate('tickets'), role: 'tab' },
+    ...(thirdTab === 'checklist'
+      ? [{ key: 'checklist', label: 'Checklists', Icon: ListChecks, onPress: () => navigate('checklist'), role: 'tab' as const }]
+      : thirdTab === 'stock'
+        ? [{ key: 'stock', label: 'Stock', Icon: Package, onPress: () => navigate('stock'), role: 'tab' as const }]
+        : []),
+    { key: 'more', label: 'More', Icon: Menu, onPress: () => { haptics.tap(); setShowDrawer(true); }, role: 'button' },
+  ];
+
   return (
     <>
-      <View style={styles.container}>
-        <SafeBlurView intensity={80} style={[styles.navPill, { paddingBottom: insets.bottom > 0 ? insets.bottom + 6 : 14, backgroundColor: palette.bg, borderTopColor: palette.border }]} tint={isDark ? 'dark' : 'light'}>
-          {/* 1. Dashboard / Overview */}
-          <TouchableOpacity
-            style={[styles.navItem, activeTab === 'dashboard' && styles.navItemActive]}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: activeTab === 'dashboard' }}
-            onPress={() => navigate(isSecurity ? 'security' : 'dashboard')}
-            activeOpacity={0.7}
-          >
-            <Ionicons
-              name={activeTab === 'dashboard' ? (isSecurity ? 'shield' : 'grid') : (isSecurity ? 'shield-outline' : 'grid-outline')}
-              size={22}
-              color={activeTab === 'dashboard' ? palette.active : palette.inactive}
-            />
-            <Text style={[styles.navLabel, { color: palette.inactive }, activeTab === 'dashboard' && [styles.navLabelActive, { color: palette.active }]]}>
-              {isSecurity ? 'Overview' : 'Dashboard'}
-            </Text>
-          </TouchableOpacity>
-
-          {/* 2. Tickets */}
-          <TouchableOpacity
-            style={[styles.navItem, activeTab === 'tickets' && styles.navItemActive]}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: activeTab === 'tickets' }}
-            onPress={() => navigate('tickets')}
-            activeOpacity={0.7}
-          >
-            <Ionicons
-              name={activeTab === 'tickets' ? 'ticket' : 'ticket-outline'}
-              size={22}
-              color={activeTab === 'tickets' ? palette.active : palette.inactive}
-            />
-            <Text style={[styles.navLabel, { color: palette.inactive }, activeTab === 'tickets' && [styles.navLabelActive, { color: palette.active }]]}>
-              Tickets
-            </Text>
-          </TouchableOpacity>
-
-          {/* 3. Checklists (for soft services) or Stock, only when the role may open it */}
-          {thirdTab === 'checklist' ? (
-            <TouchableOpacity
-              style={[styles.navItem, activeTab === 'checklist' && styles.navItemActive]}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: activeTab === 'checklist' }}
-              onPress={() => navigate('checklist')}
-              activeOpacity={0.7}
-            >
-              <Ionicons
-                name={activeTab === 'checklist' ? 'checkbox' : 'checkbox-outline'}
-                size={22}
-                color={activeTab === 'checklist' ? palette.active : palette.inactive}
-              />
-              <Text style={[styles.navLabel, { color: palette.inactive }, activeTab === 'checklist' && [styles.navLabelActive, { color: palette.active }]]}>
-                Checklists
-              </Text>
-            </TouchableOpacity>
-          ) : thirdTab === 'stock' ? (
-            <TouchableOpacity
-              style={[styles.navItem, activeTab === 'stock' && styles.navItemActive]}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: activeTab === 'stock' }}
-              onPress={() => navigate('stock')}
-              activeOpacity={0.7}
-            >
-              <Ionicons
-                name={activeTab === 'stock' ? 'cube' : 'cube-outline'}
-                size={22}
-                color={activeTab === 'stock' ? palette.active : palette.inactive}
-              />
-              <Text style={[styles.navLabel, { color: palette.inactive }, activeTab === 'stock' && [styles.navLabelActive, { color: palette.active }]]}>
-                Stock
-              </Text>
-            </TouchableOpacity>
-          ) : null}
-
-          {/* 4. More */}
-          <TouchableOpacity
-            style={[styles.navItem, activeTab === 'more' && styles.navItemActive]}
-            accessibilityRole="button"
-            accessibilityLabel="More"
-            onPress={() => { haptics.tap(); setShowDrawer(true); }}
-            activeOpacity={0.7}
-          >
-            <Ionicons
-              name="ellipsis-horizontal"
-              size={22}
-              color={activeTab === 'more' ? palette.active : palette.inactive}
-            />
-            <Text style={[styles.navLabel, { color: palette.inactive }, activeTab === 'more' && [styles.navLabelActive, { color: palette.active }]]}>
-              More
-            </Text>
-          </TouchableOpacity>
-        </SafeBlurView>
+      <View pointerEvents="box-none" style={[styles.container, { bottom: Math.max(insets.bottom, 10) + 6 }]}>
+        <View style={styles.bar}>
+          {items.map(({ key, label, Icon, onPress, role }) => {
+            const on = activeTab === key;
+            return (
+              <TouchableOpacity
+                key={key}
+                style={styles.item}
+                accessibilityRole={role}
+                accessibilityState={role === 'tab' ? { selected: on } : undefined}
+                accessibilityLabel={label}
+                onPress={onPress}
+                activeOpacity={0.75}
+              >
+                <Animated.View layout={LinearTransition.springify().damping(18)} style={[styles.iconBox, on && styles.iconBoxOn]}>
+                  <Icon size={20} color={on ? '#fff' : OC.text} strokeWidth={on ? 2.2 : 1.9} />
+                </Animated.View>
+                <Text style={[styles.label, on && styles.labelOn]} numberOfLines={1}>
+                  {label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
       </View>
 
       <GlobalNavigationDrawer
@@ -243,49 +197,11 @@ export default function GlobalBottomNav() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    alignItems: 'center',
-    zIndex: 100,
-  },
-  navPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    width: '100%',
-    paddingTop: 10,
-    paddingBottom: 6,
-    paddingHorizontal: 16,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.08)',
-    backgroundColor: 'rgba(14, 14, 22, 0.94)',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-  },
-  navItem: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    gap: 3,
-    minHeight: 44,
-    paddingVertical: 6,
-    paddingHorizontal: 4,
-  },
-  navItemActive: {
-    opacity: 1,
-  },
-  navLabel: {
-    color: 'rgba(255,255,255,0.45)',
-    fontSize: 10,
-    fontWeight: '600',
-    marginTop: 2,
-    letterSpacing: -0.1,
-  },
-  navLabelActive: {
-    color: '#FFF',
-    fontWeight: '700',
-  },
+  container: { position: 'absolute', left: 16, right: 16, zIndex: 100 },
+  bar: { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 30, paddingVertical: 8, paddingHorizontal: 6, ...shadowFloat },
+  item: { flex: 1, alignItems: 'center', minHeight: 44 },
+  iconBox: { width: 46, height: 32, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  iconBoxOn: { backgroundColor: OC.navy },
+  label: { fontFamily: OF.body, fontWeight: '600', fontSize: 11, color: OC.textMuted, marginTop: 3 },
+  labelOn: { color: OC.text, fontFamily: OF.display, fontWeight: '600' },
 });
