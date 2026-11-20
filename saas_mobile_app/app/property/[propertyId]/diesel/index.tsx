@@ -1,2199 +1,435 @@
-// @ts-nocheck
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+/**
+ * Diesel and DG — Figma "06 Diesel and DG" (owner file, design-workspace/figma/06 Diesel and DG), for every role:
+ *   06-01 Diesel and DG Today → this screen (tank card, used / added / this month, "daily log not committed" banner,
+ *                               generators list with Register)
+ *   06-02 … 06-05             → components/diesel/DieselLogFlow.tsx (fields 1–4 with keypad, over-capacity warning,
+ *                               check and commit)
+ *   06-06 Committed toast     → NavyToast on this screen after a commit
+ *
+ * Web rules (saas_one frontend/components/diesel/DieselStaffDashboard.tsx, DieselLoggerCard.tsx; server /api/diesel/*):
+ * consumed = max(0, opening + added − closing); alert_status 'warning' above 1.25 × the 30-day average; one log per DG per
+ * day, committed directly by the logger (no approval); tariffs per generator (pickActiveTariffs).
+ * Owner swaps (mobile-studio/engineering/figma-services-flow-check-2026-11-20.md):
+ *   - tanks are per generator (tank_capacity_litres): the tank card shows one DG at a time with a DG switcher
+ *   - status is active / inactive (no Running / Standby)
+ *   - no "Refill in N days" projection → "Last logged"; no challan ("Refill DC-88") → "refill logged" / "no refill"
+ *   - over capacity is an amber warning that never blocks
+ *
+ * Who can do what (unchanged): every member who opens the screen can commit a daily log, open the logbook, register,
+ * spreadsheet and Scan tag; diesel manage roles (components/diesel/dieselRoles.ts: admins, staff, employee, mst,
+ * maintenance, security) add / edit / delete generators, set fuel tariffs, edit / delete / import logs; admin roles
+ * see analytics; org admins see All properties. The server re-checks every write.
+ */
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, Pressable, RefreshControl, ActivityIndicator, Alert, StatusBar } from 'react-native';
+import { useGlobalSearchParams, useRouter, Stack } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  ActivityIndicator,
-  RefreshControl,
-  TextInput,
-  Alert,
-  Modal,
-  KeyboardAvoidingView,
-  Platform,
-} from "react-native";
-import { FlashList } from "@shopify/flash-list";
-import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
-import { LoadingState } from "@/components/ui/StateViews";
-import { toast } from "@/lib/toast";
-import { usePullToRefresh } from "@/hooks/usePullToRefresh";
-import { useGlobalSearchParams, useRouter, Stack } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useTheme, useAuth } from "@/context";
-import { Colors } from "@/constants/Colors";
-import { serverApi } from '@/lib/serverApi';
-import { dieselService, istToday, addDaysYmd, computeConsumedLitres, computeDieselAlertStatus } from "@/services/dieselService";
-import { canManageDiesel as canManageDieselFor } from '@/components/diesel/dieselRoles';
-import { LoggersMenu } from "@/components/shared/LoggersMenu";
-import GeneratorConfigModal from "@/components/diesel/GeneratorConfigModal";
-import DGTariffModal from "@/components/diesel/DGTariffModal";
-import DieselHistoryModal from "@/components/diesel/DieselHistoryModal";
-import { DieselLoggerCard } from "@/components/diesel/DieselLoggerCard";
-import SafeBlurView from "@/components/ui/SafeBlurView";
-import { LinearGradient } from "expo-linear-gradient";
-import { useDieselPrefetch } from '@/hooks/useDieselPrefetch';
-import { useSidebarToggle } from '../_layout';
-import {
+  CalendarDays,
+  MoreHorizontal,
   Fuel,
-  ChevronDown,
-  X,
-  Clock,
-  TrendingUp,
-  AlertTriangle,
-  ArrowRight,
+  ChevronRight,
+  ClipboardPen,
+  Pencil,
   Trash2,
-  Zap,
-} from "lucide-react-native";
+  History,
+  Grid3x3,
+  QrCode,
+  Building2,
+  IndianRupee,
+  Plus,
+  LineChart,
+  BookOpen,
+} from 'lucide-react-native';
+import { useAuth } from '@/context';
+import { LightThemeScope } from '@/context/ThemeContext';
+import { Colors } from '@/constants/Colors';
+import { toast } from '@/lib/toast';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { queryKeys } from '@/utils/queryKeys';
+import {
+  dieselService,
+  istToday,
+  addDaysYmd,
+  monthStartYmd,
+  computeDieselAlertStatus,
+  pickActiveTariffs,
+  type Generator,
+  type DieselReading,
+  type DGTariff,
+  type LastClosing,
+} from '@/services/dieselService';
+import { canManageDiesel } from '@/components/diesel/dieselRoles';
+import GeneratorConfigModal from '@/components/diesel/GeneratorConfigModal';
+import DGTariffModal from '@/components/diesel/DGTariffModal';
+import DieselHistoryModal from '@/components/diesel/DieselHistoryModal';
+import DieselLogFlow, { type DieselLogPayload } from '@/components/diesel/DieselLogFlow';
+import { OC, OF, shadowCard } from '@/components/ops/theme';
+import { FilterChip, EmptyState } from '@/components/ops/primitives';
+import { OpsSheet } from '@/components/ops/Sheets';
+import { Appear } from '@/components/ops/Filters';
+import { RoundBtn, PageHead, Eyebrow, NavyBanner, NavyToast, SheetAction, fmtFlex, fmtDay, LK } from '@/components/utilityLog/LogKit';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+const ADMIN_ROLES = ['property_admin', 'org_super_admin', 'org_admin', 'master_admin', 'owner'];
+const ORG_ADMIN_ROLES = ['org_super_admin', 'org_admin', 'admin', 'owner'];
+const LIGHT = Colors.light;
 
-interface Generator {
-  id: string;
-  name: string;
-  make?: string;
-  capacity_kva?: number;
-  tank_capacity_litres?: number;
-  status: string;
-  initial_run_hours?: number;
-  initial_kwh_reading?: number;
-  initial_diesel_level?: number;
-}
-
-interface DieselReading {
-  id: string;
-  generator_id: string;
-  opening_hours: number;
-  closing_hours: number;
-  opening_kwh?: number;
-  closing_kwh?: number;
-  opening_diesel_level: number;
-  closing_diesel_level: number;
-  diesel_added_litres: number;
-  computed_consumed_litres?: number;
-  notes?: string;
-  reading_date?: string;
-  created_at: string;
-}
-
-interface LastClosing {
-  hours: number;
-  kwh: number;
-  diesel: number;
-  closing_kwh?: number;
-}
-
-// ─── Period Selector ──────────────────────────────────────────────────────────
-
-type Period = "today" | "week" | "month";
-
-const PERIODS: { label: string; value: Period }[] = [
-  { label: "Today", value: "today" },
-  { label: "Week", value: "week" },
-  { label: "Month", value: "month" },
-];
-
-function getPeriodDates(period: Period): { start: string; end: string } {
-  // Business dates are IST (never toISOString() a local Date)
-  const end = istToday();
-  let start: string;
-  if (period === "today") {
-    start = end;
-  } else if (period === "week") {
-    start = addDaysYmd(end, -7);
-  } else {
-    start = addDaysYmd(end, -30);
-  }
-  return { start, end };
-}
-
-// ─── Custom Date Picker ─────────────────────────────────────────────────────
-
-function CustomDatePicker({
-  visible,
-  selectedDate,
-  onSelect,
-  onClose,
-  colors,
-}: {
-  visible: boolean;
-  selectedDate: string;
-  onSelect: (date: string) => void;
-  onClose: () => void;
-  colors: typeof Colors.light;
-}) {
-  const [viewYear, setViewYear] = useState(() =>
-    new Date(selectedDate + "T00:00:00").getFullYear(),
-  );
-  const [viewMonth, setViewMonth] = useState(() =>
-    new Date(selectedDate + "T00:00:00").getMonth(),
-  );
-
-  const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  const MONTHS = [
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "May",
-    "Jun",
-    "Jul",
-    "Aug",
-    "Sep",
-    "Oct",
-    "Nov",
-    "Dec",
-  ];
-
-  const today = istToday();
-
-  const getDaysInMonth = (year: number, month: number) =>
-    new Date(year, month + 1, 0).getDate();
-  const getFirstDayOfWeek = (year: number, month: number) =>
-    new Date(year, month, 1).getDay();
-
-  const daysInMonth = getDaysInMonth(viewYear, viewMonth);
-  const firstDay = getFirstDayOfWeek(viewYear, viewMonth);
-  const cells: (string | null)[] = [];
-  for (let i = 0; i < firstDay; i++) cells.push(null);
-  for (let d = 1; d <= daysInMonth; d++) {
-    cells.push(
-      `${viewYear}-${String(viewMonth + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`,
-    );
-  }
-
-  const prevMonth = () => {
-    if (viewMonth === 0) {
-      setViewMonth(11);
-      setViewYear((y) => y - 1);
-    } else setViewMonth((m) => m - 1);
-  };
-  const nextMonth = () => {
-    if (viewMonth === 11) {
-      setViewMonth(0);
-      setViewYear((y) => y + 1);
-    } else setViewMonth((m) => m + 1);
-  };
-
-  // entering/exiting layout animations: the picker fades out instead of vanishing.
-  if (!visible) return null;
-
-  return (
-    <Animated.View
-      entering={FadeIn.duration(180)}
-      exiting={FadeOut.duration(150)}
-      style={[
-        styles.customDatePickerContainer,
-        { backgroundColor: colors.surface, borderColor: colors.border },
-      ]}
-    >
-      {/* Header */}
-      <View style={styles.customDateHeader}>
-        <TouchableOpacity onPress={prevMonth} style={styles.customDateNavBtn}>
-          <Ionicons name="chevron-back" size={20} color={colors.text} />
-        </TouchableOpacity>
-        <Text style={[styles.customDateTitle, { color: colors.text }]}>
-          {MONTHS[viewMonth]} {viewYear}
-        </Text>
-        <TouchableOpacity onPress={nextMonth} style={styles.customDateNavBtn}>
-          <Ionicons name="chevron-forward" size={20} color={colors.text} />
-        </TouchableOpacity>
-      </View>
-      {/* Day headers */}
-      <View style={styles.customDateGrid}>
-        {DAYS.map((d) => (
-          <View key={d} style={styles.customDateCell}>
-            <Text
-              style={[
-                styles.customDateDayLabel,
-                { color: colors.textTertiary },
-              ]}
-            >
-              {d}
-            </Text>
-          </View>
-        ))}
-        {cells.map((date, idx) => {
-          const isSelected = date === selectedDate;
-          const isToday = date === today;
-          return (
-            <View key={idx} style={styles.customDateCell}>
-              {date ? (
-                <TouchableOpacity
-                  style={[
-                    styles.customDateDayBtn,
-                    isSelected && { backgroundColor: colors.primaryFill },
-                    isToday &&
-                      !isSelected && {
-                        borderWidth: 1,
-                        borderColor: colors.primary,
-                      },
-                  ]}
-                  onPress={() => {
-                    onSelect(date);
-                    onClose();
-                  }}
-                >
-                  <Text
-                    style={[
-                      styles.customDateDayText,
-                      { color: isSelected ? "#FFF" : colors.text },
-                    ]}
-                  >
-                    {parseInt(date.split("-")[2])}
-                  </Text>
-                </TouchableOpacity>
-              ) : null}
-            </View>
-          );
-        })}
-      </View>
-      {/* Cancel */}
-      <TouchableOpacity
-        style={{ alignItems: "center", paddingVertical: 10 }}
-        onPress={onClose}
-      >
-        <Text
-          style={{
-            color: colors.textSecondary,
-            fontFamily: "Urbanist-Medium",
-            fontSize: 13,
-          }}
-        >
-          Cancel
-        </Text>
-      </TouchableOpacity>
-    </Animated.View>
-  );
-}
-
-// ─── Fuel Gauge ──────────────────────────────────────────────────────────────
-
-function FuelGauge({
-  level,
-  maxLitres,
-  size = "normal",
-}: {
-  level: number;
-  maxLitres: number;
-  size?: "small" | "normal";
-}) {
-  const { theme } = useTheme();
-  const colors = Colors[theme];
-  const insets = useSafeAreaInsets();
-  const pct =
-    maxLitres > 0 ? Math.min(100, Math.max(0, (level / maxLitres) * 100)) : 0;
-  const isLow = pct < 20;
-
-  const gaugeHeight = size === "small" ? 8 : 12;
-  const gaugeRadius = size === "small" ? 4 : 6;
-
-  return (
-    <View style={{ gap: 4 }}>
-      <View
-        style={[
-          styles.gaugeTrack,
-          { height: gaugeHeight, backgroundColor: colors.border },
-        ]}
-      >
-        <View
-          style={[
-            styles.gaugeFill,
-            {
-              width: `${pct}%`,
-              height: gaugeHeight,
-              backgroundColor: isLow ? colors.error : colors.primary,
-              borderRadius: gaugeRadius,
-            },
-          ]}
-        />
-      </View>
-      <Text style={[styles.gaugeLabel, { color: colors.textSecondary }]}>
-        {level.toFixed(0)} L / {maxLitres.toFixed(0)} L ({pct.toFixed(0)}%)
-      </Text>
-    </View>
-  );
-}
-
-// ─── Generator Card ───────────────────────────────────────────────────────────
-
-const GeneratorCard = React.memo(function GeneratorCard({
-  generator,
-  lastClosing,
-  latestReading,
-  periodHours,
-  periodConsumption,
-  colors,
-  onPress,
-  onEdit,
-}: {
-  generator: Generator;
-  lastClosing: LastClosing | null;
-  latestReading: DieselReading | null;
-  periodHours: number;
-  periodConsumption: number;
-  colors: typeof Colors.light;
-  onPress: () => void;
-  onEdit: () => void;
-}) {
-  const fuelLevel =
-    latestReading?.closing_diesel_level ?? lastClosing?.diesel ?? 0;
-  const tankCapacity = generator.tank_capacity_litres ?? 1000;
-  const pct =
-    tankCapacity > 0
-      ? Math.min(100, Math.max(0, (fuelLevel / tankCapacity) * 100))
-      : 0;
-
-  const lastReadingTime = latestReading?.created_at
-    ? formatRelative(latestReading.created_at)
-    : "No reading yet";
-
-  const isLive = generator.status === "active";
-  const statusColor = isLive ? "#10B981" : "#EF4444";
-  const statusLabel = isLive ? "Live" : "Idle";
-
-  // Format fuel level with padding if needed
-  const formattedLevel = fuelLevel.toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-
-  return (
-    <TouchableOpacity
-      style={[
-        styles.genCard,
-        {
-          backgroundColor: "rgba(255, 255, 255, 0.05)",
-          borderColor: "rgba(255, 255, 255, 0.1)",
-          borderWidth: 1,
-        },
-      ]}
-      onPress={onPress}
-      activeOpacity={0.72}
-    >
-      <View style={styles.genCardHeader}>
-        <View style={styles.genCardHeaderLeft}>
-          <Text style={[styles.genCardName, { color: colors.text }]}>
-            {generator.name}
-          </Text>
-          <Text
-            style={[styles.genCardMeta, { color: "rgba(255, 255, 255, 0.4)" }]}
-          >
-            {generator.make || "DG"} - {generator.capacity_kva ?? "?"} KVA
-          </Text>
-        </View>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <View
-            style={[
-              styles.genStatusBadge,
-              {
-                backgroundColor: isLive
-                  ? "rgba(16, 185, 129, 0.12)"
-                  : "rgba(239, 68, 68, 0.12)",
-              },
-            ]}
-          >
-            <View
-              style={[styles.genStatusDot, { backgroundColor: statusColor }]}
-            />
-            <Text style={[styles.genStatusText, { color: statusColor }]}>
-              {statusLabel}
-            </Text>
-          </View>
-          <TouchableOpacity
-            onPress={onEdit}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <Ionicons
-              name="open-outline"
-              size={18}
-              color="rgba(255, 255, 255, 0.5)"
-            />
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      <View style={styles.genCardFuel}>
-        <View style={styles.genCardFuelHeader}>
-          <Ionicons
-            name="color-filter-outline"
-            size={14}
-            color="rgba(255, 255, 255, 0.6)"
-          />
-          <Text
-            style={[
-              styles.genCardFuelLabel,
-              { color: "rgba(255, 255, 255, 0.5)" },
-            ]}
-          >
-            Fuel Level
-          </Text>
-        </View>
-
-        {/* sleeker progress bar track */}
-        <View
-          style={[
-            styles.gaugeTrack,
-            {
-              height: 8,
-              backgroundColor: "rgba(255, 255, 255, 0.08)",
-              borderRadius: 4,
-              overflow: "hidden",
-              marginVertical: 8,
-            },
-          ]}
-        >
-          {pct > 0 && (
-            <LinearGradient
-              colors={["#8B5CF6", "#3B82F6", "#10B981"]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              style={{ width: `${pct}%`, height: "100%", borderRadius: 4 }}
-            />
-          )}
-        </View>
-
-        <Text
-          style={[
-            styles.gaugeLabel,
-            {
-              color: "rgba(255, 255, 255, 0.5)",
-              fontSize: 13,
-              fontFamily: "Urbanist-Medium",
-            },
-          ]}
-        >
-          {formattedLevel} L / {tankCapacity.toLocaleString()}
-        </Text>
-      </View>
-
-      <View style={styles.genCardFooter}>
-        <View style={styles.genCardFooterItem}>
-          <Ionicons
-            name="time-outline"
-            size={14}
-            color="rgba(255, 255, 255, 0.4)"
-          />
-          <Text
-            style={[
-              styles.genCardFooterText,
-              {
-                color: "rgba(255, 255, 255, 0.4)",
-                fontFamily: "Urbanist-Medium",
-              },
-            ]}
-          >
-            {lastReadingTime}
-          </Text>
-        </View>
-
-        <View style={{ flex: 1 }} />
-
-        {/* mock direction indicators from reference mockup */}
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-          <Ionicons
-            name="arrow-forward-outline"
-            size={12}
-            color="rgba(255, 255, 255, 0.2)"
-          />
-          <Ionicons
-            name="pulse-outline"
-            size={12}
-            color="rgba(255, 255, 255, 0.2)"
-          />
-          <Ionicons
-            name="stats-chart-outline"
-            size={12}
-            color="rgba(255, 255, 255, 0.2)"
-          />
-          <Ionicons
-            name="arrow-forward-outline"
-            size={12}
-            color="rgba(255, 255, 255, 0.2)"
-          />
-        </View>
-      </View>
-    </TouchableOpacity>
-  );
-});
-
-// ─── Log Reading Modal ─────────────────────────────────────────────────────────
-
-function LogReadingModal({
-  visible,
-  onClose,
-  generators,
-  propertyId,
-  colors,
-  onSuccess,
-  initialGenId,
-}: {
-  visible: boolean;
-  onClose: () => void;
+interface DieselData {
   generators: Generator[];
-  propertyId: string;
-  colors: typeof Colors.light;
-  onSuccess: () => void;
-  initialGenId?: string | null;
-}) {
-  const [selectedGenId, setSelectedGenId] = useState<string>("");
-  const [closingHours, setClosingHours] = useState("");
-  const [closingKwh, setClosingKwh] = useState("");
-  const [closingDiesel, setClosingDiesel] = useState("");
-  const [dieselAdded, setDieselAdded] = useState("");
-  const [notes, setNotes] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [showGenPicker, setShowGenPicker] = useState(false);
-  const [lastClosings, setLastClosings] = useState<Record<string, LastClosing>>(
-    {},
-  );
-  const [ceilings, setCeilings] = useState<
-    Record<string, { hours: number | null; diesel: number | null }>
-  >({});
-  const [showDatePicker, setShowDatePicker] = useState(false);
-  const [showCustomDatePicker, setShowCustomDatePicker] = useState(false);
-  const today = istToday();
-  const [readingDate, setReadingDate] = useState<string>(today);
-
-  const dateOptions = [
-    { label: "Today", value: today },
-    {
-      label: "Yesterday",
-      value: addDaysYmd(istToday(), -1),
-    },
-    {
-      label: "2 days ago",
-      value: addDaysYmd(istToday(), -2),
-    },
-    { label: "Custom...", value: "__custom__" },
-  ];
-
-  const selectedGen = generators.find((g) => g.id === selectedGenId);
-
-  useEffect(() => {
-    if (visible && generators.length > 0) {
-      if (initialGenId) {
-        setSelectedGenId(initialGenId);
-      } else if (
-        !selectedGenId ||
-        !generators.find((g) => g.id === selectedGenId)
-      ) {
-        setSelectedGenId(generators[0].id);
-      }
-    }
-  }, [visible, generators, initialGenId]);
-
-  useEffect(() => {
-    if (!visible || !selectedGenId) return;
-    const loadBounds = async () => {
-      // FAST: Parallel fetch for before AND after readings simultaneously
-      const [beforeRes, afterRes] = await Promise.all([
-        // 1. Fetch latest reading BEFORE or ON this date
-        serverApi.query<{closing_hours: number; closing_diesel_level: number; closing_kwh: number}[]>({
-          table: 'diesel_readings',
-          action: 'select',
-          select: 'closing_hours, closing_diesel_level, closing_kwh',
-          filters: [
-            { op: 'eq', column: 'property_id', value: propertyId },
-            { op: 'eq', column: 'generator_id', value: selectedGenId },
-            { op: 'lt', column: 'reading_date', value: readingDate },
-          ],
-          orders: [
-            { column: 'reading_date', ascending: false },
-            { column: 'created_at', ascending: false },
-          ],
-          limit: 1,
-        }),
-        // 2. Fetch earliest reading AFTER this date
-        serverApi.query<{opening_hours: number; opening_diesel_level: number}[]>({
-          table: 'diesel_readings',
-          action: 'select',
-          select: 'opening_hours, opening_diesel_level',
-          filters: [
-            { op: 'eq', column: 'property_id', value: propertyId },
-            { op: 'eq', column: 'generator_id', value: selectedGenId },
-            { op: 'gt', column: 'reading_date', value: readingDate },
-          ],
-          orders: [
-            { column: 'reading_date', ascending: true },
-            { column: 'created_at', ascending: true },
-          ],
-          limit: 1,
-        }),
-      ]);
-
-      const beforeData = beforeRes.data?.[0] ?? null;
-      const afterData = afterRes.data?.[0] ?? null;
-
-      if (beforeData) {
-        setLastClosings((prev) => ({
-          ...prev,
-          [selectedGenId]: {
-            hours: beforeData.closing_hours,
-            diesel: beforeData.closing_diesel_level,
-            kwh: beforeData.closing_kwh,
-          },
-        }));
-      } else {
-        setLastClosings((prev) => ({
-          ...prev,
-          [selectedGenId]: {
-            hours: selectedGen?.initial_run_hours ?? 0,
-            diesel: selectedGen?.initial_diesel_level ?? 0,
-            kwh: selectedGen?.initial_kwh_reading ?? 0,
-          },
-        }));
-      }
-
-      setCeilings((prev) => ({
-        ...prev,
-        [selectedGenId]: {
-          hours: afterData?.opening_hours ?? null,
-          diesel: afterData?.opening_diesel_level ?? null,
-        },
-      }));
-    };
-    loadBounds();
-  }, [visible, selectedGenId, readingDate, propertyId]);
-
-  // Reset on close
-  useEffect(() => {
-    if (!visible) {
-      setClosingHours("");
-      setClosingKwh("");
-      setClosingDiesel("");
-      setDieselAdded("");
-      setNotes("");
-      setShowGenPicker(false);
-    }
-  }, [visible]);
-
-  const opening = selectedGenId
-    ? (lastClosings[selectedGenId] ?? {
-        hours: 0,
-        diesel: 0,
-        kwh: 0,
-        closing_kwh: 0,
-      })
-    : { hours: 0, diesel: 0, kwh: 0, closing_kwh: 0 };
-
-  const consumed = (() => {
-    const c = parseFloat(closingDiesel) || 0;
-    const o = opening.diesel;
-    const added = parseFloat(dieselAdded) || 0;
-    if (!closingDiesel) return null;
-    return Math.max(0, o + added - c);
-  })();
-
-  const handleSubmit = async () => {
-    if (!selectedGenId || !closingHours || !closingDiesel) {
-      Alert.alert(
-        "Missing Fields",
-        "Please fill in runtime hours and fuel level.",
-      );
-      return;
-    }
-    const o = opening;
-    const cH = parseFloat(closingHours);
-    const cK = parseFloat(closingKwh) || 0;
-    const cD = parseFloat(closingDiesel);
-    const added = parseFloat(dieselAdded) || 0;
-    const ceiling = ceilings[selectedGenId] ?? { hours: null, diesel: null };
-
-    if (cH < o.hours) {
-      Alert.alert(
-        "Invalid Runtime",
-        `Current hours (${cH}) cannot be less than opening hours (${o.hours.toFixed(1)}).`,
-      );
-      return;
-    }
-    if (ceiling.hours !== null && cH > ceiling.hours) {
-      Alert.alert(
-        "Invalid Runtime",
-        `Current hours (${cH}) cannot be greater than a future reading recorded (${ceiling.hours.toFixed(1)}).`,
-      );
-      return;
-    }
-
-    setIsSubmitting(true);
-    try {
-      const res = await dieselService.submitReading({
-        property_id: propertyId,
-        generator_id: selectedGenId,
-        reading_date: readingDate,
-        opening_hours: o.hours,
-        closing_hours: cH,
-        opening_kwh: o.kwh,
-        closing_kwh: cK,
-        opening_diesel_level: o.diesel,
-        closing_diesel_level: cD,
-        diesel_added_litres: added,
-        notes: notes || null,
-      });
-
-      if (!res.success) throw new Error(String(res.error || 'Failed to save reading'));
-
-      onClose();
-      onSuccess();
-    } catch (e: any) {
-      Alert.alert("Error", e.message || "Failed to save reading");
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="slide"
-      onRequestClose={onClose}
-    >
-      <View style={styles.modalOverlay}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          style={{ flex: 1, justifyContent: "flex-end" }}
-        >
-          <View style={[styles.sheetContent, { backgroundColor: colors.card }]}>
-            <View
-              style={[
-                styles.sheetHeaderRow,
-                { borderBottomColor: colors.border },
-              ]}
-            >
-              <Text style={[styles.sheetTitle, { color: colors.text }]}>
-                Log Diesel Reading
-              </Text>
-              <TouchableOpacity
-                onPress={onClose}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              >
-                <X size={22} color={colors.textSecondary} />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={{ paddingBottom: 40 }}
-            >
-              {/* Generator Picker */}
-              <Text
-                style={[styles.fieldLabel, { color: colors.textSecondary }]}
-              >
-                Generator
-              </Text>
-              <TouchableOpacity
-                style={[
-                  styles.picker,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.border,
-                  },
-                ]}
-                onPress={() => setShowGenPicker(!showGenPicker)}
-              >
-                <Text style={[styles.pickerText, { color: colors.text }]}>
-                  {selectedGen?.name ?? "Select Generator"}
-                </Text>
-                <ChevronDown size={16} color={colors.textSecondary} />
-              </TouchableOpacity>
-              {showGenPicker && (
-                <View
-                  style={[
-                    styles.pickerDropdown,
-                    {
-                      backgroundColor: colors.surface,
-                      borderColor: colors.border,
-                    },
-                  ]}
-                >
-                  {generators.map((g) => (
-                    <TouchableOpacity
-                      key={g.id}
-                      style={[
-                        styles.pickerOption,
-                        g.id === selectedGenId && {
-                          backgroundColor: colors.primaryLight,
-                        },
-                      ]}
-                      onPress={() => {
-                        setSelectedGenId(g.id);
-                        setShowGenPicker(false);
-                        setClosingHours("");
-                        setClosingDiesel("");
-                      }}
-                    >
-                      <Text
-                        style={[
-                          styles.pickerOptionText,
-                          { color: colors.text },
-                        ]}
-                      >
-                        {g.name}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              )}
-
-              {/* Date Picker */}
-              <Text
-                style={[styles.fieldLabel, { color: colors.textSecondary }]}
-              >
-                Reading Date
-              </Text>
-              <TouchableOpacity
-                style={[
-                  styles.picker,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.border,
-                  },
-                ]}
-                onPress={() => setShowDatePicker(!showDatePicker)}
-              >
-                <View
-                  style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
-                >
-                  <Clock size={16} color={colors.textSecondary} />
-                  <Text style={[styles.pickerText, { color: colors.text }]}>
-                    {readingDate === today
-                      ? "Today"
-                      : readingDate ===
-                          addDaysYmd(istToday(), -1)
-                        ? "Yesterday"
-                        : readingDate ===
-                            addDaysYmd(istToday(), -2)
-                          ? "2 days ago"
-                          : new Date(
-                              readingDate + "T00:00:00",
-                            ).toLocaleDateString("en-US", {
-                              day: "2-digit",
-                              month: "short",
-                              year: "numeric",
-                            })}
-                  </Text>
-                </View>
-                <ChevronDown size={16} color={colors.textSecondary} />
-              </TouchableOpacity>
-              {showDatePicker && (
-                <View
-                  style={[
-                    styles.pickerDropdown,
-                    {
-                      backgroundColor: colors.surface,
-                      borderColor: colors.border,
-                    },
-                  ]}
-                >
-                  {dateOptions.map((opt) =>
-                    opt.value === "__custom__" ? (
-                      <TouchableOpacity
-                        key={opt.value}
-                        style={[
-                          styles.pickerOption,
-                          { borderTopWidth: 1, borderTopColor: colors.border },
-                        ]}
-                        onPress={() => {
-                          setShowDatePicker(false);
-                          setShowCustomDatePicker(true);
-                        }}
-                      >
-                        <Text
-                          style={[
-                            styles.pickerOptionText,
-                            { color: colors.text },
-                          ]}
-                        >
-                          Custom Date...
-                        </Text>
-                      </TouchableOpacity>
-                    ) : (
-                      <TouchableOpacity
-                        key={opt.value}
-                        style={[
-                          styles.pickerOption,
-                          opt.value === readingDate && {
-                            backgroundColor: colors.primaryLight,
-                          },
-                        ]}
-                        onPress={() => {
-                          setReadingDate(opt.value);
-                          setShowDatePicker(false);
-                        }}
-                      >
-                        <Text
-                          style={[
-                            styles.pickerOptionText,
-                            { color: colors.text },
-                          ]}
-                        >
-                          {opt.label}
-                        </Text>
-                      </TouchableOpacity>
-                    ),
-                  )}
-                </View>
-              )}
-
-              {/* Opening Info */}
-              <View
-                style={[
-                  styles.openingInfo,
-                  { backgroundColor: colors.surface },
-                ]}
-              >
-                <View style={styles.openingItem}>
-                  <Text
-                    style={[
-                      styles.openingLabel,
-                      { color: colors.textTertiary },
-                    ]}
-                  >
-                    Opening Hours
-                  </Text>
-                  <Text style={[styles.openingValue, { color: colors.text }]}>
-                    {opening.hours.toFixed(1)}
-                  </Text>
-                </View>
-                <View style={styles.openingItem}>
-                  <Text
-                    style={[
-                      styles.openingLabel,
-                      { color: colors.textTertiary },
-                    ]}
-                  >
-                    Opening Level
-                  </Text>
-                  <Text style={[styles.openingValue, { color: colors.text }]}>
-                    {opening.diesel.toFixed(0)} L
-                  </Text>
-                </View>
-              </View>
-
-              {/* Runtime Hours */}
-              <Text
-                style={[styles.fieldLabel, { color: colors.textSecondary }]}
-              >
-                Current Runtime Hours
-              </Text>
-              <TextInput
-                style={[
-                  styles.input,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.border,
-                    color: colors.text,
-                  },
-                ]}
-                value={closingHours}
-                onChangeText={setClosingHours}
-                placeholder="e.g. 125.5"
-                placeholderTextColor={colors.textTertiary}
-                keyboardType="decimal-pad"
-              />
-
-              {/* KWH Reading */}
-              <Text
-                style={[styles.fieldLabel, { color: colors.textSecondary }]}
-              >
-                Current kWh Reading
-              </Text>
-              <TextInput
-                style={[
-                  styles.input,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.border,
-                    color: colors.text,
-                  },
-                ]}
-                value={closingKwh}
-                onChangeText={setClosingKwh}
-                placeholder="e.g. 5040"
-                placeholderTextColor={colors.textTertiary}
-                keyboardType="decimal-pad"
-              />
-
-              {/* Fuel Level */}
-              <Text
-                style={[styles.fieldLabel, { color: colors.textSecondary }]}
-              >
-                Closing Fuel Level (L)
-              </Text>
-              <TextInput
-                style={[
-                  styles.input,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.border,
-                    color: colors.text,
-                  },
-                ]}
-                value={closingDiesel}
-                onChangeText={setClosingDiesel}
-                placeholder="Litres remaining"
-                placeholderTextColor={colors.textTertiary}
-                keyboardType="decimal-pad"
-              />
-
-              {/* Diesel Added */}
-              <Text
-                style={[styles.fieldLabel, { color: colors.textSecondary }]}
-              >
-                Diesel Added Today (L)
-              </Text>
-              <TextInput
-                style={[
-                  styles.input,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.border,
-                    color: colors.text,
-                  },
-                ]}
-                value={dieselAdded}
-                onChangeText={setDieselAdded}
-                placeholder="0"
-                placeholderTextColor={colors.textTertiary}
-                keyboardType="decimal-pad"
-              />
-
-              {/* Notes */}
-              <Text
-                style={[styles.fieldLabel, { color: colors.textSecondary }]}
-              >
-                Notes (optional)
-              </Text>
-              <TextInput
-                style={[
-                  styles.input,
-                  styles.notesInput,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.border,
-                    color: colors.text,
-                  },
-                ]}
-                value={notes}
-                onChangeText={setNotes}
-                placeholder="Any observations..."
-                placeholderTextColor={colors.textTertiary}
-                multiline
-              />
-
-              {/* Derived consumption */}
-              {consumed !== null && (
-                <View
-                  style={[
-                    styles.consumedBadge,
-                    { backgroundColor: colors.primaryLight },
-                  ]}
-                >
-                  <TrendingUp size={14} color="#0D1F23" />
-                  <Text
-                    style={[styles.consumedText, { color: '#0D1F23' }]}
-                  >
-                    Derived consumption: {consumed.toFixed(1)} L
-                  </Text>
-                </View>
-              )}
-
-              {/* Submit */}
-              <TouchableOpacity
-                style={[
-                  styles.submitBtn,
-                  { backgroundColor: colors.primaryFill },
-                  (isSubmitting || !closingHours || !closingDiesel) && {
-                    opacity: 0.5,
-                  },
-                ]}
-                onPress={handleSubmit}
-                disabled={isSubmitting || !closingHours || !closingDiesel}
-              >
-                {isSubmitting ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.submitBtnText}>Save Reading</Text>
-                )}
-              </TouchableOpacity>
-
-              {/* Custom Date Picker */}
-              <CustomDatePicker
-                visible={showCustomDatePicker}
-                selectedDate={readingDate}
-                onSelect={(date) => {
-                  setReadingDate(date);
-                  setShowCustomDatePicker(false);
-                }}
-                onClose={() => setShowCustomDatePicker(false)}
-                colors={colors}
-              />
-            </ScrollView>
-          </View>
-        </KeyboardAvoidingView>
-      </View>
-    </Modal>
-  );
-}
-
-// ─── Recent Readings ──────────────────────────────────────────────────────────
-
-function RecentReadingsList({
-  readings,
-  generators,
-  colors,
-  onDelete,
-  deletingId,
-}: {
   readings: DieselReading[];
-  generators: Generator[];
-  colors: typeof Colors.light;
-  onDelete?: (id: string) => void;
-  deletingId?: string | null;
-}) {
-  const genMap = useMemo(() => {
-    const m: Record<string, string> = {};
-    generators.forEach((g) => {
-      m[g.id] = g.name;
-    });
-    return m;
-  }, [generators]);
+  lastClosings: Record<string, LastClosing>;
+  tariffs: DGTariff[];
+  averages: Record<string, number>;
+}
+const EMPTY: DieselData = { generators: [], readings: [], lastClosings: {}, tariffs: [], averages: {} };
 
-  if (readings.length === 0) return null;
-
+export default function DieselRoute() {
   return (
-    <View style={styles.recentSection}>
-      <Text style={[styles.recentSectionTitle, { color: colors.text }]}>
-        Recent Readings
-      </Text>
-      {readings.slice(0, 10).map((r) => (
-        <View
-          key={r.id}
-          style={[styles.readingRow, { borderColor: colors.border }]}
-        >
-          <View style={styles.readingRowLeft}>
-            <Text style={[styles.readingGenName, { color: colors.text }]}>
-              {genMap[r.generator_id] ?? "Unknown"}
-            </Text>
-            <Text style={[styles.readingTime, { color: colors.textTertiary }]}>
-              {r.reading_date
-                ? new Date(r.reading_date + "T00:00:00").toLocaleDateString(
-                    "en-US",
-                    { day: "2-digit", month: "short", year: "numeric" },
-                  )
-                : "—"}{" "}
-              · {formatRelative(r.created_at)}
-            </Text>
-          </View>
-          <View style={styles.readingRowRight}>
-            <Text style={[styles.readingValue, { color: colors.primary }]}>
-              {r.closing_diesel_level.toFixed(0)} L
-            </Text>
-            <Text style={[styles.readingSub, { color: colors.textTertiary }]}>
-              {(r.closing_hours - r.opening_hours).toFixed(1)}h run
-            </Text>
-          </View>
-          {onDelete && (
-            <TouchableOpacity
-              style={{ padding: 4, marginLeft: 8 }}
-              onPress={() => onDelete(r.id)}
-              disabled={deletingId === r.id}
-            >
-              {deletingId === r.id ? (
-                <ActivityIndicator size={14} color="#EF4444" />
-              ) : (
-                <Trash2 size={16} color="#EF4444" />
-              )}
-            </TouchableOpacity>
-          )}
-        </View>
-      ))}
-    </View>
+    <LightThemeScope>
+      <DieselScreen />
+    </LightThemeScope>
   );
 }
 
-// ─── Utility ─────────────────────────────────────────────────────────────────
-
-function formatRelative(dateStr: string): string {
-  const d = new Date(dateStr);
-  const now = new Date();
-  const diffMs = now.getTime() - d.getTime();
-  const diffMin = Math.floor(diffMs / 60000);
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
-  return `${Math.floor(diffHr / 24)}d ago`;
-}
-
-// ─── Main Screen ──────────────────────────────────────────────────────────────
-
-export default function DieselScreen() {
-  const { propertyId, mode } = useGlobalSearchParams<{
-    propertyId: string;
-    mode?: string;
-  }>();
+function DieselScreen() {
+  const { propertyId, mode } = useGlobalSearchParams<{ propertyId: string; mode?: string }>();
   const router = useRouter();
-  const { theme } = useTheme();
-  const isDark = theme === "dark";
-  const { user: authUser, membership } = useAuth();
-  const colors = Colors[theme];
   const insets = useSafeAreaInsets();
-
-  const currentProperty = membership?.properties?.find((p) => p.id === propertyId);
-  const role = currentProperty?.role || membership?.org_role || "view_only";
-
-  // Web audience of the diesel manage tools: admins + staff, mst and security dashboards.
-  const canManage = canManageDieselFor(membership, propertyId);
-
-  const ADMIN_ROLES = ["property_admin", "org_super_admin", "org_admin", "master_admin", "owner"];
+  const { membership } = useAuth();
+  const property = membership?.properties?.find((p: any) => p.id === propertyId);
+  const role = String(property?.role || membership?.org_role || 'view_only');
+  const canManage = canManageDiesel(membership, propertyId);
   const canViewAnalytics = ADMIN_ROLES.includes(role);
-  // Org summary route checks canManageOrganization (org_super_admin / org_admin / admin / owner / master admin)
-  const ORG_ADMIN_ROLES = ["org_super_admin", "org_admin", "admin", "owner"];
-  const canViewOrgSummary = !!membership?.is_master_admin || ORG_ADMIN_ROLES.includes((membership?.org_role || "").toLowerCase());
+  const canViewOrgSummary = !!membership?.is_master_admin || ORG_ADMIN_ROLES.includes(String(membership?.org_role || '').toLowerCase());
+  const today = istToday();
 
-  const [period, setPeriod] = useState<Period>("today");
-  const [showSheet, setShowSheet] = useState(false);
-  const [showLoggersMenu, setShowLoggersMenu] = useState(false);
-  const [selectedGenForLogging, setSelectedGenForLogging] = useState<
-    string | null
-  >(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [showHistoryModal, setShowHistoryModal] = useState(false);
-  const [showGenConfigModal, setShowGenConfigModal] = useState(false);
-  const [editingGenerator, setEditingGenerator] = useState<
-    Generator | undefined
-  >(undefined);
-  const [showTariffModal, setShowTariffModal] = useState(false);
-
-
-  const handleDeleteGenerator = async (id: string) => {
-    Alert.alert(
-      "Delete Generator",
-      "Are you sure you want to delete this DG? This will hide it from the list. Past readings may still be kept.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              const res = await dieselService.deleteGenerator(id);
-              if (!res.success) throw new Error(String(res.error || "Failed to delete DG"));
-              refetch();
-            } catch (e: any) {
-              toast.fromError(e, "Couldn't delete the DG.");
-            }
-          },
-        },
-      ]
-    );
-  };
-
-  const handleDeleteReading = async (id: string) => {
-    Alert.alert(
-      "Delete Reading",
-      "Are you sure you want to delete this reading entry?",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: async () => {
-            setDeletingId(id);
-            try {
-              const reading = readings.find((r) => r.id === id);
-              if (!reading) throw new Error("Reading not found");
-
-              const delRes = await dieselService.deleteReading(id, propertyId as string);
-              if (!delRes.success) throw new Error(String(delRes.error || 'Delete failed'));
-
-              await refetch();
-            } catch (e: any) {
-              toast.fromError(e, "Couldn't delete the reading.");
-            } finally {
-              setDeletingId(null);
-            }
-          },
-        },
-      ],
-    );
-  };
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [logFor, setLogFor] = useState<Generator | null>(null);
+  const [menuFor, setMenuFor] = useState<Generator | null>(null);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const [showConfig, setShowConfig] = useState(false);
+  const [editingGen, setEditingGen] = useState<Generator | undefined>(undefined);
+  const [showTariff, setShowTariff] = useState(false);
 
   useEffect(() => {
-    if (mode === "history") setShowHistoryModal(true);
+    if (mode === 'history') setShowHistory(true);
   }, [mode]);
 
-  const fetchData = useCallback(async () => {
-    if (!propertyId) return { generators: [] as Generator[], readings: [] as DieselReading[], lastClosings: {} as Record<string, LastClosing>, tariffs: [] as any[], averages: {} as Record<string, number> };
+  const fetchData = useCallback(async (): Promise<DieselData> => {
+    if (!propertyId) return EMPTY;
     try {
-      // One scoped request for the property's tariffs (was one per generator)
       const result = await dieselService.fetchAll(propertyId);
       if (!result.success) throw new Error(String(result.error ?? 'Failed to fetch diesel data'));
       return { ...result.data, tariffs: result.data.tariffs || [], averages: result.data.averages || {} };
     } catch (e) {
-      console.error("Diesel fetch error:", e);
-      return { generators: [] as Generator[], readings: [] as DieselReading[], lastClosings: {} as Record<string, LastClosing>, tariffs: [] as any[], averages: {} as Record<string, number> };
+      console.error('Diesel fetch error:', e);
+      return EMPTY;
     }
   }, [propertyId]);
 
-  const { data, isLoading, refetch } = useServerQuery(
-    queryKeys.property.diesel(propertyId),
-    fetchData,
-    { staleTime: 1000 * 60 * 5, refetchOnMount: true }
-  );
+  const { data, isLoading, refetch } = useServerQuery(queryKeys.property.diesel(propertyId), fetchData, { staleTime: 1000 * 60 * 5, refetchOnMount: true });
+  const { refreshing, onRefresh } = usePullToRefresh(refetch);
+  const d = data ?? EMPTY;
+  const gens = d.generators;
+  const isActive = (g: Generator) => String(g.status || 'active').toLowerCase() !== 'inactive';
 
-  const generators = data?.generators ?? [];
-  const readings = data?.readings ?? [];
-  const lastClosings = data?.lastClosings ?? {};
-  const tariffs = data?.tariffs ?? [];
-  const averages: Record<string, number> = data?.averages ?? {};
-
-  // Spinner only for a user pull, never for background refetches.
-  const { refreshing: isRefreshing, onRefresh: handleRefresh } = usePullToRefresh(refetch);
-
-  // Throws on failure so DieselLoggerCard keeps the inputs and shows the error inline
-  // (same contract as the water / cafeteria / electricity save handlers).
-  const handleSaveReading = async (payload: any) => {
-    const litres = computeConsumedLitres(payload.opening_diesel_level, payload.diesel_added_litres, payload.closing_diesel_level);
-    const res = await dieselService.submitReading({
-      ...payload,
-      alert_status: computeDieselAlertStatus(litres, averages[payload.generator_id]),
+  const latest = useMemo(() => {
+    const m: Record<string, DieselReading> = {};
+    d.readings.forEach((r) => {
+      const cur = m[r.generator_id];
+      if (!cur || (r.reading_date || '') > (cur.reading_date || '') || ((r.reading_date || '') === (cur.reading_date || '') && (r.created_at || '') > (cur.created_at || ''))) m[r.generator_id] = r;
     });
+    return m;
+  }, [d.readings]);
+  const loggedToday = (id: string) => d.readings.some((r) => r.generator_id === id && r.reading_date === today);
+  const levelOf = (g: Generator) => Number(latest[g.id]?.closing_diesel_level ?? d.lastClosings[g.id]?.diesel ?? g.initial_diesel_level ?? 0) || 0;
+  const hoursOf = (g: Generator) => Number(latest[g.id]?.closing_hours ?? d.lastClosings[g.id]?.hours ?? g.initial_run_hours ?? 0) || 0;
+
+  const focus = gens.find((g) => g.id === focusId) ?? gens.find(isActive) ?? gens[0] ?? null;
+  const cap = Number(focus?.tank_capacity_litres) || 0;
+  const level = focus ? levelOf(focus) : 0;
+  const pct = cap > 0 ? Math.max(0, Math.min(100, (level / cap) * 100)) : 0;
+  const last = focus ? latest[focus.id] : undefined;
+  const lastRun = last ? Math.max(0, Number(last.closing_hours) - Number(last.opening_hours)) : 0;
+  const lastUsed = last ? Number(last.computed_consumed_litres ?? 0) : 0;
+  const burn = lastRun > 0 ? lastUsed / lastRun : null;
+
+  // Property totals (all DGs)
+  const sum = (rows: DieselReading[], f: (r: DieselReading) => number) => rows.reduce((s, r) => s + (Number(f(r)) || 0), 0);
+  const todayRows = d.readings.filter((r) => r.reading_date === today);
+  const usedToday = sum(todayRows, (r) => r.computed_consumed_litres ?? 0);
+  const hoursToday = sum(todayRows, (r) => Math.max(0, r.closing_hours - r.opening_hours));
+  const addedToday = sum(todayRows, (r) => r.diesel_added_litres ?? 0);
+  const mStart = monthStartYmd(today);
+  const thisMonth = sum(d.readings.filter((r) => r.reading_date >= mStart && r.reading_date <= today), (r) => r.computed_consumed_litres ?? 0);
+  // Month-to-date vs the same days of last month.
+  const lmStart = monthStartYmd(today, -1);
+  const lmSameDay = addDaysYmd(lmStart, Number(today.slice(8, 10)) - 1);
+  const lastMonthToDate = sum(d.readings.filter((r) => r.reading_date >= lmStart && r.reading_date <= lmSameDay && r.reading_date < mStart), (r) => r.computed_consumed_litres ?? 0);
+  const monthDelta = lastMonthToDate > 0 ? Math.round(((thisMonth - lastMonthToDate) / lastMonthToDate) * 100) : null;
+
+  const due = gens.filter((g) => isActive(g) && !loggedToday(g.id));
+  const activeTariffs = useMemo(() => pickActiveTariffs(d.tariffs, today), [d.tariffs, today]);
+
+  const saveLog = async (payload: DieselLogPayload, consumed: number) => {
+    const res = await dieselService.submitReading({ ...payload, alert_status: computeDieselAlertStatus(consumed, d.averages[payload.generator_id]) });
     if (!res.success) throw new Error(String(res.error || 'Failed to save reading'));
-    refetch();
+    await refetch();
   };
 
-  const handleOpenSheet = () => {
-    setShowSheet(true);
+  const deleteGen = (g: Generator) => {
+    Alert.alert('Delete generator', `Delete ${g.name}? It will be hidden from the list. Past readings may still be kept.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          const res = await dieselService.deleteGenerator(g.id);
+          if (!res.success) toast.fromError(res.error, "Couldn't delete the DG.");
+          else {
+            await refetch();
+            setToastMsg(`${g.name} deleted`);
+          }
+        },
+      },
+    ]);
   };
 
-  const periodDates = getPeriodDates(period);
-  const filteredReadings = readings.filter((r) => {
-    const d = r.reading_date || r.created_at;
-    return d >= periodDates.start && d <= periodDates.end + "T23:59:59";
-  });
-
-  const latestPerGen: Record<string, DieselReading> = {};
-  filteredReadings.forEach((r) => {
-    if (!latestPerGen[r.generator_id]) latestPerGen[r.generator_id] = r;
-  });
-
-  const periodGenStats = useMemo(() => {
-    const stats: Record<string, { hours: number; consumption: number }> = {};
-    generators.forEach((g) => {
-      stats[g.id] = { hours: 0, consumption: 0 };
-    });
-    filteredReadings.forEach((r) => {
-      if (stats[r.generator_id]) {
-        stats[r.generator_id].hours += r.closing_hours - r.opening_hours;
-        stats[r.generator_id].consumption += r.computed_consumed_litres ?? 0;
-      }
-    });
-    return stats;
-  }, [filteredReadings, generators]);
-
-  const latestGenReadings = useMemo(() => {
-    const result: Record<string, DieselReading> = {};
-    readings.forEach((r) => {
-      if (!result[r.generator_id]) result[r.generator_id] = r;
-    });
-    return result;
-  }, [readings]);
-
-  // Quick stats
-  const totalConsumption = filteredReadings.reduce(
-    (sum, r) => sum + (r.computed_consumed_litres ?? 0),
-    0,
-  );
-  const totalRunHours = filteredReadings.reduce(
-    (sum, r) => sum + (r.closing_hours - r.opening_hours),
-    0,
-  );
-  const lowFuelGens = generators.filter((g) => {
-    const latest = latestGenReadings[g.id];
-    const level =
-      latest?.closing_diesel_level ?? lastClosings[g.id]?.diesel ?? 0;
-    const cap = g.tank_capacity_litres ?? 1000;
-    return level / cap < 0.2;
-  });
+  const later = (fn: () => void) => setTimeout(fn, 260);
+  const go = (path: string) => router.push(`/property/${propertyId}/diesel/${path}` as any);
 
   return (
-    <View
-      style={[
-        styles.container,
-        { backgroundColor: colors.background, paddingBottom: Math.max(insets.bottom, 12) + 90 },
-      ]}
-    >
+    <View style={{ flex: 1, backgroundColor: OC.bg }}>
       <Stack.Screen options={{ headerShown: false }} />
-
-      {/* Top Navigation */}
-      <SafeBlurView
-        intensity={80}
-        tint={theme === "dark" ? "dark" : "light"}
-        style={[
-          styles.topNav,
-          {
-            backgroundColor: "transparent",
-            borderBottomColor: isDark ? "rgba(255, 255, 255, 0.08)" : colors.border,
-            paddingTop: Math.max(insets.top, 16),
-          },
-        ]}
+      <StatusBar barStyle="dark-content" />
+      <LinearGradient colors={[OC.bgTop, OC.bg]} style={StyleSheet.absoluteFill} />
+      <ScrollView
+        contentContainerStyle={{ paddingTop: insets.top + 14, paddingHorizontal: 20, paddingBottom: insets.bottom + 140, gap: 16 }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={OC.primary} />}
       >
-        <TouchableOpacity
-          onPress={() => router.back()}
-          activeOpacity={0.7}
-          style={[styles.backCircleBtn, !isDark && lightStyles.circleBtn]}
-        >
-          <Ionicons name="chevron-back" size={22} color={isDark ? "#FFFFFF" : colors.textPrimary} />
-        </TouchableOpacity>
-        <View style={styles.headerTitleContainer}>
-          <Text
-            style={[styles.headerTitleLine1, !isDark && { color: "#6B7280" }]}
-            numberOfLines={1}
-            adjustsFontSizeToFit={true}
-          >
-            Diesel
-          </Text>
-          <Text style={[styles.headerTitleLine2, !isDark && { color: colors.textPrimary }]}>Logger</Text>
-        </View>
-        <View style={{ flexDirection: "row", alignItems: "center" }}>
-          {canManage && (
-            <TouchableOpacity
-              style={[styles.headerCircularBtn, !isDark && lightStyles.circleBtn]}
-              onPress={() => {
-                setEditingGenerator(undefined);
-                setShowGenConfigModal(true);
-              }}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="add-outline" size={20} color={isDark ? "#FFFFFF" : colors.textPrimary} />
-            </TouchableOpacity>
-          )}
-          <TouchableOpacity
-            style={[styles.headerCircularBtn, !isDark && lightStyles.circleBtn]}
-            onPress={() => setShowHistoryModal(true)}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="time-outline" size={18} color={isDark ? "#FFFFFF" : colors.textPrimary} />
-          </TouchableOpacity>
-          {canViewAnalytics && (
-            <TouchableOpacity
-              style={[styles.headerCircularBtn, !isDark && lightStyles.circleBtn]}
-              onPress={() =>
-                router.push(`/property/${propertyId}/diesel/analytics` as any)
-              }
-              activeOpacity={0.7}
-            >
-              <Ionicons name="analytics-outline" size={18} color={isDark ? "#FFFFFF" : colors.textPrimary} />
-            </TouchableOpacity>
-          )}
-          {canManage && (
-            <TouchableOpacity
-              style={[styles.headerCircularBtn, !isDark && lightStyles.circleBtn]}
-              onPress={() => setShowTariffModal(true)}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="bar-chart-outline" size={18} color={isDark ? "#FFFFFF" : colors.textPrimary} />
-            </TouchableOpacity>
-          )}
-        </View>
-      </SafeBlurView>
-
-
-      {isLoading && !data ? (
-        <LoadingState variant="cards" count={3} style={{ padding: 16 }} />
-      ) : (
-        <FlashList
-          data={generators}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          refreshControl={
-            <RefreshControl
-              refreshing={isRefreshing}
-              onRefresh={handleRefresh}
-              tintColor={colors.primary}
-            />
-          }
-          estimatedItemSize={180}
-          ListHeaderComponent={
+        <PageHead
+          eyebrow={`${property?.name || 'Property'} · Today`}
+          title="Diesel and DG"
+          right={
             <>
-              {/* Web parity: register view, tag quick-log, org-wide summary (org admins) */}
-              <View style={styles.quickActions}>
-                <TouchableOpacity
-                  style={[styles.quickAction, { borderColor: colors.border, backgroundColor: colors.card }]}
-                  onPress={() => router.push(`/property/${propertyId}/diesel/register` as any)}
-                  activeOpacity={0.7}
-                >
-                  <Ionicons name="grid-outline" size={15} color={colors.primary} />
-                  <Text style={[styles.quickActionText, { color: colors.text }]}>Register</Text>
-                </TouchableOpacity>
-                {/* Web DieselStaffDashboard "Spreadsheet" view, phone layout */}
-                <TouchableOpacity
-                  style={[styles.quickAction, { borderColor: colors.border, backgroundColor: colors.card }]}
-                  onPress={() => router.push(`/property/${propertyId}/diesel/spreadsheet` as any)}
-                  activeOpacity={0.7}
-                >
-                  <Ionicons name="create-outline" size={15} color={colors.primary} />
-                  <Text style={[styles.quickActionText, { color: colors.text }]}>Spreadsheet</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.quickAction, { borderColor: colors.border, backgroundColor: colors.card }]}
-                  onPress={() => router.push(`/property/${propertyId}/diesel/scan` as any)}
-                  activeOpacity={0.7}
-                >
-                  <Ionicons name="qr-code-outline" size={15} color={colors.primary} />
-                  <Text style={[styles.quickActionText, { color: colors.text }]}>Scan Tag</Text>
-                </TouchableOpacity>
-                {canViewOrgSummary && (
-                  <TouchableOpacity
-                    style={[styles.quickAction, { borderColor: colors.border, backgroundColor: colors.card }]}
-                    onPress={() => router.push(`/property/${propertyId}/diesel/org-summary` as any)}
-                    activeOpacity={0.7}
-                  >
-                    <Ionicons name="business-outline" size={15} color={colors.primary} />
-                    <Text style={[styles.quickActionText, { color: colors.text }]}>All Properties</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-              <Text style={[styles.sectionTitle, { color: colors.text }]}>
-                DG Sets
-              </Text>
+              <RoundBtn icon={CalendarDays} label="Logbook" onPress={() => setShowHistory(true)} />
+              <RoundBtn icon={MoreHorizontal} label="More tools" onPress={() => setToolsOpen(true)} />
             </>
           }
-          ListEmptyComponent={
-            <View
-              style={[
-                styles.emptyCard,
-                { backgroundColor: colors.card, borderColor: colors.border },
-              ]}
-            >
-              <Fuel size={36} color={colors.textTertiary} />
-              <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-                No generators configured
-              </Text>
-              <Text
-                style={[styles.emptySubtext, { color: colors.textTertiary }]}
-              >
-                Add generators from the web dashboard
-              </Text>
-            </View>
-          }
-          ListFooterComponent={
-            <>
-              {/* Recent Readings */}
-              <RecentReadingsList
-                readings={filteredReadings}
-                generators={generators}
-                colors={colors}
-                onDelete={canManage ? handleDeleteReading : undefined}
-                deletingId={deletingId}
-              />
-              {readings.length > 0 && (
-                <TouchableOpacity
-                  style={[styles.viewHistoryBtn]}
-                  onPress={() => setShowHistoryModal(true)}
-                >
-                  <Text
-                    style={[
-                      styles.viewHistoryBtnText,
-                      { color: colors.primary },
-                    ]}
-                  >
-                    View Full History
-                  </Text>
-                </TouchableOpacity>
-              )}
-              <View style={{ height: 100 }} />
-            </>
-          }
-          renderItem={({ item: gen }) => (
-            <View style={{ marginBottom: 12 }}>
-              <DieselLoggerCard
-                generator={gen}
-                readings={readings}
-                tariffs={tariffs?.filter((t: any) => t.generator_id === gen.id) || []}
-                onSaveReading={handleSaveReading}
-                onDelete={canManage ? handleDeleteGenerator : undefined}
-                colors={colors}
-                isDark={isDark}
-                onEdit={
-                  canManage
-                    ? () => {
-                        setEditingGenerator(gen);
-                        setShowGenConfigModal(true);
-                      }
-                    : undefined
-                }
-              />
-            </View>
-          )}
         />
-      )}
 
-      {/* Full History (web DieselHistoryModal: month logbook, inline edit, bulk delete, export/import) */}
+        {isLoading && !data ? (
+          <ActivityIndicator color={OC.primary} style={{ marginTop: 60 }} />
+        ) : gens.length === 0 ? (
+          <View style={s.card}>
+            <EmptyState icon={Fuel} title="No generators configured" sub={canManage ? 'Add the first DG to start the daily log.' : 'Ask your property admin to add a DG.'} />
+            {canManage ? (
+              <Pressable style={s.cta} onPress={() => { setEditingGen(undefined); setShowConfig(true); }} accessibilityRole="button">
+                <Plus size={18} color="#fff" />
+                <Text style={s.ctaText}>Add generator</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : (
+          <>
+            {gens.length > 1 ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20, marginBottom: -4 }} contentContainerStyle={{ paddingHorizontal: 20 }}>
+                {gens.map((g) => (
+                  <FilterChip key={g.id} label={g.name} active={focus?.id === g.id} onPress={() => setFocusId(g.id)} />
+                ))}
+              </ScrollView>
+            ) : null}
+
+            {/* Tank card (per generator) */}
+            {focus ? (
+              <View style={[s.card, { flexDirection: 'row', padding: 18 }]}>
+                <View style={s.tank}>
+                  <LinearGradient colors={['#8FA9AE', '#6F8D94']} style={[s.tankFill, { height: `${cap > 0 ? Math.max(3, pct) : 0}%` }]} />
+                  {Array.from({ length: 9 }).map((_, i) => (
+                    <View key={i} style={[s.tick, { top: `${8 + i * 10.5}%`, width: i % 2 === 0 ? 22 : 12 }]} />
+                  ))}
+                  <Text style={[s.tankPct, { top: `${Math.max(12, Math.min(70, 100 - pct - 14))}%` }]}>{cap > 0 ? `${Math.round(pct)}%` : '—'}</Text>
+                </View>
+                <View style={{ flex: 1, marginLeft: 18, justifyContent: 'center' }}>
+                  <Text style={s.eyebrow}>Tank level · {focus.name}</Text>
+                  <Text style={s.tankBig} numberOfLines={1} adjustsFontSizeToFit>
+                    {fmtFlex(level, 1)} L
+                  </Text>
+                  <Text style={s.muted}>{cap > 0 ? `of ${fmtFlex(cap)} L capacity` : 'tank capacity not set'}</Text>
+                  <View style={s.hr} />
+                  <Text style={s.muted}>Last logged</Text>
+                  <Text style={s.tankMid} numberOfLines={1} adjustsFontSizeToFit>
+                    {last ? (last.reading_date === today ? 'Today' : last.reading_date === addDaysYmd(today, -1) ? 'Yesterday' : fmtDay(last.reading_date, { day: 'numeric', month: 'short' })) : 'Never'}
+                  </Text>
+                  <Text style={[s.muted, { marginTop: 10 }]}>Burn rate</Text>
+                  <Text style={s.tankMid}>{burn != null ? `${fmtFlex(burn, 1)} L / hr` : '—'}</Text>
+                </View>
+              </View>
+            ) : null}
+
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Tile label="Used today" value={`${fmtFlex(usedToday, 1)} L`} sub={`${fmtFlex(hoursToday, 1)} hrs run`} />
+              <Tile label="Added today" value={`${addedToday > 0 ? '+' : ''}${fmtFlex(addedToday, 1)} L`} sub={addedToday > 0 ? 'refill logged' : 'no refill'} />
+              <Tile label="This month" value={`${fmtFlex(thisMonth, 0)} L`} sub={monthDelta != null ? `${monthDelta > 0 ? '+' : ''}${monthDelta}% vs last` : 'no last month'} />
+            </View>
+
+            {due.length ? (
+              <NavyBanner
+                text={due.length === 1 ? `${due[0].name} daily log not committed` : `${due[0].name} and ${due.length - 1} more not committed`}
+                action="Log"
+                onAction={() => setLogFor(due[0])}
+              />
+            ) : null}
+
+            <Eyebrow right="Register" onRight={() => go('register')}>
+              Generators
+            </Eyebrow>
+            <View style={s.list}>
+              {gens.map((g, i) => {
+                const active = isActive(g);
+                const logged = loggedToday(g.id);
+                return (
+                  <Appear key={g.id} index={i}>
+                    <Pressable onPress={() => setMenuFor(g)} style={({ pressed }) => [s.genRow, i > 0 && s.sep, pressed && { opacity: 0.8 }]} accessibilityRole="button" accessibilityLabel={`${g.name}, ${active ? 'active' : 'inactive'}`}>
+                      <View style={s.genIcon}>
+                        <Fuel size={24} color="#fff" />
+                      </View>
+                      <View style={{ flex: 1, marginLeft: 14 }}>
+                        <Text style={s.genName} numberOfLines={1}>
+                          {g.make ? `${g.name} · ${g.make}` : g.name}
+                        </Text>
+                        <Text style={s.genSub} numberOfLines={1}>
+                          {[g.capacity_kva ? `${fmtFlex(g.capacity_kva)} KVA` : null, `run ${fmtFlex(hoursOf(g), 1)} h`, logged ? 'logged today' : null].filter(Boolean).join(' · ')}
+                        </Text>
+                      </View>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+                        <View style={[s.ring, { borderColor: active ? OC.text : OC.textSoft }]} />
+                        <Text style={[s.status, !active && { color: OC.textSoft }]}>{active ? 'Active' : 'Inactive'}</Text>
+                      </View>
+                      <ChevronRight size={18} color={OC.textSoft} style={{ marginLeft: 8 }} />
+                    </Pressable>
+                  </Appear>
+                );
+              })}
+            </View>
+          </>
+        )}
+      </ScrollView>
+
+      <NavyToast message={toastMsg} onDone={() => setToastMsg(null)} />
+
+      {/* Generator actions */}
+      <OpsSheet visible={!!menuFor} onClose={() => setMenuFor(null)} title={menuFor ? (menuFor.make ? `${menuFor.name} · ${menuFor.make}` : menuFor.name) : ''}>
+        {menuFor ? (
+          <View>
+            <Text style={[s.genSub, { marginTop: -6, marginBottom: 8 }]}>
+              {[menuFor.capacity_kva ? `${fmtFlex(menuFor.capacity_kva)} KVA` : null, menuFor.tank_capacity_litres ? `tank ${fmtFlex(menuFor.tank_capacity_litres)} L` : 'tank capacity not set', activeTariffs[menuFor.id] ? `₹${fmtFlex(activeTariffs[menuFor.id].cost_per_litre, 2)}/L` : 'no active tariff'].filter(Boolean).join(' · ')}
+            </Text>
+            <SheetAction icon={ClipboardPen} label={loggedToday(menuFor.id) ? "Edit today's daily log" : 'Daily log'} sub="Run hours, energy, closing level, added" onPress={() => { const g = menuFor; setMenuFor(null); later(() => setLogFor(g)); }} />
+            <SheetAction icon={History} label="Logbook" sub="Month view, edit, export" onPress={() => { setMenuFor(null); later(() => setShowHistory(true)); }} />
+            {canManage ? <SheetAction icon={Pencil} label="Edit generator" onPress={() => { const g = menuFor; setMenuFor(null); later(() => { setEditingGen(g); setShowConfig(true); }); }} /> : null}
+            {canManage ? <SheetAction icon={Trash2} label="Delete generator" danger onPress={() => { const g = menuFor; setMenuFor(null); later(() => deleteGen(g)); }} /> : null}
+          </View>
+        ) : null}
+      </OpsSheet>
+
+      {/* More tools (old header buttons + quick actions) */}
+      <OpsSheet visible={toolsOpen} onClose={() => setToolsOpen(false)} title="Diesel tools">
+        <ScrollView>
+          <SheetAction icon={BookOpen} label="Logbook" sub="History, edit, import, export" onPress={() => { setToolsOpen(false); later(() => setShowHistory(true)); }} />
+          <SheetAction icon={Grid3x3} label="Register" onPress={() => { setToolsOpen(false); go('register'); }} />
+          <SheetAction icon={Grid3x3} label="Spreadsheet" sub="Month grid per DG" onPress={() => { setToolsOpen(false); go('spreadsheet'); }} />
+          <SheetAction icon={QrCode} label="Scan tag" sub="Quick log from the DG's QR tag" onPress={() => { setToolsOpen(false); go('scan'); }} />
+          {canViewOrgSummary ? <SheetAction icon={Building2} label="All properties" onPress={() => { setToolsOpen(false); go('org-summary'); }} /> : null}
+          {canManage ? <SheetAction icon={IndianRupee} label="Fuel costs" sub="Tariff per DG" onPress={() => { setToolsOpen(false); later(() => setShowTariff(true)); }} /> : null}
+          {canManage ? <SheetAction icon={Plus} label="Add generator" onPress={() => { setToolsOpen(false); later(() => { setEditingGen(undefined); setShowConfig(true); }); }} /> : null}
+          {canViewAnalytics ? <SheetAction icon={LineChart} label="Analytics" onPress={() => { setToolsOpen(false); go('analytics'); }} /> : null}
+        </ScrollView>
+      </OpsSheet>
+
+      <DieselLogFlow
+        visible={!!logFor}
+        onClose={() => setLogFor(null)}
+        generator={logFor}
+        readings={d.readings}
+        tariffs={d.tariffs}
+        average={logFor ? d.averages[logFor.id] : null}
+        onSave={saveLog}
+        onCommitted={setToastMsg}
+      />
+
       <DieselHistoryModal
-        visible={showHistoryModal}
-        onClose={() => setShowHistoryModal(false)}
+        visible={showHistory}
+        onClose={() => setShowHistory(false)}
         propertyId={propertyId as string}
-        generators={generators}
-        colors={colors}
+        generators={gens as any}
+        colors={LIGHT}
         canManage={canManage}
-        averages={averages}
-        onDataChange={() => { refetch(); }}
-      />
-
-      <LoggersMenu
-        visible={showLoggersMenu}
-        onClose={() => setShowLoggersMenu(false)}
-        propertyId={propertyId!}
-      />
-
-
-
-      <GeneratorConfigModal
-        visible={showGenConfigModal}
-        onClose={() => {
-          setShowGenConfigModal(false);
-          setEditingGenerator(undefined);
+        averages={d.averages}
+        onDataChange={() => {
+          refetch();
         }}
-        onSuccess={async () => { await refetch(); }}
-        propertyId={propertyId!}
-        existingGenerator={editingGenerator}
       />
-
-      <DGTariffModal
-        visible={showTariffModal}
-        onClose={() => setShowTariffModal(false)}
-        propertyId={propertyId!}
-        generators={generators}
+      <GeneratorConfigModal
+        visible={showConfig}
+        onClose={() => {
+          setShowConfig(false);
+          setEditingGen(undefined);
+        }}
+        onSuccess={async () => {
+          await refetch();
+        }}
+        propertyId={propertyId as string}
+        existingGenerator={editingGen as any}
       />
+      <DGTariffModal visible={showTariff} onClose={() => setShowTariff(false)} propertyId={propertyId as string} generators={gens as any} />
     </View>
   );
 }
 
-// ─── Styles ───────────────────────────────────────────────────────────────────
+function Tile({ label, value, sub }: { label: string; value: string; sub: string }) {
+  return (
+    <View style={s.tile}>
+      <Text style={s.muted} numberOfLines={1}>
+        {label}
+      </Text>
+      <Text style={s.tileVal} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+        {value}
+      </Text>
+      <Text style={s.tileSub} numberOfLines={1}>
+        {sub}
+      </Text>
+    </View>
+  );
+}
 
-// Light-mode overrides for the dark-tuned header buttons (dark keeps `styles` as-is).
-const lightStyles = StyleSheet.create({
-  circleBtn: {
-    backgroundColor: "rgba(15, 23, 42, 0.04)",
-    borderColor: "rgba(15, 23, 42, 0.10)",
-  },
-});
-
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  quickActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 14 },
-  quickAction: { flexDirection: "row", alignItems: "center", gap: 6, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 },
-  quickActionText: { fontSize: 12, fontFamily: "Urbanist-Bold" },
-  loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
-  scrollContent: { padding: 16 },
-
-  // Header
-  header: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 16,
-  },
-  headerTitle: {
-    fontSize: 26,
-    fontFamily: "Poppins-Bold",
-    color: "#FFFFFF",
-    letterSpacing: -0.3,
-  },
-  headerSubtitle: {
-    fontSize: 13,
-    fontFamily: "Urbanist-Medium",
-    color: "rgba(255,255,255,0.65)",
-    marginTop: 2,
-  },
-  periodRow: { flexDirection: "row", gap: 8, marginTop: 14 },
-  periodBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 20,
-    backgroundColor: "rgba(255,255,255,0.15)",
-  },
-  periodBtnActive: { backgroundColor: "rgba(255,255,255,0.9)" },
-  periodBtnText: {
-    fontSize: 13,
-    fontFamily: "Urbanist-Bold",
-    color: "rgba(255,255,255,0.8)",
-  },
-  periodBtnTextActive: { color: "#1A2332" },
-  quickStatsRow: {
-    flexDirection: "row",
-    gap: 16,
-    marginTop: 12,
-    alignItems: "center",
-  },
-  quickStat: { flexDirection: "row", alignItems: "center", gap: 5 },
-  quickStatText: {
-    fontSize: 12,
-    fontFamily: "Urbanist-Medium",
-    color: "rgba(255,255,255,0.75)",
-  },
-  analyticsBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    marginLeft: "auto",
-  },
-  analyticsBtnText: {
-    fontSize: 12,
-    fontFamily: "Urbanist-Bold",
-    color: "rgba(255,255,255,0.9)",
-  },
-  lowFuelAlertRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginTop: 8,
-  },
-  lowFuelAlertText: {
-    fontSize: 12,
-    fontFamily: "Urbanist-Medium",
-    color: "#FFE082",
-  },
-
-  // Log FAB
-  logFab: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingVertical: 14,
-    borderRadius: 14,
-    marginBottom: 20,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
-    elevation: 5,
-  },
-  logFabText: { fontSize: 16, fontFamily: "Poppins-Bold", color: "#FFFFFF" },
-
-  // Section
-  sectionTitle: { fontSize: 16, fontFamily: "Poppins-Bold", marginBottom: 12 },
-
-  // Generator Cards
-  genCardsList: { gap: 12 },
-  genCard: {
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 16,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 1,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  genCardHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    marginBottom: 12,
-  },
-  genCardHeaderLeft: { flex: 1 },
-  genCardName: { fontSize: 16, fontFamily: "Poppins-Bold" },
-  genCardMeta: { fontSize: 12, fontFamily: "Urbanist-Medium", marginTop: 2 },
-  genStatusBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 12,
-  },
-  genStatusDot: { width: 6, height: 6, borderRadius: 3 },
-  genStatusText: { fontSize: 11, fontFamily: "Urbanist-Bold" },
-  genCardFuel: { marginBottom: 12 },
-  genCardFuelHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginBottom: 6,
-  },
-  genCardFuelLabel: { fontSize: 12, fontFamily: "Urbanist-Medium" },
-  genCardFooter: { flexDirection: "row", alignItems: "center", gap: 12 },
-  genCardFooterItem: { flexDirection: "row", alignItems: "center", gap: 4 },
-  genCardFooterText: { fontSize: 11, fontFamily: "Urbanist-Medium" },
-
-  // Gauge
-  gaugeTrack: { borderRadius: 6, overflow: "hidden" },
-  gaugeFill: {},
-  gaugeLabel: { fontSize: 11, fontFamily: "Urbanist-Medium", marginTop: 3 },
-
-  // Recent
-  recentSection: { marginTop: 24 },
-  recentSectionTitle: {
-    fontSize: 16,
-    fontFamily: "Poppins-Bold",
-    marginBottom: 12,
-  },
-  readingRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-  },
-  readingRowLeft: { flex: 1 },
-  readingGenName: { fontSize: 14, fontFamily: "Poppins-Bold" },
-  readingTime: { fontSize: 11, fontFamily: "Urbanist-Medium", marginTop: 2 },
-  readingRowRight: { alignItems: "flex-end" },
-  readingValue: { fontSize: 14, fontFamily: "Poppins-Bold" },
-  readingSub: { fontSize: 11, fontFamily: "Urbanist-Medium", marginTop: 2 },
-
-  // Empty
-  emptyCard: {
-    borderRadius: 16,
-    borderWidth: 1,
-    borderStyle: "dashed",
-    padding: 32,
-    alignItems: "center",
-    gap: 8,
-  },
-  emptyText: { fontSize: 15, fontFamily: "Urbanist-Medium" },
-  emptySubtext: { fontSize: 12, fontFamily: "Urbanist-Regular" },
-
-  // Bottom Sheet
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    justifyContent: "flex-end",
-  },
-  sheetContent: {
-    backgroundColor: "#FFF",
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 20,
-    maxHeight: "90%",
-  },
-  sheetHeaderRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: "#E2E8F0",
-  },
-  sheetHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 20,
-  },
-  sheetTitle: { fontSize: 20, fontFamily: "Poppins-Bold" },
-  fieldLabel: {
-    fontSize: 12,
-    fontFamily: "Urbanist-Bold",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-    marginBottom: 6,
-    marginTop: 14,
-  },
-  picker: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    padding: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  pickerText: { fontSize: 15, fontFamily: "Urbanist-Medium" },
-  pickerDropdown: {
-    borderRadius: 12,
-    borderWidth: 1,
-    marginTop: 4,
-    overflow: "hidden",
-  },
-  pickerOption: { padding: 12, paddingHorizontal: 16 },
-  pickerOptionText: { fontSize: 14, fontFamily: "Urbanist-Medium" },
-  openingInfo: {
-    flexDirection: "row",
-    gap: 16,
-    padding: 12,
-    borderRadius: 10,
-    marginTop: 14,
-  },
-  openingItem: { flex: 1 },
-  openingLabel: { fontSize: 11, fontFamily: "Urbanist-Medium" },
-  openingValue: { fontSize: 18, fontFamily: "Poppins-Bold", marginTop: 2 },
-  input: {
-    padding: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-    fontSize: 15,
-    fontFamily: "Urbanist-Medium",
-  },
-  notesInput: { height: 80, textAlignVertical: "top" },
-  consumedBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    padding: 12,
-    borderRadius: 10,
-    marginTop: 14,
-  },
-  consumedText: { fontSize: 14, fontFamily: "Urbanist-Bold" },
-  submitBtn: {
-    padding: 16,
-    borderRadius: 14,
-    alignItems: "center",
-    marginTop: 20,
-  },
-  submitBtnText: { fontSize: 16, fontFamily: "Poppins-Bold", color: "#FFFFFF" },
-  topNav: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-    zIndex: 10,
-  },
-  backCircleBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: "rgba(255, 255, 255, 0.08)",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.1)",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  headerTitleContainer: {
-    flex: 1,
-    marginLeft: 12,
-    justifyContent: "center",
-  },
-  headerTitleLine1: {
-    fontSize: 14,
-    fontFamily: "Urbanist-Bold",
-    color: "rgba(255, 255, 255, 0.5)",
-    textTransform: "uppercase",
-    letterSpacing: 0.8,
-  },
-  headerTitleLine2: {
-    fontSize: 22,
-    fontFamily: "Poppins-Bold",
-    color: "#FFFFFF",
-    letterSpacing: -0.5,
-    marginTop: -2,
-  },
-  headerCircularBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: "rgba(255, 255, 255, 0.08)",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.1)",
-    justifyContent: "center",
-    alignItems: "center",
-    marginLeft: 6,
-  },
-  paramCard: {
-    borderRadius: 16,
-    padding: 16,
-    marginHorizontal: 16,
-    marginTop: 16,
-    marginBottom: 10,
-  },
-  paramHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginBottom: 12,
-  },
-  paramTitle: {
-    fontSize: 12,
-    fontFamily: "Urbanist-Bold",
-    color: "rgba(255, 255, 255, 0.5)",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-  },
-  paramSelectorContainer: {
-    flexDirection: "row",
-    backgroundColor: "rgba(255, 255, 255, 0.04)",
-    borderRadius: 12,
-    padding: 4,
-    marginBottom: 14,
-  },
-  paramSelectorBtn: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: 8,
-    alignItems: "center",
-  },
-  paramSelectorBtnActive: {
-    backgroundColor: "#FFFFFF",
-  },
-  paramSelectorBtnText: {
-    fontSize: 13,
-    fontFamily: "Urbanist-Bold",
-    color: "rgba(255, 255, 255, 0.6)",
-  },
-  paramSelectorBtnTextActive: {
-    color: "#0F1521",
-  },
-  oilUsedRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 8,
-  },
-  oilUsedLabel: {
-    fontSize: 14,
-    fontFamily: "Urbanist-Medium",
-    color: "rgba(255, 255, 255, 0.5)",
-  },
-  oilUsedValue: {
-    fontSize: 14,
-    fontFamily: "Urbanist-Bold",
-    color: "#FFFFFF",
-    marginLeft: 8,
-  },
-  liveRankRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginTop: 4,
-  },
-  liveRankText: {
-    fontSize: 13,
-    fontFamily: "Urbanist-Medium",
-    color: "#FBBF24",
-  },
-  bottomNav: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    borderTopWidth: 1,
-  },
-  navItem: {
-    alignItems: "center",
-    justifyContent: "center",
-    width: 60,
-  },
-  navItemCenter: {
-    alignItems: "center",
-    justifyContent: "center",
-    width: 60,
-  },
-  navIconWrapper: {
-    width: 44,
-    height: 32,
-    borderRadius: 16,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 4,
-  },
-  centerFab: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    justifyContent: "center",
-    alignItems: "center",
-    shadowColor: "#3B82F6",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.3,
-    shadowRadius: 12,
-    elevation: 8,
-  },
-  navText: {
-    fontSize: 10,
-    fontWeight: "700",
-    letterSpacing: 0.5,
-  },
-
-  // History modal
-  historyModalContainer: { flex: 1 },
-  historyModalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    padding: 20,
-    paddingTop: Math.max(60, 20),
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.08)',
-  },
-  historyModalTitle: { fontSize: 20, fontFamily: 'Poppins-Bold' },
-  historyModalSub: { fontSize: 12, fontFamily: 'Urbanist-Medium', marginTop: 4 },
-  historyCloseBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.06)', justifyContent: 'center', alignItems: 'center' },
-  historyMonthLabel: { fontSize: 13, fontFamily: 'Poppins-Bold', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 12, marginLeft: 40 },
-  timelineDot: { width: 10, height: 10, borderRadius: 5, marginTop: 22 },
-  timelineLine: { width: 2, flex: 1, marginTop: 4 },
-  historyCard: {
-    flex: 1,
-    borderRadius: 16,
-    overflow: 'hidden',
-    borderWidth: 1,
-    padding: 14,
-    marginBottom: 12,
-  },
-  historyCardName: { fontSize: 15, fontFamily: 'Poppins-Bold' },
-  historyCardDate: { fontSize: 11, fontFamily: 'Urbanist-Medium', marginTop: 2 },
-  viewHistoryBtn: {
-    alignItems: "center",
-    paddingVertical: 12,
-    marginTop: 4,
-  },
-  viewHistoryBtnText: {
-    fontSize: 13,
-    fontFamily: "Poppins-Bold",
-  },
-
-  // Custom Date Picker
-  customDatePickerContainer: {
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 16,
-    marginTop: 12,
-  },
-  customDateHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 12,
-  },
-  customDateNavBtn: {
-    padding: 6,
-  },
-  customDateTitle: {
-    fontSize: 16,
-    fontFamily: "Poppins-Bold",
-  },
-  customDateGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-  },
-  customDateCell: {
-    width: "14.28%",
-    aspectRatio: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  customDateDayLabel: {
-    fontSize: 11,
-    fontFamily: "Urbanist-Bold",
-  },
-  customDateDayBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  customDateDayText: {
-    fontSize: 14,
-    fontFamily: "Urbanist-Bold",
-  },
+const s = StyleSheet.create({
+  eyebrow: { fontFamily: OF.display, fontSize: 12, letterSpacing: 1.3, color: LK.eyebrow, textTransform: 'uppercase' },
+  card: { backgroundColor: '#fff', borderRadius: 26, ...shadowCard },
+  cta: { flexDirection: 'row', gap: 8, alignSelf: 'center', alignItems: 'center', backgroundColor: LK.navy, borderRadius: 16, paddingHorizontal: 18, height: 48, marginBottom: 16 },
+  ctaText: { fontFamily: OF.display, fontSize: 14.5, color: '#fff' },
+  tank: { width: 118, height: 230, borderRadius: 40, borderWidth: 3, borderColor: '#E3EAEC', backgroundColor: '#E6EEEF', overflow: 'hidden' },
+  tankFill: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  tick: { position: 'absolute', right: 0, height: 2, backgroundColor: 'rgba(90,115,122,0.55)' },
+  tankPct: { position: 'absolute', left: 0, right: 14, textAlign: 'center', fontFamily: OF.display, fontSize: 22, color: OC.text },
+  tankBig: { fontFamily: OF.display, fontSize: 30, lineHeight: 38, color: OC.text, marginTop: 4 },
+  tankMid: { fontFamily: OF.display, fontSize: 20, color: OC.text, marginTop: 2 },
+  muted: { fontFamily: OF.body, fontWeight: '600', fontSize: 13, color: '#8EA2B5' },
+  hr: { height: 1, backgroundColor: OC.hairline, marginVertical: 12 },
+  tile: { flex: 1, backgroundColor: '#fff', borderRadius: 22, padding: 14, ...shadowCard },
+  tileVal: { fontFamily: OF.display, fontSize: 21, color: OC.text, marginTop: 6 },
+  tileSub: { fontFamily: OF.body, fontWeight: '600', fontSize: 12, color: '#8EA2B5', marginTop: 4 },
+  list: { backgroundColor: '#fff', borderRadius: 24, overflow: 'hidden', ...shadowCard },
+  genRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14 },
+  sep: { borderTopWidth: 1, borderTopColor: OC.hairline },
+  genIcon: { width: 52, height: 52, borderRadius: 16, backgroundColor: '#6F8A90', alignItems: 'center', justifyContent: 'center' },
+  genName: { fontFamily: OF.display, fontSize: 15.5, color: OC.text },
+  genSub: { fontFamily: OF.body, fontWeight: '600', fontSize: 13, color: '#8EA2B5', marginTop: 2 },
+  ring: { width: 11, height: 11, borderRadius: 6, borderWidth: 2 },
+  status: { fontFamily: OF.display, fontSize: 14, color: OC.text },
 });

@@ -85,9 +85,15 @@ export async function saveReadingEdit(
   if ([closingHours, closingKwh, closingLevel, added].some((v) => !Number.isFinite(v))) message = 'Enter valid numbers';
   else if (closingHours < original.opening_hours) message = 'Closing hours cannot be less than opening hours';
   else if (original.opening_kwh != null && closingKwh < original.opening_kwh) message = 'Closing kWh cannot be less than opening kWh';
-  else if (opts.tankCapacity && closingLevel > opts.tankCapacity) message = `Closing diesel level exceeds tank capacity (${opts.tankCapacity} L)`;
   else if (added < 0) message = 'Added litres cannot be negative';
-  else if (closingLevel > openingLevel + added) message = `Closing level cannot exceed opening + added (${openingLevel + added} L)`;
+  else if (closingLevel < 0) message = 'Closing level cannot be negative';
+  // Owner decision 2026-11-20 (web parity): over tank capacity and closing above opening + added only warn.
+  const warning =
+    opts.tankCapacity && closingLevel > opts.tankCapacity
+      ? `Closing level is above tank capacity (${opts.tankCapacity} L)`
+      : closingLevel > openingLevel + added
+        ? `Closing level is above opening + added (${openingLevel + added} L)`
+        : null;
   if (message) {
     toast.warning("Can't save", message);
     return false;
@@ -114,6 +120,7 @@ export async function saveReadingEdit(
     toast.fromError(res.error, "Couldn't update the reading.");
     return false;
   }
+  if (warning) toast.warning('Saved with a warning', warning);
   return true;
 }
 
