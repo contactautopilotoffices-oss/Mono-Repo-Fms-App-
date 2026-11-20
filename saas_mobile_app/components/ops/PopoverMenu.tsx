@@ -65,7 +65,9 @@ export default function PopoverMenu({
   if (!anchor || groups.length === 0) return null;
 
   const below = anchor.y + anchor.height / 2 < H / 2;
-  const right = Math.max(12, W - (anchor.x + anchor.width));
+  // Open toward the middle of the screen: right-side triggers align right, left-side triggers align left.
+  const onLeft = anchor.x + anchor.width / 2 < W / 2;
+  const side = onLeft ? { left: Math.min(Math.max(12, anchor.x), W - MENU_W - 12) } : { right: Math.max(12, W - (anchor.x + anchor.width)) };
   const maxH = below ? H - (anchor.y + anchor.height + 8) - insets.bottom - 16 : anchor.y - 8 - insets.top - 8;
   const pos = below ? { top: anchor.y + anchor.height + 8 } : { bottom: H - anchor.y + 8 };
 
@@ -84,7 +86,7 @@ export default function PopoverMenu({
       <Animated.View
         entering={below ? growDown : growUp}
         exiting={FadeOut.duration(120)}
-        style={[s.wrap, pos, { right, maxHeight: Math.max(160, maxH), transformOrigin: below ? 'top right' : 'bottom right' } as any]}
+        style={[s.wrap, pos, side, { maxHeight: Math.max(160, maxH), transformOrigin: `${below ? 'top' : 'bottom'} ${onLeft ? 'left' : 'right'}` } as any]}
       >
         {/* Real blur on iOS; Android's blur shows artifacts through the panel, so it gets a solid frosted white. */}
         {Platform.OS === 'ios' ? <SafeBlurView intensity={60} tint="light" style={StyleSheet.absoluteFill} /> : null}

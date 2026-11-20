@@ -410,6 +410,12 @@ function TicketDetailScreen() {
         return null;
       }
 
+      // A failed load (offline, timeout, 5xx) must be an error, not "no ticket": returning null here made
+      // React Query cache null as fresh for 5 min, so "Request Not Found" stuck after the connection came back.
+      const code = String((detailsRes.error as any)?.code ?? '');
+      if (detailsRes.error && !['403', '404'].includes(code)) {
+        throw new Error(detailsRes.error.message || 'Failed to load request');
+      }
       if (detailsRes.error || !ticketData) {
         console.error('[fetchTicket] Server fetch returned error/empty:', detailsRes.error);
         if (!initialTicket && !ticket) {
@@ -479,12 +485,12 @@ function TicketDetailScreen() {
 
     } catch (err) {
       console.error('[fetchTicket] Unexpected error:', err);
-      toast.fromError(err, "Couldn't reload this request. Pull down to try again.");
-      return null;
+      // Rethrow so React Query keeps any data it had, retries, and refetches on reconnect.
+      throw err;
     }
   }, [propertyId, id, session]);
 
-  const { data, refetch, isLoading, isFetching } = useServerQuery(
+  const { data, refetch, isLoading, isFetching, error: loadError } = useServerQuery(
     queryKeys.property.ticketDetail(id),
     fetchTicket,
     {
@@ -497,6 +503,9 @@ function TicketDetailScreen() {
       refetchOnMount: true,
     }
   );
+
+  // A failed load ends the skeleton so the retry screen (or cached data) shows.
+  useEffect(() => { if (loadError) setLoading(false); }, [loadError]);
 
   // Pull-to-refresh: spinner only for a user pull, not background refetches.
   const { refreshing, onRefresh } = usePullToRefresh(refetch);
@@ -1258,6 +1267,27 @@ function TicketDetailScreen() {
 
   if (loading || isLoading || (!ticket && (isLoading || isFetching))) {
     return <TicketDetailSkeleton />;
+  }
+
+  if (!ticket && loadError) {
+    return (
+      <>
+        <Stack.Screen options={{ title: 'Request' }} />
+        <View style={[styles.centered, { backgroundColor: bg }]}>
+          <Ionicons name="cloud-offline-outline" size={60} color={isDark ? '#4B5563' : '#CBD5E1'} />
+          <Text style={[styles.notFoundTitle, { color: textPrimary }]}>Couldn't load this request</Text>
+          <Text style={[styles.notFoundSubtitle, { color: textSecondary }]}>
+            Check your connection. It will reload when you're back online.
+          </Text>
+          <TouchableOpacity style={[styles.backBtn, { backgroundColor: OC.navy }]} onPress={() => refetch()}>
+            <Text style={styles.backBtnText}>{isFetching ? 'Loading…' : 'Try again'}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => router.back()} style={{ marginTop: 14 }}>
+            <Text style={{ color: textSecondary, fontWeight: '600' }}>Go back</Text>
+          </TouchableOpacity>
+        </View>
+      </>
+    );
   }
 
   if (!ticket) {
