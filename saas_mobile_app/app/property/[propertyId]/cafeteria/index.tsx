@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { LightThemeScope } from '@/context/ThemeContext';
 import React, { useState, useMemo, useCallback } from 'react';
 import {
   View,
@@ -29,7 +30,16 @@ import { useQueryClient } from '@tanstack/react-query';
 // Org-wide summary (web OrgDashboard VendorSummary): same gate as the server route (canManageOrganization).
 const ORG_ADMIN_ROLES = ['org_super_admin', 'org_admin', 'admin', 'owner'];
 
-export default function CafeteriaRevenueScreen() {
+// Owner 2026-11-20: old screens render in the light Ops look like the rest of the app.
+export default function CafeteriaRevenueScreenRoute() {
+  return (
+    <LightThemeScope>
+      <CafeteriaRevenueScreen />
+    </LightThemeScope>
+  );
+}
+
+function CafeteriaRevenueScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const router = useRouter();
   const moduleBack = useModuleBack();

@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { LightThemeScope } from '@/context/ThemeContext';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
   View,
@@ -1445,7 +1446,16 @@ function RejectReasonModal({
 
 // ─── Main Screen ─────────────────────────────────────────────────────────────
 
-export default function UsersScreen() {
+// Owner 2026-11-20: old screens render in the light Ops look like the rest of the app.
+export default function UsersScreenRoute() {
+  return (
+    <LightThemeScope>
+      <UsersScreen />
+    </LightThemeScope>
+  );
+}
+
+function UsersScreen() {
   const tp = useThemedPalette();
   const styles = useStyles();
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();

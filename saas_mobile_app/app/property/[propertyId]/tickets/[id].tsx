@@ -32,7 +32,7 @@ import { Image as ExpoImage } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useGlobalSearchParams, useRouter, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { toast } from '@/lib/toast';
+import { toast, undoable } from '@/lib/toast';
 import { haptics } from '@/lib/haptics';
 import { friendlyError } from '@/lib/errors';
 import AppSheet from '@/components/ui/AppSheet';
@@ -1155,29 +1155,21 @@ function TicketDetailScreen() {
     ['pending_quotation', 'pending_approval', 'rejected'].includes(req.status) &&
     !!authUser?.id && req.requested_by === authUser.id;
 
+  // Delete with Undo (audit 2026-11-20): the request disappears at once; the server delete runs
+  // after 5 s unless Undo is pressed (or it comes back if the delete fails).
   const handleDeleteMaterialRequest = (requestId: string) => {
-    Alert.alert('Delete Material Request', 'Are you sure you want to delete this request? This cannot be undone.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          if (deletingReqRef.current) return;
-          deletingReqRef.current = true;
-          setDeletingReqId(requestId);
-          try {
-            await deleteMaterialRequest(requestId);
-            toast.success('Material request deleted');
-            refetch();
-          } catch (err) {
-            toast.fromError(err, "Couldn't delete the request.");
-          } finally {
-            deletingReqRef.current = false;
-            setDeletingReqId(null);
-          }
-        },
+    if (deletingReqRef.current) return;
+    const before = procurementRequests;
+    setProcurementRequests((prev) => prev.filter((r: any) => r.id !== requestId));
+    undoable({
+      message: 'Material request deleted',
+      run: async () => {
+        await deleteMaterialRequest(requestId);
+        refetch();
       },
-    ]);
+      onUndo: () => setProcurementRequests(before),
+      failMessage: "Couldn't delete the request.",
+    });
   };
 
   const renderDeleteMaterialRequest = (req: any) => {

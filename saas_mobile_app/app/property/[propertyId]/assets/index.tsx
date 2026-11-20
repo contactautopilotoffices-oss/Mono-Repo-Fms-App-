@@ -1,3 +1,4 @@
+import { LightThemeScope } from '@/context/ThemeContext';
 import React, { useState, useMemo } from 'react';
 import {
   View,
@@ -43,7 +44,16 @@ const GRADE_FILTERS: Array<{ key: AssetGrade | 'ALL'; label: string; icon: keyof
   { key: 'P3', label: 'P3 At Risk', icon: 'warning-outline', color: '#EF4444' },
 ];
 
-export default function AssetRegisterScreen() {
+// Owner 2026-11-20: old screens render in the light Ops look like the rest of the app.
+export default function AssetRegisterScreenRoute() {
+  return (
+    <LightThemeScope>
+      <AssetRegisterScreen />
+    </LightThemeScope>
+  );
+}
+
+function AssetRegisterScreen() {
   const { colors, isDark } = useTheme();
   const router = useRouter();
   const moduleBack = useModuleBack();

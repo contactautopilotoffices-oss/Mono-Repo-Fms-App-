@@ -1,3 +1,4 @@
+import { LightThemeScope } from '@/context/ThemeContext';
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import {
   View,
@@ -446,7 +447,16 @@ const PPM_MANAGE_PROPERTY_ROLES = [
 ];
 const PPM_MANAGE_ORG_ROLES = ["org_super_admin", "org_admin", "admin", "owner", "mst", "master_admin", "super_admin"];
 
-export default function PPMScreen() {
+// Owner 2026-11-20: old screens render in the light Ops look like the rest of the app.
+export default function PPMScreenRoute() {
+  return (
+    <LightThemeScope>
+      <PPMScreen />
+    </LightThemeScope>
+  );
+}
+
+function PPMScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const router = useRouter();
   const moduleBack = useModuleBack();

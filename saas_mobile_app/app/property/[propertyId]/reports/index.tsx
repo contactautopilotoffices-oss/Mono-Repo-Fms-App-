@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { LightThemeScope } from '@/context/ThemeContext';
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
@@ -55,7 +56,16 @@ function ReportCard({ title, description, icon, onPress, color = '#708F96' }: Re
   );
 }
 
-export default function ReportsScreen() {
+// Owner 2026-11-20: old screens render in the light Ops look like the rest of the app.
+export default function ReportsScreenRoute() {
+  return (
+    <LightThemeScope>
+      <ReportsScreen />
+    </LightThemeScope>
+  );
+}
+
+function ReportsScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const router = useRouter();
   const moduleBack = useModuleBack();

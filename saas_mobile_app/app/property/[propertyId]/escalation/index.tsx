@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { LightThemeScope } from '@/context/ThemeContext';
 import React, { useState, useCallback, useMemo } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput,
@@ -141,7 +142,16 @@ function LevelRow({
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 
-export default function EscalationScreen() {
+// Owner 2026-11-20: old screens render in the light Ops look like the rest of the app.
+export default function EscalationScreenRoute() {
+  return (
+    <LightThemeScope>
+      <EscalationScreen />
+    </LightThemeScope>
+  );
+}
+
+function EscalationScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const router = useRouter();
   const moduleBack = useModuleBack();

@@ -33,7 +33,8 @@ import { useTheme } from '@/context';
 import { Colors } from '@/constants/Colors';
 import TicketListItem from '@/components/tickets/TicketListItem';
 import TicketRow from '@/components/tickets/list/TicketRow';
-import { ChevronLeft, Plus, Activity, Calendar, Filter, ChevronDown, X as XIcon } from 'lucide-react-native';
+import { ChevronLeft, Plus, Activity, Calendar, Filter, ChevronDown, X as XIcon, Ticket as TicketIcon } from 'lucide-react-native';
+import { OpsEmpty, OpsState, stateKind } from '@/components/ops/States';
 import { OC, OF, shadowCard } from '@/components/ops/theme';
 import { FilterBar } from '@/components/ops/Filters';
 import { LightThemeScope } from '@/context/ThemeContext';
@@ -607,7 +608,7 @@ const listKey = [
     ticketTypeFilter,
     ticketTypeFilter === 'client_raised' ? tenantUserIds.join(',') : '',
   ];
-const { data, isLoading, isFetching, isError, isPlaceholderData, refetch } = useServerQuery(
+const { data, isLoading, isFetching, isError, error, isPlaceholderData, refetch } = useServerQuery(
   listKey,
   fetchTickets,
   {
@@ -1114,16 +1115,7 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
 
         {/* Ticket List */}
         {isError && !isFetching && displayedTickets.length === 0 ? (
-          <View style={styles.emptyState}>
-            <Ionicons name="cloud-offline-outline" size={64} color={isDark ? '#4B5563' : '#CBD5E1'} />
-            <Text style={[styles.emptyTitle, { color: textPrimary }]}>Couldn't load requests</Text>
-            <Text style={[styles.emptySubtitle, { color: textSecondary }]}>
-              Something went wrong while loading. Please try again.
-            </Text>
-            <TouchableOpacity style={styles.emptyCreateBtn} onPress={() => refetch()}>
-              <Text style={styles.emptyCreateBtnText}>Retry</Text>
-            </TouchableOpacity>
-          </View>
+          <OpsState kind={stateKind(error)} title={stateKind(error) === 'error' ? "Couldn't load requests" : undefined} onRetry={() => refetch()} />
         ) : (!isValidProperty || isLoading || isFetching || !data) && displayedTickets.length === 0 ? (
           <ScrollView style={{ flex: 1, width: '100%' }} showsVerticalScrollIndicator={false} contentContainerStyle={styles.listContent}>
             {[1, 2, 3, 4, 5].map((i) => (
@@ -1131,23 +1123,25 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
             ))}
           </ScrollView>
         ) : displayedTickets.length === 0 ? (
-          <View style={styles.emptyState}>
-            <Ionicons name="ticket-outline" size={64} color={isDark ? '#4B5563' : '#CBD5E1'} />
-            <Text style={[styles.emptyTitle, { color: textPrimary }]}>No Requests</Text>
-            <Text style={[styles.emptySubtitle, { color: textSecondary }]}>
-              {isNeedsAttentionMode
-                ? 'No tickets need attention right now. Great job!'
-                : statusFilter === 'all'
-                  ? 'No requests found for this property.'
-                  : `No ${statusFilter.replace('_', ' ')} requests.`}
-            </Text>
-            <TouchableOpacity
-              style={styles.emptyCreateBtn}
-              onPress={() => setShowCreateModal(true)}
-            >
-              <Text style={styles.emptyCreateBtnText}>Raise a Request</Text>
-            </TouchableOpacity>
-          </View>
+          <OpsEmpty
+            icon={TicketIcon}
+            title={isNeedsAttentionMode ? 'Nothing needs attention' : statusFilter === 'open' ? 'No open requests' : statusFilter === 'all' ? 'No requests yet' : `No ${(FILTER_TABS.find((t) => t.key === statusFilter)?.label ?? '').toLowerCase()} requests`}
+            sub={isNeedsAttentionMode ? 'No critical, client or stale tickets right now.' : 'New requests raised at this property show here.'}
+            query={searchQuery}
+            filtered={advancedCount > 0}
+            onClear={() => {
+              setSearchQuery('');
+              setDateRange('all');
+              setTicketTypeFilter('all');
+              setCategoryFilter('all');
+              setSortBy('newest');
+              setRaisedByFilter('all');
+              setAssignedToFilter('all');
+              setMaterialFilter('all');
+              setFloorFilter('all');
+            }}
+            action={{ label: 'Raise a request', onPress: () => setShowCreateModal(true) }}
+          />
         ) : (
           <Animated.View key={`${statusFilter}|${dateRange}|${ticketTypeFilter}`} entering={FadeIn.duration(220)} style={{ flex: 1, width: '100%' }}>
           {showUpdating && (

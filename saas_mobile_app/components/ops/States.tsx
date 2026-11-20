@@ -9,7 +9,7 @@
 import React, { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming, Easing } from 'react-native-reanimated';
-import { CloudOff, FileQuestion, Lock, RotateCw, WifiOff } from 'lucide-react-native';
+import { CloudOff, FileQuestion, Inbox, Lock, RotateCw, SearchX, WifiOff } from 'lucide-react-native';
 import { OC, OF, OR, TINT } from './theme';
 
 /* ------------------------------------------------------------------ skeleton */
@@ -155,6 +155,54 @@ export function OpsState({
           </Pressable>
         ) : null}
       </View>
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ empty */
+
+/**
+ * Empty list (audit 2026-11-20): icon + title + one hint + one action, the same everywhere.
+ * With `query` / `filtered` it becomes "No results for 'x'" with Clear.
+ */
+export function OpsEmpty({
+  icon: Icon = Inbox,
+  title,
+  sub,
+  action,
+  query,
+  filtered,
+  onClear,
+  style,
+}: {
+  icon?: any;
+  title: string;
+  sub?: string;
+  action?: { label: string; onPress: () => void };
+  query?: string;
+  filtered?: boolean;
+  onClear?: () => void;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const q = (query ?? '').trim();
+  const searching = !!q || !!filtered;
+  const T = searching ? SearchX : Icon;
+  return (
+    <View style={[st.state, style]}>
+      <View style={[st.iconWrap, { backgroundColor: TINT.slate.bg }]}>
+        <T size={26} color={TINT.slate.fg} strokeWidth={2} />
+      </View>
+      <Text style={st.title}>{searching ? (q ? `No results for "${q}"` : 'Nothing matches these filters') : title}</Text>
+      <Text style={st.sub}>{searching ? 'Try another word, or clear the search and filters.' : sub}</Text>
+      {searching && onClear ? (
+        <Pressable onPress={onClear} style={({ pressed }) => [st.btn, st.ghost, { marginTop: 18 }, pressed && { opacity: 0.8 }]} accessibilityRole="button">
+          <Text style={[st.btnText, { color: OC.text }]}>Clear search and filters</Text>
+        </Pressable>
+      ) : !searching && action ? (
+        <Pressable onPress={action.onPress} style={({ pressed }) => [st.btn, { marginTop: 18 }, pressed && { opacity: 0.85 }]} accessibilityRole="button">
+          <Text style={st.btnText}>{action.label}</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }

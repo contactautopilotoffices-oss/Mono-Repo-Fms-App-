@@ -18,7 +18,7 @@
  *   // then just call toast.success('Saved') from '@/lib/toast'
  */
 import React from 'react';
-import { View, Text, StyleSheet, Platform } from 'react-native';
+import { View, Text, StyleSheet, Platform, Pressable } from 'react-native';
 import Toast, { ToastConfig, ToastConfigParams } from 'react-native-toast-message';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -74,6 +74,18 @@ function ThemedToast({ kind, text1, text2 }: { kind: Kind; text1?: string; text2
   );
 }
 
+/** "Deleted · Undo" (audit 2026-11-20): the action runs only after the toast closes. */
+function UndoToast({ text1, onUndo }: { text1?: string; onUndo?: () => void }) {
+  return (
+    <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.card, styles.undoCard]}>
+      <Text style={styles.undoText} numberOfLines={2}>{text1}</Text>
+      <Pressable onPress={onUndo} hitSlop={10} style={styles.undoBtn} accessibilityRole="button" accessibilityLabel="Undo">
+        <Text style={styles.undoBtnText}>Undo</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 const render = (kind: Kind) => (p: ToastConfigParams<any>) =>
   <ThemedToast kind={kind} text1={p.text1} text2={p.text2} />;
 
@@ -82,6 +94,7 @@ export const toastConfig: ToastConfig = {
   error: render('error'),
   info: render('info'),
   warning: render('warning'),
+  undo: (p: ToastConfigParams<any>) => <UndoToast text1={p.text1} onUndo={p.props?.onUndo} />,
 };
 
 export function AppToast({ overlay = false }: { overlay?: boolean }) {
@@ -127,6 +140,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   textWrap: { flex: 1 },
+  undoCard: { backgroundColor: '#1D4E56', borderColor: 'transparent', paddingVertical: 14, shadowOpacity: 0.2 },
+  undoText: { flex: 1, fontSize: 14, fontFamily: 'Urbanist-Bold', color: '#FFFFFF' },
+  undoBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.16)' },
+  undoBtnText: { fontSize: 14, fontFamily: 'Poppins-SemiBold', color: '#FFFFFF' },
   title: { fontSize: 14, fontFamily: 'Urbanist-Bold', letterSpacing: 0.1 },
   message: { fontSize: 13, fontFamily: 'Urbanist-Medium', marginTop: 2, lineHeight: 18 },
 });

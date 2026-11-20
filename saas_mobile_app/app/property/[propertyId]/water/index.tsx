@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { LightThemeScope } from '@/context/ThemeContext';
 import React, { useState, useMemo, useCallback } from 'react';
 import {
   View,
@@ -31,7 +32,16 @@ import { Droplets, TrendingUp, Plus, Coins, Clock, Upload, FileDown, Download } 
 import { useQueryClient } from '@tanstack/react-query';
 import { LiveWaterSphere } from '@/components/dashboard/DashboardComponents';
 
-export default function WaterLoggerScreen() {
+// Owner 2026-11-20: old screens render in the light Ops look like the rest of the app.
+export default function WaterLoggerScreenRoute() {
+  return (
+    <LightThemeScope>
+      <WaterLoggerScreen />
+    </LightThemeScope>
+  );
+}
+
+function WaterLoggerScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const router = useRouter();
   const moduleBack = useModuleBack();

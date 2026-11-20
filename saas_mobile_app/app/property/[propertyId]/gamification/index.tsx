@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { LightThemeScope } from '@/context/ThemeContext';
 import React, { useMemo } from 'react';
 import {
   View,
@@ -54,7 +55,16 @@ const BADGE_INFO = [
   },
 ];
 
-export default function GamificationInfoScreen() {
+// Owner 2026-11-20: old screens render in the light Ops look like the rest of the app.
+export default function GamificationInfoScreenRoute() {
+  return (
+    <LightThemeScope>
+      <GamificationInfoScreen />
+    </LightThemeScope>
+  );
+}
+
+function GamificationInfoScreen() {
   const router = useRouter();
   const moduleBack = useModuleBack();
   const insets = useSafeAreaInsets();

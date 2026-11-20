@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { LightThemeScope } from '@/context/ThemeContext';
 import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import {
   View,
@@ -495,7 +496,16 @@ const FlowDraggableCard = React.memo(function FlowDraggableCard({
   );
 });
 
-export default function LiveFlowMap() {
+// Owner 2026-11-20: old screens render in the light Ops look like the rest of the app.
+export default function LiveFlowMapRoute() {
+  return (
+    <LightThemeScope>
+      <LiveFlowMap />
+    </LightThemeScope>
+  );
+}
+
+function LiveFlowMap() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();

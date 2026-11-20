@@ -20,7 +20,8 @@ import { OC, OF, OR, TINT, shadowCard } from '@/components/ops/theme';
 import PopoverMenu, { usePopoverAnchor } from '@/components/ops/PopoverMenu';
 import { LightThemeScope } from '@/context/ThemeContext';
 import { useAuth } from '@/hooks/useAuth';
-import { toast } from '@/lib/toast';
+import { toast, undoable } from '@/lib/toast';
+import { useQueryClient } from '@tanstack/react-query';
 import { haptics } from '@/lib/haptics';
 import { resolveStorageUrl } from '@/lib/storageUrl';
 import { actOnMaterialRequestComparative, deleteMaterialRequest, markMaterialRequestDelivered } from '@/utils/api/mobileApi';
@@ -42,6 +43,7 @@ function MaterialRequestScreen() {
   const { data: list = [], isLoading, refetch, error } = useMaterialRequests(propertyId);
   const r: any = list.find((x) => x.id === requestId);
   const menu = usePopoverAnchor();
+  const queryClient = useQueryClient();
   const [acting, setActing] = useState<string | null>(null);
   const [comments, setComments] = useState<Record<string, string>>({});
   const [photos, setPhotos] = useState<string[]>([]);
@@ -150,24 +152,22 @@ function MaterialRequestScreen() {
         },
       },
     ]);
-  const remove = () =>
-    Alert.alert('Delete this request?', 'This cannot be undone.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await deleteMaterialRequest(r.id);
-            toast.success('Material request deleted');
-            await refetch();
-            router.back();
-          } catch (e) {
-            toast.fromError(e, "Couldn't delete the request.");
-          }
-        },
+  // Delete with Undo: go back to the list with the request hidden; delete after 5 s unless Undo.
+  const remove = () => {
+    const key = ['procurement', propertyId ?? '', 'mr-list'];
+    const before = queryClient.getQueryData(key) as any[] | undefined;
+    queryClient.setQueryData(key, (old: any[] | undefined) => (old ?? []).filter((x: any) => x.id !== r.id));
+    router.back();
+    undoable({
+      message: 'Material request deleted',
+      run: async () => {
+        await deleteMaterialRequest(r.id);
+        queryClient.invalidateQueries({ queryKey: key });
       },
-    ]);
+      onUndo: () => queryClient.setQueryData(key, before),
+      failMessage: "Couldn't delete the request.",
+    });
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: OC.bg }}>

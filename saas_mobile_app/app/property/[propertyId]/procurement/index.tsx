@@ -1,5 +1,6 @@
 // @ts-nocheck
 'use client';
+import { LightThemeScope } from '@/context/ThemeContext';
 /**
  * Procurement module — mirrors web ProcurementModule.tsx (tabs + role checks) and the
  * procurement-role ProcurementDashboard (Vendor Requests, all-property overview).
@@ -53,7 +54,16 @@ type Tab =
   | 'overview' | 'orders' | 'tasks' | 'payment-tracker' | 'invoices' | 'vendor' | 'requisitions'
   | 'feedback' | 'items' | 'po-generator' | 'history' | 'settings';
 
-export default function ProcurementDashboard() {
+// Owner 2026-11-20: old screens render in the light Ops look like the rest of the app.
+export default function ProcurementDashboardRoute() {
+  return (
+    <LightThemeScope>
+      <ProcurementDashboard />
+    </LightThemeScope>
+  );
+}
+
+function ProcurementDashboard() {
   const { propertyId, tab: tabParam } = useGlobalSearchParams<{ propertyId: string; tab?: string }>();
   const { theme, colors } = useTheme();
   const isDark = theme === 'dark';

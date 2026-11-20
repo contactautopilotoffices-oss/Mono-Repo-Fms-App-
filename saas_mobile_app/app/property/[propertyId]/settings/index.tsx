@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { LightThemeScope } from '@/context/ThemeContext';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
@@ -92,7 +93,16 @@ const WALLPAPER_KEY = 'fms_dashboard_background';
 const SUPPORT_EMAIL = 'contact.autopilotoffices@gmail.com';
 const isRemoteUrl = (v?: string | null) => !!v && (v.startsWith('http://') || v.startsWith('https://'));
 
-export default function SettingsScreen() {
+// Owner 2026-11-20: old screens render in the light Ops look like the rest of the app.
+export default function SettingsScreenRoute() {
+  return (
+    <LightThemeScope>
+      <SettingsScreen />
+    </LightThemeScope>
+  );
+}
+
+function SettingsScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const router = useRouter();
   const moduleBack = useModuleBack();

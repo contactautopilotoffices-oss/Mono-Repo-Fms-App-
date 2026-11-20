@@ -75,4 +75,44 @@ export const toast = {
   },
 };
 
+/**
+ * Delete with Undo (standard mobile pattern, audit 2026-11-20). Shows "<message> · Undo" for
+ * `ms`; the real `run` only happens if Undo is not pressed. Callers hide the item straight away
+ * and bring it back in `onUndo` (or when `run` fails).
+ */
+export function undoable(opts: { message: string; run: () => Promise<unknown>; onUndo?: () => void; ms?: number; failMessage?: string }) {
+  const ms = opts.ms ?? 5000;
+  let cancelled = false;
+  const timer = setTimeout(async () => {
+    if (cancelled) return;
+    try {
+      await opts.run();
+    } catch (err) {
+      opts.onUndo?.();
+      showToast(friendlyError(err, opts.failMessage ?? "Couldn't delete it."), 'error');
+    }
+  }, ms);
+  try {
+    haptics.warning();
+    Toast.show({
+      type: 'undo',
+      text1: opts.message,
+      position: 'bottom',
+      visibilityTime: ms,
+      props: {
+        onUndo: () => {
+          if (cancelled) return;
+          cancelled = true;
+          clearTimeout(timer);
+          try { Toast.hide(); } catch { /* noop */ }
+          haptics.tap?.();
+          opts.onUndo?.();
+        },
+      },
+    });
+  } catch {
+    // no host: still runs after the delay
+  }
+}
+
 export default toast;
