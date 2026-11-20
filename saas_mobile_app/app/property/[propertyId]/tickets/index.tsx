@@ -31,6 +31,11 @@ import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/context';
 import { Colors } from '@/constants/Colors';
 import TicketListItem from '@/components/tickets/TicketListItem';
+import TicketRow from '@/components/tickets/list/TicketRow';
+import { ChevronLeft, Plus, Activity, Calendar, Filter, ChevronDown } from 'lucide-react-native';
+import { OC, OF, shadowCard } from '@/components/ops/theme';
+import { FilterBar } from '@/components/ops/Filters';
+import { LightThemeScope } from '@/context/ThemeContext';
 import TicketListItemSkeleton from '@/components/tickets/TicketListItemSkeleton';
 import MediaCaptureModal, { MediaFile } from '@/components/shared/MediaCaptureModal';
 import { GlassCard } from '@/constants/designSystem';
@@ -243,7 +248,16 @@ const PAGE_SIZE = 20;
 /** Delay between closing one modal and opening the next (see TicketActionsSheet usage). */
 const MODAL_HANDOFF_MS = Platform.OS === 'ios' ? 350 : 0;
 
-export default function TicketsScreen() {
+/** Figma ticket list (mst 04_04 / 04_05) in the light Ops design; reused sheets read useTheme(), so force light. */
+export default function TicketsRoute() {
+  return (
+    <LightThemeScope>
+      <TicketsScreen />
+    </LightThemeScope>
+  );
+}
+
+function TicketsScreen() {
   const styles = useStyles();
   const { propertyId, filter } = useGlobalSearchParams<{ propertyId: string; filter?: string }>();
   const router = useRouter();
@@ -932,9 +946,10 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
       (m) => m.property_id === item.property_id && ['tenant', 'super_tenant'].includes(String(m.role ?? '').toLowerCase())
     );
     const hasActions = canEditTicketContent(permissionCtx, item) || canDeleteTicket(permissionCtx, item);
+    const floor = (item as any).floor_number;
+    const place = floor != null && String(floor).trim() !== '' ? `Floor ${floor}` : (item as any).location ?? null;
     return (
-      <TicketListItem
-        id={item.id}
+      <TicketRow
         title={item.title}
         status={item.status}
         priority={item.priority ?? 'medium'}
@@ -942,17 +957,15 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
         createdAt={item.created_at}
         resolvedAt={item.resolved_at}
         assignedTo={item.assignee?.full_name}
-        assigneePhotoUrl={item.assignee?.user_photo_url}
-        photoUrl={item.photo_before_url ?? undefined}
-        escalationChain={escalationChain}
-        hasMaterial={hasMaterial}
-        materialCount={materialCount}
         raisedBy={item.creator?.full_name}
-        raisedByPhotoUrl={item.creator?.user_photo_url}
+        photoUrl={item.photo_before_url ?? undefined}
         slaDeadline={item.sla_deadline}
         slaBreached={item.sla_breached}
         raisedByTenant={raisedByTenant}
         isInternal={isInternalTicket(item)}
+        materialCount={materialCount}
+        escalated={!!escalationChain && escalationChain.length > 1}
+        place={place}
         propertyName={propertyId === 'all' ? item.property?.name : undefined}
         onPress={() => router.push(`/property/${propertyId}/tickets/${item.id}`)}
         onMorePress={hasActions ? () => setActionTicketId(item.id) : undefined}
@@ -965,138 +978,83 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
   const textSecondary = isDark ? '#A0AEC0' : '#64748B';
   const borderColor = isDark ? 'rgba(80,100,130,0.30)' : 'rgba(180,195,210,0.35)';
 
+  const advancedCount = [categoryFilter !== 'all', sortBy !== 'newest', raisedByFilter !== 'all', assignedToFilter !== 'all', floorFilter !== 'all', materialFilter !== 'all'].filter(Boolean).length;
+  const dateLabel = dateRange === 'custom' ? customRangeLabel(dateFrom, dateTo) : (DATE_RANGES.find((d) => d.key === dateRange)?.label ?? 'All Time');
+  const typeLabel = TYPE_FILTERS.find((d) => d.key === ticketTypeFilter)?.label ?? 'All Types';
+
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <Stack.Screen
-        options={{
-          headerShown: false,
-        }}
-      />
+    <View style={{ flex: 1, backgroundColor: OC.bg }}>
+      <Stack.Screen options={{ headerShown: false }} />
 
-      <View style={[styles.container, { paddingBottom: 0 }]}>
-        {/* Modern Header */}
-        <SafeBlurView intensity={80} tint={isDark ? 'dark' : 'light'} style={[styles.header, { paddingTop: insets.top + 10 }]}>
-          <View style={styles.headerTop}>
-            <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} hitSlop={8} accessibilityRole="button" accessibilityLabel="Go back">
-              <Ionicons name="chevron-back" size={24} color={textPrimary} />
-            </TouchableOpacity>
-            <Text style={[styles.headerTitleMain, { color: textPrimary }]}>
-              {isNeedsAttentionMode ? 'Needs Attention' : 'Requests'}
-            </Text>
-            <View style={styles.headerActions}>
-              {canSeeFlowMap && (
-                <TouchableOpacity
-                  onPress={() => router.push(`/property/${propertyId}/flow-map`)}
-                  style={styles.headerAddBtn}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel="Live Flow Map"
-                >
-                  <Ionicons name="pulse-outline" size={22} color="#7CB9A8" />
-                </TouchableOpacity>
-              )}
-              <TouchableOpacity onPress={() => setShowFilterModal(true)} style={styles.headerAddBtn} hitSlop={8} accessibilityRole="button" accessibilityLabel="Filter requests">
-                <Ionicons name="options-outline" size={22} color={textPrimary} />
-                {hasActiveFilters && (
-                  <View style={{
-                    position: 'absolute',
-                    top: 2,
-                    right: 2,
-                    width: 8,
-                    height: 8,
-                    borderRadius: 4,
-                    backgroundColor: '#F59E0B',
-                  }} />
-                )}
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          {/* Filter Tabs - Glass Style */}
-          {!isNeedsAttentionMode && (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.tabScroll}
-              style={styles.tabBarContainer} showsVerticalScrollIndicator={false}>
-              {FILTER_TABS.map(tab => (
-                <TouchableOpacity
-                  key={tab.key}
-                  style={[
-                    styles.tab,
-                    statusFilter === tab.key && {
-                      backgroundColor: isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.05)',
-                    },
-                  ]}
-                  onPress={() => setStatusFilter(tab.key)}
-                >
-                  <Text
-                    style={[
-                      styles.tabText,
-                      { color: statusFilter === tab.key ? textPrimary : textSecondary },
-                      statusFilter === tab.key && { fontWeight: '800' },
-                    ]}
-                  >
-                    {tab.label}
-                  </Text>
-                  <View style={[styles.countBadge, {
-                    backgroundColor: statusFilter === tab.key ? '#7CB9A8' : 'rgba(124,185,168,0.2)',
-                  }]}>
-                    <Text style={[styles.countBadgeText, { color: statusFilter === tab.key ? '#FFF' : '#7CB9A8' }]}>
-                      {statusCounts[tab.key]}
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          )}
-          {isNeedsAttentionMode && (
-            <View style={{ marginTop: 8 }}>
-              <Text style={{ fontSize: 12, color: textSecondary, fontWeight: '600' }}>
-                Critical, tenant & stale tickets
+      <View style={[styles.container, { paddingBottom: 0, backgroundColor: OC.bg }]}>
+        <View style={[tl.head, { paddingTop: insets.top + 10 }]}>
+          <View style={tl.headRow}>
+            <Pressable onPress={() => router.back()} style={tl.round} accessibilityRole="button" accessibilityLabel="Go back">
+              <ChevronLeft size={22} color={OC.text} />
+            </Pressable>
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={tl.title}>{isNeedsAttentionMode ? 'Needs attention' : 'Tickets'}</Text>
+              <Text style={tl.sub} numberOfLines={1}>
+                {isNeedsAttentionMode ? 'Critical, tenant & stale tickets' : `${statusCounts.all ?? 0} requests${statusCounts.sla ? ` · ${statusCounts.sla} past SLA` : ''}`}
               </Text>
             </View>
-          )}
-        </SafeBlurView>
+            {canSeeFlowMap ? (
+              <Pressable onPress={() => router.push(`/property/${propertyId}/flow-map`)} style={[tl.round, { marginRight: 10 }]} accessibilityLabel="Live Flow Map">
+                <Activity size={20} color={OC.primaryDark} />
+              </Pressable>
+            ) : null}
+            <Pressable onPress={() => setShowCreateModal(true)} style={[tl.round, { backgroundColor: OC.navy }]} accessibilityLabel="Raise a request">
+              <Plus size={22} color="#fff" />
+            </Pressable>
+          </View>
 
-        {/* Date & Type Range Filters */}
-        <View
-          style={[styles.dateFilterRow, { borderBottomColor: borderColor }]}
-          onLayout={(e) => setDropdownTop(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}
-        >
-          <TouchableOpacity
-            style={styles.dateFilterBtn}
-            onPress={() => { haptics.select(); setShowDateFilter(!showDateFilter); setShowTypeFilter(false); }}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="calendar-outline" size={15} color={dateRange === 'custom' ? '#7CB9A8' : textSecondary} />
-            <Text style={[styles.dateFilterLabel, { color: dateRange === 'custom' ? '#7CB9A8' : textSecondary }]}>
-              {dateRange === 'custom'
-                ? customRangeLabel(dateFrom, dateTo)
-                : (DATE_RANGES.find(d => d.key === dateRange)?.label ?? 'All Time')}
-            </Text>
-            <Ionicons
-              name={showDateFilter ? 'chevron-up' : 'chevron-down'}
-              size={14}
-              color={textSecondary}
-            />
-          </TouchableOpacity>
+          <FilterBar query={searchQuery} onQuery={setSearchQuery} placeholder="Search title or ticket number" activeCount={advancedCount} onOpen={() => setShowFilterModal(true)} />
 
-          <TouchableOpacity
-            style={styles.dateFilterBtn}
-            onPress={() => { haptics.select(); setShowTypeFilter(!showTypeFilter); setShowDateFilter(false); }}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="filter-outline" size={15} color={textSecondary} />
-            <Text style={[styles.dateFilterLabel, { color: textSecondary }]}>
-              {TYPE_FILTERS.find(d => d.key === ticketTypeFilter)?.label ?? 'All Types'}
-            </Text>
-            <Ionicons
-              name={showTypeFilter ? 'chevron-up' : 'chevron-down'}
-              size={14}
-              color={textSecondary}
-            />
-          </TouchableOpacity>
+          {!isNeedsAttentionMode ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>
+              {FILTER_TABS.map((tab) => {
+                const on = statusFilter === tab.key;
+                const n = statusCounts[tab.key] ?? 0;
+                const warn = (tab.key === 'sla' || tab.key === 'pending') && n > 0;
+                return (
+                  <Pressable
+                    key={tab.key}
+                    onPress={() => {
+                      if (!on) haptics.select();
+                      setStatusFilter(tab.key);
+                    }}
+                    style={[tl.tab, on && tl.tabOn]}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: on }}
+                  >
+                    <Text style={[tl.tabText, on && { color: '#fff' }]}>{tab.label}</Text>
+                    <View style={[tl.count, on ? { backgroundColor: 'rgba(255,255,255,0.22)' } : warn ? { backgroundColor: '#FDECEC' } : null]}>
+                      <Text style={[tl.countText, on ? { color: '#fff' } : warn ? { color: '#BE123C' } : null]}>{n}</Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          ) : null}
+
+          <View style={tl.pillRow} onLayout={(e) => setDropdownTop(e.nativeEvent.layout.y + e.nativeEvent.layout.height + 6)}>
+            <Pressable
+              onPress={() => { haptics.select(); setShowDateFilter(!showDateFilter); setShowTypeFilter(false); }}
+              style={[tl.pill, dateRange !== 'all' && tl.pillOn]}
+            >
+              <Calendar size={14} color={dateRange !== 'all' ? OC.primaryDark : OC.textMuted} />
+              <Text style={[tl.pillText, dateRange !== 'all' && { color: OC.primaryDark }]} numberOfLines={1}>{dateLabel}</Text>
+              <ChevronDown size={14} color={OC.textMuted} />
+            </Pressable>
+            <Pressable
+              onPress={() => { haptics.select(); setShowTypeFilter(!showTypeFilter); setShowDateFilter(false); }}
+              style={[tl.pill, ticketTypeFilter !== 'all' && tl.pillOn]}
+            >
+              <Filter size={14} color={ticketTypeFilter !== 'all' ? OC.primaryDark : OC.textMuted} />
+              <Text style={[tl.pillText, ticketTypeFilter !== 'all' && { color: OC.primaryDark }]} numberOfLines={1}>{typeLabel}</Text>
+              <ChevronDown size={14} color={OC.textMuted} />
+            </Pressable>
+          </View>
         </View>
 
         {/* Tap outside an open dropdown closes it */}
@@ -1108,72 +1066,41 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
           />
         )}
 
-        {/* Date Range Dropdown */}
         {showDateFilter && (
-          <Animated.View
-            entering={FadeIn.duration(150)}
-            exiting={FadeOut.duration(120)}
-            style={[styles.dateFilterDropdown, { top: dropdownTop, backgroundColor: cardBg, borderColor }]}
-          >
-            {DATE_RANGES.map(opt => (
-              <TouchableOpacity
-                key={opt.key}
-                style={[
-                  styles.dateFilterOption,
-                  dateRange === opt.key && { backgroundColor: isDark ? 'rgba(124,185,168,0.12)' : 'rgba(124,185,168,0.08)' },
-                ]}
-                onPress={() => {
-                  setShowDateFilter(false);
-                  if (opt.key === 'custom') {
-                    setShowDateRangeSheet(true);
-                  } else {
-                    setDateRange(opt.key);
-                  }
-                }}
-              >
-                <Text style={[styles.dateFilterOptionText, {
-                  color: dateRange === opt.key ? '#7CB9A8' : textSecondary,
-                  fontWeight: dateRange === opt.key ? '700' : '500',
-                }]}>
-                  {opt.key === 'custom' && dateRange === 'custom' ? `Custom: ${customRangeLabel(dateFrom, dateTo)}` : opt.label}
-                </Text>
-                {dateRange === opt.key && (
-                  <Ionicons name="checkmark" size={16} color="#7CB9A8" />
-                )}
-              </TouchableOpacity>
-            ))}
+          <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(120)} style={[tl.drop, { top: dropdownTop, left: 20 }]}>
+            {DATE_RANGES.map((opt) => {
+              const on = dateRange === opt.key;
+              return (
+                <Pressable
+                  key={opt.key}
+                  style={[tl.dropRow, on && tl.dropRowOn]}
+                  onPress={() => {
+                    setShowDateFilter(false);
+                    if (opt.key === 'custom') setShowDateRangeSheet(true);
+                    else setDateRange(opt.key);
+                  }}
+                >
+                  <Text style={[tl.dropText, on && { color: OC.text }]}>{opt.key === 'custom' && dateRange === 'custom' ? `Custom: ${customRangeLabel(dateFrom, dateTo)}` : opt.label}</Text>
+                  {on ? <Ionicons name="checkmark" size={16} color={OC.primaryDark} /> : null}
+                </Pressable>
+              );
+            })}
           </Animated.View>
         )}
 
-      {/* Type Filter Dropdown */}
-      {showTypeFilter && (
-        <Animated.View
-          entering={FadeIn.duration(150)}
-          exiting={FadeOut.duration(120)}
-          style={[styles.dateFilterDropdown, { top: dropdownTop, backgroundColor: cardBg, borderColor, left: 'auto', right: 20, width: 220 }]}
-        >
-          {TYPE_FILTERS.map(type => (
-            <TouchableOpacity
-              key={type.key}
-              style={[
-                styles.dateFilterOption,
-                ticketTypeFilter === type.key && { backgroundColor: isDark ? 'rgba(124,185,168,0.12)' : 'rgba(124,185,168,0.08)' },
-              ]}
-              onPress={() => { setTicketTypeFilter(type.key); setShowTypeFilter(false); }}
-            >
-              <Text style={[styles.dateFilterOptionText, {
-                color: ticketTypeFilter === type.key ? '#7CB9A8' : textSecondary,
-                fontWeight: ticketTypeFilter === type.key ? '700' : '500',
-              }]}>
-                {type.label}
-              </Text>
-              {ticketTypeFilter === type.key && (
-                <Ionicons name="checkmark" size={16} color="#7CB9A8" />
-              )}
-            </TouchableOpacity>
-          ))}
-        </Animated.View>
-      )}
+        {showTypeFilter && (
+          <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(120)} style={[tl.drop, { top: dropdownTop, right: 20 }]}>
+            {TYPE_FILTERS.map((type) => {
+              const on = ticketTypeFilter === type.key;
+              return (
+                <Pressable key={type.key} style={[tl.dropRow, on && tl.dropRowOn]} onPress={() => { setTicketTypeFilter(type.key); setShowTypeFilter(false); }}>
+                  <Text style={[tl.dropText, on && { color: OC.text }]}>{type.label}</Text>
+                  {on ? <Ionicons name="checkmark" size={16} color={OC.primaryDark} /> : null}
+                </Pressable>
+              );
+            })}
+          </Animated.View>
+        )}
 
         {/* Ticket List */}
         {isError && !isFetching && displayedTickets.length === 0 ? (
@@ -1212,7 +1139,7 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
             </TouchableOpacity>
           </View>
         ) : (
-          <View style={{ flex: 1, width: '100%' }}>
+          <Animated.View key={`${statusFilter}|${dateRange}|${ticketTypeFilter}`} entering={FadeIn.duration(220)} style={{ flex: 1, width: '100%' }}>
           {showUpdating && (
             <Animated.View
               entering={FadeIn.duration(150)}
@@ -1258,7 +1185,7 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
               ) : null
             }
           />
-          </View>
+          </Animated.View>
         )}
 
 
@@ -1738,8 +1665,9 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     alignItems: 'center',
   },
   listContent: {
-    paddingTop: 12,
-    paddingBottom: 100,
+    paddingTop: 4,
+    paddingHorizontal: 16,
+    paddingBottom: 110,
   },
   loadingMore: {
     paddingVertical: 16,
@@ -1955,3 +1883,25 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
 });
 const useStyles = createThemedStyles(makeStyles);
+
+/** Figma ticket list header (Ops design tokens). */
+const tl = StyleSheet.create({
+  head: { paddingHorizontal: 20, paddingBottom: 12, gap: 14, backgroundColor: OC.bg },
+  headRow: { flexDirection: 'row', alignItems: 'center' },
+  round: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', ...shadowCard },
+  title: { fontFamily: OF.display, fontSize: 24, lineHeight: 30, color: OC.text },
+  sub: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.textMuted },
+  tab: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, borderRadius: 14, paddingLeft: 14, paddingRight: 8, backgroundColor: '#fff', borderWidth: 1, borderColor: OC.hairline },
+  tabOn: { backgroundColor: OC.navy, borderColor: OC.navy },
+  tabText: { fontFamily: OF.display, fontSize: 13, color: OC.text },
+  count: { minWidth: 24, height: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F5F9' },
+  countText: { fontFamily: OF.display, fontSize: 11, color: OC.textMuted },
+  pillRow: { flexDirection: 'row', gap: 10 },
+  pill: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, borderRadius: 14, paddingHorizontal: 12, backgroundColor: '#fff', borderWidth: 1, borderColor: OC.hairline },
+  pillOn: { borderColor: OC.primary, backgroundColor: '#F2F6F7' },
+  pillText: { flex: 1, fontFamily: OF.body, fontWeight: '700', fontSize: 12.5, color: OC.textMuted },
+  drop: { position: 'absolute', zIndex: 100, width: 230, backgroundColor: '#fff', borderRadius: 16, paddingVertical: 6, ...shadowCard, elevation: 8 },
+  dropRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 11 },
+  dropRowOn: { backgroundColor: '#F2F6F7' },
+  dropText: { fontFamily: OF.body, fontWeight: '600', fontSize: 13.5, color: OC.textMuted },
+});
