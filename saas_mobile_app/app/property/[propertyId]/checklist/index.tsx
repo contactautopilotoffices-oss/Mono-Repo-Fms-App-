@@ -30,6 +30,9 @@ import { FlashList } from "@shopify/flash-list";
 import { useGlobalSearchParams, useRouter, Stack, useFocusEffect } from "expo-router";
 import { useModuleBack } from '@/lib/useModuleBack';
 import ChecklistToday from "@/components/checklist/v2/ChecklistToday";
+import { ManageTopBar, ChoiceChip, ToggleChip, FormSection, FieldLabel, OInput, TimeField, StepCard, RunCard, DueCard, MissedCard, DayHeader, TemplateRow, ToolRow, manageStyles, t12 } from "@/components/checklist/v2/ManageParts";
+import PopoverMenu from "@/components/ops/PopoverMenu";
+import { Segmented, EmptyState } from "@/components/ops/primitives";
 import { AnimatedRing, AnimatedBar, CountUpText } from "@/components/ops/Motion";
 import ChecklistSubmitted, { type SubmittedInfo } from "@/components/checklist/v2/ChecklistSubmitted";
 import { OpsSheet } from "@/components/ops/Sheets";
@@ -608,8 +611,6 @@ const TemplateCard = ({
   onPress: () => void;
   onStart: () => void;
 }) => {
-  const { theme } = useTheme();
-  const colors = Colors[theme];
   const isPaused = !template.is_running;
   const displayStatus: DueStatus = isPaused ? "paused" : (ds.status || (inProgress ? "due" : "upcoming"));
   const intervalH = getHourlyInterval(template.frequency);
@@ -622,53 +623,24 @@ const TemplateCard = ({
     ? getNextHourlySlotStart(template.frequency, template.start_time, template.end_time, liveNow)
     : null;
   const countdownMs = nextSlot ? nextSlot.getTime() - liveNow.getTime() : 0;
+  const note =
+    showCountdown && countdownMs > 0
+      ? `Starts in ${fmtRemaining(countdownMs)}`
+      : !!ds.label && !isPaused
+      ? ds.label
+      : lastDone?.completion_date
+      ? `Last done ${formatRelative(lastDone.completion_date)}`
+      : undefined;
   return (
-    <TouchableOpacity onPress={onPress} activeOpacity={0.85}>
-      <View style={[styles.historyCard, { marginBottom: 12, backgroundColor: colors.card, borderColor: colors.border }]}>
-        <View style={styles.historyCardRow}>
-          <View style={styles.historyCardContent}>
-            <Text style={[styles.historyTitle, { color: colors.text }]}>{template.title}</Text>
-            <Text style={[styles.historyMeta, { color: colors.textSecondary }]}>
-              {getFrequencyLabel(template.frequency)}
-              {template.start_time ? ` · ${fmt12h(template.start_time)}` : ""}
-            </Text>
-            {!!template.description && (
-              <Text style={[styles.historyMeta, { marginTop: 4, color: colors.textSecondary }]} numberOfLines={2}>
-                {template.description}
-              </Text>
-            )}
-
-            <StatusBadge status={displayStatus} label={ds.label} />
-
-            {!!lastDone?.completion_date && (
-              <Text style={[styles.historyMeta, { marginTop: 6, color: colors.textSecondary }]}>
-                Last done {formatRelative(lastDone.completion_date)}
-              </Text>
-            )}
-            {!!ds.label && !isPaused && !showCountdown && (
-              <Text style={[styles.historyMeta, { marginTop: 2, color: colors.textSecondary }]}>
-                {ds.label}
-              </Text>
-            )}
-            {showCountdown && countdownMs > 0 && (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 6 }}>
-                <Clock size={12} color={colors.primary} />
-                <Text style={{ fontSize: 12, fontFamily: "Urbanist-Bold", color: colors.primary }}>
-                  Starts in {fmtRemaining(countdownMs)}
-                </Text>
-              </View>
-            )}
-          </View>
-          <View style={styles.historyCardRight}>
-            <TouchableOpacity style={[styles.startBtn, { backgroundColor: colors.primaryFill }]} onPress={onStart}>
-              <Play size={14} color="#FFFFFF" />
-              <Text style={styles.startBtnText}>{inProgress ? "Resume" : isPaused ? "Start" : "Start"}</Text>
-            </TouchableOpacity>
-            <ChevronRight size={18} color={colors.textSecondary} />
-          </View>
-        </View>
-      </View>
-    </TouchableOpacity>
+    <DueCard
+      title={template.title}
+      meta={`${getFrequencyLabel(template.frequency)}${template.start_time ? ` · ${fmt12h(template.start_time)}` : ""}`}
+      status={displayStatus}
+      note={note}
+      resume={!!inProgress}
+      onStart={onStart}
+      onPress={inProgress ? onPress : undefined}
+    />
   );
 }
 
@@ -692,8 +664,6 @@ const HistoryListCard = ({
   ) => void;
   onView: (comp: SOPCompletion) => void;
 }) => {
-  const { theme } = useTheme();
-  const colors = Colors[theme];
   if (item.type === "template") {
     const template = item.data;
     const inProgress = template.completions.find((comp: SOPCompletion) => comp.status === "in_progress");
@@ -721,88 +691,34 @@ const HistoryListCard = ({
   if (item.type === "completion") {
     const completion = item.data;
     const template = templates.find((entry) => entry.id === completion.template_id);
-    const isLate = completion.is_late === true;
-    const statusColor = isLate ? "#F59E0B" : "#10B981";
-    const iconBg = isLate ? "#FEF3C7" : "#D1FAE5";
     const completedTime = completion.completed_at
       ? new Date(completion.completed_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true })
       : completion.slot_time
       ? getSlotWindow(completion.slot_time, template?.frequency) || fmt12h(completion.slot_time)
-      : "N/A";
+      : "—";
     const userName =
       completion.user?.full_name ||
       (completion as any).completed_by_user?.full_name ||
       "Unknown";
-
     return (
-      <TouchableOpacity onPress={() => onView(completion)} activeOpacity={0.85}>
-        <View style={[styles.historyCard, { marginBottom: 12, backgroundColor: colors.card, borderColor: colors.border }]}>
-          <View style={styles.historyCardRow}>
-            <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: iconBg, justifyContent: "center", alignItems: "center" }}>
-              <Check size={22} color={statusColor} strokeWidth={2.5} />
-            </View>
-            <View style={styles.historyCardContent}>
-              <Text style={[styles.historyTitle, { color: colors.text }]}>{template?.title || "Checklist Completion"}</Text>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 3 }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-                  <Clock size={12} color={isLate ? statusColor : colors.textSecondary} />
-                  <Text style={{ fontSize: 12, color: isLate ? statusColor : colors.textSecondary, fontFamily: "Urbanist-Medium" }}>
-                    {completedTime}
-                  </Text>
-                </View>
-                <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: colors.textTertiary }} />
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-                  <User size={12} color={statusColor} />
-                  <Text style={{ fontSize: 12, color: statusColor, fontFamily: "Urbanist-Bold", textTransform: "uppercase" }}>
-                    {userName}
-                  </Text>
-                </View>
-              </View>
-              {isLate && (
-                <View style={{ alignSelf: "flex-start", marginTop: 6, backgroundColor: "#FEF3C7", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}>
-                  <Text style={{ fontSize: 9, fontFamily: "Urbanist-ExtraBold", color: "#F59E0B", letterSpacing: 0.5, textTransform: "uppercase" }}>
-                    LATE
-                  </Text>
-                </View>
-              )}
-            </View>
-            <View style={styles.historyCardRight}>
-              <ChevronRight size={18} color={colors.textSecondary} />
-            </View>
-          </View>
-        </View>
-      </TouchableOpacity>
+      <RunCard
+        title={template?.title || "Checklist run"}
+        time={completedTime}
+        by={userName}
+        late={completion.is_late === true}
+        onPress={() => onView(completion)}
+      />
     );
   }
 
   if (item.type === "date_header") return null;
   const missed = item.data;
   return (
-    <View style={[styles.historyCard, { marginBottom: 12, backgroundColor: colors.card, borderColor: colors.border }]}>
-      <View style={styles.historyCardRow}>
-        <View style={styles.historyCardContent}>
-          <Text style={[styles.historyTitle, { color: colors.text }]}>{missed.template.title}</Text>
-          <Text style={[styles.historyMeta, { color: colors.textSecondary }]}>Missed on {formatRelative(missed.date)}</Text>
-          <Text style={[styles.historyMeta, { color: colors.textSecondary }]}>{missed.label}</Text>
-        </View>
-        <View style={styles.historyCardRight}>
-          <TouchableOpacity
-            style={[styles.startBtn, { backgroundColor: colors.primaryFill }]}
-            onPress={() =>
-              onStart(
-                missed.template,
-                undefined,
-                missed.date,
-                missed.slotTime || undefined,
-              )
-            }
-          >
-            <RotateCcw size={14} color="#FFFFFF" />
-            <Text style={styles.startBtnText}>Retry</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-    </View>
+    <MissedCard
+      title={missed.template.title}
+      meta={`${formatRelative(missed.date)}${missed.label ? ` · ${missed.label}` : ""}`}
+      onLateEntry={() => onStart(missed.template, undefined, missed.date, missed.slotTime || undefined)}
+    />
   );
 }
 
@@ -840,6 +756,8 @@ function ChecklistScreen() {
 
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [showCreateTemplate, setShowCreateTemplate] = useState(false);
+  const [tplMenu, setTplMenu] = useState<any>(null);
+  const [openStep, setOpenStep] = useState<number | null>(0);
   const [editingTemplate, setEditingTemplate] = useState<SOPTemplate | null>(
     null,
   );
@@ -3989,193 +3907,147 @@ function ChecklistScreen() {
     );
   }
 
-  // ── Main View ──
-  const headerCard = (
-              <View style={[styles.headerCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                <View style={styles.headerTop}>
-                  <View style={styles.headerLeft}>
-                    <View style={[styles.headerIconWrap, { backgroundColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.06)' }]}>
-                      <ClipboardList size={18} color={colors.text} />
-                    </View>
-                    <Text style={[styles.headerTitle, { color: colors.text }]}>
-                      {isAdmin ? "Checklist Manager" : "My Checklists"}
-                    </Text>
-                  </View>
-                  {isAdmin && (
-                    <PressableScale
-                      style={[styles.addBtn, { backgroundColor: colors.primaryFill }]}
-                      accessibilityLabel="New template"
-                      onPress={() => {
-                        resetTemplateForm();
-                        setShowCreateTemplate(true);
-                      }}
-                    >
-                      <Plus size={20} color="#FFFFFF" />
-                    </PressableScale>
-                  )}
-                </View>
-
-                <View style={styles.viewToggle}>
-                  <TouchableOpacity
-                    style={[
-                      styles.toggleTab,
-                      { backgroundColor: colors.surface },
-                      view === "history" && [styles.toggleTabActive, { backgroundColor: colors.primary + "20", borderColor: colors.primary }],
-                    ]}
-                    onPress={() => switchView("history")}
-                  >
-                    <History size={12} color={colors.textSecondary} />
-                    <Text style={[styles.toggleTabText, { color: view === "history" ? colors.primary : colors.text }]}>History</Text>
-                  </TouchableOpacity>
-                  {isAdmin && (
-                    <TouchableOpacity
-                      style={[
-                        styles.toggleTab,
-                        { backgroundColor: colors.surface },
-                        view === "templates" && [styles.toggleTabActive, { backgroundColor: colors.primary + "20", borderColor: colors.primary }],
-                      ]}
-                      onPress={() => switchView("templates")}
-                    >
-                      <LayoutGrid size={12} color={colors.textSecondary} />
-                      <Text style={[styles.toggleTabText, { color: view === "templates" ? colors.primary : colors.text }]}>Templates</Text>
-                    </TouchableOpacity>
-                  )}
-                  {isAdmin && (
-                    <TouchableOpacity
-                      style={[
-                        styles.toggleTab,
-                        { backgroundColor: colors.surface },
-                        view === "settings" && [styles.toggleTabActive, { backgroundColor: colors.primary + "20", borderColor: colors.primary }],
-                      ]}
-                      onPress={() => switchView("settings")}
-                    >
-                      <SettingsIcon size={12} color={colors.textSecondary} />
-                      <Text style={[styles.toggleTabText, { color: view === "settings" ? colors.primary : colors.text }]}>Settings</Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-              </View>
-  );
-
-  // History date picker / All time / search (web SOPCompletionHistory)
+  // ── Main View (All runs · Templates · Settings), mobile Ops style ──
   const todayIstIso = getISTDateParts(liveNow).isoDate;
-  const historyFilterBar = (
-    <View style={{ gap: 10, marginBottom: 12 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+  const propName = String(membership?.properties?.find((p: any) => p.id === propertyId)?.name ?? "").replace(/[\s,]+$/, "");
+  const goBack = () => {
+    if (!hardwareBackRef.current()) moduleBack();
+  };
+  const openNewTemplate = () => {
+    resetTemplateForm();
+    setOpenStep(0);
+    setShowCreateTemplate(true);
+  };
+  const tabs = isAdmin ? (
+    <View style={{ marginBottom: 14 }}>
+      <Segmented
+        options={[
+          { key: "history", label: "All runs" },
+          { key: "templates", label: "Templates" },
+          { key: "settings", label: "Settings" },
+        ]}
+        value={view === "templates" || view === "settings" ? view : "history"}
+        onChange={(k) => switchView(k as SubView)}
+      />
+    </View>
+  ) : null;
+
+  const FILTERS: { key: HistoryFilter; label: string }[] = [
+    { key: "all", label: "All" },
+    { key: "due", label: "Due" },
+    { key: "missed", label: "Missed" },
+    { key: "completed", label: "Done" },
+  ];
+  const historyHeader = (
+    <View style={{ marginBottom: 6 }}>
+      {tabs}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 }}>
         <ChecklistDateField
           value={historyDate}
           onChange={setHistoryDate}
           maxDate={todayIstIso}
           disabled={historyAllTime}
-          style={{ flex: 1 }}
+          style={{ flex: 1, height: 46, borderRadius: 14, backgroundColor: OC.card, borderColor: OC.border }}
         />
-        <TouchableOpacity
-          onPress={() => setHistoryAllTime((v) => !v)}
-          style={{
-            flexDirection: "row", alignItems: "center", gap: 6,
-            paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, borderWidth: 1,
-            backgroundColor: historyAllTime ? colors.text : colors.surface,
-            borderColor: historyAllTime ? colors.text : colors.border,
-          }}
-        >
-          <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: historyAllTime ? "#34D399" : colors.border }} />
-          <Text style={{ fontSize: 11, fontFamily: "Urbanist-Bold", letterSpacing: 0.5, color: historyAllTime ? colors.background : colors.textSecondary }}>
-            ALL TIME
-          </Text>
-        </TouchableOpacity>
-        {!historyAllTime && historyDate !== todayIstIso && (
-          <TouchableOpacity
-            onPress={() => setHistoryDate(todayIstIso)}
-            style={{ padding: 10, borderRadius: 12, backgroundColor: colors.text }}
-          >
-            <History size={14} color={colors.background} />
-          </TouchableOpacity>
-        )}
+        <ChoiceChip label="All time" active={historyAllTime} onPress={() => setHistoryAllTime((v) => !v)} />
+        {!historyAllTime && historyDate !== todayIstIso ? (
+          <ChoiceChip label="Today" onPress={() => setHistoryDate(todayIstIso)} />
+        ) : null}
       </View>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}>
-        <Search size={14} color={colors.textTertiary} />
+      <View style={[manageStyles.search, { marginBottom: 12 }]}>
+        <Search size={16} color={OC.textSoft} />
         <TextInput
           value={historySearch}
           onChangeText={setHistorySearch}
-          placeholder="Search checklists..."
-          placeholderTextColor={colors.textTertiary}
-          style={{ flex: 1, paddingVertical: 10, fontSize: 13, fontFamily: "Urbanist-Medium", color: colors.text }}
+          placeholder="Search checklists"
+          placeholderTextColor={OC.textSoft}
+          style={manageStyles.searchInput}
+          returnKeyType="search"
         />
         {!!historySearch && (
-          <TouchableOpacity onPress={() => setHistorySearch("")} hitSlop={8}>
-            <X size={14} color={colors.textTertiary} />
-          </TouchableOpacity>
+          <Pressable onPress={() => setHistorySearch("")} hitSlop={10} accessibilityLabel="Clear search">
+            <X size={16} color={OC.textSoft} />
+          </Pressable>
         )}
       </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingRight: 8 }} style={{ flexGrow: 0, marginBottom: 4 }}>
+        {FILTERS.map((f) => (
+          <ChoiceChip key={f.key} label={f.label} count={historyCounts[f.key] || 0} active={historyFilter === f.key} onPress={() => setHistoryFilter(f.key)} />
+        ))}
+      </ScrollView>
     </View>
   );
 
-  // Web SOPTemplateManager "AI Layout": templates suggested from a floor plan photo
-  const aiLayoutButton = (
-    <TouchableOpacity
-      onPress={() => setShowLayoutAnalyzer(true)}
-      style={[styles.headerCard, { backgroundColor: colors.card, borderColor: colors.border, padding: 14, flexDirection: "row", alignItems: "center", gap: 10 }]}
-    >
-      <View style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: colors.primary + "20", justifyContent: "center", alignItems: "center" }}>
-        <Sparkles size={16} color={colors.primary} />
-      </View>
-      <View style={{ flex: 1 }}>
-        <Text style={{ fontSize: 14, fontFamily: "Urbanist-Bold", color: colors.text }}>AI Layout</Text>
-        <Text style={{ fontSize: 11, fontFamily: "Urbanist-Medium", color: colors.textTertiary }}>
-          Generate checklist templates from a floor plan photo
+  const templatesHeader = (
+    <View style={{ marginBottom: 6 }}>
+      {tabs}
+      <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 10 }}>
+        <Text style={{ flex: 1, fontFamily: OF.display, fontSize: 15, color: OC.text }}>
+          {filteredTemplates.length} checklist{filteredTemplates.length === 1 ? "" : "s"}
         </Text>
+        <Pressable onPress={openNewTemplate} style={manageStyles.newBtn} accessibilityLabel="New checklist">
+          <Plus size={16} color="#fff" />
+          <Text style={manageStyles.newBtnText}>New</Text>
+        </Pressable>
       </View>
-      <ChevronRight size={16} color={colors.textTertiary} />
-    </TouchableOpacity>
-  );
-
-  // Daily CSV report (web sop/report), consolidated or per template
-  const reportCard = (
-    <View style={[styles.headerCard, { backgroundColor: colors.card, borderColor: colors.border, padding: 14 }]}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 }}>
-        <FileText size={16} color={colors.text} />
-        <Text style={{ fontSize: 14, fontFamily: "Urbanist-Bold", color: colors.text, flex: 1 }}>Daily Report</Text>
-        <Text style={{ fontSize: 10, fontFamily: "Urbanist-Medium", color: colors.textTertiary }}>CSV · items × slots</Text>
+      <ToolRow icon={Sparkles} title="AI Layout" sub="Make checklists from a floor plan photo" tone="#7C3AED" bg="#F1ECFE" onPress={() => setShowLayoutAnalyzer(true)} />
+      <View style={[{ backgroundColor: OC.card, borderRadius: 18, padding: 14, marginBottom: 10 }, shadowCard]}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 10 }}>
+          <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: "#EAF1FE", alignItems: "center", justifyContent: "center" }}>
+            <FileText size={19} color="#3B82F6" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontFamily: OF.display, fontSize: 14.5, color: OC.text }}>Daily report</Text>
+            <Text style={{ fontFamily: OF.body, fontWeight: "600", fontSize: 12, color: OC.textMuted, marginTop: 2 }}>CSV of every step and slot, all checklists</Text>
+          </View>
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <ChecklistDateField value={reportDate} onChange={setReportDate} maxDate={todayIstIso} style={{ flex: 1, height: 44, borderRadius: 14, backgroundColor: "#F7F9FA", borderColor: OC.border }} />
+          <Pressable
+            onPress={() => handleDownloadReport()}
+            disabled={!!reportBusy}
+            style={[manageStyles.newBtn, { height: 44, opacity: reportBusy ? 0.6 : 1 }]}
+            accessibilityLabel="Download daily report"
+          >
+            {reportBusy === "all" ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Download size={15} color="#FFFFFF" />}
+            <Text style={manageStyles.newBtnText}>Download</Text>
+          </Pressable>
+        </View>
       </View>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <ChecklistDateField value={reportDate} onChange={setReportDate} maxDate={todayIstIso} style={{ flex: 1 }} />
-        <TouchableOpacity
-          onPress={() => handleDownloadReport()}
-          disabled={!!reportBusy}
-          style={[styles.startBtn, { backgroundColor: colors.primaryFill, paddingVertical: 10, opacity: reportBusy ? 0.6 : 1 }]}
-        >
-          {reportBusy === "all" ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Download size={14} color="#FFFFFF" />}
-          <Text style={styles.startBtnText}>Download</Text>
-        </TouchableOpacity>
-      </View>
-      <Text style={{ fontSize: 10, fontFamily: "Urbanist-Medium", color: colors.textTertiary, marginTop: 8 }}>
-        All active templates. Use the download icon on a template for just that one.
+      <Text style={{ fontFamily: OF.display, fontSize: 12, color: OC.textMuted, letterSpacing: 0.6, textTransform: "uppercase", marginTop: 10, marginBottom: 8, marginLeft: 4 }}>
+        Your checklists
       </Text>
     </View>
   );
 
+  const menuTpl = tplMenu?.t as SOPTemplate | undefined;
+  const menuSections = menuTpl
+    ? [
+        [
+          { key: "edit", label: "Edit checklist", icon: Edit3, onPress: () => { setTplMenu(null); setOpenStep(null); openEditTemplate(menuTpl); } },
+          { key: "qr", label: "QR code to print", icon: QrCode, onPress: () => { setTplMenu(null); setQrTemplate(menuTpl); } },
+          { key: "csv", label: "Download report", icon: Download, onPress: () => { setTplMenu(null); handleDownloadReport(menuTpl.id); } },
+          menuTpl.is_running
+            ? { key: "pause", label: "Pause schedule", icon: Pause, onPress: () => { setTplMenu(null); handleToggleRunning(menuTpl); } }
+            : { key: "resume", label: "Resume schedule", icon: PlayCircle, onPress: () => { setTplMenu(null); handleToggleRunning(menuTpl); } },
+        ],
+        [{ key: "delete", label: "Delete checklist", icon: Trash2, danger: true, onPress: () => { setTplMenu(null); handleDeleteTemplate(menuTpl); } }],
+      ]
+    : [];
+
+  const topTitle = view === "templates" ? "Templates" : view === "settings" || view === "learning" ? "Checklist settings" : "All runs";
+
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <View style={[styles.container, { backgroundColor: OC.bg }]}>
       <Stack.Screen options={{ headerShown: false, gestureEnabled: true }} />
 
-      {/* Top nav */}
-      <View style={[styles.topNav, { paddingTop: Math.max(insets.top, 16), borderBottomColor: colors.border, borderBottomWidth: 1 }]}>
-        <TouchableOpacity
-          onPress={moduleBack}
-          style={[styles.navIconBtn, { backgroundColor: colors.surface }]}
-        >
-          <Ionicons name="chevron-back" size={22} color={colors.text} />
-        </TouchableOpacity>
-        <Text style={[styles.topNavTitle, { color: colors.text }]}>Checklists</Text>
-        <TouchableOpacity
-          onPress={() =>
-            router.push(`/property/${propertyId}/checklist/scan` as any)
-          }
-          style={[styles.navIconBtn, { backgroundColor: colors.surface }]}
-        >
-          <Maximize2 size={20} color={colors.text} />
-        </TouchableOpacity>
-      </View>
+      <ManageTopBar
+        title={topTitle}
+        sub={propName || undefined}
+        topInset={insets.top}
+        onBack={goBack}
+        onScan={() => router.push(`/property/${propertyId}/checklist/scan` as any)}
+      />
 
       <PageTransition key={isLoading ? "loading" : view}>
       {isLoading ? (
@@ -4183,45 +4055,16 @@ function ChecklistScreen() {
       ) : view === "settings" && isAdmin ? (
         <ScrollView
           style={{ flex: 1 }}
-          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120 }}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 120 }}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={{ marginBottom: 4 }}>{headerCard}</View>
+          {tabs}
           {visionLabAllowed && (
-            <TouchableOpacity
-              onPress={() => setShowVisionLab(true)}
-              style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: "#DDD6FE", backgroundColor: "#F5F3FF", marginTop: 12 }}
-            >
-              <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: "#7C3AED", justifyContent: "center", alignItems: "center" }}>
-                <Eye size={18} color="#FFF" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 13, fontFamily: "Urbanist-ExtraBold", color: "#2E1065" }}>Vision Lab</Text>
-                <Text style={{ fontSize: 11, fontFamily: "Urbanist-Medium", color: "#5B21B6", marginTop: 2 }}>
-                  Test AI cleanliness & timestamp scoring on sample photos (Org Super Admin only)
-                </Text>
-              </View>
-              <ChevronRight size={16} color="#7C3AED" />
-            </TouchableOpacity>
+            <ToolRow icon={Eye} title="Vision Lab" sub="Try the AI cleanliness and time-stamp scoring on sample photos" tone="#7C3AED" bg="#F1ECFE" onPress={() => setShowVisionLab(true)} />
           )}
           {/* Web SOPDashboard "AI Learning Loop" view (eb57a9c9) */}
-          <TouchableOpacity
-            onPress={() => switchView("learning")}
-            accessibilityLabel="Open AI Learning Loop"
-            style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: "#A7F3D0", backgroundColor: "#ECFDF5", marginTop: 12 }}
-          >
-            <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: "#059669", justifyContent: "center", alignItems: "center" }}>
-              <Brain size={18} color="#FFF" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 13, fontFamily: "Urbanist-ExtraBold", color: "#022C22" }}>AI Learning Loop</Text>
-              <Text style={{ fontSize: 11, fontFamily: "Urbanist-Medium", color: "#047857", marginTop: 2 }}>
-                Checker corrections the AI has learned, the steps waiting for review, and a live test of each rule
-              </Text>
-            </View>
-            <ChevronRight size={16} color="#059669" />
-          </TouchableOpacity>
+          <ToolRow icon={Brain} title="AI Learning Loop" sub="What the AI learned from checker corrections, and steps waiting for review" tone="#059669" bg="#E7F8F1" onPress={() => switchView("learning")} />
           <ChecklistSettingsPanel
             propertyId={propertyId as string}
             members={propertyMembers}
@@ -4235,172 +4078,49 @@ function ChecklistScreen() {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          <TouchableOpacity
-            onPress={() => switchView("settings")}
-            accessibilityLabel="Back to checklist settings"
-            style={{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", paddingVertical: 6 }}
-          >
-            <ChevronLeft size={16} color={colors.textSecondary} />
-            <Text style={{ fontSize: 12, fontFamily: "Urbanist-Bold", color: colors.textSecondary }}>Settings</Text>
-          </TouchableOpacity>
           <AILearningLoopPanel propertyId={propertyId as string} />
         </ScrollView>
       ) : view === "templates" && isAdmin ? (
         <FlashList
           style={{ flex: 1 }}
-          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 200 }}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 200 }}
           data={filteredTemplates as SOPTemplate[]}
           keyExtractor={(item) => (item as SOPTemplate).id}
-          estimatedItemSize={120}
-          refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.primary} />}
-          ListHeaderComponent={
-            <View style={{ marginBottom: 16 }}>
-              {headerCard}
-              {aiLayoutButton}
-              {reportCard}
-            </View>
-          }
+          estimatedItemSize={96}
+          refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={OC.navy} />}
+          ListHeaderComponent={templatesHeader}
           ListEmptyComponent={
-            <View style={{ alignItems: "center", paddingTop: 80, gap: 12 }}>
-              <ClipboardList size={48} color={colors.textTertiary} />
-              <Text style={{ fontSize: 16, fontWeight: "700", color: colors.text }}>
-                No templates yet
-              </Text>
-              <TouchableOpacity
-                style={[styles.startBtn, { backgroundColor: colors.primaryFill }]}
-                onPress={() => {
-                  resetTemplateForm();
-                  setShowCreateTemplate(true);
-                }}
-              >
-                <Plus size={14} color="#FFFFFF" />
-                <Text
-                  style={{
-                    color: "#FFFFFF",
-                    fontSize: 12,
-                    fontWeight: "700",
-                    marginLeft: 6,
-                  }}
-                >
-                  Create Template
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.startBtn, { backgroundColor: colors.primary + "20" }]}
-                onPress={() => setShowLayoutAnalyzer(true)}
-              >
-                <Sparkles size={14} color={colors.primary} />
-                <Text style={{ color: colors.primary, fontSize: 12, fontWeight: "700", marginLeft: 6 }}>
-                  Generate from Layout (AI)
-                </Text>
-              </TouchableOpacity>
+            <View style={{ alignItems: "center", paddingTop: 40, gap: 12 }}>
+              <EmptyState icon={ClipboardList} title="No checklists yet" sub="Make one by hand, or let AI suggest them from a floor plan." />
+              <Pressable onPress={openNewTemplate} style={manageStyles.newBtn}>
+                <Plus size={16} color="#fff" />
+                <Text style={manageStyles.newBtnText}>New checklist</Text>
+              </Pressable>
             </View>
           }
           renderItem={({ item: template }) => {
             const ds = dueStatusMap[template.id];
-            const inProgress = template.completions.find(
-              (c) => c.status === "in_progress",
-            );
-
-            const leftActions: SwipeAction[] = [
-              {
-                id: `start-${template.id}`,
-                label: inProgress ? "Resume" : "Start",
-                icon: inProgress ? "play-forward" : "play",
-                backgroundColor: "#10B981",
-                onPress: () => handleStartChecklist(template, inProgress),
-              },
-            ];
-
-            const rightActions: SwipeAction[] = [
-              {
-                id: `issue-${template.id}`,
-                label: "Flag Issue",
-                icon: "alert-circle",
-                backgroundColor: "#EF4444",
-                onPress: () => {
-                  router.push(`/property/${propertyId}/tickets`);
-                },
-              },
-              {
-                id: `qr-${template.id}`,
-                label: "QR Code",
-                icon: "qr-code",
-                backgroundColor: "#3B82F6",
-                onPress: () => setQrTemplate(template),
-              },
-            ];
-
+            const inProgress = template.completions.find((c) => c.status === "in_progress");
             return (
-              <SwipeableCard
-                leftActions={leftActions}
-                rightActions={rightActions}
-                containerStyle={{ marginBottom: 12, borderRadius: 14 }}
-              >
-                <View style={[styles.historyCard, { backgroundColor: colors.card, borderColor: colors.border, marginBottom: 0 }]}>
-                  <View style={styles.historyCardRow}>
-                    <View style={styles.historyCardContent}>
-                      <Text style={[styles.historyTitle, { color: colors.text }]}>{template.title}</Text>
-                      <Text style={[styles.historyMeta, { color: colors.textSecondary }]}>
-                        {getFrequencyLabel(template.frequency)}
-                        {template.start_time ? ` · ${fmt12h(template.start_time)}` : ""}
-                      </Text>
-                      <StatusBadge status={!template.is_running ? "paused" : (ds?.status || "upcoming")} label={ds?.label || ""} />
-                    </View>
-                    <View style={styles.historyCardRight}>
-                      <TouchableOpacity
-                        style={[styles.startBtn, { marginBottom: 6, backgroundColor: colors.primaryFill }]}
-                        onPress={() => handleStartChecklist(template, inProgress)}
-                      >
-                        <Play size={14} color="#FFFFFF" />
-                        <Text style={styles.startBtnText}>
-                          {inProgress ? "Resume" : "Start"}
-                        </Text>
-                      </TouchableOpacity>
-                      <View style={{ flexDirection: "row", gap: 8 }}>
-                        <TouchableOpacity onPress={() => setQrTemplate(template)} hitSlop={6}>
-                          <QrCode size={16} color={colors.textSecondary} />
-                        </TouchableOpacity>
-                        <TouchableOpacity onPress={() => handleDownloadReport(template.id)} disabled={!!reportBusy} hitSlop={6}>
-                          {reportBusy === template.id ? (
-                            <ActivityIndicator size="small" color={colors.textSecondary} />
-                          ) : (
-                            <Download size={16} color={colors.textSecondary} />
-                          )}
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          onPress={() => openEditTemplate(template)}
-                        >
-                          <Edit3 size={16} color={colors.textSecondary} />
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          onPress={() => handleToggleRunning(template)}
-                        >
-                          {template.is_running ? (
-                            <Pause size={16} color={colors.textSecondary} />
-                          ) : (
-                            <PlayCircle size={16} color={colors.textSecondary} />
-                          )}
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          onPress={() => handleDeleteTemplate(template)}
-                        >
-                          <Trash2 size={16} color={colors.error || colors.warning} />
-                        </TouchableOpacity>
-                      </View>
-                    </View>
-                  </View>
-                </View>
-              </SwipeableCard>
+              <TemplateRow
+                title={template.title}
+                meta={`${getFrequencyLabel(template.frequency)}${template.start_time ? ` · ${fmt12h(template.start_time)}` : ""}`}
+                status={!template.is_running ? "paused" : (ds?.status || "upcoming")}
+                resume={!!inProgress}
+                stepCount={(template as any).items?.length}
+                onStart={() => handleStartChecklist(template, inProgress)}
+                onMenu={(r) => setTplMenu({ anchor: r, t: template })}
+                onPress={() => { setOpenStep(null); openEditTemplate(template); }}
+              />
             );
           }}
         />
       ) : (
         <FlashList
           style={{ flex: 1 }}
-          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 200 }}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 200 }}
           data={filteredHistoryList}
-          refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.primary} />}
+          refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={OC.navy} />}
           keyExtractor={(item, idx) =>
             item.type === "date_header"
               ? `header-${item.date}`
@@ -4410,97 +4130,24 @@ function ChecklistScreen() {
               ? `tmpl-${item.data.id}`
               : `comp-${item.data.id}`
           }
-          estimatedItemSize={120}
-          ListHeaderComponent={
-            <View style={{ marginBottom: 16 }}>
-              {headerCard}
-              {historyFilterBar}
-              <View style={styles.filterRow}>
-                {(
-                  [
-                    "all",
-                    "missed",
-                    "due",
-                    "completed",
-                  ] as HistoryFilter[]
-                ).map((f) => {
-                  const label = f.charAt(0).toUpperCase() + f.slice(1);
-                  const count = historyCounts[f] || 0;
-                  const active = historyFilter === f;
-                  
-                  let themeColor = colors.primary;
-                  if (f === 'completed') themeColor = colors.success || '#10B981';
-                  if (f === 'missed') themeColor = colors.error || '#EF4444';
-                  if (f === 'due') themeColor = colors.warning || '#F59E0B';
-                  
-                  return (
-                  <TouchableOpacity
-                    key={f}
-                    style={[
-                      styles.filterChip,
-                      { backgroundColor: active ? themeColor + "18" : colors.surface, borderColor: active ? themeColor : colors.border },
-                      { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 16 }
-                    ]}
-                    onPress={() => setHistoryFilter(f)}
-                  >
-                    <Text
-                      style={[
-                        styles.filterChipText,
-                        { color: active ? themeColor : colors.textSecondary },
-                        { fontSize: 11, fontFamily: "Urbanist-Bold", letterSpacing: 0.5 }
-                      ]}
-                    >
-                      {label} ({count})
-                    </Text>
-                  </TouchableOpacity>
-                )})}
-              </View>
-            </View>
-          }
+          estimatedItemSize={80}
+          ListHeaderComponent={historyHeader}
           ListEmptyComponent={
-            <View style={{ alignItems: "center", paddingTop: 60, gap: 12 }}>
-              <History size={48} color={colors.textTertiary} />
-              <Text style={{ fontSize: 16, fontWeight: "700", color: colors.text }}>
-                No records
-              </Text>
-              <Text
-                style={{
-                  fontSize: 13,
-                  color: colors.textSecondary,
-                  textAlign: "center",
-                }}
-              >
-                {isAdmin
-                  ? "Create a template to get started"
-                  : "No checklists assigned to you"}
-              </Text>
-            </View>
+            historySearch.trim() || historyFilter !== "all" ? (
+              <View style={{ alignItems: "center", paddingTop: 30, gap: 12 }}>
+                <EmptyState icon={Search} title={historySearch.trim() ? `No results for "${historySearch.trim()}"` : "Nothing here"} sub="Try another filter or date." />
+                <Pressable onPress={() => { setHistorySearch(""); setHistoryFilter("all"); }} style={manageStyles.newBtn}>
+                  <Text style={manageStyles.newBtnText}>Clear filters</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <View style={{ paddingTop: 30 }}>
+                <EmptyState icon={History} title="No runs yet" sub={isAdmin ? "Runs show here once someone fills a checklist." : "No checklists are assigned to you."} />
+              </View>
+            )
           }
           renderItem={({ item }) => {
-            if (item.type === "date_header") {
-              return (
-                <View style={{
-                  paddingVertical: 8,
-                  paddingHorizontal: 16,
-                  marginTop: 16,
-                  marginBottom: 8,
-                  backgroundColor: colors.surface,
-                  alignSelf: "flex-start",
-                  borderRadius: 16,
-                  borderWidth: 1,
-                  borderColor: colors.border,
-                }}>
-                  <Text style={{
-                    color: colors.textSecondary,
-                    fontSize: 12,
-                    fontFamily: "Urbanist-Bold",
-                    letterSpacing: 1
-                  }}>
-                    {item.date}
-                  </Text>
-                </View>
-              );
-            }
+            if (item.type === "date_header") return <DayHeader label={item.date} />;
             return (
               <HistoryListCard
                 item={item}
@@ -4537,7 +4184,8 @@ function ChecklistScreen() {
       )}
       </PageTransition>
 
-      {/* Create/Edit Template Modal */}
+      <PopoverMenu anchor={tplMenu?.anchor ?? null} onClose={() => setTplMenu(null)} sections={menuSections} />
+
       <VisionLabModal visible={showVisionLab} onClose={() => setShowVisionLab(false)} />
       <LayoutAnalyzerModal
         visible={showLayoutAnalyzer}
@@ -4545,664 +4193,202 @@ function ChecklistScreen() {
         onClose={() => setShowLayoutAnalyzer(false)}
         onSelectTemplate={handleLayoutTemplateSelected}
       />
-      <Modal
-        visible={showCreateTemplate}
-        animationType="slide"
-        transparent
-        onRequestClose={closeTemplateForm}
-      >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={{ flex: 1 }}
-        >
-          <View style={[modalStyles.overlay, { paddingBottom: insets.bottom, paddingTop: insets.top }]}>
-            <View style={[modalStyles.sheet, { backgroundColor: colors.card }]}>
-              <View style={modalStyles.handle} />
-              <View style={modalStyles.modalHeader}>
-                <Text style={[modalStyles.modalTitle, { color: colors.text }]}>
-                  {editingTemplate ? "Edit Template" : "New Template"}
-                </Text>
-                <IconButton
-                  accessibilityLabel="Close"
-                  onPress={closeTemplateForm}
-                  color={colors.textSecondary}
-                  size={20}
-                />
+
+      {/* Create / edit checklist template (web SOPTemplateFormModal fields, mobile layout) */}
+      <Modal visible={showCreateTemplate} animationType="slide" onRequestClose={closeTemplateForm} statusBarTranslucent>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: OC.bg }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingTop: Math.max(insets.top, 14) + 4, paddingBottom: 10 }}>
+            <Pressable onPress={closeTemplateForm} style={[{ width: 42, height: 42, borderRadius: 21, backgroundColor: OC.card, alignItems: "center", justifyContent: "center" }, shadowCard]} accessibilityLabel="Close" hitSlop={6}>
+              <X size={20} color={OC.text} />
+            </Pressable>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontFamily: OF.display, fontSize: 17, color: OC.text }}>{editingTemplate ? "Edit checklist" : "New checklist"}</Text>
+              <Text style={{ fontFamily: OF.body, fontWeight: "600", fontSize: 11.5, color: OC.textMuted }} numberOfLines={1}>
+                {tplItems.length} step{tplItems.length === 1 ? "" : "s"}{tplTitle.trim() ? ` · ${tplTitle.trim()}` : ""}
+              </Text>
+            </View>
+          </View>
+
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 24 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            <FormSection title="Basics" sub="What is this checklist for?">
+              <FieldLabel>Name *</FieldLabel>
+              <OInput placeholder="e.g. Morning washroom check" value={tplTitle} onChangeText={setTplTitle} />
+              <FieldLabel hint="optional">Description</FieldLabel>
+              <OInput placeholder="A line for the person doing it" value={tplDesc} onChangeText={setTplDesc} multiline />
+              <FieldLabel>Category</FieldLabel>
+              <OInput placeholder="general" value={tplCategory} onChangeText={setTplCategory} autoCapitalize="none" style={{ marginBottom: 0 }} />
+            </FormSection>
+
+            <FormSection title="When" sub="How often it repeats, and the time window">
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 14 }}>
+                {FREQUENCY_OPTIONS.map((freq) => (
+                  <ChoiceChip key={freq.value} small label={freq.label} active={tplFrequency === freq.value} onPress={() => setTplFrequency(freq.value)} />
+                ))}
               </View>
-              <ScrollView
-                style={modalStyles.modalBody}
-                showsVerticalScrollIndicator={false}
-              >
-                <Text
-                  style={[modalStyles.label, { color: colors.textSecondary }]}
-                >
-                  Template Name *
-                </Text>
-                <TextInput
-                  style={[
-                    modalStyles.input,
-                    {
-                      backgroundColor: colors.surface,
-                      borderColor: colors.border,
-                      color: colors.text,
-                    },
-                  ]}
-                  placeholder="e.g., Morning Shift Perimeter Check"
-                  placeholderTextColor={colors.textTertiary}
-                  value={tplTitle}
-                  onChangeText={setTplTitle}
-                />
+              <FieldLabel hint={isHourlyFreq(tplFrequency) ? "needed for hourly" : "optional"}>Time window</FieldLabel>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <TimeField value={tplStartTime} onChange={setTplStartTime} placeholder="Start" />
+                <Text style={{ fontFamily: OF.body, fontWeight: "600", color: OC.textMuted }}>to</Text>
+                <TimeField value={tplEndTime} onChange={setTplEndTime} placeholder="End" />
+              </View>
+            </FormSection>
 
-                <Text
-                  style={[modalStyles.label, { color: colors.textSecondary }]}
-                >
-                  Description
-                </Text>
-                <TextInput
-                  style={[
-                    modalStyles.input,
-                    modalStyles.textArea,
-                    {
-                      backgroundColor: colors.surface,
-                      borderColor: colors.border,
-                      color: colors.text,
-                    },
-                  ]}
-                  placeholder="Briefly describe the purpose of this checklist..."
-                  placeholderTextColor={colors.textTertiary}
-                  value={tplDesc}
-                  onChangeText={setTplDesc}
-                  multiline
-                />
-
-                <Text
-                  style={[modalStyles.label, { color: colors.textSecondary }]}
-                >
-                  Category
-                </Text>
-                <TextInput
-                  style={[
-                    modalStyles.input,
-                    {
-                      backgroundColor: colors.surface,
-                      borderColor: colors.border,
-                      color: colors.text,
-                    },
-                  ]}
-                  placeholder="general"
-                  placeholderTextColor={colors.textTertiary}
-                  value={tplCategory}
-                  onChangeText={setTplCategory}
-                />
-
-                <Text
-                  style={[modalStyles.label, { color: colors.textSecondary }]}
-                >
-                  Frequency
-                </Text>
-                <View style={modalStyles.freqGrid}>
-                  {FREQUENCY_OPTIONS.map((freq) => (
-                    <TouchableOpacity
-                      key={freq.value}
-                      style={[
-                        modalStyles.freqChip,
-                        tplFrequency === freq.value
-                          ? {
-                              backgroundColor: colors.primary + "18",
-                              borderColor: colors.primary,
-                            }
-                          : {
-                              backgroundColor: colors.surface,
-                              borderColor: colors.border,
-                            },
-                      ]}
-                      onPress={() => setTplFrequency(freq.value)}
-                    >
-                      <Text
-                        style={[
-                          modalStyles.freqChipText,
-                          {
-                            color:
-                              tplFrequency === freq.value
-                                ? colors.primary
-                                : colors.textSecondary,
-                          },
-                        ]}
-                      >
-                        {freq.label}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-
-                <Text
-                  style={[modalStyles.label, { color: colors.textSecondary }]}
-                >
-                  Time Window {isHourlyFreq(tplFrequency) ? "(Required for Hourly)" : "(Optional)"}
-                </Text>
-                <View style={modalStyles.timeRow}>
-                  <View style={[modalStyles.timePickerBtn, { backgroundColor: colors.surface, borderColor: colors.border, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, flex: 1 }]}>
-                    <Ionicons name="time-outline" size={16} color={colors.primary} />
-                    <TextInput
-                      style={[modalStyles.timePickerText, { color: colors.text, marginLeft: 8, flex: 1 }]}
-                      placeholder="HH:MM (e.g. 09:00)"
-                      placeholderTextColor={colors.textTertiary}
-                      value={tplStartTime}
-                      onChangeText={setTplStartTime}
+            <FormSection title="Who does it" sub={tplAssignedTo.length ? `${tplAssignedTo.length} selected` : "Everyone at this property"}>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                <ChoiceChip small label="Everyone" active={tplAssignedTo.length === 0} onPress={() => setTplAssignedTo([])} />
+                {propertyMembers.map((member) => {
+                  const isSelected = tplAssignedTo.includes(member.id);
+                  return (
+                    <ChoiceChip
+                      key={member.id}
+                      small
+                      label={member.full_name}
+                      active={isSelected}
+                      onPress={() => setTplAssignedTo((prev) => (isSelected ? prev.filter((id) => id !== member.id) : [...prev, member.id]))}
                     />
-                  </View>
-                  <Text style={{ color: colors.textTertiary, marginHorizontal: 8 }}>to</Text>
-                  <View style={[modalStyles.timePickerBtn, { backgroundColor: colors.surface, borderColor: colors.border, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, flex: 1 }]}>
-                    <Ionicons name="time-outline" size={16} color={colors.primary} />
-                    <TextInput
-                      style={[modalStyles.timePickerText, { color: colors.text, marginLeft: 8, flex: 1 }]}
-                      placeholder="HH:MM (e.g. 17:00)"
-                      placeholderTextColor={colors.textTertiary}
-                      value={tplEndTime}
-                      onChangeText={setTplEndTime}
-                    />
-                  </View>
-                </View>
+                  );
+                })}
+              </View>
+            </FormSection>
 
-                <Text
-                  style={[modalStyles.label, { color: colors.textSecondary }]}
-                >
-                  Assign to (leave empty for all)
-                </Text>
-                <View style={modalStyles.assigneeSection}>
-                  {propertyMembers.map((member) => {
-                    const isSelected = tplAssignedTo.includes(member.id);
-                    return (
-                      <TouchableOpacity
-                        key={member.id}
-                        style={[
-                          modalStyles.assigneeChip,
-                          isSelected
-                            ? {
-                                backgroundColor: colors.primary + "18",
-                                borderColor: colors.primary,
-                              }
-                            : {
-                                backgroundColor: colors.surface,
-                                borderColor: colors.border,
-                              },
-                        ]}
-                        onPress={() =>
-                          setTplAssignedTo((prev) =>
-                            isSelected
-                              ? prev.filter((id) => id !== member.id)
-                              : [...prev, member.id],
-                          )
-                        }
-                      >
-                        <Text
-                          style={[
-                            modalStyles.assigneeChipText,
-                            {
-                              color: isSelected
-                                ? colors.primary
-                                : colors.textSecondary,
-                            },
-                          ]}
-                        >
-                          {member.full_name}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-
-                <View style={modalStyles.itemsSectionHeader}>
-                  <Text
-                    style={[
-                      modalStyles.label,
-                      { color: colors.textSecondary, marginBottom: 0 },
-                    ]}
-                  >
-                    Checklist Items ({tplItems.length})
-                  </Text>
-                  <TouchableOpacity
-                    style={[
-                      modalStyles.addItemBtn,
-                      { backgroundColor: colors.primaryFill },
-                    ]}
-                    onPress={addTemplateItem}
-                  >
-                    <Plus size={12} color="#FFFFFF" />
-                    <Text style={modalStyles.addItemBtnText}>Add</Text>
-                  </TouchableOpacity>
-                </View>
-
-                {tplItems.map((item, idx) => (
-                  <View
+            <FormSection title={`Steps (${tplItems.length})`} sub="Tap a step to edit it" style={{ paddingBottom: 12 }}>
+              {tplItems.map((item, idx) => {
+                const typeLabel = item.type === "checkbox" ? "Tick" : item.type === "yes_no" ? "Yes / No" : item.type === "number" ? "Number" : "Text";
+                const nParams = (item.parameters || []).length;
+                const tags = [
+                  item.requires_photo ? "Photo" : "",
+                  item.requires_comment ? "Comment" : "",
+                  item.is_optional ? "Optional" : "",
+                  nParams ? `${nParams} checkpoint${nParams === 1 ? "" : "s"}` : "",
+                  item.start_time ? `${t12(item.start_time)}${item.end_time ? `–${t12(item.end_time)}` : ""}` : "",
+                ].filter(Boolean);
+                return (
+                  <StepCard
                     key={idx}
-                    style={{
-                      backgroundColor: colors.surface,
-                      borderColor: colors.border,
-                      borderWidth: 1,
-                      borderRadius: 12,
-                      marginBottom: 10,
-                      overflow: 'hidden'
-                    }}
+                    index={idx}
+                    title={item.title}
+                    typeLabel={typeLabel}
+                    tags={tags}
+                    open={openStep === idx}
+                    onToggle={() => setOpenStep(openStep === idx ? null : idx)}
+                    onRemove={() => { removeTemplateItem(idx); setOpenStep(null); }}
                   >
-                    <View
-                      style={[
-                        modalStyles.itemRow,
-                        {
-                          borderWidth: 0,
-                          marginBottom: 0
-                        },
-                      ]}
-                    >
-                    <View style={modalStyles.itemInputs}>
-                      <TextInput
-                        style={[
-                          modalStyles.input,
-                          {
-                            backgroundColor: colors.card,
-                            borderColor: colors.border,
-                            color: colors.text,
-                            fontSize: 13,
-                          },
-                        ]}
-                        placeholder="Step Title"
-                        placeholderTextColor={colors.textTertiary}
-                        value={item.title}
-                        onChangeText={(v) => updateTplItem(idx, "title", v)}
-                      />
-                      <TextInput
-                        style={[
-                          modalStyles.input,
-                          {
-                            backgroundColor: colors.card,
-                            borderColor: colors.border,
-                            color: colors.text,
-                            fontSize: 13,
-                            minHeight: 60,
-                            textAlignVertical: "top",
-                          },
-                        ]}
-                        placeholder="Step Description / Instructions..."
-                        placeholderTextColor={colors.textTertiary}
-                        value={item.description || ""}
-                        onChangeText={(v) => updateTplItem(idx, "description", v)}
-                        multiline
-                      />
-                      <View style={modalStyles.typeRow}>
-                        {(
-                          ["checkbox", "text", "number", "yes_no"] as ItemType[]
-                        ).map((type) => (
-                          <TouchableOpacity
-                            key={type}
-                            style={[
-                              modalStyles.typeChip,
-                              item.type === type
-                                ? {
-                                    backgroundColor: colors.primary + "18",
-                                    borderColor: colors.primary,
-                                  }
-                                : {
-                                    backgroundColor: "transparent",
-                                    borderColor: colors.border,
-                                  },
-                            ]}
-                            onPress={() => updateTplItem(idx, "type", type)}
-                          >
-                            <Text
-                              style={[
-                                modalStyles.typeChipText,
-                                {
-                                  color:
-                                    item.type === type
-                                      ? colors.primary
-                                      : colors.textTertiary,
-                                },
-                              ]}
-                            >
-                              {type === "checkbox"
-                                ? "Check"
-                                : type === "yes_no"
-                                  ? "Yes/No"
-                                  : type.charAt(0).toUpperCase() +
-                                    type.slice(1)}
-                            </Text>
-                          </TouchableOpacity>
-                        ))}
-                      </View>
-                      <View style={modalStyles.itemOptionsRow}>
-                        <TouchableOpacity
-                          style={[
-                            modalStyles.optionToggle,
-                            {
-                              backgroundColor: item.requires_photo
-                                ? colors.warning + "18"
-                                : "transparent",
-                              borderColor: item.requires_photo
-                                ? colors.warning
-                                : colors.border,
-                            },
-                          ]}
-                          onPress={() =>
-                            updateTplItem(
-                              idx,
-                              "requires_photo",
-                              !item.requires_photo,
-                            )
-                          }
-                        >
-                          <Camera
-                            size={10}
-                            color={
-                              item.requires_photo
-                                ? colors.warning
-                                : colors.textTertiary
-                            }
-                          />
-                          <Text
-                            style={[
-                              modalStyles.optionToggleText,
-                              {
-                                color: item.requires_photo
-                                  ? colors.warning
-                                  : colors.textTertiary,
-                              },
-                            ]}
-                          >
-                            Photo
-                          </Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={[
-                            modalStyles.optionToggle,
-                            {
-                              backgroundColor: item.requires_comment
-                                ? (colors.info || colors.primary) + "18"
-                                : "transparent",
-                              borderColor: item.requires_comment
-                                ? colors.info || colors.primary
-                                : colors.border,
-                            },
-                          ]}
-                          onPress={() =>
-                            updateTplItem(
-                              idx,
-                              "requires_comment",
-                              !item.requires_comment,
-                            )
-                          }
-                        >
-                          <MessageSquare
-                            size={10}
-                            color={
-                              item.requires_comment
-                                ? colors.info || colors.primary
-                                : colors.textTertiary
-                            }
-                          />
-                          <Text
-                            style={[
-                              modalStyles.optionToggleText,
-                              {
-                                color: item.requires_comment
-                                  ? colors.info || colors.primary
-                                  : colors.textTertiary,
-                              },
-                            ]}
-                          >
-                            Comment
-                          </Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={[
-                            modalStyles.optionToggle,
-                            {
-                              backgroundColor: item.is_optional
-                                ? colors.textTertiary + "18"
-                                : "transparent",
-                              borderColor: item.is_optional
-                                ? colors.textTertiary
-                                : colors.border,
-                            },
-                          ]}
-                          onPress={() =>
-                            updateTplItem(idx, "is_optional", !item.is_optional)
-                          }
-                        >
-                          <Text
-                            style={[
-                              modalStyles.optionToggleText,
-                              {
-                                color: item.is_optional
-                                  ? colors.textTertiary
-                                  : colors.textTertiary,
-                              },
-                            ]}
-                          >
-                            Optional
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
+                    <FieldLabel>Step</FieldLabel>
+                    <OInput placeholder="e.g. Wipe the wash basin" value={item.title} onChangeText={(v) => updateTplItem(idx, "title", v)} />
+                    <FieldLabel hint="optional">How to do it</FieldLabel>
+                    <OInput placeholder="Instructions for the person" value={item.description || ""} onChangeText={(v) => updateTplItem(idx, "description", v)} multiline />
+
+                    <FieldLabel>Answer</FieldLabel>
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 14 }}>
+                      {([["checkbox", "Tick"], ["yes_no", "Yes / No"], ["number", "Number"], ["text", "Text"]] as [ItemType, string][]).map(([type, label]) => (
+                        <ChoiceChip key={type} small label={label} active={item.type === type} onPress={() => updateTplItem(idx, "type", type)} />
+                      ))}
                     </View>
-                    <TouchableOpacity
-                      style={{ padding: 4 }}
-                      hitSlop={12}
-                      accessibilityLabel="Remove step"
-                      onPress={() => removeTemplateItem(idx)}
-                    >
-                      <X size={16} color={colors.error || colors.error || colors.warning} />
-                    </TouchableOpacity>
-                  </View>
-                  <View style={[modalStyles.timeRow, { marginTop: 8, paddingHorizontal: 10 }]}>
-                    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Text style={[modalStyles.subLabel, { color: colors.textTertiary, marginBottom: 0 }]}>Start</Text>
-                      <TextInput
-                        style={[modalStyles.input, { flex: 1, backgroundColor: colors.surface, borderColor: colors.border, color: colors.text, paddingVertical: 4 }]}
-                        placeholder="09:00"
-                        placeholderTextColor={colors.textTertiary}
-                        value={item.start_time || ""}
-                        onChangeText={(v) => updateTplItem(idx, "start_time", v)}
-                      />
+
+                    <FieldLabel>Needs</FieldLabel>
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 14 }}>
+                      <ToggleChip label="Photo" icon={Camera} on={!!item.requires_photo} onPress={() => updateTplItem(idx, "requires_photo", !item.requires_photo)} />
+                      <ToggleChip label="Comment" icon={MessageSquare} on={!!item.requires_comment} onPress={() => updateTplItem(idx, "requires_comment", !item.requires_comment)} />
+                      <ToggleChip label="Optional" on={!!item.is_optional} onPress={() => updateTplItem(idx, "is_optional", !item.is_optional)} tone={OC.textMuted} />
                     </View>
-                    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Text style={[modalStyles.subLabel, { color: colors.textTertiary, marginBottom: 0 }]}>End</Text>
-                      <TextInput
-                        style={[modalStyles.input, { flex: 1, backgroundColor: colors.surface, borderColor: colors.border, color: colors.text, paddingVertical: 4 }]}
-                        placeholder="17:00"
-                        placeholderTextColor={colors.textTertiary}
-                        value={item.end_time || ""}
-                        onChangeText={(v) => updateTplItem(idx, "end_time", v)}
-                      />
+
+                    <FieldLabel hint="optional">Step time</FieldLabel>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 14 }}>
+                      <TimeField compact value={item.start_time} onChange={(v) => updateTplItem(idx, "start_time", v)} placeholder="Start" />
+                      <Text style={{ fontFamily: OF.body, fontWeight: "600", color: OC.textMuted }}>to</Text>
+                      <TimeField compact value={item.end_time} onChange={(v) => updateTplItem(idx, "end_time", v)} placeholder="End" />
                     </View>
-                  </View>
-                  {/* Step checkpoints (web SOPTemplateFormModal "Step Parameters") */}
-                  <View style={{ marginTop: 10, paddingHorizontal: 10, gap: 6 }}>
-                    <Text style={[modalStyles.subLabel, { color: colors.textTertiary, marginBottom: 0 }]}>
-                      Step Checkpoints ({(item.parameters || []).length})
-                    </Text>
+
+                    {/* Step checkpoints (web SOPTemplateFormModal "Step Parameters") */}
+                    <FieldLabel hint={`${nParams}`}>Checkpoints</FieldLabel>
                     {(item.parameters || []).map((param) => (
-                      <View
-                        key={param.id}
-                        style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}
-                      >
-                        <Text style={{ flex: 1, fontSize: 12, fontFamily: "Urbanist-Bold", color: colors.text }} numberOfLines={1}>
-                          {param.name}
-                        </Text>
-                        <Text style={{ fontSize: 9, fontFamily: "Urbanist-Bold", color: colors.textTertiary, textTransform: "uppercase" }}>
-                          {PARAM_TYPES.find((t) => t.value === param.type)?.label || "Yes/No"}
-                        </Text>
-                        <TouchableOpacity onPress={() => removeTplParam(idx, param.id)} hitSlop={8}>
-                          <X size={14} color={colors.error || colors.warning} />
-                        </TouchableOpacity>
+                      <View key={param.id} style={{ flexDirection: "row", alignItems: "center", gap: 8, height: 42, paddingHorizontal: 12, borderRadius: 12, backgroundColor: "#F7F9FA", marginBottom: 6 }}>
+                        <Check size={14} color={OC.navy} />
+                        <Text style={{ flex: 1, fontFamily: OF.body, fontWeight: "600", fontSize: 13.5, color: OC.text }} numberOfLines={1}>{param.name}</Text>
+                        <Text style={{ fontFamily: OF.display, fontSize: 10.5, color: OC.textMuted }}>{PARAM_TYPES.find((t) => t.value === param.type)?.label || "Yes/No"}</Text>
+                        <Pressable onPress={() => removeTplParam(idx, param.id)} hitSlop={10} accessibilityLabel={`Remove ${param.name}`}>
+                          <X size={15} color={OC.error} />
+                        </Pressable>
                       </View>
                     ))}
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                      <TextInput
-                        style={[modalStyles.input, { flex: 1, backgroundColor: colors.card, borderColor: colors.border, color: colors.text, paddingVertical: 6, fontSize: 12 }]}
-                        placeholder="Checkpoint (e.g. Floor, Tables, Dustbin)"
-                        placeholderTextColor={colors.textTertiary}
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 2 }}>
+                      <OInput
+                        style={{ flex: 1, marginBottom: 0, minHeight: 44, paddingVertical: 8 }}
+                        placeholder="Add a checkpoint (e.g. Floor)"
                         value={paramDrafts[idx]?.name || ""}
-                        onChangeText={(v) =>
-                          setParamDrafts((prev) => ({ ...prev, [idx]: { name: v, type: prev[idx]?.type || "yes_no" } }))
-                        }
+                        onChangeText={(v) => setParamDrafts((prev) => ({ ...prev, [idx]: { name: v, type: prev[idx]?.type || "yes_no" } }))}
                         onSubmitEditing={() => addTplParam(idx)}
                         returnKeyType="done"
                       />
-                      <TouchableOpacity
-                        style={[modalStyles.addItemBtn, { backgroundColor: colors.primaryFill, paddingVertical: 7 }]}
-                        onPress={() => addTplParam(idx)}
-                      >
-                        <Plus size={12} color="#FFFFFF" />
-                        <Text style={modalStyles.addItemBtnText}>Add</Text>
-                      </TouchableOpacity>
+                      <Pressable onPress={() => addTplParam(idx)} style={[manageStyles.newBtn, { height: 44 }]} accessibilityLabel="Add checkpoint">
+                        <Plus size={16} color="#fff" />
+                      </Pressable>
                     </View>
-                    <View style={modalStyles.typeRow}>
-                      {PARAM_TYPES.map((pt) => {
-                        const active = (paramDrafts[idx]?.type || "yes_no") === pt.value;
-                        return (
-                          <TouchableOpacity
-                            key={pt.value}
-                            style={[
-                              modalStyles.typeChip,
-                              active
-                                ? { backgroundColor: colors.primary + "18", borderColor: colors.primary }
-                                : { backgroundColor: "transparent", borderColor: colors.border },
-                            ]}
-                            onPress={() =>
-                              setParamDrafts((prev) => ({ ...prev, [idx]: { name: prev[idx]?.name || "", type: pt.value } }))
-                            }
-                          >
-                            <Text style={[modalStyles.typeChipText, { color: active ? colors.primary : colors.textTertiary }]}>{pt.label}</Text>
-                          </TouchableOpacity>
-                        );
-                      })}
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8, marginBottom: 14 }}>
+                      {PARAM_TYPES.map((pt) => (
+                        <ChoiceChip key={pt.value} small label={pt.label} active={(paramDrafts[idx]?.type || "yes_no") === pt.value} onPress={() => setParamDrafts((prev) => ({ ...prev, [idx]: { name: prev[idx]?.name || "", type: pt.value } }))} />
+                      ))}
                     </View>
-                  </View>
 
-                  {/* Clean standard benchmark photos (web reference-photo upload per step) */}
-                  <View style={{ marginTop: 10, paddingHorizontal: 10, paddingBottom: 10, gap: 6 }}>
-                    <Text style={[modalStyles.subLabel, { color: colors.textTertiary, marginBottom: 0 }]}>
-                      Clean Benchmark Photos ({(item.reference_photos || []).length})
-                    </Text>
+                    {/* Clean standard benchmark photos (web reference-photo upload per step) */}
+                    <FieldLabel hint={`${(item.reference_photos || []).length}`}>Clean photos (what good looks like)</FieldLabel>
                     {!item.id ? (
-                      <Text style={{ fontSize: 11, fontFamily: "Urbanist-Medium", color: colors.textTertiary }}>
-                        Save the template first to add clean benchmark photos to this new step.
-                      </Text>
+                      <Text style={{ fontFamily: OF.body, fontWeight: "600", fontSize: 12, color: OC.textMuted }}>Save the checklist first, then add clean photos to this new step.</Text>
                     ) : (
                       <>
                         {(item.reference_photos || []).length > 0 && (
-                          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} style={{ marginBottom: 10 }}>
                             {(item.reference_photos || []).map((ref, rIdx) => (
-                              <View
-                                key={ref.id || rIdx}
-                                style={{ width: 90, borderRadius: 10, overflow: "hidden", borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}
-                              >
-                                <ExpoImage source={{ uri: resolveStorageUrl(ref.url) }} style={{ width: "100%", height: 60 }} contentFit="cover" cachePolicy="memory-disk" transition={150} />
-                                <Text style={{ fontSize: 9, fontFamily: "Urbanist-Bold", color: colors.textSecondary, paddingHorizontal: 6, paddingVertical: 4 }} numberOfLines={1}>
-                                  {ref.label || `Benchmark #${rIdx + 1}`}
-                                </Text>
-                                <TouchableOpacity
-                                  onPress={() => removeRefPhoto(idx, ref)}
-                                  hitSlop={12}
-                                  accessibilityLabel="Remove reference photo"
-                                  style={{ position: "absolute", top: 4, right: 4, width: 18, height: 18, borderRadius: 9, backgroundColor: "rgba(239, 68, 68, 0.9)", justifyContent: "center", alignItems: "center" }}
-                                >
-                                  <X size={10} color="white" />
-                                </TouchableOpacity>
+                              <View key={ref.id || rIdx} style={{ width: 96, borderRadius: 12, overflow: "hidden", backgroundColor: OC.hairline }}>
+                                <ExpoImage source={{ uri: resolveStorageUrl(ref.url) }} style={{ width: "100%", height: 66 }} contentFit="cover" cachePolicy="memory-disk" transition={150} />
+                                <Text style={{ fontFamily: OF.body, fontWeight: "600", fontSize: 10.5, color: OC.textMuted, paddingHorizontal: 6, paddingVertical: 4 }} numberOfLines={1}>{ref.label || `Photo ${rIdx + 1}`}</Text>
+                                <Pressable onPress={() => removeRefPhoto(idx, ref)} hitSlop={12} accessibilityLabel="Remove reference photo" style={{ position: "absolute", top: 4, right: 4, width: 22, height: 22, borderRadius: 11, backgroundColor: "rgba(239,68,68,0.92)", justifyContent: "center", alignItems: "center" }}>
+                                  <X size={12} color="#fff" />
+                                </Pressable>
                               </View>
                             ))}
                           </ScrollView>
                         )}
-                        <TextInput
-                          style={[modalStyles.input, { backgroundColor: colors.card, borderColor: colors.border, color: colors.text, paddingVertical: 6, fontSize: 12 }]}
-                          placeholder="Area label (e.g. Washbasin)"
-                          placeholderTextColor={colors.textTertiary}
-                          value={refLabelDrafts[idx] || ""}
-                          onChangeText={(v) => setRefLabelDrafts((prev) => ({ ...prev, [idx]: v }))}
-                        />
-                        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 4 }}>
-                          {BENCHMARK_TAGS.map((tag) => {
-                            const active = (refLabelDrafts[idx] || "").toLowerCase() === tag.toLowerCase();
-                            return (
-                              <TouchableOpacity
-                                key={tag}
-                                style={[
-                                  modalStyles.typeChip,
-                                  active
-                                    ? { backgroundColor: colors.primary + "18", borderColor: colors.primary }
-                                    : { backgroundColor: "transparent", borderColor: colors.border },
-                                ]}
-                                onPress={() => setRefLabelDrafts((prev) => ({ ...prev, [idx]: tag }))}
-                              >
-                                <Text style={[modalStyles.typeChipText, { color: active ? colors.primary : colors.textTertiary }]}>{tag}</Text>
-                              </TouchableOpacity>
-                            );
-                          })}
+                        <OInput style={{ minHeight: 44, paddingVertical: 8, marginBottom: 8 }} placeholder="Area (e.g. Washbasin)" value={refLabelDrafts[idx] || ""} onChangeText={(v) => setRefLabelDrafts((prev) => ({ ...prev, [idx]: v }))} />
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }} style={{ marginBottom: 10 }}>
+                          {BENCHMARK_TAGS.map((tag) => (
+                            <ChoiceChip key={tag} small label={tag} active={(refLabelDrafts[idx] || "").toLowerCase() === tag.toLowerCase()} onPress={() => setRefLabelDrafts((prev) => ({ ...prev, [idx]: tag }))} />
+                          ))}
                         </ScrollView>
-                        <View style={{ flexDirection: "row", gap: 6 }}>
-                          <TouchableOpacity
-                            disabled={!!refUploading[idx]}
-                            onPress={() => uploadRefPhoto(idx, "camera")}
-                            style={[modalStyles.optionToggle, { flex: 1, justifyContent: "center", paddingVertical: 8, borderColor: colors.border }]}
-                          >
-                            {refUploading[idx] ? <ActivityIndicator size="small" color={colors.textTertiary} /> : <Camera size={12} color={colors.textTertiary} />}
-                            <Text style={[modalStyles.optionToggleText, { color: colors.textTertiary }]}>
-                              {refUploading[idx] ? "Uploading..." : "Capture"}
-                            </Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            disabled={!!refUploading[idx]}
-                            onPress={() => uploadRefPhoto(idx, "gallery")}
-                            style={[modalStyles.optionToggle, { flex: 1, justifyContent: "center", paddingVertical: 8, borderColor: colors.border }]}
-                          >
-                            <ImageIcon size={12} color={colors.textTertiary} />
-                            <Text style={[modalStyles.optionToggleText, { color: colors.textTertiary }]}>Gallery</Text>
-                          </TouchableOpacity>
+                        <View style={{ flexDirection: "row", gap: 8 }}>
+                          <Pressable disabled={!!refUploading[idx]} onPress={() => uploadRefPhoto(idx, "camera")} style={[manageStyles.addStep, { flex: 1, height: 44 }]}>
+                            {refUploading[idx] ? <ActivityIndicator size="small" color={OC.navy} /> : <Camera size={16} color={OC.navy} />}
+                            <Text style={[manageStyles.addStepText, { fontSize: 13 }]}>{refUploading[idx] ? "Uploading…" : "Camera"}</Text>
+                          </Pressable>
+                          <Pressable disabled={!!refUploading[idx]} onPress={() => uploadRefPhoto(idx, "gallery")} style={[manageStyles.addStep, { flex: 1, height: 44 }]}>
+                            <ImageIcon size={16} color={OC.navy} />
+                            <Text style={[manageStyles.addStepText, { fontSize: 13 }]}>Gallery</Text>
+                          </Pressable>
                         </View>
                       </>
                     )}
-                  </View>
-                </View>
-                ))}
-
-                {tplItems.length === 0 && (
-                  <TouchableOpacity
-                    style={[
-                      modalStyles.addFirstItem,
-                      { borderColor: colors.border },
-                    ]}
-                    onPress={addTemplateItem}
-                  >
-                    <Plus size={18} color={colors.textTertiary} />
-                    <Text
-                      style={[
-                        modalStyles.addFirstItemText,
-                        { color: colors.textTertiary },
-                      ]}
-                    >
-                      Add first item
-                    </Text>
-                  </TouchableOpacity>
-                )}
-                <View style={{ height: 80 }} />
-              </ScrollView>
-              <TouchableOpacity
-                style={[
-                  modalStyles.submitBtn,
-                  { backgroundColor: colors.primaryFill },
-                  isSaving && { opacity: 0.6 },
-                ]}
-                onPress={handleCreateTemplate}
-                disabled={isSaving}
+                  </StepCard>
+                );
+              })}
+              <Pressable
+                onPress={() => {
+                  haptics.tap();
+                  addTemplateItem();
+                  setOpenStep(tplItems.length);
+                }}
+                style={manageStyles.addStep}
+                accessibilityLabel="Add step"
               >
-                {isSaving ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <Text style={modalStyles.submitBtnText}>
-                    {editingTemplate ? "Update Template" : "Create Template"}
-                  </Text>
-                )}
-              </TouchableOpacity>
-            </View>
+                <Plus size={18} color={OC.navy} />
+                <Text style={manageStyles.addStepText}>{tplItems.length === 0 ? "Add the first step" : "Add step"}</Text>
+              </Pressable>
+            </FormSection>
+          </ScrollView>
+
+          <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: Math.max(insets.bottom, 12) + 4, backgroundColor: OC.card, borderTopWidth: 1, borderTopColor: OC.hairline }}>
+            <Pressable onPress={handleCreateTemplate} disabled={isSaving} style={[manageStyles.primaryBtn, isSaving && { opacity: 0.6 }]} accessibilityLabel={editingTemplate ? "Save changes" : "Create checklist"}>
+              {isSaving ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Text style={manageStyles.primaryBtnText}>{editingTemplate ? "Save changes" : "Create checklist"}</Text>}
+            </Pressable>
           </View>
         </KeyboardAvoidingView>
         <AppToast />
