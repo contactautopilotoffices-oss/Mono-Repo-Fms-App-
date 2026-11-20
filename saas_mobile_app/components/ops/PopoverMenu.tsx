@@ -123,7 +123,7 @@ export default function PopoverMenu({
 }
 
 const s = StyleSheet.create({
-  backdrop: { backgroundColor: 'rgba(15,23,32,0.18)' },
+  backdrop: { backgroundColor: 'rgba(13,48,54,0.20)' },
   wrap: {
     position: 'absolute',
     width: MENU_W,

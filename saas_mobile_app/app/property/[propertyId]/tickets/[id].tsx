@@ -1526,7 +1526,7 @@ function TicketDetailScreen() {
                 <ExpoImage source={{ uri: heroPhoto }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={150} />
               </Pressable>
             ) : null}
-            <LinearGradient colors={heroPhoto ? ['rgba(15,23,32,0.15)', 'rgba(15,23,32,0.35)', 'rgba(15,23,32,0.92)'] : [OC.heroFrom, OC.heroTo]} style={StyleSheet.absoluteFill} pointerEvents="none" />
+            <LinearGradient colors={heroPhoto ? ['rgba(13,48,54,0.15)', 'rgba(13,48,54,0.35)', 'rgba(13,48,54,0.92)'] : [OC.heroFrom, OC.heroTo]} style={StyleSheet.absoluteFill} pointerEvents="none" />
             <View style={tv.heroTop}>
               <Pressable onPress={() => router.back()} style={tv.glassBtn} accessibilityLabel="Back">
                 <ChevronLeft size={22} color="#fff" />
@@ -1929,8 +1929,8 @@ function TicketDetailScreen() {
                     />
                   ))}
 
-                  <Pressable onPress={() => router.push(`/property/${propertyId}/procurement` as any)} style={tv.linkRow}>
-                    <Text style={tv.link}>Open in Procurement</Text>
+                  <Pressable onPress={() => router.push(`/property/${propertyId}/procurement/requests` as any)} style={tv.linkRow}>
+                    <Text style={tv.link}>All material requests</Text>
                     <ChevronRight size={16} color={OC.navy} />
                   </Pressable>
                 </View>

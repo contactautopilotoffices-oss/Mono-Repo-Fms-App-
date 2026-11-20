@@ -11,7 +11,8 @@ export const OC = {
   primaryLight: '#8AA5AC',
   primaryDark: '#5A737A',
   // Surface and text
-  navy: '#1A2332',
+  // Owner 2026-11-20: no black fills; the dark accent is a deep teal from the brand teal (#708F96).
+  navy: '#1D4E56',
   bg: '#F3F6F7',
   bgTop: '#E8EFF1',
   card: '#FFFFFF',
@@ -31,8 +32,8 @@ export const OC = {
   approveText: '#BE123C',
   ppm: '#EA580C',
   // Hero (dark) card
-  heroFrom: '#1E2B33',
-  heroTo: '#33464E',
+  heroFrom: '#1D4E56',
+  heroTo: '#2F6B73',
   heroMuted: 'rgba(255,255,255,0.62)',
   heroFaint: 'rgba(255,255,255,0.14)',
   heroYellow: '#FACC15',

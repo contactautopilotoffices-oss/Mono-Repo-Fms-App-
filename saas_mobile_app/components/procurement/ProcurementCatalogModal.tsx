@@ -14,6 +14,9 @@ import {
   Alert,
 } from 'react-native';
 import { Image } from 'expo-image';
+import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated';
+import { router } from 'expo-router';
+import MrTracker from '@/components/procurement/mr/MrTracker';
 import { resolveStorageUrl } from '@/lib/storageUrl';
 import IconButton from '@/components/ui/IconButton';
 import { useTheme } from '@/context';
@@ -99,6 +102,8 @@ export default function ProcurementCatalogModal({
   const [mode, setMode] = useState<'catalog' | 'custom'>('catalog');
   /** Web flow / Figma 12-03: pick items first, then review (account, procurement staff) and send. */
   const [step, setStep] = useState<'pick' | 'review'>('pick');
+  /** Figma 12-04: after sending, a confirmation with what happens next (instead of closing at once). */
+  const [sent, setSent] = useState<{ id?: string; count: number; total: number | null } | null>(null);
   const [catalog, setCatalog] = useState<any[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [search, setSearch] = useState('');
@@ -148,6 +153,7 @@ export default function ProcurementCatalogModal({
       setCategory('All');
       setMode('catalog');
       setStep('pick');
+      setSent(null);
     }
   }, [isOpen]);
 
@@ -344,9 +350,12 @@ export default function ProcurementCatalogModal({
         throw new Error(res.error || 'Failed to create material request');
       }
 
-      toast.success('Material request submitted');
       onSuccess?.();
-      onClose();
+      setSent({
+        id: res.material_request?.id,
+        count: cart.length + preparedItems.length,
+        total: (res.material_request as any)?.total_amount ?? (showPrices && cartTotal ? cartTotal : null),
+      });
     } catch (err: any) {
       console.error('Submit error:', err);
       toast.fromError(err, 'Failed to submit material request.');
@@ -358,6 +367,48 @@ export default function ProcurementCatalogModal({
 
   const customCount = items.filter(i => i.name.trim()).length;
   const hasValidItems = customCount > 0 || cart.length > 0;
+
+  if (sent) {
+    const number = sent.id ? `MR-${String(sent.id).slice(0, 6).toUpperCase()}` : 'Request';
+    const meta = [number, `${sent.count} item${sent.count === 1 ? '' : 's'}`, sent.total != null ? `₹${Number(sent.total).toLocaleString('en-IN')}` : null].filter(Boolean).join(' · ');
+    return (
+      <Modal visible={isOpen} animationType="slide" onRequestClose={onClose}>
+        <View style={sentStyles.wrap}>
+          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 }}>
+            <Animated.View entering={ZoomIn.springify().damping(14)} style={sentStyles.halo}>
+              <View style={sentStyles.circle}>
+                <Ionicons name="paper-plane-outline" size={34} color="#FFF" />
+              </View>
+            </Animated.View>
+            <Animated.Text entering={FadeIn.delay(150)} style={sentStyles.title}>Request sent!</Animated.Text>
+            <Text style={sentStyles.meta}>{meta}</Text>
+            <Animated.View entering={FadeIn.delay(260)} style={sentStyles.card}>
+              <Text style={sentStyles.cardTitle}>What happens next</Text>
+              <View style={{ marginTop: 14 }}>
+                <MrTracker step={0} labels />
+              </View>
+              <Text style={sentStyles.hint}>Procurement collects quotes, then your approver decides.</Text>
+            </Animated.View>
+          </View>
+          <View style={sentStyles.footer}>
+            <TouchableOpacity style={sentStyles.ghost} onPress={onClose}>
+              <Text style={sentStyles.ghostText}>Done</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={sentStyles.primary}
+              onPress={() => {
+                const id = sent.id;
+                onClose();
+                if (id) setTimeout(() => router.push(`/property/${propertyId}/procurement/requests/${id}` as any), 300);
+              }}
+            >
+              <Text style={sentStyles.primaryText}>Track order</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    );
+  }
 
   // Always rendered: the Modal plays its slide-out when isOpen turns false.
   return (
@@ -513,7 +564,7 @@ export default function ProcurementCatalogModal({
                         </Text>
                       </View>
                       <Text style={[styles.dropdownText, { flex: 1 }]} numberOfLines={1}>{u.full_name}</Text>
-                      <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={22} color={on ? '#1A2332' : '#94A3B8'} />
+                      <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={22} color={on ? '#1D4E56' : '#94A3B8'} />
                     </TouchableOpacity>
                   );
                 })
@@ -578,7 +629,7 @@ export default function ProcurementCatalogModal({
                         </Text>
                       </View>
                       {inCart ? (
-                        <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#1A2332', borderRadius: 14, paddingHorizontal: 4, height: 36 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#1D4E56', borderRadius: 14, paddingHorizontal: 4, height: 36 }}>
                           <TouchableOpacity onPress={() => (inCart.quantity <= 1 ? removeFromCart(item.id) : updateCartQty(item.id, -1))} style={{ width: 30, alignItems: 'center' }} accessibilityLabel="Less">
                             <Ionicons name={inCart.quantity <= 1 ? 'trash-outline' : 'remove'} size={16} color="#fff" />
                           </TouchableOpacity>
@@ -588,8 +639,8 @@ export default function ProcurementCatalogModal({
                           </TouchableOpacity>
                         </View>
                       ) : (
-                        <View style={{ borderWidth: 1.5, borderColor: '#1A2332', borderRadius: 12, paddingHorizontal: 14, height: 34, alignItems: 'center', justifyContent: 'center' }}>
-                          <Text style={{ color: '#1A2332', fontWeight: '800', fontSize: 12 }}>ADD</Text>
+                        <View style={{ borderWidth: 1.5, borderColor: '#1D4E56', borderRadius: 12, paddingHorizontal: 14, height: 34, alignItems: 'center', justifyContent: 'center' }}>
+                          <Text style={{ color: '#1D4E56', fontWeight: '800', fontSize: 12 }}>ADD</Text>
                         </View>
                       )}
                     </TouchableOpacity>
@@ -955,7 +1006,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: '#1A2332',
+    backgroundColor: '#1D4E56',
     paddingVertical: 17,
     borderRadius: 18,
   },
@@ -967,4 +1018,20 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
     fontWeight: '800',
     color: '#FFF',
   },
+});
+
+const sentStyles = StyleSheet.create({
+  wrap: { flex: 1, backgroundColor: '#F3F6F7' },
+  halo: { width: 132, height: 132, borderRadius: 66, backgroundColor: '#E1ECEE', alignItems: 'center', justifyContent: 'center' },
+  circle: { width: 104, height: 104, borderRadius: 52, backgroundColor: '#1D4E56', alignItems: 'center', justifyContent: 'center' },
+  title: { fontFamily: 'Poppins-SemiBold', fontSize: 24, color: '#1A2332', marginTop: 22 },
+  meta: { fontFamily: 'Urbanist-SemiBold', fontSize: 14, color: '#64748B', marginTop: 6 },
+  card: { alignSelf: 'stretch', backgroundColor: '#FFF', borderRadius: 26, padding: 18, marginTop: 26 },
+  cardTitle: { fontFamily: 'Poppins-SemiBold', fontSize: 15, color: '#1A2332' },
+  hint: { fontFamily: 'Urbanist-SemiBold', fontSize: 12.5, color: '#64748B', textAlign: 'center', marginTop: 14 },
+  footer: { flexDirection: 'row', gap: 10, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 34, backgroundColor: '#FFF' },
+  ghost: { flex: 1, height: 54, borderRadius: 18, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' },
+  ghostText: { fontFamily: 'Poppins-SemiBold', fontSize: 15, color: '#1A2332' },
+  primary: { flex: 1.4, height: 54, borderRadius: 18, backgroundColor: '#1D4E56', alignItems: 'center', justifyContent: 'center' },
+  primaryText: { fontFamily: 'Poppins-SemiBold', fontSize: 15, color: '#FFF' },
 });

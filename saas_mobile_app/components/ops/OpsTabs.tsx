@@ -13,7 +13,7 @@ import { Image } from 'expo-image';
 import {
   ChevronRight, Ticket, Users, Briefcase, Check, Wrench, Tag, Route, Coffee, Zap, Gauge, Droplet, Box, FileText,
   IndianRupee, Wallet, TrendingUp, CalendarDays, UserRound, TriangleAlert, MessageCircle, ChartLine, Bot, Mic,
-  Settings, LogOut, Search, Building2, X,
+    Settings, LogOut, Search, Building2, X, PackageOpen,
 } from 'lucide-react-native';
 import { useAuth } from '@/hooks/useAuth';
 import { OC, OF, shadowCard } from './theme';
@@ -115,6 +115,7 @@ export function OpsMoreTab({ propertyId, isOrgSuperAdmin }: { propertyId?: strin
         title: 'Finance and supply',
         items: [
           { label: 'Stock', route: 'stock', Icon: Box },
+          { label: 'Material requests', route: 'procurement/requests', Icon: PackageOpen },
           { label: 'Procurement', route: 'procurement', Icon: FileText },
           // Web: PO approvals belong to the org super admin; others see the purchases overview.
           { label: 'Purchase orders', route: isOrgSuperAdmin ? '/po-approvals' : '/ops/purchases', Icon: IndianRupee },

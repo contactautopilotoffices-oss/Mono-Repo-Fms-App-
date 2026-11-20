@@ -26,7 +26,7 @@ export default function OpsMaterialScreen() {
   const list: MaterialItem[] = !data ? [] : tab === 'waiting' ? data.waitingItems : tab === 'approved' ? data.approvedItems : data.orderedItems;
   const open = (name: string | null) => {
     const id = properties.find((p) => p.name === name)?.id ?? propertyId ?? properties[0]?.id;
-    if (id) router.push(`/property/${id}/procurement` as any);
+    if (id) router.push(`/property/${id}/procurement/requests` as any);
   };
 
   return (
