@@ -23,11 +23,15 @@ import {
   Image,
   Dimensions,
   BackHandler,
+  Pressable,
 } from "react-native";
 import { Image as ExpoImage } from "expo-image";
 import { FlashList } from "@shopify/flash-list";
 import { useGlobalSearchParams, useRouter, Stack, useFocusEffect } from "expo-router";
 import ChecklistToday from "@/components/checklist/v2/ChecklistToday";
+import ChecklistSubmitted, { type SubmittedInfo } from "@/components/checklist/v2/ChecklistSubmitted";
+import { OpsSheet } from "@/components/ops/Sheets";
+import { OC, OF, shadowCard } from "@/components/ops/theme";
 import { LightThemeScope } from "@/context/ThemeContext";
 import { Ionicons } from "@expo/vector-icons";
 import Animated, { FadeIn } from "react-native-reanimated";
@@ -799,7 +803,16 @@ const HistoryListCard = ({
   );
 }
 
-export default function ChecklistScreen() {
+// Owner 2026-11-20: the redesigned checklist screens use the light Ops look.
+export default function ChecklistRoute() {
+  return (
+    <LightThemeScope>
+      <ChecklistScreen />
+    </LightThemeScope>
+  );
+}
+
+function ChecklistScreen() {
   const { propertyId, startTemplateId } = useGlobalSearchParams<{
     propertyId: string;
     startTemplateId?: string;
@@ -815,6 +828,10 @@ export default function ChecklistScreen() {
   // Owner 2026-11-20 (Figma 08-01): the day timeline is the landing view; "All runs" is the old history list.
   const [view, setView] = useState<SubView>("today");
   const [homeView, setHomeView] = useState<"today" | "history">("today");
+  // Figma 08-13 / 08-14: mandatory-missing sheet and the submitted screen
+  const [missingItems, setMissingItems] = useState<any[] | null>(null);
+  const [submittedRun, setSubmittedRun] = useState<SubmittedInfo | null>(null);
+  const runnerListRef = useRef<any>(null);
 
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [showCreateTemplate, setShowCreateTemplate] = useState(false);
@@ -2025,7 +2042,8 @@ export default function ChecklistScreen() {
       return !itemStates[item.id]?.checked;
     });
     if (unchecked.length > 0) {
-      toast.warning("Incomplete", `${unchecked.length} mandatory item(s) not completed.`);
+      haptics.warning?.();
+      setMissingItems(unchecked);
       return;
     }
     if (savingRef.current) return;
@@ -2069,12 +2087,27 @@ export default function ChecklistScreen() {
         completed_at: now.toISOString(),
         is_late: isLate,
       });
+      const photosTaken = activeTemplate.items.reduce((n, it) => n + (itemStates[it.id]?.photos?.length ?? 0), 0);
+      setSubmittedRun({
+        completion: { ...activeCompletion, status: "completed", completed_at: now.toISOString(), is_late: isLate },
+        title: activeTemplate.title,
+        slotLabel: activeCompletion.slot_time
+          ? getSlotWindow(activeCompletion.slot_time, activeTemplate.frequency) || fmt12h(activeCompletion.slot_time)
+          : activeTemplate.start_time && activeTemplate.end_time
+            ? `${fmt12h(activeTemplate.start_time)} to ${fmt12h(activeTemplate.end_time)}`
+            : null,
+        isLate,
+        at: now,
+        stepsDone: runnerCheckedCount,
+        stepsTotal: activeTemplate.items.length,
+        photos: photosTaken,
+        aiEnabled,
+      });
       realtimeChannel.current = null;
       setActiveTemplate(null);
       setActiveCompletion(null);
       setItemStates({});
       setAdminUnlocked(false);
-      toast.success("Checklist submitted");
       setView(homeView);
       fetchAll();
     } catch (err: any) {
@@ -2689,111 +2722,85 @@ export default function ChecklistScreen() {
           style={{ flex: 1 }}
           keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 20}
         >
-          {/* Header */}
-          <View
-            style={[
-              runnerStyles.header,
-              {
-                backgroundColor: colors.primaryFill,
-                paddingTop: Math.max(insets.top, 16),
-                borderBottomWidth: 0,
-              },
-            ]}
-          >
-            <View style={[runnerStyles.headerRow, { justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingBottom: 16 }]}>
-              <IconButton
-                accessibilityLabel="Leave checklist"
-                onPress={requestLeaveRunner}
-                style={{ marginLeft: -10 }}
-              >
-                <ArrowLeft size={20} color="#FFFFFF" />
-              </IconButton>
-              <View style={{ flex: 1, alignItems: 'center', marginHorizontal: 16 }}>
-                <Text style={{ fontSize: 18, fontFamily: "Urbanist-Bold", color: "#FFFFFF" }} numberOfLines={1}>
-                  {activeTemplate.title}
-                </Text>
-                {activeCompletion?.completion_date !==
-                  getISTDateParts(new Date()).isoDate && (
-                  <Text
-                    style={{
-                      fontSize: 10,
-                      color: "#FBBF24",
-                      fontFamily: "Urbanist-Bold",
-                    }}
-                  >
-                    BACKFILLING FOR {activeCompletion?.completion_date}{" "}
-                    {activeCompletion?.slot_time
-                      ? `(${getSlotWindow(activeCompletion.slot_time, activeTemplate.frequency) || fmt12h(activeCompletion.slot_time)})`
-                      : ""}
-                  </Text>
-                )}
-                {activeTemplate.description && (
-                  <Text style={{ fontSize: 12, fontFamily: "Urbanist-Medium", color: "rgba(255,255,255,0.7)" }} numberOfLines={1}>
-                    {activeTemplate.description}
-                  </Text>
-                )}
-              </View>
-              <View style={{ width: 28 }} />
-            </View>
-
-            {/* Meta bar */}
-            <View style={{ backgroundColor: 'rgba(255,255,255,0.1)', flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 16, gap: 16 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Calendar size={14} color="rgba(255,255,255,0.8)" />
-                <Text style={{ fontSize: 11, fontFamily: "Urbanist-Bold", color: "rgba(255,255,255,0.8)", textTransform: "uppercase" }}>
-                  {activeCompletion?.completion_date
-                    ? new Date(
-                        activeCompletion.completion_date,
-                      ).toLocaleDateString("en-US", {
-                        month: "short",
-                        day: "numeric",
-                        year: "numeric",
-                      })
-                    : new Date().toLocaleDateString("en-US", {
-                        month: "short",
-                        day: "numeric",
-                      })}
-                </Text>
-              </View>
-              {(activeTemplate.start_time || activeTemplate.end_time) && (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Clock size={14} color="rgba(255,255,255,0.8)" />
-                  <Text style={{ fontSize: 11, fontFamily: "Urbanist-Bold", color: "rgba(255,255,255,0.8)", textTransform: "uppercase" }}>
-                    {parseHourlyInterval(activeTemplate.frequency) 
-                      ? getCompletionSlot(
-                          activeCompletion?.created_at || new Date().toISOString(), 
-                          activeTemplate.frequency, 
-                          activeTemplate.start_time, 
-                          activeCompletion?.slot_time
-                        ) 
-                      : `${fmt12h(activeTemplate.start_time)} – ${fmt12h(activeTemplate.end_time)}`
-                    }
-                  </Text>
+          {/* Header (Figma 08-04): light, chips, completion card */}
+          {(() => {
+            const photosTaken = activeTemplate.items.reduce((n, it) => n + (itemStates[it.id]?.photos?.length ?? 0), 0);
+            const runDate = activeCompletion?.completion_date || getISTDateParts(liveNow).isoDate;
+            const isBackfill = runDate !== getISTDateParts(liveNow).isoDate;
+            const windowLabel = parseHourlyInterval(activeTemplate.frequency)
+              ? getCompletionSlot(activeCompletion?.created_at || new Date().toISOString(), activeTemplate.frequency, activeTemplate.start_time, activeCompletion?.slot_time)
+              : activeTemplate.start_time && activeTemplate.end_time
+                ? `${fmt12h(activeTemplate.start_time)} to ${fmt12h(activeTemplate.end_time)}`
+                : null;
+            const freq = (() => {
+              const m = String(activeTemplate.frequency).match(/^every_(\d+)_hours?$/);
+              return m ? `Every ${m[1]} hr${m[1] === "1" ? "" : "s"}` : ({ daily: "Daily", weekly: "Weekly", monthly: "Monthly", on_demand: "On demand" } as any)[activeTemplate.frequency] ?? activeTemplate.frequency;
+            })();
+            let windowLeft = "—";
+            if (activeTemplate.end_time && !isBackfill) {
+              const end = new Date(`${runDate}T${activeTemplate.end_time.slice(0, 5)}:00+05:30`);
+              const ms = end.getTime() - liveNow.getTime();
+              windowLeft = runnerWindowStatus.isLate ? "Late" : ms > 0 ? fmtRemaining(ms) : "—";
+            } else if (isBackfill) windowLeft = "Late";
+            return (
+              <View style={{ paddingTop: Math.max(insets.top, 16) + 4, paddingHorizontal: 20, paddingBottom: 6, backgroundColor: OC.bg }}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                  <Pressable onPress={requestLeaveRunner} style={rv.round} accessibilityLabel="Leave checklist" hitSlop={6}>
+                    <ChevronLeft size={22} color={OC.text} />
+                  </Pressable>
                 </View>
-              )}
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, justifyContent: 'flex-end' }}>
-                <Repeat size={14} color="rgba(255,255,255,0.8)" />
-                <Text style={{ fontSize: 11, fontFamily: "Urbanist-Bold", color: "rgba(255,255,255,0.8)", textTransform: "uppercase" }}>
-                  {activeTemplate.frequency}
+                <Text style={rv.eyebrow} numberOfLines={1}>
+                  {[`${sectionKeys.length} section${sectionKeys.length === 1 ? "" : "s"}`, `${totalItems} steps`].join(" · ")}
                 </Text>
+                <Text style={rv.title} numberOfLines={2}>{activeTemplate.title}</Text>
+                <View style={rv.chips}>
+                  <View style={rv.chip}>
+                    <Calendar size={14} color={OC.textMuted} />
+                    <Text style={rv.chipText}>{new Date(`${runDate}T12:00:00+05:30`).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</Text>
+                  </View>
+                  {windowLabel ? (
+                    <View style={rv.chip}>
+                      <Clock size={14} color={OC.textMuted} />
+                      <Text style={rv.chipText}>{windowLabel}</Text>
+                    </View>
+                  ) : null}
+                  {freq ? (
+                    <View style={rv.chip}>
+                      <Text style={rv.chipText}>{freq}</Text>
+                    </View>
+                  ) : null}
+                  {isBackfill ? (
+                    <View style={[rv.chip, { backgroundColor: "#FEF6E4", borderColor: "#FDE7B0" }]}>
+                      <Text style={[rv.chipText, { color: OC.warningText }]}>Late entry</Text>
+                    </View>
+                  ) : null}
+                </View>
+                <View style={rv.card}>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" }}>
+                    <Text style={rv.cardLabel}>Completion</Text>
+                    <Text style={rv.cardRight}>{Math.round(progress * 100)}% · {runnerCheckedCount}/{totalItems}</Text>
+                  </View>
+                  <View style={rv.track}>
+                    <View style={[rv.fill, { width: `${progress * 100}%` }]} />
+                  </View>
+                  <View style={{ flexDirection: "row", marginTop: 12 }}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={rv.statNum}>{photosTaken}</Text>
+                      <Text style={rv.statLabel}>Photos</Text>
+                    </View>
+                    <View style={[{ flex: 1 }, rv.divider]}>
+                      <Text style={rv.statNum}>{runnerCheckedCount} of {totalItems}</Text>
+                      <Text style={rv.statLabel}>Steps</Text>
+                    </View>
+                    <View style={[{ flex: 1 }, rv.divider]}>
+                      <Text style={[rv.statNum, windowLeft === "Late" && { color: OC.warningText }]}>{windowLeft}</Text>
+                      <Text style={rv.statLabel}>Window left</Text>
+                    </View>
+                  </View>
+                </View>
               </View>
-            </View>
-
-            {/* Progress */}
-            <View style={{ paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,0.1)" }}>
-              <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 8 }}>
-                <Text style={{ fontSize: 10, fontFamily: "Urbanist-Bold", color: "rgba(255,255,255,0.8)", letterSpacing: 1 }}>
-                  COMPLETION
-                </Text>
-                <Text style={{ fontSize: 10, fontFamily: "Urbanist-Bold", color: "rgba(255,255,255,0.8)" }}>
-                  {Math.round(progress * 100)}% — {runnerCheckedCount}/{totalItems} PTS
-                </Text>
-              </View>
-              <View style={{ height: 4, backgroundColor: "rgba(255,255,255,0.2)", borderRadius: 2, overflow: "hidden" }}>
-                <View style={{ width: `${progress * 100}%`, height: "100%", backgroundColor: "#4ADE80", borderRadius: 2 }} />
-              </View>
-            </View>
-          </View>
+            );
+          })()}
 
           {/* Status Banner (web SOPChecklistRunner BANNERS) */}
           {runnerWindowStatus.isUpcoming && activeCompletion?.status !== "completed" ? (
@@ -2849,6 +2856,7 @@ export default function ChecklistScreen() {
 
           {/* Items */}
           <FlashList
+            ref={runnerListRef}
             style={{ flex: 1 }}
             data={sectionKeys}
             keyExtractor={(s) => s}
@@ -2864,8 +2872,9 @@ export default function ChecklistScreen() {
               <View style={{ marginTop: 16, marginBottom: 32, gap: 12 }}>
                 <TouchableOpacity
                   style={{
-                    backgroundColor: "#64748B",
-                    borderRadius: 24,
+                    backgroundColor: OC.navy,
+                    borderRadius: 18,
+                    minHeight: 54,
                     opacity: runnerIsReadOnly || runnerCheckedCount === 0 ? 0.5 : 1,
                     flexDirection: "row",
                     justifyContent: "center",
@@ -2879,8 +2888,8 @@ export default function ChecklistScreen() {
                     <ActivityIndicator size="small" color="#FFFFFF" />
                   ) : (
                     <>
-                      <Text style={{ fontSize: 12, fontFamily: "Urbanist-Bold", color: "#FFFFFF", textTransform: 'uppercase', letterSpacing: 1, marginRight: 8 }}>
-                        {runnerIsReadOnly ? "READ ONLY" : `${runnerCheckedCount}/${totalItems} DONE`}
+                      <Text style={{ fontSize: 15, fontFamily: OF.display, color: "#FFFFFF", marginRight: 8 }}>
+                        {runnerIsReadOnly ? "Read only" : `Submit checklist · ${runnerCheckedCount}/${totalItems}`}
                       </Text>
                       {!runnerIsReadOnly && <ChevronRight size={14} color="#FFFFFF" strokeWidth={3} />}
                     </>
@@ -2890,9 +2899,10 @@ export default function ChecklistScreen() {
                 {!runnerIsReadOnly && (
                   <TouchableOpacity
                     style={{
-                      backgroundColor: "transparent",
-                      borderRadius: 24,
-                      borderWidth: 1,
+                      backgroundColor: "#F1F5F9",
+                      borderRadius: 18,
+                      minHeight: 50,
+                      borderWidth: 0,
                       borderColor: colors.border,
                       flexDirection: "row",
                       justifyContent: "center",
@@ -2901,8 +2911,8 @@ export default function ChecklistScreen() {
                     }}
                     onPress={() => setView(homeView)}
                   >
-                    <Text style={{ fontSize: 12, fontFamily: "Urbanist-Bold", color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 1 }}>
-                      SAVE FOR LATER
+                    <Text style={{ fontSize: 14, fontFamily: OF.display, color: OC.text }}>
+                      Save for later
                     </Text>
                   </TouchableOpacity>
                 )}
@@ -2910,11 +2920,25 @@ export default function ChecklistScreen() {
             }
             renderItem={({ item: section }) => (
               <View style={{ marginBottom: 16 }}>
-                {section !== "General" && (
-                  <View style={{ backgroundColor: colors.surface, paddingVertical: 12, paddingHorizontal: 16, borderLeftWidth: 4, borderLeftColor: "#64748B", marginBottom: 16, marginTop: 4 }}>
-                    <Text style={{ fontSize: 11, fontFamily: "Urbanist-Bold", color: "#64748B", textTransform: 'uppercase', letterSpacing: 1 }}>{section}</Text>
-                  </View>
-                )}
+                {(() => {
+                  const its = sections[section];
+                  const doneN = its.filter((it) => {
+                    const st = itemStates[it.id];
+                    if (it.type === "text" || it.type === "number") return !!st?.value?.trim();
+                    if (it.type === "yes_no") return !!st?.value;
+                    return !!st?.checked;
+                  }).length;
+                  const all = doneN === its.length;
+                  return (
+                    <View style={rv.section}>
+                      <View style={[rv.secDot, all ? rv.secDotDone : doneN > 0 ? rv.secDotCur : null]}>
+                        {all ? <Check size={14} color="#fff" strokeWidth={3} /> : null}
+                      </View>
+                      <Text style={rv.secTitle} numberOfLines={1}>{section}</Text>
+                      <Text style={rv.secCount}>{doneN}/{its.length}</Text>
+                    </View>
+                  );
+                })()}
                 {sections[section].map((checkItem, index) => {
                   const state = itemStates[checkItem.id] || { checked: false };
                   const itemType = checkItem.type as ItemType;
@@ -2924,11 +2948,12 @@ export default function ChecklistScreen() {
                     <View
                       key={checkItem.id}
                       style={{
-                        backgroundColor: "transparent",
-                        borderBottomWidth: 1,
-                        borderBottomColor: colors.border,
-                        paddingBottom: 24,
-                        marginBottom: 16,
+                        backgroundColor: "#FFFFFF",
+                        borderRadius: 22,
+                        padding: 16,
+                        marginBottom: 10,
+                        borderWidth: 1,
+                        borderColor: OC.hairline,
                       }}
                     >
                       {/* Item row */}
@@ -3026,15 +3051,14 @@ export default function ChecklistScreen() {
                                         disabled={runnerIsReadOnly}
                                         onPress={() => handleParameter(checkItem, param.id, opt)}
                                         style={{
-                                          paddingHorizontal: 14,
-                                          paddingVertical: 6,
-                                          borderRadius: 8,
-                                          borderWidth: 1,
-                                          borderColor: paramVal === opt ? (opt === "yes" ? colors.success : "#EF4444") : colors.border,
-                                          backgroundColor: paramVal === opt ? (opt === "yes" ? "rgba(16,185,129,0.12)" : "rgba(239,68,68,0.12)") : "transparent",
+                                          paddingHorizontal: 18,
+                                          paddingVertical: 9,
+                                          borderRadius: 14,
+                                          borderWidth: 0,
+                                          backgroundColor: paramVal === opt ? OC.navy : "#EEF2F4",
                                         }}
                                       >
-                                        <Text style={{ fontSize: 13, fontFamily: "Urbanist-Bold", color: paramVal === opt ? (opt === "yes" ? colors.success : "#EF4444") : colors.textSecondary }}>
+                                        <Text style={{ fontSize: 13.5, fontFamily: OF.display, color: paramVal === opt ? "#FFFFFF" : OC.text }}>
                                           {opt === "yes" ? "Yes" : "No"}
                                         </Text>
                                       </TouchableOpacity>
@@ -3128,20 +3152,11 @@ export default function ChecklistScreen() {
                                 key={opt}
                                 style={{
                                   flex: 1,
-                                  paddingVertical: 10,
+                                  paddingVertical: 13,
                                   alignItems: 'center',
-                                  borderRadius: 8,
-                                  borderWidth: 1,
-                                  backgroundColor: isSelected
-                                    ? opt === "yes"
-                                      ? colors.success + "18"
-                                      : colors.error + "18"
-                                    : colors.surface,
-                                  borderColor: isSelected
-                                    ? opt === "yes"
-                                      ? colors.success
-                                      : colors.error
-                                    : colors.border,
+                                  borderRadius: 16,
+                                  borderWidth: 0,
+                                  backgroundColor: isSelected ? OC.navy : "#F1F5F9",
                                 }}
                                 onPress={() => {
                                   if (runnerIsReadOnly) return;
@@ -3368,6 +3383,45 @@ export default function ChecklistScreen() {
             )}
           />
         </KeyboardAvoidingView>
+        {/* Figma 08-13: what still blocks submit, jump to the first one */}
+        <OpsSheet visible={!!missingItems} onClose={() => setMissingItems(null)} title="Mandatory items missing">
+          <Text style={rv.sheetSub}>Finish these before you submit.</Text>
+          <View style={{ marginTop: 8 }}>
+            {(missingItems ?? []).map((it: any) => (
+              <Pressable
+                key={it.id}
+                onPress={() => {
+                  const idx = sectionKeys.indexOf(it.section_title || "General");
+                  setMissingItems(null);
+                  if (idx >= 0) setTimeout(() => runnerListRef.current?.scrollToIndex({ index: idx, animated: true }), 250);
+                }}
+                style={({ pressed }) => [rv.missRow, pressed && { backgroundColor: OC.bg }]}
+              >
+                <View style={rv.missDot} />
+                <View style={{ flex: 1 }}>
+                  <Text style={rv.missTitle} numberOfLines={2}>{it.title}</Text>
+                  <Text style={rv.missSub}>
+                    {[it.section_title || "General", ({ yes_no: "Yes / No", number: "Number", text: "Text", checkbox: "Check" } as any)[it.type] ?? ""].filter(Boolean).join(" · ")}
+                  </Text>
+                </View>
+                <ChevronRight size={16} color={OC.textSoft} />
+              </Pressable>
+            ))}
+          </View>
+          <Text style={[rv.sheetSub, { marginTop: 10 }]}>Optional steps do not block submit.</Text>
+          <Pressable
+            onPress={() => {
+              const first = (missingItems ?? [])[0];
+              const idx = first ? sectionKeys.indexOf(first.section_title || "General") : -1;
+              setMissingItems(null);
+              if (idx >= 0) setTimeout(() => runnerListRef.current?.scrollToIndex({ index: idx, animated: true }), 250);
+            }}
+            style={rv.sheetBtn}
+          >
+            <Text style={rv.sheetBtnText}>Go to first missing step</Text>
+          </Pressable>
+        </OpsSheet>
+
         <MediaViewerModal
           visible={!!mediaViewer}
           uri={mediaViewer?.uri || null}
@@ -3971,6 +4025,21 @@ export default function ChecklistScreen() {
           onClose={() => setMediaViewer(null)}
         />
       </Animated.View>
+    );
+  }
+
+  // ── Submitted (Figma 08-14) ──
+  if (submittedRun && view === homeView) {
+    return (
+      <ChecklistSubmitted
+        info={submittedRun}
+        onDone={() => setSubmittedRun(null)}
+        onView={() => {
+          const c = submittedRun.completion;
+          setSubmittedRun(null);
+          openRunDetail(c);
+        }}
+      />
     );
   }
 
@@ -5797,4 +5866,35 @@ const modalStyles = StyleSheet.create({
     marginTop: 20,
   },
   submitBtnText: { color: "#FFFFFF", fontSize: 14, fontFamily: "Poppins-Bold" },
+});
+
+/** Runner (Figma 08-04 / 05 / 13) in the Ops look. */
+const rv = StyleSheet.create({
+  round: { width: 44, height: 44, borderRadius: 22, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center", ...shadowCard },
+  eyebrow: { fontFamily: OF.display, fontSize: 12, letterSpacing: 0.8, textTransform: "uppercase", color: OC.textSoft, marginTop: 14 },
+  title: { fontFamily: OF.display, fontSize: 26, lineHeight: 33, color: OC.text, marginTop: 2 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
+  chip: { flexDirection: "row", alignItems: "center", gap: 6, height: 36, paddingHorizontal: 12, borderRadius: 999, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: OC.border },
+  chipText: { fontFamily: OF.body, fontWeight: "700", fontSize: 13, color: OC.text },
+  card: { backgroundColor: "#FFFFFF", borderRadius: 24, padding: 16, marginTop: 14, ...shadowCard },
+  cardLabel: { fontFamily: OF.display, fontSize: 11.5, letterSpacing: 0.8, textTransform: "uppercase", color: OC.textSoft },
+  cardRight: { fontFamily: OF.display, fontSize: 12.5, color: OC.text },
+  track: { height: 8, borderRadius: 4, backgroundColor: "#E6EEF0", marginTop: 10, overflow: "hidden" },
+  fill: { height: "100%", borderRadius: 4, backgroundColor: OC.primary },
+  divider: { borderLeftWidth: 1, borderLeftColor: OC.hairline, paddingLeft: 12 },
+  statNum: { fontFamily: OF.display, fontSize: 17, color: OC.text },
+  statLabel: { fontFamily: OF.body, fontWeight: "600", fontSize: 12, color: OC.textMuted, marginTop: 1 },
+  section: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 8, marginBottom: 10 },
+  secDot: { width: 26, height: 26, borderRadius: 13, borderWidth: 2.5, borderColor: "#CBD8DB", alignItems: "center", justifyContent: "center" },
+  secDotDone: { backgroundColor: OC.primary, borderColor: OC.primary },
+  secDotCur: { borderColor: OC.navy, borderWidth: 6 },
+  secTitle: { flex: 1, fontFamily: OF.display, fontSize: 16, color: OC.text },
+  secCount: { fontFamily: OF.display, fontSize: 13, color: OC.textMuted },
+  sheetSub: { fontFamily: OF.body, fontWeight: "600", fontSize: 13, color: OC.textMuted },
+  missRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 6, borderRadius: 14, borderBottomWidth: 1, borderBottomColor: OC.hairline },
+  missDot: { width: 22, height: 22, borderRadius: 11, borderWidth: 2.5, borderColor: "#CBD8DB" },
+  missTitle: { fontFamily: OF.body, fontWeight: "700", fontSize: 14.5, color: OC.text },
+  missSub: { fontFamily: OF.body, fontWeight: "600", fontSize: 12, color: OC.primaryDark, marginTop: 1 },
+  sheetBtn: { height: 52, borderRadius: 18, backgroundColor: OC.navy, alignItems: "center", justifyContent: "center", marginTop: 14 },
+  sheetBtnText: { fontFamily: OF.display, fontSize: 15, color: "#FFFFFF" },
 });
