@@ -9,6 +9,7 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useModuleBack } from '@/lib/useModuleBack';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -55,6 +56,7 @@ const BADGE_INFO = [
 
 export default function GamificationInfoScreen() {
   const router = useRouter();
+  const moduleBack = useModuleBack();
   const insets = useSafeAreaInsets();
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => makeStyles(colors, isDark), [colors, isDark]);
@@ -68,7 +70,7 @@ export default function GamificationInfoScreen() {
         colors={isDark ? ['#1E293B', '#0B0B0F'] : ['#FFFFFF', '#F8FAFC']}
         style={[styles.header, { paddingTop: insets.top + 10 }]}
       >
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+        <TouchableOpacity onPress={moduleBack} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color={isDark ? '#FFFFFF' : colors.textPrimary} />
         </TouchableOpacity>
         <View style={styles.headerTitleContainer}>

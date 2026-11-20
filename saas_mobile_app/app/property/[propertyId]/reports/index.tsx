@@ -4,6 +4,7 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator
 import { useQuery } from '@tanstack/react-query';
 import { getReportCapabilities, reportErrorMessage, sendWhatsAppSummary } from '@/services/reportsService';
 import { useGlobalSearchParams, useRouter } from 'expo-router';
+import { useModuleBack } from '@/lib/useModuleBack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/context';
 import { Colors } from '@/constants/Colors';
@@ -57,6 +58,7 @@ function ReportCard({ title, description, icon, onPress, color = '#708F96' }: Re
 export default function ReportsScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const router = useRouter();
+  const moduleBack = useModuleBack();
   const { theme } = useTheme();
   const colors = Colors[theme];
   const insets = useSafeAreaInsets();
@@ -110,7 +112,7 @@ export default function ReportsScreen() {
         {/* Header */}
         <View style={styles.header}>
           <View style={styles.headerRow}>
-            <TouchableOpacity onPress={() => router.back()} activeOpacity={0.7} style={[styles.backBtn, !isDark && { backgroundColor: 'rgba(0,0,0,0.05)' }]}>
+            <TouchableOpacity onPress={moduleBack} activeOpacity={0.7} style={[styles.backBtn, !isDark && { backgroundColor: 'rgba(0,0,0,0.05)' }]}>
               <ArrowLeft size={22} color={isDark ? '#F8FAFC' : '#1A2332'} />
             </TouchableOpacity>
             <Text style={[styles.title, { color: isDark ? '#F8FAFC' : '#1A2332' }]}>Reports</Text>

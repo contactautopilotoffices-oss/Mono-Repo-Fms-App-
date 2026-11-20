@@ -1,7 +1,7 @@
 /** Ops Super Admin app shell: Home · Tickets · Scan · Properties · More (Figma 00_05 / 02_01). */
-import React, { useEffect, useState } from 'react';
-import { View } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useCallback, useEffect, useState } from 'react';
+import { BackHandler, View } from 'react-native';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/useAuth';
 import { getUnreadCount } from '@/services/notificationService';
@@ -58,6 +58,20 @@ export default function OpsShell() {
     router.push(`/property/${targetPid}/checklist/scan` as any);
   }
 
+  // Android back on Tickets / Properties / More returns to Home first (it used to leave the app).
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (tab !== 'home') {
+          setTab('home');
+          return true;
+        }
+        return false;
+      });
+      return () => sub.remove();
+    }, [tab]),
+  );
+
   const onTab = (t: OpsTab) => {
     if (t === 'scan') return openScan();
     // Owner 2026-11-20: a property admin's Tickets tab opens the ticket list itself
@@ -83,7 +97,7 @@ export default function OpsShell() {
       )}
       {tab === 'tickets' && <OpsTicketsScreen embedded propertyIdOverride={propertyMode ? selectedPropertyId : null} />}
       {tab === 'properties' && <OpsPropertiesTab tickets={dash.data.tickets} properties={properties} onRefresh={dash.refetch} refreshing={dash.isRefetching} />}
-      {tab === 'more' && <OpsMoreTab propertyId={targetPid} isOrgSuperAdmin={isOrgSuperAdmin} />}
+      {tab === 'more' && <OpsMoreTab propertyId={targetPid} isOrgSuperAdmin={isOrgSuperAdmin} propertyMode={propertyMode} />}
 
       <OpsBottomNav active={tab} onPress={onTab} />
     </View>

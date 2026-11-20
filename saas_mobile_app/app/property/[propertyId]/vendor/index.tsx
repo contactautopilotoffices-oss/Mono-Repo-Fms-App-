@@ -18,6 +18,7 @@ import AppSheet from '@/components/ui/AppSheet';
 import { ErrorState, EmptyState, LoadingState } from '@/components/ui/StateViews';
 import { toast } from '@/lib/toast';
 import { useGlobalSearchParams, useRouter, Stack } from 'expo-router';
+import { useModuleBack } from '@/lib/useModuleBack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/context';
 import { useAuth } from '@/hooks/useAuth';
@@ -103,6 +104,7 @@ const shortDate = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('e
 export default function VendorRevenueScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const router = useRouter();
+  const moduleBack = useModuleBack();
   const { theme } = useTheme();
   const colors = Colors[theme];
   const insets = useSafeAreaInsets();
@@ -433,7 +435,7 @@ export default function VendorRevenueScreen() {
       <SafeBlurView intensity={80} tint={isDark ? 'dark' : 'light'} style={[styles.header, { paddingTop: insets.top + 16, borderBottomColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)' }]}>
         <View style={[StyleSheet.absoluteFill, { backgroundColor: isDark ? 'rgba(22,27,40,0.65)' : 'rgba(255,255,255,0.7)' }]} />
         <View style={styles.headerTop}>
-          <TouchableOpacity onPress={() => router.back()} style={[styles.backBtn, { backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)' }]}>
+          <TouchableOpacity onPress={moduleBack} style={[styles.backBtn, { backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)' }]}>
             <ChevronLeft size={24} color={isDark ? '#FFFFFF' : '#0f172a'} />
           </TouchableOpacity>
           <View style={styles.headerTitleWrap}>

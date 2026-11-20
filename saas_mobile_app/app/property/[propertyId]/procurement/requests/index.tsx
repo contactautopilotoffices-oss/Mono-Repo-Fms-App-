@@ -9,6 +9,7 @@
 import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useModuleBack } from '@/lib/useModuleBack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -39,6 +40,7 @@ export default function MaterialRequestsRoute() {
 function MaterialRequestsScreen() {
   const { propertyId } = useLocalSearchParams<{ propertyId: string }>();
   const insets = useSafeAreaInsets();
+  const moduleBack = useModuleBack();
   const { membership } = useAuth();
   const propertyName = String(membership?.properties?.find((p: any) => p.id === propertyId)?.name ?? '').replace(/[\s,]+$/, '');
   const { data: list = [], isLoading, isRefetching, refetch, error } = useMaterialRequests(propertyId);
@@ -56,7 +58,7 @@ function MaterialRequestsScreen() {
   const header = (
     <View>
       <View style={[s.top, { paddingTop: insets.top + 8 }]}>
-        <Pressable onPress={() => router.back()} style={s.round} accessibilityLabel="Back" hitSlop={6}>
+        <Pressable onPress={moduleBack} style={s.round} accessibilityLabel="Back" hitSlop={6}>
           <ChevronLeft size={22} color={OC.text} />
         </Pressable>
       </View>

@@ -15,6 +15,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, LayoutChangeEvent } from 'react-native';
 import { useGlobalSearchParams, router } from 'expo-router';
+import { useModuleBack } from '@/lib/useModuleBack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming, Easing } from 'react-native-reanimated';
 import IconButton from '@/components/ui/IconButton';
@@ -178,10 +179,7 @@ export default function ProcurementDashboard() {
   }, [hasPropertyId, refetchRequests, refetchLogs]);
   const { refreshing, onRefresh } = usePullToRefresh(fetchData);
 
-  const goBack = useCallback(() => {
-    if (router.canGoBack()) router.back();
-    else router.replace(`/property/${propertyId}` as never);
-  }, [propertyId]);
+  const goBack = useModuleBack();
 
   // Animated underline under the active tab (UI thread).
   const tabLayouts = useRef<Record<string, { x: number; width: number }>>({});

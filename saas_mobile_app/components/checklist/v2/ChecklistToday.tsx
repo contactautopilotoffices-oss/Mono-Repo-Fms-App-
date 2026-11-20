@@ -47,6 +47,7 @@ export default function ChecklistToday(p: {
   onTemplates: () => void;
   onSettings: () => void;
   onLearning: () => void;
+  onBack?: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const todayIso = getISTDateParts(p.now).isoDate;
@@ -109,7 +110,7 @@ export default function ChecklistToday(p: {
         refreshControl={<RefreshControl refreshing={p.refreshing} onRefresh={p.onRefresh} tintColor={OC.primary} />}
       >
         <View style={s.topRow}>
-          <Pressable onPress={() => router.back()} style={s.round} accessibilityLabel="Back" hitSlop={6}>
+          <Pressable onPress={p.onBack ?? (() => router.back())} style={s.round} accessibilityLabel="Back" hitSlop={6}>
             <ChevronLeft size={22} color={OC.text} />
           </Pressable>
           <View style={{ flexDirection: 'row', gap: 10 }}>

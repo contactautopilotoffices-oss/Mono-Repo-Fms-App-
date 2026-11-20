@@ -13,6 +13,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useGlobalSearchParams, useRouter } from 'expo-router';
+import { useModuleBack } from '@/lib/useModuleBack';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { toast } from '@/lib/toast';
@@ -499,6 +500,7 @@ export default function LiveFlowMap() {
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const moduleBack = useModuleBack();
   const { width: windowWidth } = useWindowDimensions();
   // Board column follows the window (phones: full width minus gutters; tablets: capped).
   const boardWidth = Math.min(windowWidth - 32, 560);
@@ -689,7 +691,7 @@ export default function LiveFlowMap() {
           style={[styles.header, { paddingTop: insets.top + 10 }]}
         >
           <View style={styles.headerRow}>
-            <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+            <TouchableOpacity onPress={moduleBack} style={styles.backBtn}>
               <Ionicons name="chevron-back" size={28} color={colors.textPrimary} />
             </TouchableOpacity>
             <View style={styles.headerTitleContainer}>

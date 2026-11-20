@@ -20,6 +20,7 @@
  * bills follow canSeeElectricityBills. The server re-checks every write.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useModuleBack } from '@/lib/useModuleBack';
 import { View, Text, StyleSheet, ScrollView, Pressable, RefreshControl, ActivityIndicator, Alert, StatusBar } from 'react-native';
 import { useGlobalSearchParams, useRouter, Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -108,6 +109,7 @@ const EMPTY: ElectricityData = {
 };
 
 export default function ElectricityRoute() {
+  useModuleBack(); // Android back from the module's main screen (owner 2026-11-20)
   return (
     <LightThemeScope>
       <ElectricityScreen />

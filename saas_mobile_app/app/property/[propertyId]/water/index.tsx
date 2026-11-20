@@ -14,6 +14,7 @@ import { LoadingState, ErrorState } from '@/components/ui/StateViews';
 import { toast } from '@/lib/toast';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { useGlobalSearchParams, useRouter, Stack } from 'expo-router';
+import { useModuleBack } from '@/lib/useModuleBack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/context';
 import { Colors } from '@/constants/Colors';
@@ -33,6 +34,7 @@ import { LiveWaterSphere } from '@/components/dashboard/DashboardComponents';
 export default function WaterLoggerScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const router = useRouter();
+  const moduleBack = useModuleBack();
   const { theme } = useTheme();
   const colors = Colors[theme];
   const isDark = theme === 'dark';
@@ -235,7 +237,7 @@ export default function WaterLoggerScreen() {
       {/* Header */}
       <View style={[styles.header, { paddingTop: insets.top + 12, borderBottomColor: colors.border }]}>
         <View style={styles.headerTop}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+          <TouchableOpacity onPress={moduleBack} style={styles.backBtn}>
             <Ionicons name="chevron-back" size={24} color={colors.text} />
           </TouchableOpacity>
           <Text style={[styles.headerTitle, { color: colors.text }]}>Water Logger</Text>

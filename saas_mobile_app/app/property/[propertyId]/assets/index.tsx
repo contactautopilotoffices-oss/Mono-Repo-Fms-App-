@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useModuleBack } from '@/lib/useModuleBack';
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTheme } from '@/context';
@@ -45,6 +46,7 @@ const GRADE_FILTERS: Array<{ key: AssetGrade | 'ALL'; label: string; icon: keyof
 export default function AssetRegisterScreen() {
   const { colors, isDark } = useTheme();
   const router = useRouter();
+  const moduleBack = useModuleBack();
   const queryClient = useQueryClient();
   const params = useLocalSearchParams<{ propertyId: string }>();
   const propertyId = params.propertyId as string;
@@ -354,7 +356,7 @@ export default function AssetRegisterScreen() {
       {/* Top Header */}
       <View style={styles.header}>
         <TouchableOpacity
-          onPress={() => router.back()}
+          onPress={moduleBack}
           style={[
             styles.iconButton,
             { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)' },

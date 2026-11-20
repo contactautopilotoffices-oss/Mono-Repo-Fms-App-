@@ -18,6 +18,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useGlobalSearchParams, useRouter, Stack } from 'expo-router';
+import { useModuleBack } from '@/lib/useModuleBack';
 import { Ionicons } from '@expo/vector-icons';
 import { FlashList } from '@shopify/flash-list';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
@@ -261,6 +262,7 @@ function TicketsScreen() {
   const styles = useStyles();
   const { propertyId, filter } = useGlobalSearchParams<{ propertyId: string; filter?: string }>();
   const router = useRouter();
+  const moduleBack = useModuleBack();
   const isNeedsAttentionMode = filter === 'needs_attention';
   // Keep supabase for realtime subscriptions if any, else we can remove it later
   const { membership, user: authUser } = useAuth();
@@ -994,7 +996,7 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
       <View style={[styles.container, { paddingBottom: 0, backgroundColor: OC.bg }]}>
         <View style={[tl.head, { paddingTop: insets.top + 10 }]}>
           <View style={tl.headRow}>
-            <Pressable onPress={() => router.back()} style={tl.round} accessibilityRole="button" accessibilityLabel="Go back">
+            <Pressable onPress={moduleBack} style={tl.round} accessibilityRole="button" accessibilityLabel="Go back">
               <ChevronLeft size={22} color={OC.text} />
             </Pressable>
             <View style={{ flex: 1, marginLeft: 12 }}>

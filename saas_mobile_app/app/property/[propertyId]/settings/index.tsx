@@ -21,6 +21,7 @@ import { toast } from '@/lib/toast';
 import SkeletonLoader from '@/components/ui/SkeletonLoader';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useGlobalSearchParams, useRouter } from 'expo-router';
+import { useModuleBack } from '@/lib/useModuleBack';
 import { useTheme } from '@/context';
 import { useAuth } from '@/hooks/useAuth';
 import { useServerQuery } from '@/hooks/useServerQuery';
@@ -94,6 +95,7 @@ const isRemoteUrl = (v?: string | null) => !!v && (v.startsWith('http://') || v.
 export default function SettingsScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const router = useRouter();
+  const moduleBack = useModuleBack();
   const { theme } = useTheme();
   const { user, membership, signOut } = useAuth();
   const colors = Colors[theme];
@@ -475,7 +477,7 @@ export default function SettingsScreen() {
       {/* ── Header ── */}
       <View style={[styles.headerWrap, { backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : '#fff', borderBottomColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)', borderBottomWidth: 1 }]}>
         <View style={styles.headerTop}>
-          <TouchableOpacity style={[styles.backOrb, { backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)' }]} onPress={() => router.back()} activeOpacity={0.7}>
+          <TouchableOpacity style={[styles.backOrb, { backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)' }]} onPress={moduleBack} activeOpacity={0.7}>
             <Ionicons name="chevron-back" size={22} color={colors.text} />
           </TouchableOpacity>
           <Text style={[styles.headerTitle, { color: colors.text }]}>Settings</Text>

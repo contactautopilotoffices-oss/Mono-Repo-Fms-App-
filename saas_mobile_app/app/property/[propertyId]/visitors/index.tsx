@@ -15,6 +15,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet, RefreshControl, ActivityIndicator, Modal, StatusBar } from 'react-native';
 import { useRouter, useGlobalSearchParams, Stack } from 'expo-router';
+import { useModuleBack } from '@/lib/useModuleBack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Search, Plus, MoreHorizontal, Users, CloudOff, Monitor, QrCode, FileDown, Globe, CalendarDays } from 'lucide-react-native';
@@ -64,6 +65,7 @@ export default function VisitorsRoute() {
 function VisitorsScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const router = useRouter();
+  const moduleBack = useModuleBack();
   const insets = useSafeAreaInsets();
   const { isOffline } = useNetworkStatus();
   const { user, membership } = useAuth();
@@ -217,7 +219,7 @@ function VisitorsScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={OC.primary} />}
       >
         <PageHead
-          onBack={() => (router.canGoBack() ? router.back() : router.replace('/' as never))}
+          onBack={moduleBack}
           eyebrow={`${propertyName} · ${dateLabel}`}
           title="Visitors"
           right={

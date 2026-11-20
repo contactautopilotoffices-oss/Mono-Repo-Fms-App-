@@ -11,6 +11,7 @@ import {
 import { LoadingState, ErrorState, EmptyState } from '@/components/ui/StateViews';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { useGlobalSearchParams, useRouter, Stack } from 'expo-router';
+import { useModuleBack } from '@/lib/useModuleBack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/context';
 import { useAuth } from '@/hooks/useAuth';
@@ -31,6 +32,7 @@ const ORG_ADMIN_ROLES = ['org_super_admin', 'org_admin', 'admin', 'owner'];
 export default function CafeteriaRevenueScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const router = useRouter();
+  const moduleBack = useModuleBack();
   const { theme } = useTheme();
   const colors = Colors[theme];
   const isDark = theme === 'dark';
@@ -144,7 +146,7 @@ export default function CafeteriaRevenueScreen() {
       {/* Header */}
       <View style={[styles.header, { paddingTop: insets.top + 12, borderBottomColor: colors.border }]}>
         <View style={styles.headerTop}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+          <TouchableOpacity onPress={moduleBack} style={styles.backBtn}>
             <Ionicons name="chevron-back" size={24} color={colors.text} />
           </TouchableOpacity>
           <Text style={[styles.headerTitle, { color: colors.text }]}>Cafeteria Revenue</Text>

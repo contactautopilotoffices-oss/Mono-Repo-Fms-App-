@@ -5,6 +5,7 @@ import {
   Alert, ActivityIndicator, RefreshControl, ScrollView, Switch,
 } from 'react-native';
 import { useGlobalSearchParams, useRouter } from 'expo-router';
+import { useModuleBack } from '@/lib/useModuleBack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/context';
 import { Colors } from '@/constants/Colors';
@@ -143,6 +144,7 @@ function LevelRow({
 export default function EscalationScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const router = useRouter();
+  const moduleBack = useModuleBack();
   const { theme } = useTheme();
   const { membership } = useAuth();
   const colors = Colors[theme];
@@ -552,7 +554,7 @@ export default function EscalationScreen() {
       {/* Header */}
       <SafeBlurView intensity={80} tint={isDark ? 'dark' : 'light'} style={[styles.header, { paddingTop: insets.top + 10, borderBottomColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.08)' }]}>
         <View style={styles.headerTop}>
-          <IconButton accessibilityLabel="Go back" onPress={() => router.back()} style={styles.backBtn}>
+          <IconButton accessibilityLabel="Go back" onPress={moduleBack} style={styles.backBtn}>
             <ChevronLeft size={22} color={colors.textPrimary} />
           </IconButton>
           <View style={{ flex: 1, alignItems: 'center' }}>

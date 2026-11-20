@@ -30,6 +30,7 @@ import {
 import SkeletonLoader from '@/components/ui/SkeletonLoader';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useGlobalSearchParams, useRouter, useFocusEffect } from 'expo-router';
+import { useModuleBack } from '@/lib/useModuleBack';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/context';
@@ -421,6 +422,7 @@ export default function RoomsRoute() {
 function RoomsScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const router = useRouter();
+  const moduleBack = useModuleBack();
   const { theme } = useTheme();
   const colors = Colors[theme];
   const isDark = theme === 'dark';
@@ -703,7 +705,7 @@ function RoomsScreen() {
     <View style={[styles.container, { backgroundColor: OC.bg }]}>
       {/* Figma 01 head: back, eyebrow + title, calendar (my bookings) and admin buttons */}
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-        <IconButton accessibilityLabel="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/' as never))} style={styles.backBtn}>
+        <IconButton accessibilityLabel="Back" onPress={moduleBack} style={styles.backBtn}>
           <ChevronLeft size={22} color={OC.text} />
         </IconButton>
         <View style={styles.headerTop}>

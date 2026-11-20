@@ -21,6 +21,7 @@ import { toast } from '@/lib/toast';
 import { friendlyError } from '@/lib/errors';
 import { AppToast } from '@/components/ui/AppToast';
 import { useGlobalSearchParams, useRouter, Stack } from 'expo-router';
+import { useModuleBack } from '@/lib/useModuleBack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/context';
 import { Colors } from '@/constants/Colors';
@@ -1449,6 +1450,7 @@ export default function UsersScreen() {
   const styles = useStyles();
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const router = useRouter();
+  const moduleBack = useModuleBack();
   const { theme } = useTheme();
   const colors = Colors[theme];
   const insets = useSafeAreaInsets();
@@ -1726,7 +1728,7 @@ export default function UsersScreen() {
         style={[styles.header, { paddingTop: insets.top + 10 }]}
       >
         <View style={styles.headerTop}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+          <TouchableOpacity onPress={moduleBack} style={styles.backBtn}>
             <Ionicons name="chevron-back" size={24} color={tp.text} />
           </TouchableOpacity>
           <View style={styles.headerTitleWrap}>

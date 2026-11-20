@@ -22,6 +22,7 @@ import { toast } from "@/lib/toast";
 import * as haptics from "@/lib/haptics";
 import { FlashList } from "@shopify/flash-list";
 import { useGlobalSearchParams, useRouter, Stack } from "expo-router";
+import { useModuleBack } from '@/lib/useModuleBack';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/context";
 import { useAuth } from "@/hooks/useAuth";
@@ -448,6 +449,7 @@ const PPM_MANAGE_ORG_ROLES = ["org_super_admin", "org_admin", "admin", "owner", 
 export default function PPMScreen() {
   const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
   const router = useRouter();
+  const moduleBack = useModuleBack();
   const { theme } = useTheme();
   const isDark = theme === "dark";
   const { user, membership } = useAuth();
@@ -932,7 +934,7 @@ export default function PPMScreen() {
         />
         <View style={styles.headerTop}>
           <TouchableOpacity
-            onPress={() => router.back()}
+            onPress={moduleBack}
             style={[
               styles.backBtn,
               {

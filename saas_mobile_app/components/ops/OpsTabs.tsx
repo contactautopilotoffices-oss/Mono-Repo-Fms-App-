@@ -82,7 +82,7 @@ export function OpsPropertiesTab({ tickets, properties, onRefresh, refreshing }:
 type MoreItem = { label: string; route: string; Icon: any };
 
 /** More tab (02_08). Property modules open for the selected property, or the first one. */
-export function OpsMoreTab({ propertyId, isOrgSuperAdmin }: { propertyId?: string; isOrgSuperAdmin: boolean }) {
+export function OpsMoreTab({ propertyId, isOrgSuperAdmin, propertyMode = false }: { propertyId?: string; isOrgSuperAdmin: boolean; propertyMode?: boolean }) {
   const router = useRouter();
   const { user, membership, signOut } = useAuth();
   const [searching, setSearching] = useState(false);
@@ -93,7 +93,8 @@ export function OpsMoreTab({ propertyId, isOrgSuperAdmin }: { propertyId?: strin
       {
         title: 'Operations',
         items: [
-          { label: 'Tickets', route: '/ops/tickets', Icon: Ticket },
+          // Same as the bottom bar: a property admin lands on the list, org roles on the overview.
+          { label: 'Tickets', route: propertyMode && propertyId ? 'tickets' : '/ops/tickets', Icon: Ticket },
           { label: 'Visitors', route: 'visitors', Icon: Users },
           { label: 'Meeting rooms', route: 'rooms', Icon: Briefcase },
           { label: 'Checklists', route: 'checklist', Icon: Check },
@@ -143,7 +144,7 @@ export function OpsMoreTab({ propertyId, isOrgSuperAdmin }: { propertyId?: strin
         ],
       },
     ],
-    [isOrgSuperAdmin],
+    [isOrgSuperAdmin, propertyMode, propertyId],
   );
 
   const term = q.trim().toLowerCase();

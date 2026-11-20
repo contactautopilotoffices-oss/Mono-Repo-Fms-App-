@@ -25,6 +25,7 @@
  * stock settings, old stock list, item barcode / QR, share one QR label, edit / delete item.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useModuleBack } from '@/lib/useModuleBack';
 import { View, Text, StyleSheet, Pressable, TextInput, ScrollView, FlatList, RefreshControl, ActivityIndicator, Alert, Modal, StatusBar, useWindowDimensions } from 'react-native';
 import { useGlobalSearchParams, Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -91,6 +92,7 @@ const shortCat = (c: string) => c.replace(/ Expenses?( Sources)?$/i, '');
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export default function StockRoute() {
+  useModuleBack(); // Android back from the module's main screen (owner 2026-11-20)
   // Figma 04 Stock is a light design; reused stock modals read useTheme(), so force the light palette here.
   return (
     <LightThemeScope>

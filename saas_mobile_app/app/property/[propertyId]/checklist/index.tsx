@@ -28,6 +28,7 @@ import {
 import { Image as ExpoImage } from "expo-image";
 import { FlashList } from "@shopify/flash-list";
 import { useGlobalSearchParams, useRouter, Stack, useFocusEffect } from "expo-router";
+import { useModuleBack } from '@/lib/useModuleBack';
 import ChecklistToday from "@/components/checklist/v2/ChecklistToday";
 import ChecklistSubmitted, { type SubmittedInfo } from "@/components/checklist/v2/ChecklistSubmitted";
 import { OpsSheet } from "@/components/ops/Sheets";
@@ -821,6 +822,7 @@ function ChecklistScreen() {
   const { theme } = useTheme();
   const { user, membership } = useAuth();
   const router = useRouter();
+  const moduleBack = useModuleBack();
   const colors = Colors[theme];
   const isDark = theme === "dark";
   const insets = useSafeAreaInsets();
@@ -3984,6 +3986,7 @@ function ChecklistScreen() {
           onTemplates={() => setView("templates")}
           onSettings={() => setView("settings")}
           onLearning={() => setView("learning")}
+          onBack={moduleBack}
         />
       </LightThemeScope>
     );
@@ -4161,7 +4164,7 @@ function ChecklistScreen() {
       {/* Top nav */}
       <View style={[styles.topNav, { paddingTop: Math.max(insets.top, 16), borderBottomColor: colors.border, borderBottomWidth: 1 }]}>
         <TouchableOpacity
-          onPress={() => router.back()}
+          onPress={moduleBack}
           style={[styles.navIconBtn, { backgroundColor: colors.surface }]}
         >
           <Ionicons name="chevron-back" size={22} color={colors.text} />
