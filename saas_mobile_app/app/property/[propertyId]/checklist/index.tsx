@@ -27,6 +27,8 @@ import {
 import { Image as ExpoImage } from "expo-image";
 import { FlashList } from "@shopify/flash-list";
 import { useGlobalSearchParams, useRouter, Stack, useFocusEffect } from "expo-router";
+import ChecklistToday from "@/components/checklist/v2/ChecklistToday";
+import { LightThemeScope } from "@/context/ThemeContext";
 import { Ionicons } from "@expo/vector-icons";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { requestCameraPermissionWithSettings, requestMediaLibraryPermissionWithSettings } from '@/utils/permissions';
@@ -534,7 +536,7 @@ function CircularProgress({
 
 // ─── Main Screen ───────────────────────────────────────────────────────────────
 
-type SubView = "history" | "templates" | "settings" | "learning" | "runner" | "detail";
+type SubView = "today" | "history" | "templates" | "settings" | "learning" | "runner" | "detail";
 type HistoryFilter = "all" | "due" | "missed" | "completed";
 type DueStatusEntry = { due: boolean; label: string; status: DueStatus };
 type HistoryItem =
@@ -810,7 +812,9 @@ export default function ChecklistScreen() {
   const insets = useSafeAreaInsets();
 
   // ── State ────────────────────────────────────────────────────────────────────
-  const [view, setView] = useState<SubView>("history");
+  // Owner 2026-11-20 (Figma 08-01): the day timeline is the landing view; "All runs" is the old history list.
+  const [view, setView] = useState<SubView>("today");
+  const [homeView, setHomeView] = useState<"today" | "history">("today");
 
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [showCreateTemplate, setShowCreateTemplate] = useState(false);
@@ -963,13 +967,9 @@ export default function ChecklistScreen() {
   const isAdmin = useMemo(() => {
     if (!membership || !propertyId) return false;
     const prop = membership.properties?.find((p) => p.id === propertyId);
-    const userRole = prop?.role || membership.org_role || "staff";
-    return [
-      "property_admin",
-      "org_admin",
-      "org_super_admin",
-      "master_admin",
-    ].includes(userRole.toLowerCase());
+    // Same as the server (web rate / report / checklistAiReview): property role OR org role, incl. ops_super_admin.
+    const ADMIN = ["property_admin", "org_admin", "org_super_admin", "master_admin", "ops_super_admin"];
+    return [prop?.role, membership.org_role].some((r) => !!r && ADMIN.includes(String(r).toLowerCase()));
   }, [membership, propertyId]);
 
   // Step sign-off: admins, or the approver set in checklist settings (same rule as the server route)
@@ -1148,7 +1148,7 @@ export default function ChecklistScreen() {
     };
   }, [propertyId]);
 
-  const { data, isLoading, refetch } = useServerQuery(
+  const { data, isLoading, refetch, error: checklistError, isRefetching: checklistRefetching } = useServerQuery(
     queryKeys.property.checklist(propertyId),
     fetchData,
     { staleTime: 1000 * 60 * 5, refetchOnMount: true }
@@ -1524,7 +1524,7 @@ export default function ChecklistScreen() {
     setActiveCompletion(null);
     setItemStates({});
     setAdminUnlocked(false);
-    setView("history");
+    setView(homeView);
     refetch();
   };
 
@@ -1542,6 +1542,27 @@ export default function ChecklistScreen() {
         [template.id]: (res.completions || []) as SOPCompletion[],
       }));
     } catch {}
+  };
+
+  const openRunDetail = async (comp: SOPCompletion) => {
+    try {
+      const res = await checklistService.fetchTemplateCompletions(propertyId as string, comp.template_id, 50);
+      const withItems = res.completions.find((c) => c.id === comp.id);
+      setHistoryCompletion(
+        withItems
+          ? {
+              ...comp,
+              ...withItems,
+              items: withItems.items?.length ? withItems.items : comp.items,
+              user: withItems.user || (comp as any).user || (comp as any).completed_by_user,
+              slot_time: withItems.slot_time ?? comp.slot_time ?? null,
+            }
+          : comp,
+      );
+    } catch {
+      setHistoryCompletion(comp);
+    }
+    setView("detail");
   };
 
   const handleStartChecklist = async (
@@ -1807,14 +1828,15 @@ export default function ChecklistScreen() {
   const handleGallerySelect = async (item: ChecklistItem) => {
     const isGranted = await requestMediaLibraryPermissionWithSettings();
     if (!isGranted) return;
+    // Web runner: gallery = images only, and gallery photos are NOT stamped with the current time,
+    // so the server's outdated-photo check (imageTimestampHelper / score-photo) sees their real date.
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images", "videos"],
+      mediaTypes: ["images"],
       quality: 0.8,
       allowsEditing: false,
     });
     if (!result.canceled && result.assets[0]) {
-      const type = result.assets[0].type === "video" ? "video" : "photo";
-      await uploadMedia(item, result.assets[0].uri, type);
+      await uploadMedia(item, result.assets[0].uri, "photo", { fromGallery: true });
     }
   };
 
@@ -1822,6 +1844,7 @@ export default function ChecklistScreen() {
     item: ChecklistItem,
     uri: string,
     type: "photo" | "video",
+    opts?: { fromGallery?: boolean },
   ) => {
     const stateKey = type === "photo" ? "photoUploading" : "videoUploading";
 
@@ -1850,7 +1873,7 @@ export default function ChecklistScreen() {
       const ext = isPhoto ? "jpg" : "mp4";
       let fileName = `${item.id}-${Date.now()}.${ext}`;
 
-      if (isPhoto) {
+      if (isPhoto && !opts?.fromGallery) {
         try {
           uploadUri = await processAndStampImage(uri);
           finalType = "image/webp";
@@ -2052,7 +2075,7 @@ export default function ChecklistScreen() {
       setItemStates({});
       setAdminUnlocked(false);
       toast.success("Checklist submitted");
-      setView("history");
+      setView(homeView);
       fetchAll();
     } catch (err: any) {
       toast.fromError(err, "Couldn't submit the checklist.");
@@ -2603,7 +2626,7 @@ export default function ChecklistScreen() {
     }
     if (view === "detail") {
       setHistoryCompletion(null);
-      setView("history");
+      setView(homeView);
       return true;
     }
     if (view === "learning") {
@@ -2611,7 +2634,12 @@ export default function ChecklistScreen() {
       return true;
     }
     if (view === "templates" || view === "settings") {
-      setView("history");
+      setView(homeView);
+      return true;
+    }
+    if (view === "history") {
+      setHomeView("today");
+      setView("today");
       return true;
     }
     return false;
@@ -2871,7 +2899,7 @@ export default function ChecklistScreen() {
                       alignItems: "center",
                       paddingVertical: 14,
                     }}
-                    onPress={() => setView("history")}
+                    onPress={() => setView(homeView)}
                   >
                     <Text style={{ fontSize: 12, fontFamily: "Urbanist-Bold", color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 1 }}>
                       SAVE FOR LATER
@@ -3391,7 +3419,7 @@ export default function ChecklistScreen() {
               style={[runnerStyles.backBtn, { backgroundColor: 'transparent', width: 'auto', paddingHorizontal: 0, paddingRight: 10, marginTop: 4 }]}
               onPress={() => {
                 setHistoryCompletion(null);
-                setView("history");
+                setView(homeView);
               }}
             >
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -3943,6 +3971,34 @@ export default function ChecklistScreen() {
           onClose={() => setMediaViewer(null)}
         />
       </Animated.View>
+    );
+  }
+
+  // ── Today (day timeline, Figma 08-01) ──
+  if (view === "today") {
+    return (
+      <LightThemeScope>
+        <Stack.Screen options={{ headerShown: false }} />
+        <ChecklistToday
+          propertyId={propertyId as string}
+          propertyName={String(membership?.properties?.find((p: any) => p.id === propertyId)?.name ?? "").replace(/[\s,]+$/, "")}
+          templates={filteredTemplates}
+          recentRuns={filteredCompletions}
+          now={liveNow}
+          isAdmin={isAdmin}
+          loading={isLoading}
+          error={!!checklistError}
+          refreshing={checklistRefetching}
+          onRefresh={() => { refetch(); }}
+          onStart={(t: any, run?: any) => handleStartChecklist(t, run)}
+          onLateEntry={(t: any, date: string, slot: string) => handleStartChecklist(t, undefined, date, slot)}
+          onOpenRun={(run: any) => openRunDetail(run)}
+          onHistory={() => { setHomeView("history"); setView("history"); }}
+          onTemplates={() => setView("templates")}
+          onSettings={() => setView("settings")}
+          onLearning={() => setView("learning")}
+        />
+      </LightThemeScope>
     );
   }
 

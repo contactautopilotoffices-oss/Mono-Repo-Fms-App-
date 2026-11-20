@@ -1,7 +1,8 @@
 // Shared helpers for the checklist (SOP) routes. Not a route file.
 
 /** Roles web treats as checklist admins (rate route, report route, SOPCompletionDetail isAdmin). */
-export const CHECKLIST_ADMIN_ROLES = ["property_admin", "org_admin", "org_super_admin", "master_admin"];
+// Web (origin/main rate, report, checklistAiReview) includes ops_super_admin.
+export const CHECKLIST_ADMIN_ROLES = ["property_admin", "org_admin", "org_super_admin", "master_admin", "ops_super_admin"];
 
 export function isChecklistAdminRole(role: string | undefined | null): boolean {
   return !!role && CHECKLIST_ADMIN_ROLES.includes(role.toLowerCase());

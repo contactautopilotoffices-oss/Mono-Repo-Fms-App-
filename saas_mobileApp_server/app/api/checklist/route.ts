@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
 
-const ADMIN_ROLES = ["property_admin", "org_admin", "org_super_admin", "master_admin"];
+const ADMIN_ROLES = ["property_admin", "org_admin", "org_super_admin", "master_admin", "ops_super_admin"]; // = web
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 // Missed-slot lookback matches web: 3 days hourly, 7 daily, 28 weekly; one extra day covers
 // the IST/UTC boundary. Weekly templates get the long window, everything else the short one.
