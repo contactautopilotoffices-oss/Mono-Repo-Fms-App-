@@ -32,7 +32,7 @@ import { useTheme } from '@/context';
 import { Colors } from '@/constants/Colors';
 import TicketListItem from '@/components/tickets/TicketListItem';
 import TicketRow from '@/components/tickets/list/TicketRow';
-import { ChevronLeft, Plus, Activity, Calendar, Filter, ChevronDown } from 'lucide-react-native';
+import { ChevronLeft, Plus, Activity, Calendar, Filter, ChevronDown, X as XIcon } from 'lucide-react-native';
 import { OC, OF, shadowCard } from '@/components/ops/theme';
 import { FilterBar } from '@/components/ops/Filters';
 import { LightThemeScope } from '@/context/ThemeContext';
@@ -983,7 +983,7 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
   const textSecondary = isDark ? '#A0AEC0' : '#64748B';
   const borderColor = isDark ? 'rgba(80,100,130,0.30)' : 'rgba(180,195,210,0.35)';
 
-  const advancedCount = [categoryFilter !== 'all', sortBy !== 'newest', raisedByFilter !== 'all', assignedToFilter !== 'all', floorFilter !== 'all', materialFilter !== 'all'].filter(Boolean).length;
+  const advancedCount = [dateRange !== 'all', ticketTypeFilter !== 'all', categoryFilter !== 'all', sortBy !== 'newest', raisedByFilter !== 'all', assignedToFilter !== 'all', floorFilter !== 'all', materialFilter !== 'all'].filter(Boolean).length;
   const dateLabel = dateRange === 'custom' ? customRangeLabel(dateFrom, dateTo) : (DATE_RANGES.find((d) => d.key === dateRange)?.label ?? 'All Time');
   const typeLabel = TYPE_FILTERS.find((d) => d.key === ticketTypeFilter)?.label ?? 'All Types';
 
@@ -1044,24 +1044,25 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
             </ScrollView>
           ) : null}
 
-          <View style={tl.pillRow} onLayout={(e) => setDropdownTop(e.nativeEvent.layout.y + e.nativeEvent.layout.height + 6)}>
-            <Pressable
-              onPress={() => { haptics.select(); setShowDateFilter(!showDateFilter); setShowTypeFilter(false); }}
-              style={[tl.pill, dateRange !== 'all' && tl.pillOn]}
-            >
-              <Calendar size={14} color={dateRange !== 'all' ? OC.primaryDark : OC.textMuted} />
-              <Text style={[tl.pillText, dateRange !== 'all' && { color: OC.primaryDark }]} numberOfLines={1}>{dateLabel}</Text>
-              <ChevronDown size={14} color={OC.textMuted} />
-            </Pressable>
-            <Pressable
-              onPress={() => { haptics.select(); setShowTypeFilter(!showTypeFilter); setShowDateFilter(false); }}
-              style={[tl.pill, ticketTypeFilter !== 'all' && tl.pillOn]}
-            >
-              <Filter size={14} color={ticketTypeFilter !== 'all' ? OC.primaryDark : OC.textMuted} />
-              <Text style={[tl.pillText, ticketTypeFilter !== 'all' && { color: OC.primaryDark }]} numberOfLines={1}>{typeLabel}</Text>
-              <ChevronDown size={14} color={OC.textMuted} />
-            </Pressable>
-          </View>
+          {/* Owner 2026-11-20: date range and type moved into Filters; here only what is active, removable. */}
+          {dateRange !== 'all' || ticketTypeFilter !== 'all' ? (
+            <View style={tl.activeRow}>
+              {dateRange !== 'all' ? (
+                <Pressable onPress={() => { haptics.select(); setDateRange('all'); }} style={tl.activeChip} accessibilityLabel={`Remove ${dateLabel}`}>
+                  <Calendar size={13} color={OC.primaryDark} />
+                  <Text style={tl.activeText} numberOfLines={1}>{dateLabel}</Text>
+                  <XIcon size={13} color={OC.primaryDark} />
+                </Pressable>
+              ) : null}
+              {ticketTypeFilter !== 'all' ? (
+                <Pressable onPress={() => { haptics.select(); setTicketTypeFilter('all'); }} style={tl.activeChip} accessibilityLabel={`Remove ${typeLabel}`}>
+                  <Filter size={13} color={OC.primaryDark} />
+                  <Text style={tl.activeText} numberOfLines={1}>{typeLabel}</Text>
+                  <XIcon size={13} color={OC.primaryDark} />
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
         </View>
 
         {/* Tap outside an open dropdown closes it */}
@@ -1216,9 +1217,11 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
           footer={
                 <View style={{ flexDirection: 'row', gap: 12 }}>
                   <TouchableOpacity
-                    style={{ flex: 1, paddingVertical: 12, alignItems: 'center', backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9', borderRadius: 12 }}
+                    style={{ flex: 1, paddingVertical: 14, alignItems: 'center', backgroundColor: '#F1F5F9', borderRadius: 16 }}
                     onPress={() => {
                       setSearchQuery('');
+                      setDateRange('all');
+                      setTicketTypeFilter('all');
                       setCategoryFilter('all');
                       setSortBy('newest');
                       setRaisedByFilter('all');
@@ -1230,38 +1233,54 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                     <Text style={{ color: '#64748B', fontWeight: '700', fontSize: 14 }}>Clear All</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    style={{ flex: 1.5, paddingVertical: 12, alignItems: 'center', backgroundColor: '#7CB9A8', borderRadius: 12 }}
+                    style={{ flex: 1.5, paddingVertical: 14, alignItems: 'center', backgroundColor: OC.navy, borderRadius: 16 }}
                     onPress={() => {
                       setShowFilterModal(false);
                       refetch();
                     }}
                   >
-                    <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 14 }}>Apply Filters</Text>
+                    <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 14 }}>{advancedCount ? `Show results · ${advancedCount} on` : 'Show results'}</Text>
                   </TouchableOpacity>
                 </View>
           }
         >
-                  {/* Search */}
+                  {/* When */}
                   <View style={{ marginBottom: 16 }}>
-                    <Text style={[styles.filterLabel, { color: textSecondary }]}>Search</Text>
-                    <View style={{
-                      flexDirection: 'row', alignItems: 'center',
-                      borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0',
-                      borderRadius: 12, paddingHorizontal: 12, backgroundColor: isDark ? '#2D3748' : '#F8FAFC'
-                    }}>
-                      <Ionicons name="search" size={16} color={textSecondary} />
-                      <TextInput
-                        style={{ flex: 1, paddingVertical: 10, paddingHorizontal: 8, color: textPrimary, fontSize: 14 }}
-                        placeholder="Search by title or ticket ID..."
-                        placeholderTextColor={isDark ? '#64748B' : '#CBD5E1'}
-                        value={searchQuery}
-                        onChangeText={setSearchQuery}
-                      />
-                      {searchQuery.length > 0 && (
-                        <TouchableOpacity onPress={() => setSearchQuery('')}>
-                          <Ionicons name="close-circle" size={16} color={textSecondary} />
-                        </TouchableOpacity>
-                      )}
+                    <Text style={[styles.filterLabel, { color: textSecondary }]}>When</Text>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                      {DATE_RANGES.map((opt) => {
+                        const on = dateRange === opt.key;
+                        return (
+                          <Pressable
+                            key={opt.key}
+                            onPress={() => {
+                              haptics.select();
+                              if (opt.key === 'custom') { setShowFilterModal(false); setTimeout(() => setShowDateRangeSheet(true), 250); }
+                              else setDateRange(opt.key);
+                            }}
+                            style={[tl.sheetChip, on && tl.sheetChipOn]}
+                          >
+                            <Text style={[tl.sheetChipText, on && { color: '#fff' }]}>
+                              {opt.key === 'custom' && dateRange === 'custom' ? customRangeLabel(dateFrom, dateTo) : opt.label.replace('…', '')}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+
+                  {/* Type */}
+                  <View style={{ marginBottom: 16 }}>
+                    <Text style={[styles.filterLabel, { color: textSecondary }]}>Type</Text>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                      {TYPE_FILTERS.map((t) => {
+                        const on = ticketTypeFilter === t.key;
+                        return (
+                          <Pressable key={t.key} onPress={() => { haptics.select(); setTicketTypeFilter(t.key); }} style={[tl.sheetChip, on && tl.sheetChipOn]}>
+                            <Text style={[tl.sheetChipText, on && { color: '#fff' }]}>{t.key === 'all' ? 'All' : t.label}</Text>
+                          </Pressable>
+                        );
+                      })}
                     </View>
                   </View>
 
@@ -1893,6 +1912,12 @@ const useStyles = createThemedStyles(makeStyles);
 
 /** Figma ticket list header (Ops design tokens). */
 const tl = StyleSheet.create({
+  activeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  activeChip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 999, backgroundColor: '#E6EEF0' },
+  activeText: { fontFamily: OF.body, fontWeight: '700', fontSize: 12.5, color: OC.primaryDark, maxWidth: 180 },
+  sheetChip: { paddingHorizontal: 14, height: 36, justifyContent: 'center', borderRadius: 999, backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#E2E8F0' },
+  sheetChipOn: { backgroundColor: OC.navy, borderColor: OC.navy },
+  sheetChipText: { fontFamily: OF.body, fontWeight: '700', fontSize: 13, color: OC.textMuted },
   head: { paddingHorizontal: 20, paddingBottom: 12, gap: 14, backgroundColor: OC.bg },
   headRow: { flexDirection: 'row', alignItems: 'center' },
   round: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', ...shadowCard },
