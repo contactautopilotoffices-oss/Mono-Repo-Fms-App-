@@ -606,11 +606,7 @@ function SettingsScreen() {
           />
         </WidgetCard>
 
-        {/* ── Appearance ── */}
-        <WidgetCard>
-          <Text style={[styles.sectionLabel, sectionLabelColor]}>APPEARANCE</Text>
-          <AppearanceSetting />
-        </WidgetCard>
+        {/* Appearance (theme) removed: the app uses one light look (owner 2026-11-20) */}
 
         {/* ── Permissions ── */}
         <WidgetCard>

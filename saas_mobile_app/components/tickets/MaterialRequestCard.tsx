@@ -11,6 +11,7 @@
  *  - quotes (comparatives): approve or negotiate where the server says this user can act (can_act)
  */
 import React, { useState } from 'react';
+import SafeImage from '@/components/ui/SafeImage';
 import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
 import { ChevronDown, ChevronUp, Eye, FileText, ImagePlus, PackageCheck, Trash2, Store } from 'lucide-react-native';
@@ -167,7 +168,7 @@ export default function MaterialRequestCard(p: MaterialRequestCardProps) {
           <View key={i} style={m.item}>
             <View style={m.thumb}>
               {it.photo_url ? (
-                <ExpoImage cachePolicy="memory-disk" source={{ uri: resolveStorageUrl(it.photo_url) }} style={{ width: 40, height: 40 }} />
+                <SafeImage cachePolicy="memory-disk" source={{ uri: resolveStorageUrl(it.photo_url) }} style={{ width: 40, height: 40 }} />
               ) : (
                 <Text style={m.thumbText}>{String(it.name || it.item_name || 'I')[0].toUpperCase()}</Text>
               )}
@@ -255,7 +256,7 @@ export default function MaterialRequestCard(p: MaterialRequestCardProps) {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
             {photos.map((u, i) => (
               <Pressable key={i} onPress={() => Linking.openURL(resolveStorageUrl(u))}>
-                <ExpoImage source={{ uri: resolveStorageUrl(u) }} style={m.photo} cachePolicy="memory-disk" />
+                <SafeImage source={{ uri: resolveStorageUrl(u) }} style={m.photo} cachePolicy="memory-disk" />
               </Pressable>
             ))}
           </View>

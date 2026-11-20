@@ -7,6 +7,7 @@
  *  - an empty state with suggested openers that only fill the composer (never send).
  */
 import React from 'react';
+import SafeImage from '@/components/ui/SafeImage';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -119,7 +120,7 @@ export default function TicketChat({
           <View style={s.avatarSlot}>
             {!sameAsNext ? (
               c.user?.user_photo_url ? (
-                <ExpoImage source={{ uri: c.user.user_photo_url }} style={s.avatar} cachePolicy="memory-disk" />
+                <SafeImage source={{ uri: c.user.user_photo_url }} style={s.avatar} cachePolicy="memory-disk" iconSize={12} />
               ) : (
                 <View style={[s.avatar, s.avatarFallback]}>
                   <Text style={s.avatarText}>{initials(c.user?.full_name)}</Text>

@@ -119,8 +119,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     AsyncStorage.setItem(THEME_KEY, pref).catch(() => {});
   }, []);
 
-  const theme: Theme =
-    preference === 'system' ? (systemScheme === 'light' ? 'light' : 'dark') : preference;
+  // Owner 2026-11-20: one light look across the app (the redesigned Ops screens are light-only and
+  // mixing them with dark screens looked broken). The saved preference is kept, so turning dark
+  // mode back on later is a one-line change: set APP_FORCE_LIGHT to false.
+  const APP_FORCE_LIGHT = true;
+  const theme: Theme = APP_FORCE_LIGHT
+    ? 'light'
+    : preference === 'system' ? (systemScheme === 'light' ? 'light' : 'dark') : preference;
   const isDark = theme === 'dark';
 
   const toggleTheme = useCallback(() => {

@@ -4,6 +4,7 @@
  * TicketListItem; the SLA clock is shown only once someone has the ticket (web: SLA starts on assignment).
  */
 import React, { memo } from 'react';
+import SafeImage from '@/components/ui/SafeImage';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { Image } from 'expo-image';
 import { Lock, Package, ArrowUpRight, MoreHorizontal, UserRound, Flag, Clock3, AlarmClock, CircleCheck } from 'lucide-react-native';
@@ -153,7 +154,7 @@ function TicketRowImpl(p: TicketRowProps) {
             {meta}
           </Text>
         </View>
-        {photo ? <Image source={{ uri: photo }} style={s.thumb} contentFit="cover" cachePolicy="memory-disk" transition={120} /> : null}
+        {photo ? <SafeImage source={{ uri: photo }} style={s.thumb} contentFit="cover" cachePolicy="memory-disk" transition={120} /> : null}
       </View>
 
       <View style={s.foot}>

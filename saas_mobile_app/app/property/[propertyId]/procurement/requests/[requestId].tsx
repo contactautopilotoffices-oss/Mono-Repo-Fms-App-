@@ -8,6 +8,7 @@
  *  - procurement's own steps (acknowledge, quote, order) stay in the Procurement module (⋯ menu)
  */
 import React, { useMemo, useState } from 'react';
+import SafeImage from '@/components/ui/SafeImage';
 import { OpsSkeleton, OpsState, stateKind } from '@/components/ops/States';
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -213,7 +214,7 @@ function MaterialRequestScreen() {
               <View key={i} style={[s.itemRow, i > 0 && s.itemDivider]}>
                 <View style={s.itemIcon}>
                   {it.photo_url ? (
-                    <ExpoImage source={{ uri: resolveStorageUrl(it.photo_url) }} style={{ width: 44, height: 44 }} cachePolicy="memory-disk" />
+                    <SafeImage source={{ uri: resolveStorageUrl(it.photo_url) }} style={{ width: 44, height: 44 }} cachePolicy="memory-disk" />
                   ) : (
                     <Package size={18} color={OC.text} />
                   )}
@@ -313,7 +314,7 @@ function MaterialRequestScreen() {
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
               {received.map((u, i) => (
                 <Pressable key={i} onPress={() => Linking.openURL(resolveStorageUrl(u))}>
-                  <ExpoImage source={{ uri: resolveStorageUrl(u) }} style={s.photo} cachePolicy="memory-disk" />
+                  <SafeImage source={{ uri: resolveStorageUrl(u) }} style={s.photo} cachePolicy="memory-disk" />
                 </Pressable>
               ))}
             </View>

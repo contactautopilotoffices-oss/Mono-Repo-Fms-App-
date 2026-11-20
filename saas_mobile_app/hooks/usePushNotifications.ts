@@ -2,7 +2,7 @@
 import { useEffect, useRef, useCallback, useState } from 'react';
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
-import { Platform, AppState, AppStateStatus, NativeModules } from 'react-native';
+import { Platform, AppState, AppStateStatus, NativeModules, Alert } from 'react-native';
 import Constants from 'expo-constants';
 import { serverApi } from '@/lib/serverApi';
 import { useAuth } from './useAuth';
@@ -109,6 +109,31 @@ Notifications.setNotificationHandler({
 // ------------------------------------------------------------------
 // Token registration
 // ------------------------------------------------------------------
+const PUSH_ASK_KEY = 'push_permission_asked_at';
+
+/** Short app-styled explanation before Android / iOS asks for notification permission. */
+async function explainNotifications(): Promise<boolean> {
+  try {
+    const last = Number((await mmkvAsyncStorage.getItem(PUSH_ASK_KEY)) || 0);
+    if (last && Date.now() - last < 3 * 86_400_000) return false;
+  } catch {
+    /* ignore */
+  }
+  const answer = await new Promise<boolean>((resolve) =>
+    Alert.alert(
+      'Turn on notifications?',
+      'Get an alert when a ticket is assigned to you, a checklist is due, or something waits for your approval.',
+      [
+        { text: 'Not now', style: 'cancel', onPress: () => resolve(false) },
+        { text: 'Allow', onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) },
+    ),
+  );
+  if (!answer) Promise.resolve(mmkvAsyncStorage.setItem(PUSH_ASK_KEY, String(Date.now()))).catch(() => {});
+  return answer;
+}
+
 async function registerForPushNotificationsAsync(): Promise<string | null> {
   console.log('[Push] Starting token registration...');
 
@@ -118,8 +143,13 @@ async function registerForPushNotificationsAsync(): Promise<string | null> {
   }
 
   console.log('[Push] Checking notification permissions...');
-  const { status: existingStatus } = await Notifications.getPermissionsAsync();
+  const { status: existingStatus, canAskAgain } = await Notifications.getPermissionsAsync();
   if (existingStatus !== 'granted') {
+    // Explain first (audit 2026-11-20), then show the system prompt. "Not now" waits 3 days.
+    if (canAskAgain !== false) {
+      const ok = await explainNotifications();
+      if (!ok) return null;
+    }
     console.log('[Push] Permission not granted, requesting...');
     const { status } = await Notifications.requestPermissionsAsync();
     if (status !== 'granted') {
