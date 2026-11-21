@@ -5,15 +5,17 @@
  * only the look changes: rounded white cards, teal selections, pill chips, native time picker.
  */
 import React, { useRef, useState } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, LinearTransition, SlideInDown } from 'react-native-reanimated';
 import {
   AlertCircle,
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Search,
   Clock,
   ClipboardList,
   MoreHorizontal,
@@ -21,20 +23,22 @@ import {
   Play,
   RotateCcw,
   ScanLine,
+  Trash2,
   X,
 } from 'lucide-react-native';
 import { haptics } from '@/lib/haptics';
 import { OC, OF, OR, TINT, shadowCard } from '@/components/ops/theme';
 import type { Rect } from '@/components/ops/PopoverMenu';
+import Tap from '@/components/ui/Tap';
 
 /* ------------------------------------------------------------------ top bar */
 
 export function ManageTopBar({ title, sub, onBack, onScan, topInset }: { title: string; sub?: string; onBack: () => void; onScan?: () => void; topInset: number }) {
   return (
     <View style={[m.top, { paddingTop: Math.max(topInset, 14) + 4 }]}>
-      <Pressable onPress={onBack} style={m.roundBtn} accessibilityLabel="Back" hitSlop={6}>
+      <Tap onPress={onBack} style={m.roundBtn} accessibilityLabel="Back" hitSlop={6}>
         <ChevronLeft size={22} color={OC.text} />
-      </Pressable>
+      </Tap>
       <View style={{ flex: 1, alignItems: 'center' }}>
         <Text style={m.topTitle} numberOfLines={1}>
           {title}
@@ -46,9 +50,9 @@ export function ManageTopBar({ title, sub, onBack, onScan, topInset }: { title: 
         ) : null}
       </View>
       {onScan ? (
-        <Pressable onPress={onScan} style={m.roundBtn} accessibilityLabel="Scan a checklist QR" hitSlop={6}>
+        <Tap onPress={onScan} style={m.roundBtn} accessibilityLabel="Scan a checklist QR" hitSlop={6}>
           <ScanLine size={19} color={OC.text} />
-        </Pressable>
+        </Tap>
       ) : (
         <View style={{ width: 42 }} />
       )}
@@ -60,7 +64,7 @@ export function ManageTopBar({ title, sub, onBack, onScan, topInset }: { title: 
 
 export function ChoiceChip({ label, active, onPress, count, tone = OC.navy, icon: Icon, small }: { label: string; active?: boolean; onPress: () => void; count?: number; tone?: string; icon?: any; small?: boolean }) {
   return (
-    <Pressable
+    <Tap
       onPress={() => {
         if (!active) haptics.select();
         onPress();
@@ -78,14 +82,14 @@ export function ChoiceChip({ label, active, onPress, count, tone = OC.navy, icon
           <Text style={[m.chipCountText, { color: active ? '#fff' : OC.textMuted }]}>{count}</Text>
         </View>
       ) : null}
-    </Pressable>
+    </Tap>
   );
 }
 
 /** On/off option inside a step (Photo, Comment, Optional). */
 export function ToggleChip({ label, on, onPress, icon: Icon, tone = OC.navy }: { label: string; on: boolean; onPress: () => void; icon?: any; tone?: string }) {
   return (
-    <Pressable
+    <Tap
       onPress={() => {
         haptics.select();
         onPress();
@@ -97,7 +101,7 @@ export function ToggleChip({ label, on, onPress, icon: Icon, tone = OC.navy }: {
       <View style={[m.toggleBox, on ? { backgroundColor: tone, borderColor: tone } : { borderColor: OC.textSoft }]}>{on ? <Check size={11} color="#fff" strokeWidth={3} /> : null}</View>
       {Icon ? <Icon size={14} color={on ? tone : OC.textMuted} /> : null}
       <Text style={[m.toggleText, { color: on ? tone : OC.text }]}>{label}</Text>
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -167,7 +171,7 @@ export function TimeField({ value, onChange, placeholder = 'Pick time', compact 
   const has = !!t12(value);
   return (
     <>
-      <Pressable
+      <Tap
         onPress={() => {
           setDraft(hhmmToDate(value));
           setOpen(true);
@@ -181,11 +185,11 @@ export function TimeField({ value, onChange, placeholder = 'Pick time', compact 
           {has ? t12(value) : placeholder}
         </Text>
         {has ? (
-          <Pressable onPress={() => onChange('')} hitSlop={10} accessibilityLabel="Clear time">
+          <Tap onPress={() => onChange('')} hitSlop={10} accessibilityLabel="Clear time">
             <X size={14} color={OC.textSoft} />
-          </Pressable>
+          </Tap>
         ) : null}
-      </Pressable>
+      </Tap>
       {open && Platform.OS === 'android' ? (
         <DateTimePicker
           value={draft}
@@ -198,26 +202,196 @@ export function TimeField({ value, onChange, placeholder = 'Pick time', compact 
       ) : null}
       {Platform.OS === 'ios' ? (
         <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
-          <Pressable style={m.iosBackdrop} onPress={() => setOpen(false)} />
+          <Tap style={m.iosBackdrop} onPress={() => setOpen(false)} />
           <View style={m.iosSheet}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8 }}>
-              <Pressable onPress={() => setOpen(false)}>
+              <Tap onPress={() => setOpen(false)}>
                 <Text style={[m.iosBtn, { color: OC.textMuted }]}>Cancel</Text>
-              </Pressable>
-              <Pressable
+              </Tap>
+              <Tap
                 onPress={() => {
                   setOpen(false);
                   onChange(`${pad(draft.getHours())}:${pad(draft.getMinutes())}`);
                 }}
               >
                 <Text style={[m.iosBtn, { color: OC.navy }]}>Done</Text>
-              </Pressable>
+              </Tap>
             </View>
             <DateTimePicker value={draft} mode="time" display="spinner" onChange={(_e, d) => d && setDraft(d)} themeVariant="light" />
           </View>
         </Modal>
       ) : null}
     </>
+  );
+}
+
+/* ------------------------------------------------------------------ dropdown (select sheet) */
+
+export type SelectOption = { value: string; label: string; sub?: string };
+
+/**
+ * A field that looks like an input with a ▾ and opens a bottom sheet (only as tall as its content):
+ * search when there are more than 7 options, ticks for multi-select, and "Use “…”" to add a new
+ * value when `allowCustom` (category, area label…). Used wherever a long list replaces chips.
+ */
+export function SelectField({
+  label,
+  value,
+  values,
+  options,
+  onChange,
+  onChangeMulti,
+  placeholder = 'Choose',
+  emptyLabel,
+  allowCustom,
+  title,
+  style,
+}: {
+  label?: string;
+  value?: string;
+  values?: string[];
+  options: SelectOption[];
+  onChange?: (v: string) => void;
+  onChangeMulti?: (v: string[]) => void;
+  placeholder?: string;
+  /** Multi-select: what an empty selection means, e.g. "Everyone". Shown as the first row. */
+  emptyLabel?: string;
+  allowCustom?: boolean;
+  title?: string;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const multi = !!onChangeMulti;
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const [draft, setDraft] = useState<string[]>(values ?? []);
+  const insets = useSafeAreaInsets();
+  const byVal = (v: string) => options.find((o) => o.value === v)?.label ?? v;
+  const vals = values ?? [];
+
+  const shown = multi
+    ? vals.length === 0
+      ? emptyLabel ?? placeholder
+      : vals.length <= 2
+      ? vals.map(byVal).join(', ')
+      : `${byVal(vals[0])}, ${byVal(vals[1])} +${vals.length - 2}`
+    : value
+    ? byVal(value)
+    : placeholder;
+  const isPlaceholder = multi ? vals.length === 0 && !emptyLabel : !value;
+
+  const query = q.trim().toLowerCase();
+  const list = query ? options.filter((o) => o.label.toLowerCase().includes(query) || (o.sub ?? '').toLowerCase().includes(query)) : options;
+  const canAdd = !!allowCustom && !!q.trim() && !options.some((o) => o.label.toLowerCase() === query);
+
+  const openSheet = () => {
+    haptics.tap();
+    setDraft(vals);
+    setQ('');
+    setOpen(true);
+  };
+  const pick = (v: string) => {
+    haptics.select();
+    if (multi) setDraft((d) => (d.includes(v) ? d.filter((x) => x !== v) : [...d, v]));
+    else {
+      onChange?.(v);
+      setOpen(false);
+    }
+  };
+  const done = () => {
+    onChangeMulti?.(draft);
+    setOpen(false);
+  };
+  const close = () => (multi ? done() : setOpen(false));
+
+  return (
+    <>
+      {label ? <FieldLabel>{label}</FieldLabel> : null}
+      <Tap scaleTo={0.985} onPress={openSheet} style={[m.select, style]} accessibilityRole="button" accessibilityLabel={`${label ?? title ?? 'Choose'}: ${shown}`}>
+        <Text style={[m.selectText, isPlaceholder && { color: OC.textSoft }]} numberOfLines={1}>
+          {shown}
+        </Text>
+        {multi && vals.length > 0 ? (
+          <View style={m.selectCount}>
+            <Text style={m.selectCountText}>{vals.length}</Text>
+          </View>
+        ) : null}
+        <ChevronDown size={18} color={OC.textMuted} />
+      </Tap>
+
+      <Modal visible={open} transparent animationType="fade" statusBarTranslucent onRequestClose={close}>
+        <Pressable style={m.sheetBackdrop} onPress={close} />
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={m.sheetWrap} pointerEvents="box-none">
+          <Animated.View entering={SlideInDown.duration(240)} style={[m.sheet, { paddingBottom: Math.max(insets.bottom, 12) + 8 }]}>
+            <View style={m.sheetHandle} />
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10 }}>
+              <Text style={[m.sectionTitle, { flex: 1 }]}>{title ?? label ?? 'Choose'}</Text>
+              {multi ? (
+                <Tap onPress={done} style={m.sheetDone} accessibilityLabel="Done">
+                  <Text style={m.sheetDoneText}>Done{draft.length ? ` (${draft.length})` : ''}</Text>
+                </Tap>
+              ) : null}
+            </View>
+            {options.length > 7 || allowCustom ? (
+              <View style={m.sheetSearch}>
+                <Search size={16} color={OC.textSoft} />
+                <TextInput
+                  value={q}
+                  onChangeText={setQ}
+                  placeholder={allowCustom ? 'Search or type a new one' : 'Search'}
+                  placeholderTextColor={OC.textSoft}
+                  style={{ flex: 1, fontFamily: OF.body, fontSize: 14.5, color: OC.text, paddingVertical: 0 }}
+                  autoCorrect={false}
+                  returnKeyType="done"
+                  onSubmitEditing={() => {
+                    if (canAdd) pick(q.trim());
+                  }}
+                />
+                {q ? (
+                  <Pressable onPress={() => setQ('')} hitSlop={10} accessibilityLabel="Clear search">
+                    <X size={15} color={OC.textSoft} />
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
+            <FlatList
+              data={list}
+              keyExtractor={(o) => o.value}
+              keyboardShouldPersistTaps="handled"
+              style={{ maxHeight: 420 }}
+              ListHeaderComponent={
+                <>
+                  {multi && emptyLabel && !query ? <SelectRow label={emptyLabel} sub="Nobody picked" on={draft.length === 0} multi onPress={() => setDraft([])} /> : null}
+                  {canAdd ? <SelectRow label={`Use “${q.trim()}”`} sub="Add as a new one" on={false} onPress={() => pick(q.trim())} add /> : null}
+                </>
+              }
+              ListEmptyComponent={!canAdd ? <Text style={[m.cardMeta, { textAlign: 'center', paddingVertical: 18 }]}>Nothing matches “{q.trim()}”</Text> : null}
+              renderItem={({ item }) => <SelectRow label={item.label} sub={item.sub} on={multi ? draft.includes(item.value) : item.value === value} multi={multi} onPress={() => pick(item.value)} />}
+            />
+          </Animated.View>
+        </KeyboardAvoidingView>
+      </Modal>
+    </>
+  );
+}
+
+function SelectRow({ label, sub, on, multi, onPress, add }: { label: string; sub?: string; on: boolean; multi?: boolean; onPress: () => void; add?: boolean }) {
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [m.selRow, pressed && { backgroundColor: OC.bg }]} accessibilityRole={multi ? 'checkbox' : 'radio'} accessibilityState={{ checked: on }}>
+      {multi ? (
+        <View style={[m.toggleBox, { width: 22, height: 22, borderRadius: 7 }, on ? { backgroundColor: OC.navy, borderColor: OC.navy } : { borderColor: OC.textSoft }]}>{on ? <Check size={14} color="#fff" strokeWidth={3} /> : null}</View>
+      ) : null}
+      <View style={{ flex: 1 }}>
+        <Text style={[m.selLabel, add && { color: OC.navy }]} numberOfLines={1}>
+          {label}
+        </Text>
+        {sub ? (
+          <Text style={m.cardMeta} numberOfLines={1}>
+            {sub}
+          </Text>
+        ) : null}
+      </View>
+      {!multi && on ? <Check size={18} color={OC.navy} strokeWidth={2.6} /> : null}
+    </Pressable>
   );
 }
 
@@ -243,8 +417,10 @@ export function StepCard({
   children: React.ReactNode;
 }) {
   return (
-    <Animated.View layout={LinearTransition.duration(220)} style={[m.step, open && m.stepOpen]}>
-      <Pressable onPress={onToggle} style={m.stepHead} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`Step ${index + 1} ${title || 'untitled'}`}>
+    // Plain Views: Reanimated entering/layout animations do not run inside an Android <Modal> (the form),
+    // which left the opened step blank on the realme (2026-11-21).
+    <View style={[m.step, open && m.stepOpen]}>
+      <Tap onPress={onToggle} style={m.stepHead} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`Step ${index + 1} ${title || 'untitled'}`}>
         <View style={[m.stepNum, open && { backgroundColor: OC.navy }]}>
           <Text style={[m.stepNumText, open && { color: '#fff' }]}>{index + 1}</Text>
         </View>
@@ -256,17 +432,18 @@ export function StepCard({
             {[typeLabel, ...tags].join(' · ')}
           </Text>
         </View>
-        <Pressable onPress={onRemove} hitSlop={10} style={m.stepIconBtn} accessibilityLabel="Remove step">
-          <X size={16} color={OC.error} />
-        </Pressable>
         <ChevronDown size={18} color={OC.textMuted} style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }} />
-      </Pressable>
+      </Tap>
       {open ? (
-        <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(120)} style={m.stepBody}>
+        <View style={m.stepBody}>
           {children}
-        </Animated.View>
+          <Tap onPress={onRemove} style={m.stepRemove} accessibilityLabel={`Remove step ${index + 1}`}>
+            <Trash2 size={15} color={OC.error} />
+            <Text style={m.stepRemoveText}>Remove step</Text>
+          </Tap>
+        </View>
       ) : null}
-    </Animated.View>
+    </View>
   );
 }
 
@@ -302,7 +479,7 @@ function Disc({ status, icon }: { status: string; icon?: any }) {
 
 function ActionPill({ label, icon: Icon, onPress, tone = OC.navy }: { label: string; icon: any; onPress: () => void; tone?: string }) {
   return (
-    <Pressable
+    <Tap
       onPress={() => {
         haptics.tap();
         onPress();
@@ -314,14 +491,14 @@ function ActionPill({ label, icon: Icon, onPress, tone = OC.navy }: { label: str
     >
       <Icon size={13} color="#fff" strokeWidth={2.4} />
       <Text style={m.actionText}>{label}</Text>
-    </Pressable>
+    </Tap>
   );
 }
 
 /** A finished run (tap opens the run detail). */
 export function RunCard({ title, time, by, late, onPress }: { title: string; time: string; by: string; late?: boolean; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [m.card, pressed && m.pressed]} accessibilityRole="button" accessibilityLabel={`${title}, done ${time} by ${by}`}>
+    <Tap scaleTo={0.985} onPress={onPress} style={({ pressed }) => [m.card, pressed && m.pressed]} accessibilityRole="button" accessibilityLabel={`${title}, done ${time} by ${by}`}>
       <Disc status={late ? 'late' : 'completed'} icon={Check} />
       <View style={{ flex: 1 }}>
         <Text style={m.cardTitle} numberOfLines={1}>
@@ -333,14 +510,14 @@ export function RunCard({ title, time, by, late, onPress }: { title: string; tim
       </View>
       <StatusPill status={late ? 'late' : 'completed'} />
       <ChevronRight size={17} color={OC.textSoft} />
-    </Pressable>
+    </Tap>
   );
 }
 
 /** A checklist that is due / upcoming / paused (Start or Resume). */
 export function DueCard({ title, meta, status, note, resume, onStart, onPress }: { title: string; meta: string; status: string; note?: string; resume?: boolean; onStart: () => void; onPress?: () => void }) {
   return (
-    <Pressable onPress={onPress} disabled={!onPress} style={({ pressed }) => [m.card, pressed && onPress && m.pressed]}>
+    <Tap scaleTo={0.985} onPress={onPress} disabled={!onPress} style={({ pressed }) => [m.card, pressed && onPress && m.pressed]}>
       <Disc status={status} icon={ClipboardList} />
       <View style={{ flex: 1 }}>
         <Text style={m.cardTitle} numberOfLines={1}>
@@ -359,7 +536,7 @@ export function DueCard({ title, meta, status, note, resume, onStart, onPress }:
         <StatusPill status={status} />
         <ActionPill label={resume ? 'Resume' : 'Start'} icon={Play} onPress={onStart} />
       </View>
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -381,8 +558,20 @@ export function MissedCard({ title, meta, onLateEntry }: { title: string; meta: 
   );
 }
 
+/** "2026-11-21" → "Today · Sat 21 Nov", "Yesterday · Fri 20 Nov", "Thu 19 Nov" (other labels pass through). */
+export function dayLabel(label: string) {
+  const mt = /^(\d{4})-(\d{2})-(\d{2})$/.exec(label || '');
+  if (!mt) return label;
+  const d = new Date(Number(mt[1]), Number(mt[2]) - 1, Number(mt[3]));
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const diff = Math.round((today.getTime() - d.getTime()) / 86400000);
+  const txt = d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(d.getFullYear() !== today.getFullYear() ? { year: 'numeric' } : {}) }).replace(',', '');
+  return diff === 0 ? `Today · ${txt}` : diff === 1 ? `Yesterday · ${txt}` : txt;
+}
+
 export function DayHeader({ label }: { label: string }) {
-  return <Text style={m.dayHeader}>{label}</Text>;
+  return <Text style={m.dayHeader}>{dayLabel(label)}</Text>;
 }
 
 /** Template row in the manager: one Start button, everything else in the ⋯ menu. */
@@ -407,7 +596,7 @@ export function TemplateRow({
 }) {
   const ref = useRef<any>(null);
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [m.card, pressed && m.pressed]} accessibilityRole="button" accessibilityLabel={`Edit ${title}`}>
+    <Tap scaleTo={0.985} onPress={onPress} style={({ pressed }) => [m.card, pressed && m.pressed]} accessibilityRole="button" accessibilityLabel={`Edit ${title}`}>
       <Disc status={status} icon={ClipboardList} />
       <View style={{ flex: 1 }}>
         <Text style={m.cardTitle} numberOfLines={1}>
@@ -423,7 +612,7 @@ export function TemplateRow({
       </View>
       <View style={{ alignItems: 'flex-end', gap: 8 }}>
         <View ref={ref} collapsable={false}>
-          <Pressable
+          <Tap
             onPress={() => {
               haptics.tap();
               ref.current?.measureInWindow((x, y, width, height) => onMenu({ x, y, width, height }));
@@ -433,18 +622,18 @@ export function TemplateRow({
             accessibilityLabel={`More actions for ${title}`}
           >
             <MoreHorizontal size={18} color={OC.text} />
-          </Pressable>
+          </Tap>
         </View>
         {status !== 'paused' ? <ActionPill label={resume ? 'Resume' : 'Start'} icon={Play} onPress={onStart} /> : null}
       </View>
-    </Pressable>
+    </Tap>
   );
 }
 
 /** Big tappable tool row (AI Layout, Daily report, Vision Lab…). */
 export function ToolRow({ icon: Icon, title, sub, tone = OC.navy, bg = TINT.slate.bg, onPress, right }: { icon: any; title: string; sub?: string; tone?: string; bg?: string; onPress?: () => void; right?: React.ReactNode }) {
   return (
-    <Pressable onPress={onPress} disabled={!onPress} style={({ pressed }) => [m.card, pressed && onPress && m.pressed]} accessibilityRole="button" accessibilityLabel={title}>
+    <Tap scaleTo={0.985} onPress={onPress} disabled={!onPress} style={({ pressed }) => [m.card, pressed && onPress && m.pressed]} accessibilityRole="button" accessibilityLabel={title}>
       <View style={[m.disc, { backgroundColor: bg }]}>
         <Icon size={19} color={tone} />
       </View>
@@ -457,7 +646,7 @@ export function ToolRow({ icon: Icon, title, sub, tone = OC.navy, bg = TINT.slat
         ) : null}
       </View>
       {right ?? (onPress ? <ChevronRight size={17} color={OC.textSoft} /> : null)}
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -504,6 +693,19 @@ const m = StyleSheet.create({
   iosSheet: { backgroundColor: OC.card, borderTopLeftRadius: OR.xl, borderTopRightRadius: OR.xl, paddingHorizontal: 16, paddingBottom: 34, paddingTop: 8 },
   iosBtn: { fontFamily: OF.display, fontSize: 15 },
 
+  select: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, borderRadius: OR.md, backgroundColor: '#F7F9FA', borderWidth: 1, borderColor: OC.border, paddingHorizontal: 14, marginBottom: 12 },
+  selectText: { flex: 1, fontFamily: OF.body, fontWeight: '600', fontSize: 14.5, color: OC.text },
+  selectCount: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: OC.navy, alignItems: 'center', justifyContent: 'center' },
+  selectCountText: { fontFamily: OF.display, fontSize: 11, color: '#fff' },
+  sheetBackdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(13,48,54,0.32)' },
+  sheetWrap: { flex: 1, justifyContent: 'flex-end' },
+  sheet: { backgroundColor: OC.card, borderTopLeftRadius: OR.xl, borderTopRightRadius: OR.xl, paddingHorizontal: 16, paddingTop: 8 },
+  sheetHandle: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: OC.border, marginBottom: 12 },
+  sheetDone: { height: 36, paddingHorizontal: 16, borderRadius: OR.pill, backgroundColor: OC.navy, alignItems: 'center', justifyContent: 'center' },
+  sheetDoneText: { fontFamily: OF.display, fontSize: 13, color: '#fff' },
+  sheetSearch: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 46, paddingHorizontal: 14, borderRadius: OR.md, backgroundColor: '#F7F9FA', borderWidth: 1, borderColor: OC.border, marginBottom: 6 },
+  selRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingHorizontal: 6, borderBottomWidth: 1, borderBottomColor: OC.hairline },
+  selLabel: { fontFamily: OF.body, fontWeight: '600', fontSize: 15, color: OC.text },
   step: { backgroundColor: OC.card, borderRadius: OR.md, borderWidth: 1, borderColor: OC.border, marginBottom: 10, overflow: 'hidden' },
   stepOpen: { borderColor: OC.primary },
   stepHead: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 },
@@ -511,7 +713,8 @@ const m = StyleSheet.create({
   stepNumText: { fontFamily: OF.display, fontSize: 13, color: OC.text },
   stepTitle: { fontFamily: OF.display, fontSize: 14, color: OC.text },
   stepMeta: { fontFamily: OF.body, fontWeight: '600', fontSize: 11.5, color: OC.textMuted, marginTop: 1 },
-  stepIconBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: TINT.red.bg },
+  stepRemove: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 42, marginTop: 14, borderRadius: OR.md, backgroundColor: TINT.red.bg },
+  stepRemoveText: { fontFamily: OF.display, fontSize: 13, color: OC.errorText },
   stepBody: { paddingHorizontal: 12, paddingBottom: 14, borderTopWidth: 1, borderTopColor: OC.hairline, paddingTop: 12 },
 
   card: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: OC.card, borderRadius: OR.lg, padding: 14, marginBottom: 10, ...shadowCard },

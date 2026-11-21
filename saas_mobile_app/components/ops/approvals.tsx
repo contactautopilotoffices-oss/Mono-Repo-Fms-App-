@@ -16,6 +16,7 @@ import { toast } from '@/lib/toast';
 import { OpsSheet } from './Sheets';
 import { OC, OF, formatINR } from './theme';
 import type { ApprovalItem } from './detailTypes';
+import Tap from '@/components/ui/Tap';
 
 export type Decision = 'approve' | 'reject';
 
@@ -148,10 +149,10 @@ function ApproveSheet({
         multiline
       />
       <View style={{ flexDirection: 'row', gap: 12, marginTop: 16 }}>
-        <Pressable onPress={close} style={[s.btn, s.ghost]} disabled={busy}>
+        <Tap onPress={close} style={[s.btn, s.ghost]} disabled={busy}>
           <Text style={[s.btnText, { color: OC.text }]}>Cancel</Text>
-        </Pressable>
-        <Pressable
+        </Tap>
+        <Tap
           onPress={() => {
             onConfirm(comment);
           }}
@@ -165,7 +166,7 @@ function ApproveSheet({
               {approve ? `Approve${item.amount != null ? ` ${formatINR(item.amount, { compact: false })}` : ''}` : 'Reject'}
             </Text>
           )}
-        </Pressable>
+        </Tap>
       </View>
     </OpsSheet>
   );

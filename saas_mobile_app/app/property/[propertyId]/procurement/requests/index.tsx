@@ -27,6 +27,7 @@ import ProcurementCatalogModal from '@/components/procurement/ProcurementCatalog
 import MrTracker from '@/components/procurement/mr/MrTracker';
 import { inr, mrActive, mrAlert, mrItemCount, mrMonthStats, mrNumber, mrStatusLabel, mrStep, mrTitle, mrWaitLine, useMaterialRequests } from '@/components/procurement/mr/mrShared';
 import type { MaterialRequest } from '@/utils/api/mobileApi';
+import Tap from '@/components/ui/Tap';
 
 type Tab = 'active' | 'delivered' | 'all';
 const OPEN_TICKET_STATUSES = ['open', 'assigned', 'in_progress', 'waitlist', 'blocked', 'paused'];
@@ -60,18 +61,18 @@ function MaterialRequestsScreen() {
   const header = (
     <View>
       <View style={[s.top, { paddingTop: insets.top + 8 }]}>
-        <Pressable onPress={moduleBack} style={s.round} accessibilityLabel="Back" hitSlop={6}>
+        <Tap onPress={moduleBack} style={s.round} accessibilityLabel="Back" hitSlop={6}>
           <ChevronLeft size={22} color={OC.text} />
-        </Pressable>
+        </Tap>
       </View>
       <View style={s.titleRow}>
         <View style={{ flex: 1 }}>
           <Text style={s.eyebrow} numberOfLines={1}>{[propertyName, 'This month'].filter(Boolean).join(' · ')}</Text>
           <Text style={s.title}>Material requests</Text>
         </View>
-        <Pressable onPress={() => { haptics.tap(); setPickOpen(true); }} style={s.plus} accessibilityLabel="New material request">
+        <Tap onPress={() => { haptics.tap(); setPickOpen(true); }} style={s.plus} accessibilityLabel="New material request">
           <Plus size={24} color="#fff" strokeWidth={2.4} />
-        </Pressable>
+        </Tap>
       </View>
 
       {/* Orders this month */}
@@ -102,14 +103,14 @@ function MaterialRequestsScreen() {
 
       {alert ? (
         <Animated.View entering={FadeInDown.duration(320).delay(60)}>
-          <Pressable onPress={() => open(alert.req)} style={s.alert} accessibilityRole="button">
+          <Tap scaleTo={0.985} onPress={() => open(alert.req)} style={s.alert} accessibilityRole="button">
             <View style={s.alertIcon}>
               <AlertCircle size={14} color="#fff" />
             </View>
             <Text style={s.alertText} numberOfLines={2}>{alert.text}</Text>
             <Text style={s.alertAction}>{alert.action}</Text>
             <ChevronRight size={15} color="#C9D6DA" />
-          </Pressable>
+          </Tap>
         </Animated.View>
       ) : null}
 
@@ -184,8 +185,8 @@ function OrderCard({ r, index, onPress }: { r: MaterialRequest; index: number; o
   const total = inr(r.total_amount);
   const sub = [`${mrItemCount(r)} item${mrItemCount(r) === 1 ? '' : 's'}`, quotes ? `${quotes} quote${quotes === 1 ? '' : 's'}` : null, r.vendor_name ? r.vendor_name : null].filter(Boolean).join(' · ');
   return (
-    <Animated.View entering={FadeInDown.duration(300).delay(Math.min(index * 50, 300))}>
-      <Pressable onPress={onPress} style={({ pressed }) => [s.order, pressed && { transform: [{ scale: 0.985 }] }]} accessibilityRole="button">
+    <Animated.View entering={index < 8 ? FadeInDown.duration(220).delay(index * 35) : undefined}>
+      <Tap scaleTo={0.985} onPress={onPress} style={({ pressed }) => [s.order, pressed && { transform: [{ scale: 0.985 }] }]} accessibilityRole="button">
         <View style={s.orderTop}>
           <Text style={s.orderMeta} numberOfLines={1}>
             {[mrNumber(r), r.ticket?.ticket_number].filter(Boolean).join(' · ')}
@@ -201,7 +202,7 @@ function OrderCard({ r, index, onPress }: { r: MaterialRequest; index: number; o
           <Text style={[s.orderStatus, off && { color: OC.errorText }]}>{mrStatusLabel(r.status)}</Text>
           <Text style={s.orderWait} numberOfLines={1}>{mrWaitLine(r)}</Text>
         </View>
-      </Pressable>
+      </Tap>
     </Animated.View>
   );
 }
@@ -242,7 +243,7 @@ function TicketPicker({ visible, propertyId, onClose, onPick }: { visible: boole
       {!isLoading && rows.length === 0 ? <Text style={[s.pickHelp, { textAlign: 'center', paddingVertical: 18 }]}>No open tickets{needle ? ' match that search' : ''}.</Text> : null}
       <View style={{ gap: 8 }}>
         {rows.slice(0, 30).map((t: any) => (
-          <Pressable key={t.id} onPress={() => { haptics.select(); onPick(t.id); }} style={({ pressed }) => [s.pickRow, pressed && { backgroundColor: OC.bg }]}>
+          <Tap scaleTo={0.985} key={t.id} onPress={() => { haptics.select(); onPick(t.id); }} style={({ pressed }) => [s.pickRow, pressed && { backgroundColor: OC.bg }]}>
             <View style={s.pickIcon}>
               <Ticket size={16} color={OC.primaryDark} />
             </View>
@@ -251,7 +252,7 @@ function TicketPicker({ visible, propertyId, onClose, onPick }: { visible: boole
               <Text style={s.pickSub}>{t.ticket_number} · {mrStatusLabelTicket(t.status)}</Text>
             </View>
             <ChevronRight size={16} color={OC.textSoft} />
-          </Pressable>
+          </Tap>
         ))}
       </View>
     </OpsSheet>

@@ -15,6 +15,7 @@ import { AccessibilityInfo, Modal, StyleSheet, Text, View, type StyleProp, type 
 import Animated, {
   Easing,
   FadeIn,
+  FadeInDown,
   FadeOut,
   ZoomIn,
   useAnimatedProps,
@@ -186,7 +187,7 @@ export function SuccessHost() {
   }, []);
   useEffect(() => {
     if (!msg) return;
-    const t = setTimeout(() => setMsg(null), 1400);
+    const t = setTimeout(() => setMsg(null), 900);
     return () => clearTimeout(t);
   }, [msg]);
   if (!msg) return null;
@@ -205,13 +206,13 @@ function Burst({ msg }: { msg: SuccessMsg }) {
   const ring = useSharedValue(0);
   const tick = useSharedValue(0);
   useEffect(() => {
-    ring.value = withTiming(1, { duration: 700, easing: Easing.out(Easing.cubic) });
-    tick.value = withDelay(120, withSequence(withSpring(1.15, { damping: 9, stiffness: 220 }), withSpring(1, { damping: 12 })));
+    ring.value = withTiming(1, { duration: 560, easing: Easing.out(Easing.cubic) });
+    tick.value = withDelay(60, withSequence(withSpring(1.15, { damping: 9, stiffness: 220 }), withSpring(1, { damping: 12 })));
   }, [ring, tick]);
   const ringStyle = useAnimatedStyle(() => ({ transform: [{ scale: 0.6 + ring.value * 0.9 }], opacity: 0.55 * (1 - ring.value) }));
   const tickStyle = useAnimatedStyle(() => ({ transform: [{ scale: tick.value }] }));
   return (
-    <Animated.View entering={ZoomIn.duration(220)} style={st.card}>
+    <Animated.View entering={ZoomIn.duration(200)} style={st.card}>
       <View style={{ width: 96, height: 96, alignItems: 'center', justifyContent: 'center' }}>
         <Animated.View style={[st.ring, { borderColor: tone }, ringStyle]} />
         <Animated.View style={[st.disc, { backgroundColor: tone }, tickStyle]}>
@@ -220,6 +221,34 @@ function Burst({ msg }: { msg: SuccessMsg }) {
       </View>
       <Text style={st.title}>{msg.title}</Text>
       {msg.sub ? <Text style={st.sub}>{msg.sub}</Text> : null}
+    </Animated.View>
+  );
+}
+
+/* ------------------------------------------------------------- stagger */
+
+/** How many rows animate in; rows below the first screen appear without motion (and when cells recycle). */
+const STAGGER_ROWS = 8;
+/** Rows already shown in this app session, so a refresh or tab return does not replay the entrance. */
+const seenRows = new Set<string>();
+
+/**
+ * Bring list rows in one after another (UX plan rule 3): fade + 8 px rise, 220 ms, 35 ms apart, first 8 rows only.
+ * `id` makes it play once per row per session (rule 18: frequent screens stay calm).
+ */
+export function StaggerIn({ index, id, children, style }: { index: number; id?: string; children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
+  // Decided once on mount; the same element type is always rendered so children never remount.
+  const play = useRef<boolean | null>(null);
+  if (play.current === null) {
+    play.current = !reduceMotion && index < STAGGER_ROWS && !(id && seenRows.has(id));
+    if (id) seenRows.add(id);
+  }
+  return (
+    <Animated.View
+      style={style}
+      entering={play.current ? FadeInDown.duration(220).delay(index * 35).withInitialValues({ opacity: 0, transform: [{ translateY: 8 }] }) : undefined}
+    >
+      {children}
     </Animated.View>
   );
 }

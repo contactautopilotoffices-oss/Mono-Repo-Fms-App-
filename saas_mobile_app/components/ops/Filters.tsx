@@ -15,6 +15,7 @@ import { Search, SlidersHorizontal, X, Check } from 'lucide-react-native';
 import { OC, OF, shadowCard } from './theme';
 import { OpsSheet } from './Sheets';
 import { haptics } from '@/lib/haptics';
+import Tap from '@/components/ui/Tap';
 
 export type FilterOption = { id: string; label: string; count?: number; dot?: string; icon?: React.ComponentType<{ size?: number; color?: string }> };
 export type FilterSection = { key: string; title: string; hint?: string; options: FilterOption[] };
@@ -28,12 +29,12 @@ export function FilterBar({ query, onQuery, placeholder, activeCount, onOpen }: 
         <Search size={17} color={OC.textSoft} />
         <TextInput value={query} onChangeText={onQuery} placeholder={placeholder} placeholderTextColor={OC.textSoft} style={s.searchInput} returnKeyType="search" />
         {query ? (
-          <Pressable onPress={() => onQuery('')} hitSlop={10} accessibilityLabel="Clear search">
+          <Tap onPress={() => onQuery('')} hitSlop={10} accessibilityLabel="Clear search">
             <X size={16} color={OC.textMuted} />
-          </Pressable>
+          </Tap>
         ) : null}
       </View>
-      <Pressable
+      <Tap
         onPress={() => {
           haptics.tap();
           onOpen();
@@ -48,7 +49,7 @@ export function FilterBar({ query, onQuery, placeholder, activeCount, onOpen }: 
             <Text style={s.badgeText}>{activeCount}</Text>
           </Animated.View>
         ) : null}
-      </Pressable>
+      </Tap>
     </View>
   );
 }
@@ -61,7 +62,7 @@ export function ActiveFilters({ chips, onClearAll }: { chips: { key: string; lab
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8, alignItems: 'center' }}>
         {chips.map((c) => (
           <Animated.View key={c.key} entering={ZoomIn.duration(180)} exiting={ZoomOut.duration(140)} layout={LinearTransition.springify().damping(18)}>
-            <Pressable
+            <Tap
               onPress={() => {
                 haptics.select();
                 c.onRemove();
@@ -77,12 +78,12 @@ export function ActiveFilters({ chips, onClearAll }: { chips: { key: string; lab
               <View style={s.activeX}>
                 <X size={11} color={OC.text} />
               </View>
-            </Pressable>
+            </Tap>
           </Animated.View>
         ))}
-        <Pressable onPress={onClearAll} hitSlop={8}>
+        <Tap onPress={onClearAll} hitSlop={8}>
           <Text style={s.clearAll}>Clear all</Text>
-        </Pressable>
+        </Tap>
       </ScrollView>
     </Animated.View>
   );
@@ -130,7 +131,7 @@ export function FilterSheet({
                 const on = (draft[sec.key] ?? defaults[sec.key]) === o.id;
                 const Icon = o.icon;
                 return (
-                  <Pressable
+                  <Tap
                     key={o.id}
                     onPress={() => {
                       haptics.select();
@@ -157,7 +158,7 @@ export function FilterSheet({
                         <Text style={[s.countText, on && { color: '#fff' }]}>{o.count}</Text>
                       </View>
                     ) : null}
-                  </Pressable>
+                  </Tap>
                 );
               })}
             </View>
@@ -165,10 +166,10 @@ export function FilterSheet({
         ))}
       </ScrollView>
       <View style={s.footer}>
-        <Pressable onPress={() => setDraft(defaults)} disabled={!changed} style={[s.reset, !changed && { opacity: 0.4 }]}>
+        <Tap onPress={() => setDraft(defaults)} disabled={!changed} style={[s.reset, !changed && { opacity: 0.4 }]}>
           <Text style={s.resetText}>Reset</Text>
-        </Pressable>
-        <Pressable
+        </Tap>
+        <Tap
           onPress={() => {
             haptics.tap();
             onApply(draft);
@@ -179,7 +180,7 @@ export function FilterSheet({
           <Text style={s.applyText}>
             Show {n} {n === 1 ? noun.replace(/s$/, '') : noun}
           </Text>
-        </Pressable>
+        </Tap>
       </View>
     </OpsSheet>
   );

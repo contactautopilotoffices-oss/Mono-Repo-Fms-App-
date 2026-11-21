@@ -10,6 +10,7 @@ import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { Image } from 'expo-image';
 import { Bell, Plus } from 'lucide-react-native';
 import { OC, OF, shadowCard } from './theme';
+import Tap from '@/components/ui/Tap';
 
 const titleCase = (w: string) => (w ? w[0].toUpperCase() + w.slice(1).toLowerCase() : w);
 
@@ -51,7 +52,7 @@ export default function OpsHeader({
   const count = unread && unread > 0 ? (unread > 99 ? '99+' : String(unread)) : null;
   return (
     <View style={s.row}>
-      <Pressable onPress={onAvatar} style={s.avatarWrap} accessibilityLabel="Profile" hitSlop={6}>
+      <Tap onPress={onAvatar} style={s.avatarWrap} accessibilityLabel="Profile" hitSlop={6}>
         {photoUrl ? (
           <Image source={{ uri: photoUrl }} style={s.avatar} contentFit="cover" />
         ) : (
@@ -60,7 +61,7 @@ export default function OpsHeader({
           </View>
         )}
         <View style={s.online} />
-      </Pressable>
+      </Tap>
       <View style={{ flex: 1, marginLeft: 12 }}>
         <Text style={s.hey} numberOfLines={1} accessibilityRole="header">
           Hey, {firstName(name)}
@@ -69,17 +70,17 @@ export default function OpsHeader({
           {sub}
         </Text>
       </View>
-      <Pressable onPress={onBell} style={[s.round, s.bell]} accessibilityLabel={count ? `Notifications, ${count} unread` : 'Notifications'} hitSlop={4}>
+      <Tap onPress={onBell} style={[s.round, s.bell]} accessibilityLabel={count ? `Notifications, ${count} unread` : 'Notifications'} hitSlop={4}>
         <Bell size={20} color={OC.text} strokeWidth={2} />
         {count ? (
           <View style={s.badge}>
             <Text style={s.badgeText}>{count}</Text>
           </View>
         ) : null}
-      </Pressable>
-      <Pressable onPress={onCreate} style={[s.round, s.plus]} accessibilityLabel="Create new" hitSlop={4}>
+      </Tap>
+      <Tap onPress={onCreate} style={[s.round, s.plus]} accessibilityLabel="Create new" hitSlop={4}>
         <Plus size={22} color="#fff" strokeWidth={2.4} />
-      </Pressable>
+      </Tap>
     </View>
   );
 }

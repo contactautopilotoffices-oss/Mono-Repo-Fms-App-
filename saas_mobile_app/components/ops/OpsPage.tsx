@@ -12,6 +12,7 @@ import { ChevronLeft, CloudOff } from 'lucide-react-native';
 import { OC, OF, shadowCard } from './theme';
 import OpsBottomNav, { OpsTab, OPS_NAV_HEIGHT } from './OpsBottomNav';
 import { EmptyState } from './primitives';
+import Tap from '@/components/ui/Tap';
 
 export function useOpsNav() {
   const router = useRouter();
@@ -73,9 +74,9 @@ export default function OpsPage({
         {banner}
         <View style={s.head}>
           {showBack ? (
-            <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/super-admin' as any))} style={s.round} accessibilityLabel="Back">
+            <Tap onPress={() => (router.canGoBack() ? router.back() : router.replace('/super-admin' as any))} style={s.round} accessibilityLabel="Back">
               <ChevronLeft size={22} color={OC.text} />
-            </Pressable>
+            </Tap>
           ) : null}
           <View style={{ flex: 1, marginLeft: showBack ? 12 : 0 }}>
             <Text style={s.title} numberOfLines={1}>
@@ -88,14 +89,14 @@ export default function OpsPage({
             ) : null}
           </View>
           {rightText ? (
-            <Pressable onPress={onRight} hitSlop={8} accessibilityRole="button">
+            <Tap onPress={onRight} hitSlop={8} accessibilityRole="button">
               <Text style={s.rightText}>{rightText}</Text>
-            </Pressable>
+            </Tap>
           ) : null}
           {RightIcon ? (
-            <Pressable onPress={onRight} style={s.round} accessibilityLabel={rightLabel ?? 'More options'}>
+            <Tap onPress={onRight} style={s.round} accessibilityLabel={rightLabel ?? 'More options'}>
               <RightIcon size={20} color={OC.text} />
-            </Pressable>
+            </Tap>
           ) : null}
         </View>
 

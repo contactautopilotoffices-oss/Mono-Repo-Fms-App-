@@ -11,6 +11,7 @@ import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } fro
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming, Easing } from 'react-native-reanimated';
 import { CloudOff, FileQuestion, Inbox, Lock, RotateCw, SearchX, WifiOff } from 'lucide-react-native';
 import { OC, OF, OR, TINT } from './theme';
+import Tap from '@/components/ui/Tap';
 
 /* ------------------------------------------------------------------ skeleton */
 
@@ -139,20 +140,20 @@ export function OpsState({
       <Text style={st.sub}>{sub ?? c.sub}</Text>
       <View style={{ flexDirection: 'row', gap: 10, marginTop: 18 }}>
         {onBack ? (
-          <Pressable onPress={onBack} style={({ pressed }) => [st.btn, st.ghost, pressed && { opacity: 0.8 }]} accessibilityRole="button">
+          <Tap onPress={onBack} style={({ pressed }) => [st.btn, st.ghost, pressed && { opacity: 0.8 }]} accessibilityRole="button">
             <Text style={[st.btnText, { color: OC.text }]}>Go back</Text>
-          </Pressable>
+          </Tap>
         ) : null}
         {canRetry ? (
-          <Pressable onPress={onRetry} style={({ pressed }) => [st.btn, pressed && { opacity: 0.85 }]} accessibilityRole="button">
+          <Tap onPress={onRetry} style={({ pressed }) => [st.btn, pressed && { opacity: 0.85 }]} accessibilityRole="button">
             <RotateCw size={15} color="#fff" />
             <Text style={st.btnText}>Try again</Text>
-          </Pressable>
+          </Tap>
         ) : null}
         {onHome ? (
-          <Pressable onPress={onHome} style={({ pressed }) => [st.btn, pressed && { opacity: 0.85 }]} accessibilityRole="button">
+          <Tap onPress={onHome} style={({ pressed }) => [st.btn, pressed && { opacity: 0.85 }]} accessibilityRole="button">
             <Text style={st.btnText}>Go to Home</Text>
-          </Pressable>
+          </Tap>
         ) : null}
       </View>
     </View>
@@ -195,13 +196,13 @@ export function OpsEmpty({
       <Text style={st.title}>{searching ? (q ? `No results for "${q}"` : 'Nothing matches these filters') : title}</Text>
       <Text style={st.sub}>{searching ? 'Try another word, or clear the search and filters.' : sub}</Text>
       {searching && onClear ? (
-        <Pressable onPress={onClear} style={({ pressed }) => [st.btn, st.ghost, { marginTop: 18 }, pressed && { opacity: 0.8 }]} accessibilityRole="button">
+        <Tap onPress={onClear} style={({ pressed }) => [st.btn, st.ghost, { marginTop: 18 }, pressed && { opacity: 0.8 }]} accessibilityRole="button">
           <Text style={[st.btnText, { color: OC.text }]}>Clear search and filters</Text>
-        </Pressable>
+        </Tap>
       ) : !searching && action ? (
-        <Pressable onPress={action.onPress} style={({ pressed }) => [st.btn, { marginTop: 18 }, pressed && { opacity: 0.85 }]} accessibilityRole="button">
+        <Tap onPress={action.onPress} style={({ pressed }) => [st.btn, { marginTop: 18 }, pressed && { opacity: 0.85 }]} accessibilityRole="button">
           <Text style={st.btnText}>{action.label}</Text>
-        </Pressable>
+        </Tap>
       ) : null}
     </View>
   );

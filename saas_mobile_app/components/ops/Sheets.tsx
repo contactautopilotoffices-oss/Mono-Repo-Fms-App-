@@ -6,6 +6,7 @@ import { X, Search, SlidersHorizontal, Building2, Ticket, Users, Wallet, Package
 import { OC, OF, OR, TINT, TintName } from './theme';
 import { OBar } from './primitives';
 import type { OpsProperty, TicketsByProperty } from './types';
+import Tap from '@/components/ui/Tap';
 
 export function OpsSheet({ visible, onClose, title, children, maxHeight = '82%' }: { visible: boolean; onClose: () => void; title: string; children: React.ReactNode; maxHeight?: any }) {
   const insets = useSafeAreaInsets();
@@ -18,9 +19,9 @@ export function OpsSheet({ visible, onClose, title, children, maxHeight = '82%' 
           <View style={s.handle} />
           <View style={s.head}>
             <Text style={s.title}>{title}</Text>
-            <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Close">
+            <Tap onPress={onClose} hitSlop={10} accessibilityLabel="Close">
               <X size={20} color={OC.text} />
-            </Pressable>
+            </Tap>
           </View>
           {children}
         </View>
@@ -116,10 +117,10 @@ export function SwitchPropertySheet({
 
 function Row({ selected, onPress, children }: { selected: boolean; onPress: () => void; children: React.ReactNode }) {
   return (
-    <Pressable onPress={onPress} style={[s.row, selected && s.rowSelected]} accessibilityRole="radio" accessibilityState={{ checked: selected }}>
+    <Tap onPress={onPress} style={[s.row, selected && s.rowSelected]} accessibilityRole="radio" accessibilityState={{ checked: selected }}>
       {children}
       <View style={[s.radio, selected && s.radioOn]}>{selected ? <View style={s.radioDot} /> : null}</View>
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -139,7 +140,7 @@ export function CreateSheet({ visible, onClose, onPick }: { visible: boolean; on
     <OpsSheet visible={visible} onClose={onClose} title="Create new">
       <View style={s.grid}>
         {CREATE_ITEMS.map(({ key, title, sub, Icon, tint }) => (
-          <Pressable
+          <Tap
             key={key}
             style={({ pressed }) => [s.createTile, pressed && { opacity: 0.8 }]}
             onPress={() => {
@@ -153,7 +154,7 @@ export function CreateSheet({ visible, onClose, onPick }: { visible: boolean; on
             </View>
             <Text style={s.createTitle}>{title}</Text>
             <Text style={s.rowSub}>{sub}</Text>
-          </Pressable>
+          </Tap>
         ))}
       </View>
     </OpsSheet>

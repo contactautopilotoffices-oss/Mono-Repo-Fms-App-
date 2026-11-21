@@ -59,6 +59,7 @@ import TicketActionsSheet from '@/components/tickets/list/TicketActionsSheet';
 import TicketEditModal from '@/components/tickets/list/TicketEditModal';
 import { formatTicketNumber, isInternalTicket } from '@/components/tickets/ticketAccess';
 import DateRangeSheet from '@/components/tickets/list/DateRangeSheet';
+import { StaggerIn } from '@/components/ops/Motion';
 
 
 
@@ -929,7 +930,7 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
   // own memoisation, so any of this screen's many useState values changing
   // re-rendered every visible row. `router` and `propertyId` are the only things
   // it closes over, and both are stable.
-  const renderTicket = useCallback(({ item }: { item: Ticket }) => {
+  const renderTicket = useCallback(({ item, index }: { item: Ticket; index: number }) => {
     const logs = item.ticket_escalation_logs;
     let escalationChain: { name: string; avatar?: string | null }[] | undefined;
     if (logs && logs.length > 0) {
@@ -957,6 +958,7 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
     const floor = (item as any).floor_number;
     const place = floor != null && String(floor).trim() !== '' ? `Floor ${floor}` : (item as any).location ?? null;
     return (
+      <StaggerIn index={index} id={`t-${item.id}`}>
       <TicketRow
         title={item.title}
         status={item.status}
@@ -978,6 +980,7 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
         onPress={() => router.push(`/property/${propertyId}/tickets/${item.id}`)}
         onMorePress={hasActions ? () => setActionTicketId(item.id) : undefined}
       />
+      </StaggerIn>
     );
   }, [propertyId, router, permissionCtx]);
 

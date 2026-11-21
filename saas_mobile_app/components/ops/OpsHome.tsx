@@ -27,6 +27,7 @@ import RaiseRequest from './RaiseRequest';
 import { roleLabel, useOpsMe, type OpsDashboardState } from '@/hooks/useOpsDashboard';
 import type { OpsProperty, Period } from './types';
 import { OPS_NAV_HEIGHT } from './OpsBottomNav';
+import Tap from '@/components/ui/Tap';
 
 export default function OpsHome({
   selectedPropertyId,
@@ -159,11 +160,11 @@ export default function OpsHome({
           {showPlusHint ? (
             <Animated.View entering={FadeInDown.delay(600).springify().damping(16)} exiting={FadeOut.duration(150)} style={s.hint}>
               <View style={s.hintArrow} />
-              <Pressable onPress={dismissPlusHint} style={s.hintBody} accessibilityRole="button" accessibilityLabel="Dismiss tip">
+              <Tap onPress={dismissPlusHint} style={s.hintBody} accessibilityRole="button" accessibilityLabel="Dismiss tip">
                 <Sparkles size={14} color="#fff" />
                 <Text style={s.hintText}>Tap + to raise a ticket, add a visitor, petty cash and more</Text>
                 <X size={14} color="rgba(255,255,255,0.7)" />
-              </Pressable>
+              </Tap>
             </Animated.View>
           ) : null}
         </View>
@@ -190,15 +191,15 @@ export default function OpsHome({
         )}
 
         {error ? (
-          <Pressable onPress={() => refetch()} style={s.error}>
+          <Tap onPress={() => refetch()} style={s.error}>
             <AlertCircle size={15} color={OC.warningText} />
             <Text style={[s.errorText, { flex: 1 }]} numberOfLines={1}>Some numbers didn't load</Text>
             <RotateCw size={13} color={OC.warningText} />
             <Text style={s.retry}>Retry</Text>
-          </Pressable>
+          </Tap>
         ) : null}
 
-        <Animated.View entering={FadeInDown.duration(380).delay(60)}>
+        <Animated.View entering={FadeInDown.duration(260).delay(40)}>
         <HeroCarousel
           propertyName={selected?.shortName ?? null}
           tickets={data.tickets}
@@ -301,7 +302,7 @@ const PLUS_HINT_KEY = 'ops_home_plus_hint_v1';
 
 /** Sections rise in one after another on first load. */
 function Rise({ i, children }: { i: number; children: React.ReactNode }) {
-  return <Animated.View entering={FadeInDown.duration(360).delay(120 + i * 70)}>{children}</Animated.View>;
+  return <Animated.View entering={FadeInDown.duration(240).delay(60 + i * 40)}>{children}</Animated.View>;
 }
 
 const s = StyleSheet.create({

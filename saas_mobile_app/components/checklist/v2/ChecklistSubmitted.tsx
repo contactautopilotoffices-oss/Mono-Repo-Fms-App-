@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated';
 import { Check, Sparkles } from 'lucide-react-native';
 import { OC, OF, OR, TINT } from '@/components/ops/theme';
+import Tap from '@/components/ui/Tap';
 
 export interface SubmittedInfo {
   completion: any;
@@ -65,12 +66,12 @@ export default function ChecklistSubmitted({ info, onDone, onView }: { info: Sub
         ) : null}
       </View>
       <View style={[s.footer, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
-        <Pressable onPress={onDone} style={({ pressed }) => [s.ghost, pressed && { opacity: 0.8 }]}>
+        <Tap onPress={onDone} style={({ pressed }) => [s.ghost, pressed && { opacity: 0.8 }]}>
           <Text style={s.ghostText}>Done</Text>
-        </Pressable>
-        <Pressable onPress={onView} style={({ pressed }) => [s.primary, pressed && { opacity: 0.85 }]}>
+        </Tap>
+        <Tap onPress={onView} style={({ pressed }) => [s.primary, pressed && { opacity: 0.85 }]}>
           <Text style={s.primaryText}>View run</Text>
-        </Pressable>
+        </Tap>
       </View>
     </View>
   );

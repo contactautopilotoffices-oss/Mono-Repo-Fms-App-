@@ -4,6 +4,7 @@ import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { House, Ticket, ScanLine, Building2, Menu } from 'lucide-react-native';
 import { OC, OF, shadowFloat } from './theme';
+import Tap from '@/components/ui/Tap';
 
 export type OpsTab = 'home' | 'tickets' | 'scan' | 'properties' | 'more';
 
@@ -25,12 +26,12 @@ export default function OpsBottomNav({ active, onPress }: { active: OpsTab; onPr
         {ITEMS.map(({ key, label, Icon }) => {
           const on = key === active;
           return (
-            <Pressable key={key} onPress={() => onPress(key)} style={s.item} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={label}>
+            <Tap key={key} onPress={() => onPress(key)} style={s.item} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={label}>
               <View style={[s.iconBox, on && s.iconBoxOn]}>
                 <Icon size={20} color={on ? '#fff' : OC.text} strokeWidth={on ? 2.2 : 1.9} />
               </View>
               <Text style={[s.label, on ? s.labelOn : null]}>{label}</Text>
-            </Pressable>
+            </Tap>
           );
         })}
       </View>

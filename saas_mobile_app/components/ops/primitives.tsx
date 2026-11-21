@@ -8,6 +8,7 @@ import { ChevronRight } from 'lucide-react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reanimated';
 import { haptics } from '@/lib/haptics';
 import { OC, OF, OR, OT, TINT, TintName, shadowCard, PRIORITY_BADGE, STATUS_BADGE } from './theme';
+import Tap from '@/components/ui/Tap';
 
 type IconType = React.ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
 
@@ -24,13 +25,13 @@ export function OCard({
 }) {
   if (onPress) {
     return (
-      <Pressable
+      <Tap
         testID={testID}
         onPress={onPress}
         style={({ pressed }) => [s.card, style, pressed && { opacity: 0.85, transform: [{ scale: 0.99 }] }]}
       >
         {children}
-      </Pressable>
+      </Tap>
     );
   }
   return (
@@ -106,12 +107,12 @@ export function FilterChip({
   icon?: IconType;
 }) {
   return (
-    <Pressable onPress={onPress} style={[s.chip, active ? s.chipActive : s.chipIdle]} accessibilityRole="button" accessibilityState={{ selected: !!active }}>
+    <Tap onPress={onPress} style={[s.chip, active ? s.chipActive : s.chipIdle]} accessibilityRole="button" accessibilityState={{ selected: !!active }}>
       {Icon ? <Icon size={14} color={active ? '#fff' : OC.text} strokeWidth={2} /> : null}
       <Text style={[s.chipText, { color: active ? '#fff' : OC.text }]} numberOfLines={1}>
         {label}
       </Text>
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -142,7 +143,7 @@ export function Segmented<T extends string>({
       {options.map((o) => {
         const active = o.key === value;
         return (
-          <Pressable
+          <Tap
             key={o.key}
             onPress={() => {
               if (!active) haptics.select();
@@ -155,7 +156,7 @@ export function Segmented<T extends string>({
             <Text style={[s.segText, active && { color: OC.text, fontFamily: OF.display, fontWeight: undefined }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
               {o.label}
             </Text>
-          </Pressable>
+          </Tap>
         );
       })}
     </View>
@@ -224,9 +225,9 @@ export function SectionTitle({ title, action, onAction }: { title: string; actio
     <View style={s.sectionRow}>
       <Text style={[OT.section, { color: OC.text }]}>{title}</Text>
       {action ? (
-        <Pressable onPress={onAction} hitSlop={8}>
+        <Tap onPress={onAction} hitSlop={8}>
           <Text style={[OT.body, { color: OC.primaryDark }]}>{action}</Text>
-        </Pressable>
+        </Tap>
       ) : null}
     </View>
   );

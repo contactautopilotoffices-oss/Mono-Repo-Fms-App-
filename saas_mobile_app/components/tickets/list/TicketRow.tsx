@@ -10,6 +10,7 @@ import { Image } from 'expo-image';
 import { Lock, Package, ArrowUpRight, MoreHorizontal, UserRound, Flag, Clock3, AlarmClock, CircleCheck } from 'lucide-react-native';
 import { OC, OF, shadowCard } from '@/components/ops/theme';
 import { resolveStorageUrl } from '@/lib/storageUrl';
+import Tap from '@/components/ui/Tap';
 
 const PRIORITY: Record<string, { label: string; bg: string; fg: string; border: string }> = {
   critical: { label: 'CRITICAL', bg: '#FDECEC', fg: '#BE123C', border: '#FBCFD4' },
@@ -105,7 +106,8 @@ function TicketRowImpl(p: TicketRowProps) {
   const SlaIcon = sla?.icon;
 
   return (
-    <Pressable
+    <Tap
+      scaleTo={0.985}
       onPress={p.onPress}
       style={({ pressed }) => [s.card, accent ? { borderLeftWidth: 4, borderLeftColor: accent, paddingLeft: 14 } : null, pressed && { transform: [{ scale: 0.985 }], opacity: 0.96 }]}
       accessibilityRole="button"
@@ -139,9 +141,9 @@ function TicketRowImpl(p: TicketRowProps) {
           </View>
         ) : null}
         {p.onMorePress ? (
-          <Pressable onPress={p.onMorePress} hitSlop={10} style={s.more} accessibilityLabel="Ticket actions">
+          <Tap onPress={p.onMorePress} hitSlop={10} style={s.more} accessibilityLabel="Ticket actions">
             <MoreHorizontal size={18} color={OC.textSoft} />
-          </Pressable>
+          </Tap>
         ) : null}
       </View>
 
@@ -186,7 +188,7 @@ function TicketRowImpl(p: TicketRowProps) {
           {by}
         </Text>
       </View>
-    </Pressable>
+    </Tap>
   );
 }
 

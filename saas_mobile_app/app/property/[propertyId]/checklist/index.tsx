@@ -30,10 +30,10 @@ import { FlashList } from "@shopify/flash-list";
 import { useGlobalSearchParams, useRouter, Stack, useFocusEffect } from "expo-router";
 import { useModuleBack } from '@/lib/useModuleBack';
 import ChecklistToday from "@/components/checklist/v2/ChecklistToday";
-import { ManageTopBar, ChoiceChip, ToggleChip, FormSection, FieldLabel, OInput, TimeField, StepCard, RunCard, DueCard, MissedCard, DayHeader, TemplateRow, ToolRow, manageStyles, t12 } from "@/components/checklist/v2/ManageParts";
+import { ManageTopBar, ChoiceChip, ToggleChip, FormSection, FieldLabel, OInput, TimeField, StepCard, RunCard, DueCard, MissedCard, DayHeader, TemplateRow, ToolRow, SelectField, manageStyles, t12 } from "@/components/checklist/v2/ManageParts";
 import PopoverMenu from "@/components/ops/PopoverMenu";
 import { Segmented, EmptyState } from "@/components/ops/primitives";
-import { AnimatedRing, AnimatedBar, CountUpText } from "@/components/ops/Motion";
+import { AnimatedRing, AnimatedBar, CountUpText, StaggerIn } from "@/components/ops/Motion";
 import ChecklistSubmitted, { type SubmittedInfo } from "@/components/checklist/v2/ChecklistSubmitted";
 import { OpsSheet } from "@/components/ops/Sheets";
 import { OC, OF, shadowCard } from "@/components/ops/theme";
@@ -716,7 +716,7 @@ const HistoryListCard = ({
   return (
     <MissedCard
       title={missed.template.title}
-      meta={`${formatRelative(missed.date)}${missed.label ? ` · ${missed.label}` : ""}`}
+      meta={`${missed.slotTime ? `${fmt12h(missed.slotTime)} slot · ` : ""}not filled · ${formatRelative(missed.date)}`}
       onLateEntry={() => onStart(missed.template, undefined, missed.date, missed.slotTime || undefined)}
     />
   );
@@ -4098,10 +4098,11 @@ function ChecklistScreen() {
               </Pressable>
             </View>
           }
-          renderItem={({ item: template }) => {
+          renderItem={({ item: template, index }) => {
             const ds = dueStatusMap[template.id];
             const inProgress = template.completions.find((c) => c.status === "in_progress");
             return (
+              <StaggerIn index={index} id={`ct-${template.id}`}>
               <TemplateRow
                 title={template.title}
                 meta={`${getFrequencyLabel(template.frequency)}${template.start_time ? ` · ${fmt12h(template.start_time)}` : ""}`}
@@ -4112,6 +4113,7 @@ function ChecklistScreen() {
                 onMenu={(r) => setTplMenu({ anchor: r, t: template })}
                 onPress={() => { setOpenStep(null); openEditTemplate(template); }}
               />
+              </StaggerIn>
             );
           }}
         />
@@ -4146,9 +4148,10 @@ function ChecklistScreen() {
               </View>
             )
           }
-          renderItem={({ item }) => {
+          renderItem={({ item, index }) => {
             if (item.type === "date_header") return <DayHeader label={item.date} />;
             return (
+              <StaggerIn index={index} id={`cr-${item.type}-${(item as any).data?.id ?? index}`}>
               <HistoryListCard
                 item={item}
                 templates={templates}
@@ -4178,6 +4181,7 @@ function ChecklistScreen() {
                   setView("detail");
                 }}
               />
+              </StaggerIn>
             );
           }}
         />
@@ -4215,16 +4219,34 @@ function ChecklistScreen() {
               <OInput placeholder="e.g. Morning washroom check" value={tplTitle} onChangeText={setTplTitle} />
               <FieldLabel hint="optional">Description</FieldLabel>
               <OInput placeholder="A line for the person doing it" value={tplDesc} onChangeText={setTplDesc} multiline />
-              <FieldLabel>Category</FieldLabel>
-              <OInput placeholder="general" value={tplCategory} onChangeText={setTplCategory} autoCapitalize="none" style={{ marginBottom: 0 }} />
+              <SelectField
+                label="Category"
+                title="Category"
+                value={tplCategory || "general"}
+                onChange={setTplCategory}
+                allowCustom
+                options={Array.from(new Set(["general", ...(templates || []).map((t) => String(t.category || "").trim()).filter(Boolean), ...(tplCategory ? [tplCategory] : [])])).map((c) => ({ value: c, label: c }))}
+                style={{ marginBottom: 0 }}
+              />
             </FormSection>
 
             <FormSection title="When" sub="How often it repeats, and the time window">
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 14 }}>
-                {FREQUENCY_OPTIONS.map((freq) => (
+                {FREQUENCY_OPTIONS.filter((f) => !isHourlyFreq(f.value)).map((freq) => (
                   <ChoiceChip key={freq.value} small label={freq.label} active={tplFrequency === freq.value} onPress={() => setTplFrequency(freq.value)} />
                 ))}
+                <ChoiceChip small label="Hourly" icon={Clock} active={isHourlyFreq(tplFrequency)} onPress={() => { if (!isHourlyFreq(tplFrequency)) setTplFrequency("every_1_hour"); }} />
               </View>
+              {isHourlyFreq(tplFrequency) ? (
+                <>
+                  <FieldLabel>Repeat every</FieldLabel>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 14 }}>
+                    {FREQUENCY_OPTIONS.filter((f) => isHourlyFreq(f.value)).map((freq) => (
+                      <ChoiceChip key={freq.value} small label={freq.label.replace("Every ", "").replace(" Hours", " h").replace(" Hour", " h")} active={tplFrequency === freq.value} onPress={() => setTplFrequency(freq.value)} />
+                    ))}
+                  </View>
+                </>
+              ) : null}
               <FieldLabel hint={isHourlyFreq(tplFrequency) ? "needed for hourly" : "optional"}>Time window</FieldLabel>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                 <TimeField value={tplStartTime} onChange={setTplStartTime} placeholder="Start" />
@@ -4233,22 +4255,15 @@ function ChecklistScreen() {
               </View>
             </FormSection>
 
-            <FormSection title="Who does it" sub={tplAssignedTo.length ? `${tplAssignedTo.length} selected` : "Everyone at this property"}>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                <ChoiceChip small label="Everyone" active={tplAssignedTo.length === 0} onPress={() => setTplAssignedTo([])} />
-                {propertyMembers.map((member) => {
-                  const isSelected = tplAssignedTo.includes(member.id);
-                  return (
-                    <ChoiceChip
-                      key={member.id}
-                      small
-                      label={member.full_name}
-                      active={isSelected}
-                      onPress={() => setTplAssignedTo((prev) => (isSelected ? prev.filter((id) => id !== member.id) : [...prev, member.id]))}
-                    />
-                  );
-                })}
-              </View>
+            <FormSection title="Who does it" sub="Leave as Everyone, or pick the people who fill it">
+              <SelectField
+                title="Who does it"
+                values={tplAssignedTo}
+                onChangeMulti={setTplAssignedTo}
+                emptyLabel="Everyone at this property"
+                options={[...propertyMembers].sort((x, y) => (/tenant/i.test(String(x.role)) ? 1 : 0) - (/tenant/i.test(String(y.role)) ? 1 : 0) || String(x.full_name || "").localeCompare(String(y.full_name || ""))).map((mm) => ({ value: mm.id, label: mm.full_name || "Unnamed", sub: mm.role ? String(mm.role).replace(/_/g, " ") : undefined }))}
+                style={{ marginBottom: 0 }}
+              />
             </FormSection>
 
             <FormSection title={`Steps (${tplItems.length})`} sub="Tap a step to edit it" style={{ paddingBottom: 12 }}>
@@ -4311,23 +4326,27 @@ function ChecklistScreen() {
                         </Pressable>
                       </View>
                     ))}
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 2 }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 2, marginBottom: 14 }}>
                       <OInput
                         style={{ flex: 1, marginBottom: 0, minHeight: 44, paddingVertical: 8 }}
-                        placeholder="Add a checkpoint (e.g. Floor)"
+                        placeholder="New checkpoint"
                         value={paramDrafts[idx]?.name || ""}
                         onChangeText={(v) => setParamDrafts((prev) => ({ ...prev, [idx]: { name: v, type: prev[idx]?.type || "yes_no" } }))}
                         onSubmitEditing={() => addTplParam(idx)}
                         returnKeyType="done"
                       />
-                      <Pressable onPress={() => addTplParam(idx)} style={[manageStyles.newBtn, { height: 44 }]} accessibilityLabel="Add checkpoint">
-                        <Plus size={16} color="#fff" />
+                      <View style={{ width: 112 }}>
+                        <SelectField
+                          title="Checkpoint answer"
+                          value={paramDrafts[idx]?.type || "yes_no"}
+                          onChange={(v) => setParamDrafts((prev) => ({ ...prev, [idx]: { name: prev[idx]?.name || "", type: v as ParamType } }))}
+                          options={PARAM_TYPES.map((pt) => ({ value: pt.value, label: pt.label }))}
+                          style={{ marginBottom: 0, minHeight: 44, paddingHorizontal: 10 }}
+                        />
+                      </View>
+                      <Pressable onPress={() => addTplParam(idx)} style={[manageStyles.newBtn, { height: 44, paddingHorizontal: 12 }]} accessibilityLabel="Add checkpoint">
+                        <Plus size={18} color="#fff" />
                       </Pressable>
-                    </View>
-                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8, marginBottom: 14 }}>
-                      {PARAM_TYPES.map((pt) => (
-                        <ChoiceChip key={pt.value} small label={pt.label} active={(paramDrafts[idx]?.type || "yes_no") === pt.value} onPress={() => setParamDrafts((prev) => ({ ...prev, [idx]: { name: prev[idx]?.name || "", type: pt.value } }))} />
-                      ))}
                     </View>
 
                     {/* Clean standard benchmark photos (web reference-photo upload per step) */}
@@ -4349,12 +4368,15 @@ function ChecklistScreen() {
                             ))}
                           </ScrollView>
                         )}
-                        <OInput style={{ minHeight: 44, paddingVertical: 8, marginBottom: 8 }} placeholder="Area (e.g. Washbasin)" value={refLabelDrafts[idx] || ""} onChangeText={(v) => setRefLabelDrafts((prev) => ({ ...prev, [idx]: v }))} />
-                        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }} style={{ marginBottom: 10 }}>
-                          {BENCHMARK_TAGS.map((tag) => (
-                            <ChoiceChip key={tag} small label={tag} active={(refLabelDrafts[idx] || "").toLowerCase() === tag.toLowerCase()} onPress={() => setRefLabelDrafts((prev) => ({ ...prev, [idx]: tag }))} />
-                          ))}
-                        </ScrollView>
+                        <SelectField
+                          title="Which area is in the photo?"
+                          value={refLabelDrafts[idx] || ""}
+                          placeholder="Pick the area (e.g. Washbasin)"
+                          onChange={(v) => setRefLabelDrafts((prev) => ({ ...prev, [idx]: v }))}
+                          allowCustom
+                          options={BENCHMARK_TAGS.map((t) => ({ value: t, label: t }))}
+                          style={{ marginBottom: 10 }}
+                        />
                         <View style={{ flexDirection: "row", gap: 8 }}>
                           <Pressable disabled={!!refUploading[idx]} onPress={() => uploadRefPhoto(idx, "camera")} style={[manageStyles.addStep, { flex: 1, height: 44 }]}>
                             {refUploading[idx] ? <ActivityIndicator size="small" color={OC.navy} /> : <Camera size={16} color={OC.navy} />}

@@ -11,6 +11,7 @@ import { OC, OF, OR, formatINR, heroRateColor } from './theme';
 import { CountUpText, GrowBar, AnimatedBar } from './Motion';
 import { Badge } from './primitives';
 import type { MoneyRow, Period, PurchasesSummary, TicketsSummary, UtilitySummary, VendorRevenueSummary } from './types';
+import Tap from '@/components/ui/Tap';
 
 export type HeroKey = 'tickets' | 'electricity' | 'diesel' | 'water' | 'purchases' | 'vendor';
 const CAPTIONS: { key: HeroKey; label: string; icon: any }[] = [
@@ -120,9 +121,9 @@ export default function HeroCarousel({
       {/* Owner 2026-11-20: keep the dots + caption line (the icon pill tabs were reverted). */}
       <View style={s.dots}>
         {captions.map((c, i) => (
-          <Pressable key={c.key} onPress={() => goTo(i)} hitSlop={6} accessibilityLabel={c.label}>
+          <Tap key={c.key} onPress={() => goTo(i)} hitSlop={6} accessibilityLabel={c.label}>
             <View style={[s.dot, i === index && s.dotOn]} />
-          </Pressable>
+          </Tap>
         ))}
       </View>
       <Text style={s.caption} numberOfLines={1}>
@@ -177,11 +178,11 @@ function HeroTop({ title, chip, onChip }: { title: string; chip?: string; onChip
         {title}
       </Text>
       {chip ? (
-        <Pressable onPress={onChip} disabled={!onChip} style={s.periodChip} hitSlop={6} accessibilityLabel={onChip ? `Period ${chip}, tap to change` : chip}>
+        <Tap onPress={onChip} disabled={!onChip} style={s.periodChip} hitSlop={6} accessibilityLabel={onChip ? `Period ${chip}, tap to change` : chip}>
           <CalendarDays size={12} color="#fff" />
           <Text style={s.periodText}>{chip}</Text>
           {onChip ? <ChevronDown size={13} color="#fff" /> : null}
-        </Pressable>
+        </Tap>
       ) : null}
     </View>
   );
@@ -193,10 +194,10 @@ function HeroFooter({ left, right, onRight }: { left: string; right: string; onR
       <Text style={s.footLeft} numberOfLines={1}>
         {left}
       </Text>
-      <Pressable onPress={onRight} hitSlop={8} style={({ pressed }) => [s.viewAll, pressed && { opacity: 0.7 }]} accessibilityRole="button">
+      <Tap onPress={onRight} hitSlop={8} style={({ pressed }) => [s.viewAll, pressed && { opacity: 0.7 }]} accessibilityRole="button">
         <Text style={s.footRight}>{right}</Text>
         <ChevronRight size={14} color="#fff" />
-      </Pressable>
+      </Tap>
     </View>
   );
 }
@@ -280,10 +281,10 @@ function PropertyTicketsHero({ name, t, period, onPeriod, onOpen }: { name: stri
               <Text style={s.emptySub} numberOfLines={1}>{period === 'today' ? 'Nothing waiting today' : 'Nothing waiting this month'}</Text>
             </View>
             {period === 'today' ? (
-              <Pressable onPress={() => onPeriod('month')} style={({ pressed }) => [s.emptyBtn, pressed && { opacity: 0.7 }]} hitSlop={6} accessibilityRole="button">
+              <Tap onPress={() => onPeriod('month')} style={({ pressed }) => [s.emptyBtn, pressed && { opacity: 0.7 }]} hitSlop={6} accessibilityRole="button">
                 <CalendarDays size={13} color="#fff" />
                 <Text style={s.emptyBtnText}>This month</Text>
-              </Pressable>
+              </Tap>
             ) : null}
           </View>
         ) : (
@@ -329,10 +330,10 @@ function UtilityHero({ title, u, unit, onOpen }: { title: string; u: UtilitySumm
               <Text style={s.emptyTitle}>No readings yet</Text>
               <Text style={s.emptySub} numberOfLines={1}>Nothing logged this month</Text>
             </View>
-            <Pressable onPress={onOpen} style={({ pressed }) => [s.emptyBtn, pressed && { opacity: 0.7 }]} hitSlop={6} accessibilityRole="button">
+            <Tap onPress={onOpen} style={({ pressed }) => [s.emptyBtn, pressed && { opacity: 0.7 }]} hitSlop={6} accessibilityRole="button">
               <Text style={s.emptyBtnText}>Open</Text>
               <ChevronRight size={13} color="#fff" />
-            </Pressable>
+            </Tap>
           </View>
         </View>
       ) : (

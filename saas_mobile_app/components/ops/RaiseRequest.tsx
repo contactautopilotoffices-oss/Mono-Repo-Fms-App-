@@ -33,6 +33,7 @@ import { toast } from '@/lib/toast';
 import { friendlyError } from '@/lib/errors';
 import { OC, OF, OR, TINT, shadowCard } from './theme';
 import { FilterChip } from './primitives';
+import Tap from '@/components/ui/Tap';
 
 // Same staff the mobile/web form lets you tag.
 const MENTION_ROLES = ['property_admin', 'admin', 'manager', 'property_manager', 'facility_manager', 'spoc', 'administrator', 'mst', 'staff', 'security', 'org_super_admin'];
@@ -314,12 +315,12 @@ export default function RaiseRequest({
             ) : null}
             <View style={{ flex: 1 }} />
             <View style={ok.btns}>
-              <Pressable onPress={() => setCreated(null)} style={[ok.btn, ok.btnGhost]}>
+              <Tap onPress={() => setCreated(null)} style={[ok.btn, ok.btnGhost]}>
                 <Text style={[ok.btnText, { color: OC.text }]}>Raise another</Text>
-              </Pressable>
-              <Pressable onPress={track} style={ok.btn}>
+              </Tap>
+              <Tap onPress={track} style={ok.btn}>
                 <Text style={ok.btnText}>Track request</Text>
-              </Pressable>
+              </Tap>
             </View>
           </View>
         ) : (
@@ -331,9 +332,9 @@ export default function RaiseRequest({
           >
             {/* Header */}
             <View style={s.head}>
-              <Pressable onPress={close} style={s.round} accessibilityLabel="Close">
+              <Tap onPress={close} style={s.round} accessibilityLabel="Close">
                 <X size={20} color={OC.text} />
-              </Pressable>
+              </Tap>
               <View style={{ flex: 1, marginLeft: 12 }}>
                 <Text style={s.title}>Raise request</Text>
                 <Text style={s.subtitle}>Describe the issue · AI sorts the category</Text>
@@ -369,9 +370,9 @@ export default function RaiseRequest({
                 {suggestions.length ? (
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={{ gap: 8 }}>
                     {suggestions.map((x) => (
-                      <Pressable key={x} onPress={() => setDescription((d) => `${d.trimEnd()} ${x} `)} style={s.suggest}>
+                      <Tap key={x} onPress={() => setDescription((d) => `${d.trimEnd()} ${x} `)} style={s.suggest}>
                         <Text style={s.suggestText}>{x}</Text>
-                      </Pressable>
+                      </Tap>
                     ))}
                   </ScrollView>
                 ) : null}
@@ -379,7 +380,7 @@ export default function RaiseRequest({
                 {mentionQuery != null && mentionMatches.length ? (
                   <View style={s.mentions}>
                     {mentionMatches.map((u) => (
-                      <Pressable key={u.id} onPress={() => pickMention(u)} style={({ pressed }) => [s.mentionRow, pressed && { backgroundColor: OC.hairline }]}>
+                      <Tap key={u.id} onPress={() => pickMention(u)} style={({ pressed }) => [s.mentionRow, pressed && { backgroundColor: OC.hairline }]}>
                         <View style={s.avatar}>
                           <Text style={s.avatarText}>{u.full_name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</Text>
                         </View>
@@ -387,7 +388,7 @@ export default function RaiseRequest({
                           <Text style={s.mentionName}>{u.full_name}</Text>
                           <Text style={s.mentionRole}>{String(u.role || '').replace(/_/g, ' ')}</Text>
                         </View>
-                      </Pressable>
+                      </Tap>
                     ))}
                   </View>
                 ) : null}
@@ -396,7 +397,7 @@ export default function RaiseRequest({
                   <View style={s.tagged}>
                     <AtSign size={13} color={OC.primaryDark} />
                     <Text style={s.taggedText}>Assigned to {tagged.full_name}</Text>
-                    <Pressable
+                    <Tap
                       hitSlop={8}
                       onPress={() => {
                         setDescription((d) => d.replace(`@${tagged.full_name} `, '').replace(`@${tagged.full_name}`, ''));
@@ -404,7 +405,7 @@ export default function RaiseRequest({
                       }}
                     >
                       <X size={14} color={OC.primaryDark} />
-                    </Pressable>
+                    </Tap>
                   </View>
                 ) : null}
 
@@ -421,9 +422,9 @@ export default function RaiseRequest({
                       <Text style={s.mentionName}>Before {media.type === 'video' ? 'video' : 'photo'} added</Text>
                       <Text style={s.mentionRole}>Uploads after the request is raised</Text>
                     </View>
-                    <Pressable hitSlop={8} onPress={() => setMedia(null)} accessibilityLabel="Remove attachment">
+                    <Tap hitSlop={8} onPress={() => setMedia(null)} accessibilityLabel="Remove attachment">
                       <X size={16} color={OC.textMuted} />
-                    </Pressable>
+                    </Tap>
                   </View>
                 ) : null}
 
@@ -495,9 +496,9 @@ export default function RaiseRequest({
 
           {/* Primary action */}
           <View style={[s.footer, { paddingBottom: Math.max(insets.bottom, 12) + 8 }]}>
-            <Pressable onPress={submit} disabled={!canSubmit} style={[s.primary, !canSubmit && { opacity: 0.45 }]} accessibilityRole="button">
+            <Tap onPress={submit} disabled={!canSubmit} style={[s.primary, !canSubmit && { opacity: 0.45 }]} accessibilityRole="button">
               {submitting ? <ActivityIndicator color="#fff" /> : <Text style={s.primaryText}>{isCritical ? 'Raise critical request' : 'Raise request'}</Text>}
-            </Pressable>
+            </Tap>
           </View>
         </KeyboardAvoidingView>
         )}
@@ -510,10 +511,10 @@ export default function RaiseRequest({
 
 function ToolPill({ icon: Icon, label, onPress, busy, disabled, active }: { icon: any; label: string; onPress: () => void; busy?: boolean; disabled?: boolean; active?: boolean }) {
   return (
-    <Pressable onPress={onPress} disabled={disabled || busy} style={[s.pill, active && { backgroundColor: '#FDECEC', borderColor: '#FECACA' }, (disabled || busy) && { opacity: 0.5 }]}>
+    <Tap onPress={onPress} disabled={disabled || busy} style={[s.pill, active && { backgroundColor: '#FDECEC', borderColor: '#FECACA' }, (disabled || busy) && { opacity: 0.5 }]}>
       {busy ? <ActivityIndicator size="small" color={OC.primaryDark} /> : <Icon size={15} color={active ? OC.errorText : OC.primaryDark} />}
       <Text style={[s.pillText, active && { color: OC.errorText }]}>{label}</Text>
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -527,7 +528,7 @@ function Pill({ text, bg, fg }: { text: string; bg: string; fg: string }) {
 
 function SwitchRow({ icon: Icon, tint, title, sub, value, onChange, color }: { icon: any; tint: keyof typeof TINT; title: string; sub: string; value: boolean; onChange: (v: boolean) => void; color: string }) {
   return (
-    <Pressable onPress={() => onChange(!value)} style={s.switchRow} accessibilityRole="switch" accessibilityState={{ checked: value }}>
+    <Tap onPress={() => onChange(!value)} style={s.switchRow} accessibilityRole="switch" accessibilityState={{ checked: value }}>
       <View style={[s.iconBox, { backgroundColor: TINT[tint].bg }]}>
         <Icon size={18} color={TINT[tint].fg} />
       </View>
@@ -538,7 +539,7 @@ function SwitchRow({ icon: Icon, tint, title, sub, value, onChange, color }: { i
       <View style={[s.track, value && { backgroundColor: color }]}>
         <View style={[s.knob, value && { transform: [{ translateX: 18 }] }]}>{value ? <Check size={11} color={color} /> : null}</View>
       </View>
-    </Pressable>
+    </Tap>
   );
 }
 

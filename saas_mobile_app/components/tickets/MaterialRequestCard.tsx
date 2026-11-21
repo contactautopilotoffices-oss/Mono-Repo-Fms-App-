@@ -17,6 +17,7 @@ import { Image as ExpoImage } from 'expo-image';
 import { ChevronDown, ChevronUp, Eye, FileText, ImagePlus, PackageCheck, Trash2, Store } from 'lucide-react-native';
 import { OC, OF, TINT } from '@/components/ops/theme';
 import { resolveStorageUrl } from '@/lib/storageUrl';
+import Tap from '@/components/ui/Tap';
 
 const STEPS = [
   { key: 'pending_quotation', label: 'Requested' },
@@ -111,9 +112,9 @@ export default function MaterialRequestCard(p: MaterialRequestCardProps) {
           p.deleting ? (
             <ActivityIndicator size="small" color={OC.error} style={{ marginLeft: 8 }} />
           ) : (
-            <Pressable onPress={p.onDelete} hitSlop={8} style={m.trash} accessibilityLabel="Delete material request">
+            <Tap onPress={p.onDelete} hitSlop={8} style={m.trash} accessibilityLabel="Delete material request">
               <Trash2 size={16} color={OC.error} />
-            </Pressable>
+            </Tap>
           )
         ) : null}
       </View>
@@ -157,10 +158,10 @@ export default function MaterialRequestCard(p: MaterialRequestCardProps) {
       ) : null}
 
       {items.length > 0 ? (
-        <Pressable onPress={() => setOpen((o) => !o)} style={m.expand}>
+        <Tap onPress={() => setOpen((o) => !o)} style={m.expand}>
           {open ? <ChevronUp size={14} color={OC.textMuted} /> : <ChevronDown size={14} color={OC.textMuted} />}
           <Text style={m.expandText}>{open ? 'Hide items' : `View ${items.length} item${items.length === 1 ? '' : 's'}`}</Text>
-        </Pressable>
+        </Tap>
       ) : null}
       {open && items.map((it, i) => {
         const total = p.canSeePrices ? (it.total_price ?? (it.unit_price != null ? it.unit_price * it.quantity : null)) : null;
@@ -197,10 +198,10 @@ export default function MaterialRequestCard(p: MaterialRequestCardProps) {
                   </View>
                   {p.canSeePrices && c.total_cost != null ? <Text style={[m.boxMain, { flex: 1 }]}>{inr(c.total_cost)}</Text> : <View style={{ flex: 1 }} />}
                   {c.file_url ? (
-                    <Pressable onPress={() => Linking.openURL(resolveStorageUrl(c.file_url))} style={m.fileBtn} hitSlop={6}>
+                    <Tap onPress={() => Linking.openURL(resolveStorageUrl(c.file_url))} style={m.fileBtn} hitSlop={6}>
                       <FileText size={13} color={OC.navy} />
                       <Text style={m.fileText}>File</Text>
-                    </Pressable>
+                    </Tap>
                   ) : null}
                 </View>
                 {c.approver_user?.full_name ? <Text style={m.boxSub}>Approver: {c.approver_user.full_name}</Text> : null}
@@ -222,14 +223,14 @@ export default function MaterialRequestCard(p: MaterialRequestCardProps) {
                       style={m.input}
                     />
                     <View style={{ flexDirection: 'row', gap: 8 }}>
-                      <Pressable
+                      <Tap
                         disabled={acting}
                         onPress={() => p.onComparative(c.id, 'rejected', comments[c.id] ?? '')}
                         style={[m.btn, { backgroundColor: TINT.red.bg }]}
                       >
                         <Text style={[m.btnText, { color: OC.errorText }]}>Negotiate</Text>
-                      </Pressable>
-                      <Pressable
+                      </Tap>
+                      <Tap
                         disabled={acting}
                         onPress={() =>
                           Alert.alert('Approve this quote?', p.canSeePrices && c.total_cost != null ? `Approve ${inr(c.total_cost)} for this order.` : 'Approve this quote for the order.', [
@@ -240,7 +241,7 @@ export default function MaterialRequestCard(p: MaterialRequestCardProps) {
                         style={[m.btn, { backgroundColor: OC.navy, flex: 1.4 }]}
                       >
                         {acting ? <ActivityIndicator size="small" color="#fff" /> : <Text style={[m.btnText, { color: '#fff' }]}>Approve cost</Text>}
-                      </Pressable>
+                      </Tap>
                     </View>
                   </View>
                 ) : null}
@@ -255,9 +256,9 @@ export default function MaterialRequestCard(p: MaterialRequestCardProps) {
           <Text style={m.section}>Received item photos ({photos.length})</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
             {photos.map((u, i) => (
-              <Pressable key={i} onPress={() => Linking.openURL(resolveStorageUrl(u))}>
+              <Tap key={i} onPress={() => Linking.openURL(resolveStorageUrl(u))}>
                 <SafeImage source={{ uri: resolveStorageUrl(u) }} style={m.photo} cachePolicy="memory-disk" />
-              </Pressable>
+              </Tap>
             ))}
           </View>
         </View>
@@ -265,11 +266,11 @@ export default function MaterialRequestCard(p: MaterialRequestCardProps) {
 
       {p.canMarkDelivered ? (
         <View style={{ marginTop: 12, gap: 8 }}>
-          <Pressable onPress={p.onPickPhotos} style={m.dashed}>
+          <Tap onPress={p.onPickPhotos} style={m.dashed}>
             <ImagePlus size={15} color={OC.textMuted} />
             <Text style={m.expandText}>{p.deliveryPhotoCount > 0 ? `${p.deliveryPhotoCount} photo(s) selected` : 'Add received item photos'}</Text>
-          </Pressable>
-          <Pressable
+          </Tap>
+          <Tap
             disabled={p.delivering}
             onPress={() =>
               Alert.alert('Mark as received?', 'This marks the order delivered / received.', [
@@ -285,7 +286,7 @@ export default function MaterialRequestCard(p: MaterialRequestCardProps) {
                 <Text style={[m.btnText, { color: '#fff' }]}>Mark delivered / received</Text>
               </View>
             )}
-          </Pressable>
+          </Tap>
         </View>
       ) : null}
     </View>

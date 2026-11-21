@@ -16,7 +16,7 @@
  */
 import React from 'react';
 import { StyleSheet, StyleProp, ViewStyle } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 
 interface PageTransitionProps {
   children: React.ReactNode;
@@ -26,10 +26,14 @@ interface PageTransitionProps {
   disabled?: boolean;
 }
 
-export default function PageTransition({ children, style, offset = 8, duration = 220, disabled }: PageTransitionProps) {
+// UX plan Phase A ("Fade: tab and filter changes, 0.2 s ease-out, no slides"): default is a plain fade now;
+// pass offset > 0 to bring back the small rise.
+export default function PageTransition({ children, style, offset = 0, duration = 200, disabled }: PageTransitionProps) {
   const entering = disabled
     ? undefined
-    : FadeInDown.duration(duration).withInitialValues({ opacity: 0, transform: [{ translateY: offset }] });
+    : offset > 0
+    ? FadeInDown.duration(duration).withInitialValues({ opacity: 0, transform: [{ translateY: offset }] })
+    : FadeIn.duration(duration);
   return (
     <Animated.View entering={entering} style={[styles.container, style]}>
       {children}

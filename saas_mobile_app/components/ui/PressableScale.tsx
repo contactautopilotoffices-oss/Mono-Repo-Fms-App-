@@ -29,6 +29,8 @@ export interface PressableScaleProps extends Omit<PressableProps, 'style'> {
   haptic?: HapticKind | false;
   scaleTo?: number;
   pressedOpacity?: number;
+  /** Fade to 0.5 when disabled (default true). Tap passes false: callers style their own disabled look. */
+  dimDisabled?: boolean;
   children?: React.ReactNode;
 }
 
@@ -39,6 +41,7 @@ export function PressableScale({
   haptic = 'tap',
   scaleTo = 0.97,
   pressedOpacity = 0.85,
+  dimDisabled = true,
   disabled,
   hitSlop = 8,
   onPressIn,
@@ -50,7 +53,7 @@ export function PressableScale({
   ...rest
 }: PressableScaleProps) {
   const pressed = useSharedValue(0);
-  const baseOpacity = disabled ? 0.5 : 1;
+  const baseOpacity = disabled && dimDisabled ? 0.5 : 1;
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: 1 - (1 - scaleTo) * pressed.value }],

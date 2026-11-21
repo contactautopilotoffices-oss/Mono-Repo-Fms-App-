@@ -8,6 +8,7 @@ import { ChevronDown, ChevronRight, Check, Phone } from 'lucide-react-native';
 import { OC, OF, OR, TINT, TintName, formatINR, shadowCard } from './theme';
 import { OBar } from './primitives';
 import type { SeriesPoint, ApprovalItem } from './detailTypes';
+import Tap from '@/components/ui/Tap';
 
 // ── Dark summary card ─────────────────────────────────────────────────────────
 export function DarkCard({ label, chip, onChip, children }: { label: string; chip?: string; onChip?: () => void; children: React.ReactNode }) {
@@ -18,10 +19,10 @@ export function DarkCard({ label, chip, onChip, children }: { label: string; chi
       <View style={d.darkTop}>
         <Text style={d.darkLabel}>{label}</Text>
         {chip ? (
-          <Pressable onPress={onChip} disabled={!onChip} style={d.chip} hitSlop={6}>
+          <Tap onPress={onChip} disabled={!onChip} style={d.chip} hitSlop={6}>
             <Text style={d.chipText}>{chip}</Text>
             <ChevronDown size={13} color="#fff" />
-          </Pressable>
+          </Tap>
         ) : null}
       </View>
       {children}
@@ -178,9 +179,9 @@ export function SectionHead({ title, right, onRight }: { title: string; right?: 
     <View style={d.secRow}>
       <Text style={d.secTitle}>{title}</Text>
       {right ? (
-        <Pressable onPress={onRight} disabled={!onRight} hitSlop={8}>
+        <Tap onPress={onRight} disabled={!onRight} hitSlop={8}>
           <Text style={d.secRight}>{right}</Text>
-        </Pressable>
+        </Tap>
       ) : null}
     </View>
   );
@@ -219,7 +220,7 @@ export function PropertyRow({
   onPress?: () => void;
 }) {
   return (
-    <Pressable onPress={onPress} disabled={!onPress} style={({ pressed }) => [d.row, pressed && { opacity: 0.7 }]}>
+    <Tap scaleTo={0.985} onPress={onPress} disabled={!onPress} style={({ pressed }) => [d.row, pressed && { opacity: 0.7 }]}>
       <Initials name={name} />
       <View style={{ flex: 1, marginLeft: 12 }}>
         <Text style={d.rowTitle} numberOfLines={1}>
@@ -236,7 +237,7 @@ export function PropertyRow({
         </View>
       ) : null}
       {onPress ? <ChevronRight size={18} color={OC.textSoft} style={{ marginLeft: 8 }} /> : null}
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -259,7 +260,7 @@ export function IconRow({
   right?: React.ReactNode;
 }) {
   return (
-    <Pressable onPress={onPress} disabled={!onPress} style={({ pressed }) => [d.row, pressed && { opacity: 0.7 }]}>
+    <Tap scaleTo={0.985} onPress={onPress} disabled={!onPress} style={({ pressed }) => [d.row, pressed && { opacity: 0.7 }]}>
       <View style={[d.iconBox, { backgroundColor: TINT[tint].bg }]}>
         <Icon size={19} color={TINT[tint].fg} />
       </View>
@@ -278,7 +279,7 @@ export function IconRow({
       ) : null}
       {right}
       {onPress ? <ChevronRight size={18} color={OC.textSoft} style={{ marginLeft: 8 }} /> : null}
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -298,9 +299,9 @@ export function AlertCard({ icon: Icon, tint, title, sub, action, onAction }: { 
         </Text>
       </View>
       {action ? (
-        <Pressable onPress={onAction} hitSlop={8}>
+        <Tap onPress={onAction} hitSlop={8}>
           <Text style={d.action}>{action}</Text>
-        </Pressable>
+        </Tap>
       ) : null}
     </View>
   );
@@ -309,9 +310,9 @@ export function AlertCard({ icon: Icon, tint, title, sub, action, onAction }: { 
 export function CallButton({ phone }: { phone: string | null }) {
   if (!phone) return null;
   return (
-    <Pressable onPress={() => Linking.openURL(`tel:${phone}`)} style={d.call} accessibilityLabel="Call">
+    <Tap onPress={() => Linking.openURL(`tel:${phone}`)} style={d.call} accessibilityLabel="Call">
       <Phone size={17} color={OC.text} />
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -374,12 +375,12 @@ export function ApprovalCard({
       )}
       {item.canAct ? (
         <View style={{ flexDirection: 'row', gap: 12, marginTop: 14 }}>
-          <Pressable onPress={onReject} disabled={busy} style={[d.btn, d.btnGhost, busy && { opacity: 0.5 }]}>
+          <Tap onPress={onReject} disabled={busy} style={[d.btn, d.btnGhost, busy && { opacity: 0.5 }]}>
             <Text style={[d.btnText, { color: OC.text }]}>Reject</Text>
-          </Pressable>
-          <Pressable onPress={onApprove} disabled={busy} style={[d.btn, d.btnDark, busy && { opacity: 0.5 }]}>
+          </Tap>
+          <Tap onPress={onApprove} disabled={busy} style={[d.btn, d.btnDark, busy && { opacity: 0.5 }]}>
             <Text style={[d.btnText, { color: '#fff' }]}>Approve</Text>
-          </Pressable>
+          </Tap>
         </View>
       ) : null}
     </View>

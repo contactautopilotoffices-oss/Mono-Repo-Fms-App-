@@ -22,6 +22,7 @@ import { checklistService } from '@/services/checklistService';
 import { getISTDateParts, fmt12h, fmtRemaining } from '@/utils/checklistTime';
 import { haptics } from '@/lib/haptics';
 import { buildDaySlots, daySummary, weekOf, type DaySlot } from './daySlots';
+import Tap from '@/components/ui/Tap';
 
 const FREQ: Record<string, string> = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly', on_demand: 'On demand' };
 const freqLabel = (f?: string) => {
@@ -112,13 +113,13 @@ export default function ChecklistToday(p: {
         refreshControl={<RefreshControl refreshing={p.refreshing} onRefresh={p.onRefresh} tintColor={OC.primary} />}
       >
         <View style={s.topRow}>
-          <Pressable onPress={p.onBack ?? (() => router.back())} style={s.round} accessibilityLabel="Back" hitSlop={6}>
+          <Tap onPress={p.onBack ?? (() => router.back())} style={s.round} accessibilityLabel="Back" hitSlop={6}>
             <ChevronLeft size={22} color={OC.text} />
-          </Pressable>
+          </Tap>
           <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Pressable onPress={() => router.push(`/property/${p.propertyId}/checklist/scan` as any)} style={s.round} accessibilityLabel="Scan a checklist QR" hitSlop={6}>
+            <Tap onPress={() => router.push(`/property/${p.propertyId}/checklist/scan` as any)} style={s.round} accessibilityLabel="Scan a checklist QR" hitSlop={6}>
               <QrCode size={19} color={OC.text} />
-            </Pressable>
+            </Tap>
             <Pressable ref={menu.ref} onPress={menu.open} style={s.round} accessibilityLabel="More" hitSlop={6}>
               <MoreHorizontal size={20} color={OC.text} />
             </Pressable>
@@ -133,14 +134,14 @@ export default function ChecklistToday(p: {
           <View style={[s.card, s.center]}>
             <CloudOff size={22} color={OC.textMuted} />
             <Text style={s.emptyTitle}>Couldn't load checklists</Text>
-            <Pressable onPress={p.onRefresh} style={s.retry}>
+            <Tap onPress={p.onRefresh} style={s.retry}>
               <Text style={s.retryText}>Try again</Text>
-            </Pressable>
+            </Tap>
           </View>
         ) : null}
 
         {/* Day summary */}
-        <Animated.View entering={FadeInDown.duration(320)} style={[s.card, s.sumCard]}>
+        <Animated.View entering={FadeInDown.duration(240)} style={[s.card, s.sumCard]}>
           <AnimatedRing size={112} stroke={11} value={p.loading ? 0 : (done / total) * 100}>
             <CountUpText style={s.ringNum} text={p.loading ? '–' : `${done}/${sum.total}`} />
             <Text style={s.ringSub}>slots done</Text>
@@ -181,15 +182,15 @@ export default function ChecklistToday(p: {
         </Animated.View>
 
         {alert ? (
-          <Animated.View entering={FadeInDown.duration(320).delay(60)}>
-            <Pressable onPress={() => tap(alert.slot)} style={s.alert} accessibilityRole="button">
+          <Animated.View entering={FadeInDown.duration(240).delay(40)}>
+            <Tap scaleTo={0.985} onPress={() => tap(alert.slot)} style={s.alert} accessibilityRole="button">
               <View style={s.alertIcon}>
                 <AlertCircle size={14} color="#fff" />
               </View>
               <Text style={s.alertText} numberOfLines={2}>{alert.text}</Text>
               <Text style={s.alertAction}>{alert.action}</Text>
               <ChevronRight size={15} color="#C9D6DA" />
-            </Pressable>
+            </Tap>
           </Animated.View>
         ) : null}
 
@@ -200,7 +201,7 @@ export default function ChecklistToday(p: {
             const on = d === day;
             const future = d > todayIso;
             return (
-              <Pressable
+              <Tap
                 key={d}
                 disabled={future}
                 onPress={() => { haptics.select(); setDay(d); }}
@@ -211,7 +212,7 @@ export default function ChecklistToday(p: {
                 <Text style={[s.dow, on && { color: '#fff' }]}>{dt.toLocaleDateString('en-GB', { weekday: 'narrow' })}</Text>
                 <Text style={[s.dnum, on && { color: '#fff' }]}>{dt.getUTCDate()}</Text>
                 <View style={[s.dayDot, { backgroundColor: runDays.has(d) ? (on ? '#fff' : OC.primary) : 'transparent' }]} />
-              </Pressable>
+              </Tap>
             );
           })}
         </View>
@@ -293,13 +294,13 @@ function SlotRow({ slot, index, last, now, isToday, onPress }: { slot: DaySlot; 
           : { backgroundColor: '#fff', borderColor: '#CBD8DB' };
 
   return (
-    <Animated.View entering={FadeInDown.duration(280).delay(Math.min(index * 45, 360))} style={s.row}>
+    <Animated.View entering={index < 10 ? FadeInDown.duration(220).delay(index * 35) : undefined} style={s.row}>
       <Text style={[s.time, (slot.status === 'upcoming' || slot.status === 'not_done') && { color: OC.textSoft }]}>{slot.startLabel}</Text>
       <View style={s.rail}>
         <View style={[s.dot, dotStyle]} />
         {!last ? <View style={s.line} /> : null}
       </View>
-      <Pressable onPress={onPress} style={({ pressed }) => [s.slot, due && s.slotDue, pressed && { transform: [{ scale: 0.985 }] }]} accessibilityRole="button">
+      <Tap scaleTo={0.985} onPress={onPress} style={({ pressed }) => [s.slot, due && s.slotDue, pressed && { transform: [{ scale: 0.985 }] }]} accessibilityRole="button">
         <View style={{ flex: 1 }}>
           <Text style={s.slotTitle} numberOfLines={1}>{t.title}</Text>
           <Text style={s.slotSub} numberOfLines={1}>{sub}</Text>
@@ -308,7 +309,7 @@ function SlotRow({ slot, index, last, now, isToday, onPress }: { slot: DaySlot; 
           {due ? <View style={s.ringDot} /> : null}
           <Text style={[s.chipText, { color: chip.fg }]} numberOfLines={1}>{chip.text}</Text>
         </View>
-      </Pressable>
+      </Tap>
     </Animated.View>
   );
 }

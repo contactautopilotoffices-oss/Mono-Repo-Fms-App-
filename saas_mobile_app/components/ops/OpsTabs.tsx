@@ -23,6 +23,7 @@ import { OPS_NAV_HEIGHT } from './OpsBottomNav';
 import { roleLabel, useOpsMe } from '@/hooks/useOpsDashboard';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import type { OpsProperty, TicketsSummary } from './types';
+import Tap from '@/components/ui/Tap';
 
 function TabPage({ title, sub, right, children, onRefresh, refreshing }: { title: string; sub?: string; right?: React.ReactNode; children: React.ReactNode; onRefresh?: () => void; refreshing?: boolean }) {
   const insets = useSafeAreaInsets();
@@ -168,9 +169,9 @@ export function OpsMoreTab({ propertyId, isOrgSuperAdmin, propertyMode = false }
     <TabPage
       title="More"
       right={
-        <Pressable onPress={() => { setSearching((v) => !v); setQ(''); }} style={s.round} accessibilityLabel={searching ? 'Close search' : 'Search modules'}>
+        <Tap onPress={() => { setSearching((v) => !v); setQ(''); }} style={s.round} accessibilityLabel={searching ? 'Close search' : 'Search modules'}>
           {searching ? <X size={20} color={OC.text} /> : <Search size={20} color={OC.text} />}
-        </Pressable>
+        </Tap>
       }
     >
       {searching ? (
@@ -198,12 +199,12 @@ export function OpsMoreTab({ propertyId, isOrgSuperAdmin, propertyMode = false }
           <Text style={s.secTitle}>{sec.title}</Text>
           <View style={s.grid}>
             {sec.items.map((it) => (
-              <Pressable key={it.label} onPress={() => open(it.route)} style={({ pressed }) => [s.tile, pressed && { opacity: 0.8 }]} accessibilityLabel={it.label}>
+              <Tap key={it.label} onPress={() => open(it.route)} style={({ pressed }) => [s.tile, pressed && { opacity: 0.8 }]} accessibilityLabel={it.label}>
                 <View style={s.tileIcon}>
                   <it.Icon size={19} color={OC.primaryDark} strokeWidth={1.9} />
                 </View>
                 <Text style={s.tileText} numberOfLines={2}>{it.label}</Text>
-              </Pressable>
+              </Tap>
             ))}
           </View>
         </View>
@@ -211,16 +212,16 @@ export function OpsMoreTab({ propertyId, isOrgSuperAdmin, propertyMode = false }
 
       {!searching ? (
         <View style={s.sysCard}>
-          <Pressable onPress={() => open('settings')} style={s.sysRow}>
+          <Tap onPress={() => open('settings')} style={s.sysRow}>
             <View style={s.tileIcon}><Settings size={19} color={OC.primaryDark} /></View>
             <Text style={[s.rowTitle, { flex: 1, marginLeft: 14 }]}>Settings</Text>
             <ChevronRight size={18} color={OC.textSoft} />
-          </Pressable>
+          </Tap>
           <View style={{ height: 1, backgroundColor: OC.hairline, marginHorizontal: 16 }} />
-          <Pressable onPress={() => signOut()} style={s.sysRow}>
+          <Tap onPress={() => signOut()} style={s.sysRow}>
             <View style={[s.tileIcon, { backgroundColor: '#FDECEC' }]}><LogOut size={19} color={OC.errorText} /></View>
             <Text style={[s.rowTitle, { flex: 1, marginLeft: 14, color: OC.errorText }]}>Log out</Text>
-          </Pressable>
+          </Tap>
         </View>
       ) : null}
     </TabPage>
