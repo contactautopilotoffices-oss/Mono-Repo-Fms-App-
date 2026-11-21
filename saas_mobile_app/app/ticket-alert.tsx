@@ -23,9 +23,10 @@ import { fmtDur, minsLeft, placeOf } from '@/lib/liveTickets/tracker';
 import { getAlertSettings } from '@/lib/liveTickets/settings';
 import { CH, ensureChannels, notifeeMod } from '@/lib/liveTickets/notifee';
 
+// Same order as the real list: fewest open tickets first.
 const SAMPLE_PEOPLE: Assignee[] = [
-  { id: 'a', full_name: 'Amit Shah', role: 'mst', open_count: 1 },
   { id: 'b', full_name: 'Suresh More', role: 'mst', open_count: 0 },
+  { id: 'a', full_name: 'Amit Shah', role: 'mst', open_count: 1 },
   { id: 'c', full_name: 'Rakesh Verma', role: 'mst', open_count: 3 },
 ];
 
@@ -51,8 +52,10 @@ const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((
 /* ---------------------------------------------------------------- ringing */
 
 /**
- * Ring while the alert is on screen: a looping notification sound on our own channel (the old expo-av player
- * fails on this RN version), plus a long vibration pattern. Stops on Silence / View / Reassign / leave, and
+ * Ring while the alert is on screen: a looping notification sound on our own channel, plus a long vibration
+ * pattern. expo-av's Sound.createAsync throws 'iterator method is not callable' on this build (tested on the
+ * realme 2026-11-21, both require() and android.resource URIs), so there is no media-stream ring yet; with the
+ * phone on vibrate the alert vibrates until handled. The next app build adds expo-audio for ringing in silent mode. Stops on Silence / View / Reassign / leave, and
  * after 45 s (the every-minute re-rings take over).
  */
 const RING_ID = 'tkt-ring-active';

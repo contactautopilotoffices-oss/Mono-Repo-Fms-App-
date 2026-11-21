@@ -102,14 +102,26 @@ export async function showTracker(t: LiveTicket, role: LiveRole) {
   const place = placeOf(t);
   const tech = first(t.assignee?.full_name) || 'The technician';
   const stage = stageIndex(t.status);
-  const stageLine = STAGES.map((s, i) => (i < stage ? `✓ ${s}` : i === stage ? `● ${s}` : s)).join('  ·  ');
+  // Notifee renders HTML in big text: current stage in bold, done stages ticked.
+  const stageLine = STAGES.map((s, i) => (i < stage ? `✓ ${s}` : i === stage ? `<b>● ${s}</b>` : s)).join('  ·  ');
+  const stageWord =
+    t.status === 'in_progress'
+      ? `${tech} is working`
+      : t.status === 'paused'
+      ? 'Work paused'
+      : t.status === 'pending_validation'
+      ? 'Done · waiting for check'
+      : t.assigned_to
+      ? `With ${tech}`
+      : 'Waiting for someone';
   const num = t.ticket_number ? `TKT-${t.ticket_number}` : '';
 
   let title = '';
   let body = '';
   let actions: any[] = [];
   if (role === 'assignee') {
-    title = left != null ? leftLabel(left) : t.status === 'in_progress' ? 'Working on it' : 'Assigned to you';
+    const mine = t.status === 'in_progress' ? 'Working on it' : t.status === 'paused' ? 'Paused' : 'Assigned to you';
+    title = left != null ? `${leftLabel(left)} · ${mine}` : mine;
     body = [t.title, place].filter(Boolean).join(' · ');
     actions = [
       { title: 'Add photo', pressAction: { id: 'photo', launchActivity: 'default' } },
@@ -134,8 +146,8 @@ export async function showTracker(t: LiveTicket, role: LiveRole) {
           ]
         : [{ title: 'Open ticket', pressAction: { id: 'open', launchActivity: 'default' } }];
   } else {
-    title = [t.priority === 'critical' ? 'Critical' : null, left != null ? leftLabel(left) : null].filter(Boolean).join(' · ') || 'Live ticket';
-    body = [t.title, t.assignee?.full_name ? `with ${first(t.assignee.full_name)}` : 'not assigned yet'].filter(Boolean).join(' · ');
+    title = [['critical', 'urgent'].includes(String(t.priority)) ? 'Critical' : null, stageWord, left != null ? leftLabel(left) : null].filter(Boolean).join(' · ');
+    body = [t.title, place].filter(Boolean).join(' · ');
     actions = [{ title: 'Open ticket', pressAction: { id: 'open', launchActivity: 'default' } }];
   }
 
@@ -176,7 +188,7 @@ export async function showTracker(t: LiveTicket, role: LiveRole) {
         ...(role !== 'raiser' && t.sla_deadline && left != null && left > 0
           ? { showChronometer: true, chronometerDirection: 'down', timestamp: new Date(t.sla_deadline).getTime() }
           : { showTimestamp: false }),
-        style: { type: AndroidStyle.BIGTEXT, text: [body, subLine, stageLine].filter(Boolean).join('\n') },
+        style: { type: AndroidStyle.BIGTEXT, text: [body, subLine, stageLine].filter(Boolean).join('<br>') },
         pressAction: { id: 'open', launchActivity: 'default' },
         actions,
       },
