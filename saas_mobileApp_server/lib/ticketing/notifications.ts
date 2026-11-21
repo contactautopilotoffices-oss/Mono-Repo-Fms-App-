@@ -27,7 +27,7 @@ async function loadTicket(ticketId: string) {
   const admin = createAdminClient();
   const { data } = await admin
     .from('tickets')
-    .select('id, title, property_id, organization_id, raised_by, assigned_to, internal, properties(name), assignee:users!assigned_to(full_name)')
+    .select('id, title, property_id, organization_id, raised_by, assigned_to, internal, priority, location, floor_number, sla_deadline, ticket_number, created_at, properties(name), assignee:users!assigned_to(full_name), creator:users!raised_by(full_name)')
     .eq('id', ticketId)
     .single();
   return data as any;
@@ -153,15 +153,32 @@ export async function afterTicketAssigned(ticketId: string, isAutoAssigned = fal
     const assigneeName = ticket.assignee?.full_name || 'a team member';
     const creatorId = ticket.raised_by ? String(ticket.raised_by) : null;
 
-    await notify(
-      [assigneeId],
-      ticket,
-      'TICKET_ASSIGNED',
-      'Ticket Assigned to You',
-      isAutoAssigned
+    // Assignee: ringing alert on phones that support it (live ticket alerts), normal push elsewhere.
+    await sendPushNotification({
+      userIds: [assigneeId],
+      ticketId: ticket.id,
+      propertyId: ticket.property_id,
+      organizationId: ticket.organization_id,
+      type: 'TICKET_ASSIGNED',
+      title: 'Ticket Assigned to You',
+      message: isAutoAssigned
         ? `A new ticket "${ticket.title}" has been created and auto-assigned to you.`
         : `Ticket "${ticket.title}" has been assigned to you.`,
-    );
+      deepLink: ticketLink(ticket.id),
+      priority: ['critical', 'urgent', 'high'].includes(String(ticket.priority ?? '').toLowerCase()) ? 'HIGH' : 'NORMAL',
+      ring: true,
+      extraData: {
+        assignedTo: assigneeId,
+        ticketTitle: String(ticket.title ?? ''),
+        ticketPriority: String(ticket.priority ?? ''),
+        ticketNumber: String(ticket.ticket_number ?? ''),
+        floor: ticket.floor_number != null ? String(ticket.floor_number) : '',
+        location: String(ticket.location ?? ''),
+        slaDeadline: String(ticket.sla_deadline ?? ''),
+        createdAt: String(ticket.created_at ?? ''),
+        raisedBy: String(ticket.creator?.full_name ?? ''),
+      },
+    });
 
     const others = (await teamRecipients(ticket.property_id, creatorId)).filter((id) => id !== assigneeId);
     await notify(others, ticket, 'TICKET_ASSIGNED', 'Ticket Assigned', `Ticket "${ticket.title}" has been assigned to ${assigneeName}.`);
