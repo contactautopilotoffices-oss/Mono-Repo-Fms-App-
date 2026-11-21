@@ -8,6 +8,7 @@ import { serverApi } from '@/lib/serverApi';
 import { useAuth } from './useAuth';
 import { hasRequestedPermissions } from '@/components/onboarding/PermissionOnboarding';
 import { mmkvAsyncStorage } from '@/utils/storage';
+import { isRingCapableBuild } from '@/lib/liveTickets/ring';
 import { useDashboardStore } from '@/stores/dashboardStore';
 import { router, usePathname } from 'expo-router';
 import { taskRouteFromPushData } from '@/components/tasks/taskLinks';
@@ -255,7 +256,9 @@ async function storePushToken(
         propertyId: propertyId || null,
         organizationId,
         deviceInfo: `${Platform.OS} ${Device.modelName || 'unknown'}`,
-        browser: `fcm-${Platform.OS}`,
+        // 'fcm-android-ring1': this build can ring full screen when closed, so the server sends the
+        // assigned-to-you push data-only (live ticket alerts). Older builds keep 'fcm-android'.
+        browser: isRingCapableBuild() ? 'fcm-android-ring1' : `fcm-${Platform.OS}`,
       }
     );
 

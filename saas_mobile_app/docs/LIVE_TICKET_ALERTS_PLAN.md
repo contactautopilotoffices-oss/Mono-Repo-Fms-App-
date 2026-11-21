@@ -94,3 +94,32 @@ the web app sets the flow; access rules come from the web server; no real accept
 - Still needs the new app build: waking the screen / full-screen over the lock screen and over other apps (01 always-on chip, 02 when locked, 03 over YouTube): permission `USE_FULL_SCREEN_INTENT` and "Display over other apps"; plus the server sending a data-only push for the assignee.
 - Still needs a server rule (not in the web today): the 10-minute backup (tell the Property Admin + WhatsApp). Shown as "Coming soon" in settings. On shift / on break per person for the reassign list also needs attendance data.
 - Phone fully switched off: nothing can ring; on the next app open the alerts for unopened assigned tickets ring together (screen 09).
+
+---
+
+## 7. Phase 2 build, prepared 2026-11-21 (not built yet)
+
+**What changed (app)**
+- `android/app/src/main/java/com/autopilotoffices/fms/AlertActivity.kt` + manifest entry: the only screen allowed over the lock screen (`showWhenLocked`, `turnScreenOn`, own task). Renders the JS component `ticket_alert` = `components/liveTickets/LockAlert.tsx`. View ticket hands off to the main app, so Android asks to unlock first; Reassign works from the lock screen (Figma 06).
+- Manifest + app.json permissions: `USE_FULL_SCREEN_INTENT`, `SCHEDULE_EXACT_ALARM`, `ACCESS_NOTIFICATION_POLICY`, `WAKE_LOCK`, `POST_NOTIFICATIONS`.
+- New native libraries: `expo-audio` (ring on the media stream, so Critical / High ring in silent mode) and `expo-task-manager` (background push task).
+- New entry `index.js` (package.json `main`): registers the lock alert component, Notifee background events and the push task (`lib/liveTickets/headless.ts`) before expo-router.
+- `lib/liveTickets/ring.ts`: one ring for both alerts; `isRingCapableBuild()` turns everything new off on older builds (checked on the current phone build: app starts, preview works).
+- Push token registers as `fcm-android-ring1` on the new build.
+
+**What changed (server, saas_mobileApp_server)**
+- `lib/notificationService.ts`: `ring` + `extraData` on the payload; for `ring` pushes, tokens whose `browser` starts with `fcm-android-ring` get a data-only high-priority message (title, place, SLA, raised by…); all other tokens get the same notification as before. No database change.
+- `lib/ticketing/notifications.ts → afterTicketAssigned`: the assignee's push uses `ring: true` with the ticket details. Team pushes unchanged.
+- Deploy the server together with (or before) handing out the new app.
+
+**Build and install (owner runs, uses the EAS account)**
+1. `cd mono-repo/saas_mobile_app`
+2. `eas build --profile development --platform android` (same profile as today's dev app)
+3. Install the APK from the EAS link on the realme; open the app once and sign in (registers the ring-capable token).
+4. On the phone: Settings → Apps → Autopilot → allow "Full screen notifications" (Android 14+), and turn off battery optimisation (Ticket alerts → Allow alerts when the app is closed).
+
+**Test plan (no real tickets touched)**
+- Ticket alerts → Preview the ring: in-app alert, Silence, Reassign preview.
+- Lock the phone, then from another device assign a TEST ticket on the test property to the test login → the screen wakes and rings; View ticket asks to unlock and opens the ticket; Reassign sheet works from the lock screen.
+- Phone on silent, Critical test ticket → rings through media volume; Medium → vibrates only.
+- Not opened → rings again every minute (10 times); opening the ticket stops it.

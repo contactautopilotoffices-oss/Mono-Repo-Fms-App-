@@ -17,6 +17,8 @@ import { CH, ensureChannels, notifeeMod } from './notifee';
 import { getAlertSettings, loadAlertSettings } from './settings';
 import { LIVE_SELECT, fetchLiveTicket, scopeFilter } from './sync';
 import { leftLabel, minsLeft, placeOf, type LiveTicket } from './tracker';
+import { ALERT_ACTIVITY, isRingCapableBuild } from './ring';
+import { addToLockQueue, removeFromLockQueue } from './lockQueue';
 
 /* ---------------------------------------------------------------- opened set */
 
@@ -103,6 +105,10 @@ export async function scheduleReRings(t: LiveTicket) {
   await ensureChannels();
   const { default: notifee, TriggerType, AndroidCategory, AndroidVisibility, AndroidImportance } = m;
   const left = leftLabel(minsLeft(t));
+  // New build: each re-ring opens the lock-screen alert (AlertActivity); older builds open the app.
+  const lock = isRingCapableBuild();
+  if (lock) await addToLockQueue(t);
+  const target = lock ? ALERT_ACTIVITY : 'default';
   for (let n = 1; n <= RE_RINGS; n++) {
     try {
       await notifee.createTriggerNotification(
@@ -119,10 +125,10 @@ export async function scheduleReRings(t: LiveTicket) {
             category: AndroidCategory.ALARM,
             visibility: AndroidVisibility.PUBLIC,
             autoCancel: true,
-            fullScreenAction: { id: 'view', launchActivity: 'default' },
-            pressAction: { id: 'view', launchActivity: 'default' },
+            fullScreenAction: { id: 'default', launchActivity: target },
+            pressAction: { id: 'default', launchActivity: target },
             actions: [
-              { title: 'Reassign', pressAction: { id: 'reassign', launchActivity: 'default' } },
+              { title: 'Reassign', pressAction: { id: 'reassign', launchActivity: target } },
               { title: 'View ticket', pressAction: { id: 'view', launchActivity: 'default' } },
             ],
           },
@@ -143,6 +149,7 @@ export async function cancelReRings(ticketId: string) {
   try {
     await m.default.cancelTriggerNotifications(ids);
     for (const id of ids) await m.default.cancelDisplayedNotification(id);
+    await m.default.cancelNotification(`tkt-assigned-${ticketId}`);
   } catch {
     // nothing scheduled
   }
@@ -163,6 +170,7 @@ export async function markOpened(ticketId: string) {
   }
   dropFromQueue(ticketId);
   await cancelReRings(ticketId);
+  await removeFromLockQueue(ticketId).catch(() => null);
 }
 
 /* ---------------------------------------------------------------- catch up (app back / phone back on) */
