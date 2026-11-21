@@ -171,6 +171,7 @@ export async function markOpened(ticketId: string) {
   dropFromQueue(ticketId);
   await cancelReRings(ticketId);
   await removeFromLockQueue(ticketId).catch(() => null);
+  await notifeeMod()?.default.cancelNotification('tkt-assigned-summary').catch(() => null);
 }
 
 /* ---------------------------------------------------------------- catch up (app back / phone back on) */

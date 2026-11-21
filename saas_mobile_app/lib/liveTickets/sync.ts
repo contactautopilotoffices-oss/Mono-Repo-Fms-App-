@@ -9,6 +9,7 @@ import { serverApi } from '@/lib/serverApi';
 import { ACTIVE, endTracker, showTracker, shownTrackerIds, type LiveRole, type LiveTicket } from './tracker';
 import { getAlertSettings, loadAlertSettings } from './settings';
 import { hasNotifee } from './notifee';
+import { planBreachAlerts, planSlaWarnings, showBreakCard, type BreachTicket } from './reminders';
 
 export const LIVE_SELECT =
   'id, title, status, priority, ticket_number, property_id, sla_deadline, created_at, assigned_at, work_started_at, floor_number, location, assigned_to, raised_by, assignee:assigned_to(full_name), creator:raised_by(full_name)';
@@ -17,8 +18,8 @@ export const LIVE_SELECT =
  * /api/query only answers queries scoped to an organization or property the caller belongs to
  * (saas_mobileApp_server/lib/queryScope.ts), so every list adds the user's organization (or their properties).
  */
-let scope: { orgId?: string | null; propertyIds: string[] } = { propertyIds: [] };
-export function setLiveScope(s: { orgId?: string | null; propertyIds: string[] }) {
+let scope: { orgId?: string | null; propertyIds: string[]; isAdmin?: boolean } = { propertyIds: [] };
+export function setLiveScope(s: { orgId?: string | null; propertyIds: string[]; isAdmin?: boolean }) {
   scope = s;
 }
 export function scopeFilter(): any[] {
@@ -52,6 +53,24 @@ export async function fetchLiveTicket(id: string): Promise<LiveTicket | null> {
   return (res.data as LiveTicket) ?? null;
 }
 
+/** Admins: running tickets at my properties whose SLA ends in the next 12 h → "SLA breached" reminders. */
+async function planBreaches() {
+  const now = new Date();
+  const until = new Date(now.getTime() + 12 * 3600_000);
+  const filters = [
+    ...scopeFilter(),
+    { op: 'in', column: 'status', values: ['assigned', 'in_progress', 'paused', 'reopened'] },
+    { op: 'gte', column: 'sla_deadline', value: now.toISOString() },
+    { op: 'lte', column: 'sla_deadline', value: until.toISOString() },
+  ];
+  const run = (select: string) =>
+    serverApi.query<BreachTicket[]>({ table: 'tickets', action: 'select', select, filters, orders: [{ column: 'sla_deadline', ascending: true }], limit: 30 });
+  let res = await run(LIVE_SELECT.replace('assignee:assigned_to(full_name)', 'assignee:assigned_to(full_name, phone)'));
+  if (res.error) res = await run(LIVE_SELECT); // no phone → no Call button, Reassign still works
+  if (__DEV__) console.log(`[liveTickets] breach candidates=${(res.data as any[])?.length ?? 0}${res.error ? ` error=${res.error.message}` : ''}`);
+  await planBreachAlerts((res.data as BreachTicket[]) ?? [], true);
+}
+
 let running: Promise<void> | null = null;
 let lastRun = 0;
 
@@ -66,11 +85,13 @@ export function syncLiveTickets(userId: string | null | undefined, propertyIds: 
       const s = getAlertSettings();
       const shown = new Set(await shownTrackerIds());
       const keep = new Map<string, { t: LiveTicket; role: LiveRole }>();
+      // My tickets drive the tracker, the "almost late" warnings and the On break "N waiting" count.
+      const mine = await q([{ op: 'eq', column: 'assigned_to', value: userId }]);
+      await planSlaWarnings(mine);
+      await showBreakCard(mine.filter((t) => t.status === 'assigned').length);
+      if (scope.isAdmin) await planBreaches();
       if (s.tracker) {
-        const [mine, raised] = await Promise.all([
-          q([{ op: 'eq', column: 'assigned_to', value: userId }]),
-          q([{ op: 'eq', column: 'raised_by', value: userId }]),
-        ]);
+        const raised = await q([{ op: 'eq', column: 'raised_by', value: userId }]);
         for (const t of raised) keep.set(t.id, { t, role: 'raiser' });
         for (const t of mine) keep.set(t.id, { t, role: 'assignee' }); // assignee wins over raiser
         if (s.watch !== 'off' && propertyIds.length) {

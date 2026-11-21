@@ -11,7 +11,8 @@ import { AppRegistry, AppState } from 'react-native';
 import './background';
 import LockAlert from '@/components/liveTickets/LockAlert';
 import { ALERT_ACTIVITY, isRingCapableBuild } from './ring';
-import { addToLockQueue } from './lockQueue';
+import { addToLockQueue, readLockQueue } from './lockQueue';
+import { showAssignedSummary } from './reminders';
 import { CH, ensureChannels, notifeeMod } from './notifee';
 import { getAlertSettings, loadAlertSettings } from './settings';
 import { isOpened, onAssignedPush, scheduleReRings } from './assigned';
@@ -116,6 +117,9 @@ async function handleAssignedPush(d: Record<string, string>) {
   }
   await addToLockQueue(t);
   await showLockRing(t);
+  // Several waiting (e.g. phone was off): one summary card listing them (Figma 10-09).
+  const waiting = await readLockQueue();
+  if (waiting.length >= 2) await showAssignedSummary(waiting, 'off');
   if (s.keepRinging) await scheduleReRings(t);
 }
 

@@ -23,6 +23,12 @@ export type AlertSettings = {
   paused: boolean;
   /** Live cards for other tickets at my property (opt-in, e.g. property admin). */
   watch: WatchMode;
+  /** Admins: alert when a running ticket at my property passes its SLA (Figma 08-11). */
+  breachAlerts: boolean;
+  /** Warn me 15 min before my ticket's SLA runs out (Figma 08-10). */
+  slaWarning: boolean;
+  /** When the break started (ISO), for the On break card. */
+  pausedAt: string | null;
 };
 
 export const DEFAULT_SETTINGS: AlertSettings = {
@@ -34,6 +40,9 @@ export const DEFAULT_SETTINGS: AlertSettings = {
   vibrate: true,
   paused: false,
   watch: 'off',
+  breachAlerts: true,
+  slaWarning: true,
+  pausedAt: null,
 };
 
 const KEY = 'live_tickets:settings:v1';

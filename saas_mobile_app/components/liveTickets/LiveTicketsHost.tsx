@@ -3,14 +3,55 @@
  * the ringing alert. Also handles taps on the notification buttons (View ticket, Reassign, Add photo, Complete).
  */
 import { useEffect, useRef } from 'react';
-import { AppState, Platform } from 'react-native';
+import { AppState, Linking, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
 import { notifeeMod, ensureChannels } from '@/lib/liveTickets/notifee';
-import { loadAlertSettings } from '@/lib/liveTickets/settings';
+import { loadAlertSettings, setAlertSettings } from '@/lib/liveTickets/settings';
+import { BREAK_ID } from '@/lib/liveTickets/reminders';
 import { setLiveScope, syncLiveTickets } from '@/lib/liveTickets/sync';
 import { catchUp, markOpened, onAssignedPush } from '@/lib/liveTickets/assigned';
+
+const ADMIN_ORG_ROLES = ['org_admin', 'org_super_admin', 'master_admin', 'admin', 'ops_super_admin', 'owner'];
+export const isAdminMembership = (membership: any) =>
+  ADMIN_ORG_ROLES.includes(String(membership?.org_role ?? '').toLowerCase()) ||
+  (membership?.properties ?? []).some((p: any) => String(p.role ?? '').toLowerCase() === 'property_admin');
+
+/** End the break (On break card button, settings banner). */
+export async function endBreak() {
+  await setAlertSettings({ paused: false, pausedAt: null });
+  await notifeeMod()?.default.cancelNotification(BREAK_ID).catch(() => null);
+}
+
+/** One place for every tap on our own notifications and their buttons. */
+function handlePress(id: string, data: Record<string, any> | undefined) {
+  const ticketId = String(data?.ticketId ?? '');
+  const propertyId = String(data?.propertyId ?? '');
+  switch (id) {
+    case 'sla':
+      router.push({ pathname: '/sla-warning', params: { ticketId, propertyId, due: String(data?.due ?? ''), title: String(data?.title ?? '') } } as any);
+      return;
+    case 'call':
+      if (data?.phone) void Linking.openURL(`tel:${data.phone}`);
+      else openTicket(data);
+      return;
+    case 'waiting':
+      router.push(`/property/${propertyId || 'all'}/tickets` as any);
+      return;
+    case 'settings':
+      router.push('/ticket-alert-settings' as any);
+      return;
+    case 'endbreak':
+      void endBreak();
+      return;
+    case 'complete':
+      openTicket(data); // Complete is never automatic: the ticket opens with its Complete button
+      return;
+    default:
+      openTicket(data, id);
+  }
+}
 
 function openTicket(data: Record<string, any> | undefined, action?: string) {
   const ticketId = String(data?.ticketId ?? '');
@@ -27,7 +68,7 @@ export default function LiveTicketsHost() {
   const propertyIds: string[] = (membership?.properties ?? []).map((p: any) => p.id).filter(Boolean);
   const pidsRef = useRef(propertyIds);
   pidsRef.current = propertyIds;
-  setLiveScope({ orgId: membership?.org_id ?? null, propertyIds });
+  setLiveScope({ orgId: membership?.org_id ?? null, propertyIds, isAdmin: isAdminMembership(membership) });
 
   // Start: channels, settings, first sync, catch-up for tickets assigned while the app was closed.
   useEffect(() => {
@@ -70,14 +111,13 @@ export default function LiveTicketsHost() {
     const handle = (type: number, detail: any) => {
       if (type !== EventType.PRESS && type !== EventType.ACTION_PRESS) return;
       const data = detail?.notification?.data;
-      const id = detail?.pressAction?.id ?? 'open';
-      openTicket(data, id);
+      handlePress(detail?.pressAction?.id ?? 'open', data);
     };
     const off = notifee.onForegroundEvent(({ type, detail }: any) => handle(type, detail));
     notifee
       .getInitialNotification()
       .then((init: any) => {
-        if (init?.notification) openTicket(init.notification.data, init.pressAction?.id);
+        if (init?.notification) handlePress(init.pressAction?.id ?? 'open', init.notification.data);
       })
       .catch(() => null);
     return () => off();

@@ -1105,6 +1105,15 @@ function TicketDetailScreen() {
   const canManage = webRole === 'admin';
   // Web: Material Request + Tag Procurement show for every role except 'tenant' (determineUserRole).
   const canRequestMaterial = !!ticket && webRole !== 'tenant';
+  // Live ticket alerts: the "almost late" warning's Need material lands here with ?action=material (opens the
+  // request form only; nothing is sent). ?action=complete just opens the ticket: Complete is never automatic.
+  const materialActionDone = useRef(false);
+  useEffect(() => {
+    if (openAction === 'material' && canRequestMaterial && !materialActionDone.current) {
+      materialActionDone.current = true;
+      setShowMaterialModal(true);
+    }
+  }, [openAction, canRequestMaterial]);
   // Server staff test (staffAccess.isTicketStaff): only staff change status / assignee /
   // priority or reassign. Tenants, clients and vendors keep notes, photos, rating and the
   // creator's own title/description edit; the assignee keeps Start Work (its own route).

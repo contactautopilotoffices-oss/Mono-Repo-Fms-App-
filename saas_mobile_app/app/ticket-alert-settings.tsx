@@ -6,7 +6,7 @@ import React, { useEffect, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BatteryCharging, Bell, BellRing, ChevronLeft, ChevronRight, Coffee, Eye, Lock, MessageCircle, Moon, Music2, Radio, RefreshCw, TriangleAlert, Vibrate } from 'lucide-react-native';
+import { AlarmClock, BatteryCharging, Bell, BellRing, ShieldAlert, ChevronLeft, ChevronRight, Coffee, Eye, Lock, MessageCircle, Moon, Music2, Radio, RefreshCw, TriangleAlert, Vibrate } from 'lucide-react-native';
 import Tap from '@/components/ui/Tap';
 import { Segmented } from '@/components/ops/primitives';
 import { OC, OF, OR, shadowCard, TINT } from '@/components/ops/theme';
@@ -16,6 +16,7 @@ import { ringFor } from '@/lib/liveTickets/assigned';
 import { notifeeMod, CH, ensureChannels } from '@/lib/liveTickets/notifee';
 import { syncLiveTickets } from '@/lib/liveTickets/sync';
 import { isInternalTicketRole } from '@/components/tickets/ticketAccess';
+import { endBreak, isAdminMembership } from '@/components/liveTickets/LiveTicketsHost';
 
 function Row({ icon: Icon, title, sub, value, onChange, right, onPress, disabled, tint = TINT.slate }: { icon: any; title: string; sub?: string; value?: boolean; onChange?: (v: boolean) => void; right?: React.ReactNode; onPress?: () => void; disabled?: boolean; tint?: { bg: string; fg: string } }) {
   const body = (
@@ -119,7 +120,12 @@ export default function TicketAlertSettings() {
         {s.paused ? (
           <View style={st.paused}>
             <Coffee size={18} color={OC.warningText} />
-            <Text style={st.pausedText}>On break: alerts are paused. Tickets still arrive as quiet notifications.</Text>
+            <Text style={st.pausedText}>
+              On break{s.pausedAt ? ` since ${new Date(s.pausedAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase()}` : ''}: new ticket alerts are paused.
+            </Text>
+            <Tap onPress={() => { void endBreak(); resync(); }} style={st.endBreak} accessibilityLabel="End break">
+              <Text style={st.endBreakText}>End break</Text>
+            </Tap>
           </View>
         ) : null}
 
@@ -129,7 +135,8 @@ export default function TicketAlertSettings() {
             <Row icon={RefreshCw} title="Keep ringing until I open it" sub="Rings again every 1 min, for 10 min" value={s.keepRinging} onChange={(v) => set({ keepRinging: v })} disabled={!s.ring} />
             <Row icon={TriangleAlert} title="Ring in silent mode" sub="Critical and High only" value={s.ringSilent} onChange={(v) => set({ ringSilent: v })} disabled={!s.ring} />
             <Row icon={Moon} title="Show on always-on display" sub="Small ticket chip; the full card shows when the screen wakes" value={s.aod} onChange={(v) => set({ aod: v })} />
-            <Row icon={Coffee} title="On break" sub="Pause the ringing; tickets wait as quiet notifications" value={s.paused} onChange={(v) => set({ paused: v })} tint={TINT.amber} />
+            <Row icon={AlarmClock} title="Warn me before the SLA runs out" sub="Full screen 15 min before, with Need material and Complete" value={s.slaWarning} onChange={(v) => { set({ slaWarning: v }); resync(); }} />
+            <Row icon={Coffee} title="On break" sub="Pause the ringing; tickets wait as quiet notifications" value={s.paused} onChange={(v) => { set({ paused: v, pausedAt: v ? new Date().toISOString() : null }); resync(); }} tint={TINT.amber} />
           </Group>
         ) : null}
 
@@ -164,6 +171,12 @@ export default function TicketAlertSettings() {
               />
             </View>
           </>
+        ) : null}
+
+        {isAdminMembership(membership) ? (
+          <Group label="FOR ADMINS">
+            <Row icon={ShieldAlert} title="SLA breached alerts" sub="When a running ticket at your property passes its SLA, with Call and Reassign" value={s.breachAlerts} onChange={(v) => { set({ breachAlerts: v }); resync(); }} tint={TINT.red} />
+          </Group>
         ) : null}
 
         <Group label="SOUND">
@@ -207,6 +220,8 @@ const st = StyleSheet.create({
   previewSub: { fontFamily: OF.body, fontWeight: '600', fontSize: 12, color: 'rgba(255,255,255,0.75)', marginTop: 2 },
   paused: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: TINT.amber.bg, borderRadius: OR.md, padding: 12, marginTop: 12 },
   pausedText: { flex: 1, fontFamily: OF.body, fontWeight: '600', fontSize: 13, color: OC.warningText },
+  endBreak: { height: 34, paddingHorizontal: 14, borderRadius: OR.pill, backgroundColor: OC.navy, alignItems: 'center', justifyContent: 'center' },
+  endBreakText: { fontFamily: OF.display, fontSize: 12.5, color: '#fff' },
   group: { fontFamily: OF.display, fontSize: 12, letterSpacing: 0.8, color: OC.textMuted, marginTop: 22, marginBottom: 8, marginLeft: 4 },
   card: { backgroundColor: OC.card, borderRadius: OR.lg, ...shadowCard },
   sep: { borderTopWidth: 1, borderTopColor: OC.hairline },
