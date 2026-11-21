@@ -54,6 +54,7 @@ import {
   Upload,
   Pencil,
   Bell,
+  BellRing,
 } from 'lucide-react-native';
 import { Ionicons } from '@expo/vector-icons';
 import EditPropertyModal from '@/components/dashboard/EditPropertyModal';
@@ -578,6 +579,13 @@ function SettingsScreen() {
         {/* ── Preferences ── */}
         <WidgetCard>
           <Text style={[styles.sectionLabel, sectionLabelColor]}>PREFERENCES</Text>
+
+          <MenuRow
+            icon={<BellRing size={18} color="#708F96" />}
+            title="Ticket alerts"
+            subtitle="Ringing for assigned tickets, live tracker, on break"
+            onPress={() => router.push('/ticket-alert-settings' as any)}
+          />
 
           <MenuRow
             icon={<MapPin size={18} color="#708F96" />}

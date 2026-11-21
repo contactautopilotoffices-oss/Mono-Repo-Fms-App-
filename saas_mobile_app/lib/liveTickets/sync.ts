@@ -1,0 +1,79 @@
+/**
+ * Keep the live cards in line with the server: runs when the app opens / comes back, and after any ticket push.
+ *   assignee: tickets assigned to me that are still active
+ *   raiser:   tickets I raised that are still active
+ *   watcher:  (opt-in) active tickets at the properties I can see, all or critical only
+ * The server's /api/query keeps the usual access rules, so a watcher only gets tickets they may see.
+ */
+import { serverApi } from '@/lib/serverApi';
+import { ACTIVE, endTracker, showTracker, shownTrackerIds, type LiveRole, type LiveTicket } from './tracker';
+import { getAlertSettings, loadAlertSettings } from './settings';
+import { hasNotifee } from './notifee';
+
+export const LIVE_SELECT =
+  'id, title, status, priority, ticket_number, property_id, sla_deadline, created_at, assigned_at, work_started_at, floor_number, location, assigned_to, raised_by, assignee:assigned_to(full_name), creator:raised_by(full_name)';
+
+async function q(filters: any[], limit = 15): Promise<LiveTicket[]> {
+  const res = await serverApi.query<LiveTicket[]>({
+    table: 'tickets',
+    action: 'select',
+    select: LIVE_SELECT,
+    filters: [...filters, { op: 'in', column: 'status', values: ACTIVE }],
+    orders: [{ column: 'created_at', ascending: false }],
+    limit,
+  });
+  if (res.error) throw new Error(res.error.message ?? 'live tickets');
+  return (res.data as LiveTicket[]) ?? [];
+}
+
+export async function fetchLiveTicket(id: string): Promise<LiveTicket | null> {
+  const res = await serverApi.query<LiveTicket>({
+    table: 'tickets',
+    action: 'select',
+    select: LIVE_SELECT,
+    filters: [{ op: 'eq', column: 'id', value: id }],
+    maybeSingle: true,
+  });
+  return (res.data as LiveTicket) ?? null;
+}
+
+let running: Promise<void> | null = null;
+let lastRun = 0;
+
+/** Debounced: concurrent calls share one run; runs closer than 4 s apart are skipped unless forced. */
+export function syncLiveTickets(userId: string | null | undefined, propertyIds: string[], force = false): Promise<void> {
+  if (!userId || !hasNotifee()) return Promise.resolve();
+  if (running) return running;
+  if (!force && Date.now() - lastRun < 4000) return Promise.resolve();
+  running = (async () => {
+    try {
+      await loadAlertSettings();
+      const s = getAlertSettings();
+      const shown = new Set(await shownTrackerIds());
+      const keep = new Map<string, { t: LiveTicket; role: LiveRole }>();
+      if (s.tracker) {
+        const [mine, raised] = await Promise.all([
+          q([{ op: 'eq', column: 'assigned_to', value: userId }]),
+          q([{ op: 'eq', column: 'raised_by', value: userId }]),
+        ]);
+        for (const t of raised) keep.set(t.id, { t, role: 'raiser' });
+        for (const t of mine) keep.set(t.id, { t, role: 'assignee' }); // assignee wins over raiser
+        if (s.watch !== 'off' && propertyIds.length) {
+          const watched = await q(
+            [{ op: 'in', column: 'property_id', values: propertyIds.slice(0, 20) }, ...(s.watch === 'critical' ? [{ op: 'in', column: 'priority', values: ['critical', 'urgent'] }] : [])],
+            s.watch === 'critical' ? 10 : 6,
+          );
+          for (const t of watched) if (!keep.has(t.id)) keep.set(t.id, { t, role: 'watcher' });
+        }
+      }
+      for (const { t, role } of keep.values()) await showTracker(t, role);
+      for (const id of shown) if (!keep.has(id)) await endTracker(id);
+    } catch (e) {
+      console.warn('[liveTickets] sync', e);
+    } finally {
+      lastRun = Date.now();
+      running = null;
+    }
+  })();
+  return running;
+}

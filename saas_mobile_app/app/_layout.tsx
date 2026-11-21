@@ -20,6 +20,8 @@ import { AppToast } from '@/components/ui/AppToast';
 import NetworkPill from '@/components/shared/NetworkPill';
 import { AppDialogHost, installAppDialog } from '@/components/ui/AppDialog';
 import { SuccessHost } from '@/components/ops/Motion';
+import LiveTicketsHost from '@/components/liveTickets/LiveTicketsHost';
+import '@/lib/liveTickets/background';
 
 // Every Alert.alert in the app uses the app-styled dialog (audit 2026-11-20).
 installAppDialog();
@@ -297,6 +299,7 @@ function AppContent({
       <NetworkPill />
       <AppDialogHost />
       <SuccessHost />
+      <LiveTicketsHost />
 
       {/* Premium Animated Splash - renders over the app until startup completes
           and the logo zoom-out animation finishes */}

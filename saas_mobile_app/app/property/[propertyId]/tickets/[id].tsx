@@ -34,6 +34,7 @@ import { useGlobalSearchParams, useRouter, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { toast, undoable } from '@/lib/toast';
 import { showSuccess } from '@/components/ops/Motion';
+import { markOpened } from '@/lib/liveTickets/assigned';
 import { haptics } from '@/lib/haptics';
 import { friendlyError } from '@/lib/errors';
 import AppSheet from '@/components/ui/AppSheet';
@@ -274,7 +275,7 @@ export default function TicketDetailRoute() {
 function TicketDetailScreen() {
   const tp = useThemedPalette();
   const styles = useStyles();
-  const { propertyId, id } = useGlobalSearchParams<{ propertyId: string; id: string }>();
+  const { propertyId, id, action: openAction } = useGlobalSearchParams<{ propertyId: string; id: string; action?: string }>();
   const router = useRouter();
   const { theme } = useTheme();
   const { user: authUser, session, membership } = useAuth();
@@ -338,6 +339,17 @@ function TicketDetailScreen() {
   const [optimisticUploading, setOptimisticUploading] = useState<{before: boolean, after: boolean}>({before: false, after: false});
 
   const [showAssigneePicker, setShowAssigneePicker] = useState(false);
+  // Live ticket alerts: opening the ticket stops its ringing; the alert's Reassign button lands here with ?action=reassign.
+  useEffect(() => {
+    if (id) void markOpened(String(id));
+  }, [id]);
+  const openActionDone = useRef(false);
+  useEffect(() => {
+    if (openAction === 'reassign' && !openActionDone.current && ticket) {
+      openActionDone.current = true;
+      setShowAssigneePicker(true);
+    }
+  }, [openAction, ticket]);
   const [availableMSTs, setAvailableMSTs] = useState<{ id: string; full_name: string; role?: string | null; open_count?: number }[]>([]);
   // Org-only internal members (no property membership): the server reassign route accepts
   // them (active org member, not tenant/client), but /details only lists property members.

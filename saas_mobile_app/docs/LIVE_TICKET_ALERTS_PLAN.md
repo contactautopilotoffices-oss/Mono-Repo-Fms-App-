@@ -83,3 +83,14 @@ the web app sets the flow; access rules come from the web server; no real accept
 
 - Use a test ticket on the test property, assigned to the test login; the ring screen can also be opened from a "Preview ring" button in Ticket alert settings (no server call).
 - Never press Accept / Complete / Looks good on a real ticket while testing (memory rule: device testing, never submit).
+
+---
+
+## 6. Update 2026-11-21 (owner + second zip "10 Ticket assigned alerts")
+
+- Tickets are auto-assigned, so **no Accept and no countdown**. The alert has two buttons, **View ticket** and **Reassign**, plus **Silence ringing**. Skip / timeout question is closed: the ticket simply stays assigned.
+- Who sees what: the **assignee** gets the ringing alert + live tracker; the **raiser** gets the live tracker ("Ravi is fixing it", "Fixed, please check"); **anyone who opts in** (e.g. property admin) picks "Live alerts for other tickets: Off / Critical only / All" in Ticket alert settings and gets the live cards without ringing. The server's /api/query keeps the usual access rules.
+- Built (phase 1, no new app build): `lib/liveTickets/*` (settings, Notifee setup, tracker, sync, assigned alert, background), `components/liveTickets/LiveTicketsHost.tsx`, screens `app/ticket-alert.tsx` (02 rings, 04 +1 more, 06 reassign, 07 reassigned, 09 assigned while away) and `app/ticket-alert-settings.tsx` (10 + 15, with Preview ring). Re-ring every minute for 10 minutes until opened (screen 08) is local alarms on the phone. Opening the ticket from anywhere stops its ringing.
+- Still needs the new app build: waking the screen / full-screen over the lock screen and over other apps (01 always-on chip, 02 when locked, 03 over YouTube): permission `USE_FULL_SCREEN_INTENT` and "Display over other apps"; plus the server sending a data-only push for the assignee.
+- Still needs a server rule (not in the web today): the 10-minute backup (tell the Property Admin + WhatsApp). Shown as "Coming soon" in settings. On shift / on break per person for the reassign list also needs attendance data.
+- Phone fully switched off: nothing can ring; on the next app open the alerts for unopened assigned tickets ring together (screen 09).
