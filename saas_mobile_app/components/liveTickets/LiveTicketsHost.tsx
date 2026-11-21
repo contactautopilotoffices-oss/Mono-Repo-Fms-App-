@@ -9,7 +9,7 @@ import { router } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
 import { notifeeMod, ensureChannels } from '@/lib/liveTickets/notifee';
 import { loadAlertSettings } from '@/lib/liveTickets/settings';
-import { syncLiveTickets } from '@/lib/liveTickets/sync';
+import { setLiveScope, syncLiveTickets } from '@/lib/liveTickets/sync';
 import { catchUp, markOpened, onAssignedPush } from '@/lib/liveTickets/assigned';
 
 function openTicket(data: Record<string, any> | undefined, action?: string) {
@@ -27,6 +27,7 @@ export default function LiveTicketsHost() {
   const propertyIds: string[] = (membership?.properties ?? []).map((p: any) => p.id).filter(Boolean);
   const pidsRef = useRef(propertyIds);
   pidsRef.current = propertyIds;
+  setLiveScope({ orgId: membership?.org_id ?? null, propertyIds });
 
   // Start: channels, settings, first sync, catch-up for tickets assigned while the app was closed.
   useEffect(() => {
@@ -37,7 +38,7 @@ export default function LiveTicketsHost() {
       await syncLiveTickets(userId, pidsRef.current, true);
       await catchUp(userId);
     })();
-  }, [userId, isLoading]);
+  }, [userId, isLoading, membership?.org_id]);
 
   // App comes back to the front: refresh the cards.
   useEffect(() => {

@@ -26,8 +26,10 @@ export const hasNotifee = () => !!notifeeMod();
 export const CH = {
   /** Ring for "assigned to you": high importance, sound, long vibration, public on the lock screen. */
   ring: 'ticket_ring_v1',
-  /** Pinned live tracker: low importance, silent, public. */
-  live: 'ticket_live_v1',
+  /** Pinned live tracker: default importance (sits with real alerts, shows on the lock screen) but no sound. */
+  live: 'ticket_live_v2',
+  /** The ring while the alert screen is open: sound only (no banner over our own screen). */
+  ringInApp: 'ticket_ring_inapp_v1',
 } as const;
 
 let channelsReady: Promise<void> | null = null;
@@ -53,13 +55,26 @@ export function ensureChannels(): Promise<void> {
         bypassDnd: true,
       });
       await notifee.createChannel({
+        id: CH.ringInApp,
+        name: 'Ticket ringing (app open)',
+        description: 'The ring sound while the ticket alert is on screen',
+        importance: AndroidImportance.DEFAULT,
+        visibility: AndroidVisibility.PUBLIC,
+        sound: 'notification',
+        vibration: false,
+        bypassDnd: true,
+      });
+      await notifee.createChannel({
         id: CH.live,
         name: 'Live ticket tracker',
         description: 'Running ticket with time left to SLA, on the lock screen',
-        importance: AndroidImportance.LOW,
+        // No `sound` → Notifee creates the channel silent; DEFAULT keeps it out of the "silent" group at the
+        // bottom of the shade (seen on the realme 2026-11-21 with LOW).
+        importance: AndroidImportance.DEFAULT,
         visibility: AndroidVisibility.PUBLIC,
         vibration: false,
       });
+      await notifee.deleteChannel('ticket_live_v1').catch(() => null);
     } catch (e) {
       console.warn('[liveTickets] channels', e);
       channelsReady = null;

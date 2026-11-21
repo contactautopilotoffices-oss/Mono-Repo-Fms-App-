@@ -166,7 +166,8 @@ export async function fetchDashboardData(propertyId: string): Promise<DashboardD
   } catch (error: any) {
     // We intentionally silence 403 errors here because the prefetch service
     // handles them gracefully for users who don't have admin access.
-    if (!error?.message?.includes('403') && !error?.message?.includes('Access Denied')) {
+    const msg = String(error?.message ?? '');
+    if (!msg.includes('403') && !msg.includes('Access Denied') && !/cancel(l)?ed|aborted/i.test(msg)) {
       console.error('[fetchDashboardData] Exception:', error);
     }
     throw error;

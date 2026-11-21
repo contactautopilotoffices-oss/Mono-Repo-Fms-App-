@@ -15,7 +15,7 @@ import { mmkvAsyncStorage } from '@/utils/storage';
 import { serverApi } from '@/lib/serverApi';
 import { CH, ensureChannels, notifeeMod } from './notifee';
 import { getAlertSettings, loadAlertSettings } from './settings';
-import { LIVE_SELECT, fetchLiveTicket } from './sync';
+import { LIVE_SELECT, fetchLiveTicket, scopeFilter } from './sync';
 import { leftLabel, minsLeft, placeOf, type LiveTicket } from './tracker';
 
 /* ---------------------------------------------------------------- opened set */
@@ -169,7 +169,7 @@ export async function markOpened(ticketId: string) {
 
 let caughtUp = false;
 export async function catchUp(userId: string) {
-  if (caughtUp) return;
+  if (caughtUp || !scopeFilter().length) return;
   caughtUp = true;
   try {
     await loadAlertSettings();
@@ -180,6 +180,7 @@ export async function catchUp(userId: string) {
       action: 'select',
       select: LIVE_SELECT,
       filters: [
+        ...scopeFilter(),
         { op: 'eq', column: 'assigned_to', value: userId },
         { op: 'in', column: 'status', values: ['assigned', 'reopened'] },
         { op: 'gte', column: 'assigned_at', value: since },

@@ -13,12 +13,27 @@ import { hasNotifee } from './notifee';
 export const LIVE_SELECT =
   'id, title, status, priority, ticket_number, property_id, sla_deadline, created_at, assigned_at, work_started_at, floor_number, location, assigned_to, raised_by, assignee:assigned_to(full_name), creator:raised_by(full_name)';
 
+/**
+ * /api/query only answers queries scoped to an organization or property the caller belongs to
+ * (saas_mobileApp_server/lib/queryScope.ts), so every list adds the user's organization (or their properties).
+ */
+let scope: { orgId?: string | null; propertyIds: string[] } = { propertyIds: [] };
+export function setLiveScope(s: { orgId?: string | null; propertyIds: string[] }) {
+  scope = s;
+}
+export function scopeFilter(): any[] {
+  if (scope.orgId) return [{ op: 'eq', column: 'organization_id', value: scope.orgId }];
+  if (scope.propertyIds.length) return [{ op: 'in', column: 'property_id', values: scope.propertyIds.slice(0, 50) }];
+  return [];
+}
+
 async function q(filters: any[], limit = 15): Promise<LiveTicket[]> {
+  const sf = filters.some((f) => f.column === 'property_id') ? [] : scopeFilter();
   const res = await serverApi.query<LiveTicket[]>({
     table: 'tickets',
     action: 'select',
     select: LIVE_SELECT,
-    filters: [...filters, { op: 'in', column: 'status', values: ACTIVE }],
+    filters: [...sf, ...filters, { op: 'in', column: 'status', values: ACTIVE }],
     orders: [{ column: 'created_at', ascending: false }],
     limit,
   });
@@ -42,7 +57,7 @@ let lastRun = 0;
 
 /** Debounced: concurrent calls share one run; runs closer than 4 s apart are skipped unless forced. */
 export function syncLiveTickets(userId: string | null | undefined, propertyIds: string[], force = false): Promise<void> {
-  if (!userId || !hasNotifee()) return Promise.resolve();
+  if (!userId || !hasNotifee() || !scopeFilter().length) return Promise.resolve();
   if (running) return running;
   if (!force && Date.now() - lastRun < 4000) return Promise.resolve();
   running = (async () => {
@@ -66,6 +81,7 @@ export function syncLiveTickets(userId: string | null | undefined, propertyIds: 
           for (const t of watched) if (!keep.has(t.id)) keep.set(t.id, { t, role: 'watcher' });
         }
       }
+      if (__DEV__) console.log(`[liveTickets] sync: tracker=${s.tracker} watch=${s.watch} cards=${keep.size} scope=${JSON.stringify(scopeFilter())}`);
       for (const { t, role } of keep.values()) await showTracker(t, role);
       for (const id of shown) if (!keep.has(id)) await endTracker(id);
     } catch (e) {

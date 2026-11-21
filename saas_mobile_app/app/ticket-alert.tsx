@@ -5,13 +5,12 @@
  *
  * Preview mode (from Ticket alert settings) uses a sample ticket and never calls the server.
  */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, Vibration, View } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { Easing, FadeIn, FadeInDown, SlideInDown, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withTiming } from 'react-native-reanimated';
-import { Audio } from 'expo-av';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { Bell, BellOff, Check, ChevronRight, Clock3, MapPin, UsersRound, X } from 'lucide-react-native';
 import Tap from '@/components/ui/Tap';
@@ -22,6 +21,7 @@ import { haptics } from '@/lib/haptics';
 import { alertQueue, dropFromQueue, loadAssignees, markOpened, onAlertQueue, reassignTicket, setAlertScreenOpen, type Assignee, type QueuedAlert } from '@/lib/liveTickets/assigned';
 import { fmtDur, minsLeft, placeOf } from '@/lib/liveTickets/tracker';
 import { getAlertSettings } from '@/lib/liveTickets/settings';
+import { CH, ensureChannels, notifeeMod } from '@/lib/liveTickets/notifee';
 
 const SAMPLE_PEOPLE: Assignee[] = [
   { id: 'a', full_name: 'Amit Shah', role: 'mst', open_count: 1 },
@@ -50,54 +50,63 @@ const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((
 
 /* ---------------------------------------------------------------- ringing */
 
-function useRinging(active: boolean) {
-  const sound = useRef<Audio.Sound | null>(null);
+/**
+ * Ring while the alert is on screen: a looping notification sound on our own channel (the old expo-av player
+ * fails on this RN version), plus a long vibration pattern. Stops on Silence / View / Reassign / leave, and
+ * after 45 s (the every-minute re-rings take over).
+ */
+const RING_ID = 'tkt-ring-active';
+async function startRing(ticket?: { title?: string | null }) {
+  const m = notifeeMod();
+  if (!m || Platform.OS !== 'android') return;
+  await ensureChannels();
+  const { default: notifee, AndroidCategory, AndroidVisibility } = m;
+  try {
+    await notifee.displayNotification({
+      id: RING_ID,
+      title: 'Ticket assigned to you',
+      body: ticket?.title ?? 'Ringing',
+      data: { kind: 'ring' },
+      android: {
+        channelId: CH.ringInApp,
+        smallIcon: 'notification_icon',
+        color: '#1D4E56',
+        category: AndroidCategory.ALARM,
+        visibility: AndroidVisibility.PUBLIC,
+        loopSound: true,
+        ongoing: true,
+        autoCancel: false,
+        pressAction: { id: 'ring', launchActivity: 'default' },
+      },
+    });
+  } catch (e) {
+    console.warn('[ticket-alert] ring', e);
+  }
+}
+async function stopRing() {
+  Vibration.cancel();
+  try {
+    await notifeeMod()?.default.cancelNotification(RING_ID);
+  } catch {
+    // not ringing
+  }
+}
+
+function useRinging(active: boolean, ticket?: { title?: string | null }) {
   useEffect(() => {
-    let cancelled = false;
-    const vibrate = getAlertSettings().vibrate;
-    async function start() {
-      try {
-        await Audio.setAudioModeAsync({ playsInSilentModeIOS: true, shouldDuckAndroid: false, staysActiveInBackground: false });
-        const { sound: s } = await Audio.Sound.createAsync(require('../assets/sounds/notification.wav'), { isLooping: true, volume: 1 });
-        if (cancelled) {
-          await s.unloadAsync();
-          return;
-        }
-        sound.current = s;
-        await s.playAsync();
-      } catch (e) {
-        console.warn('[ticket-alert] ring', e);
-      }
-      if (vibrate) Vibration.vibrate([0, 700, 500, 700, 500], true);
+    if (!active) {
+      void stopRing();
+      return;
     }
-    async function stop() {
-      Vibration.cancel();
-      const s = sound.current;
-      sound.current = null;
-      if (s) {
-        try {
-          await s.stopAsync();
-          await s.unloadAsync();
-        } catch {
-          // already stopped
-        }
-      }
-    }
-    if (active) {
-      void start();
-      // The in-app ring lasts 45 s; the every-minute re-rings (lock screen) take over after that.
-      const t = setTimeout(() => void stop(), 45_000);
-      return () => {
-        cancelled = true;
-        clearTimeout(t);
-        void stop();
-      };
-    }
-    void stop();
+    void startRing(ticket);
+    if (getAlertSettings().vibrate) Vibration.vibrate([0, 700, 500, 700, 500], true);
+    const t = setTimeout(() => void stopRing(), 45_000);
     return () => {
-      cancelled = true;
+      clearTimeout(t);
+      void stopRing();
     };
-  }, [active]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, ticket?.title]);
 }
 
 function Ripples() {
@@ -145,7 +154,7 @@ export default function TicketAlertScreen() {
 
   const current = queue[0];
   const preview = !!current?.preview;
-  useRinging(ringing && !!current && !done);
+  useRinging(ringing && !!current && !done, current?.ticket);
 
   // Queue emptied (all opened / reassigned): close.
   useEffect(() => {
