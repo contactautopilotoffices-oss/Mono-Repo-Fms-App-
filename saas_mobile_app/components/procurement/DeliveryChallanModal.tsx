@@ -17,6 +17,7 @@ import { ACCENT, Btn, SheetModal, ui } from './RequisitionUi';
 import { toast } from '@/lib/toast';
 import { friendlyError } from '@/lib/errors';
 import { toneText } from './CatalogUi';
+import { DateField } from '@/components/ops/Select';
 
 const today = () => {
   const d = new Date();
@@ -260,8 +261,7 @@ export default function DeliveryChallanModal({ visible, requisitionId, title, pa
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={[ui.label, { color: palette.text }]}>Challan date *</Text>
-                    <TextInput value={challanDate} onChangeText={setChallanDate} placeholder="YYYY-MM-DD"
-                      placeholderTextColor={palette.subtext} style={[ui.input, { backgroundColor: palette.input, color: palette.text }]} />
+                    <DateField value={challanDate} onChange={setChallanDate} style={{ marginBottom: 0 }} />
                   </View>
                 </View>
 

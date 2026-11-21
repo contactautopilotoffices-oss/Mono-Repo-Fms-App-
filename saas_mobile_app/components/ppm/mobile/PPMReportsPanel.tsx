@@ -16,6 +16,7 @@ import { keepPreviousData } from '@tanstack/react-query';
 import { ppmService, type PPMReportData } from '@/services/ppmService';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
+import { DateField } from '@/components/ops/Select';
 import {
   Card,
   SectionTitle,
@@ -108,11 +109,11 @@ export default function PPMReportsPanel({ propertyId, colors }: { propertyId: st
         <View style={st.row}>
           <View style={{ flex: 1 }}>
             <FieldLabel colors={colors}>From Date</FieldLabel>
-            <Field colors={colors} value={fromDate} onChangeText={setFromDate} placeholder="YYYY-MM-DD" />
+            <DateField value={fromDate} onChange={setFromDate} style={{ marginBottom: 0 }} />
           </View>
           <View style={{ flex: 1 }}>
             <FieldLabel colors={colors}>To Date</FieldLabel>
-            <Field colors={colors} value={toDate} onChangeText={setToDate} placeholder="YYYY-MM-DD" />
+            <DateField value={toDate} onChange={setToDate} style={{ marginBottom: 0 }} />
           </View>
         </View>
         {error ? <Text style={[st.error, { color: colors.error }]}>{error}</Text> : null}

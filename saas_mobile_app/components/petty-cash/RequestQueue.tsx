@@ -209,7 +209,7 @@ export default function RequestQueue({
               <PcLabel>Payment mode</PcLabel>
               <ChipRow options={PC_PAYMENT_MODES} value={payMode} onChange={setPayMode} disabled={busy} />
               <View style={{ height: 12 }} />
-              <PcField label="Payment date (YYYY-MM-DD)" value={payDate} onChangeText={setPayDate} editable={!busy} maxLength={10} />
+              <PcField label="Payment date" value={payDate} onChangeText={setPayDate} editable={!busy} date={{}} />
             </>
           ) : null}
           <View style={styles.bulkRow}>

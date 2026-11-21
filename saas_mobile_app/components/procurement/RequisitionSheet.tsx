@@ -27,6 +27,7 @@ import {
 import { ACCENT, Btn, Chip, SheetModal, XLSX_MIME, formatINR, shareFile, ui } from './RequisitionUi';
 import { toast } from '@/lib/toast';
 import { toneText } from './CatalogUi';
+import { SelectField, unitOptions } from '@/components/ops/Select';
 
 const FLOOR_TAGS = ['All Floors', 'Ground Floor', '1st Floor', '2nd Floor', '3rd Floor', '4th Floor', '5th Floor', '6th Floor', '7th Floor', '8th Floor', 'Basement', 'Cafeteria'];
 const TABS = ['all', 'HK', 'Beverages', 'Technical', 'General'];
@@ -393,13 +394,17 @@ export default function RequisitionSheet({ visible, organizationId, propertyId, 
               />
             </View>
             <View style={[ui.row, { gap: 6 }]}>
-              <TextInput
-                value={item.unit}
-                onChangeText={(v) => setText(item.id, 'unit', v)}
-                placeholder="UOM (Piece)"
-                placeholderTextColor={palette.subtext}
-                style={[ui.input, { flex: 1, backgroundColor: palette.input, color: palette.text }]}
-              />
+              <View style={{ flex: 1 }}>
+                <SelectField
+                  title="Unit"
+                  placeholder="Unit (Piece)"
+                  value={item.unit}
+                  onChange={(v) => setText(item.id, 'unit', v)}
+                  allowCustom
+                  options={unitOptions(item.unit)}
+                  style={{ marginBottom: 0, minHeight: 44 }}
+                />
+              </View>
               <TextInput
                 value={item.available_stock_qty ? String(item.available_stock_qty) : ''}
                 onChangeText={(v) => setField(item.id, 'available_stock_qty', v)}

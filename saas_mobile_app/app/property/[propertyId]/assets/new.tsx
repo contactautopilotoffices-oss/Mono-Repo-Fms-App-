@@ -21,6 +21,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { toast } from '@/lib/toast';
 import { EmptyState } from '@/components/ui/StateViews';
 import { assetService, assetCaps, AssetCategory } from '@/services/assetService';
+import { DateField, SelectField } from '@/components/ops/Select';
 
 /**
  * Register Equipment / Edit Asset — port of web AssetFormModal. With an
@@ -258,38 +259,15 @@ export default function NewAssetScreen() {
             <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
               Asset Category <Text style={{ color: '#EF4444' }}>*</Text>
             </Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.catChips}>
-              {categories.map((c) => {
-                const active = selectedCategoryId === c.id;
-                return (
-                  <TouchableOpacity
-                    key={c.id}
-                    onPress={() => {
-                      haptics.select();
-                      setSelectedCategoryId(c.id);
-                    }}
-                    style={[
-                      styles.catChip,
-                      active
-                        ? { backgroundColor: colors.primary, borderColor: colors.primary }
-                        : {
-                            backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#F9FAFB',
-                            borderColor: isDark ? colors.border : '#E5E7EB',
-                          },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.catChipText,
-                        { color: active ? '#FFFFFF' : colors.textPrimary },
-                      ]}
-                    >
-                      {c.name}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
+            {/* Dropdown, not a sideways chip row: the row hid most categories off-screen (2026-11-21). */}
+            <SelectField
+              title="Asset category"
+              placeholder={categories.length ? 'Pick a category' : 'Loading categories…'}
+              value={selectedCategoryId ?? ''}
+              onChange={(v) => setSelectedCategoryId(v)}
+              options={categories.map((c) => ({ value: c.id, label: c.name, sub: c.default_lifecycle_years ? `Life about ${c.default_lifecycle_years} yrs` : undefined }))}
+              style={{ marginBottom: 0 }}
+            />
           </View>
 
           <View style={styles.inputGroup}>
@@ -455,20 +433,7 @@ export default function NewAssetScreen() {
           <View style={styles.rowInputs}>
             <View style={[styles.inputGroup, { flex: 1 }]}>
               <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Installation Date</Text>
-              <TextInput
-                placeholder="YYYY-MM-DD"
-                placeholderTextColor={colors.textSecondary}
-                value={installationDate}
-                onChangeText={setInstallationDate}
-                style={[
-                  styles.input,
-                  {
-                    color: colors.textPrimary,
-                    backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#F9FAFB',
-                    borderColor: isDark ? colors.border : '#E5E7EB',
-                  },
-                ]}
-              />
+              <DateField value={installationDate} onChange={setInstallationDate} style={{ marginBottom: 0 }} />
             </View>
 
             <View style={[styles.inputGroup, { flex: 1 }]}>
@@ -493,40 +458,13 @@ export default function NewAssetScreen() {
 
           <View style={styles.rowInputs}>
             <View style={[styles.inputGroup, { flex: 1 }]}>
-              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Purchase Cost (₹)</Text>
-              <TextInput
-                placeholder="Optional"
-                placeholderTextColor={colors.textSecondary}
-                value={purchaseCost}
-                onChangeText={setPurchaseCost}
-                keyboardType="numeric"
-                style={[
-                  styles.input,
-                  {
-                    color: colors.textPrimary,
-                    backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#F9FAFB',
-                    borderColor: isDark ? colors.border : '#E5E7EB',
-                  },
-                ]}
-              />
+              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Warranty Start</Text>
+              <DateField value={warrantyStart} onChange={setWarrantyStart} style={{ marginBottom: 0 }} />
             </View>
 
             <View style={[styles.inputGroup, { flex: 1 }]}>
               <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Warranty End Date</Text>
-              <TextInput
-                placeholder="YYYY-MM-DD"
-                placeholderTextColor={colors.textSecondary}
-                value={warrantyEnd}
-                onChangeText={setWarrantyEnd}
-                style={[
-                  styles.input,
-                  {
-                    color: colors.textPrimary,
-                    backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#F9FAFB',
-                    borderColor: isDark ? colors.border : '#E5E7EB',
-                  },
-                ]}
-              />
+              <DateField value={warrantyEnd} onChange={setWarrantyEnd} style={{ marginBottom: 0 }} />
             </View>
           </View>
 
@@ -550,12 +488,13 @@ export default function NewAssetScreen() {
             </View>
 
             <View style={[styles.inputGroup, { flex: 1 }]}>
-              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Warranty Start</Text>
+              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Purchase Cost (₹)</Text>
               <TextInput
-                placeholder="YYYY-MM-DD"
+                placeholder="Optional"
                 placeholderTextColor={colors.textSecondary}
-                value={warrantyStart}
-                onChangeText={setWarrantyStart}
+                value={purchaseCost}
+                onChangeText={setPurchaseCost}
+                keyboardType="numeric"
                 style={[
                   styles.input,
                   {

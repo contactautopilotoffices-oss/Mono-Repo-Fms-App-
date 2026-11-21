@@ -873,7 +873,7 @@ export default function PettyCashDetailScreen() {
         {action === 'pay' ? (
           <>
             <PcNotice text={`Confirm that ${formatINR(r.approved_amount)} has already been paid to ${r.requester?.full_name || 'the requester'}. This credits their petty cash wallet.`} />
-            <PcField label="Payment date (YYYY-MM-DD)" required value={paymentDate} onChangeText={setPaymentDate} maxLength={10} hint={`Not after ${pettyCashToday()}`} />
+            <PcField label="Payment date" required value={paymentDate} onChangeText={setPaymentDate} date={{ max: pettyCashToday() }} />
             <PcLabel>Payment mode</PcLabel>
             <ChipRow options={PC_PAYMENT_MODES} value={paidMode} onChange={setPaidMode} />
             <View style={{ height: 12 }} />
@@ -891,7 +891,7 @@ export default function PettyCashDetailScreen() {
         ) : null}
         {legacySettle ? (
           <>
-            <PcField label="Bill date (YYYY-MM-DD)" required={!!proofs.length} value={billDate} onChangeText={setBillDate} maxLength={10} />
+            <PcField label="Bill date" required={!!proofs.length} value={billDate} onChangeText={setBillDate} date={{ max: pettyCashToday() }} />
             <PcField label="Vendor" required={!!proofs.length} value={vendor} onChangeText={setVendor} />
             <ProofPicker org={org} value={proofs} onChange={setProofs} disabled={busy} onBusyChange={setUploading} />
             {proofs.map((p) => (

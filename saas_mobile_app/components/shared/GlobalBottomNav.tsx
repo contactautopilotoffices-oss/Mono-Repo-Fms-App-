@@ -135,6 +135,10 @@ export default function GlobalBottomNav() {
     router.navigate(href as any);
   };
 
+  // Full-screen forms (assets/new, rooms/add-room, rooms/:id/edit…) own the bottom of the screen for
+  // their Save button; the tab bar covered it (found 2026-11-21 on Register Equipment).
+  if (/\/(new|create|edit|add-[a-z-]+)\/?$/.test(pathname ?? '')) return null;
+
   // Owner 2026-11-20: ops / property-admin users see the SAME bar on every page as on their home
   // (Home · Tickets · Scan · Properties · More). "More" opens the shell's More screen, never the old drawer.
   if (!isSecurity && (isOpsHomeRole(membership) || isPropertyAdminHome(membership))) {

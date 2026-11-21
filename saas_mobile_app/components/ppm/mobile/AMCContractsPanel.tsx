@@ -25,6 +25,7 @@ import IconButton from '@/components/ui/IconButton';
 import { Plus, FileText, Trash2, Edit3, Upload, ExternalLink, X, ChevronDown, ChevronUp } from 'lucide-react-native';
 import { ppmService, type AMCContract, type AMCContractInput } from '@/services/ppmService';
 import { pickDocument, openDocumentUrl } from './pickDocument';
+import { DateField } from '@/components/ops/Select';
 import {
   Field,
   FieldLabel,
@@ -400,11 +401,11 @@ export default function AMCContractsPanel({
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 <View style={{ flex: 1 }}>
                   <FieldLabel colors={colors}>Start Date *</FieldLabel>
-                  <Field colors={colors} value={form.contract_start_date} onChangeText={set('contract_start_date')} placeholder="YYYY-MM-DD" />
+                  <DateField value={form.contract_start_date} onChange={set('contract_start_date')} style={{ marginBottom: 0 }} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <FieldLabel colors={colors}>End Date *</FieldLabel>
-                  <Field colors={colors} value={form.contract_end_date} onChangeText={set('contract_end_date')} placeholder="YYYY-MM-DD" />
+                  <DateField value={form.contract_end_date} onChange={set('contract_end_date')} style={{ marginBottom: 0 }} />
                 </View>
               </View>
               <FieldLabel colors={colors}>Contract Value (₹)</FieldLabel>

@@ -35,6 +35,7 @@ import {
 import { compressImage } from '@/utils/mediaUtils';
 import { serverApi } from '@/lib/serverApi';
 import { getCurrentUserId } from '@/utils/supabase/mobile-auth';
+import { SelectField, unitOptions } from '@/components/ops/Select';
 
 interface Props {
   isOpen: boolean;
@@ -680,13 +681,17 @@ export default function ProcurementCatalogModal({
                   />
 
                   <View style={styles.row}>
-                    <TextInput
-                      style={[styles.customInput, { flex: 1 }]}
-                      placeholder="Unit (pcs, kg, etc.)"
-                      placeholderTextColor={isDark ? '#64748B' : '#9CA3AF'}
-                      value={item.unit}
-                      onChangeText={(v) => updateItem(item.id, 'unit', v)}
-                    />
+                    <View style={{ flex: 1 }}>
+                      <SelectField
+                        title="Unit"
+                        placeholder="Unit"
+                        value={item.unit}
+                        onChange={(v) => updateItem(item.id, 'unit', v)}
+                        allowCustom
+                        options={unitOptions(item.unit)}
+                        style={{ marginBottom: 0, minHeight: 46 }}
+                      />
+                    </View>
                     <TextInput
                       style={[styles.customInput, { width: 80 }]}
                       placeholder="Qty"

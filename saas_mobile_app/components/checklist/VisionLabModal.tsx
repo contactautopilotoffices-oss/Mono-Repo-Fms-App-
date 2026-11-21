@@ -8,6 +8,7 @@ import IconButton from '@/components/ui/IconButton';
 import { requestCameraPermissionWithSettings, requestMediaLibraryPermissionWithSettings } from '@/utils/permissions';
 import { checklistService, AIScoreResult } from '@/services/checklistService';
 import { AIParameterBreakdown, parseParamScores } from './AIScoreCard';
+import { DateField } from '@/components/ops/Select';
 
 /**
  * Port of web SOPVisionTestingModal ("AI Vision Testing Lab", org super admins only).
@@ -219,8 +220,8 @@ export default function VisionLabModal({ visible, onClose }: Props) {
                 <TextInput value={stepTitle} onChangeText={setStepTitle} style={inputStyle} placeholderTextColor={colors.textTertiary} />
               </View>
               <View>
-                {label('Scheduled Date (DD/MM/YYYY)')}
-                <TextInput value={expectedDate} onChangeText={setExpectedDate} style={inputStyle} placeholder="DD/MM/YYYY" placeholderTextColor={colors.textTertiary} />
+                {label('Scheduled date')}
+                <DateField format="dmy" value={expectedDate} onChange={setExpectedDate} />
               </View>
 
               <View style={{ gap: 8 }}>

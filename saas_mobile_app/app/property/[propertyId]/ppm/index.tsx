@@ -72,6 +72,7 @@ import VerificationPanel from "@/components/ppm/mobile/VerificationPanel";
 import { useServerQuery } from "@/hooks/useServerQuery";
 import { queryKeys } from '@/utils/queryKeys';
 import { resolveStorageUrl } from '@/lib/storageUrl';
+import { DateField } from '@/components/ops/Select';
 
 // ─── Types (saas_one schema) ─────────────────────────────────────────────────
 
@@ -1830,20 +1831,7 @@ function PPMScreen() {
                     >
                       COMPLETION DATE
                     </Text>
-                    <TextInput
-                      style={[
-                        styles.input,
-                        {
-                          backgroundColor: colors.surface,
-                          borderColor: colors.border,
-                          color: colors.text,
-                        },
-                      ]}
-                      value={editDoneDate}
-                      onChangeText={setEditDoneDate}
-                      placeholder="YYYY-MM-DD"
-                      placeholderTextColor={colors.textTertiary}
-                    />
+                    <DateField value={editDoneDate} onChange={setEditDoneDate} style={{ marginBottom: 0 }} />
                   </>
                 )}
                 <Text
@@ -2219,20 +2207,7 @@ function PPMScreen() {
                 >
                   Planned Date (YYYY-MM-DD) *
                 </Text>
-                <TextInput
-                  style={[
-                    styles.input,
-                    {
-                      backgroundColor: colors.surface,
-                      borderColor: colors.border,
-                      color: colors.text,
-                    },
-                  ]}
-                  placeholder="2026-05-20"
-                  placeholderTextColor={colors.textTertiary}
-                  value={formPlannedDate}
-                  onChangeText={setFormPlannedDate}
-                />
+                <DateField value={formPlannedDate} onChange={setFormPlannedDate} style={{ marginBottom: 0 }} />
 
                 <Text
                   style={[styles.inputLabel, { color: colors.textSecondary }]}

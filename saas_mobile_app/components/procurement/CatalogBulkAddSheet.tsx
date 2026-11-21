@@ -8,6 +8,7 @@ import { View, Text, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Sheet, Chip, Field, Btn, Banner, usePalette, ui, ACCENT, DANGER, toneText } from './CatalogUi';
 import { CATALOG_CATEGORIES, bulkAddCatalogItems } from '@/services/procurementCatalogService';
+import { SelectField, unitOptions } from '@/components/ops/Select';
 
 const newRow = () => ({ key: Math.random().toString(36).slice(2), name: '', category: 'HK', unit: 'pcs', brand: '', price: '' });
 
@@ -94,7 +95,9 @@ export default function CatalogBulkAddSheet({ visible, onClose, organizationId, 
             ))}
           </View>
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Field style={{ flex: 1, marginBottom: 0 }} placeholder="Unit" value={r.unit} onChangeText={(v) => update(r.key, 'unit', v)} />
+            <View style={{ flex: 1 }}>
+              <SelectField title="Unit" placeholder="Unit" value={r.unit} onChange={(v) => update(r.key, 'unit', v)} allowCustom options={unitOptions(r.unit)} style={{ marginBottom: 0, minHeight: 44 }} />
+            </View>
             <Field style={{ flex: 1, marginBottom: 0 }} placeholder="Brand" value={r.brand} onChangeText={(v) => update(r.key, 'brand', v)} />
             <Field
               style={{ flex: 1, marginBottom: 0 }}

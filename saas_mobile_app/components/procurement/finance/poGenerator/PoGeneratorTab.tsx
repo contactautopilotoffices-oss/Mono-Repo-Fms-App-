@@ -19,6 +19,7 @@ import { friendlyError } from '@/lib/errors';
 import { Btn, Field, toneText, WARN, DANGER } from '@/components/procurement/CatalogUi';
 import { processPi, createZohoPo } from '@/services/poService';
 import { choosePoFile } from '@/components/procurement/finance/po/poUi';
+import { DateField } from '@/components/ops/Select';
 
 type Step = 'upload' | 'parsing' | 'review' | 'success';
 
@@ -188,14 +189,9 @@ export default function PoGeneratorTab({ organizationId }: { organizationId: str
                 value={parsedData.invoice_number || ''}
                 onChangeText={(v) => setParsedData({ ...parsedData, invoice_number: v })}
               />
-              <Field
-                label="Date"
-                style={{ flex: 1 }}
-                placeholder="YYYY-MM-DD"
-                value={parsedData.date || ''}
-                onChangeText={(v) => setParsedData({ ...parsedData, date: v })}
-                autoCapitalize="none"
-              />
+              <View style={{ flex: 1 }}>
+                <DateField label="Date" value={parsedData.date || ''} onChange={(v) => setParsedData({ ...parsedData, date: v })} />
+              </View>
             </View>
             <Text style={[st.totalLabel, { color: colors.textTertiary }]}>TOTAL AMOUNT</Text>
             <Text style={[st.total, { color: colors.primary }]}>

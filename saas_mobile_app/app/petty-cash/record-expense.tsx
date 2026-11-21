@@ -368,11 +368,11 @@ function ExpenseForm({
 
           <PcFieldGroup>
             <PcInlineField
-              label="Date (YYYY-MM-DD)"
+              label="Date"
               required
               value={expenseDate}
               onChangeText={setExpenseDate}
-              maxLength={10}
+              date={{ min: requestDate ? String(requestDate).slice(0, 10) : undefined, max: pettyCashToday() }}
               error={billBeforeRequest || badDate}
               hint={
                 billBeforeRequest

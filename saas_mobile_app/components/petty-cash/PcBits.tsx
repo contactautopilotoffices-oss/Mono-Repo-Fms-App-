@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import PressableScale from '@/components/ui/PressableScale';
 import { OC, OF, OR, shadowCard } from '@/components/ops/theme';
 import { PC_STATUS_META } from '@/services/pettyCashService';
+import { useDatePick } from '@/components/ops/Select';
 
 export function StatusPill({ status, label }: { status: string; label?: string }) {
   const meta = PC_STATUS_META[status] || { label: status, color: '#6B7280', bg: 'rgba(107,114,128,0.15)' };
@@ -47,7 +48,8 @@ export function PcLabel({ children, required }: { children: React.ReactNode; req
   );
 }
 
-export function PcField({ label, required, hint, style, ...input }: TextInputProps & { label: string; required?: boolean; hint?: string }) {
+export function PcField({ label, required, hint, style, date, ...input }: TextInputProps & { label: string; required?: boolean; hint?: string; /** Tap to pick a date (stores YYYY-MM-DD) instead of typing. */ date?: { min?: string; max?: string } }) {
+  if (date) return <PcDateBox label={label} required={required} hint={hint} value={String(input.value ?? '')} onChange={(v) => input.onChangeText?.(v)} min={date.min} max={date.max} disabled={input.editable === false} />;
   return (
     <View style={styles.fieldWrap}>
       <PcLabel required={required}>{label}</PcLabel>
@@ -82,8 +84,10 @@ export function PcInlineField({
   hint,
   error,
   style,
+  date,
   ...input
-}: TextInputProps & { label: string; required?: boolean; hint?: string; error?: boolean }) {
+}: TextInputProps & { label: string; required?: boolean; hint?: string; error?: boolean; /** Tap to pick a date (stores YYYY-MM-DD) instead of typing. */ date?: { min?: string; max?: string } }) {
+  if (date) return <PcDateInline label={label} required={required} hint={hint} error={error} value={String(input.value ?? '')} onChange={(v) => input.onChangeText?.(v)} min={date.min} max={date.max} />;
   return (
     <View style={styles.inlineWrap}>
       <Text style={[styles.inlineLabel, error && { color: OC.errorText }]}>
@@ -238,3 +242,41 @@ const styles = StyleSheet.create({
   notice: { flexDirection: 'row', gap: 8, borderRadius: 16, padding: 12, marginBottom: 12, alignItems: 'flex-start' },
   noticeText: { flex: 1, fontFamily: OF.body, fontWeight: '600', fontSize: 13, lineHeight: 18 },
 });
+
+/* Date rows: owner 2026-11-21 "check where dropdowns / pickers are needed" — never type YYYY-MM-DD. */
+function PcDateInline({ label, required, hint, error, value, onChange, min, max }: { label: string; required?: boolean; hint?: string; error?: boolean; value: string; onChange: (v: string) => void; min?: string; max?: string }) {
+  const pick = useDatePick({ value, onChange, minDate: min, maxDate: max });
+  return (
+    <Pressable onPress={pick.show} style={styles.inlineWrap} accessibilityRole="button" accessibilityLabel={`${label}: ${pick.nice || 'pick a date'}`}>
+      <Text style={[styles.inlineLabel, error && { color: OC.errorText }]}>
+        {label}
+        {required ? <Text style={{ color: OC.error }}> *</Text> : null}
+      </Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Text style={[styles.inlineInput, { flex: 1 }, !value && { color: OC.textSoft }]} numberOfLines={1}>
+          {pick.nice || value || 'Pick a date'}
+        </Text>
+        <Ionicons name="calendar-outline" size={18} color={OC.navy} />
+      </View>
+      {hint ? <Text style={[styles.hint, { marginTop: 2 }, error && { color: OC.errorText }]}>{hint}</Text> : null}
+      {pick.element}
+    </Pressable>
+  );
+}
+
+function PcDateBox({ label, required, hint, value, onChange, min, max, disabled }: { label: string; required?: boolean; hint?: string; value: string; onChange: (v: string) => void; min?: string; max?: string; disabled?: boolean }) {
+  const pick = useDatePick({ value, onChange, minDate: min, maxDate: max });
+  return (
+    <View style={styles.fieldWrap}>
+      <PcLabel required={required}>{label}</PcLabel>
+      <Pressable onPress={pick.show} disabled={disabled} style={[styles.input, { flexDirection: 'row', alignItems: 'center', gap: 8, opacity: disabled ? 0.6 : 1 }]} accessibilityRole="button" accessibilityLabel={`${label}: ${pick.nice || 'pick a date'}`}>
+        <Ionicons name="calendar-outline" size={17} color={OC.navy} />
+        <Text style={{ flex: 1, fontFamily: OF.body, fontWeight: '600', fontSize: 15, color: value ? OC.text : OC.textSoft }} numberOfLines={1}>
+          {pick.nice || value || 'Pick a date'}
+        </Text>
+      </Pressable>
+      {hint ? <Text style={styles.hint}>{hint}</Text> : null}
+      {pick.element}
+    </View>
+  );
+}
