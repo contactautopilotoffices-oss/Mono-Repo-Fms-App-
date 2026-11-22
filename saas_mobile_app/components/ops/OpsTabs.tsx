@@ -50,7 +50,7 @@ function TabPage({ title, sub, right, children, onRefresh, refreshing }: { title
 }
 
 /** Properties tab: ticket health per property; tap opens the property dashboard. */
-export function OpsPropertiesTab({ tickets, properties, onRefresh, refreshing }: { tickets: TicketsSummary; properties: OpsProperty[]; onRefresh: () => void; refreshing: boolean }) {
+export function OpsPropertiesTab({ tickets, properties, onRefresh, refreshing, onOpenProperty }: { tickets: TicketsSummary; properties: OpsProperty[]; onRefresh: () => void; refreshing: boolean; onOpenProperty?: (propertyId: string) => void }) {
   const router = useRouter();
   const byId = new Map(tickets.byProperty.map((t) => [t.propertyId, t]));
   return (
@@ -61,7 +61,7 @@ export function OpsPropertiesTab({ tickets, properties, onRefresh, refreshing }:
         const rate = t?.resolvedPct ?? 0;
         const color = t?.raised ? rateColor(rate) : OC.textSoft;
         return (
-          <OCard key={p.id} onPress={() => router.push(`/property/${p.id}/dashboard` as any)} style={s.propCard}>
+          <OCard key={p.id} onPress={() => (onOpenProperty ? onOpenProperty(p.id) : router.push(`/super-admin?property=${p.id}` as any))} style={s.propCard}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <Initials name={p.name} size={44} />
               <View style={{ flex: 1, marginLeft: 12 }}>

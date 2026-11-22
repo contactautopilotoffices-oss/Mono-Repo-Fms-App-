@@ -22,6 +22,7 @@ import QuickActionSpeedDial from '@/components/dashboard/QuickActionSpeedDial';
 import OmniSearchModal from '@/components/dashboard/OmniSearchModal';
 import TechDashboard from '@/components/dashboard/TechDashboard';
 import DepartmentConsole from '@/components/dashboard/DepartmentConsole';
+import { isOpsHomeRole, isPropertyAdminHome } from '@/hooks/useOpsDashboard';
 
 // ─── Role constants ────────────────────────────────────────────────────────────
 
@@ -123,6 +124,12 @@ export default function DashboardScreen() {
 
   if (effectiveRole === 'tenant') {
     return <Redirect href={`/property/${pid}/tenant`} />;
+  }
+
+  // Owner 2026-11-22: admins who have the Figma Ops home never see the old "Property Overview" screen.
+  // Every way here (property cards, switchers, Home on the bottom bar) opens that home on this property.
+  if ((effectiveRole === 'property_admin' || effectiveRole === 'org_admin') && (isOpsHomeRole(membership) || isPropertyAdminHome(membership))) {
+    return <Redirect href={(pid && pid !== 'all' ? `/super-admin?property=${pid}&at=${Date.now()}` : '/super-admin') as any} />;
   }
 
   const renderDashboardContent = () => {

@@ -1,5 +1,5 @@
 /** Ops Super Admin app shell: Home · Tickets · Scan · Properties · More (Figma 00_05 / 02_01). */
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
@@ -18,7 +18,7 @@ const TABS: OpsTab[] = ['home', 'tickets', 'properties', 'more'];
 
 export default function OpsShell() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ tab?: string; at?: string }>();
+  const params = useLocalSearchParams<{ tab?: string; at?: string; property?: string }>();
   const { user, membership } = useAuth();
   const [tab, setTab] = useState<OpsTab>('home');
   const [selectedPropertyId, setSelectedPropertyId] = useState<string | null>(null);
@@ -44,6 +44,23 @@ export default function OpsShell() {
     else if (t && TABS.includes(t)) setTab(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.tab, params.at]);
+
+  // /property/<id>/dashboard sends admins here with ?property=<id> (owner 2026-11-22: the old
+  // "Property Overview" screen is replaced by this home), so open Home on that property.
+  const appliedPropertyParam = useRef<string | null>(null);
+  useEffect(() => {
+    const pid = params.property;
+    const key = `${pid}|${params.at ?? ''}`;
+    if (!pid || appliedPropertyParam.current === key || !properties.some((p) => p.id === pid)) return;
+    appliedPropertyParam.current = key; // once per link, so it never pins the user to Home
+    setSelectedPropertyId(pid);
+    setTab('home');
+  }, [params.property, params.at, properties]);
+
+  const openProperty = (pid: string) => {
+    setSelectedPropertyId(pid);
+    setTab('home');
+  };
 
   const { data: unread = 0 } = useQuery({
     queryKey: ['ops', 'unread', user?.id],
@@ -96,7 +113,7 @@ export default function OpsShell() {
         />
       )}
       {tab === 'tickets' && <OpsTicketsScreen embedded propertyIdOverride={propertyMode ? selectedPropertyId : null} />}
-      {tab === 'properties' && <OpsPropertiesTab tickets={dash.data.tickets} properties={properties} onRefresh={dash.refetch} refreshing={dash.isRefetching} />}
+      {tab === 'properties' && <OpsPropertiesTab tickets={dash.data.tickets} properties={properties} onRefresh={dash.refetch} refreshing={dash.isRefetching} onOpenProperty={openProperty} />}
       {tab === 'more' && <OpsMoreTab propertyId={targetPid} isOrgSuperAdmin={isOrgSuperAdmin} propertyMode={propertyMode} />}
 
       <OpsBottomNav active={tab} onPress={onTab} />
