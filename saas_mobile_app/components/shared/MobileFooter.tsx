@@ -57,7 +57,7 @@ export default function MobileFooter({ activeTab: propActiveTab, onMorePress, mo
     { label: 'Notifications', icon: 'notifications-outline', action: () => {} },
   ];
 
-  const menuItems = moreMenuItems ?? defaultMoreMenuItems.filter((item) => !(isMst && item.route === 'flow-map'));
+  const menuItems = moreMenuItems ?? defaultMoreMenuItems;
 
   return (
     <View style={styles.container}>

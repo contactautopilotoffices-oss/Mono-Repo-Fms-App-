@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
 import {
-  ChevronRight, Ticket, Users, Briefcase, Check, Wrench, Tag, Route, Coffee, Zap, Gauge, Droplet, Box, FileText,
+  ChevronRight, Ticket, Users, Briefcase, Check, Wrench, Tag, Coffee, Zap, Gauge, Droplet, Box, FileText,
   IndianRupee, Wallet, TrendingUp, CalendarDays, UserRound, TriangleAlert, MessageCircle, ChartLine, Bot, Mic,
     Settings, LogOut, Search, Building2, X, PackageOpen,
 } from 'lucide-react-native';
@@ -101,7 +101,6 @@ export function OpsMoreTab({ propertyId, isOrgSuperAdmin, propertyMode = false }
           { label: 'Checklists', route: 'checklist', Icon: Check },
           { label: 'PPM', route: 'ppm', Icon: Wrench },
           { label: 'Assets', route: 'assets', Icon: Tag },
-          { label: 'Flow map', route: 'flow-map', Icon: Route },
           { label: 'Cafeteria', route: 'cafeteria', Icon: Coffee },
         ],
       },

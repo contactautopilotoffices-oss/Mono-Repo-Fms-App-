@@ -62,8 +62,6 @@ const property = {
   security: (propertyId: string) => ['security', propertyId] as const,
   /** Settings for a property */
   settings: (propertyId: string) => ['settings', propertyId] as const,
-  /** Flow map for a property */
-  flowMap: (propertyId: string) => ['flow-map', propertyId] as const,
   /** Electricity readings for a property */
   electricity: (propertyId: string) => ['electricity', propertyId] as const,
   /** Electricity analytics for a property */

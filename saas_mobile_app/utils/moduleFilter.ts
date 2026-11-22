@@ -4,7 +4,6 @@
  */
 const ROUTE_MODULE_MAP: Record<string, string> = {
   tickets: 'ticketing',
-  'flow-map': 'viewer',
   reports: 'analytics',
   ppm: 'analytics',
   stock: 'procurement',

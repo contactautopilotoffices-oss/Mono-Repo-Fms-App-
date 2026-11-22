@@ -46,7 +46,6 @@ import {
   Zap,
   Droplets,
   Package,
-  ArrowUpCircle,
   FileText,
   Settings,
   LogOut,
@@ -128,7 +127,6 @@ type NavItem = {
 const NAV_ITEMS: NavItem[] = [
   { label: 'Dashboard',         route: 'dashboard',    icon: LayoutDashboard, domain: 'dashboards' },
   { label: 'Tickets',           route: 'tickets',      icon: Ticket,          domain: 'tickets' },
-  { label: 'Flow Map',          route: 'flow-map',     icon: ArrowUpCircle,   domain: 'tickets' },
   { label: 'User Directory',    route: 'users',        icon: Users,           domain: 'users' },
   { label: 'Visitors',          route: 'visitors',     icon: UserCheck,       domain: 'visitors' },
   { label: 'Security',          route: 'security',     icon: Shield,          domain: 'security' },
@@ -147,7 +145,7 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 const NAV_SECTIONS: { label: string; routes: string[] }[] = [
-  { label: 'OPERATIONS', routes: ['dashboard', 'tickets', 'flow-map', 'users', 'visitors', 'security', 'rooms'] },
+  { label: 'OPERATIONS', routes: ['dashboard', 'tickets', 'users', 'visitors', 'security', 'rooms'] },
   { label: 'UTILITIES',  routes: ['diesel', 'electricity', 'water', 'cafeteria', 'stock', 'procurement', 'checklist', 'ppm', 'escalation', 'reports'] },
 ];
 
@@ -484,7 +482,7 @@ export default function PropertyLayout() {
   // Native stack for everything inside the property: push/pop animate and iOS
   // edge-swipe-back works (was <Slot/>: instant swaps, no swipe-back).
   // fullScreenGestureEnabled stays off: full-width back swipes would fight the
-  // horizontal gestures inside screens (flow-map drag, swipe cards, pagers).
+  // horizontal gestures inside screens (swipe cards, pagers).
   const stackScreenOptions = useMemo(
     () => ({
       headerShown: false,

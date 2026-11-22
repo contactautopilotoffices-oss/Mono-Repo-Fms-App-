@@ -33,7 +33,7 @@ import { useTheme } from '@/context';
 import { Colors } from '@/constants/Colors';
 import TicketListItem from '@/components/tickets/TicketListItem';
 import TicketRow from '@/components/tickets/list/TicketRow';
-import { ChevronLeft, Plus, Activity, Calendar, Filter, ChevronDown, X as XIcon, Ticket as TicketIcon } from 'lucide-react-native';
+import { ChevronLeft, Plus, Calendar, Filter, ChevronDown, X as XIcon, Ticket as TicketIcon } from 'lucide-react-native';
 import { OpsEmpty, OpsState, stateKind } from '@/components/ops/States';
 import { OC, OF, shadowCard } from '@/components/ops/theme';
 import { FilterBar } from '@/components/ops/Filters';
@@ -166,8 +166,6 @@ function customRangeLabel(from: string, to: string): string {
   return 'All Time';
 }
 
-/** Web TicketsView hides its "Live Flow Map" button for these org roles. */
-const FLOW_MAP_HIDDEN_ORG_ROLES = ['org_super_admin', 'master_admin', 'owner'];
 
 const MATERIAL_FILTERS: { key: MaterialFilter; label: string }[] = [
   { key: 'all', label: 'All' },
@@ -322,11 +320,6 @@ function TicketsScreen() {
     properties: membership?.properties ?? [],
   }), [authUser?.id, authUser?.user_metadata?.is_master_admin, membership?.org_id, membership?.org_role, membership?.properties]);
 
-  // "Live Flow Map" shortcut: same rule as web TicketsView (a single property, and not
-  // an org super admin / master admin / owner). Requesters use their own requests screen.
-  const propertyRole = String(membership?.properties?.find((p: any) => p.id === propertyId)?.role ?? '').toLowerCase();
-  const canSeeFlowMap = isValidProperty && propertyId !== 'all' && !isTenant && propertyRole !== 'super_tenant' &&
-    !FLOW_MAP_HIDDEN_ORG_ROLES.includes(String(membership?.org_role ?? '').toLowerCase());
 
   // Ids of the properties this screen shows ('all' = every membership property).
   // Memoised so the queries below key on the ids themselves, not on `membership`
@@ -1009,11 +1002,6 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                 {isNeedsAttentionMode ? 'Critical, tenant & stale tickets' : countsReady ? `${statusCounts[statusFilter] ?? 0} ${statusFilter === 'all' ? 'requests' : (FILTER_TABS.find((t) => t.key === statusFilter)?.label ?? '').toLowerCase()}${statusCounts.sla ? ` · ${statusCounts.sla} past SLA` : ''}` : 'Loading counts…'}
               </Text>
             </View>
-            {canSeeFlowMap ? (
-              <Pressable onPress={() => router.push(`/property/${propertyId}/flow-map`)} style={[tl.round, { marginRight: 10 }]} accessibilityLabel="Live Flow Map">
-                <Activity size={20} color={OC.primaryDark} />
-              </Pressable>
-            ) : null}
             <Pressable onPress={() => setShowCreateModal(true)} style={[tl.round, { backgroundColor: OC.navy }]} accessibilityLabel="Raise a request">
               <Plus size={22} color="#fff" />
             </Pressable>
