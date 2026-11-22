@@ -226,10 +226,42 @@ async function ticketsSection(admin: Admin, ids: string[], period: "today" | "mo
     .map(([propertyId, v]) => ({ propertyId, name: nameOf.get(propertyId) || "Property", ...v, resolvedPct: pct(v.resolved, v.raised) }))
     .sort((a, b) => b.raised - a.raised || b.resolvedPct - a.resolvedPct);
 
+  // Live backlog (owner 2026-11-22: "All clear" showed while 10 tickets were open). Everything still
+  // waiting right now, whatever day it was raised; the period numbers above stay for raised / resolved.
+  const backlogRows = await rows<any>(
+    admin
+      .from("tickets")
+      .select("id, title, status, priority, property_id, created_at, assigned_to, sla_deadline, sla_breached")
+      .in("property_id", ids)
+      .not("status", "in", `(${RESOLVED.join(",")})`)
+      .order("created_at", { ascending: true })
+      .range(0, ROW_CAP - 1),
+  );
+  const nowIso = new Date().toISOString();
+  const now = { open: 0, inProgress: 0, review: 0, urgent: 0, pastSla: 0 };
+  const nowByProp = new Map<string, { open: number; urgent: number }>();
+  for (const id of ids) nowByProp.set(id, { open: 0, urgent: 0 });
+  for (const r of backlogRows) {
+    const st = String(r.status || "");
+    const p = nowByProp.get(r.property_id);
+    if (OPEN.includes(st)) { now.open++; if (p) p.open++; }
+    else if (IN_PROGRESS.includes(st)) { now.inProgress++; if (p) p.open++; }
+    else if (st === "pending_validation") now.review++;
+    else continue; // unknown status: not counted
+    if (isUrgentOpen(r)) { now.urgent++; if (p) p.urgent++; }
+    // Same rule as the web / app "SLA breached" filter: past deadline or flagged, still active.
+    if (st !== "pending_validation" && ((r.sla_deadline && r.sla_deadline < nowIso) || r.sla_breached === true)) now.pastSla++;
+  }
+  for (const bp of byProperty) {
+    const n = nowByProp.get(bp.propertyId);
+    if (n) { bp.open = n.open; bp.critical = n.urgent; }
+  }
+
   let topOpen: any[] = [];
   if (single) {
-    const openRows = list
-      .filter((r) => !isResolved(r.status))
+    // Most urgent first, then the oldest, from the live backlog (not only today's tickets).
+    const openRows = backlogRows
+      .filter((r) => r.status !== "pending_validation")
       .sort((a, b) => (PRIORITY_RANK[String(a.priority).toLowerCase()] ?? 9) - (PRIORITY_RANK[String(b.priority).toLowerCase()] ?? 9))
       .slice(0, 3);
     const userIds = [...new Set(openRows.map((r) => r.assigned_to).filter(Boolean))];
@@ -250,12 +282,16 @@ async function ticketsSection(admin: Admin, ids: string[], period: "today" | "mo
   }
 
   return {
+    // In the period (today / this month):
     raised: list.length,
     resolved,
-    open: open + inProgress,
-    critical,
-    inProgress,
-    review,
+    // Waiting right now, whatever day raised (open includes in progress, as before):
+    open: now.open + now.inProgress,
+    critical: now.urgent,
+    inProgress: now.inProgress,
+    review: now.review,
+    pastSla: now.pastSla,
+    raisedOpen: open + inProgress,
     resolvedPct: pct(resolved, list.length),
     avgResolveHours: resolveCount ? Math.round((resolveHours / resolveCount) * 10) / 10 : null,
     byProperty,

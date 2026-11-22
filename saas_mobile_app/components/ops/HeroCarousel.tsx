@@ -277,15 +277,10 @@ function PropertyTicketsHero({ name, t, period, onPeriod, onOpen }: { name: stri
               <CircleCheck size={20} color={OC.heroGreen} />
             </View>
             <View style={{ flex: 1 }}>
+              {/* topOpen is the live backlog (server 2026-11-22), so empty means nothing is waiting at all. */}
               <Text style={s.emptyTitle}>No open tickets</Text>
-              <Text style={s.emptySub} numberOfLines={1}>{period === 'today' ? 'Nothing waiting today' : 'Nothing waiting this month'}</Text>
+              <Text style={s.emptySub} numberOfLines={1}>Nothing waiting at this property</Text>
             </View>
-            {period === 'today' ? (
-              <Tap onPress={() => onPeriod('month')} style={({ pressed }) => [s.emptyBtn, pressed && { opacity: 0.7 }]} hitSlop={6} accessibilityRole="button">
-                <CalendarDays size={13} color="#fff" />
-                <Text style={s.emptyBtnText}>This month</Text>
-              </Tap>
-            ) : null}
           </View>
         ) : (
           list.map((tk, i) => (
@@ -306,7 +301,7 @@ function PropertyTicketsHero({ name, t, period, onPeriod, onOpen }: { name: stri
       {/* Figma "2 waiting for your review": a property admin cannot validate (tenant / client does, web
           POST /api/tickets/[id]/validate), so this counts tickets awaiting the tenant's sign-off. */}
       <HeroFooter
-        left={t.review > 0 ? `${t.review} awaiting tenant sign-off` : more > 0 ? `${more} more open tickets` : ''}
+        left={(t.pastSla ?? 0) > 0 ? `${t.pastSla} past SLA${more > 0 ? ` · ${more} more open` : ''}` : t.review > 0 ? `${t.review} awaiting tenant sign-off` : more > 0 ? `${more} more open tickets` : ''}
         right="View all"
         onRight={onOpen}
       />

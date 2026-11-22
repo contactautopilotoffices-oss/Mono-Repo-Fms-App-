@@ -84,15 +84,20 @@ export default function OpsHome({
   // Petty cash with no wallets moves to a slim row at the bottom (only once loaded, so tiles do not jump while loading).
   const pcEmpty = !isLoading && !error && !data.pettyCash.available;
 
+  // Owner 2026-11-22: "All clear" showed with 10 open tickets — it only counted tickets raised today.
+  // Now it reads the live backlog and today's checklists, worst first, and opens the screen it names.
   const propertyStatus = useMemo(() => {
     if (!propertyMode || isLoading || error || !data?.tickets) return null;
     const t = data.tickets;
+    const c = data.checklists;
     const waiting = (t.open ?? 0) + (t.review ?? 0);
-    const when = period === 'today' ? 'today' : 'this month';
-    if (t.critical > 0) return { label: `${t.critical} critical`, tone: 'bad' as const };
-    if (waiting > 0) return { label: `${waiting} open ${when}`, tone: 'warn' as const };
-    return { label: 'All clear', tone: 'good' as const };
-  }, [propertyMode, isLoading, error, data?.tickets, period]);
+    const n = (v: number, one: string, many: string) => `${v} ${v === 1 ? one : many}`;
+    if ((t.pastSla ?? 0) > 0) return { label: `${t.pastSla} past SLA`, tone: 'bad' as const, screen: 'tickets' };
+    if (t.critical > 0) return { label: `${t.critical} urgent open`, tone: 'bad' as const, screen: 'tickets' };
+    if (waiting > 0) return { label: n(waiting, 'open ticket', 'open tickets'), tone: 'warn' as const, screen: 'tickets' };
+    if (c?.available && c.missed > 0) return { label: n(c.missed, 'checklist missed', 'checklists missed'), tone: 'warn' as const, screen: 'checklists' };
+    return { label: 'All clear', tone: 'good' as const, screen: 'tickets' };
+  }, [propertyMode, isLoading, error, data?.tickets, data?.checklists]);
 
   // One-time hint under "+" (audit 2026-11-20: the button had no label, new users did not know what it opens).
   const [showPlusHint, setShowPlusHint] = useState(false);
@@ -177,7 +182,7 @@ export default function OpsHome({
               canSwitch={properties.length > 1}
               onSwitch={() => setSwitchOpen(true)}
               status={propertyStatus}
-              onStatus={() => drill('tickets')}
+              onStatus={() => drill(propertyStatus?.screen ?? 'tickets')}
             />
           </View>
         ) : (

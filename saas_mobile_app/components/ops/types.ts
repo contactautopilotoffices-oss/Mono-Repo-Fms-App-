@@ -33,12 +33,17 @@ export interface TicketItem {
 }
 
 export interface TicketsSummary {
+  /** Raised / resolved in the period (today or this month). */
   raised: number;
   resolved: number;
+  /** Waiting right now, whatever day raised (includes in progress). Server 2026-11-22; older servers sent the period count. */
   open: number;
+  /** Urgent / high / critical tickets still open right now (web "urgent_open" rule). */
   critical: number;
   inProgress: number;
   review: number;
+  /** Still active and past the SLA deadline (or flagged breached). */
+  pastSla?: number;
   resolvedPct: number;
   avgResolveHours: number | null;
   byProperty: TicketsByProperty[];
