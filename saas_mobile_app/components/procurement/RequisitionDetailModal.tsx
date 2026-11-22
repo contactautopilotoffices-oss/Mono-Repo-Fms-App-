@@ -269,6 +269,16 @@ export default function RequisitionDetailModal({ visible, requisition: requisiti
             <InfoRow label="PO number" value={`#${requisition.po_info.po_number}`} />
             <InfoRow label="Vendor" value={requisition.po_info.vendor_name || 'N/A'} />
             <InfoRow label="PO value" value={formatINR(requisition.po_info.total_po_amount)} />
+            {requisition.po_info.expected_delivery_date ? (
+              <InfoRow label="Expected delivery" value={new Date(requisition.po_info.expected_delivery_date).toLocaleDateString('en-GB')} />
+            ) : null}
+            {requisition.po_info.file_url ? (
+              <TouchableOpacity onPress={() => openStoredFile(requisition.po_info.file_url)} style={[ui.row, { marginTop: 8 }]} accessibilityRole="link">
+                <Ionicons name="document-attach-outline" size={16} color={ACCENT} />
+                <Text style={{ color: toneText(ACCENT, palette.isDark), fontWeight: '700', marginLeft: 6 }} numberOfLines={1}>{requisition.po_info.file_name || 'View PO document'}</Text>
+              </TouchableOpacity>
+            ) : null}
+            {requisition.po_info.notes ? <Text style={{ color: palette.subtext, fontSize: 12, marginTop: 6, fontStyle: 'italic' }}>"{requisition.po_info.notes}"</Text> : null}
           </View>
         ) : null}
 

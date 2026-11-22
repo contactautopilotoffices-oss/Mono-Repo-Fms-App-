@@ -451,6 +451,24 @@ export async function submitForApproval(id: string, input: {
 }
 
 /**
+ * PATCH /api/procurement/requisitions/[id] action=issue_po (web handleIssuePo): approved → ordered.
+ * Same fields as web; the PO file is optional (.pdf / .png / .jpg / .jpeg / .xlsx).
+ */
+export async function issuePurchaseOrder(id: string, input: {
+  poNumber: string; vendorName: string; totalPoAmount: string; expectedDeliveryDate?: string; poNotes?: string; poFile?: PickedFile | null;
+}): Promise<{ success: boolean; requisition: MonthlyRequisition }> {
+  const form = new FormData();
+  form.append('action', 'issue_po');
+  form.append('po_number', input.poNumber.trim());
+  form.append('vendor_name', input.vendorName.trim());
+  form.append('total_po_amount', input.totalPoAmount);
+  form.append('expected_delivery_date', input.expectedDeliveryDate || '');
+  form.append('po_notes', input.poNotes || '');
+  if (input.poFile) appendFile(form, 'po_file', input.poFile);
+  return multipart(`/api/procurement/requisitions/${id}`, 'PATCH', form, 'Failed to issue Purchase Order');
+}
+
+/**
  * PATCH /api/procurement/requisitions/[id]/approve.
  * `reviewedRevision` is the comparison file revision the approver was looking at; the server
  * refuses the decision with 409 (RequisitionApiError.status) if procurement replaced the file since.

@@ -14,6 +14,7 @@ import {
   siteNotesOf,
   siteVendorQuotation,
 } from "../../_lib/requisitionApproval";
+import { notifyRequisitionPoIssued } from "../../_lib/poIssuedNotifications";
 
 /**
  * Single monthly requisition — mirror of web app/api/procurement/requisitions/[id]/route.ts.
@@ -21,8 +22,9 @@ import {
  * GET    detail (web: no auth; mobile: property access).
  * PATCH  multipart action=submit_for_approval (procurement attaches quote + notes + approver
  *        → pending_approval), only before the requisition was first sent; a quote already sent
- *        is replaced through /requisitions/reapproval (web PR #174). action=issue_po is not
- *        available on mobile.
+ *        is replaced through /requisitions/reapproval (web PR #174). action=issue_po (approved
+ *        → ordered, PO number / vendor / amount / delivery date / notes / optional po_file, then
+ *        the PO-issued email + WhatsApp alerts), as web.
  * DELETE owner, master admin, procurement / admin org role, or property admin / manager.
  */
 
@@ -108,14 +110,14 @@ export async function PATCH(request: NextRequest, { params }: Params) {
 
     const formData = await request.formData();
     const action = String(formData.get("action") || "") || "submit_for_approval";
-    if (action === "issue_po") {
-      return NextResponse.json({ error: "Issuing a PO is not available on mobile. Use the web app." }, { status: 400 });
-    }
-    if (action !== "submit_for_approval") {
+    if (!["issue_po", "submit_for_approval"].includes(action)) {
       return NextResponse.json({ error: "Invalid requisition action." }, { status: 400 });
     }
+    if (action === "issue_po" && existing.status !== "approved") {
+      return NextResponse.json({ error: "Review and approve this requisition before issuing a PO." }, { status: 409 });
+    }
     // A quote already sent is replaced through the re-approval route, which flags the change for the approver.
-    if (!ELIGIBLE_FOR_APPROVAL.includes(existing.status)) {
+    if (action === "submit_for_approval" && !ELIGIBLE_FOR_APPROVAL.includes(existing.status)) {
       return NextResponse.json({ error: "This requisition was already sent for approval. Use Replace Comparison File to upload a corrected file." }, { status: 409 });
     }
 
@@ -137,6 +139,10 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     let vendorQuotationData: any = siteVendorQuotation(existing);
     let approverInfoData: any = existingNotesObj.approver_info || null;
     const poInfoData: any = existingNotesObj.po_info || null;
+
+    if (action === "issue_po") {
+      return issuePurchaseOrder({ admin, id, existing, formData, existingNotesObj, vendorQuotationData, approverInfoData, poInfoData, propertyObj, uploaderObj });
+    }
 
     const vendorName = (String(formData.get("vendor_name") || "") || vendorQuotationData?.vendor_name || "").trim() || "Vendor Quote";
     const totalQuotedAmount = parseFloat(String(formData.get("total_quoted_amount") || "0"))
@@ -243,6 +249,105 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     console.error("[saas-mobile-server] requisition PATCH error:", err);
     return NextResponse.json({ error: "Internal server error", details: err?.message }, { status: 500 });
   }
+}
+
+/**
+ * action=issue_po — web [id] PATCH `issue_po` branch, unchanged: the requisition must be
+ * approved (checked by the caller); PO number / vendor / amount / delivery date / notes are taken
+ * as sent (vendor and amount fall back to the quote, then the site estimate); an optional po_file
+ * goes to the procurement_requisitions bucket and is saved as the web-style relative
+ * /api/storage/... link; status becomes `ordered`; then the PO-issued email + WhatsApp alerts.
+ */
+async function issuePurchaseOrder(input: {
+  admin: ReturnType<typeof createAdminClient>;
+  id: string;
+  existing: any;
+  formData: FormData;
+  existingNotesObj: any;
+  vendorQuotationData: any;
+  approverInfoData: any;
+  poInfoData: any;
+  propertyObj: any;
+  uploaderObj: any;
+}) {
+  const { admin, id, existing, formData, existingNotesObj, vendorQuotationData, approverInfoData, propertyObj, uploaderObj } = input;
+  const existingPo = input.poInfoData;
+
+  const poNumber = String(formData.get("po_number") || "");
+  const vendorName = String(formData.get("vendor_name") || "") || vendorQuotationData?.vendor_name || "";
+  const totalPoAmount = parseFloat(
+    String(formData.get("total_po_amount") || "")
+      || String(vendorQuotationData?.total_quoted_amount ?? existingNotesObj.total_estimated_amount ?? existing.total_estimated_amount ?? 0)
+  );
+  const expectedDeliveryDate = String(formData.get("expected_delivery_date") || "");
+  const poNotes = String(formData.get("po_notes") || "");
+  const poFileRaw = formData.get("po_file");
+  const poFile = poFileRaw instanceof File && poFileRaw.size > 0 ? poFileRaw : null;
+
+  let poFileUrl = existingPo?.file_url || "";
+  let poFileName = existingPo?.file_name || "";
+  if (poFile) {
+    const poPath = `${existing.organization_id}/${existing.property_id}/po_${Date.now()}_${poFile.name}`;
+    const { data: uploadData, error: poUploadErr } = await admin.storage
+      .from(REQUISITION_BUCKET)
+      .upload(poPath, Buffer.from(await poFile.arrayBuffer()), { upsert: true, contentType: poFile.type || "application/octet-stream" });
+    if (!poUploadErr && uploadData) {
+      poFileUrl = `/api/storage/${REQUISITION_BUCKET}/${uploadData.path}`;
+      poFileName = poFile.name;
+    }
+  }
+
+  const poInfoData = {
+    po_number: poNumber,
+    vendor_name: vendorName,
+    total_po_amount: totalPoAmount,
+    expected_delivery_date: expectedDeliveryDate,
+    notes: poNotes,
+    file_url: poFileUrl,
+    file_name: poFileName,
+    issued_at: new Date().toISOString(),
+  };
+
+  const mergedNotes = JSON.stringify({
+    ...existingNotesObj,
+    vendor_quotation: vendorQuotationData,
+    approver_info: approverInfoData,
+    po_info: poInfoData,
+    updated_at: new Date().toISOString(),
+  });
+
+  // Optimistic concurrency, as web.
+  const { data: updatedRecord, error: updateError } = await admin
+    .from("property_monthly_requisitions")
+    .update({ status: "ordered", notes: mergedNotes, updated_at: new Date().toISOString() })
+    .eq("id", id).eq("organization_id", existing.organization_id)
+    .eq("status", existing.status).eq("updated_at", existing.updated_at)
+    .select("*")
+    .maybeSingle();
+  if (updateError || !updatedRecord) {
+    return NextResponse.json({ error: "Requisition changed or could not be updated. Refresh and retry." }, { status: 409 });
+  }
+
+  // Web sends these without waiting; awaited here so a serverless runtime does not drop them.
+  // The helper never throws.
+  await notifyRequisitionPoIssued({
+    requisition: existing,
+    propertyName: propertyObj?.name || "Site Property",
+    uploader: uploaderObj || null,
+    poInfo: poInfoData,
+  });
+
+  return NextResponse.json({
+    success: true,
+    requisition: {
+      ...updatedRecord,
+      property: propertyObj || null,
+      uploader: uploaderObj || null,
+      vendor_quotation: vendorQuotationData,
+      approver_info: approverInfoData,
+      po_info: poInfoData,
+    },
+  });
 }
 
 export async function DELETE(request: NextRequest, { params }: Params) {

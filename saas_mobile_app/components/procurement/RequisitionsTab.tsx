@@ -15,10 +15,11 @@
  *  - Replace File (re-approval, web PR #174): procurement role, once a quote was sent and the
  *    site is pending / rejected / approved (approved only until a delivery challan arrives).
  *  - Review & Approve: designated approver or org super admin / master admin, while pending_approval.
+ *  - Issue PO: procurement role, while approved (approved → ordered; site alerted on WhatsApp + email).
  *  - Delivery Challan: property admin or ops super admin, once approved / ordered.
  *  - Delete: owner, super admin or procurement.
  *  - Export .xlsx: everyone.
- * Issue PO is not on mobile. Site Prices / Budgets admin / Export Master stay hidden
+ * Site Prices / Budgets admin / Export Master stay hidden
  * (web SHOW_LEGACY_PER_PROPERTY_CONTROLS = false).
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -52,6 +53,7 @@ import RequisitionDetailModal from './RequisitionDetailModal';
 import RequisitionQuoteModal from './RequisitionQuoteModal';
 import RequisitionReapprovalModal from './RequisitionReapprovalModal';
 import DeliveryChallanModal from './DeliveryChallanModal';
+import RequisitionIssuePoModal from './RequisitionIssuePoModal';
 import { toneText } from './CatalogUi';
 import DropdownPicker from '@/components/ui/DropdownPicker';
 
@@ -96,6 +98,7 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
   const [quoteReq, setQuoteReq] = useState<MonthlyRequisition | null>(null);
   const [showBulk, setShowBulk] = useState(false);
   const [challanReq, setChallanReq] = useState<MonthlyRequisition | null>(null);
+  const [poReq, setPoReq] = useState<MonthlyRequisition | null>(null);
   // Replace Comparison File: opened from a row (target set) or from the toolbar (picker).
   const [showReplace, setShowReplace] = useState(false);
   const [replaceTarget, setReplaceTarget] = useState<ReplaceableUpload | null>(null);
@@ -213,6 +216,8 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
   };
   const canDeleteReq = (r: MonthlyRequisition) =>
     Boolean(userId && (userId === r.uploaded_by || userId === r.uploader?.id)) || Boolean(isSuperAdmin) || Boolean(isProcurementRole);
+  // Web: procurement role (procurement / org super admin / ops super admin / master admin) on an approved row.
+  const canIssuePo = (r: MonthlyRequisition) => canQuote && r.status === 'approved';
   const canChallan = (r: MonthlyRequisition) => (isPropertyAdmin || isOpsSuperAdmin) && (r.status === 'approved' || r.status === 'ordered');
 
   // Web canReplaceFile: a sent comparison file can be replaced until a PO is issued or an
@@ -389,6 +394,9 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
           ) : null}
           {canReplaceFile(r) ? (
             <Btn small icon="refresh" label="Replace File" color="#B45309" onPress={() => openReplaceForRow(r)} />
+          ) : null}
+          {canIssuePo(r) ? (
+            <Btn small icon="cart-outline" label="Issue PO" color="#1D4E56" onPress={() => setPoReq(r)} />
           ) : null}
           {canChallan(r) ? (
             <Btn small icon="car-outline" label="Delivery Challan" color="#F59E0B" onPress={() => setChallanReq(r)} />
@@ -571,6 +579,14 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
         onRetryApprovers={fetchApprovers}
         palette={palette}
         onClose={() => setShowReplace(false)}
+        onDone={() => invalidateRequisitions()}
+      />
+
+      <RequisitionIssuePoModal
+        visible={!!poReq}
+        requisition={poReq}
+        palette={palette}
+        onClose={() => setPoReq(null)}
         onDone={() => invalidateRequisitions()}
       />
 
