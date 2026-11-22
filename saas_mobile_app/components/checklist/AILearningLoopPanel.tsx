@@ -46,7 +46,7 @@ function StatusBadge({ status }: { status: string | null }) {
   const meta = STATUS_BADGE[s] || { label: (status || 'UNKNOWN').toUpperCase(), bg: '#F1F5F9', fg: '#475569' };
   return (
     <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: meta.bg }}>
-      <Text style={{ fontSize: 9, fontFamily: 'Urbanist-ExtraBold', color: meta.fg }}>{meta.label}</Text>
+      <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: meta.fg }}>{meta.label}</Text>
     </View>
   );
 }
@@ -222,7 +222,7 @@ export default function AILearningLoopPanel({ propertyId }: { propertyId: string
             <Brain size={20} color="#FFFFFF" />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 16, fontFamily: 'Urbanist-ExtraBold', color: colors.text }}>Checklist AI Learning Loop</Text>
+            <Text style={{ fontSize: 16, fontFamily: 'Urbanist-Bold', color: colors.text }}>Checklist AI Learning Loop</Text>
             <Text style={{ fontSize: 12, fontFamily: 'Urbanist-Medium', color: colors.textSecondary, marginTop: 4, lineHeight: 17 }}>
               When a checker marks an AI verdict right or wrong, or adds a note, it becomes a standing rule. The vision model follows these rules on every future photo audit.
             </Text>
@@ -239,7 +239,7 @@ export default function AILearningLoopPanel({ propertyId }: { propertyId: string
                 <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#065F46', textTransform: 'uppercase' }}>Human Agreement</Text>
                 <Gauge size={14} color="#059669" />
               </View>
-              <Text style={{ fontSize: 22, fontFamily: 'Urbanist-ExtraBold', color: '#022C22' }}>{overview.agreement_rate}%</Text>
+              <Text style={{ fontSize: 22, fontFamily: 'Urbanist-Bold', color: '#022C22' }}>{overview.agreement_rate}%</Text>
               <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Medium', color: '#047857' }}>
                 {overview.judged_right} confirmed / {overview.judged_right + overview.judged_wrong} checks
               </Text>
@@ -249,7 +249,7 @@ export default function AILearningLoopPanel({ propertyId }: { propertyId: string
                 <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#4C1D95', textTransform: 'uppercase' }}>Active Rules</Text>
                 <Sparkles size={14} color="#7C3AED" />
               </View>
-              <Text style={{ fontSize: 22, fontFamily: 'Urbanist-ExtraBold', color: '#2E1065' }}>{overview.active_rules}</Text>
+              <Text style={{ fontSize: 22, fontFamily: 'Urbanist-Bold', color: '#2E1065' }}>{overview.active_rules}</Text>
               <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Medium', color: '#6D28D9' }}>Added to vision prompts</Text>
             </View>
             <View style={[tileStyle, { backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }]}>
@@ -257,7 +257,7 @@ export default function AILearningLoopPanel({ propertyId }: { propertyId: string
                 <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#78350F', textTransform: 'uppercase' }}>Needs Review</Text>
                 <AlertTriangle size={14} color="#D97706" />
               </View>
-              <Text style={{ fontSize: 22, fontFamily: 'Urbanist-ExtraBold', color: '#451A03' }}>{overview.pending_queue_count}</Text>
+              <Text style={{ fontSize: 22, fontFamily: 'Urbanist-Bold', color: '#451A03' }}>{overview.pending_queue_count}</Text>
               <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Medium', color: '#B45309' }}>Score below 75 or unverified</Text>
             </View>
             <View style={[tileStyle, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}>
@@ -265,7 +265,7 @@ export default function AILearningLoopPanel({ propertyId }: { propertyId: string
                 <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#1E3A8A', textTransform: 'uppercase' }}>Rules Learned</Text>
                 <GraduationCap size={14} color="#2563EB" />
               </View>
-              <Text style={{ fontSize: 22, fontFamily: 'Urbanist-ExtraBold', color: '#172554' }}>{overview.total_rules}</Text>
+              <Text style={{ fontSize: 22, fontFamily: 'Urbanist-Bold', color: '#172554' }}>{overview.total_rules}</Text>
               <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Medium', color: '#1D4ED8' }}>Corrections for this property</Text>
             </View>
           </View>
@@ -287,12 +287,12 @@ export default function AILearningLoopPanel({ propertyId }: { propertyId: string
               style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: active ? '#7C3AED' : colors.border, backgroundColor: active ? '#7C3AED' : colors.card }}
             >
               {t === 'rules' ? <Sparkles size={13} color={active ? '#FFFFFF' : colors.textSecondary} /> : <Eye size={13} color={active ? '#FFFFFF' : colors.textSecondary} />}
-              <Text style={{ fontSize: 11, fontFamily: 'Urbanist-ExtraBold', color: active ? '#FFFFFF' : colors.text, textTransform: 'uppercase' }}>
+              <Text style={{ fontSize: 11, fontFamily: 'Urbanist-Bold', color: active ? '#FFFFFF' : colors.text, textTransform: 'uppercase' }}>
                 {t === 'rules' ? 'Learned Rules' : 'Review Queue'}
               </Text>
               {count > 0 && (
                 <View style={{ paddingHorizontal: 6, borderRadius: 999, backgroundColor: active ? 'rgba(255,255,255,0.25)' : '#FEF3C7' }}>
-                  <Text style={{ fontSize: 10, fontFamily: 'Urbanist-ExtraBold', color: active ? '#FFFFFF' : '#92400E' }}>{count}</Text>
+                  <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: active ? '#FFFFFF' : '#92400E' }}>{count}</Text>
                 </View>
               )}
             </TouchableOpacity>
@@ -324,7 +324,7 @@ export default function AILearningLoopPanel({ propertyId }: { propertyId: string
         filteredRules.length === 0 ? (
           <View style={[card, { alignItems: 'center', paddingVertical: 32, gap: 6 }]}>
             <ShieldCheck size={32} color="#10B981" />
-            <Text style={{ fontSize: 14, fontFamily: 'Urbanist-ExtraBold', color: colors.text }}>No learned rules yet</Text>
+            <Text style={{ fontSize: 14, fontFamily: 'Urbanist-Bold', color: colors.text }}>No learned rules yet</Text>
             <Text style={{ fontSize: 12, fontFamily: 'Urbanist-Medium', color: colors.textSecondary, textAlign: 'center' }}>
               When checkers correct AI verdicts or add notes, they appear here as standing rules.
             </Text>
@@ -334,7 +334,7 @@ export default function AILearningLoopPanel({ propertyId }: { propertyId: string
             <View key={rule.id} style={[card, { gap: 10, opacity: rule.is_active ? 1 : 0.6 }]}>
               <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
                 <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={{ fontSize: 14, fontFamily: 'Urbanist-ExtraBold', color: colors.text }}>{rule.parameter_name}</Text>
+                  <Text style={{ fontSize: 14, fontFamily: 'Urbanist-Bold', color: colors.text }}>{rule.parameter_name}</Text>
                   <Text style={{ fontSize: 11, fontFamily: 'Urbanist-Bold', color: '#6D28D9' }}>Step: {rule.step_title}</Text>
                   <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Medium', color: colors.textTertiary }}>
                     By {rule.author} · {formatRelativeTime(rule.created_at)}
@@ -350,7 +350,7 @@ export default function AILearningLoopPanel({ propertyId }: { propertyId: string
               </View>
 
               <View style={{ padding: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, gap: 6 }}>
-                <Text style={{ fontSize: 10, fontFamily: 'Urbanist-ExtraBold', color: colors.textSecondary, textTransform: 'uppercase' }}>What the checker added</Text>
+                <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: colors.textSecondary, textTransform: 'uppercase' }}>What the checker added</Text>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                   <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Medium', color: colors.textTertiary }}>AI:</Text>
                   <StatusBadge status={rule.ai_status} />
@@ -377,7 +377,7 @@ export default function AILearningLoopPanel({ propertyId }: { propertyId: string
                 style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 9, borderRadius: 10, backgroundColor: '#7C3AED' }}
               >
                 <Play size={11} color="#FFFFFF" fill="#FFFFFF" />
-                <Text style={{ fontSize: 11, fontFamily: 'Urbanist-ExtraBold', color: '#FFFFFF', textTransform: 'uppercase' }}>Simulate with AI</Text>
+                <Text style={{ fontSize: 11, fontFamily: 'Urbanist-Bold', color: '#FFFFFF', textTransform: 'uppercase' }}>Simulate with AI</Text>
               </TouchableOpacity>
             </View>
           ))
@@ -394,7 +394,7 @@ export default function AILearningLoopPanel({ propertyId }: { propertyId: string
           {queue.length === 0 ? (
             <View style={[card, { alignItems: 'center', paddingVertical: 32, gap: 6 }]}>
               <ShieldCheck size={32} color="#10B981" />
-              <Text style={{ fontSize: 14, fontFamily: 'Urbanist-ExtraBold', color: colors.text }}>Queue is clear</Text>
+              <Text style={{ fontSize: 14, fontFamily: 'Urbanist-Bold', color: colors.text }}>Queue is clear</Text>
               <Text style={{ fontSize: 12, fontFamily: 'Urbanist-Medium', color: colors.textSecondary, textAlign: 'center' }}>
                 No checklist steps need a human review right now.
               </Text>
@@ -407,14 +407,14 @@ export default function AILearningLoopPanel({ propertyId }: { propertyId: string
                 <View key={item.id} style={[card, { gap: 10 }]}>
                   <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
                     <View style={{ flex: 1 }}>
-                      <Text style={{ fontSize: 14, fontFamily: 'Urbanist-ExtraBold', color: colors.text }}>{item.step_title}</Text>
+                      <Text style={{ fontSize: 14, fontFamily: 'Urbanist-Bold', color: colors.text }}>{item.step_title}</Text>
                       <Text style={{ fontSize: 11, fontFamily: 'Urbanist-Medium', color: colors.textSecondary, marginTop: 2 }}>
                         {item.template_title} · {formatRelativeTime(item.checked_at)}
                       </Text>
                     </View>
                     {item.is_judged && (
                       <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: '#D1FAE5' }}>
-                        <Text style={{ fontSize: 9, fontFamily: 'Urbanist-ExtraBold', color: '#065F46' }}>JUDGED</Text>
+                        <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#065F46' }}>JUDGED</Text>
                       </View>
                     )}
                   </View>
@@ -435,15 +435,15 @@ export default function AILearningLoopPanel({ propertyId }: { propertyId: string
                     )}
                     <View style={{ flex: 1, gap: 6 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        <Text style={{ fontSize: 10, fontFamily: 'Urbanist-ExtraBold', color: colors.textSecondary }}>AI SCORE</Text>
+                        <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: colors.textSecondary }}>AI SCORE</Text>
                         <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: item.ai_cleanliness_score !== null && item.ai_cleanliness_score >= 75 ? '#D1FAE5' : '#FEF3C7' }}>
-                          <Text style={{ fontSize: 12, fontFamily: 'Urbanist-ExtraBold', color: item.ai_cleanliness_score !== null && item.ai_cleanliness_score >= 75 ? '#064E3B' : '#78350F' }}>
+                          <Text style={{ fontSize: 12, fontFamily: 'Urbanist-Bold', color: item.ai_cleanliness_score !== null && item.ai_cleanliness_score >= 75 ? '#064E3B' : '#78350F' }}>
                             {item.ai_cleanliness_score ?? 'N/A'}/100
                           </Text>
                         </View>
                         {!!item.ai_needs_review && (
                           <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: '#FFE4E6' }}>
-                            <Text style={{ fontSize: 9, fontFamily: 'Urbanist-ExtraBold', color: '#9F1239' }}>NEEDS REVIEW</Text>
+                            <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#9F1239' }}>NEEDS REVIEW</Text>
                           </View>
                         )}
                       </View>
@@ -469,7 +469,7 @@ export default function AILearningLoopPanel({ propertyId }: { propertyId: string
                   {isJudging ? (
                     <View style={{ padding: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, gap: 8 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <Text style={{ fontSize: 11, fontFamily: 'Urbanist-ExtraBold', color: colors.text, textTransform: 'uppercase' }}>Teach AI: what was wrong?</Text>
+                        <Text style={{ fontSize: 11, fontFamily: 'Urbanist-Bold', color: colors.text, textTransform: 'uppercase' }}>Teach AI: what was wrong?</Text>
                         <TouchableOpacity onPress={() => setJudgingItemId(null)} hitSlop={8} accessibilityLabel="Cancel">
                           <X size={16} color={colors.textSecondary} />
                         </TouchableOpacity>
@@ -519,7 +519,7 @@ export default function AILearningLoopPanel({ propertyId }: { propertyId: string
                         style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, borderRadius: 10, backgroundColor: '#7C3AED', opacity: judgingBusy || !judgingParamName ? 0.5 : 1 }}
                       >
                         {judgingBusy ? <ActivityIndicator size="small" color="#FFFFFF" /> : <GraduationCap size={13} color="#FFFFFF" />}
-                        <Text style={{ fontSize: 11, fontFamily: 'Urbanist-ExtraBold', color: '#FFFFFF', textTransform: 'uppercase' }}>Save & teach AI</Text>
+                        <Text style={{ fontSize: 11, fontFamily: 'Urbanist-Bold', color: '#FFFFFF', textTransform: 'uppercase' }}>Save & teach AI</Text>
                       </TouchableOpacity>
                     </View>
                   ) : (
@@ -560,7 +560,7 @@ export default function AILearningLoopPanel({ propertyId }: { propertyId: string
         {simulatingRule && (
           <View style={{ gap: 12, paddingBottom: 8 }}>
             <View style={{ padding: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, gap: 4 }}>
-              <Text style={{ fontSize: 12, fontFamily: 'Urbanist-ExtraBold', color: colors.text }}>Parameter: {simulatingRule.parameter_name}</Text>
+              <Text style={{ fontSize: 12, fontFamily: 'Urbanist-Bold', color: colors.text }}>Parameter: {simulatingRule.parameter_name}</Text>
               <Text style={{ fontSize: 11, fontFamily: 'Urbanist-Medium', color: colors.textSecondary }}>
                 Checker correction: {simulatingRule.corrected_status || 'pass'}
                 {simulatingRule.guidance ? ` · Note: "${simulatingRule.guidance}"` : ''}
@@ -580,18 +580,18 @@ export default function AILearningLoopPanel({ propertyId }: { propertyId: string
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: '#A7F3D0', backgroundColor: '#ECFDF5' }}>
                   <ShieldCheck size={18} color="#059669" />
                   <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 12, fontFamily: 'Urbanist-ExtraBold', color: '#022C22' }}>Rule followed</Text>
+                    <Text style={{ fontSize: 12, fontFamily: 'Urbanist-Bold', color: '#022C22' }}>Rule followed</Text>
                     <Text style={{ fontSize: 11, fontFamily: 'Urbanist-Medium', color: '#047857' }}>Model: {simResult.model_used}</Text>
                   </View>
                   <View style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, backgroundColor: '#059669' }}>
-                    <Text style={{ fontSize: 11, fontFamily: 'Urbanist-ExtraBold', color: '#FFFFFF' }}>
+                    <Text style={{ fontSize: 11, fontFamily: 'Urbanist-Bold', color: '#FFFFFF' }}>
                       {simResult.result?.score ?? 90}/100 ({String(simResult.result?.status ?? 'pass').toUpperCase()})
                     </Text>
                   </View>
                 </View>
                 {!!simResult.result?.reasoning && (
                   <View style={{ padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, gap: 4 }}>
-                    <Text style={{ fontSize: 10, fontFamily: 'Urbanist-ExtraBold', color: '#6D28D9', textTransform: 'uppercase' }}>AI explanation</Text>
+                    <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#6D28D9', textTransform: 'uppercase' }}>AI explanation</Text>
                     <Text style={{ fontSize: 12, fontFamily: 'Urbanist-Medium', color: colors.text, lineHeight: 17 }}>{simResult.result.reasoning}</Text>
                   </View>
                 )}

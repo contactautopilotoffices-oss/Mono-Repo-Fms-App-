@@ -134,8 +134,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   itemName: {
-    fontSize: 16,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 16,
     color: '#1E293B',
   },
   itemCode: {
@@ -163,9 +162,8 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   actionText: {
-    fontSize: 13,
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13,
     color: '#3B82F6',
-    fontWeight: '600',
   },
   dataPreview: {
     marginTop: 16,

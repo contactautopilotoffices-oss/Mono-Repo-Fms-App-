@@ -238,7 +238,7 @@ export default function AdminSlotManager() {
 
 const makeStyles = (g: TenantGlass) => StyleSheet.create({
   headerCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 16, backgroundColor: g.glass(0.05), borderWidth: 1, borderColor: g.line(0.1) },
-  headerTitle: { fontSize: 15, fontFamily: 'Poppins-Bold', color: g.ink() },
+  headerTitle: { fontSize: 15, fontFamily: 'Poppins-SemiBold', color: g.ink() },
   headerSub: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: g.pick('#94A3B8', '#475569'), marginTop: 2, textAlign: 'left' },
   addBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#4F6E75', paddingHorizontal: 12, paddingVertical: 9, borderRadius: 10 },
   addBtnText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: '#FFF', textTransform: 'uppercase' },
@@ -252,7 +252,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
   overlay: { flex: 1, backgroundColor: g.overlay(0.65), justifyContent: 'center', padding: 24 },
   modal: { backgroundColor: g.pick('#1E293B', '#FFFFFF'), borderRadius: 20, overflow: 'hidden', borderWidth: 1, borderColor: g.line(0.1) },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: g.line(0.1) },
-  modalTitle: { fontSize: 16, fontFamily: 'Poppins-Bold', color: g.ink() },
+  modalTitle: { fontSize: 16, fontFamily: 'Poppins-SemiBold', color: g.ink() },
   label: { fontSize: 10, fontFamily: 'Urbanist-Bold', color: g.pick('#94A3B8', '#475569'), textTransform: 'uppercase', letterSpacing: 1, marginBottom: 6 },
   timeBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 11, borderRadius: 12, backgroundColor: g.recess(0.25), borderWidth: 1, borderColor: g.line(0.1) },
   timeBtnText: { fontSize: 15, fontFamily: 'Urbanist-Bold', color: g.ink() },

@@ -287,12 +287,10 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   sheetTitle: {
-    fontSize: 18,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 18,
   },
   fieldLabel: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     marginBottom: 8,
@@ -301,8 +299,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 12,
     padding: 14,
-    fontSize: 16,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 16,
   },
   picker: {
     flexDirection: 'row',
@@ -313,8 +310,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   pickerText: {
-    fontSize: 15,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 15,
     flex: 1,
   },
   pickerDropdown: {
@@ -328,8 +324,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   pickerOptionText: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 14,
   },
   submitBtn: {
     flexDirection: 'row',
@@ -340,7 +335,7 @@ const styles = StyleSheet.create({
     marginTop: 24,
   },
   emptyHistory: {
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
     fontStyle: 'italic',
   },
   historyBox: {
@@ -354,8 +349,7 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   historyRate: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
   },
   historyMeta: {
     flexDirection: 'row',
@@ -364,8 +358,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   historyDate: {
-    fontSize: 12,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 12,
   },
   badge: {
     paddingHorizontal: 6,
@@ -373,8 +366,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   badgeText: {
-    fontSize: 10,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
   },
   deleteBtn: {
     width: 32,
@@ -385,7 +377,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   submitBtnText: {
-    fontSize: 14,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
   },
 });

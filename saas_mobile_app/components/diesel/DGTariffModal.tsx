@@ -340,7 +340,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 18,
-    fontFamily: 'Poppins-Bold',
+    fontFamily: 'Poppins-SemiBold',
   },
   sectionLabel: {
     fontSize: 11,
@@ -399,7 +399,7 @@ const styles = StyleSheet.create({
   },
   submitBtnText: {
     fontSize: 16,
-    fontFamily: 'Poppins-Bold',
+    fontFamily: 'Poppins-SemiBold',
     color: '#FFFFFF',
   },
   divider: {
@@ -434,7 +434,7 @@ const styles = StyleSheet.create({
   },
   tariffPrice: {
     fontSize: 18,
-    fontFamily: 'Poppins-Bold',
+    fontFamily: 'Poppins-SemiBold',
   },
   activeBadge: {
     paddingHorizontal: 8,
@@ -443,7 +443,7 @@ const styles = StyleSheet.create({
   },
   activeBadgeText: {
     fontSize: 10,
-    fontFamily: 'Poppins-Bold',
+    fontFamily: 'Poppins-SemiBold',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
@@ -468,7 +468,7 @@ const styles = StyleSheet.create({
   },
   pickerSheetTitle: {
     fontSize: 16,
-    fontFamily: 'Poppins-Bold',
+    fontFamily: 'Poppins-SemiBold',
     marginBottom: 16,
     textAlign: 'center',
   },

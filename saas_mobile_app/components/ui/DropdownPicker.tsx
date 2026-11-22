@@ -339,8 +339,7 @@ const styles = StyleSheet.create({
     marginVertical: 4,
   },
   label: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     textTransform: 'uppercase',
     letterSpacing: 0.6,
     marginBottom: 6,
@@ -379,15 +378,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   selectedText: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
   },
   selectedTextCompact: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 12,
   },
   selectedSubtext: {
-    fontSize: 11,
+    fontFamily: 'Urbanist-Regular', fontSize: 11,
     marginTop: 1,
   },
   modalOverlay: {
@@ -414,11 +411,10 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   modalTitle: {
-    fontSize: 17,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 17,
   },
   modalCount: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     marginTop: 2,
   },
   closeBtn: {
@@ -442,7 +438,7 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     marginLeft: 8,
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
     padding: 0,
   },
   listContent: {
@@ -471,10 +467,10 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   optionTitle: {
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
   },
   optionSub: {
-    fontSize: 11,
+    fontFamily: 'Urbanist-Regular', fontSize: 11,
     marginTop: 2,
   },
   emptyContainer: {
@@ -483,7 +479,7 @@ const styles = StyleSheet.create({
     paddingVertical: 36,
   },
   emptyText: {
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
     marginTop: 8,
   },
 });

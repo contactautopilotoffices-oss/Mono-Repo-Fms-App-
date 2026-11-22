@@ -111,7 +111,7 @@ export default function TeamView({ ws, header, onAssign, onOpen, refreshing, onR
                   {s && s.tasks.length ? (
                     s.tasks.map((task) => <TaskCard key={task.id} task={task} meId={ws.actor.userId} onOpen={onOpen} />)
                   ) : (
-                    <Text style={{ color: t.colors.textTertiary, fontSize: 13 }}>No tasks on these days.</Text>
+                    <Text style={{ color: t.colors.textTertiary, fontFamily: 'Urbanist-Regular', fontSize: 13 }}>No tasks on these days.</Text>
                   )}
                 </View>
               ) : null}
@@ -127,11 +127,11 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingBottom: 120, paddingTop: 4 },
   card: { borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, padding: 14 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  name: { fontSize: 15, fontWeight: '800', flexShrink: 1 },
-  sub: { fontSize: 12.5, fontWeight: '600' },
+  name: { fontFamily: 'Urbanist-Bold', fontSize: 15, flexShrink: 1 },
+  sub: { fontFamily: 'Urbanist-SemiBold', fontSize: 13 },
   track: { height: 5, borderRadius: 3, overflow: 'hidden', marginTop: 2 },
   fill: { height: 5, borderRadius: 3 },
   onTime: { flexDirection: 'row', justifyContent: 'space-between', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 7, marginTop: 10 },
-  otValue: { fontSize: 12.5, fontWeight: '800' },
-  late: { fontSize: 11.5, marginTop: 4 },
+  otValue: { fontFamily: 'Urbanist-Bold', fontSize: 13 },
+  late: { fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 4 },
 });

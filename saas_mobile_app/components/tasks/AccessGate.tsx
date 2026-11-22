@@ -39,7 +39,7 @@ const styles = StyleSheet.create({
   wrap: { padding: 20, paddingTop: 32 },
   card: { borderRadius: 24, borderWidth: StyleSheet.hairlineWidth, padding: 24, alignItems: 'center', gap: 10 },
   icon: { width: 56, height: 56, borderRadius: 18, borderWidth: 1, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
-  title: { fontSize: 17, fontWeight: '900', textAlign: 'center' },
-  msg: { fontSize: 14, lineHeight: 20, textAlign: 'center' },
-  hint: { fontSize: 12.5, textAlign: 'center' },
+  title: { fontFamily: 'Urbanist-Bold', fontSize: 17, textAlign: 'center' },
+  msg: { fontFamily: 'Urbanist-Regular', fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  hint: { fontFamily: 'Urbanist-Regular', fontSize: 13, textAlign: 'center' },
 });

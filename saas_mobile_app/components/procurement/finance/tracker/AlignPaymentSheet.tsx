@@ -193,21 +193,21 @@ function AlignBody({ visible, po, orgId: orgIdProp, onClose, onDone }: any) {
     <View style={{ paddingTop: 4 }}>
       {invoiceLoading ? (
         <View style={{ borderWidth: 1, borderColor: t.border, backgroundColor: t.input, borderRadius: 12, padding: 12, marginBottom: 14 }}>
-          <Text style={{ color: t.muted, fontSize: 12 }}>Checking the invoice for this PO…</Text>
+          <Text style={{ color: t.muted, fontFamily: 'Urbanist-Regular', fontSize: 12 }}>Checking the invoice for this PO…</Text>
         </View>
       ) : null}
 
       {invoiceWarn?.state === 'matched' ? (
         <View style={{ borderWidth: 1, borderColor: EMERALD + '66', backgroundColor: EMERALD + '1A', borderRadius: 12, padding: 12, marginBottom: 14 }}>
-          <Text style={{ color: toneText(EMERALD, t.isDark), fontSize: 13, fontWeight: '800' }}>Invoice verified against this PO</Text>
-          {invoiceWarn.invoice_number ? <Text style={{ color: t.subtext, fontSize: 12, marginTop: 2 }}>Invoice {invoiceWarn.invoice_number}</Text> : null}
+          <Text style={{ color: toneText(EMERALD, t.isDark), fontFamily: 'Urbanist-Bold', fontSize: 13 }}>Invoice verified against this PO</Text>
+          {invoiceWarn.invoice_number ? <Text style={{ color: t.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 2 }}>Invoice {invoiceWarn.invoice_number}</Text> : null}
         </View>
       ) : null}
 
       {invoiceWarn?.state === 'reading' ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: t.border, backgroundColor: t.input, borderRadius: 12, padding: 12, marginBottom: 14 }}>
           <ActivityIndicator size="small" color={t.primary} style={{ marginRight: 10 }} />
-          <Text style={{ color: t.text, fontSize: 13, flex: 1 }}>
+          <Text style={{ color: t.text, fontFamily: 'Urbanist-Regular', fontSize: 13, flex: 1 }}>
             {readingTooLong ? 'The invoice is still being read. You can wait, or align now with a reason below.' : 'The invoice is being read and checked. The result will appear here in a few seconds.'}
           </Text>
         </View>
@@ -218,19 +218,19 @@ function AlignBody({ visible, po, orgId: orgIdProp, onClose, onDone }: any) {
           <View style={{ flexDirection: 'row' }}>
             <Ionicons name="warning" size={18} color="#D97706" style={{ marginRight: 8, marginTop: 1 }} />
             <View style={{ flex: 1 }}>
-              <Text style={{ color: w.strong, fontSize: 13, fontWeight: '800' }}>{invoiceWarn.headline || invoiceWarn.message}</Text>
-              {invoiceWarn.invoice_number ? <Text style={{ color: w.soft, fontSize: 12, marginTop: 2 }}>Invoice {invoiceWarn.invoice_number}</Text> : null}
+              <Text style={{ color: w.strong, fontFamily: 'Urbanist-Bold', fontSize: 13 }}>{invoiceWarn.headline || invoiceWarn.message}</Text>
+              {invoiceWarn.invoice_number ? <Text style={{ color: w.soft, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 2 }}>Invoice {invoiceWarn.invoice_number}</Text> : null}
               {(invoiceWarn.reasons?.length ?? 0) > 0 ? (
                 <View style={{ marginTop: 8 }}>
-                  {invoiceWarn.reasons.map((r) => <Text key={r} style={{ color: w.strong, fontSize: 12, lineHeight: 17, marginBottom: 4 }}>· {r}</Text>)}
+                  {invoiceWarn.reasons.map((r) => <Text key={r} style={{ color: w.strong, fontFamily: 'Urbanist-Regular', fontSize: 12, lineHeight: 17, marginBottom: 4 }}>· {r}</Text>)}
                 </View>
               ) : (invoiceWarn.failed_rules?.length ?? 0) > 0 ? (
                 <View style={{ marginTop: 8 }}>
-                  {invoiceWarn.failed_rules.map((r) => <Text key={r} style={{ color: w.soft, fontSize: 12, marginBottom: 2 }}>· {r.replace(/_/g, ' ').toLowerCase()}</Text>)}
+                  {invoiceWarn.failed_rules.map((r) => <Text key={r} style={{ color: w.soft, fontFamily: 'Urbanist-Regular', fontSize: 12, marginBottom: 2 }}>· {r.replace(/_/g, ' ').toLowerCase()}</Text>)}
                 </View>
               ) : null}
-              {invoiceWarn.next ? <Text style={{ color: w.strong, fontSize: 12, fontWeight: '800', marginTop: 8 }}>{invoiceWarn.next}</Text> : null}
-              <Text style={{ color: w.soft, fontSize: 12, marginTop: 8 }}>
+              {invoiceWarn.next ? <Text style={{ color: w.strong, fontFamily: 'Urbanist-Bold', fontSize: 12, marginTop: 8 }}>{invoiceWarn.next}</Text> : null}
+              <Text style={{ color: w.soft, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 8 }}>
                 You can still align this payment. Say why, and the reason is kept on the tranche for whoever pays it.
               </Text>
               <Field
@@ -243,7 +243,7 @@ function AlignBody({ visible, po, orgId: orgIdProp, onClose, onDone }: any) {
                 style={{ marginTop: 8, marginBottom: 0 }}
               />
               {invoiceReason.trim().length > 0 && invoiceReason.trim().length < invoiceWarn.min_reason_length ? (
-                <Text style={{ color: w.soft, fontSize: 11, marginTop: 4 }}>
+                <Text style={{ color: w.soft, fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 4 }}>
                   A little more detail, please — at least {invoiceWarn.min_reason_length} characters.
                 </Text>
               ) : null}
@@ -257,10 +257,10 @@ function AlignBody({ visible, po, orgId: orgIdProp, onClose, onDone }: any) {
           <View style={{ flexDirection: 'row' }}>
             <Ionicons name="warning" size={18} color="#D97706" style={{ marginRight: 8, marginTop: 1 }} />
             <View style={{ flex: 1 }}>
-              <Text style={{ color: w.strong, fontSize: 13, fontWeight: '800' }}>
+              <Text style={{ color: w.strong, fontFamily: 'Urbanist-Bold', fontSize: 13 }}>
                 {duplicate.fully_covered ? 'This PO already appears fully paid.' : 'This PO already has a payment on record.'}
               </Text>
-              <Text style={{ color: w.soft, fontSize: 12, marginTop: 4 }}>
+              <Text style={{ color: w.soft, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 4 }}>
                 {duplicate.settled_count > 0
                   ? `${duplicate.settled_count} payment${duplicate.settled_count > 1 ? 's have' : ' has'} already been aligned or completed against ${duplicate.po_number}.`
                   : `A payment is already registered against ${duplicate.po_number}.`}
@@ -271,14 +271,14 @@ function AlignBody({ visible, po, orgId: orgIdProp, onClose, onDone }: any) {
           <View style={{ marginTop: 10, borderRadius: 8, backgroundColor: t.isDark ? 'rgba(0,0,0,0.2)' : 'rgba(255,255,255,0.7)' }}>
             {(duplicate.payments || []).map((p, i) => (
               <View key={`${p.tranche_no}-${p.on}-${i}`} style={{ paddingHorizontal: 10, paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderTopColor: '#FDE68A99' }}>
-                <Text style={{ color: t.text, fontSize: 12, fontWeight: '700' }}>#{p.tranche_no} · {p.status}</Text>
-                <Text style={{ color: t.subtext, fontSize: 12 }}>
+                <Text style={{ color: t.text, fontFamily: 'Urbanist-Bold', fontSize: 12 }}>#{p.tranche_no} · {p.status}</Text>
+                <Text style={{ color: t.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12 }}>
                   {inr(p.paid_amount ?? p.requested_amount)} · {shortDate(p.on)}{p.utr_no ? ` · UTR ${p.utr_no}` : ''}
                 </Text>
               </View>
             ))}
           </View>
-          <Text style={{ color: w.strong, fontSize: 12, fontWeight: '700', marginTop: 10 }}>
+          <Text style={{ color: w.strong, fontFamily: 'Urbanist-Bold', fontSize: 12, marginTop: 10 }}>
             Already committed {inr(duplicate.already_committed)} of {inr(duplicate.po_amount)}. Do you still want to raise this payment?
           </Text>
         </WarnBox>
@@ -295,7 +295,7 @@ function AlignBody({ visible, po, orgId: orgIdProp, onClose, onDone }: any) {
       <View style={{ marginBottom: 14 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <FieldLabel style={{ marginBottom: 0 }}>Tranche of PO value</FieldLabel>
-          <Text style={{ color: t.primary, fontSize: 12, fontWeight: '800' }}>{percent != null ? `${percent}%` : '—'}</Text>
+          <Text style={{ color: t.primary, fontFamily: 'Urbanist-Bold', fontSize: 12 }}>{percent != null ? `${percent}%` : '—'}</Text>
         </View>
         <PercentTrack value={percent} onChange={setFromPercent} />
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 4 }}>
@@ -321,12 +321,12 @@ function AlignBody({ visible, po, orgId: orgIdProp, onClose, onDone }: any) {
       </View>
       <Field label="Remarks" value={remarks} onChangeText={setRemarks} placeholder="e.g. balance against tax invoice" />
       {Number(amount) > pending + 0.5 ? (
-        <Text style={{ color: toneText('#F59E0B', t.isDark), fontSize: 12, fontWeight: '800', marginBottom: 8 }}>
+        <Text style={{ color: toneText('#F59E0B', t.isDark), fontFamily: 'Urbanist-Bold', fontSize: 12, marginBottom: 8 }}>
           This is {inr(Number(amount) - pending)} more than is left to align on this PO ({inr(pending)}).
         </Text>
       ) : null}
-      <Text style={{ color: t.muted, fontSize: 11 }}>Aligning less than the pending amount creates a split tranche; the rest stays in “To Align”.</Text>
-      {error ? <Text style={{ color: toneText('#EF4444', t.isDark), fontSize: 13, marginTop: 10 }}>{error}</Text> : null}
+      <Text style={{ color: t.muted, fontFamily: 'Urbanist-Regular', fontSize: 11 }}>Aligning less than the pending amount creates a split tranche; the rest stays in “To Align”.</Text>
+      {error ? <Text style={{ color: toneText('#EF4444', t.isDark), fontFamily: 'Urbanist-Regular', fontSize: 13, marginTop: 10 }}>{error}</Text> : null}
     </View>
     </Sheet>
   );

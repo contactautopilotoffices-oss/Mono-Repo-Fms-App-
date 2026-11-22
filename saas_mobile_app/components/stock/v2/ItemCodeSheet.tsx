@@ -67,7 +67,7 @@ export default function ItemCodeSheet({ item, readOnly, onClose, onChanged }: { 
             <Text style={s.name}>{info?.name || item?.name}</Text>
             <Text style={s.meta}>{item?.category || 'Uncategorized'}</Text>
             {info?.qr ? (
-              <Text style={[s.meta, { fontSize: 10.5, marginTop: 8 }]} numberOfLines={2}>
+              <Text style={[s.meta, { fontSize: 11, marginTop: 8 }]} numberOfLines={2}>
                 {info.qr}
               </Text>
             ) : null}
@@ -87,9 +87,9 @@ export default function ItemCodeSheet({ item, readOnly, onClose, onChanged }: { 
 const s = StyleSheet.create({
   body: { alignItems: 'center', paddingBottom: 8 },
   code: { width: 180, height: 180, borderRadius: 24, backgroundColor: '#F4F6F8', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 12 },
-  codeText: { fontFamily: OF.body, fontWeight: '600', fontSize: 12, color: OC.textMuted, textAlign: 'center' },
+  codeText: { fontFamily: OF.body, fontSize: 12, color: OC.textMuted, textAlign: 'center' },
   name: { fontFamily: OF.display, fontSize: 16, color: OC.text, marginTop: 14, textAlign: 'center' },
-  meta: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.textMuted, marginTop: 2, textAlign: 'center' },
+  meta: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted, marginTop: 2, textAlign: 'center' },
   btn: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 46, paddingHorizontal: 18, borderRadius: 16, borderWidth: 1, borderColor: OC.border, marginTop: 16 },
   btnText: { fontFamily: OF.display, fontSize: 14, color: OC.text },
 });

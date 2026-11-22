@@ -275,8 +275,7 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   labelText: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13,
     letterSpacing: 0.2,
   },
   actionButton: {

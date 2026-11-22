@@ -213,7 +213,7 @@ const st = StyleSheet.create({
   state: { alignItems: 'center', paddingVertical: 48, paddingHorizontal: 24 },
   iconWrap: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
   title: { fontFamily: OF.display, fontSize: 17, color: OC.text, marginTop: 14, textAlign: 'center' },
-  sub: { fontFamily: OF.body, fontWeight: '600', fontSize: 13, color: OC.textMuted, marginTop: 6, textAlign: 'center', lineHeight: 19 },
+  sub: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted, marginTop: 6, textAlign: 'center', lineHeight: 19 },
   btn: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 44, paddingHorizontal: 18, borderRadius: 14, backgroundColor: OC.navy },
   ghost: { backgroundColor: '#E9EEF0' },
   btnText: { fontFamily: OF.display, fontSize: 14, color: '#fff' },

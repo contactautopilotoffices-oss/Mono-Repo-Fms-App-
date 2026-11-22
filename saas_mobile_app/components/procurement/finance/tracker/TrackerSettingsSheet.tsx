@@ -101,7 +101,7 @@ export default function TrackerSettingsSheet({ visible, orgId, onClose }: { visi
       {loading ? (
         <View style={{ paddingVertical: 48, alignItems: 'center' }}>
           <ActivityIndicator color={accent} />
-          <Text style={{ color: t.muted, fontSize: 13, marginTop: 8 }}>Loading organization settings...</Text>
+          <Text style={{ color: t.muted, fontFamily: 'Urbanist-Regular', fontSize: 13, marginTop: 8 }}>Loading organization settings...</Text>
         </View>
       ) : (
         <View>
@@ -110,12 +110,12 @@ export default function TrackerSettingsSheet({ visible, orgId, onClose }: { visi
             <View style={{ flex: 1 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <Ionicons name="people-outline" size={16} color={accentText} style={{ marginRight: 6 }} />
-                <Text style={{ color: t.text, fontSize: 14, fontWeight: '700' }}>Designated Payment Approvers</Text>
+                <Text style={{ color: t.text, fontFamily: 'Urbanist-Bold', fontSize: 14 }}>Designated Payment Approvers</Text>
               </View>
-              <Text style={{ color: t.subtext, fontSize: 12, marginTop: 2 }}>Select who receives payment sheets for approval (Director, Finance Head, etc.)</Text>
+              <Text style={{ color: t.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 2 }}>Select who receives payment sheets for approval (Director, Finance Head, etc.)</Text>
             </View>
             <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: accent + '1A', marginLeft: 8 }}>
-              <Text style={{ color: accentText, fontSize: 11, fontWeight: '700' }}>{selectedApproverIds.length} Selected</Text>
+              <Text style={{ color: accentText, fontFamily: 'Urbanist-Bold', fontSize: 11 }}>{selectedApproverIds.length} Selected</Text>
             </View>
           </View>
 
@@ -124,12 +124,12 @@ export default function TrackerSettingsSheet({ visible, orgId, onClose }: { visi
             onChangeText={setSearchTerm}
             placeholder="Search users by name, email or role..."
             placeholderTextColor={t.muted}
-            style={{ borderWidth: 1, borderColor: t.border, backgroundColor: t.input, color: t.text, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 13, marginBottom: 10 }}
+            style={{ borderWidth: 1, borderColor: t.border, backgroundColor: t.input, color: t.text, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontFamily: 'Urbanist-Regular', fontSize: 13, marginBottom: 10 }}
           />
 
           <View style={{ borderWidth: 1, borderColor: t.border, borderRadius: 12, overflow: 'hidden', marginBottom: 16 }}>
             {filteredUsers.length === 0 ? (
-              <Text style={{ color: t.muted, fontSize: 12, textAlign: 'center', padding: 16 }}>No users found</Text>
+              <Text style={{ color: t.muted, fontFamily: 'Urbanist-Regular', fontSize: 12, textAlign: 'center', padding: 16 }}>No users found</Text>
             ) : (
               filteredUsers.map((user, i) => {
                 const isSelected = selectedApproverIds.includes(user.id);
@@ -146,8 +146,8 @@ export default function TrackerSettingsSheet({ visible, orgId, onClose }: { visi
                       {isSelected ? <Ionicons name="checkmark" size={12} color="#FFF" /> : null}
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={{ color: t.text, fontSize: 13, fontWeight: '600' }}>{user.full_name}</Text>
-                      <Text style={{ color: t.subtext, fontSize: 11 }} numberOfLines={1}>
+                      <Text style={{ color: t.text, fontFamily: 'Urbanist-SemiBold', fontSize: 13 }}>{user.full_name}</Text>
+                      <Text style={{ color: t.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11 }} numberOfLines={1}>
                         {user.email || 'No email'} · {(user.role || '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
                       </Text>
                     </View>
@@ -162,11 +162,11 @@ export default function TrackerSettingsSheet({ visible, orgId, onClose }: { visi
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
                 <Ionicons name="shield-checkmark-outline" size={18} color={toneText(EMERALD, t.isDark)} style={{ marginRight: 6 }} />
-                <Text style={{ color: t.text, fontSize: 13, fontWeight: '800', flex: 1 }}>Parallel Pre-Alignment to Accounts</Text>
+                <Text style={{ color: t.text, fontFamily: 'Urbanist-Bold', fontSize: 13, flex: 1 }}>Parallel Pre-Alignment to Accounts</Text>
               </View>
               <Switch value={autoPreAlign} onValueChange={setAutoPreAlign} trackColor={{ true: '#059669', false: t.border }} thumbColor="#FFFFFF" accessibilityLabel="Parallel Pre-Alignment to Accounts" />
             </View>
-            <Text style={{ color: t.subtext, fontSize: 12, lineHeight: 17, marginTop: 6 }}>
+            <Text style={{ color: t.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, lineHeight: 17, marginTop: 6 }}>
               When enabled, submitted payment sheets immediately appear in the Accounts queue as <Text style={{ fontWeight: '800' }}>Pre-Aligned</Text>. Accounts can prepare bank batches in parallel. If an approver rejects a line item, it is auto-cancelled in the Accounts queue.
             </Text>
           </View>
@@ -174,7 +174,7 @@ export default function TrackerSettingsSheet({ visible, orgId, onClose }: { visi
           {/* Notification channels */}
           <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
             <Ionicons name="notifications-outline" size={16} color={accentText} style={{ marginRight: 6 }} />
-            <Text style={{ color: t.text, fontSize: 14, fontWeight: '700' }}>Approver Notification Channels</Text>
+            <Text style={{ color: t.text, fontFamily: 'Urbanist-Bold', fontSize: 14 }}>Approver Notification Channels</Text>
           </View>
           <CheckRow checked={notifyWhatsapp} onToggle={() => setNotifyWhatsapp((v) => !v)} title="WhatsApp Alerts" subtitle="Direct link to approval workspace" style={{ marginBottom: 8 }} />
           <CheckRow checked={notifyEmail} onToggle={() => setNotifyEmail((v) => !v)} title="Email Summary" subtitle="Detailed batch breakdown email" style={{ marginBottom: 12 }} />
@@ -184,7 +184,7 @@ export default function TrackerSettingsSheet({ visible, orgId, onClose }: { visi
       {msg ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 12, borderWidth: 1, borderColor: (msg.error ? '#EF4444' : EMERALD) + '55', backgroundColor: (msg.error ? '#EF4444' : EMERALD) + '14' }}>
           <Ionicons name="information-circle-outline" size={16} color={toneText(msg.error ? '#EF4444' : EMERALD, t.isDark)} style={{ marginRight: 8 }} />
-          <Text style={{ color: toneText(msg.error ? '#EF4444' : EMERALD, t.isDark), fontSize: 12, flex: 1 }}>{msg.text}</Text>
+          <Text style={{ color: toneText(msg.error ? '#EF4444' : EMERALD, t.isDark), fontFamily: 'Urbanist-Regular', fontSize: 12, flex: 1 }}>{msg.text}</Text>
         </View>
       ) : null}
     </Sheet>

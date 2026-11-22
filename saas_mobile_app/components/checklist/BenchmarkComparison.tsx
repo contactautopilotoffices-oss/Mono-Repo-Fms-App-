@@ -89,11 +89,11 @@ export default function BenchmarkComparison({ benchmarks, photos, matches, itemS
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
           <Camera size={12} color={colors.primary} />
-          <Text style={{ fontSize: 9, fontFamily: 'Urbanist-Bold', color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.8, flexShrink: 1 }}>
+          <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.8, flexShrink: 1 }}>
             Clean Standard vs Uploaded Photo
           </Text>
         </View>
-        <Text style={{ fontSize: 9, fontFamily: 'Urbanist-Bold', color: colors.textTertiary, textTransform: 'uppercase' }}>
+        <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: colors.textTertiary, textTransform: 'uppercase' }}>
           {pairs.length} Area{pairs.length > 1 ? 's' : ''}
         </Text>
       </View>
@@ -116,18 +116,18 @@ export default function BenchmarkComparison({ benchmarks, photos, matches, itemS
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
                 <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: isMissing ? '#F43F5E' : isClean ? '#10B981' : '#F59E0B' }} />
                 <Text numberOfLines={1} style={{ fontSize: 12, fontFamily: 'Urbanist-Bold', color: colors.text, flexShrink: 1 }}>{pair.label}</Text>
-                <Text style={{ fontSize: 9, fontFamily: 'Urbanist-Bold', color: colors.textTertiary }}>Area #{pIdx + 1}</Text>
+                <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: colors.textTertiary }}>Area #{pIdx + 1}</Text>
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: badge.bg }}>
                 {isMissing || pair.status === 'angle_mismatch' ? <AlertCircle size={10} color="#FFFFFF" /> : <CheckCircle2 size={10} color="#FFFFFF" />}
-                <Text style={{ fontSize: 9, fontFamily: 'Urbanist-ExtraBold', color: '#FFFFFF', textTransform: 'uppercase', letterSpacing: 0.4 }}>{badge.text}</Text>
+                <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#FFFFFF', textTransform: 'uppercase', letterSpacing: 0.4 }}>{badge.text}</Text>
               </View>
             </View>
 
             <View style={{ flexDirection: 'row', gap: 8 }}>
               {/* Clean standard reference */}
               <View style={{ flex: 1, gap: 4 }}>
-                <Text style={{ fontSize: 9, fontFamily: 'Urbanist-ExtraBold', color: '#047857', textTransform: 'uppercase', letterSpacing: 0.4 }}>Clean Standard</Text>
+                <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#047857', textTransform: 'uppercase', letterSpacing: 0.4 }}>Clean Standard</Text>
                 <TouchableOpacity activeOpacity={0.9} onPress={() => onPreview(pair.cleanUrl)} accessibilityLabel={`Open clean standard photo for ${pair.label}`}>
                   <ExpoImage
                     source={{ uri: resolveStorageUrl(pair.cleanUrl) }}
@@ -141,7 +141,7 @@ export default function BenchmarkComparison({ benchmarks, photos, matches, itemS
 
               {/* Uploaded execution proof */}
               <View style={{ flex: 1, gap: 4 }}>
-                <Text style={{ fontSize: 9, fontFamily: 'Urbanist-ExtraBold', color: '#1D4ED8', textTransform: 'uppercase', letterSpacing: 0.4 }}>Uploaded Photo</Text>
+                <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#1D4ED8', textTransform: 'uppercase', letterSpacing: 0.4 }}>Uploaded Photo</Text>
                 {pair.execUrl ? (
                   <TouchableOpacity activeOpacity={0.9} onPress={() => onPreview(pair.execUrl as string)} accessibilityLabel={`Open uploaded photo for ${pair.label}`}>
                     <ExpoImage
@@ -153,14 +153,14 @@ export default function BenchmarkComparison({ benchmarks, photos, matches, itemS
                     />
                     {!!captured && (
                       <View style={{ position: 'absolute', bottom: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.7)', paddingHorizontal: 4, paddingVertical: 1, borderRadius: 4 }}>
-                        <Text style={{ fontSize: 7, fontFamily: 'Urbanist-Bold', color: '#FFFFFF' }}>{captured}</Text>
+                        <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#FFFFFF' }}>{captured}</Text>
                       </View>
                     )}
                   </TouchableOpacity>
                 ) : (
                   <View style={{ width: '100%', aspectRatio: 4 / 3, borderRadius: 10, borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#FECDD3', backgroundColor: '#FFF1F2', justifyContent: 'center', alignItems: 'center', padding: 6 }}>
                     <AlertCircle size={18} color="#F43F5E" />
-                    <Text style={{ fontSize: 9, fontFamily: 'Urbanist-ExtraBold', color: '#BE123C', textTransform: 'uppercase', textAlign: 'center', marginTop: 4 }}>Missing Photo</Text>
+                    <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#BE123C', textTransform: 'uppercase', textAlign: 'center', marginTop: 4 }}>Missing Photo</Text>
                   </View>
                 )}
               </View>
@@ -169,7 +169,7 @@ export default function BenchmarkComparison({ benchmarks, photos, matches, itemS
             {/* Photo switcher: pick which upload is paired with this reference angle (web 87d4355d) */}
             {photos.length > 1 && (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ alignItems: 'center', gap: 6 }}>
-                <Text style={{ fontSize: 9, fontFamily: 'Urbanist-ExtraBold', color: colors.textTertiary, textTransform: 'uppercase', marginRight: 2 }}>Photo Angle:</Text>
+                <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: colors.textTertiary, textTransform: 'uppercase', marginRight: 2 }}>Photo Angle:</Text>
                 {photos.map((p, i) => {
                   const isSelected = p.url === pair.execUrl;
                   return (
@@ -182,7 +182,7 @@ export default function BenchmarkComparison({ benchmarks, photos, matches, itemS
                     >
                       <ExpoImage source={{ uri: resolveStorageUrl(p.url) }} style={{ width: '100%', height: '100%' }} contentFit="cover" cachePolicy="memory-disk" transition={150} />
                       <View style={{ position: 'absolute', bottom: 1, right: 1, backgroundColor: 'rgba(0,0,0,0.75)', paddingHorizontal: 3, borderRadius: 3 }}>
-                        <Text style={{ fontSize: 7, fontFamily: 'Urbanist-ExtraBold', color: '#FFFFFF' }}>#{i + 1}</Text>
+                        <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#FFFFFF' }}>#{i + 1}</Text>
                       </View>
                     </TouchableOpacity>
                   );
@@ -193,7 +193,7 @@ export default function BenchmarkComparison({ benchmarks, photos, matches, itemS
             {!!pair.reason && (
               <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6, padding: 8, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}>
                 <View style={{ paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, backgroundColor: colors.surface }}>
-                  <Text style={{ fontSize: 8, fontFamily: 'Urbanist-ExtraBold', color: colors.textSecondary, textTransform: 'uppercase' }}>AI Audit</Text>
+                  <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: colors.textSecondary, textTransform: 'uppercase' }}>AI Audit</Text>
                 </View>
                 <Text style={{ fontSize: 11, fontFamily: 'Urbanist-Medium', color: colors.text, flex: 1, lineHeight: 15 }}>{pair.reason}</Text>
               </View>

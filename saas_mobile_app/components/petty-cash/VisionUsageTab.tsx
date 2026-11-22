@@ -87,10 +87,10 @@ export default function VisionUsageTab({ org, onOpenRequest }: { org: string; on
 const styles = StyleSheet.create({
   kpis: { flexDirection: 'row', gap: 8 },
   kpi: { flex: 1, padding: 10 },
-  label: { fontSize: 10, fontWeight: '700', textTransform: 'uppercase' },
-  value: { fontSize: 16, fontWeight: '800', marginTop: 4 },
-  section: { fontSize: 11, fontWeight: '800', letterSpacing: 0.5, marginBottom: 8, marginTop: 4 },
-  meta: { fontSize: 12, marginTop: 3 },
+  label: { fontFamily: 'Urbanist-Bold', fontSize: 10, textTransform: 'uppercase' },
+  value: { fontFamily: 'Urbanist-Bold', fontSize: 16, marginTop: 4 },
+  section: { fontFamily: 'Urbanist-Bold', fontSize: 11, letterSpacing: 0.5, marginBottom: 8, marginTop: 4 },
+  meta: { fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 3 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'flex-start' },
-  reqNo: { fontSize: 14, fontWeight: '800' },
+  reqNo: { fontFamily: 'Urbanist-Bold', fontSize: 14 },
 });

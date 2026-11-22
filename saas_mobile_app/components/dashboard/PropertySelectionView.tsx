@@ -127,8 +127,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center', alignItems: 'center',
     marginBottom: 8, borderWidth: 1, borderColor: 'rgba(124,58,237,0.05)',
   },
-  title: { fontSize: 28, fontWeight: '900', color: '#1A2332', letterSpacing: -0.5 },
-  subtitle: { fontSize: 15, color: '#64748B', textAlign: 'center', lineHeight: 22, maxWidth: 300 },
+  title: { fontFamily: 'Poppins-Bold', fontSize: 28, color: '#1A2332', letterSpacing: -0.5 },
+  subtitle: { fontFamily: 'Urbanist-Regular', fontSize: 15, color: '#64748B', textAlign: 'center', lineHeight: 22, maxWidth: 300 },
   list: { gap: 12 },
   propertyCard: {
     flexDirection: 'row', alignItems: 'center', gap: 14,
@@ -142,13 +142,13 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(124,58,237,0.06)',
     justifyContent: 'center', alignItems: 'center',
   },
-  propertyName: { fontSize: 15, fontWeight: '700', color: '#1A2332' },
-  propertyCode: { fontSize: 11, color: '#94A3B8', fontWeight: '500', marginTop: 2 },
-  propertyAddress: { fontSize: 12, color: '#94A3B8', marginTop: 2 },
+  propertyName: { fontFamily: 'Urbanist-Bold', fontSize: 15, color: '#1A2332' },
+  propertyCode: { fontFamily: 'Urbanist-Medium', fontSize: 11, color: '#94A3B8', marginTop: 2 },
+  propertyAddress: { fontFamily: 'Urbanist-Regular', fontSize: 12, color: '#94A3B8', marginTop: 2 },
   emptyState: {
     flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12,
     padding: 48, borderRadius: 24, borderWidth: 2, borderStyle: 'dashed',
     borderColor: '#E2E8F0', backgroundColor: '#F8FAFC',
   },
-  emptyText: { fontSize: 12, fontWeight: '700', color: '#94A3B8', textTransform: 'uppercase', letterSpacing: 1 },
+  emptyText: { fontFamily: 'Urbanist-Bold', fontSize: 12, color: '#94A3B8', textTransform: 'uppercase', letterSpacing: 1 },
 });

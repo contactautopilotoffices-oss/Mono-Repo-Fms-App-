@@ -66,8 +66,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   label: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
     color: '#1A2332',
     textAlign: 'center',
   },

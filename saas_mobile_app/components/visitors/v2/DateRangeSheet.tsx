@@ -130,7 +130,7 @@ function Stepper({ label, value, onMinus, onPlus }: { label: string; value: Date
 }
 
 const s = StyleSheet.create({
-  label: { fontFamily: OF.display, fontSize: 12.5, letterSpacing: 1.2, color: OC.textSoft, textTransform: 'uppercase', marginBottom: 8 },
+  label: { fontFamily: OF.display, fontSize: 13, letterSpacing: 1.2, color: OC.textSoft, textTransform: 'uppercase', marginBottom: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   step: { width: 48, height: 48, borderRadius: 16, backgroundColor: '#F1F4F6', alignItems: 'center', justifyContent: 'center' },
   value: { flex: 1, height: 48, borderRadius: 16, borderWidth: 1, borderColor: OC.border, alignItems: 'center', justifyContent: 'center' },

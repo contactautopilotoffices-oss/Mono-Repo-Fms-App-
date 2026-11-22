@@ -132,9 +132,9 @@ export default function SlaInput({
 
 const styles = StyleSheet.create({
   wrap: { gap: 4, width: '100%' },
-  label: { fontSize: 12, fontWeight: '700' },
+  label: { fontFamily: 'Urbanist-Bold', fontSize: 12 },
   num: { width: 64, textAlign: 'center', paddingHorizontal: 6 },
   units: { flex: 1, flexDirection: 'row', borderWidth: 1, borderRadius: 10, padding: 2, gap: 2 },
   unit: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 36, borderRadius: 8 },
-  unitText: { fontSize: 11.5, fontWeight: '700' },
+  unitText: { fontFamily: 'Urbanist-Bold', fontSize: 12 },
 });

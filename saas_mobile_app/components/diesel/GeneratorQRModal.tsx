@@ -125,7 +125,7 @@ const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', padding: 24 },
   card: { width: '100%', maxWidth: 360, borderRadius: 20, borderWidth: 1, padding: 18 },
   header: { flexDirection: 'row', alignItems: 'center', marginBottom: 14 },
-  title: { fontSize: 16, fontFamily: 'Poppins-Bold' },
+  title: { fontSize: 16, fontFamily: 'Poppins-SemiBold' },
   qrWrap: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFF', borderRadius: 12, padding: 12 },
   url: { fontSize: 10, fontFamily: 'Urbanist-Medium', textAlign: 'center', marginTop: 10 },
   hint: { fontSize: 12, fontFamily: 'Urbanist-Medium', textAlign: 'center', marginTop: 6 },

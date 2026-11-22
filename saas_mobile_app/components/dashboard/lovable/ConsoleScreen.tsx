@@ -306,13 +306,12 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   tabContent: { flex: 1, zIndex: 10 },
   consoleHeader: { padding: 20, paddingBottom: 8 },
   consoleTitle: {
-        fontSize: 28,
-    fontWeight: '700',
+        fontFamily: 'Poppins-Bold', fontSize: 28,
     color: tp.text,
     letterSpacing: -0.8,
   },
   consoleSubtitle: {
-        fontSize: 13,
+        fontFamily: 'Urbanist-Regular', fontSize: 13,
     color: tp.ink(0.5),
     marginTop: 2,
   },
@@ -344,14 +343,12 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     marginBottom: 8,
   },
   statNumber: {
-        fontSize: 26,
-    fontWeight: '800',
+        fontFamily: 'Poppins-SemiBold', fontSize: 26,
     color: tp.text,
     marginTop: 8,
   },
   statLabel: {
-        fontSize: 11,
-    fontWeight: '600',
+        fontFamily: 'Urbanist-SemiBold', fontSize: 11,
     color: tp.ink(0.55),
     marginTop: 4,
   },
@@ -363,14 +360,12 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     marginBottom: 16,
   },
   sectionTitle: {
-        fontSize: 18,
-    fontWeight: '700',
+        fontFamily: 'Poppins-SemiBold', fontSize: 18,
     color: tp.text,
   },
   seeAll: { 
      
-    fontSize: 13, 
-    fontWeight: '600', 
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13, 
     color: '#708F96' 
   },
   orgCard: {
@@ -395,26 +390,24 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderColor: tp.line(0.12),
   },
   orgIconText: {
-        fontSize: 14,
-    fontWeight: '700',
+        fontFamily: 'Urbanist-Bold', fontSize: 14,
     color: tp.text,
   },
   orgInfo: { flex: 1 },
   orgName: { 
      
-    fontSize: 15, 
-    fontWeight: '600', 
+    fontFamily: 'Urbanist-SemiBold', fontSize: 15, 
     color: tp.text 
   },
   orgCode: { 
      
-    fontSize: 12, 
+    fontFamily: 'Urbanist-Regular', fontSize: 12, 
     color: tp.ink(0.55), 
     marginTop: 2 
   },
   orgMeta: { 
      
-    fontSize: 12, 
+    fontFamily: 'Urbanist-Regular', fontSize: 12, 
     color: tp.ink(0.4), 
     marginTop: 4 
   },
@@ -427,8 +420,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderColor: 'rgba(76,175,80,0.25)',
   },
   activeText: {
-        fontSize: 10,
-    fontWeight: '700',
+        fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: '#4CAF50',
     textTransform: 'uppercase',
   },
@@ -441,8 +433,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderColor: 'rgba(239,68,68,0.25)',
   },
   deletedText: {
-        fontSize: 10,
-    fontWeight: '700',
+        fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: '#EF4444',
     textTransform: 'uppercase',
   },
@@ -468,20 +459,18 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderColor: tp.line(0.12),
   },
   userAvatarText: {
-        fontSize: 14,
-    fontWeight: '700',
+        fontFamily: 'Urbanist-Bold', fontSize: 14,
     color: tp.ink(0.7),
   },
   userInfo: { flex: 1 },
   userName: { 
      
-    fontSize: 15, 
-    fontWeight: '600', 
+    fontFamily: 'Urbanist-SemiBold', fontSize: 15, 
     color: tp.text 
   },
   userEmail: { 
      
-    fontSize: 13, 
+    fontFamily: 'Urbanist-Regular', fontSize: 13, 
     color: tp.ink(0.55), 
     marginTop: 2 
   },
@@ -507,8 +496,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderColor: tp.line(0.12),
   },
   profileAvatarText: {
-        fontSize: 32,
-    fontWeight: '700',
+        fontFamily: 'Poppins-Bold', fontSize: 32,
     color: tp.text,
   },
   profileBadge: {
@@ -520,8 +508,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderColor: 'rgba(112,143,150,0.30)',
   },
   profileBadgeText: {
-        fontSize: 11,
-    fontWeight: '800',
+        fontFamily: 'Urbanist-Bold', fontSize: 11,
     color: '#708F96',
     letterSpacing: 1,
   },
@@ -534,15 +521,13 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderBottomColor: tp.line(0.08),
   },
   profileLabel: {
-        fontSize: 12,
-    fontWeight: '600',
+        fontFamily: 'Urbanist-SemiBold', fontSize: 12,
     color: tp.ink(0.55),
     textTransform: 'uppercase',
   },
   profileValue: { 
      
-    fontSize: 14, 
-    fontWeight: '600', 
+    fontFamily: 'Urbanist-SemiBold', fontSize: 14, 
     color: tp.text 
   },
   signOutButton: {
@@ -559,8 +544,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   signOutText: { 
      
-    fontSize: 15, 
-    fontWeight: '600', 
+    fontFamily: 'Urbanist-SemiBold', fontSize: 15, 
     color: '#FF3B30' 
   },
   searchBar: {
@@ -578,7 +562,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    fontSize: 16,
+    fontFamily: 'Urbanist-Regular', fontSize: 16,
     color: tp.text,
         paddingVertical: 0,
   },
@@ -587,7 +571,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     paddingVertical: 60,
   },
   emptyText: {
-        fontSize: 15,
+        fontFamily: 'Urbanist-Regular', fontSize: 15,
     color: tp.ink(0.45), // Fixed Issue #14: was rgba(0,0,0,0.35)
     marginTop: 12,
   },

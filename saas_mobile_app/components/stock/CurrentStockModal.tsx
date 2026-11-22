@@ -187,7 +187,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
   },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 },
   iconWrap: { width: 40, height: 40, borderRadius: 14, backgroundColor: 'rgba(59,130,246,0.15)', alignItems: 'center', justifyContent: 'center' },
-  title: { color: isDark ? '#FFF' : '#1D1D1F', fontSize: 17, fontFamily: 'Poppins-Bold' },
+  title: { color: isDark ? '#FFF' : '#1D1D1F', fontSize: 17, fontFamily: 'Poppins-SemiBold' },
   subtitle: { color: isDark ? 'rgba(255,255,255,0.55)' : '#4B5563', fontSize: 12, fontFamily: 'Urbanist-Medium' },
   searchWrap: {
     flexDirection: 'row',

@@ -378,15 +378,13 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     alignItems: 'center',
   },
   ticketNumber: {
-    fontSize: 10,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: tp.accent('#94A3B8'),
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   timeAgo: {
-    fontSize: 10,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 10,
     color: tp.accent('#94A3B8'),
   },
   topRowRight: {
@@ -415,8 +413,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderColor: 'rgba(16,185,129,0.25)',
   },
   slaText: {
-    fontSize: 9,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     letterSpacing: 0.3,
   },
   clientBadge: {
@@ -431,8 +428,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderRadius: 999,
   },
   clientText: {
-    fontSize: 9,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: '#F59E0B',
     letterSpacing: 0.3,
   },
@@ -448,8 +444,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderRadius: 999,
   },
   internalText: {
-    fontSize: 9,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: '#FFFFFF',
     letterSpacing: 0.3,
   },
@@ -466,22 +461,19 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderRadius: 999,
   },
   propertyText: {
-    fontSize: 9,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: tp.accent('#708F96'),
     flexShrink: 1,
   },
   rowLabel: {
-    fontSize: 11,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 11,
     color: tp.ink(0.45),
   },
   raisedByInitials: {
     backgroundColor: 'rgba(112,143,150,0.15)',
   },
   title: {
-    fontSize: 15,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 15,
     color: '#FFFFFF',
     lineHeight: 20,
   },
@@ -505,8 +497,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderRadius: 3,
   },
   priorityText: {
-    fontSize: 9,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     letterSpacing: 0.3,
   },
   escalatedBadge: {
@@ -519,8 +510,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderRadius: 999,
   },
   escalatedText: {
-    fontSize: 9,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: '#FFF',
     letterSpacing: 0.3,
   },
@@ -534,8 +524,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderRadius: 999,
   },
   materialText: {
-    fontSize: 9,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: '#FFF',
     letterSpacing: 0.3,
   },
@@ -560,13 +549,11 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     alignItems: 'center',
   },
   assigneeInitialsText: {
-    fontSize: 7,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: tp.accent('#60A5FA'),
   },
   assigneeName: {
-    fontSize: 11,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 11,
     color: tp.ink(0.65),
   },
   escalationWrap: {
@@ -578,8 +565,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderTopColor: tp.line(0.06),
   },
   escalatedLabel: {
-    fontSize: 10,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 10,
     color: tp.accent('#F87171'),
     flexShrink: 0,
   },
@@ -607,8 +593,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     alignItems: 'center',
   },
   escInitialsText: {
-    fontSize: 9,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
   },
   rightSide: {
     width: 90,
@@ -646,8 +631,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     backgroundColor: 'rgba(245, 158, 11, 0.12)',
   },
   timerPillText: {
-    fontSize: 10,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
   },
 });
 const useStyles = createThemedStyles(makeStyles);

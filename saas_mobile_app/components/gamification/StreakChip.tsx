@@ -31,8 +31,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   text: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
     color: '#FDE68A',
   },
 });

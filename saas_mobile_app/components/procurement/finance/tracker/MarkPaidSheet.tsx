@@ -138,15 +138,15 @@ function MarkPaidBody({ visible, payment, orgId: orgIdProp, onClose, onDone }: a
       <View style={{ paddingTop: 4 }}>
         {payment.invoice_override_reason ? (
           <WarnBox>
-            <Text style={{ color: w.strong, fontSize: 11, fontWeight: '800', letterSpacing: 0.5, textTransform: 'uppercase' }}>
+            <Text style={{ color: w.strong, fontFamily: 'Urbanist-Bold', fontSize: 11, letterSpacing: 0.5, textTransform: 'uppercase' }}>
               Aligned without a verified invoice
             </Text>
             {payment.invoice_match_at_align ? (
-              <Text style={{ color: w.soft, fontSize: 12, marginTop: 2 }}>
+              <Text style={{ color: w.soft, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 2 }}>
                 Invoice check at the time: {payment.invoice_match_at_align.replace(/_/g, ' ')}
               </Text>
             ) : null}
-            <Text style={{ color: w.strong, fontSize: 13, marginTop: 6 }}>{payment.invoice_override_reason}</Text>
+            <Text style={{ color: w.strong, fontFamily: 'Urbanist-Regular', fontSize: 13, marginTop: 6 }}>{payment.invoice_override_reason}</Text>
           </WarnBox>
         ) : null}
 
@@ -162,7 +162,7 @@ function MarkPaidBody({ visible, payment, orgId: orgIdProp, onClose, onDone }: a
         </View>
         <Field label="UTR number *" value={utr} onChangeText={setUtr} placeholder="e.g. ICICN42025103159071701" autoCapitalize="characters" autoCorrect={false} />
 
-        <Text style={{ color: t.subtext, fontSize: 11, fontWeight: '700', letterSpacing: 0.5, marginBottom: 6, textTransform: 'uppercase' }}>Payment proof</Text>
+        <Text style={{ color: t.subtext, fontFamily: 'Urbanist-Bold', fontSize: 11, letterSpacing: 0.5, marginBottom: 6, textTransform: 'uppercase' }}>Payment proof</Text>
         <TouchableOpacity
           onPress={chooseSource}
           disabled={uploading}
@@ -174,14 +174,14 @@ function MarkPaidBody({ visible, payment, orgId: orgIdProp, onClose, onDone }: a
           ) : (
             <Ionicons name={proof ? 'document-text-outline' : 'cloud-upload-outline'} size={16} color={t.subtext} />
           )}
-          <Text style={{ color: t.subtext, fontSize: 14, marginLeft: 8, flex: 1 }} numberOfLines={1}>
+          <Text style={{ color: t.subtext, fontFamily: 'Urbanist-Regular', fontSize: 14, marginLeft: 8, flex: 1 }} numberOfLines={1}>
             {uploading ? 'Uploading…' : proof ? proof.file_name : 'Upload screenshot / voucher'}
           </Text>
         </TouchableOpacity>
 
         <Field label="Remarks" value={remarks} onChangeText={setRemarks} />
-        <Text style={{ color: t.muted, fontSize: 11 }}>On confirm, the UTR is emailed to procurement + accounts (if email is configured).</Text>
-        {error ? <Text style={{ color: toneText('#EF4444', t.isDark), fontSize: 13, marginTop: 10 }}>{error}</Text> : null}
+        <Text style={{ color: t.muted, fontFamily: 'Urbanist-Regular', fontSize: 11 }}>On confirm, the UTR is emailed to procurement + accounts (if email is configured).</Text>
+        {error ? <Text style={{ color: toneText('#EF4444', t.isDark), fontFamily: 'Urbanist-Regular', fontSize: 13, marginTop: 10 }}>{error}</Text> : null}
       </View>
     </Sheet>
   );

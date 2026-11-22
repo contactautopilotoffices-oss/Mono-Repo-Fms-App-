@@ -732,7 +732,7 @@ function SettingsScreen() {
           <Text style={[styles.securityTitle, { color: colors.text }]}>Change Password</Text>
           <Text style={[styles.securityDesc, { color: colors.textSecondary }]}>
             We will send a password reset email to{'\n'}
-            <Text style={{ color: colors.text, fontFamily: 'Poppins-Bold' }}>{userProfile?.email || user?.email}</Text>
+            <Text style={{ color: colors.text, fontFamily: 'Poppins-SemiBold' }}>{userProfile?.email || user?.email}</Text>
           </Text>
           <TouchableOpacity
             style={[styles.securityActionBtn, sendingReset && { opacity: 0.7 }]}
@@ -789,7 +789,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 18,
-    fontFamily: 'Poppins-Bold',
+    fontFamily: 'Poppins-SemiBold',
     letterSpacing: 0.3,
   },
   userCard: {
@@ -812,12 +812,12 @@ const styles = StyleSheet.create({
   avatarImg: { width: 56, height: 56, borderRadius: 28 },
   avatarLetter: {
     fontSize: 22,
-    fontFamily: 'Poppins-Bold',
+    fontFamily: 'Poppins-SemiBold',
     color: '#fff',
   },
   userName: {
     fontSize: 17,
-    fontFamily: 'Poppins-Bold',
+    fontFamily: 'Poppins-SemiBold',
   },
   userEmail: {
     fontSize: 12,
@@ -883,7 +883,7 @@ const styles = StyleSheet.create({
   },
   propertyName: {
     fontSize: 15,
-    fontFamily: 'Poppins-Bold',
+    fontFamily: 'Poppins-SemiBold',
   },
   propertyCode: {
     fontSize: 12,
@@ -915,7 +915,7 @@ const styles = StyleSheet.create({
   },
   menuTitle: {
     fontSize: 14,
-    fontFamily: 'Poppins-Bold',
+    fontFamily: 'Poppins-SemiBold',
   },
   menuSubtitle: {
     fontSize: 11,
@@ -966,7 +966,7 @@ const styles = StyleSheet.create({
   },
   signOutText: {
     fontSize: 15,
-    fontFamily: 'Poppins-Bold',
+    fontFamily: 'Poppins-SemiBold',
     color: '#EF4444',
   },
   versionText: {
@@ -998,7 +998,7 @@ const styles = StyleSheet.create({
   },
   bgPickerTitle: {
     fontSize: 20,
-    fontFamily: 'Poppins-Bold',
+    fontFamily: 'Poppins-SemiBold',
   },
 
   // Background grid
@@ -1051,7 +1051,7 @@ const styles = StyleSheet.create({
   },
   resetText: {
     fontSize: 14,
-    fontFamily: 'Poppins-Bold',
+    fontFamily: 'Poppins-SemiBold',
     color: 'rgba(255,255,255,0.6)',
   },
 
@@ -1075,7 +1075,7 @@ const styles = StyleSheet.create({
   },
   securityTitle: {
     fontSize: 16,
-    fontFamily: 'Poppins-Bold',
+    fontFamily: 'Poppins-SemiBold',
     marginBottom: 6,
   },
   securityDesc: {
@@ -1098,7 +1098,7 @@ const styles = StyleSheet.create({
   },
   securityActionText: {
     fontSize: 14,
-    fontFamily: 'Poppins-Bold',
+    fontFamily: 'Poppins-SemiBold',
     color: '#fff',
   },
 });

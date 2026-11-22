@@ -166,14 +166,14 @@ export function PcBarButton({
 const s = StyleSheet.create({
   round: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', ...shadowCard },
   titleRow: { flexDirection: 'row', alignItems: 'flex-end', marginTop: 18, marginBottom: 18, gap: 12 },
-  kicker: { fontFamily: OF.display, fontSize: 12.5, letterSpacing: 1.4, color: '#8A9BB0', textTransform: 'uppercase', marginBottom: 2 },
+  kicker: { fontFamily: OF.display, fontSize: 13, letterSpacing: 1.4, color: '#8A9BB0', textTransform: 'uppercase', marginBottom: 2 },
   title: { fontFamily: OF.display, fontSize: 30, lineHeight: 38, color: OC.text },
   badge: { position: 'absolute', top: -3, right: -3, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, backgroundColor: OC.warning, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: OC.bg },
-  badgeText: { fontFamily: OF.display, fontSize: 10.5, color: '#fff' },
+  badgeText: { fontFamily: OF.display, fontSize: 11, color: '#fff' },
   toast: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: OC.navy, borderRadius: 22, paddingHorizontal: 18, paddingVertical: 16, ...shadowCard },
-  toastText: { flex: 1, fontFamily: OF.display, fontSize: 14.5, color: '#fff' },
+  toastText: { flex: 1, fontFamily: OF.display, fontSize: 15, color: '#fff' },
   footer: { backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: OC.hairline, paddingHorizontal: 16, paddingTop: 12 },
   bar: { flexDirection: 'row', gap: 12 },
   barBtn: { height: 56, borderRadius: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 12 },
-  barText: { fontFamily: OF.display, fontSize: 15.5 },
+  barText: { fontFamily: OF.display, fontSize: 16 },
 });

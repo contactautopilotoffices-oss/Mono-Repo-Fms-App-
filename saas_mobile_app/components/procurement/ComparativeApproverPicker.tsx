@@ -97,7 +97,7 @@ export default function ComparativeApproverPicker({ organizationId, propertyId, 
         {loading ? (
           <ActivityIndicator size="small" color={ACCENT} />
         ) : (
-          <Text style={{ color: selected ? textColor : subtextColor, flex: 1, fontSize: 13, fontWeight: selected ? '700' : '400' }} numberOfLines={1}>
+          <Text style={{ color: selected ? textColor : subtextColor, flex: 1, fontFamily: selected ? 'Urbanist-Bold' : 'Urbanist-Regular', fontSize: 13 }} numberOfLines={1}>
             {selected
               ? `${selected.full_name}${selected.membership_role ? ` · ${roleLabel(selected.membership_role)}` : ''}`
               : options.length === 0 && !loadError
@@ -137,8 +137,8 @@ export default function ComparativeApproverPicker({ organizationId, propertyId, 
                   }}
                 >
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: textColor, fontWeight: '700', fontSize: 13 }}>{a.full_name}</Text>
-                    <Text style={{ color: subtextColor, fontSize: 11 }} numberOfLines={1}>
+                    <Text style={{ color: textColor, fontFamily: 'Urbanist-Bold', fontSize: 13 }}>{a.full_name}</Text>
+                    <Text style={{ color: subtextColor, fontFamily: 'Urbanist-Regular', fontSize: 11 }} numberOfLines={1}>
                       {a.email}{a.membership_role ? ` · ${roleLabel(a.membership_role)}` : ''}
                     </Text>
                   </View>
@@ -147,7 +147,7 @@ export default function ComparativeApproverPicker({ organizationId, propertyId, 
               );
             })}
             {filtered.length === 0 ? (
-              <Text style={{ color: subtextColor, fontSize: 12, textAlign: 'center', padding: 10 }}>No matching users found</Text>
+              <Text style={{ color: subtextColor, fontFamily: 'Urbanist-Regular', fontSize: 12, textAlign: 'center', padding: 10 }}>No matching users found</Text>
             ) : null}
           </ScrollView>
         </View>
@@ -157,10 +157,10 @@ export default function ComparativeApproverPicker({ organizationId, propertyId, 
 }
 
 const styles = StyleSheet.create({
-  label: { fontSize: 11, fontWeight: '800', marginBottom: 4, letterSpacing: 0.5 },
+  label: { fontFamily: 'Urbanist-Bold', fontSize: 11, marginBottom: 4, letterSpacing: 0.5 },
   select: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, gap: 8, minHeight: 42 },
-  error: { color: '#F43F5E', fontSize: 11, fontWeight: '700', marginTop: 4 },
+  error: { color: '#F43F5E', fontFamily: 'Urbanist-Bold', fontSize: 11, marginTop: 4 },
   dropdown: { borderWidth: 1, borderRadius: 12, marginTop: 6, padding: 6 },
-  search: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, fontSize: 13, marginBottom: 4 },
+  search: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, fontFamily: 'Urbanist-Regular', fontSize: 13, marginBottom: 4 },
   option: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8 },
 });

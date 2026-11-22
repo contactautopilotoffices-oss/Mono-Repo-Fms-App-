@@ -83,9 +83,9 @@ const styles = StyleSheet.create({
   card: { borderRadius: 20, borderWidth: 1, padding: 16 },
   header: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
   navBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  year: { flex: 1, textAlign: 'center', fontSize: 18, fontWeight: '800' },
+  year: { flex: 1, textAlign: 'center', fontFamily: 'Poppins-SemiBold', fontSize: 18 },
   closeBtn: { marginLeft: 4, marginRight: -6 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
   cell: { width: '31%', paddingVertical: 12, borderRadius: 12, borderWidth: 1, alignItems: 'center' },
-  cellText: { fontSize: 14, fontWeight: '700' },
+  cellText: { fontFamily: 'Urbanist-Bold', fontSize: 14 },
 });

@@ -111,9 +111,9 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   rowText: { flex: 1, minWidth: 0 },
-  name: { fontSize: 14, fontWeight: '700' },
-  meta: { fontSize: 11, marginTop: 2 },
+  name: { fontFamily: 'Urbanist-Bold', fontSize: 14 },
+  meta: { fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 2 },
   dot: { width: 10, height: 10, borderRadius: 5 },
-  teamLabel: { fontSize: 11, fontWeight: '900', letterSpacing: 1, marginBottom: 8, marginTop: 4 },
-  empty: { fontSize: 13, textAlign: 'center', paddingVertical: 12 },
+  teamLabel: { fontFamily: 'Urbanist-Bold', fontSize: 11, letterSpacing: 1, marginBottom: 8, marginTop: 4 },
+  empty: { fontFamily: 'Urbanist-Regular', fontSize: 13, textAlign: 'center', paddingVertical: 12 },
 });

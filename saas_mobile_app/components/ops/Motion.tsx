@@ -274,5 +274,5 @@ const st = StyleSheet.create({
   ring: { position: 'absolute', width: 96, height: 96, borderRadius: 48, borderWidth: 6 },
   disc: { width: 76, height: 76, borderRadius: 38, alignItems: 'center', justifyContent: 'center' },
   title: { fontFamily: OF.display, fontSize: 17, color: OC.text, marginTop: 14, textAlign: 'center' },
-  sub: { fontFamily: OF.body, fontWeight: '600', fontSize: 13, color: OC.textMuted, marginTop: 4, textAlign: 'center' },
+  sub: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted, marginTop: 4, textAlign: 'center' },
 });

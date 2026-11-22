@@ -394,6 +394,6 @@ export default function CategoryEditSheet({
 
 const styles = StyleSheet.create({
   option: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 10, padding: 11 },
-  optionText: { flex: 1, fontSize: 13.5, fontWeight: '600' },
-  err: { fontSize: 12, fontWeight: '600' },
+  optionText: { flex: 1, fontFamily: 'Urbanist-SemiBold', fontSize: 14 },
+  err: { fontFamily: 'Urbanist-SemiBold', fontSize: 12 },
 });

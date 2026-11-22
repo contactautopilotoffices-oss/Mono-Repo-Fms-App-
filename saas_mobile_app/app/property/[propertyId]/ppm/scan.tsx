@@ -217,7 +217,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
 
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12, marginBottom: 8, borderBottomWidth: 1, borderRadius: 0 },
   headerBtn: { width: 40, height: 40, borderRadius: 12, backgroundColor: g.glass(0.08), justifyContent: 'center', alignItems: 'center' },
-  headerTitle: { fontSize: 16, fontFamily: 'Poppins-Bold', color: g.pick('#E6EBEE', '#1D1D1F'), flex: 1, textAlign: 'center', marginHorizontal: 8 },
+  headerTitle: { fontSize: 16, fontFamily: 'Poppins-SemiBold', color: g.pick('#E6EBEE', '#1D1D1F'), flex: 1, textAlign: 'center', marginHorizontal: 8 },
 
   sectionLabel: { fontSize: 12, fontFamily: 'Urbanist-Bold', color: g.pick('#94A3B8', '#475569'), textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 },
 
@@ -225,7 +225,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
   scheduleInner: { padding: 16, position: 'relative', zIndex: 1 },
   scheduleTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 },
   scheduleLeft: { flex: 1, paddingRight: 8 },
-  scheduleType: { fontSize: 13, fontFamily: 'Poppins-Bold', color: g.pick('#E6EBEE', '#1D1D1F'), textTransform: 'capitalize' },
+  scheduleType: { fontSize: 13, fontFamily: 'Poppins-SemiBold', color: g.pick('#E6EBEE', '#1D1D1F'), textTransform: 'capitalize' },
   scheduleDesc: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: g.pick('#94A3B8', '#475569'), marginTop: 2 },
   statusBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 },
   statusText: { fontSize: 10, fontFamily: 'Urbanist-Bold', textTransform: 'capitalize' },

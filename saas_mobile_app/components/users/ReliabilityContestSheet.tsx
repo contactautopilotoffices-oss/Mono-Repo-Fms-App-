@@ -119,12 +119,12 @@ export default function ReliabilityContestSheet({ strike, onClose, onFiled }: Pr
 const styles = StyleSheet.create({
   body: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16 },
   strike: { padding: 12, borderRadius: 12, borderWidth: 1, marginBottom: 16 },
-  strikeNote: { fontSize: 13, fontWeight: '700' },
-  strikeDate: { fontSize: 11, marginTop: 4 },
-  label: { fontSize: 12, fontWeight: '700', marginBottom: 8 },
-  input: { minHeight: 110, borderWidth: 1, borderRadius: 12, padding: 12, fontSize: 14 },
-  hint: { fontSize: 11, marginTop: 6 },
-  help: { fontSize: 11, lineHeight: 16, marginTop: 14 },
+  strikeNote: { fontFamily: 'Urbanist-Bold', fontSize: 13 },
+  strikeDate: { fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 4 },
+  label: { fontFamily: 'Urbanist-Bold', fontSize: 12, marginBottom: 8 },
+  input: { minHeight: 110, borderWidth: 1, borderRadius: 12, padding: 12, fontFamily: 'Urbanist-Regular', fontSize: 14 },
+  hint: { fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 6 },
+  help: { fontFamily: 'Urbanist-Regular', fontSize: 11, lineHeight: 16, marginTop: 14 },
   footer: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 8 },
   submit: {
     minHeight: 48,
@@ -134,5 +134,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
   },
-  submitText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  submitText: { color: '#FFFFFF', fontFamily: 'Urbanist-Bold', fontSize: 15 },
 });

@@ -186,8 +186,7 @@ const makeStyles = (colors: any, isDark: boolean) => StyleSheet.create({
     gap: 8,
   },
   headerTitle: {
-    fontSize: 18,
-    fontWeight: '700',
+    fontFamily: 'Poppins-SemiBold', fontSize: 18,
     color: isDark ? '#FFFFFF' : colors.textPrimary,
   },
   content: {
@@ -209,13 +208,12 @@ const makeStyles = (colors: any, isDark: boolean) => StyleSheet.create({
     marginBottom: 12,
   },
   cardTitle: {
-    fontSize: 18,
-    fontWeight: '700',
+    fontFamily: 'Poppins-SemiBold', fontSize: 18,
     color: isDark ? '#FFFFFF' : colors.textPrimary,
     marginBottom: 8,
   },
   cardText: {
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
     color: isDark ? 'rgba(255,255,255,0.7)' : colors.textSecondary,
     lineHeight: 22,
   },
@@ -225,7 +223,7 @@ const makeStyles = (colors: any, isDark: boolean) => StyleSheet.create({
     gap: 6,
   },
   bulletText: {
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
     color: isDark ? 'rgba(255,255,255,0.8)' : colors.textPrimary,
   },
   highlight: {
@@ -233,14 +231,13 @@ const makeStyles = (colors: any, isDark: boolean) => StyleSheet.create({
     fontWeight: '700',
   },
   sectionTitle: {
-    fontSize: 20,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 20,
     color: isDark ? '#FFFFFF' : colors.textPrimary,
     marginTop: 16,
     marginBottom: 4,
   },
   sectionSubtitle: {
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
     color: isDark ? 'rgba(255,255,255,0.5)' : colors.textSecondary,
     marginBottom: 20,
     lineHeight: 20,
@@ -270,13 +267,12 @@ const makeStyles = (colors: any, isDark: boolean) => StyleSheet.create({
     flex: 1,
   },
   badgeName: {
-    fontSize: 16,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 16,
     color: isDark ? '#FFFFFF' : colors.textPrimary,
     marginBottom: 4,
   },
   badgeDesc: {
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
     color: isDark ? 'rgba(255,255,255,0.6)' : colors.textSecondary,
     lineHeight: 18,
   },

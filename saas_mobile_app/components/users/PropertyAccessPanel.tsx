@@ -252,7 +252,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     backgroundColor: tp.fill(0.03),
   },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10 },
-  title: { color: tp.accent('#E2E8F0'), fontSize: 12, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase' },
+  title: { color: tp.accent('#E2E8F0'), fontFamily: 'Urbanist-Bold', fontSize: 12, letterSpacing: 0.6, textTransform: 'uppercase' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: {
     flexDirection: 'row',
@@ -267,7 +267,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(112,143,150,0.35)',
   },
-  chipText: { color: '#CFE0E3', fontSize: 11, fontWeight: '700', flexShrink: 1 },
+  chipText: { color: '#CFE0E3', fontFamily: 'Urbanist-Bold', fontSize: 11, flexShrink: 1 },
   addChip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -278,11 +278,11 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderWidth: 1,
     borderColor: tp.line(0.15),
   },
-  addChipText: { color: tp.accent('#CBD5E1'), fontSize: 11, fontWeight: '800', textTransform: 'uppercase' },
-  muted: { color: '#64748B', fontSize: 11, fontWeight: '600', paddingVertical: 6 },
-  error: { color: '#FB7185', fontSize: 11, marginTop: 6 },
+  addChipText: { color: tp.accent('#CBD5E1'), fontFamily: 'Urbanist-Bold', fontSize: 11, textTransform: 'uppercase' },
+  muted: { color: '#64748B', fontFamily: 'Urbanist-SemiBold', fontSize: 11, paddingVertical: 6 },
+  error: { color: '#FB7185', fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 6 },
   addBox: { marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: tp.line(0.08) },
-  label: { color: tp.accent('#94A3B8'), fontSize: 10, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase', marginBottom: 8 },
+  label: { color: tp.accent('#94A3B8'), fontFamily: 'Urbanist-Bold', fontSize: 10, letterSpacing: 1, textTransform: 'uppercase', marginBottom: 8 },
   option: {
     paddingHorizontal: 10,
     paddingVertical: 7,
@@ -293,7 +293,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     maxWidth: '100%',
   },
   optionOn: { borderColor: '#708F96', backgroundColor: 'rgba(112,143,150,0.25)' },
-  optionText: { color: tp.accent('#CBD5E1'), fontSize: 12, fontWeight: '600' },
+  optionText: { color: tp.accent('#CBD5E1'), fontFamily: 'Urbanist-SemiBold', fontSize: 12 },
   optionTextOn: { color: tp.text, fontWeight: '800' },
   actions: { flexDirection: 'row', gap: 8, marginTop: 14 },
   cancelBtn: {
@@ -304,8 +304,8 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderWidth: 1,
     borderColor: tp.line(0.12),
   },
-  cancelText: { color: tp.accent('#CBD5E1'), fontSize: 13, fontWeight: '700' },
+  cancelText: { color: tp.accent('#CBD5E1'), fontFamily: 'Urbanist-Bold', fontSize: 13 },
   saveBtn: { flex: 1, paddingVertical: 11, borderRadius: 10, alignItems: 'center', backgroundColor: '#4F6E75' },
-  saveText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
+  saveText: { color: '#FFFFFF', fontFamily: 'Urbanist-Bold', fontSize: 13 },
 });
 const useStyles = createThemedStyles(makeStyles);

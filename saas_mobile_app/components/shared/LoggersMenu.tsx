@@ -133,8 +133,7 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   title: {
-    fontSize: 20,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 20,
   },
   closeBtn: {
     padding: 4,
@@ -157,11 +156,10 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   itemTitle: {
-    fontSize: 16,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 16,
   },
   itemDesc: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     marginTop: 2,
   },
 });

@@ -101,8 +101,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   rankText: {
-    fontSize: 12,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
     color: 'rgba(255,255,255,0.50)',
   },
   avatar: {
@@ -116,8 +115,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   avatarText: {
-    fontSize: 11,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     color: '#FFFFFF',
   },
   info: {
@@ -125,12 +123,11 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   name: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
     color: '#FFFFFF',
   },
   property: {
-    fontSize: 11,
+    fontFamily: 'Urbanist-Regular', fontSize: 11,
     color: 'rgba(255,255,255,0.55)',
     marginTop: 1,
   },
@@ -138,13 +135,11 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
   },
   score: {
-    fontSize: 14,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
     color: '#FFFFFF',
   },
   scoreLabel: {
-    fontSize: 9,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: 'rgba(255,255,255,0.50)',
     letterSpacing: 1,
     textTransform: 'uppercase',
@@ -155,12 +150,11 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   emptyTitle: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
     color: 'rgba(255,255,255,0.45)',
   },
   emptyHint: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     color: 'rgba(255,255,255,0.30)',
     textAlign: 'center',
   },

@@ -282,10 +282,10 @@ export default function RequisitionSheet({ visible, organizationId, propertyId, 
       {/* Totals + budget */}
       <View style={[ui.card, { marginTop: 14, borderColor: isOverBudget ? '#F43F5E66' : palette.border, backgroundColor: isOverBudget ? 'rgba(244,63,94,0.08)' : palette.card }]}>
         <View style={[ui.row, { justifyContent: 'space-between' }]}>
-          <Text style={{ color: palette.subtext, fontSize: 12 }}>Estimated total · {requestedCount} item(s)</Text>
-          <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16 }}>{formatINR(total)}</Text>
+          <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12 }}>Estimated total · {requestedCount} item(s)</Text>
+          <Text style={{ color: palette.text, fontFamily: 'Urbanist-Bold', fontSize: 16 }}>{formatINR(total)}</Text>
         </View>
-        <Text style={{ color: isOverBudget ? '#F43F5E' : palette.subtext, fontSize: 12, marginTop: 4 }}>
+        <Text style={{ color: isOverBudget ? '#F43F5E' : palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 4 }}>
           {budget && budget.total_budget > 0
             ? (isOverBudget ? `Over budget by ${formatINR(excess)} (limit ${formatINR(budget.total_budget)})` : `Budget ${formatINR(budget.total_budget)} · ${Math.round((total / budget.total_budget) * 100)}% used`)
             : 'No monthly budget set for this property'}
@@ -306,12 +306,12 @@ export default function RequisitionSheet({ visible, organizationId, propertyId, 
       {loadingItems ? <ActivityIndicator color={ACCENT} style={{ marginVertical: 20 }} /> : null}
       {catalogError ? <View style={ui.errorBox}><Text style={[ui.errorText, palette?.isDark === false && ui.errorTextLight]}>{catalogError}</Text></View> : null}
       {!loadingItems && !catalogError && items.length === 0 ? (
-        <Text style={{ color: palette.subtext, fontSize: 13, marginVertical: 10 }}>No standard items are set up for this property yet. Add rows manually below, or upload an Excel sheet instead.</Text>
+        <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 13, marginVertical: 10 }}>No standard items are set up for this property yet. Add rows manually below, or upload an Excel sheet instead.</Text>
       ) : null}
       <View style={[ui.row, { paddingVertical: 4 }]}>
-        <Text style={{ flex: 1, color: palette.subtext, fontSize: 11, fontWeight: '700' }}>ITEM</Text>
-        <Text style={{ width: 64, textAlign: 'center', color: palette.subtext, fontSize: 11, fontWeight: '700' }}>AVAIL.</Text>
-        <Text style={{ width: 64, textAlign: 'center', color: palette.subtext, fontSize: 11, fontWeight: '700' }}>REQ.</Text>
+        <Text style={{ flex: 1, color: palette.subtext, fontFamily: 'Urbanist-Bold', fontSize: 11 }}>ITEM</Text>
+        <Text style={{ width: 64, textAlign: 'center', color: palette.subtext, fontFamily: 'Urbanist-Bold', fontSize: 11 }}>AVAIL.</Text>
+        <Text style={{ width: 64, textAlign: 'center', color: palette.subtext, fontFamily: 'Urbanist-Bold', fontSize: 11 }}>REQ.</Text>
       </View>
     </View>
   );
@@ -325,7 +325,7 @@ export default function RequisitionSheet({ visible, organizationId, propertyId, 
         accessibilityRole="button"
       >
         <Ionicons name="add" size={16} color={ACCENT} />
-        <Text style={{ color: palette.text, fontWeight: '700', fontSize: 13, marginLeft: 6 }}>Add Line Item</Text>
+        <Text style={{ color: palette.text, fontFamily: 'Urbanist-Bold', fontSize: 13, marginLeft: 6 }}>Add Line Item</Text>
       </TouchableOpacity>
       <Text style={[ui.label, { color: palette.text }]}>Site notes</Text>
       <TextInput
@@ -367,7 +367,7 @@ export default function RequisitionSheet({ visible, organizationId, propertyId, 
         renderItem={({ item }) => item.custom ? (
           <View style={{ paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: palette.border }}>
             <View style={ui.row}>
-              <Text style={{ color: toneText(ACCENT, palette.isDark), fontSize: 11, fontWeight: '800', flex: 1 }}>CUSTOM ITEM · {item.category}</Text>
+              <Text style={{ color: toneText(ACCENT, palette.isDark), fontFamily: 'Urbanist-Bold', fontSize: 11, flex: 1 }}>CUSTOM ITEM · {item.category}</Text>
               <IconButton icon="trash-outline" size={18} color="#F43F5E" haptic="warning" accessibilityLabel="Delete row" onPress={() => deleteRow(item.id)} style={{ minWidth: 32, minHeight: 32 }} />
             </View>
             <TextInput
@@ -422,13 +422,13 @@ export default function RequisitionSheet({ visible, organizationId, propertyId, 
                 style={[ui.input, { width: 64, textAlign: 'center', paddingHorizontal: 4, backgroundColor: palette.input, color: item.requested_qty ? ACCENT : palette.text, fontWeight: '700' }]}
               />
             </View>
-            <Text style={{ color: palette.subtext, fontSize: 11, marginTop: 4 }}>Custom item: sent at ₹0 unless its name matches a standard item.</Text>
+            <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 4 }}>Custom item: sent at ₹0 unless its name matches a standard item.</Text>
           </View>
         ) : (
           <View style={[ui.row, { paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: palette.border }]}>
             <View style={{ flex: 1, paddingRight: 8 }}>
-              <Text style={{ color: palette.text, fontWeight: '700', fontSize: 13 }}>{item.name}</Text>
-              <Text style={{ color: palette.subtext, fontSize: 11 }}>
+              <Text style={{ color: palette.text, fontFamily: 'Urbanist-Bold', fontSize: 13 }}>{item.name}</Text>
+              <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11 }}>
                 {item.category}{item.brand && item.brand !== 'NA' ? ` · ${item.brand}` : ''}{item.details ? ` · ${item.details}` : ''} · {formatINR(item.unit_price)}/{item.unit}
               </Text>
             </View>

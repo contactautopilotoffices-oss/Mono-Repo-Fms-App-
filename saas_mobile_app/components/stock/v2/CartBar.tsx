@@ -36,7 +36,7 @@ const s = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', backgroundColor: OC.navy, borderRadius: 26, padding: 10, ...shadowFloat },
   icon: { width: 44, height: 44, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
   title: { fontFamily: OF.display, fontSize: 15, color: '#fff' },
-  sub: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: 'rgba(255,255,255,0.7)' },
+  sub: { fontFamily: OF.body, fontSize: 13, color: 'rgba(255,255,255,0.7)' },
   review: { flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: '#fff', borderRadius: 16, paddingHorizontal: 16, height: 44 },
-  reviewText: { fontFamily: OF.display, fontSize: 14.5, color: OC.navy },
+  reviewText: { fontFamily: OF.display, fontSize: 15, color: OC.navy },
 });

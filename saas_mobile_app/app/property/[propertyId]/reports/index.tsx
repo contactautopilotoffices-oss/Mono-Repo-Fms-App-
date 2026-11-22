@@ -224,7 +224,7 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: 14, fontFamily: 'Urbanist-Regular' },
   section: { gap: 12 },
   sectionTitle: {
-    fontFamily: 'Poppins-Bold',
+    fontFamily: 'Poppins-SemiBold',
     fontSize: 10,
     letterSpacing: 1,
     marginBottom: 4,
@@ -246,7 +246,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   cardContent: { flex: 1 },
-  cardTitle: { fontFamily: 'Poppins-Bold', fontSize: 15, marginBottom: 2 },
+  cardTitle: { fontFamily: 'Poppins-SemiBold', fontSize: 15, marginBottom: 2 },
   cardDesc: { fontFamily: 'Urbanist-Regular', fontSize: 12 },
   infoBanner: {
     flexDirection: 'row',
@@ -270,6 +270,6 @@ const styles = StyleSheet.create({
   },
   waMsg: { fontFamily: 'Urbanist-Bold', fontSize: 12, marginTop: 4 },
   waBtn: { backgroundColor: '#10B981', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 9, minWidth: 64, alignItems: 'center' },
-  waBtnText: { color: '#FFFFFF', fontFamily: 'Poppins-Bold', fontSize: 12 },
+  waBtnText: { color: '#FFFFFF', fontFamily: 'Poppins-SemiBold', fontSize: 12 },
   infoText: { flex: 1, fontFamily: 'Urbanist-Regular', fontSize: 12, lineHeight: 18 },
 });

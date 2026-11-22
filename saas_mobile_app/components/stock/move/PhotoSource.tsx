@@ -142,12 +142,12 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   icon: { width: 72, height: 72, borderRadius: 22, alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
-  title: { fontSize: 17, fontWeight: '800' },
-  text: { fontSize: 13, textAlign: 'center', marginTop: 6 },
+  title: { fontFamily: 'Urbanist-Bold', fontSize: 17 },
+  text: { fontFamily: 'Urbanist-Regular', fontSize: 13, textAlign: 'center', marginTop: 6 },
   previewWrap: { width: '100%', height: 240, borderRadius: 14, overflow: 'hidden' },
   preview: { width: '100%', height: '100%' },
   previewBusy: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-  status: { fontSize: 14, fontWeight: '600', textAlign: 'center' },
+  status: { fontFamily: 'Urbanist-SemiBold', fontSize: 14, textAlign: 'center' },
   again: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -156,5 +156,5 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     borderRadius: 14,
   },
-  againText: { fontSize: 14, fontWeight: '700' },
+  againText: { fontFamily: 'Urbanist-Bold', fontSize: 14 },
 });

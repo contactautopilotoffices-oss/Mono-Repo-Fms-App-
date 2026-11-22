@@ -373,7 +373,7 @@ function Stat({ label, value, sub, colors }: { label: string; value: string; sub
 const styles = StyleSheet.create({
   container: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', padding: 16, borderBottomWidth: 1, gap: 4 },
-  title: { fontSize: 20, fontFamily: 'Poppins-Bold' },
+  title: { fontSize: 20, fontFamily: 'Poppins-SemiBold' },
   subtitle: { fontSize: 12, fontFamily: 'Urbanist-Medium' },
   iconBtn: { padding: 8 },
   monthNav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: 16, marginTop: 12, borderWidth: 1, borderRadius: 14, paddingHorizontal: 4 },

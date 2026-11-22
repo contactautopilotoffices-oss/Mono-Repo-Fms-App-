@@ -88,12 +88,12 @@ export default function CatalogPropertyPicker({
           <Field placeholder="Search properties..." value={q} onChangeText={setQ} />
           <View style={{ flexDirection: 'row', marginBottom: 8 }}>
             <TouchableOpacity onPress={() => setSelected(new Set(properties.map((x) => x.id)))}>
-              <Text style={{ color: toneText(ACCENT, p.isDark), fontWeight: '700', fontSize: 12, marginRight: 16 }}>Select all</Text>
+              <Text style={{ color: toneText(ACCENT, p.isDark), fontFamily: 'Urbanist-Bold', fontSize: 12, marginRight: 16 }}>Select all</Text>
             </TouchableOpacity>
             <TouchableOpacity onPress={() => setSelected(new Set())}>
-              <Text style={{ color: p.subtext, fontWeight: '700', fontSize: 12 }}>Clear</Text>
+              <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Bold', fontSize: 12 }}>Clear</Text>
             </TouchableOpacity>
-            <Text style={{ marginLeft: 'auto', color: p.subtext, fontSize: 12 }}>{selected.size} selected</Text>
+            <Text style={{ marginLeft: 'auto', color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12 }}>{selected.size} selected</Text>
           </View>
           {filtered.map((pr) => {
             const on = selected.has(pr.id);

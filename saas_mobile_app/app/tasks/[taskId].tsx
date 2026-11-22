@@ -281,7 +281,7 @@ function TaskBody({ task, ws, meId, refreshing, onRefresh }: { task: WTask; ws: 
             Notes
           </SectionLabel>
           {notes.length === 0 ? (
-            <Text style={{ color: t.colors.textTertiary, fontSize: 13 }}>No notes.</Text>
+            <Text style={{ color: t.colors.textTertiary, fontFamily: 'Urbanist-Regular', fontSize: 13 }}>No notes.</Text>
           ) : (
             notes.map((n, i) => (
               <PressableScale
@@ -299,7 +299,7 @@ function TaskBody({ task, ws, meId, refreshing, onRefresh }: { task: WTask; ws: 
               </PressableScale>
             ))
           )}
-          {task.canEditNotes && notes.length ? <Text style={{ color: t.colors.textTertiary, fontSize: 11.5 }}>Long-press a note to edit or delete it.</Text> : null}
+          {task.canEditNotes && notes.length ? <Text style={{ color: t.colors.textTertiary, fontFamily: 'Urbanist-Regular', fontSize: 12 }}>Long-press a note to edit or delete it.</Text> : null}
         </View>
 
         {/* Details */}
@@ -324,7 +324,7 @@ function TaskBody({ task, ws, meId, refreshing, onRefresh }: { task: WTask; ws: 
             <Ionicons name="repeat" size={20} color={t.colors.textSecondary} />
             <View style={{ flex: 1 }}>
               <Text style={[styles.detailText, { color: t.colors.textPrimary }]}>Repeat every working day</Text>
-              <Text style={{ color: t.colors.textTertiary, fontSize: 12 }}>Comes back Monday to Saturday. Unlock it to delete it.</Text>
+              <Text style={{ color: t.colors.textTertiary, fontFamily: 'Urbanist-Regular', fontSize: 12 }}>Comes back Monday to Saturday. Unlock it to delete it.</Text>
             </View>
             <Switch
               value={!!task.locked}
@@ -388,15 +388,15 @@ const styles = StyleSheet.create({
   hero: { borderRadius: 18, borderWidth: 1, padding: 16, gap: 10, overflow: 'hidden' },
   bar: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 4 },
   statusPill: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
-  statusText: { fontSize: 11.5, fontWeight: '900' },
-  title: { fontSize: 20, fontWeight: '900', lineHeight: 26 },
+  statusText: { fontFamily: 'Urbanist-Bold', fontSize: 12 },
+  title: { fontFamily: 'Poppins-SemiBold', fontSize: 20, lineHeight: 26 },
   statusRow: { flexDirection: 'row', gap: 8 },
   statusBtn: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4, borderWidth: 1, borderRadius: 14, paddingVertical: 10, minHeight: 60 },
-  statusBtnText: { fontSize: 12.5, fontWeight: '800' },
+  statusBtnText: { fontFamily: 'Urbanist-Bold', fontSize: 13 },
   linkBtn: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: 4, paddingHorizontal: 6 },
-  linkText: { fontSize: 13, fontWeight: '800' },
+  linkText: { fontFamily: 'Urbanist-Bold', fontSize: 13 },
   note: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
-  noteText: { flex: 1, fontSize: 14, lineHeight: 20 },
-  detailText: { fontSize: 13.5, fontWeight: '700' },
+  noteText: { flex: 1, fontFamily: 'Urbanist-Regular', fontSize: 14, lineHeight: 20 },
+  detailText: { fontFamily: 'Urbanist-Bold', fontSize: 14 },
   lockRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
 });

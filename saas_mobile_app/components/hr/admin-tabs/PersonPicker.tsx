@@ -129,7 +129,7 @@ export default function PersonPicker({
 }
 
 const styles = StyleSheet.create({
-  label: { fontSize: 12, fontWeight: '700' },
+  label: { fontFamily: 'Urbanist-Bold', fontSize: 12 },
   box: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -139,11 +139,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 11,
   },
-  value: { flex: 1, fontSize: 14, fontWeight: '600' },
+  value: { flex: 1, fontFamily: 'Urbanist-SemiBold', fontSize: 14 },
   panel: { borderWidth: 1, borderRadius: 10, padding: 8, gap: 2 },
-  search: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, fontSize: 14, marginBottom: 4 },
+  search: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, fontFamily: 'Urbanist-Regular', fontSize: 14, marginBottom: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, paddingHorizontal: 4, minHeight: 44 },
-  rowTitle: { fontSize: 14, fontWeight: '600' },
-  rowSub: { fontSize: 12, marginTop: 1 },
-  none: { fontSize: 13, paddingVertical: 10, textAlign: 'center' },
+  rowTitle: { fontFamily: 'Urbanist-SemiBold', fontSize: 14 },
+  rowSub: { fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 1 },
+  none: { fontFamily: 'Urbanist-Regular', fontSize: 13, paddingVertical: 10, textAlign: 'center' },
 });

@@ -459,7 +459,7 @@ function Detail({ colors, label, value }: { colors: PPMColors; label: string; va
 
 const st = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  title: { fontSize: 17, fontFamily: 'Poppins-Bold' },
+  title: { fontSize: 17, fontFamily: 'Poppins-SemiBold' },
   sub: { fontSize: 12, fontFamily: 'Urbanist-Medium' },
   card: { borderRadius: 16, borderWidth: 1, padding: 14 },
   cardHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },

@@ -278,9 +278,9 @@ const makeStyles = (c: ReturnType<typeof useTheme>['colors'], isDark: boolean) =
     container: { flex: 1, backgroundColor: OC.bg },
     header: { paddingHorizontal: 20, paddingBottom: 4 },
     back: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', marginBottom: 14, ...shadowCard },
-    eyebrow: { fontFamily: OF.display, fontSize: 12.5, letterSpacing: 1.6, color: OC.textSoft, textTransform: 'uppercase', marginBottom: 4 },
+    eyebrow: { fontFamily: OF.display, fontSize: 13, letterSpacing: 1.6, color: OC.textSoft, textTransform: 'uppercase', marginBottom: 4 },
     title: { fontFamily: OF.display, fontSize: 32, lineHeight: 40, color: OC.text },
-    subtitle: { fontFamily: OF.body, fontWeight: '600', fontSize: 13.5, color: OC.textMuted, marginTop: 4 },
+    subtitle: { fontFamily: OF.body, fontSize: 14, color: OC.textMuted, marginTop: 4 },
     propertyBar: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -305,7 +305,7 @@ const makeStyles = (c: ReturnType<typeof useTheme>['colors'], isDark: boolean) =
       borderWidth: 1,
       borderColor: c.border,
     },
-    changeText: { fontSize: 12.5, fontFamily: 'Urbanist-Bold', color: c.textPrimary },
+    changeText: { fontSize: 13, fontFamily: 'Urbanist-Bold', color: c.textPrimary },
     tabBar: {
       flexDirection: 'row',
       marginHorizontal: 16,
@@ -336,7 +336,7 @@ const makeStyles = (c: ReturnType<typeof useTheme>['colors'], isDark: boolean) =
       justifyContent: 'center',
       backgroundColor: 'rgba(112,143,150,0.18)',
     },
-    propertyName: { fontSize: 16, fontFamily: 'Poppins-Bold', color: c.textPrimary },
+    propertyName: { fontSize: 16, fontFamily: 'Poppins-SemiBold', color: c.textPrimary },
     propertyCardActive: { borderColor: c.primary, borderWidth: 1.5 },
     nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     lastBadge: {
@@ -350,5 +350,5 @@ const makeStyles = (c: ReturnType<typeof useTheme>['colors'], isDark: boolean) =
       backgroundColor: isDark ? 'rgba(255,255,255,0.10)' : 'rgba(15,23,42,0.06)',
     },
     metaRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
-    meta: { fontSize: 12.5, fontFamily: 'Urbanist-Medium', color: c.textSecondary },
+    meta: { fontSize: 13, fontFamily: 'Urbanist-Medium', color: c.textSecondary },
   });

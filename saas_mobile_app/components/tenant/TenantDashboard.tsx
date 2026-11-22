@@ -589,20 +589,18 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     alignItems: 'center',
   },
   avatarText: {
-    fontFamily: FONT_BODY,
+    fontFamily: 'Urbanist-Bold',
     fontSize: 14,
-    fontWeight: '700',
     color: g.ink(),
   },
   headerGreeting: {
-    fontFamily: FONT_DISPLAY,
+    fontFamily: 'Poppins-SemiBold',
     fontSize: 17,
-    fontWeight: '700',
     color: g.ink(),
     letterSpacing: -0.2,
   },
   headerProperty: {
-    fontFamily: FONT_BODY,
+    fontFamily: 'Urbanist-Regular',
     fontSize: 13,
     color: g.ink(0.55),
     marginTop: 1,
@@ -648,13 +646,12 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     marginBottom: 8,
   },
   statValue: {
-    fontFamily: FONT_DISPLAY,
+    fontFamily: 'Poppins-SemiBold',
     fontSize: 22,
-    fontWeight: '700',
     color: g.ink(),
   },
   statLabel: {
-    fontFamily: FONT_BODY,
+    fontFamily: 'Urbanist-Regular',
     fontSize: 11,
     color: g.ink(0.5),
     marginTop: 2,
@@ -677,9 +674,8 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     borderColor: '#5A8A8F',
   },
   propertyChipText: {
-    fontFamily: FONT_BODY,
+    fontFamily: 'Urbanist-SemiBold',
     fontSize: 13,
-    fontWeight: '600',
     color: g.ink(0.7),
   },
   propertyChipTextActive: {
@@ -724,9 +720,8 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     alignItems: 'center',
   },
   tabLabel: {
-    fontFamily: FONT_BODY,
+    fontFamily: 'Urbanist-SemiBold',
     fontSize: 13,
-    fontWeight: '600',
     color: g.ink(0.5),
   },
   tabLabelActive: {
@@ -737,9 +732,8 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     paddingBottom: 20,
   },
   tabSectionTitle: {
-    fontFamily: FONT_DISPLAY,
+    fontFamily: 'Poppins-SemiBold',
     fontSize: 16,
-    fontWeight: '700',
     color: g.ink(),
     marginBottom: 12,
     marginTop: 8,
@@ -755,9 +749,8 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     marginBottom: 16,
   },
   createTicketText: {
-    fontFamily: FONT_BODY,
+    fontFamily: 'Urbanist-SemiBold',
     fontSize: 15,
-    fontWeight: '600',
     color: '#FFFFFF',
   },
   emptyTab: {
@@ -766,7 +759,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     gap: 8,
   },
   emptyTabText: {
-    fontFamily: FONT_BODY,
+    fontFamily: 'Urbanist-Regular',
     fontSize: 14,
     color: g.ink(0.4),
   },
@@ -786,13 +779,12 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     flex: 1,
   },
   ticketTitle: {
-    fontFamily: FONT_DISPLAY,
+    fontFamily: 'Poppins-SemiBold',
     fontSize: 14,
-    fontWeight: '600',
     color: g.ink(),
   },
   ticketMeta: {
-    fontFamily: FONT_BODY,
+    fontFamily: 'Urbanist-Regular',
     fontSize: 11,
     color: g.ink(0.4),
     marginTop: 2,
@@ -803,9 +795,8 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     gap: 6,
   },
   ticketStatus: {
-    fontFamily: FONT_BODY,
+    fontFamily: 'Urbanist-SemiBold',
     fontSize: 11,
-    fontWeight: '600',
   },
   viewAllBtn: {
     flexDirection: 'row',
@@ -816,9 +807,8 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     marginTop: 16,
   },
   viewAllText: {
-    fontFamily: FONT_BODY,
+    fontFamily: 'Urbanist-SemiBold',
     fontSize: 13,
-    fontWeight: '600',
     color: g.pick('#5A8A8F', '#4A7378'),
   },
   creditsCard: {
@@ -837,19 +827,17 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     gap: 4,
   },
   creditsValue: {
-    fontFamily: FONT_DISPLAY,
+    fontFamily: 'Poppins-Bold',
     fontSize: 48,
-    fontWeight: '700',
     color: g.ink(),
   },
   creditsUnit: {
-    fontFamily: FONT_BODY,
+    fontFamily: 'Urbanist-SemiBold',
     fontSize: 14,
-    fontWeight: '600',
     color: g.ink(0.5),
   },
   creditsLabel: {
-    fontFamily: FONT_BODY,
+    fontFamily: 'Urbanist-Regular',
     fontSize: 13,
     color: g.ink(0.4),
     marginTop: 4,
@@ -894,23 +882,20 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     paddingHorizontal: 6,
   },
   badgeText: {
-    fontFamily: FONT_BODY,
+    fontFamily: 'Urbanist-Bold',
     fontSize: 12,
-    fontWeight: '700',
     color: '#FFFFFF',
   },
   cardTitle: {
-    fontFamily: FONT_DISPLAY,
+    fontFamily: 'Poppins-SemiBold',
     fontSize: 18,
-    fontWeight: '700',
     color: g.ink(),
     letterSpacing: -0.3,
     lineHeight: 24,
   },
   cardDescription: {
-    fontFamily: FONT_BODY,
+    fontFamily: 'Urbanist-Regular',
     fontSize: 14,
-    fontWeight: '400',
     color: g.ink(0.55),
     lineHeight: 20,
     marginTop: 4,
@@ -922,17 +907,15 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     marginTop: 12,
   },
   cardStatus: {
-    fontFamily: FONT_BODY,
+    fontFamily: 'Urbanist-Bold',
     fontSize: 11,
-    fontWeight: '700',
     color: g.pick('#B8956A', '#8A6A3F'),
     letterSpacing: 1.2,
     textTransform: 'uppercase',
   },
   cardStatusRight: {
-    fontFamily: FONT_BODY,
+    fontFamily: 'Urbanist-Bold',
     fontSize: 11,
-    fontWeight: '700',
     color: g.pick('#4ade80', '#15803D'),
     letterSpacing: 1.2,
     textTransform: 'uppercase',
@@ -958,9 +941,8 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     flexDirection: 'column',
   },
   drawerSubtitle: {
-    fontFamily: FONT_BODY,
+    fontFamily: 'Urbanist-Bold',
     fontSize: 10,
-    fontWeight: '700',
     color: g.ink(0.5),
     letterSpacing: 1.5,
     marginTop: 6,
@@ -974,9 +956,8 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     justifyContent: 'center',
   },
   drawerSectionLabel: {
-    fontFamily: FONT_BODY,
+    fontFamily: 'Urbanist-Bold',
     fontSize: 10,
-    fontWeight: '800',
     color: g.ink(0.4),
     letterSpacing: 2,
     textTransform: 'uppercase',
@@ -989,10 +970,9 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     paddingVertical: 14,
   },
   drawerItemLabel: {
-    fontFamily: FONT_BODY,
+    fontFamily: 'Urbanist-Medium',
     fontSize: 15,
     color: g.ink(),
-    fontWeight: '500',
   },
   drawerFooter: {
     borderTopWidth: 1,
@@ -1006,9 +986,8 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     paddingVertical: 10,
   },
   signOutText: {
-    fontFamily: FONT_BODY,
+    fontFamily: 'Urbanist-SemiBold',
     fontSize: 15,
-    fontWeight: '600',
     color: g.pick('#EF4444', '#DC2626'),
   },
 });

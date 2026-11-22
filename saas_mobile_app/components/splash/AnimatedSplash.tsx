@@ -258,7 +258,7 @@ const styles = StyleSheet.create({
   wordRow: { flexDirection: 'row', alignItems: 'flex-end', marginTop: 26, gap: 2 },
   word: { fontFamily: 'Poppins-SemiBold', fontSize: 22, lineHeight: 24, letterSpacing: 4.2, color: INK },
   tagline: { fontFamily: 'Urbanist-SemiBold', fontSize: 15, color: '#3F3F3F', marginTop: 14, letterSpacing: 0.3 },
-  quote: { fontFamily: 'Urbanist-Regular', fontSize: 12.5, color: '#8A8A8A', marginTop: 6, letterSpacing: 0.3 },
+  quote: { fontFamily: 'Urbanist-Regular', fontSize: 13, color: '#8A8A8A', marginTop: 6, letterSpacing: 0.3 },
 });
 
 export default AnimatedSplash;

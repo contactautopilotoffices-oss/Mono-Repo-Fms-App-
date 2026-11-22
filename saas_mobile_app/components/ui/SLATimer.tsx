@@ -84,21 +84,21 @@ const URGENCY_COLORS: Record<UrgencyLevel, { bg: string; border: string; text: s
 const SIZE_CONFIG = {
   sm: {
     height: 28,
-    fontSize: 11,
+    fontFamily: 'Urbanist-Regular', fontSize: 11,
     labelFontSize: 9,
     paddingH: 8,
     dotSize: 6,
   },
   md: {
     height: 36,
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
     labelFontSize: 10,
     paddingH: 12,
     dotSize: 7,
   },
   lg: {
     height: 44,
-    fontSize: 15,
+    fontFamily: 'Urbanist-Regular', fontSize: 15,
     labelFontSize: 11,
     paddingH: 16,
     dotSize: 8,

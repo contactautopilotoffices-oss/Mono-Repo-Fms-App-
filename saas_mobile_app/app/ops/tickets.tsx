@@ -205,8 +205,8 @@ const s = StyleSheet.create({
   card: { padding: 16, borderRadius: 22 },
   top: { flexDirection: 'row', alignItems: 'center' },
   name: { fontFamily: OF.display, fontSize: 15, color: OC.text },
-  sub: { fontFamily: OF.body, fontWeight: '600', fontSize: 12, color: OC.textMuted, marginTop: 2 },
-  pct: { fontFamily: OF.display, fontSize: 19 },
+  sub: { fontFamily: OF.body, fontSize: 12, color: OC.textMuted, marginTop: 2 },
+  pct: { fontFamily: OF.display, fontSize: 20 },
   foot: { flexDirection: 'row', gap: 18, marginTop: 10 },
-  footText: { fontFamily: OF.body, fontWeight: '600', fontSize: 12, color: OC.textMuted },
+  footText: { fontFamily: OF.body, fontSize: 12, color: OC.textMuted },
 });

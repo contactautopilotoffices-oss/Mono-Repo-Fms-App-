@@ -120,9 +120,8 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     justifyContent: 'center',
   },
   headerTitle: {
-    fontFamily: FONT_DISPLAY,
+    fontFamily: 'Poppins-SemiBold',
     fontSize: 18,
-    fontWeight: '700',
     color: g.ink(),
   },
   content: {
@@ -152,15 +151,14 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     marginBottom: 20,
   },
   title: {
-    fontFamily: FONT_DISPLAY,
+    fontFamily: 'Poppins-SemiBold',
     fontSize: 24,
-    fontWeight: '700',
     color: g.ink(),
     marginBottom: 10,
     letterSpacing: -0.3,
   },
   subtitle: {
-    fontFamily: FONT_BODY,
+    fontFamily: 'Urbanist-Regular',
     fontSize: 15,
     color: g.ink(0.55),
     textAlign: 'center',
@@ -185,9 +183,8 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     borderColor: g.line(0.1),
   },
   badgeText: {
-    fontFamily: FONT_BODY,
+    fontFamily: 'Urbanist-SemiBold',
     fontSize: 12,
-    fontWeight: '600',
     color: g.ink(0.7),
   },
   hintBox: {
@@ -198,7 +195,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     justifyContent: 'center',
   },
   hintText: {
-    fontFamily: FONT_BODY,
+    fontFamily: 'Urbanist-Regular',
     fontSize: 13,
     color: g.ink(0.4),
   },

@@ -340,10 +340,10 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
         <View style={[ui.row, { justifyContent: 'space-between' }]}>
           <View style={{ flex: 1, paddingRight: 8 }}>
             {isAllProperties ? (
-              <Text style={{ color: toneText(ACCENT, palette.isDark), fontWeight: '800', fontSize: 12, marginBottom: 2 }} numberOfLines={1}>{r.property?.name || 'Property'}</Text>
+              <Text style={{ color: toneText(ACCENT, palette.isDark), fontFamily: 'Urbanist-Bold', fontSize: 12, marginBottom: 2 }} numberOfLines={1}>{r.property?.name || 'Property'}</Text>
             ) : null}
-            <Text style={{ color: palette.text, fontWeight: '800', fontSize: 15 }}>{monthName} {r.requisition_year}</Text>
-            <Text style={{ color: palette.subtext, fontSize: 12, marginTop: 2 }} numberOfLines={1}>
+            <Text style={{ color: palette.text, fontFamily: 'Urbanist-Bold', fontSize: 15 }}>{monthName} {r.requisition_year}</Text>
+            <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 2 }} numberOfLines={1}>
               {r.floor_tag || 'All Floors'} · {r.uploader?.full_name || r.uploader?.email || 'Site Admin'} · {new Date(r.created_at).toLocaleDateString('en-GB')}
             </Text>
           </View>
@@ -351,37 +351,37 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
         </View>
 
         <View style={[ui.row, { justifyContent: 'space-between', marginTop: 10 }]}>
-          <Text style={{ color: palette.subtext, fontSize: 12 }}>{requested} requested of {items.length} items</Text>
-          <Text style={{ color: palette.text, fontSize: 15, fontWeight: '800' }}>{formatINR(siteEstimate(r))}</Text>
+          <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12 }}>{requested} requested of {items.length} items</Text>
+          <Text style={{ color: palette.text, fontFamily: 'Urbanist-Bold', fontSize: 15 }}>{formatINR(siteEstimate(r))}</Text>
         </View>
 
         {r.is_over_budget ? (
-          <Text style={{ color: toneText('#F43F5E', palette.isDark), fontSize: 11, fontWeight: '700', marginTop: 4 }}>Over budget +{formatINR(r.over_budget_amount)}</Text>
+          <Text style={{ color: toneText('#F43F5E', palette.isDark), fontFamily: 'Urbanist-Bold', fontSize: 11, marginTop: 4 }}>Over budget +{formatINR(r.over_budget_amount)}</Text>
         ) : null}
         {r.status === 'pending_approval' && r.vendor_quotation?.is_reapproval ? (
           <View style={[styles.reapprovalBadge, { borderColor: '#F59E0B66', backgroundColor: palette.isDark ? 'rgba(245,158,11,0.14)' : 'rgba(245,158,11,0.10)' }]}>
             <Ionicons name="refresh" size={11} color={toneText('#F59E0B', palette.isDark)} />
-            <Text style={{ color: toneText('#F59E0B', palette.isDark), fontSize: 10, fontWeight: '800', marginLeft: 4, textTransform: 'uppercase' }}>
+            <Text style={{ color: toneText('#F59E0B', palette.isDark), fontFamily: 'Urbanist-Bold', fontSize: 10, marginLeft: 4, textTransform: 'uppercase' }}>
               Re-approval · Rev {fileRevision(r)}
             </Text>
           </View>
         ) : null}
         {r.status === 'pending_approval' && r.approver_info?.name ? (
-          <Text style={{ color: palette.subtext, fontSize: 11, marginTop: 4 }}>Approver: <Text style={{ fontWeight: '700', color: palette.text }}>{r.approver_info.name}</Text></Text>
+          <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 4 }}>Approver: <Text style={{ fontWeight: '700', color: palette.text }}>{r.approver_info.name}</Text></Text>
         ) : null}
         {r.status === 'rejected' && r.approver_info?.remarks ? (
-          <Text style={{ color: toneText('#F43F5E', palette.isDark), fontSize: 11, marginTop: 4 }} numberOfLines={2}>Rejected: {r.approver_info.remarks}</Text>
+          <Text style={{ color: toneText('#F43F5E', palette.isDark), fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 4 }} numberOfLines={2}>Rejected: {r.approver_info.remarks}</Text>
         ) : null}
         {r.status === 'ordered' && r.po_info?.po_number ? (
-          <Text style={{ color: palette.subtext, fontSize: 11, marginTop: 4 }}>PO #{r.po_info.po_number}</Text>
+          <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 4 }}>PO #{r.po_info.po_number}</Text>
         ) : null}
         {r.vendor_quotation?.file_url ? (
-          <Text style={{ color: palette.subtext, fontSize: 11, marginTop: 4 }}>Vendor quote attached</Text>
+          <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 4 }}>Vendor quote attached</Text>
         ) : null}
         {r.delivery ? (
           <View style={[ui.row, { marginTop: 4 }]}>
             <Ionicons name={r.delivery.state === 'delivered' ? 'checkmark-done-circle' : 'car-outline'} size={14} color={r.delivery.state === 'delivered' ? '#10B981' : '#F59E0B'} />
-            <Text style={{ color: r.delivery.state === 'delivered' ? '#10B981' : '#F59E0B', fontSize: 11, fontWeight: '700', marginLeft: 4 }}>
+            <Text style={{ color: r.delivery.state === 'delivered' ? '#10B981' : '#F59E0B', fontFamily: 'Urbanist-Bold', fontSize: 11, marginLeft: 4 }}>
               {r.delivery.state === 'delivered' ? 'Delivered' : `Partly delivered · ${r.delivery.items_complete} of ${r.delivery.items_ordered} items`}
             </Text>
           </View>
@@ -421,8 +421,8 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
     <View>
       <View style={[ui.row, { justifyContent: 'space-between', marginBottom: 12 }]}>
         <View style={{ flex: 1 }}>
-          <Text style={{ color: palette.text, fontSize: 17, fontWeight: '800' }}>Monthly Requisitions</Text>
-          <Text style={{ color: palette.subtext, fontSize: 12 }}>Site sheets, vendor quotes, approvals and deliveries.</Text>
+          <Text style={{ color: palette.text, fontFamily: 'Urbanist-Bold', fontSize: 17 }}>Monthly Requisitions</Text>
+          <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12 }}>Site sheets, vendor quotes, approvals and deliveries.</Text>
         </View>
       </View>
       <View style={[ui.row, { flexWrap: 'wrap', gap: 8, marginBottom: 12 }]}>
@@ -507,7 +507,7 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
             <View style={{ alignItems: 'center', marginTop: 40, paddingHorizontal: 20 }}>
               <Ionicons name="document-text-outline" size={42} color={palette.subtext} />
               <Text style={{ color: palette.text, fontWeight: '800', marginTop: 10 }}>No Monthly Requisitions Found</Text>
-              <Text style={{ color: palette.subtext, fontSize: 12, marginTop: 4, textAlign: 'center' }}>
+              <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 4, textAlign: 'center' }}>
                 Create this month's requisition sheet. Procurement attaches the vendor quote and sends it for approval.
               </Text>
             </View>

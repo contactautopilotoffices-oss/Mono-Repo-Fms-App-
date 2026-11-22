@@ -344,8 +344,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   headerTitle: {
-    fontSize: 20,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 20,
     flex: 1,
     textAlign: 'center',
   },
@@ -373,8 +372,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   monthText: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
   },
   monthDropdown: {
     position: 'absolute',
@@ -391,12 +389,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   monthOptionText: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
   },
   mtdLabel: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
   },
   content: {
     flex: 1,
@@ -422,20 +418,17 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   widgetLabel: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     marginBottom: 4,
   },
   widgetValue: {
-    fontSize: 26,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 26,
     marginBottom: 2,
   },
   widgetSub: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13,
   },
   scopeRow: {
     flexDirection: 'row',
@@ -454,8 +447,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   scopeText: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 13,
   },
   actionRow: {
     flexDirection: 'row',
@@ -473,8 +465,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   actionBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 13,
   },
   emptyState: {
     alignItems: 'center',
@@ -486,8 +477,7 @@ const styles = StyleSheet.create({
     marginTop: 20,
   },
   emptyTitle: {
-    fontSize: 16,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 16,
     marginTop: 16,
     marginBottom: 6,
   },
@@ -500,12 +490,10 @@ const styles = StyleSheet.create({
   },
   manageBtnText: {
     color: '#fff',
-    fontSize: 14,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
   },
   emptySub: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13,
     textAlign: 'center',
   },
 });

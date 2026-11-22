@@ -152,18 +152,18 @@ export default function AIParameterReview({ item, completionId, stepTitle, canRe
   return (
     <View style={{ borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, padding: 10, gap: 6 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-        <Text style={{ fontSize: 9, fontFamily: 'Urbanist-Bold', color: colors.textTertiary, textTransform: 'uppercase', letterSpacing: 0.8 }}>
+        <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: colors.textTertiary, textTransform: 'uppercase', letterSpacing: 0.8 }}>
           Parameter Inspection Breakdown ({paramScores.length})
         </Text>
         {item.ai_needs_review ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: '#FFE4E6' }}>
             <AlertCircle size={10} color="#BE123C" />
-            <Text style={{ fontSize: 8, fontFamily: 'Urbanist-ExtraBold', color: '#BE123C', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+            <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#BE123C', textTransform: 'uppercase', letterSpacing: 0.5 }}>
               Needs checker review{flaggedCount > 0 ? ` · ${flaggedCount} not verified` : ''}
             </Text>
           </View>
         ) : (
-          <Text style={{ fontSize: 9, fontFamily: 'Urbanist-SemiBold', color: colors.textTertiary }}>ai vision verified</Text>
+          <Text style={{ fontSize: 10, fontFamily: 'Urbanist-SemiBold', color: colors.textTertiary }}>ai vision verified</Text>
         )}
       </View>
 
@@ -193,10 +193,10 @@ export default function AIParameterReview({ item, completionId, stepTitle, canRe
               <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: meta.dot }} />
               <Text style={{ fontSize: 12, fontFamily: 'Urbanist-Bold', color: flaggedOpen ? '#881337' : colors.text, flexShrink: 1 }}>{param.name}</Text>
               <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: meta.pillBg, borderWidth: meta.pillBorder ? 1 : 0, borderColor: meta.pillBorder }}>
-                <Text style={{ fontSize: 8, fontFamily: 'Urbanist-ExtraBold', color: meta.pillFg, textTransform: 'uppercase' }}>{meta.label}</Text>
+                <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: meta.pillFg, textTransform: 'uppercase' }}>{meta.label}</Text>
               </View>
               {status !== 'not_visible' && typeof param.score === 'number' && (
-                <Text style={{ fontSize: 10, fontFamily: 'Urbanist-ExtraBold', color: colors.textSecondary }}>{param.score}/100</Text>
+                <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: colors.textSecondary }}>{param.score}/100</Text>
               )}
             </View>
             {!!param.reason && (
@@ -238,7 +238,7 @@ export default function AIParameterReview({ item, completionId, stepTitle, canRe
                   }}
                 >
                   <Crosshair size={11} color={status !== 'pass' ? '#F43F5E' : colors.textSecondary} />
-                  <Text style={{ fontSize: 9, fontFamily: 'Urbanist-ExtraBold', color: status !== 'pass' ? '#BE123C' : colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                  <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: status !== 'pass' ? '#BE123C' : colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 }}>
                     Show Marks
                   </Text>
                 </TouchableOpacity>
@@ -264,7 +264,7 @@ export default function AIParameterReview({ item, completionId, stepTitle, canRe
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6, borderWidth: 1, borderColor: '#A7F3D0', backgroundColor: '#ECFDF5', opacity: isSaving ? 0.5 : 1 }}
                 >
                   {isSaving ? <ActivityIndicator size="small" color="#047857" /> : <ThumbsUp size={11} color="#047857" />}
-                  <Text style={{ fontSize: 9, fontFamily: 'Urbanist-ExtraBold', color: '#047857', textTransform: 'uppercase', letterSpacing: 0.5 }}>AI is right</Text>
+                  <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#047857', textTransform: 'uppercase', letterSpacing: 0.5 }}>AI is right</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   disabled={isSaving}
@@ -276,14 +276,14 @@ export default function AIParameterReview({ item, completionId, stepTitle, canRe
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6, borderWidth: 1, borderColor: '#FECDD3', backgroundColor: '#FFF1F2', opacity: isSaving ? 0.5 : 1 }}
                 >
                   <ThumbsDown size={11} color="#BE123C" />
-                  <Text style={{ fontSize: 9, fontFamily: 'Urbanist-ExtraBold', color: '#BE123C', textTransform: 'uppercase', letterSpacing: 0.5 }}>AI is wrong</Text>
+                  <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#BE123C', textTransform: 'uppercase', letterSpacing: 0.5 }}>AI is wrong</Text>
                 </TouchableOpacity>
               </View>
             )}
 
             {canReview && isEditing && (
               <View style={{ padding: 8, borderRadius: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, gap: 8 }}>
-                <Text style={{ fontSize: 9, fontFamily: 'Urbanist-ExtraBold', color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 }}>
                   This should be classified as
                 </Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
@@ -295,7 +295,7 @@ export default function AIParameterReview({ item, completionId, stepTitle, canRe
                         onPress={() => setDraftStatus(o.value)}
                         style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6, borderWidth: 1, borderColor: active ? colors.primaryFill : colors.border, backgroundColor: active ? colors.primaryFill : colors.surface }}
                       >
-                        <Text style={{ fontSize: 9, fontFamily: 'Urbanist-ExtraBold', color: active ? '#FFFFFF' : colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 }}>{o.label}</Text>
+                        <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: active ? '#FFFFFF' : colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 }}>{o.label}</Text>
                       </TouchableOpacity>
                     );
                   })}
@@ -315,7 +315,7 @@ export default function AIParameterReview({ item, completionId, stepTitle, canRe
                     style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: colors.primaryFill, opacity: !draftStatus || isSaving ? 0.45 : 1 }}
                   >
                     {isSaving ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Check size={11} color="#FFFFFF" />}
-                    <Text style={{ fontSize: 9, fontFamily: 'Urbanist-ExtraBold', color: '#FFFFFF', textTransform: 'uppercase', letterSpacing: 0.5 }}>Save correction</Text>
+                    <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#FFFFFF', textTransform: 'uppercase', letterSpacing: 0.5 }}>Save correction</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     onPress={() => {
@@ -325,7 +325,7 @@ export default function AIParameterReview({ item, completionId, stepTitle, canRe
                     }}
                     style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8 }}
                   >
-                    <Text style={{ fontSize: 9, fontFamily: 'Urbanist-ExtraBold', color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 }}>Cancel</Text>
+                    <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 }}>Cancel</Text>
                   </TouchableOpacity>
                 </View>
               </View>

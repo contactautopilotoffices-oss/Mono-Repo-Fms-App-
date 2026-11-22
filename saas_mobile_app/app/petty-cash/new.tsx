@@ -237,15 +237,15 @@ export default function NewPettyCashRequestScreen() {
 
 const s = StyleSheet.create({
   amountCard: { backgroundColor: '#fff', borderRadius: 24, paddingVertical: 24, paddingHorizontal: 16, alignItems: 'center', marginBottom: 14, ...shadowCard },
-  amountLabel: { fontFamily: OF.body, fontWeight: '600', fontSize: 14, color: OC.textMuted },
+  amountLabel: { fontFamily: OF.body, fontSize: 14, color: OC.textMuted },
   amountRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 8 },
   amountText: { fontFamily: OF.display, fontSize: 48, lineHeight: 60, color: OC.text },
   amountInput: { fontFamily: OF.display, fontSize: 48, lineHeight: 60, color: OC.text, minWidth: 60, paddingVertical: 0, paddingHorizontal: 0 },
   routeCard: { backgroundColor: '#fff', borderRadius: 20, padding: 16, marginBottom: 16, ...shadowCard },
   routeRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6 },
   routeMissing: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#FDECEC', alignItems: 'center', justifyContent: 'center' },
-  routeName: { fontFamily: OF.display, fontSize: 14.5, color: OC.text },
-  routeSub: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.textMuted, marginTop: 1 },
+  routeName: { fontFamily: OF.display, fontSize: 15, color: OC.text },
+  routeSub: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted, marginTop: 1 },
   dashed: { borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#CBD5DC', borderRadius: 20, padding: 14, backgroundColor: '#fff', marginBottom: 14 },
   dashedHead: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
   uploadIcon: { width: 48, height: 48, borderRadius: 14, backgroundColor: '#F1F4F6', alignItems: 'center', justifyContent: 'center' },

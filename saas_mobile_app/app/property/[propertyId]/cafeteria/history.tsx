@@ -243,8 +243,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   headerTitle: {
-    fontSize: 20,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 20,
   },
   filterWrap: {
     padding: 16,
@@ -259,8 +258,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   vendorPickerText: {
-    fontSize: 15,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 15,
   },
   pickerDropdown: {
     borderRadius: 14,
@@ -273,8 +271,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   pickerOptionText: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 14,
   },
   row: {
     flexDirection: 'row',
@@ -289,13 +286,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   rowDate: {
-    fontSize: 15,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 15,
     marginBottom: 4,
   },
   rowVendor: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13,
   },
   rowRight: {
     flexDirection: 'row',
@@ -306,13 +301,11 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
   },
   rowAmount: {
-    fontSize: 15,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 15,
     marginBottom: 2,
   },
   rowCommission: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 13,
   },
   deleteBtn: {
     width: 32,
@@ -327,8 +320,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   emptyText: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 14,
     marginTop: 12,
   },
 });

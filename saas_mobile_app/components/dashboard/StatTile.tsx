@@ -110,8 +110,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   label: {
-    fontSize: 11,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 11,
     textTransform: 'uppercase',
     letterSpacing: 0.8,
     flex: 1,
@@ -131,8 +130,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   value: {
-    fontSize: 36,
-    fontWeight: '800',
+    fontFamily: 'Poppins-Bold', fontSize: 36,
     letterSpacing: -1,
   },
   trendBadge: {
@@ -142,8 +140,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   trendText: {
-    fontSize: 11,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 11,
   },
   subtitleContainer: {
     marginTop: 16,
@@ -151,6 +148,6 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
   },
   subtitle: {
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
   },
 });

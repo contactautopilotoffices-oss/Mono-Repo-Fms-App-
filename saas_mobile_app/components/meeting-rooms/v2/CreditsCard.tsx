@@ -45,10 +45,10 @@ export function CreditsCard({ credit, onRefill }: { credit: MeetingRoomCredit; o
 const s = StyleSheet.create({
   card: { backgroundColor: '#fff', borderRadius: 24, padding: 18, ...shadowCard },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  label: { fontFamily: OF.display, fontSize: 12.5, letterSpacing: 1.4, color: OC.textSoft },
-  refill: { fontFamily: OF.display, fontSize: 14.5, color: OC.primaryDark },
+  label: { fontFamily: OF.display, fontSize: 13, letterSpacing: 1.4, color: OC.textSoft },
+  refill: { fontFamily: OF.display, fontSize: 15, color: OC.primaryDark },
   row: { flexDirection: 'row', alignItems: 'baseline', marginTop: 8 },
   big: { fontFamily: OF.display, fontSize: 40, lineHeight: 46 },
   of: { fontFamily: OF.displayMedium, fontSize: 16, color: OC.textSoft },
-  reset: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.textSoft, marginTop: 8 },
+  reset: { fontFamily: OF.body, fontSize: 13, color: OC.textSoft, marginTop: 8 },
 });

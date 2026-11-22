@@ -460,7 +460,7 @@ const makeStyles = (Colors: any, isDark: boolean) => StyleSheet.create({
     marginBottom: Spacing.lg,
   },
   emptyIconText: {
-    fontSize: 32,
+    fontFamily: 'Urbanist-Regular', fontSize: 32,
   },
   emptyTitle: {
     ...Typography.h3,

@@ -143,20 +143,20 @@ export default function FeedbackTab({ organizationId, propertyId, isPropertyAdmi
   const StatCard = ({ label, value, sub, color, icon }) => (
     <View style={[styles.stat, { backgroundColor: p.card, borderColor: p.border }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Text style={{ color: p.subtext, fontSize: 9, fontWeight: '800', textTransform: 'uppercase', flex: 1 }} numberOfLines={1}>
+        <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Bold', fontSize: 10, textTransform: 'uppercase', flex: 1 }} numberOfLines={1}>
           {label}
         </Text>
         <Ionicons name={icon} size={14} color={color} />
       </View>
-      <Text style={{ color, fontSize: 22, fontWeight: '800', marginTop: 6 }}>{value}</Text>
-      <Text style={{ color: p.muted, fontSize: 9 }} numberOfLines={1}>{sub}</Text>
+      <Text style={{ color, fontFamily: 'Poppins-SemiBold', fontSize: 22, marginTop: 6 }}>{value}</Text>
+      <Text style={{ color: p.muted, fontFamily: 'Urbanist-Regular', fontSize: 10 }} numberOfLines={1}>{sub}</Text>
     </View>
   );
 
   const header = (
     <View>
-      <Text style={{ color: p.text, fontSize: 20, fontWeight: '800' }}>Monthly Requisition Feedback</Text>
-      <Text style={{ color: p.subtext, fontSize: 12, marginBottom: 12 }}>
+      <Text style={{ color: p.text, fontFamily: 'Poppins-SemiBold', fontSize: 20 }}>Monthly Requisition Feedback</Text>
+      <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginBottom: 12 }}>
         Property admin evaluations for monthly material requisitions, manpower quality & AMC vendor compliance
       </Text>
 
@@ -220,17 +220,17 @@ export default function FeedbackTab({ organizationId, propertyId, isPropertyAdmi
       <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
         <View style={{ flex: 1 }}>
           <Text style={{ color: p.text, fontWeight: '800' }}>{item.properties?.name || 'Property'}</Text>
-          <Text style={{ color: p.subtext, fontSize: 11, marginTop: 2 }}>
+          <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 2 }}>
             {MONTH_NAMES[item.month - 1]} {item.year} · {item.submitter?.full_name || 'Property Admin'}
           </Text>
-          <Text style={{ color: p.muted, fontSize: 10, marginTop: 2 }}>
+          <Text style={{ color: p.muted, fontFamily: 'Urbanist-Regular', fontSize: 10, marginTop: 2 }}>
             {new Date(item.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}{' '}
             {new Date(item.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
           </Text>
         </View>
         <View style={[styles.pill, { backgroundColor: (item.has_negative_issues ? DANGER : SUCCESS) + '1F' }]}>
           <Ionicons name={item.has_negative_issues ? 'warning' : 'checkmark-circle'} size={11} color={item.has_negative_issues ? DANGER : SUCCESS} />
-          <Text style={{ color: item.has_negative_issues ? DANGER : SUCCESS, fontSize: 10, fontWeight: '800', marginLeft: 4 }}>
+          <Text style={{ color: item.has_negative_issues ? DANGER : SUCCESS, fontFamily: 'Urbanist-Bold', fontSize: 10, marginLeft: 4 }}>
             {item.has_negative_issues ? 'Issue Flagged' : 'Satisfactory'}
           </Text>
         </View>
@@ -248,10 +248,10 @@ export default function FeedbackTab({ organizationId, propertyId, isPropertyAdmi
 
   const DetailRow = ({ label, value, remark }) => (
     <View style={{ marginBottom: 10 }}>
-      <Text style={{ color: p.text, fontSize: 13 }}>
+      <Text style={{ color: p.text, fontFamily: 'Urbanist-Regular', fontSize: 13 }}>
         {label}: <Text style={{ color: toneOf(value), fontWeight: '800' }}>{value}</Text>
       </Text>
-      {remark ? <Text style={{ color: p.subtext, fontSize: 12, fontStyle: 'italic', marginTop: 2 }}>Remark: "{remark}"</Text> : null}
+      {remark ? <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, fontStyle: 'italic', marginTop: 2 }}>Remark: "{remark}"</Text> : null}
     </View>
   );
 
@@ -321,5 +321,5 @@ const styles = StyleSheet.create({
   stat: { width: '48.5%', borderWidth: 1, borderRadius: 14, padding: 12, marginBottom: 8 },
   search: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, marginVertical: 8 },
   pill: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10 },
-  metric: { fontSize: 11, fontWeight: '700', marginRight: 12, marginBottom: 4 },
+  metric: { fontFamily: 'Urbanist-Bold', fontSize: 11, marginRight: 12, marginBottom: 4 },
 });

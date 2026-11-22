@@ -118,9 +118,9 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#000' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 20, zIndex: 10 },
   closeBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center' },
-  title: { color: '#FFF', fontSize: 16, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 1 },
+  title: { color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 16, textTransform: 'uppercase', letterSpacing: 1 },
   permissionView: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 40 },
-  permissionText: { color: '#FFF', textAlign: 'center', marginBottom: 20, fontSize: 16 },
+  permissionText: { color: '#FFF', textAlign: 'center', marginBottom: 20, fontFamily: 'Urbanist-Regular', fontSize: 16 },
   permissionBtn: { backgroundColor: '#4F46E5', paddingHorizontal: 24, paddingVertical: 12, borderRadius: 12 },
   permissionBtnText: { color: '#FFF', fontWeight: '800' },
   cameraContainer: { flex: 1 },
@@ -133,5 +133,5 @@ const styles = StyleSheet.create({
   topRight: { top: 0, right: 0, borderLeftWidth: 0, borderBottomWidth: 0 },
   bottomLeft: { bottom: 0, left: 0, borderRightWidth: 0, borderTopWidth: 0 },
   bottomRight: { bottom: 0, right: 0, borderLeftWidth: 0, borderTopWidth: 0 },
-  instructionText: { color: '#FFF', fontSize: 14, fontWeight: '700', textAlign: 'center', paddingHorizontal: 40 },
+  instructionText: { color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 14, textAlign: 'center', paddingHorizontal: 40 },
 });

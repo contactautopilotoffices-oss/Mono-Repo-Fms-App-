@@ -173,7 +173,7 @@ const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: 24 },
   card: { width: '100%', maxWidth: 360, borderRadius: 20, borderWidth: 1, padding: 20 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 },
-  title: { fontSize: 18, fontFamily: 'Poppins-Bold' },
+  title: { fontSize: 18, fontFamily: 'Poppins-SemiBold' },
   qrWrap: { alignSelf: 'center', padding: 8, backgroundColor: '#FFFFFF', borderRadius: 12 },
   tplTitle: { fontSize: 15, fontFamily: 'Urbanist-Bold', textAlign: 'center', marginTop: 14 },
   hint: { fontSize: 12, fontFamily: 'Urbanist-Medium', textAlign: 'center', marginTop: 4 },

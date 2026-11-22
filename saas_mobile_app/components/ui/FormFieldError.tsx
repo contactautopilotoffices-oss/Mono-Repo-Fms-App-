@@ -46,8 +46,7 @@ const styles = StyleSheet.create({
   },
   errorText: {
     color: '#EF4444',
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 12,
     letterSpacing: 0.1,
   },
 });

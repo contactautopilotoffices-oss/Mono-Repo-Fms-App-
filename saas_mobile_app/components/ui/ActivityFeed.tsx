@@ -106,18 +106,16 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   itemTitle: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13,
     color: '#1A2332',
   },
   itemSubtitle: {
-    fontSize: 11,
+    fontFamily: 'Urbanist-Regular', fontSize: 11,
     color: '#64748B',
   },
   itemTime: {
-    fontSize: 11,
+    fontFamily: 'Urbanist-Medium', fontSize: 11,
     color: '#94A3B8',
-    fontWeight: '500',
     flexShrink: 0,
   },
   emptyContainer: {
@@ -127,22 +125,20 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   emptyText: {
-    fontSize: 13,
+    fontFamily: 'Urbanist-Medium', fontSize: 13,
     color: '#94A3B8',
-    fontWeight: '500',
   },
   sectionHeader: {
     marginBottom: 12,
   },
   sectionTitle: {
-    fontSize: 14,
-    fontWeight: '900',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
     color: '#94A3B8',
     textTransform: 'uppercase',
     letterSpacing: 1.5,
   },
   sectionSubtitle: {
-    fontSize: 11,
+    fontFamily: 'Urbanist-Regular', fontSize: 11,
     color: '#94A3B8',
     marginTop: 2,
   },

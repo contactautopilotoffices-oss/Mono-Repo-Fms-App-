@@ -291,7 +291,7 @@ function TariffModal({
               <Text
                 style={{
                   color: colors.text,
-                  fontFamily: "Urbanist-Regular",
+                  fontFamily: 'Urbanist-Regular',
                   fontSize: 15,
                 }}
               >
@@ -320,7 +320,7 @@ function TariffModal({
                 ]}
                 onPress={() => { setPickerTarget('to'); setShowDatePicker(true); }}
               >
-                <Text style={{ color: effectiveTo ? colors.text : colors.textTertiary, fontFamily: "Urbanist-Regular", fontSize: 15 }}>
+                <Text style={{ color: effectiveTo ? colors.text : colors.textTertiary, fontFamily: 'Urbanist-Regular', fontSize: 15 }}>
                   {effectiveTo
                     ? new Date(effectiveTo + "T00:00:00").toLocaleDateString("en-US", { day: "2-digit", month: "long", year: "numeric" })
                     : "Open-ended"}
@@ -778,7 +778,7 @@ function MeterConfigModal({
               <Text
                 style={{
                   fontSize: 15,
-                  fontFamily: "Poppins-Bold",
+                  fontFamily: 'Poppins-SemiBold',
                   color: colors.text,
                 }}
               >
@@ -905,7 +905,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
   },
   toolChipText: {
     fontSize: 12,
-    fontFamily: "Urbanist-Bold",
+    fontFamily: 'Urbanist-Bold',
   },
   container: { flex: 1 },
   loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
@@ -919,13 +919,13 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
   },
   headerTitle: {
     fontSize: 26,
-    fontFamily: "Poppins-Bold",
+    fontFamily: 'Poppins-SemiBold',
     color: "#FFFFFF",
     letterSpacing: -0.3,
   },
   headerSubtitle: {
     fontSize: 13,
-    fontFamily: "Urbanist-Medium",
+    fontFamily: 'Urbanist-Medium',
     color: "rgba(255,255,255,0.65)",
     marginTop: 2,
   },
@@ -939,7 +939,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
   periodBtnActive: { backgroundColor: "rgba(255,255,255,0.9)" },
   periodBtnText: {
     fontSize: 13,
-    fontFamily: "Urbanist-Bold",
+    fontFamily: 'Urbanist-Bold',
     color: "rgba(255,255,255,0.8)",
   },
   periodBtnTextActive: { color: "#1A2332" },
@@ -952,7 +952,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
   quickStat: { flexDirection: "row", alignItems: "center", gap: 5 },
   quickStatText: {
     fontSize: 12,
-    fontFamily: "Urbanist-Medium",
+    fontFamily: 'Urbanist-Medium',
     color: "rgba(255,255,255,0.75)",
   },
   analyticsBtn: {
@@ -963,12 +963,12 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
   },
   analyticsBtnText: {
     fontSize: 12,
-    fontFamily: "Urbanist-Bold",
+    fontFamily: 'Urbanist-Bold',
     color: "rgba(255,255,255,0.9)",
   },
   tariffInfo: {
     fontSize: 11,
-    fontFamily: "Urbanist-Medium",
+    fontFamily: 'Urbanist-Medium',
     color: "rgba(255,255,255,0.6)",
     marginTop: 6,
   },
@@ -984,7 +984,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
   },
   actionBtnText: {
     fontSize: 12,
-    fontFamily: "Urbanist-Bold",
+    fontFamily: 'Urbanist-Bold',
     color: "rgba(255,255,255,0.9)",
   },
 
@@ -1003,10 +1003,10 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
     shadowRadius: 6,
     elevation: 5,
   },
-  logFabText: { fontSize: 16, fontFamily: "Poppins-Bold", color: "#FFFFFF" },
+  logFabText: { fontSize: 16, fontFamily: 'Poppins-SemiBold', color: "#FFFFFF" },
 
   // Section
-  sectionTitle: { fontSize: 16, fontFamily: "Poppins-Bold", marginBottom: 12 },
+  sectionTitle: { fontSize: 16, fontFamily: 'Poppins-SemiBold', marginBottom: 12 },
 
   // Meter Cards
   genCardsList: { gap: 12 },
@@ -1025,8 +1025,8 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
     alignItems: "flex-start",
     marginBottom: 14,
   },
-  meterCardName: { fontSize: 16, fontFamily: "Poppins-Bold" },
-  meterCardMeta: { fontSize: 12, fontFamily: "Urbanist-Medium", marginTop: 2 },
+  meterCardName: { fontSize: 16, fontFamily: 'Poppins-SemiBold' },
+  meterCardMeta: { fontSize: 12, fontFamily: 'Urbanist-Medium', marginTop: 2 },
   meterStatusBadge: {
     flexDirection: "row",
     alignItems: "center",
@@ -1036,7 +1036,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
     borderRadius: 12,
   },
   meterStatusDot: { width: 6, height: 6, borderRadius: 3 },
-  meterStatusText: { fontSize: 11, fontFamily: "Urbanist-Bold" },
+  meterStatusText: { fontSize: 11, fontFamily: 'Urbanist-Bold' },
 
   // Readings row
   readingsRow: { flexDirection: "row", alignItems: "center", marginBottom: 12 },
@@ -1044,28 +1044,28 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
   readingDivider: { width: 1, height: 40 },
   readingLabel: {
     fontSize: 10,
-    fontFamily: "Urbanist-Bold",
+    fontFamily: 'Urbanist-Bold',
     textTransform: "uppercase",
     letterSpacing: 0.3,
   },
-  readingValue: { fontSize: 18, fontFamily: "Poppins-Bold", marginTop: 4 },
-  readingUnit: { fontSize: 10, fontFamily: "Urbanist-Medium" },
+  readingValue: { fontSize: 18, fontFamily: 'Poppins-SemiBold', marginTop: 4 },
+  readingUnit: { fontSize: 10, fontFamily: 'Urbanist-Medium' },
 
   // Cost row
   costRow: { flexDirection: "row", borderRadius: 10, padding: 10 },
   costItem: { flex: 1, alignItems: "center" },
   costLabel: {
     fontSize: 10,
-    fontFamily: "Urbanist-Bold",
+    fontFamily: 'Urbanist-Bold',
     textTransform: "uppercase",
   },
-  costValue: { fontSize: 15, fontFamily: "Poppins-Bold", marginTop: 2 },
+  costValue: { fontSize: 15, fontFamily: 'Poppins-SemiBold', marginTop: 2 },
 
   // Recent
   recentSection: { marginTop: 24 },
   recentSectionTitle: {
     fontSize: 16,
-    fontFamily: "Poppins-Bold",
+    fontFamily: 'Poppins-SemiBold',
     marginBottom: 12,
   },
   readingRow: {
@@ -1076,11 +1076,11 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
     borderBottomWidth: 1,
   },
   readingRowLeft: { flex: 1 },
-  readingGenName: { fontSize: 14, fontFamily: "Poppins-Bold" },
-  readingTime: { fontSize: 11, fontFamily: "Urbanist-Medium", marginTop: 2 },
+  readingGenName: { fontSize: 14, fontFamily: 'Poppins-SemiBold' },
+  readingTime: { fontSize: 11, fontFamily: 'Urbanist-Medium', marginTop: 2 },
   readingRowRight: { alignItems: "flex-end" },
-  recentReadingValue: { fontSize: 14, fontFamily: "Poppins-Bold" },
-  readingSub: { fontSize: 11, fontFamily: "Urbanist-Medium", marginTop: 2 },
+  recentReadingValue: { fontSize: 14, fontFamily: 'Poppins-SemiBold' },
+  readingSub: { fontSize: 11, fontFamily: 'Urbanist-Medium', marginTop: 2 },
 
   // Empty
   emptyCard: {
@@ -1091,8 +1091,8 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
     alignItems: "center",
     gap: 8,
   },
-  emptyText: { fontSize: 15, fontFamily: "Urbanist-Medium" },
-  emptySubtext: { fontSize: 12, fontFamily: "Urbanist-Regular" },
+  emptyText: { fontSize: 15, fontFamily: 'Urbanist-Medium' },
+  emptySubtext: { fontSize: 12, fontFamily: 'Urbanist-Regular' },
 
   // Tariff Modal
   tariffModalContainer: { flex: 1 },
@@ -1103,7 +1103,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
     padding: 16,
     borderBottomWidth: 1,
   },
-  tariffModalTitle: { fontSize: 18, fontFamily: "Poppins-Bold" },
+  tariffModalTitle: { fontSize: 18, fontFamily: 'Poppins-SemiBold' },
   tariffForm: {
     borderRadius: 16,
     borderWidth: 1,
@@ -1112,12 +1112,12 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
   },
   tariffFormTitle: {
     fontSize: 16,
-    fontFamily: "Poppins-Bold",
+    fontFamily: 'Poppins-SemiBold',
     marginBottom: 12,
   },
   tariffFieldLabel: {
     fontSize: 11,
-    fontFamily: "Urbanist-Bold",
+    fontFamily: 'Urbanist-Bold',
     textTransform: "uppercase",
     letterSpacing: 0.5,
     marginBottom: 6,
@@ -1128,7 +1128,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
     borderWidth: 1,
     padding: 12,
     fontSize: 15,
-    fontFamily: "Urbanist-Medium",
+    fontFamily: 'Urbanist-Medium',
     marginBottom: 4,
   },
   tariffError: {
@@ -1140,7 +1140,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
   tariffErrorText: {
     color: isDark ? "#EF4444" : "#DC2626",
     fontSize: 12,
-    fontFamily: "Urbanist-Bold",
+    fontFamily: 'Urbanist-Bold',
   },
   tariffSubmitBtn: {
     borderRadius: 12,
@@ -1151,11 +1151,11 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
   tariffSubmitBtnText: {
     color: "#FFF",
     fontSize: 15,
-    fontFamily: "Poppins-Bold",
+    fontFamily: 'Poppins-SemiBold',
   },
   tariffHistoryTitle: {
     fontSize: 16,
-    fontFamily: "Poppins-Bold",
+    fontFamily: 'Poppins-SemiBold',
     marginBottom: 12,
   },
   tariffHistoryRow: {
@@ -1166,7 +1166,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
     padding: 14,
     marginBottom: 8,
   },
-  tariffRateText: { fontSize: 20, fontFamily: "Poppins-Bold" },
+  tariffRateText: { fontSize: 20, fontFamily: 'Poppins-SemiBold' },
   tariffActiveBadge: {
     paddingHorizontal: 8,
     paddingVertical: 2,
@@ -1174,14 +1174,14 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
   },
   tariffActiveBadgeText: {
     color: "#FFF",
-    fontSize: 9,
-    fontFamily: "Urbanist-Bold",
+    fontSize: 10,
+    fontFamily: 'Urbanist-Bold',
     textTransform: "uppercase",
   },
-  tariffProvider: { fontSize: 12, fontFamily: "Urbanist-Medium", marginTop: 2 },
+  tariffProvider: { fontSize: 12, fontFamily: 'Urbanist-Medium', marginTop: 2 },
   tariffDateRange: {
     fontSize: 11,
-    fontFamily: "Urbanist-Medium",
+    fontFamily: 'Urbanist-Medium',
     marginTop: 4,
   },
 
@@ -1199,7 +1199,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
     padding: 16,
     borderBottomWidth: 1,
   },
-  calendarModalTitle: { fontSize: 16, fontFamily: "Poppins-Bold" },
+  calendarModalTitle: { fontSize: 16, fontFamily: 'Poppins-SemiBold' },
 
   // Meter Config
   meterTypeRow: {
@@ -1217,7 +1217,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
   },
   meterTypeBtnText: {
     fontSize: 12,
-    fontFamily: "Urbanist-Bold",
+    fontFamily: 'Urbanist-Bold',
     color: "#64748B",
   },
   multiplierGrid: {
@@ -1255,10 +1255,10 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
     alignItems: "center",
     marginBottom: 20,
   },
-  sheetTitle: { fontSize: 20, fontFamily: "Poppins-Bold" },
+  sheetTitle: { fontSize: 20, fontFamily: 'Poppins-SemiBold' },
   fieldLabel: {
     fontSize: 12,
-    fontFamily: "Urbanist-Bold",
+    fontFamily: 'Urbanist-Bold',
     textTransform: "uppercase",
     letterSpacing: 0.5,
     marginBottom: 6,
@@ -1272,7 +1272,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
   },
-  pickerText: { fontSize: 15, fontFamily: "Urbanist-Medium" },
+  pickerText: { fontSize: 15, fontFamily: 'Urbanist-Medium' },
   pickerDropdown: {
     borderRadius: 12,
     borderWidth: 1,
@@ -1280,10 +1280,10 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
     overflow: "hidden",
   },
   pickerOption: { padding: 12, paddingHorizontal: 16 },
-  pickerOptionText: { fontSize: 14, fontFamily: "Urbanist-Medium" },
+  pickerOptionText: { fontSize: 14, fontFamily: 'Urbanist-Medium' },
   pickerOptionSub: {
     fontSize: 11,
-    fontFamily: "Urbanist-Regular",
+    fontFamily: 'Urbanist-Regular',
     marginTop: 1,
   },
   openingInfo: {
@@ -1294,14 +1294,14 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
     marginTop: 14,
   },
   openingItem: { flex: 1 },
-  openingLabel: { fontSize: 11, fontFamily: "Urbanist-Medium" },
-  openingValue: { fontSize: 18, fontFamily: "Poppins-Bold", marginTop: 2 },
+  openingLabel: { fontSize: 11, fontFamily: 'Urbanist-Medium' },
+  openingValue: { fontSize: 18, fontFamily: 'Poppins-SemiBold', marginTop: 2 },
   input: {
     padding: 14,
     borderRadius: 12,
     borderWidth: 1,
     fontSize: 15,
-    fontFamily: "Urbanist-Medium",
+    fontFamily: 'Urbanist-Medium',
   },
   notesInput: { height: 80, textAlignVertical: "top" },
   unitsPreview: {
@@ -1312,14 +1312,14 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
     borderRadius: 10,
     marginTop: 14,
   },
-  unitsPreviewText: { fontSize: 14, fontFamily: "Urbanist-Bold" },
+  unitsPreviewText: { fontSize: 14, fontFamily: 'Urbanist-Bold' },
   submitBtn: {
     padding: 16,
     borderRadius: 14,
     alignItems: "center",
     marginTop: 20,
   },
-  submitBtnText: { fontSize: 16, fontFamily: "Poppins-Bold", color: "#FFFFFF" },
+  submitBtnText: { fontSize: 16, fontFamily: 'Poppins-SemiBold', color: "#FFFFFF" },
   topNav: {
     flexDirection: "row",
     alignItems: "center",
@@ -1349,14 +1349,14 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
   },
   headerTitleLine1: {
     fontSize: 14,
-    fontFamily: "Urbanist-Bold",
+    fontFamily: 'Urbanist-Bold',
     color: isDark ? "rgba(255, 255, 255, 0.5)" : "#6B7280",
     textTransform: "uppercase",
     letterSpacing: 0.8,
   },
   headerTitleLine2: {
     fontSize: 22,
-    fontFamily: "Poppins-Bold",
+    fontFamily: 'Poppins-SemiBold',
     color: isDark ? "#FFFFFF" : "#1D1D1F",
     letterSpacing: -0.5,
     marginTop: -2,
@@ -1387,7 +1387,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
   },
   paramTitle: {
     fontSize: 12,
-    fontFamily: "Urbanist-Bold",
+    fontFamily: 'Urbanist-Bold',
     color: isDark ? "rgba(255, 255, 255, 0.5)" : "#6B7280",
     textTransform: "uppercase",
     letterSpacing: 0.5,
@@ -1467,12 +1467,12 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
   },
   oilUsedLabel: {
     fontSize: 14,
-    fontFamily: "Urbanist-Medium",
+    fontFamily: 'Urbanist-Medium',
     color: isDark ? "rgba(255, 255, 255, 0.5)" : "#6B7280",
   },
   oilUsedValue: {
     fontSize: 14,
-    fontFamily: "Urbanist-Bold",
+    fontFamily: 'Urbanist-Bold',
     color: isDark ? "#FFFFFF" : "#1D1D1F",
     marginLeft: 8,
   },
@@ -1484,7 +1484,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
   },
   liveRankText: {
     fontSize: 13,
-    fontFamily: "Urbanist-Medium",
+    fontFamily: 'Urbanist-Medium',
     color: isDark ? "#FBBF24" : "#B45309",
   },
   genCardFuel: {
@@ -1498,7 +1498,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
   },
   genCardFuelLabel: {
     fontSize: 12,
-    fontFamily: "Urbanist-Bold",
+    fontFamily: 'Urbanist-Bold',
     textTransform: "uppercase",
     letterSpacing: 0.5,
   },
@@ -1559,8 +1559,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
     elevation: 8,
   },
   navText: {
-    fontSize: 10,
-    fontWeight: "700",
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     letterSpacing: 0.5,
   },
 
@@ -1574,7 +1573,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
     paddingTop: Math.max(60, 20),
     borderBottomWidth: 1,
   },
-  historyModalTitle: { fontSize: 20, fontFamily: "Poppins-Bold" },
+  historyModalTitle: { fontSize: 20, fontFamily: 'Poppins-SemiBold' },
   historyRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -1585,18 +1584,18 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
     gap: 8,
   },
   historyRowLeft: { flex: 1 },
-  historyRowName: { fontSize: 14, fontFamily: "Poppins-Bold", marginBottom: 2 },
-  historyRowDate: { fontSize: 11, fontFamily: "Urbanist-Medium" },
+  historyRowName: { fontSize: 14, fontFamily: 'Poppins-SemiBold', marginBottom: 2 },
+  historyRowDate: { fontSize: 11, fontFamily: 'Urbanist-Medium' },
   historyRowNotes: {
     fontSize: 11,
-    fontFamily: "Urbanist-Regular",
+    fontFamily: 'Urbanist-Regular',
     marginTop: 2,
   },
   historyRowRight: { alignItems: "flex-end" },
-  historyRowUnits: { fontSize: 15, fontFamily: "Poppins-Bold" },
+  historyRowUnits: { fontSize: 15, fontFamily: 'Poppins-SemiBold' },
   historyRowClosing: {
     fontSize: 11,
-    fontFamily: "Urbanist-Medium",
+    fontFamily: 'Urbanist-Medium',
     marginTop: 2,
   },
   viewHistoryBtn: {
@@ -1606,7 +1605,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
   },
   viewHistoryBtnText: {
     fontSize: 13,
-    fontFamily: "Poppins-Bold",
+    fontFamily: 'Poppins-SemiBold',
   },
   recentReadingsBtn: {
     flexDirection: "row",
@@ -1625,7 +1624,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
   },
   recentReadingsBtnText: {
     fontSize: 14,
-    fontFamily: "Poppins-Bold",
+    fontFamily: 'Poppins-SemiBold',
   },
   recentReadingsBtnBadge: {
     borderRadius: 10,
@@ -1637,7 +1636,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
   },
   recentReadingsBtnBadgeText: {
     fontSize: 12,
-    fontFamily: "Poppins-Bold",
+    fontFamily: 'Poppins-SemiBold',
   },
 
   // Custom Date Picker
@@ -1658,7 +1657,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
   },
   customDateTitle: {
     fontSize: 16,
-    fontFamily: "Poppins-Bold",
+    fontFamily: 'Poppins-SemiBold',
   },
   customDateGrid: {
     flexDirection: "row",
@@ -1672,7 +1671,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
   },
   customDateDayLabel: {
     fontSize: 11,
-    fontFamily: "Urbanist-Bold",
+    fontFamily: 'Urbanist-Bold',
   },
   customDateDayBtn: {
     width: 36,
@@ -1683,13 +1682,13 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
   },
   customDateDayText: {
     fontSize: 14,
-    fontFamily: "Urbanist-Bold",
+    fontFamily: 'Urbanist-Bold',
   },
 
   // History modal styles
   historyModalSub: {
     fontSize: 13,
-    fontFamily: "Urbanist-Medium",
+    fontFamily: 'Urbanist-Medium',
     marginTop: 2,
   },
   historyCloseBtn: {

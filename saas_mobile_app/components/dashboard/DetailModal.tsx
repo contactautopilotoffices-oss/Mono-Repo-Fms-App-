@@ -179,7 +179,7 @@ function AreaSvgChart({ data, color }: AreaSvgChartProps) {
               style={{
                 flex: 1,
                 textAlign: 'center',
-                fontSize: 9,
+                fontFamily: 'Urbanist-Regular', fontSize: 10,
                 color: tp.ink(0.5),
                               }}
             >
@@ -428,14 +428,12 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     alignItems: 'center',
   },
   metricValue: {
-        fontSize: 24,
-    fontWeight: '700',
+        fontFamily: 'Poppins-SemiBold', fontSize: 24,
     color: tp.text,
     letterSpacing: -0.5,
   },
   metricLabel: {
-        fontSize: 10,
-    fontWeight: '600',
+        fontFamily: 'Urbanist-SemiBold', fontSize: 10,
     color: tp.ink(0.5),
     letterSpacing: 0.5,
     textTransform: 'uppercase',
@@ -460,8 +458,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     marginBottom: SPACING.md,
   },
   cardTitle: {
-        fontSize: 14,
-    fontWeight: '600',
+        fontFamily: 'Urbanist-SemiBold', fontSize: 14,
     color: tp.ink(0.9),
   },
   trendBadge: {
@@ -473,8 +470,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderRadius: 8,
   },
   trendText: {
-        fontSize: 11,
-    fontWeight: '600',
+        fontFamily: 'Urbanist-SemiBold', fontSize: 11,
   },
 
   // Breakdown
@@ -494,12 +490,11 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   breakdownLabel: {
     flex: 1,
-        fontSize: 14,
+        fontFamily: 'Urbanist-Regular', fontSize: 14,
     color: tp.ink(0.8),
   },
   breakdownValue: {
-        fontSize: 14,
-    fontWeight: '600',
+        fontFamily: 'Urbanist-SemiBold', fontSize: 14,
   },
 
   // AI
@@ -519,12 +514,11 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     marginBottom: SPACING.sm,
   },
   aiTitle: {
-        fontSize: 14,
-    fontWeight: '600',
+        fontFamily: 'Urbanist-SemiBold', fontSize: 14,
     color: tp.text,
   },
   aiText: {
-        fontSize: 13,
+        fontFamily: 'Urbanist-Regular', fontSize: 13,
     color: tp.ink(0.8),
     lineHeight: 20,
   },

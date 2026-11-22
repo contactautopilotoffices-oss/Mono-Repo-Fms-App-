@@ -51,9 +51,9 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 10 },
   rail: { alignItems: 'center', width: 22 },
   dot: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', borderWidth: 2 },
-  dotText: { fontSize: 11, fontWeight: '700' },
+  dotText: { fontFamily: 'Urbanist-Bold', fontSize: 11 },
   line: { width: 2, flex: 1, minHeight: 14 },
   body: { flex: 1, paddingBottom: 14 },
-  level: { fontSize: 11, fontWeight: '700', textTransform: 'uppercase' },
-  assignee: { fontSize: 14, marginTop: 1 },
+  level: { fontFamily: 'Urbanist-Bold', fontSize: 11, textTransform: 'uppercase' },
+  assignee: { fontFamily: 'Urbanist-Regular', fontSize: 14, marginTop: 1 },
 });

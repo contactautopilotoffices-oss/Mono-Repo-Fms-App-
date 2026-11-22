@@ -121,11 +121,11 @@ export default function DeleteEmployeeSheet({
 
 const styles = StyleSheet.create({
   warn: { flexDirection: 'row', gap: 10, borderWidth: 1, borderRadius: 12, padding: 12, alignItems: 'flex-start' },
-  warnText: { flex: 1, fontSize: 14, fontWeight: '600', lineHeight: 20 },
-  body: { fontSize: 13, lineHeight: 19 },
-  label: { fontSize: 13 },
-  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 },
+  warnText: { flex: 1, fontFamily: 'Urbanist-SemiBold', fontSize: 14, lineHeight: 20 },
+  body: { fontFamily: 'Urbanist-Regular', fontSize: 13, lineHeight: 19 },
+  label: { fontFamily: 'Urbanist-Regular', fontSize: 13 },
+  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontFamily: 'Urbanist-Regular', fontSize: 15 },
   footer: { flexDirection: 'row', gap: 10 },
   btn: { flex: 1, borderRadius: 12, paddingVertical: 13, alignItems: 'center', justifyContent: 'center', minHeight: 48 },
-  btnText: { fontSize: 15, fontWeight: '700' },
+  btnText: { fontFamily: 'Urbanist-Bold', fontSize: 15 },
 });

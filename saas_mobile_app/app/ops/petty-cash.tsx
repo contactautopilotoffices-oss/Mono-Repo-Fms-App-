@@ -109,8 +109,8 @@ export default function OpsPettyCashScreen() {
 
 const s = StyleSheet.create({
   card: { backgroundColor: '#fff', borderRadius: 22, padding: 16, ...shadowCard },
-  title: { fontFamily: OF.display, fontSize: 14.5, color: OC.text },
-  sub: { fontFamily: OF.body, fontWeight: '600', fontSize: 12, color: OC.textMuted, marginTop: 2 },
+  title: { fontFamily: OF.display, fontSize: 15, color: OC.text },
+  sub: { fontFamily: OF.body, fontSize: 12, color: OC.textMuted, marginTop: 2 },
   amount: { fontFamily: OF.display, fontSize: 16, color: OC.text, marginLeft: 8 },
   btn: { flex: 1, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   ghost: { borderWidth: 1, borderColor: OC.border, backgroundColor: '#fff' },

@@ -73,7 +73,7 @@ export default function ExpenseHistoryTab({ org, onOpen }: { org: string; onOpen
       )}
       <View style={styles.pager}>
         <PcButton compact tone="secondary" icon="chevron-back" label="Previous" disabled={q.isFetching || page <= 1} onPress={() => setPage((p) => p - 1)} />
-        <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
+        <Text style={{ color: colors.textSecondary, fontFamily: 'Urbanist-Regular', fontSize: 12 }}>
           Page {page} of {pages}
         </Text>
         <PcButton compact tone="secondary" icon="chevron-forward" label="Next" disabled={q.isFetching || page >= pages} onPress={() => setPage((p) => p + 1)} />
@@ -85,8 +85,8 @@ export default function ExpenseHistoryTab({ org, onOpen }: { org: string; onOpen
 const styles = StyleSheet.create({
   kpis: { flexDirection: 'row', gap: 8 },
   kpi: { flex: 1, padding: 10 },
-  kpiLabel: { fontSize: 10, fontWeight: '700', textTransform: 'uppercase' },
-  kpiValue: { fontSize: 15, fontWeight: '800', marginTop: 4 },
-  kpiSub: { fontSize: 10, marginTop: 2 },
+  kpiLabel: { fontFamily: 'Urbanist-Bold', fontSize: 10, textTransform: 'uppercase' },
+  kpiValue: { fontFamily: 'Urbanist-Bold', fontSize: 15, marginTop: 4 },
+  kpiSub: { fontFamily: 'Urbanist-Regular', fontSize: 10, marginTop: 2 },
   pager: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4, marginBottom: 24 },
 });

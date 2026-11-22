@@ -57,8 +57,7 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   text: {
-    fontSize: 14,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 14,
     color: '#64748B',
   },
 });

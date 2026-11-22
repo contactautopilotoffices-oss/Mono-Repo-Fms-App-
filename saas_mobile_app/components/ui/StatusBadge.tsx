@@ -130,13 +130,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   textSm: {
-    fontSize: 10,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 10,
     letterSpacing: -0.1,
   },
   textMd: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 12,
     letterSpacing: -0.1,
   },
 });

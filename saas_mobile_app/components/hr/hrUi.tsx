@@ -208,10 +208,10 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     alignSelf: 'flex-start',
   },
-  pillText: { fontSize: 11, fontWeight: '700' },
+  pillText: { fontFamily: 'Urbanist-Bold', fontSize: 11 },
   avatar: { alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: '#FFFFFF', fontWeight: '700' },
   card: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 10 },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  cardTitle: { fontSize: 14, fontWeight: '700' },
+  cardTitle: { fontFamily: 'Urbanist-Bold', fontSize: 14 },
 });

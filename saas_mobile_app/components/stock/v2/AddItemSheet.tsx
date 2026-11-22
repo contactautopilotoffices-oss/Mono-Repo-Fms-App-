@@ -124,9 +124,9 @@ function Field({
 }
 
 const s = StyleSheet.create({
-  label: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.textMuted, marginTop: 12, marginBottom: 6 },
-  input: { minHeight: 46, borderRadius: 14, backgroundColor: '#F4F6F8', paddingHorizontal: 14, fontFamily: OF.body, fontSize: 14.5, color: OC.text },
+  label: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted, marginTop: 12, marginBottom: 6 },
+  input: { minHeight: 46, borderRadius: 14, backgroundColor: '#F4F6F8', paddingHorizontal: 14, fontFamily: OF.body, fontSize: 15, color: OC.text },
   two: { flexDirection: 'row', gap: 10 },
   cta: { height: 54, borderRadius: 18, backgroundColor: OC.navy, alignItems: 'center', justifyContent: 'center', marginTop: 10 },
-  ctaText: { fontFamily: OF.display, fontSize: 15.5, color: '#fff' },
+  ctaText: { fontFamily: OF.display, fontSize: 16, color: '#fff' },
 });

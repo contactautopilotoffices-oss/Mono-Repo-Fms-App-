@@ -111,7 +111,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
   card: { backgroundColor: isDark ? '#13232f' : '#FFFFFF', borderRadius: 24, padding: 20, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16 },
   iconWrap: { width: 40, height: 40, borderRadius: 14, backgroundColor: 'rgba(59,130,246,0.15)', alignItems: 'center', justifyContent: 'center' },
-  title: { color: isDark ? '#FFF' : '#1D1D1F', fontSize: 17, fontFamily: 'Poppins-Bold' },
+  title: { color: isDark ? '#FFF' : '#1D1D1F', fontSize: 17, fontFamily: 'Poppins-SemiBold' },
   subtitle: { color: isDark ? 'rgba(255,255,255,0.55)' : '#4B5563', fontSize: 12, fontFamily: 'Urbanist-Medium' },
   label: { color: isDark ? 'rgba(255,255,255,0.55)' : '#4B5563', fontSize: 12, fontFamily: 'Urbanist-SemiBold', marginBottom: 6 },
   chips: { gap: 8, paddingBottom: 12 },

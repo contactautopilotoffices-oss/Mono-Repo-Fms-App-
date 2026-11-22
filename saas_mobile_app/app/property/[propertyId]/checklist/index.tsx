@@ -532,8 +532,7 @@ function CircularProgress({
       >
         <Text
           style={{
-            fontSize: Math.max(8, size * 0.22),
-            fontWeight: "900",
+            fontFamily: 'Urbanist-Bold', fontSize: Math.max(8, size * 0.22),
             color: "#1A2332",
           }}
         >
@@ -581,8 +580,8 @@ function StatusBadge({ status, label }: { status: DueStatus; label: string }) {
     >
       <Text
         style={{
-          fontSize: 9,
-          fontFamily: "Urbanist-ExtraBold",
+          fontSize: 10,
+          fontFamily: 'Urbanist-Bold',
           letterSpacing: 0.5,
           color: c.text,
           textTransform: "uppercase",
@@ -2736,7 +2735,7 @@ function ChecklistScreen() {
               <Clock size={12} color="#2563EB" />
               <View style={{ flex: 1 }}>
                 <Text style={[runnerStyles.bannerAmberText, { color: "#1D4ED8" }]}>CHECKLIST NOT STARTED</Text>
-                <Text style={{ fontSize: 11, fontFamily: "Urbanist-Medium", color: "#2563EB" }}>Please wait for the start time.</Text>
+                <Text style={{ fontSize: 11, fontFamily: 'Urbanist-Medium', color: "#2563EB" }}>Please wait for the start time.</Text>
               </View>
             </View>
           ) : runnerWindowStatus.isLate && activeCompletion?.status !== "completed" ? (
@@ -2744,7 +2743,7 @@ function ChecklistScreen() {
               <Clock size={12} color="#B91C1C" />
               <View style={{ flex: 1 }}>
                 <Text style={runnerStyles.bannerRedText}>LATE ENTRY MODE</Text>
-                <Text style={{ fontSize: 11, fontFamily: "Urbanist-Medium", color: "#DC2626" }}>The time for this checklist has passed.</Text>
+                <Text style={{ fontSize: 11, fontFamily: 'Urbanist-Medium', color: "#DC2626" }}>The time for this checklist has passed.</Text>
               </View>
             </View>
           ) : null}
@@ -2929,7 +2928,7 @@ function ChecklistScreen() {
                             <Text
                               style={{
                                 fontSize: 10,
-                                fontFamily: "Urbanist-Bold",
+                                fontFamily: 'Urbanist-Bold',
                                 color: colors.textTertiary,
                               }}
                             >
@@ -2941,7 +2940,7 @@ function ChecklistScreen() {
                           <Text
                             style={{
                               fontSize: 16,
-                              fontFamily: "Urbanist-Bold",
+                              fontFamily: 'Urbanist-Bold',
                               color: state.checked ? colors.textSecondary : colors.text,
                               lineHeight: 22,
                               marginTop: 2,
@@ -2949,7 +2948,7 @@ function ChecklistScreen() {
                           >
                             {checkItem.title}
                             {isOptional && (
-                              <Text style={{ color: colors.textTertiary, fontSize: 12, fontFamily: "Urbanist-Medium" }}>
+                              <Text style={{ color: colors.textTertiary, fontSize: 12, fontFamily: 'Urbanist-Medium' }}>
                                 {" "}
                                 (Optional)
                               </Text>
@@ -2961,7 +2960,7 @@ function ChecklistScreen() {
                       {/* Step checkpoints (web SOPChecklistRunner "Step Checkpoints") */}
                       {(checkItem.parameters?.length ?? 0) > 0 && (
                         <View style={{ marginTop: 12, gap: 8 }}>
-                          <Text style={{ fontSize: 10, fontFamily: "Urbanist-Bold", color: "#64748B", textTransform: "uppercase", letterSpacing: 1 }}>
+                          <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: "#64748B", textTransform: "uppercase", letterSpacing: 1 }}>
                             Step Checkpoints ({checkItem.parameters!.length})
                           </Text>
                           {checkItem.parameters!.map((param) => {
@@ -2969,7 +2968,7 @@ function ChecklistScreen() {
                             const type = param.type || "yes_no";
                             return (
                               <View key={param.id} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, padding: 10, borderRadius: 10, backgroundColor: colors.surface }}>
-                                <Text style={{ flex: 1, fontSize: 14, fontFamily: "Urbanist-SemiBold", color: colors.text }}>{param.name}</Text>
+                                <Text style={{ flex: 1, fontSize: 14, fontFamily: 'Urbanist-SemiBold', color: colors.text }}>{param.name}</Text>
                                 {type === "yes_no" ? (
                                   <View style={{ flexDirection: "row", gap: 6 }}>
                                     {["yes", "no"].map((opt) => (
@@ -2985,7 +2984,7 @@ function ChecklistScreen() {
                                           backgroundColor: paramVal === opt ? OC.navy : "#EEF2F4",
                                         }}
                                       >
-                                        <Text style={{ fontSize: 13.5, fontFamily: OF.display, color: paramVal === opt ? "#FFFFFF" : OC.text }}>
+                                        <Text style={{ fontSize: 14, fontFamily: OF.display, color: paramVal === opt ? "#FFFFFF" : OC.text }}>
                                           {opt === "yes" ? "Yes" : "No"}
                                         </Text>
                                       </TouchableOpacity>
@@ -3022,7 +3021,7 @@ function ChecklistScreen() {
                         <Text
                           style={{
                             fontSize: 10,
-                            fontFamily: "Urbanist-Bold",
+                            fontFamily: 'Urbanist-Bold',
                             color: "#64748B",
                             textTransform: "uppercase",
                             letterSpacing: 1,
@@ -3031,7 +3030,7 @@ function ChecklistScreen() {
                           MEDIA DOCUMENTATION
                         </Text>
                         {checkItem.description ? (
-                          <Text style={{ fontSize: 13, color: colors.textTertiary, marginTop: 4, fontFamily: "Urbanist-Medium" }}>
+                          <Text style={{ fontSize: 13, color: colors.textTertiary, marginTop: 4, fontFamily: 'Urbanist-Medium' }}>
                             {checkItem.description}
                           </Text>
                         ) : null}
@@ -3049,7 +3048,7 @@ function ChecklistScreen() {
                               paddingHorizontal: 12,
                               paddingVertical: 10,
                               color: colors.text,
-                              fontFamily: "Urbanist-Medium",
+                              fontFamily: 'Urbanist-Medium',
                               fontSize: 14,
                             }}
                             placeholder={
@@ -3117,7 +3116,7 @@ function ChecklistScreen() {
                                 <Text
                                   style={{
                                     fontSize: 12,
-                                    fontFamily: "Urbanist-Bold",
+                                    fontFamily: 'Urbanist-Bold',
                                     color: isSelected
                                       ? opt === "yes"
                                         ? colors.success
@@ -3145,7 +3144,7 @@ function ChecklistScreen() {
                               paddingHorizontal: 12,
                               paddingVertical: 10,
                               color: colors.text,
-                              fontFamily: "Urbanist-Medium",
+                              fontFamily: 'Urbanist-Medium',
                               fontSize: 14,
                               minHeight: 60,
                             }}
@@ -3167,10 +3166,10 @@ function ChecklistScreen() {
                         return (
                           <View style={{ marginTop: 12, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, gap: 8 }}>
                             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                              <Text style={{ fontSize: 10, fontFamily: "Urbanist-Bold", color: colors.text, textTransform: "uppercase", letterSpacing: 0.5 }}>
+                              <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: colors.text, textTransform: "uppercase", letterSpacing: 0.5 }}>
                                 Clean Standard Targets ({Math.min(captured, refPhotos.length)}/{refPhotos.length})
                               </Text>
-                              <Text style={{ fontSize: 10, fontFamily: "Urbanist-Bold", color: captured >= refPhotos.length ? colors.success : colors.textTertiary }}>
+                              <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: captured >= refPhotos.length ? colors.success : colors.textTertiary }}>
                                 {captured >= refPhotos.length ? "✓ All areas covered" : `${refPhotos.length - captured} more needed`}
                               </Text>
                             </View>
@@ -3187,7 +3186,7 @@ function ChecklistScreen() {
                                     <ExpoImage source={{ uri: resolveStorageUrl(ref.url) }} style={{ width: "100%", height: 64 }} contentFit="cover" cachePolicy="memory-disk" transition={150} />
                                     <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, paddingVertical: 4 }}>
                                       <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: done ? colors.success : colors.textTertiary }} />
-                                      <Text style={{ flex: 1, fontSize: 9, fontFamily: "Urbanist-Bold", color: done ? colors.success : colors.textSecondary }} numberOfLines={1}>
+                                      <Text style={{ flex: 1, fontSize: 10, fontFamily: 'Urbanist-Bold', color: done ? colors.success : colors.textSecondary }} numberOfLines={1}>
                                         {ref.label || `Area #${rIdx + 1}`}
                                       </Text>
                                     </View>
@@ -3211,7 +3210,7 @@ function ChecklistScreen() {
                             >
                               <ExpoImage source={{ uri: resolveStorageUrl(photo.url) }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" transition={150} />
                               <View style={{ position: "absolute", bottom: 4, left: 4, paddingHorizontal: 4, paddingVertical: 2, backgroundColor: "rgba(0,0,0,0.6)", borderRadius: 4 }}>
-                                <Text style={{ color: "white", fontSize: 7, fontWeight: "bold" }}>
+                                <Text style={{ color: "white", fontFamily: 'Urbanist-Bold', fontSize: 10 }}>
                                   {(state.photos?.length ?? 0) > 1 ? `PHOTO ${pIdx + 1}` : "PHOTO"}
                                 </Text>
                               </View>
@@ -3229,10 +3228,10 @@ function ChecklistScreen() {
                             <View style={{ width: 100, height: 75, borderRadius: 12, overflow: "hidden", backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, justifyContent: "center", alignItems: "center" }}>
                               <Play size={20} color="white" fill="rgba(255,255,255,0.4)" />
                               <View style={{ position: "absolute", bottom: 4, left: 4, paddingHorizontal: 4, paddingVertical: 2, backgroundColor: colors.primaryFill, borderRadius: 4 }}>
-                                <Text style={{ color: "white", fontSize: 7, fontWeight: "bold" }}>VIDEO</Text>
+                                <Text style={{ color: "white", fontFamily: 'Urbanist-Bold', fontSize: 10 }}>VIDEO</Text>
                               </View>
                               <View style={{ position: "absolute", bottom: 4, right: 4, paddingHorizontal: 4, paddingVertical: 2, backgroundColor: "rgba(0,0,0,0.6)", borderRadius: 4 }}>
-                                <Text style={{ color: "white", fontSize: 7, fontWeight: "600" }}>Just now</Text>
+                                <Text style={{ color: "white", fontFamily: 'Urbanist-SemiBold', fontSize: 10 }}>Just now</Text>
                               </View>
                               <TouchableOpacity
                                 onPress={() => handleRemoveMedia(checkItem, "video")}
@@ -3254,7 +3253,7 @@ function ChecklistScreen() {
                             style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingVertical: 14, backgroundColor: 'transparent', borderRadius: 12, borderWidth: 1, borderColor: colors.border }}
                           >
                             {state.photoUploading ? <ActivityIndicator size="small" color={colors.textTertiary} /> : <Camera size={18} color={colors.textTertiary} />}
-                            <Text style={{ fontSize: 10, fontFamily: "Urbanist-Bold", color: colors.textTertiary, textTransform: "uppercase", letterSpacing: 1, marginTop: 8 }}>
+                            <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: colors.textTertiary, textTransform: "uppercase", letterSpacing: 1, marginTop: 8 }}>
                               {state.photoUploading ? "UPLOADING..." : (state.photos?.length ?? 0) > 0 ? "+ ADD PHOTO" : "CAPTURE"}
                             </Text>
                           </TouchableOpacity>
@@ -3264,7 +3263,7 @@ function ChecklistScreen() {
                             style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingVertical: 14, backgroundColor: 'transparent', borderRadius: 12, borderWidth: 1, borderColor: colors.border }}
                           >
                             {(state.photoUploading || state.videoUploading) ? <ActivityIndicator size="small" color={colors.textTertiary} /> : <Paperclip size={18} color={colors.textTertiary} />}
-                            <Text style={{ fontSize: 10, fontFamily: "Urbanist-Bold", color: colors.textTertiary, textTransform: "uppercase", letterSpacing: 1, marginTop: 8 }}>
+                            <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: colors.textTertiary, textTransform: "uppercase", letterSpacing: 1, marginTop: 8 }}>
                               {(state.photoUploading || state.videoUploading) ? "UPLOADING..." : "GALLERY"}
                             </Text>
                           </TouchableOpacity>
@@ -3274,7 +3273,7 @@ function ChecklistScreen() {
                             style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingVertical: 14, backgroundColor: 'transparent', borderRadius: 12, borderWidth: 1, borderColor: colors.border }}
                           >
                             {state.videoUploading ? <ActivityIndicator size="small" color={colors.textTertiary} /> : <Film size={18} color={colors.textTertiary} />}
-                            <Text style={{ fontSize: 10, fontFamily: "Urbanist-Bold", color: colors.textTertiary, textTransform: "uppercase", letterSpacing: 1, marginTop: 8 }}>
+                            <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: colors.textTertiary, textTransform: "uppercase", letterSpacing: 1, marginTop: 8 }}>
                               {state.videoUploading ? "UPLOADING..." : "15S VIDEO"}
                             </Text>
                           </TouchableOpacity>
@@ -3461,21 +3460,21 @@ function ChecklistScreen() {
                 <View style={[rv.card, { flexDirection: "row", alignItems: "center" }]}>
                   <AnimatedRing size={84} stroke={9} value={ringVal ?? 0}>
                     {evaluating && ringVal == null ? <ActivityIndicator color={OC.primary} /> : <CountUpText style={{ fontFamily: OF.display, fontSize: 20, color: OC.text }} text={ringVal ?? "–"} />}
-                    <Text style={{ fontFamily: OF.body, fontWeight: "600", fontSize: 10.5, color: OC.textMuted }}>{showAi ? "AI score" : "Audit"}</Text>
+                    <Text style={{ fontFamily: OF.body, fontSize: 11, color: OC.textMuted }}>{showAi ? "AI score" : "Audit"}</Text>
                   </AnimatedRing>
                   <View style={{ flex: 1, marginLeft: 14 }}>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                       <Text style={rv.cardLabel}>{showAi ? "AI vision inspection" : "Audit score"}</Text>
                       {showAi ? (
                         <View style={{ backgroundColor: "#E6EEF0", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}>
-                          <Text style={{ fontFamily: OF.display, fontSize: 10.5, color: OC.primaryDark }}>AI on</Text>
+                          <Text style={{ fontFamily: OF.display, fontSize: 11, color: OC.primaryDark }}>AI on</Text>
                         </View>
                       ) : null}
                     </View>
                     <Text style={{ fontFamily: OF.display, fontSize: 16, color: OC.text, marginTop: 4 }}>
                       {showAi ? `${evaluated.length}/${photoItems.length} photos inspected` : `${completedAuditItems.length}/${template?.items?.length || 0} steps done`}
                     </Text>
-                    <Text style={{ fontFamily: OF.body, fontWeight: "600", fontSize: 12.5, color: OC.textMuted, marginTop: 2 }}>
+                    <Text style={{ fontFamily: OF.body, fontSize: 13, color: OC.textMuted, marginTop: 2 }}>
                       {showAi
                         ? `Avg cleanliness ${avg ?? "–"}/100 · Audit ${auditScore}%${evaluating ? " · checking…" : ""}`
                         : `${auditScore}% of steps complete`}
@@ -3555,17 +3554,17 @@ function ChecklistScreen() {
                         )}
                       </View>
                       <View style={{ marginLeft: 12, flex: 1 }}>
-                        <Text style={{ color: colors.text, fontSize: 16, fontFamily: "Poppins-Bold", lineHeight: 22 }}>
+                        <Text style={{ color: colors.text, fontSize: 16, fontFamily: 'Poppins-SemiBold', lineHeight: 22 }}>
                           {item.title}
                         </Text>
                         
                         {(item.type === "text" || item.type === "number" || item.type === "yes_no") && compItem?.value && (
-                          <Text style={{ color: colors.textSecondary, fontSize: 13, marginTop: 2, fontFamily: "Urbanist-Medium" }}>
+                          <Text style={{ color: colors.textSecondary, fontSize: 13, marginTop: 2, fontFamily: 'Urbanist-Medium' }}>
                             {compItem.value}
                           </Text>
                         )}
                         {compItem?.comment && (
-                          <Text style={{ color: colors.textSecondary, fontSize: 13, marginTop: 2, fontFamily: "Urbanist-Medium" }}>
+                          <Text style={{ color: colors.textSecondary, fontSize: 13, marginTop: 2, fontFamily: 'Urbanist-Medium' }}>
                             {compItem.comment}
                           </Text>
                         )}
@@ -3576,7 +3575,7 @@ function ChecklistScreen() {
                             {compItem?.checked_by_user && (
                               <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
                                 <User size={10} color={colors.textSecondary} />
-                                <Text style={{ fontSize: 10, color: colors.textSecondary, fontFamily: "Urbanist-Bold", textTransform: "uppercase" }}>
+                                <Text style={{ fontSize: 10, color: colors.textSecondary, fontFamily: 'Urbanist-Bold', textTransform: "uppercase" }}>
                                   {Array.isArray(compItem.checked_by_user) ? compItem.checked_by_user[0]?.full_name : compItem.checked_by_user?.full_name}
                                 </Text>
                               </View>
@@ -3584,7 +3583,7 @@ function ChecklistScreen() {
                             {itemTimestamp && (
                               <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
                                 <Clock size={10} color={colors.textSecondary} />
-                                <Text style={{ fontSize: 10, color: colors.textSecondary, fontFamily: "Urbanist-Bold", textTransform: "uppercase" }}>
+                                <Text style={{ fontSize: 10, color: colors.textSecondary, fontFamily: 'Urbanist-Bold', textTransform: "uppercase" }}>
                                   {new Date(itemTimestamp).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
                                 </Text>
                               </View>
@@ -3596,7 +3595,7 @@ function ChecklistScreen() {
 
                     {!item.is_optional && (
                       <View style={{ backgroundColor: "#FEE2E2", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12 }}>
-                        <Text style={{ fontSize: 9, fontFamily: "Urbanist-Bold", color: "#EF4444" }}>REQUIRED</Text>
+                        <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: "#EF4444" }}>REQUIRED</Text>
                       </View>
                     )}
                   </View>
@@ -3606,7 +3605,7 @@ function ChecklistScreen() {
                     <View key={photo.id || pIdx} style={{ marginTop: 16, marginLeft: 36 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 }}>
                         <Eye size={12} color={colors.textSecondary} />
-                        <Text style={{ fontSize: 10, fontFamily: "Urbanist-Bold", color: colors.textSecondary, letterSpacing: 0.5 }}>
+                        <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: colors.textSecondary, letterSpacing: 0.5 }}>
                           {allPhotos.length > 1 ? `VISUAL PROOF ${pIdx + 1}/${allPhotos.length}` : "VISUAL PROOF"}
                         </Text>
                       </View>
@@ -3619,11 +3618,11 @@ function ChecklistScreen() {
                           <ExpoImage source={{ uri: resolveStorageUrl(photo.url) }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" transition={150} />
                           <View style={{ position: "absolute", bottom: 8, left: 8, backgroundColor: "rgba(0,0,0,0.6)", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                             <Camera size={10} color="#FFF" />
-                            <Text style={{ color: "#FFF", fontSize: 10, fontFamily: "Urbanist-Bold" }}>Photo</Text>
+                            <Text style={{ color: "#FFF", fontSize: 10, fontFamily: 'Urbanist-Bold' }}>Photo</Text>
                           </View>
                           {(photo.captured_at || itemTimestamp) && (
                             <View style={{ position: "absolute", bottom: 8, right: 8, backgroundColor: "rgba(0,0,0,0.6)", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}>
-                              <Text style={{ color: "#FFF", fontSize: 9, fontFamily: "Urbanist-Medium" }}>
+                              <Text style={{ color: "#FFF", fontSize: 10, fontFamily: 'Urbanist-Medium' }}>
                                 {new Date(photo.captured_at || itemTimestamp).toLocaleString("en-US", { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}
                               </Text>
                             </View>
@@ -3697,7 +3696,7 @@ function ChecklistScreen() {
                     <View style={{ marginTop: 16, marginLeft: 36 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 }}>
                         <Eye size={12} color={colors.textSecondary} />
-                        <Text style={{ fontSize: 10, fontFamily: "Urbanist-Bold", color: colors.textSecondary, letterSpacing: 0.5 }}>VIDEO PROOF</Text>
+                        <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: colors.textSecondary, letterSpacing: 0.5 }}>VIDEO PROOF</Text>
                       </View>
 
                       <TouchableOpacity
@@ -3718,11 +3717,11 @@ function ChecklistScreen() {
                           </View>
                           <View style={{ position: "absolute", bottom: 8, left: 8, backgroundColor: "rgba(0,0,0,0.6)", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                             <Film size={10} color="#FFF" />
-                            <Text style={{ color: "#FFF", fontSize: 10, fontFamily: "Urbanist-Bold" }}>Video</Text>
+                            <Text style={{ color: "#FFF", fontSize: 10, fontFamily: 'Urbanist-Bold' }}>Video</Text>
                           </View>
                           {itemTimestamp && (
                             <View style={{ position: "absolute", bottom: 8, right: 8, backgroundColor: "rgba(0,0,0,0.6)", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}>
-                              <Text style={{ color: "#FFF", fontSize: 9, fontFamily: "Urbanist-Medium" }}>
+                              <Text style={{ color: "#FFF", fontSize: 10, fontFamily: 'Urbanist-Medium' }}>
                                 {new Date(itemTimestamp).toLocaleString("en-US", { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}
                               </Text>
                             </View>
@@ -3753,7 +3752,7 @@ function ChecklistScreen() {
                     <View style={{ marginTop: 16, marginLeft: 36, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.border }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 }}>
                         <Star size={12} color={colors.textSecondary} />
-                        <Text style={{ fontSize: 10, fontFamily: "Urbanist-Bold", color: colors.textSecondary, letterSpacing: 0.5 }}>RATING</Text>
+                        <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: colors.textSecondary, letterSpacing: 0.5 }}>RATING</Text>
                         {ratingLoading === compItem.id && <ActivityIndicator size="small" color={colors.textSecondary} />}
                       </View>
                       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
@@ -3773,12 +3772,12 @@ function ChecklistScreen() {
                               }}
                             >
                               <Icon size={11} color={active ? "#FFF" : color} />
-                              <Text style={{ fontSize: 10, fontFamily: "Urbanist-Bold", color: active ? "#FFF" : color, textTransform: "uppercase" }}>{label}</Text>
+                              <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: active ? "#FFF" : color, textTransform: "uppercase" }}>{label}</Text>
                             </TouchableOpacity>
                           );
                         })}
                         {!!compItem.satisfaction_rating && !!compItem.satisfaction_at && (
-                          <Text style={{ fontSize: 9, fontFamily: "Urbanist-Medium", color: colors.textTertiary }}>
+                          <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Medium', color: colors.textTertiary }}>
                             {new Date(compItem.satisfaction_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
                           </Text>
                         )}
@@ -3791,13 +3790,13 @@ function ChecklistScreen() {
                     <View style={{ marginTop: 16, marginLeft: 36, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.border }}>
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                         <ShieldCheck size={12} color={colors.primary} />
-                        <Text style={{ fontSize: 10, fontFamily: "Urbanist-Bold", color: colors.textSecondary, letterSpacing: 0.5 }}>CHECKER SIGN-OFF</Text>
+                        <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: colors.textSecondary, letterSpacing: 0.5 }}>CHECKER SIGN-OFF</Text>
                         {(() => {
                           const st = compItem.step_approval_status;
                           const tone = st === "approved" ? ["#DCFCE7", "#15803D"] : st === "rejected" ? ["#FFE4E6", "#BE123C"] : ["#FEF3C7", "#B45309"];
                           return (
                             <View style={{ backgroundColor: tone[0], paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10 }}>
-                              <Text style={{ fontSize: 9, fontFamily: "Urbanist-ExtraBold", color: tone[1], textTransform: "uppercase" }}>
+                              <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: tone[1], textTransform: "uppercase" }}>
                                 {st === "approved" ? "Approved" : st === "rejected" ? "Rejected" : "Pending Review"}
                               </Text>
                             </View>
@@ -3805,14 +3804,14 @@ function ChecklistScreen() {
                         })()}
                       </View>
                       {!!compItem.step_approved_at && (
-                        <Text style={{ fontSize: 10, fontFamily: "Urbanist-Medium", color: colors.textTertiary, marginTop: 4 }}>
+                        <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Medium', color: colors.textTertiary, marginTop: 4 }}>
                           Reviewed {new Date(compItem.step_approved_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
                         </Text>
                       )}
                       {!!compItem.step_approval_notes && (
                         <View style={{ marginTop: 8, padding: 8, borderRadius: 8, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}>
-                          <Text style={{ fontSize: 9, fontFamily: "Urbanist-ExtraBold", color: colors.text, textTransform: "uppercase" }}>Checker Note:</Text>
-                          <Text style={{ fontSize: 12, fontFamily: "Urbanist-Medium", color: colors.textSecondary, marginTop: 2 }}>{compItem.step_approval_notes}</Text>
+                          <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: colors.text, textTransform: "uppercase" }}>Checker Note:</Text>
+                          <Text style={{ fontSize: 12, fontFamily: 'Urbanist-Medium', color: colors.textSecondary, marginTop: 2 }}>{compItem.step_approval_notes}</Text>
                         </View>
                       )}
                       {(canApproveSteps || detailCanReview) && (
@@ -3822,7 +3821,7 @@ function ChecklistScreen() {
                             onChangeText={(t) => setStepNotes((prev) => ({ ...prev, [compItem.id]: t }))}
                             placeholder="Add checker feedback or rejection reason..."
                             placeholderTextColor={colors.textTertiary}
-                            style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, fontSize: 12, fontFamily: "Urbanist-Medium", color: colors.text, backgroundColor: colors.surface }}
+                            style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, fontSize: 12, fontFamily: 'Urbanist-Medium', color: colors.text, backgroundColor: colors.surface }}
                           />
                           <View style={{ flexDirection: "row", gap: 8 }}>
                             <TouchableOpacity
@@ -3831,7 +3830,7 @@ function ChecklistScreen() {
                               style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, paddingVertical: 9, borderRadius: 8, backgroundColor: "#059669", opacity: approvingItemId === compItem.id || compItem.step_approval_status === "approved" ? 0.4 : 1 }}
                             >
                               {approvingItemId === compItem.id ? <ActivityIndicator size="small" color="#FFF" /> : <Check size={12} color="#FFF" />}
-                              <Text style={{ fontSize: 10, fontFamily: "Urbanist-ExtraBold", color: "#FFF", textTransform: "uppercase" }}>Approve Step</Text>
+                              <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: "#FFF", textTransform: "uppercase" }}>Approve Step</Text>
                             </TouchableOpacity>
                             <TouchableOpacity
                               disabled={approvingItemId === compItem.id || compItem.step_approval_status === "rejected"}
@@ -3839,7 +3838,7 @@ function ChecklistScreen() {
                               style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, paddingVertical: 9, borderRadius: 8, borderWidth: 1, borderColor: "#FECDD3", backgroundColor: "#FFF1F2", opacity: approvingItemId === compItem.id || compItem.step_approval_status === "rejected" ? 0.4 : 1 }}
                             >
                               {approvingItemId === compItem.id ? <ActivityIndicator size="small" color="#BE123C" /> : <XCircle size={12} color="#BE123C" />}
-                              <Text style={{ fontSize: 10, fontFamily: "Urbanist-ExtraBold", color: "#BE123C", textTransform: "uppercase" }}>Reject Step</Text>
+                              <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: "#BE123C", textTransform: "uppercase" }}>Reject Step</Text>
                             </TouchableOpacity>
                           </View>
                         </View>
@@ -3997,8 +3996,8 @@ function ChecklistScreen() {
             <FileText size={19} color="#3B82F6" />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={{ fontFamily: OF.display, fontSize: 14.5, color: OC.text }}>Daily report</Text>
-            <Text style={{ fontFamily: OF.body, fontWeight: "600", fontSize: 12, color: OC.textMuted, marginTop: 2 }}>CSV of every step and slot, all checklists</Text>
+            <Text style={{ fontFamily: OF.display, fontSize: 15, color: OC.text }}>Daily report</Text>
+            <Text style={{ fontFamily: OF.body, fontSize: 12, color: OC.textMuted, marginTop: 2 }}>CSV of every step and slot, all checklists</Text>
           </View>
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -4207,7 +4206,7 @@ function ChecklistScreen() {
             </Pressable>
             <View style={{ flex: 1 }}>
               <Text style={{ fontFamily: OF.display, fontSize: 17, color: OC.text }}>{editingTemplate ? "Edit checklist" : "New checklist"}</Text>
-              <Text style={{ fontFamily: OF.body, fontWeight: "600", fontSize: 11.5, color: OC.textMuted }} numberOfLines={1}>
+              <Text style={{ fontFamily: OF.body, fontSize: 12, color: OC.textMuted }} numberOfLines={1}>
                 {tplItems.length} step{tplItems.length === 1 ? "" : "s"}{tplTitle.trim() ? ` · ${tplTitle.trim()}` : ""}
               </Text>
             </View>
@@ -4250,7 +4249,7 @@ function ChecklistScreen() {
               <FieldLabel hint={isHourlyFreq(tplFrequency) ? "needed for hourly" : "optional"}>Time window</FieldLabel>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                 <TimeField value={tplStartTime} onChange={setTplStartTime} placeholder="Start" />
-                <Text style={{ fontFamily: OF.body, fontWeight: "600", color: OC.textMuted }}>to</Text>
+                <Text style={{ fontFamily: OF.body, color: OC.textMuted }}>to</Text>
                 <TimeField value={tplEndTime} onChange={setTplEndTime} placeholder="End" />
               </View>
             </FormSection>
@@ -4310,7 +4309,7 @@ function ChecklistScreen() {
                     <FieldLabel hint="optional">Step time</FieldLabel>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 14 }}>
                       <TimeField compact value={item.start_time} onChange={(v) => updateTplItem(idx, "start_time", v)} placeholder="Start" />
-                      <Text style={{ fontFamily: OF.body, fontWeight: "600", color: OC.textMuted }}>to</Text>
+                      <Text style={{ fontFamily: OF.body, color: OC.textMuted }}>to</Text>
                       <TimeField compact value={item.end_time} onChange={(v) => updateTplItem(idx, "end_time", v)} placeholder="End" />
                     </View>
 
@@ -4319,8 +4318,8 @@ function ChecklistScreen() {
                     {(item.parameters || []).map((param) => (
                       <View key={param.id} style={{ flexDirection: "row", alignItems: "center", gap: 8, height: 42, paddingHorizontal: 12, borderRadius: 12, backgroundColor: "#F7F9FA", marginBottom: 6 }}>
                         <Check size={14} color={OC.navy} />
-                        <Text style={{ flex: 1, fontFamily: OF.body, fontWeight: "600", fontSize: 13.5, color: OC.text }} numberOfLines={1}>{param.name}</Text>
-                        <Text style={{ fontFamily: OF.display, fontSize: 10.5, color: OC.textMuted }}>{PARAM_TYPES.find((t) => t.value === param.type)?.label || "Yes/No"}</Text>
+                        <Text style={{ flex: 1, fontFamily: OF.body, fontSize: 14, color: OC.text }} numberOfLines={1}>{param.name}</Text>
+                        <Text style={{ fontFamily: OF.display, fontSize: 11, color: OC.textMuted }}>{PARAM_TYPES.find((t) => t.value === param.type)?.label || "Yes/No"}</Text>
                         <Pressable onPress={() => removeTplParam(idx, param.id)} hitSlop={10} accessibilityLabel={`Remove ${param.name}`}>
                           <X size={15} color={OC.error} />
                         </Pressable>
@@ -4352,7 +4351,7 @@ function ChecklistScreen() {
                     {/* Clean standard benchmark photos (web reference-photo upload per step) */}
                     <FieldLabel hint={`${(item.reference_photos || []).length}`}>Clean photos (what good looks like)</FieldLabel>
                     {!item.id ? (
-                      <Text style={{ fontFamily: OF.body, fontWeight: "600", fontSize: 12, color: OC.textMuted }}>Save the checklist first, then add clean photos to this new step.</Text>
+                      <Text style={{ fontFamily: OF.body, fontSize: 12, color: OC.textMuted }}>Save the checklist first, then add clean photos to this new step.</Text>
                     ) : (
                       <>
                         {(item.reference_photos || []).length > 0 && (
@@ -4360,7 +4359,7 @@ function ChecklistScreen() {
                             {(item.reference_photos || []).map((ref, rIdx) => (
                               <View key={ref.id || rIdx} style={{ width: 96, borderRadius: 12, overflow: "hidden", backgroundColor: OC.hairline }}>
                                 <ExpoImage source={{ uri: resolveStorageUrl(ref.url) }} style={{ width: "100%", height: 66 }} contentFit="cover" cachePolicy="memory-disk" transition={150} />
-                                <Text style={{ fontFamily: OF.body, fontWeight: "600", fontSize: 10.5, color: OC.textMuted, paddingHorizontal: 6, paddingVertical: 4 }} numberOfLines={1}>{ref.label || `Photo ${rIdx + 1}`}</Text>
+                                <Text style={{ fontFamily: OF.body, fontSize: 11, color: OC.textMuted, paddingHorizontal: 6, paddingVertical: 4 }} numberOfLines={1}>{ref.label || `Photo ${rIdx + 1}`}</Text>
                                 <Pressable onPress={() => removeRefPhoto(idx, ref)} hitSlop={12} accessibilityLabel="Remove reference photo" style={{ position: "absolute", top: 4, right: 4, width: 22, height: 22, borderRadius: 11, backgroundColor: "rgba(239,68,68,0.92)", justifyContent: "center", alignItems: "center" }}>
                                   <X size={12} color="#fff" />
                                 </Pressable>
@@ -4449,7 +4448,7 @@ const styles = StyleSheet.create({
   },
   topNavTitle: {
     fontSize: 18,
-    fontFamily: "Poppins-Bold",
+    fontFamily: 'Poppins-SemiBold',
     letterSpacing: -0.5,
   },
   navIconBtn: {
@@ -4482,7 +4481,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 20,
-    fontFamily: "Poppins-Bold",
+    fontFamily: 'Poppins-SemiBold',
     letterSpacing: -0.3,
   },
   addBtn: {
@@ -4507,7 +4506,7 @@ const styles = StyleSheet.create({
   },
   toggleTabText: {
     fontSize: 12,
-    fontFamily: "Urbanist-Bold",
+    fontFamily: 'Urbanist-Bold',
   },
 
   statsGrid: {
@@ -4520,11 +4519,11 @@ const styles = StyleSheet.create({
   statCard: { width: "48%", padding: 16, borderRadius: 12, borderWidth: 1 },
   statLabel: {
     fontSize: 10,
-    fontFamily: "Urbanist-Bold",
+    fontFamily: 'Urbanist-Bold',
     letterSpacing: 1,
     marginBottom: 6,
   },
-  statValue: { fontSize: 32, fontFamily: "Poppins-Bold" },
+  statValue: { fontSize: 32, fontFamily: 'Poppins-Bold' },
 
   filterRow: {
     flexDirection: "row",
@@ -4543,7 +4542,7 @@ const styles = StyleSheet.create({
   },
   filterChipText: {
     fontSize: 12,
-    fontFamily: "Urbanist-Medium",
+    fontFamily: 'Urbanist-Medium',
   },
 
   historyCard: {
@@ -4564,19 +4563,19 @@ const styles = StyleSheet.create({
   historyCardContent: { flex: 1 },
   historyTitle: {
     fontSize: 14,
-    fontFamily: "Poppins-Bold",
+    fontFamily: 'Poppins-SemiBold',
     marginBottom: 2,
   },
   historyMeta: {
     fontSize: 11,
-    fontFamily: "Urbanist-Medium",
+    fontFamily: 'Urbanist-Medium',
   },
 
   historyCardRight: { alignItems: "flex-end", gap: 8 },
   statusBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10 },
   statusBadgeText: {
-    fontSize: 9,
-    fontFamily: "Urbanist-Bold",
+    fontSize: 10,
+    fontFamily: 'Urbanist-Bold',
     letterSpacing: 0.5,
   },
   startBtn: {
@@ -4592,7 +4591,7 @@ const styles = StyleSheet.create({
   startBtnText: {
     color: "#FFFFFF",
     fontSize: 12,
-    fontFamily: "Poppins-Bold",
+    fontFamily: 'Poppins-SemiBold',
     lineHeight: 16,
     includeFontPadding: false,
   },
@@ -4612,12 +4611,12 @@ const runnerStyles = StyleSheet.create({
   headerTitle: { flex: 1 },
   headerTitleText: {
     fontSize: 18,
-    fontFamily: "Poppins-Bold",
+    fontFamily: 'Poppins-SemiBold',
     color: "#FFFFFF",
   },
   headerSubtitle: {
     fontSize: 11,
-    fontFamily: "Urbanist-Medium",
+    fontFamily: 'Urbanist-Medium',
     color: "rgba(255,255,255,0.7)",
     marginTop: 2,
   },
@@ -4633,7 +4632,7 @@ const runnerStyles = StyleSheet.create({
   metaItem: { flexDirection: "row", alignItems: "center", gap: 4 },
   metaText: {
     fontSize: 10,
-    fontFamily: "Urbanist-Bold",
+    fontFamily: 'Urbanist-Bold',
     textTransform: "uppercase",
     letterSpacing: 1,
     color: "rgba(255,255,255,0.7)",
@@ -4647,12 +4646,12 @@ const runnerStyles = StyleSheet.create({
   },
   progressLabel: {
     fontSize: 10,
-    fontFamily: "Urbanist-Bold",
+    fontFamily: 'Urbanist-Bold',
     textTransform: "uppercase",
     letterSpacing: 1,
     color: "rgba(255,255,255,0.7)",
   },
-  progressCount: { fontSize: 13, fontFamily: "Poppins-Bold", color: "#FFFFFF" },
+  progressCount: { fontSize: 13, fontFamily: 'Poppins-SemiBold', color: "#FFFFFF" },
   progressTrack: {
     height: 5,
     backgroundColor: "rgba(255,255,255,0.25)",
@@ -4673,7 +4672,7 @@ const runnerStyles = StyleSheet.create({
   },
   bannerAmberText: {
     fontSize: 11,
-    fontFamily: "Urbanist-Bold",
+    fontFamily: 'Urbanist-Bold',
     color: "#B45309",
   },
   bannerRed: {
@@ -4689,7 +4688,7 @@ const runnerStyles = StyleSheet.create({
   },
   bannerRedText: {
     fontSize: 11,
-    fontFamily: "Urbanist-Bold",
+    fontFamily: 'Urbanist-Bold',
     color: "#B91C1C",
   },
   bannerGreen: {
@@ -4702,7 +4701,7 @@ const runnerStyles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 12,
   },
-  bannerGreenText: { fontSize: 11, fontFamily: "Urbanist-Bold" },
+  bannerGreenText: { fontSize: 11, fontFamily: 'Urbanist-Bold' },
 
   sectionHeader: {
     flexDirection: "row",
@@ -4718,7 +4717,7 @@ const runnerStyles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 10,
-    fontFamily: "Urbanist-Bold",
+    fontFamily: 'Urbanist-Bold',
     textTransform: "uppercase",
     letterSpacing: 1.5,
     color: "#64748B",
@@ -4755,7 +4754,7 @@ const runnerStyles = StyleSheet.create({
     flexShrink: 0,
   },
   itemContent: { flex: 1 },
-  itemTitle: { fontSize: 14, fontFamily: "Poppins-Bold", lineHeight: 20 },
+  itemTitle: { fontSize: 14, fontFamily: 'Poppins-SemiBold', lineHeight: 20 },
   slotBadge: {
     alignSelf: "flex-start",
     paddingHorizontal: 8,
@@ -4764,8 +4763,8 @@ const runnerStyles = StyleSheet.create({
     marginTop: 4,
   },
   slotBadgeText: {
-    fontSize: 9,
-    fontFamily: "Urbanist-Bold",
+    fontSize: 10,
+    fontFamily: 'Urbanist-Bold',
     textTransform: "uppercase",
     letterSpacing: 0.5,
   },
@@ -4798,7 +4797,7 @@ const runnerStyles = StyleSheet.create({
     borderWidth: 1,
     alignItems: "center",
   },
-  yesNoBtnText: { fontSize: 12, fontFamily: "Poppins-Bold", letterSpacing: 1 },
+  yesNoBtnText: { fontSize: 12, fontFamily: 'Poppins-SemiBold', letterSpacing: 1 },
   commentRow: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -4810,7 +4809,7 @@ const runnerStyles = StyleSheet.create({
   commentInput: {
     flex: 1,
     fontSize: 12,
-    fontFamily: "Urbanist-Medium",
+    fontFamily: 'Urbanist-Medium',
     minHeight: 28,
   },
   photoRow: {
@@ -4833,10 +4832,10 @@ const runnerStyles = StyleSheet.create({
   completeBtnText: {
     color: "#FFFFFF",
     fontSize: 14,
-    fontFamily: "Poppins-Bold",
+    fontFamily: 'Poppins-SemiBold',
   },
   statusBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
-  statusBadgeText: { fontSize: 10, fontFamily: "Urbanist-Bold" },
+  statusBadgeText: { fontSize: 10, fontFamily: 'Urbanist-Bold' },
 });
 
 const modalStyles = StyleSheet.create({
@@ -4867,25 +4866,25 @@ const modalStyles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 16,
   },
-  modalTitle: { fontSize: 18, fontFamily: "Poppins-Bold" },
+  modalTitle: { fontSize: 18, fontFamily: 'Poppins-SemiBold' },
   modalBody: { maxHeight: 480 },
   label: {
     fontSize: 10,
-    fontFamily: "Urbanist-Bold",
+    fontFamily: 'Urbanist-Bold',
     textTransform: "uppercase",
     letterSpacing: 1,
     color: "#64748B",
     marginBottom: 6,
     marginTop: 10,
   },
-  subLabel: { fontSize: 10, fontFamily: "Urbanist-Medium", marginBottom: 4 },
+  subLabel: { fontSize: 10, fontFamily: 'Urbanist-Medium', marginBottom: 4 },
   input: {
     borderRadius: 10,
     borderWidth: 1,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 13,
-    fontFamily: "Urbanist-Medium",
+    fontFamily: 'Urbanist-Medium',
   },
   textArea: { minHeight: 72, textAlignVertical: "top" },
   freqGrid: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
@@ -4895,7 +4894,7 @@ const modalStyles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
   },
-  freqChipText: { fontSize: 11, fontFamily: "Urbanist-Medium" },
+  freqChipText: { fontSize: 11, fontFamily: 'Urbanist-Medium' },
   timeRow: { flexDirection: "row", gap: 12, alignItems: "center" },
   timePickerBtn: {
     flex: 1,
@@ -4910,7 +4909,7 @@ const modalStyles = StyleSheet.create({
   },
   timePickerText: {
     fontSize: 14,
-    fontFamily: "Urbanist-Medium",
+    fontFamily: 'Urbanist-Medium',
   },
   assigneeSection: {
     flexDirection: "row",
@@ -4924,7 +4923,7 @@ const modalStyles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
   },
-  assigneeChipText: { fontSize: 12, fontFamily: "Urbanist-Medium" },
+  assigneeChipText: { fontSize: 12, fontFamily: 'Urbanist-Medium' },
   itemsSectionHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -4942,7 +4941,7 @@ const modalStyles = StyleSheet.create({
   addItemBtnText: {
     color: "#FFFFFF",
     fontSize: 11,
-    fontFamily: "Urbanist-Bold",
+    fontFamily: 'Urbanist-Bold',
   },
   itemRow: {
     flexDirection: "row",
@@ -4961,7 +4960,7 @@ const modalStyles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 1,
   },
-  typeChipText: { fontSize: 10, fontFamily: "Urbanist-Medium" },
+  typeChipText: { fontSize: 10, fontFamily: 'Urbanist-Medium' },
   itemOptionsRow: { flexDirection: "row", gap: 6 },
   optionToggle: {
     flexDirection: "row",
@@ -4972,7 +4971,7 @@ const modalStyles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 1,
   },
-  optionToggleText: { fontSize: 10, fontFamily: "Urbanist-Medium" },
+  optionToggleText: { fontSize: 10, fontFamily: 'Urbanist-Medium' },
   addFirstItem: {
     flexDirection: "row",
     alignItems: "center",
@@ -4984,14 +4983,14 @@ const modalStyles = StyleSheet.create({
     paddingVertical: 24,
     marginTop: 8,
   },
-  addFirstItemText: { fontSize: 13, fontFamily: "Urbanist-Medium" },
+  addFirstItemText: { fontSize: 13, fontFamily: 'Urbanist-Medium' },
   submitBtn: {
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: "center",
     marginTop: 20,
   },
-  submitBtnText: { color: "#FFFFFF", fontSize: 14, fontFamily: "Poppins-Bold" },
+  submitBtnText: { color: "#FFFFFF", fontSize: 14, fontFamily: 'Poppins-SemiBold' },
 });
 
 /** Runner (Figma 08-04 / 05 / 13) in the Ops look. */
@@ -5001,31 +5000,31 @@ const rv = StyleSheet.create({
   title: { fontFamily: OF.display, fontSize: 26, lineHeight: 33, color: OC.text, marginTop: 2 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
   chip: { flexDirection: "row", alignItems: "center", gap: 6, height: 36, paddingHorizontal: 12, borderRadius: 999, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: OC.border },
-  chipText: { fontFamily: OF.body, fontWeight: "700", fontSize: 13, color: OC.text },
+  chipText: { fontFamily: 'Urbanist-Bold', fontSize: 13, color: OC.text },
   card: { backgroundColor: "#FFFFFF", borderRadius: 24, padding: 16, marginTop: 14, ...shadowCard },
-  cardLabel: { fontFamily: OF.display, fontSize: 11.5, letterSpacing: 0.8, textTransform: "uppercase", color: OC.textSoft },
-  cardRight: { fontFamily: OF.display, fontSize: 12.5, color: OC.text },
+  cardLabel: { fontFamily: OF.display, fontSize: 12, letterSpacing: 0.8, textTransform: "uppercase", color: OC.textSoft },
+  cardRight: { fontFamily: OF.display, fontSize: 13, color: OC.text },
   track: { height: 8, borderRadius: 4, backgroundColor: "#E6EEF0", marginTop: 10, overflow: "hidden" },
   fill: { height: "100%", borderRadius: 4, backgroundColor: OC.primary },
   divider: { borderLeftWidth: 1, borderLeftColor: OC.hairline, paddingLeft: 12 },
   statNum: { fontFamily: OF.display, fontSize: 17, color: OC.text },
-  statLabel: { fontFamily: OF.body, fontWeight: "600", fontSize: 12, color: OC.textMuted, marginTop: 1 },
+  statLabel: { fontFamily: OF.body, fontSize: 12, color: OC.textMuted, marginTop: 1 },
   section: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 8, marginBottom: 10 },
   secDot: { width: 26, height: 26, borderRadius: 13, borderWidth: 2.5, borderColor: "#CBD8DB", alignItems: "center", justifyContent: "center" },
   secDotDone: { backgroundColor: OC.primary, borderColor: OC.primary },
   secDotCur: { borderColor: OC.navy, borderWidth: 6 },
   secTitle: { flex: 1, fontFamily: OF.display, fontSize: 16, color: OC.text },
   secCount: { fontFamily: OF.display, fontSize: 13, color: OC.textMuted },
-  sheetSub: { fontFamily: OF.body, fontWeight: "600", fontSize: 13, color: OC.textMuted },
+  sheetSub: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted },
   missRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 6, borderRadius: 14, borderBottomWidth: 1, borderBottomColor: OC.hairline },
   missDot: { width: 22, height: 22, borderRadius: 11, borderWidth: 2.5, borderColor: "#CBD8DB" },
-  missTitle: { fontFamily: OF.body, fontWeight: "700", fontSize: 14.5, color: OC.text },
-  missSub: { fontFamily: OF.body, fontWeight: "600", fontSize: 12, color: OC.primaryDark, marginTop: 1 },
+  missTitle: { fontFamily: 'Urbanist-Bold', fontSize: 15, color: OC.text },
+  missSub: { fontFamily: OF.body, fontSize: 12, color: OC.primaryDark, marginTop: 1 },
   sheetBtn: { height: 52, borderRadius: 18, backgroundColor: OC.navy, alignItems: "center", justifyContent: "center", marginTop: 14 },
   sheetBtnText: { fontFamily: OF.display, fontSize: 15, color: "#FFFFFF" },
   reviewCard: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 22, padding: 14, marginTop: 12 },
   reviewIcon: { width: 40, height: 40, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.7)", alignItems: "center", justifyContent: "center" },
-  reviewTitle: { fontFamily: OF.display, fontSize: 14.5 },
-  reviewSub: { fontFamily: OF.body, fontWeight: "600", fontSize: 12.5, color: OC.textMuted, marginTop: 1 },
-  reviewAction: { fontFamily: OF.display, fontSize: 13.5 },
+  reviewTitle: { fontFamily: OF.display, fontSize: 15 },
+  reviewSub: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted, marginTop: 1 },
+  reviewAction: { fontFamily: OF.display, fontSize: 14 },
 });

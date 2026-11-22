@@ -135,7 +135,7 @@ export function SelectField({
                   onChangeText={setQ}
                   placeholder={allowCustom ? 'Search or type a new one' : 'Search'}
                   placeholderTextColor={OC.textSoft}
-                  style={{ flex: 1, fontFamily: OF.body, fontSize: 14.5, color: OC.text, paddingVertical: 0 }}
+                  style={{ flex: 1, fontFamily: OF.body, fontSize: 15, color: OC.text, paddingVertical: 0 }}
                   autoCorrect={false}
                   returnKeyType="done"
                   onSubmitEditing={() => {
@@ -312,9 +312,9 @@ export function DateField({
 }
 
 const m = StyleSheet.create({
-  label: { fontFamily: OF.body, fontWeight: '700', fontSize: 12.5, color: OC.textMuted, marginBottom: 7, marginTop: 4 },
+  label: { fontFamily: 'Urbanist-Bold', fontSize: 13, color: OC.textMuted, marginBottom: 7, marginTop: 4 },
   select: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, borderRadius: OR.md, backgroundColor: '#F7F9FA', borderWidth: 1, borderColor: OC.border, paddingHorizontal: 14, marginBottom: 12 },
-  selectText: { flex: 1, fontFamily: OF.body, fontWeight: '600', fontSize: 14.5, color: OC.text },
+  selectText: { flex: 1, fontFamily: OF.body, fontSize: 15, color: OC.text },
   selectCount: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: OC.navy, alignItems: 'center', justifyContent: 'center' },
   selectCountText: { fontFamily: OF.display, fontSize: 11, color: '#fff' },
   sheetBackdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(13,48,54,0.32)' },
@@ -326,8 +326,8 @@ const m = StyleSheet.create({
   sheetBtn: { fontFamily: OF.display, fontSize: 15 },
   sheetSearch: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 46, paddingHorizontal: 14, borderRadius: OR.md, backgroundColor: '#F7F9FA', borderWidth: 1, borderColor: OC.border, marginBottom: 6 },
   selRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingHorizontal: 6, borderBottomWidth: 1, borderBottomColor: OC.hairline },
-  selLabel: { fontFamily: OF.body, fontWeight: '600', fontSize: 15, color: OC.text },
+  selLabel: { fontFamily: OF.body, fontSize: 15, color: OC.text },
   sectionTitle: { fontFamily: OF.display, fontSize: 15, color: OC.text },
-  cardMeta: { fontFamily: OF.body, fontWeight: '600', fontSize: 12, color: OC.textMuted, marginTop: 2 },
+  cardMeta: { fontFamily: OF.body, fontSize: 12, color: OC.textMuted, marginTop: 2 },
   toggleBox: { width: 17, height: 17, borderRadius: 5, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
 });

@@ -480,7 +480,7 @@ function Legend({ color, text }: { color: string; text: string }) {
 function Badge({ label, bg, fg }: { label: string; bg: string; fg: string }) {
   return (
     <View style={{ backgroundColor: bg, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 }}>
-      <Text style={{ fontFamily: OF.display, fontSize: 10.5, color: fg, letterSpacing: 0.3 }}>{label}</Text>
+      <Text style={{ fontFamily: OF.display, fontSize: 11, color: fg, letterSpacing: 0.3 }}>{label}</Text>
     </View>
   );
 }
@@ -495,29 +495,29 @@ function Detail({ label, value }: { label: string; value: string }) {
 }
 
 const s = StyleSheet.create({
-  eyebrow: { fontFamily: OF.display, fontSize: 12.5, letterSpacing: 1.4, color: LK.eyebrow, textTransform: 'uppercase' },
+  eyebrow: { fontFamily: OF.display, fontSize: 13, letterSpacing: 1.4, color: LK.eyebrow, textTransform: 'uppercase' },
   title: { fontFamily: OF.display, fontSize: 30, lineHeight: 38, color: OC.text, marginTop: 4, letterSpacing: -0.4 },
   card: { backgroundColor: '#fff', borderRadius: 24, padding: 18, ...shadowCard },
   big: { fontFamily: OF.display, fontSize: 34, lineHeight: 40, color: OC.text },
   bigUnit: { fontFamily: OF.display, fontSize: 17, color: '#9AAABB', marginLeft: 6, marginBottom: 6 },
-  legend: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: '#8EA2B5' },
+  legend: { fontFamily: OF.body, fontSize: 13, color: '#8EA2B5' },
   list: { backgroundColor: '#fff', borderRadius: 24, overflow: 'hidden', ...shadowCard },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, paddingHorizontal: 16 },
   sep: { borderTopWidth: 1, borderTopColor: OC.hairline },
   dateCol: { width: 44, alignItems: 'center', marginRight: 14 },
   day: { fontFamily: OF.display, fontSize: 17, color: OC.text },
-  mon: { fontFamily: OF.body, fontWeight: '600', fontSize: 12, color: OC.textMuted },
+  mon: { fontFamily: OF.body, fontSize: 12, color: OC.textMuted },
   rowTitle: { fontFamily: OF.display, fontSize: 15, color: OC.text },
-  rowSub: { fontFamily: OF.body, fontWeight: '600', fontSize: 13, color: '#8EA2B5', marginTop: 2 },
+  rowSub: { fontFamily: OF.body, fontSize: 13, color: '#8EA2B5', marginTop: 2 },
   plus: { fontFamily: OF.display, fontSize: 15, color: OC.text, marginLeft: 8 },
   tool: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 13, borderRadius: 999, borderWidth: 1, borderColor: OC.border, backgroundColor: '#fff' },
-  toolText: { fontFamily: OF.body, fontWeight: '600', fontSize: 13, color: OC.text },
+  toolText: { fontFamily: OF.body, fontSize: 13, color: OC.text },
   dateBox: { flex: 1, backgroundColor: '#fff', borderRadius: 16, padding: 12, ...shadowCard },
-  dateLabel: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.textMuted },
-  dateVal: { fontFamily: OF.display, fontSize: 14.5, color: OC.text, marginTop: 2 },
+  dateLabel: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted },
+  dateVal: { fontFamily: OF.display, fontSize: 15, color: OC.text, marginTop: 2 },
   sheetBtn: { flex: 1, height: 50, borderRadius: 16, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
-  sheetBtnText: { fontFamily: OF.display, fontSize: 14.5 },
+  sheetBtnText: { fontFamily: OF.display, fontSize: 15 },
   input: { height: 48, borderRadius: 14, borderWidth: 1, borderColor: OC.border, paddingHorizontal: 12, fontFamily: OF.display, fontSize: 16, color: OC.text, marginTop: 6 },
-  err: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.errorText, marginTop: 6 },
+  err: { fontFamily: OF.body, fontSize: 13, color: OC.errorText, marginTop: 6 },
   saveBtn: { height: 52, borderRadius: 16, backgroundColor: LK.navy, alignItems: 'center', justifyContent: 'center', marginTop: 16 },
 });

@@ -101,10 +101,10 @@ const styles = StyleSheet.create({
     borderBottomColor: '#E2E8F0',
   },
   ticketTitle: {
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
       },
   ticketStatus: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     color: '#64748B',
     marginTop: 4,
   },

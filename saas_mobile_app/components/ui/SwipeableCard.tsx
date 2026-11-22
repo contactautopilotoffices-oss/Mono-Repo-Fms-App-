@@ -176,8 +176,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   actionLabel: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     textAlign: 'center',
     letterSpacing: 0.1,
   },

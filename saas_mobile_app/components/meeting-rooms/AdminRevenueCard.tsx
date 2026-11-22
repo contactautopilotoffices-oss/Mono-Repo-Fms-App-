@@ -156,8 +156,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   title: {
-    fontSize: 16,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 16,
   },
   monthControls: {
     flexDirection: 'row',
@@ -168,8 +167,7 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   monthLabel: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13,
   },
   metricsRow: {
     flexDirection: 'row',
@@ -183,19 +181,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   metricLabel: {
-    fontSize: 11,
+    fontFamily: 'Urbanist-Regular', fontSize: 11,
     marginBottom: 4,
   },
   metricValue: {
-    fontSize: 15,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 15,
   },
   roomsList: {
     marginTop: 4,
   },
   roomsSectionTitle: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     marginBottom: 8,
@@ -211,16 +207,14 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   roomName: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13,
   },
   roomSub: {
-    fontSize: 11,
+    fontFamily: 'Urbanist-Regular', fontSize: 11,
     marginTop: 2,
   },
   roomRevenue: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 13,
   },
   loadingBox: {
     paddingVertical: 20,
@@ -231,7 +225,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   subText: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     textAlign: 'center',
   },
 });

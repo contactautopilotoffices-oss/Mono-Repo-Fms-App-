@@ -205,7 +205,7 @@ const createStyles = (c: ReturnType<typeof useTheme>['colors'], isDark: boolean)
   container: { flex: 1, backgroundColor: c.background },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingBottom: 12 },
   iconWrap: { width: 40, height: 40, borderRadius: 14, backgroundColor: 'rgba(59,130,246,0.15)', alignItems: 'center', justifyContent: 'center' },
-  title: { color: c.textPrimary, fontSize: 19, fontFamily: 'Poppins-Bold' },
+  title: { color: c.textPrimary, fontSize: 20, fontFamily: 'Poppins-SemiBold' },
   subtitle: { color: c.textSecondary, fontSize: 12, fontFamily: 'Urbanist-Medium' },
   intro: { color: c.textSecondary, fontSize: 13, fontFamily: 'Urbanist-Medium', lineHeight: 19, paddingHorizontal: 16 },
   warn: { flexDirection: 'row', gap: 8, margin: 16, marginBottom: 0, padding: 12, borderRadius: 14, backgroundColor: 'rgba(245,158,11,0.12)', borderWidth: 1, borderColor: 'rgba(245,158,11,0.3)' },

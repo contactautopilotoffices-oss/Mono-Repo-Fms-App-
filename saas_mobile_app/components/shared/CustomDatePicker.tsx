@@ -147,7 +147,7 @@ export function CustomDatePicker({
         <Text
           style={{
             color: colors.textSecondary,
-            fontFamily: "Urbanist-Medium",
+            fontFamily: 'Urbanist-Medium',
             fontSize: 13,
           }}
         >
@@ -176,7 +176,7 @@ const styles = StyleSheet.create({
   },
   customDateTitle: {
     fontSize: 16,
-    fontFamily: "Poppins-Bold",
+    fontFamily: 'Poppins-SemiBold',
   },
   customDateGrid: {
     flexDirection: "row",
@@ -190,7 +190,7 @@ const styles = StyleSheet.create({
   },
   customDateDayLabel: {
     fontSize: 11,
-    fontFamily: "Urbanist-Bold",
+    fontFamily: 'Urbanist-Bold',
   },
   customDateDayBtn: {
     width: 36,
@@ -201,6 +201,6 @@ const styles = StyleSheet.create({
   },
   customDateDayText: {
     fontSize: 14,
-    fontFamily: "Urbanist-Bold",
+    fontFamily: 'Urbanist-Bold',
   },
 });

@@ -469,7 +469,7 @@ function SectionTitle({ icon, text, badge }: { icon: React.ReactNode; text: stri
 
 const makeStyles = (isDark: boolean) => StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  title: { color: isDark ? '#FFF' : '#1D1D1F', fontSize: 16, fontFamily: 'Poppins-Bold' },
+  title: { color: isDark ? '#FFF' : '#1D1D1F', fontSize: 16, fontFamily: 'Poppins-SemiBold' },
   exportBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#2563EB', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 7 },
   exportText: { color: '#FFF', fontSize: 12, fontFamily: 'Urbanist-Bold' },
   pills: { gap: 6, backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.04)', borderRadius: 12, padding: 4 },
@@ -489,7 +489,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
   kpi: { width: '48%', flexGrow: 1, backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.04)', borderRadius: 14, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.08)', padding: 12 },
   kpiIcon: { width: 30, height: 30, borderRadius: 9, backgroundColor: isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.06)', alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
   kpiLabel: { color: isDark ? 'rgba(255,255,255,0.45)' : '#6B7280', fontSize: 10, fontFamily: 'Urbanist-Bold', textTransform: 'uppercase', letterSpacing: 0.6 },
-  kpiValue: { color: isDark ? '#FFF' : '#1D1D1F', fontSize: 22, fontFamily: 'Poppins-Bold' },
+  kpiValue: { color: isDark ? '#FFF' : '#1D1D1F', fontSize: 22, fontFamily: 'Poppins-SemiBold' },
   kpiSub: { color: isDark ? 'rgba(255,255,255,0.4)' : '#6B7280', fontSize: 11, fontFamily: 'Urbanist-Medium' },
   card: { backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.04)', borderRadius: 14, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.08)', padding: 14 },
   sectionTitle: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
@@ -498,7 +498,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
   barCol: { flex: 1, alignItems: 'center', height: '100%' },
   barArea: { flex: 1, width: '100%', flexDirection: 'row', alignItems: 'flex-end', gap: 1 },
   bar: { flex: 1, borderTopLeftRadius: 2, borderTopRightRadius: 2, minHeight: 2 },
-  barLabel: { color: isDark ? 'rgba(255,255,255,0.4)' : '#6B7280', fontSize: 9, marginTop: 3 },
+  barLabel: { color: isDark ? 'rgba(255,255,255,0.4)' : '#6B7280', fontSize: 10, marginTop: 3 },
   legend: { flexDirection: 'row', justifyContent: 'center', gap: 20, marginTop: 10 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   legendDot: { width: 10, height: 10, borderRadius: 2 },

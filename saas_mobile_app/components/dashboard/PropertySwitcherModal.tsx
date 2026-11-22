@@ -213,8 +213,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   title: {
     color: tp.text,
-    fontSize: 18,
-    fontWeight: '700',
+    fontFamily: 'Poppins-SemiBold', fontSize: 18,
   },
   closeBtn: {
     width: 32,
@@ -243,17 +242,16 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   searchInput: {
     flex: 1,
     color: tp.text,
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
     paddingVertical: 10,
   },
   searchCount: {
     color: tp.ink(0.4),
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
   },
   emptyText: {
     color: tp.ink(0.5),
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
     textAlign: 'center',
     paddingVertical: 24,
   },
@@ -288,8 +286,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   itemName: {
     color: tp.text,
-    fontSize: 15,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 15,
     marginBottom: 4,
   },
   itemNameActive: {
@@ -298,7 +295,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   itemSubtext: {
     color: tp.ink(0.4),
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
   },
   itemSubtextActive: {
     color: tp.ink(0.7),

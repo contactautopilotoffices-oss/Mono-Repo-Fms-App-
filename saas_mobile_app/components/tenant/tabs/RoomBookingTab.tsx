@@ -283,9 +283,8 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     paddingBottom: 8,
   },
   dateNum: {
-    fontFamily: 'Urbanist',
+    fontFamily: 'Urbanist-Bold',
     fontSize: 18,
-    fontWeight: '700',
     color: g.pick('#8B949E', '#57606A'),
   },
   dateNumActive: {
@@ -321,15 +320,14 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     marginBottom: 20,
   },
   modalTitle: {
-    fontFamily: 'Poppins',
+    fontFamily: 'Poppins-SemiBold',
     fontSize: 20,
-    fontWeight: '700',
     color: g.ink(),
     marginBottom: 10,
     textAlign: 'center',
   },
   modalMessage: {
-    fontFamily: 'Urbanist',
+    fontFamily: 'Urbanist-Regular',
     fontSize: 15,
     color: g.ink(0.7),
     textAlign: 'center',
@@ -343,22 +341,19 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     alignItems: 'center',
   },
   modalBtnText: {
-    fontFamily: 'Urbanist',
+    fontFamily: 'Urbanist-Bold',
     fontSize: 16,
-    fontWeight: '700',
     letterSpacing: 0.5,
   },
   title: {
-    fontSize: 22,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 22,
     color: g.ink(),
     letterSpacing: -0.5,
   },
   subtitle: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Medium', fontSize: 12,
     color: g.ink(0.55),
     marginTop: 2,
-    fontWeight: '500',
   },
   dateSelectorWrap: {
     paddingVertical: 12,
@@ -383,21 +378,18 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     borderColor: '#708F96',
   },
   dateDayName: {
-    fontSize: 10,
-    fontWeight: 'bold',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     textTransform: 'uppercase',
     color: g.ink(0.4),
     marginBottom: 2,
   },
   dateDayNum: {
-    fontSize: 18,
-    fontWeight: 'bold',
+    fontFamily: 'Poppins-SemiBold', fontSize: 18,
     color: g.ink(),
     marginBottom: 2,
   },
   dateMonthName: {
-    fontSize: 10,
-    fontWeight: 'bold',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     textTransform: 'uppercase',
     color: g.ink(0.4),
   },
@@ -426,9 +418,8 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     elevation: 3,
   },
   capChipText: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Medium', fontSize: 12,
     color: g.ink(0.55),
-    fontWeight: '500',
   },
   capChipTextActive: {
     color: '#fff',
@@ -458,8 +449,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     marginBottom: 16,
   },
   emptyText: {
-    fontSize: 16,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 16,
     color: g.ink(),
     marginBottom: 4,
   },

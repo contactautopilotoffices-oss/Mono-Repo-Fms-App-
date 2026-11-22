@@ -771,11 +771,10 @@ const styles = StyleSheet.create({
     marginHorizontal: 12,
   },
   headerTitle: {
-    fontSize: 17,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 17,
   },
   headerSub: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
   },
   scrollContent: {
     paddingHorizontal: 16,
@@ -795,11 +794,10 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   mainName: {
-    fontSize: 18,
-    fontWeight: '700',
+    fontFamily: 'Poppins-SemiBold', fontSize: 18,
   },
   modelText: {
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
   },
   statusPill: {
     paddingHorizontal: 8,
@@ -807,8 +805,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   statusText: {
-    fontSize: 11,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 11,
   },
   healthBanner: {
     flexDirection: 'row',
@@ -826,18 +823,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   gradeNumber: {
-    fontSize: 18,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 18,
   },
   healthTextCol: {
     flex: 1,
   },
   healthTitle: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
   },
   healthDesc: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     marginTop: 2,
   },
   checkpointsWrap: {
@@ -847,8 +842,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   sectionHeading: {
-    fontSize: 11,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 11,
     letterSpacing: 0.5,
   },
   checkpointRow: {
@@ -857,11 +851,10 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   checkpointLabel: {
-    fontSize: 13,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 13,
   },
   checkpointDetail: {
-    fontSize: 11,
+    fontFamily: 'Urbanist-Regular', fontSize: 11,
     marginTop: 1,
   },
   quickActionsRow: {
@@ -878,13 +871,11 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   actionBtnText: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13,
     color: '#FFFFFF',
   },
   cardSectionTitle: {
-    fontSize: 11,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 11,
     letterSpacing: 0.5,
   },
   specGrid: {
@@ -897,11 +888,10 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   specLabel: {
-    fontSize: 11,
+    fontFamily: 'Urbanist-Regular', fontSize: 11,
   },
   specValue: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13,
   },
   tabsRow: {
     flexDirection: 'row',
@@ -915,8 +905,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   tabPillText: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 12,
   },
   tabContentList: {
     gap: 10,
@@ -939,22 +928,20 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   eventTitle: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 14,
   },
   eventAmount: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 13,
   },
   eventDesc: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     lineHeight: 16,
   },
   eventFooter: {
     marginTop: 4,
   },
   eventMeta: {
-    fontSize: 11,
+    fontFamily: 'Urbanist-Regular', fontSize: 11,
   },
   ticketCard: {
     borderRadius: 12,
@@ -968,8 +955,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   ticketNo: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
   },
   ticketStatusPill: {
     backgroundColor: 'rgba(107, 114, 128, 0.15)',
@@ -978,17 +964,15 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   ticketStatusText: {
-    fontSize: 10,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 10,
     color: '#6B7280',
     textTransform: 'uppercase',
   },
   ticketTitle: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13,
   },
   ticketDate: {
-    fontSize: 11,
+    fontFamily: 'Urbanist-Regular', fontSize: 11,
   },
   ppmCard: {
     borderRadius: 12,
@@ -1002,19 +986,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   ppmFreq: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
   },
   ppmStatus: {
-    fontSize: 11,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 11,
   },
   ppmScope: {
-    fontSize: 13,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 13,
   },
   ppmDate: {
-    fontSize: 11,
+    fontFamily: 'Urbanist-Regular', fontSize: 11,
   },
   emptyBox: {
     alignItems: 'center',
@@ -1023,7 +1004,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   emptyBoxText: {
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
     textAlign: 'center',
   },
   centerBox: {
@@ -1034,11 +1015,10 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   loadingText: {
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
   },
   errorText: {
-    fontSize: 15,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 15,
     textAlign: 'center',
   },
   backButton: {

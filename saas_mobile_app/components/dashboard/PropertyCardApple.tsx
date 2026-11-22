@@ -392,8 +392,7 @@ const styles = StyleSheet.create({
   // ── Typography hierarchy ───────────────────────
   // Title: 26px bold — largest, most prominent
   propertyName: {
-        fontSize: 26,
-    fontWeight: '700',
+        fontFamily: 'Poppins-SemiBold', fontSize: 26,
     color: T.textPrimary,
     letterSpacing: -0.4,
     lineHeight: 30,
@@ -403,8 +402,7 @@ const styles = StyleSheet.create({
   },
   // Address: 13px regular, 60% opacity — clearly secondary
   address: {
-        fontSize: 13,
-    fontWeight: '400',
+        fontFamily: 'Urbanist-Regular', fontSize: 13,
     color: T.textSecondary,
     marginTop: T.spaceXs,
     textShadowColor: 'rgba(0,0,0,0.35)',
@@ -431,8 +429,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   badgeText: {
-        fontSize: 11,
-    fontWeight: '500',
+        fontFamily: 'Urbanist-Medium', fontSize: 11,
   },
 });
 

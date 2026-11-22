@@ -109,5 +109,5 @@ const s = StyleSheet.create({
   btnDanger: { backgroundColor: '#DC2626' },
   btnPrimary: { backgroundColor: TEAL },
   btnPlain: { backgroundColor: '#E6EEF0' },
-  btnText: { fontFamily: 'Poppins-SemiBold', fontSize: 14.5 },
+  btnText: { fontFamily: 'Poppins-SemiBold', fontSize: 15 },
 });

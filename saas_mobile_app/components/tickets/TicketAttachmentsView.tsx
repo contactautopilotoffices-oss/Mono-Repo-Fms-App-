@@ -311,8 +311,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   headerTitle: {
-    fontSize: 16,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 16,
   },
   countBadge: {
     paddingHorizontal: 8,
@@ -320,8 +319,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   countBadgeText: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 12,
   },
   attachBtn: {
     flexDirection: 'row',
@@ -333,8 +331,7 @@ const styles = StyleSheet.create({
   },
   attachBtnText: {
     color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13,
   },
   uploadingBar: {
     flexDirection: 'row',
@@ -346,7 +343,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   uploadingText: {
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
   },
   loadingBox: {
     paddingVertical: 16,
@@ -356,7 +353,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   emptyText: {
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
     textAlign: 'center',
   },
   list: {
@@ -387,11 +384,10 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   fileName: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 14,
   },
   fileSub: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     marginTop: 2,
   },
   deleteBtn: {

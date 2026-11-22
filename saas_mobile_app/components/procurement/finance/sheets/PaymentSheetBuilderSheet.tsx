@@ -555,7 +555,7 @@ function TotalCell({ label, value, color, strong }: { label: string; value: stri
   return (
     <View style={{ width: '50%', paddingVertical: 6, paddingRight: 6 }}>
       <Text style={[s.tiny, { color: color ? toneText(color, p.isDark) : p.muted, fontWeight: strong ? '800' : '500' }]}>{label}</Text>
-      <Text style={{ fontSize: strong ? 15 : 13, fontWeight: strong ? '900' : '800', color: color ? toneText(color, p.isDark) : p.text }}>
+      <Text style={{ fontFamily: 'Urbanist-Bold', fontSize: strong ? 15 : 13, color: color ? toneText(color, p.isDark) : p.text }}>
         {value}
       </Text>
     </View>
@@ -563,32 +563,32 @@ function TotalCell({ label, value, color, strong }: { label: string; value: stri
 }
 
 const s = StyleSheet.create({
-  label: { fontSize: 11, fontWeight: '700', letterSpacing: 0.5, marginBottom: 6 },
+  label: { fontFamily: 'Urbanist-Bold', fontSize: 11, letterSpacing: 0.5, marginBottom: 6 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap' },
   modeBar: { flexDirection: 'row', borderRadius: 12, padding: 3, marginTop: 6, marginBottom: 10 },
   modeBtn: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 9 },
-  modeText: { fontSize: 11, fontWeight: '800' },
+  modeText: { fontFamily: 'Urbanist-Bold', fontSize: 11 },
   addedBanner: { borderWidth: 1, borderRadius: 10, padding: 10, marginBottom: 10, flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
-  bannerText: { fontSize: 12, fontWeight: '700', flexShrink: 1 },
-  bannerLink: { fontSize: 12, fontWeight: '900', textDecorationLine: 'underline' },
+  bannerText: { fontFamily: 'Urbanist-Bold', fontSize: 12, flexShrink: 1 },
+  bannerLink: { fontFamily: 'Urbanist-Bold', fontSize: 12, textDecorationLine: 'underline' },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, marginBottom: 8 },
-  searchInput: { flex: 1, paddingVertical: 9, fontSize: 13 },
+  searchInput: { flex: 1, paddingVertical: 9, fontFamily: 'Urbanist-Regular', fontSize: 13 },
   centerBox: { alignItems: 'center', paddingVertical: 36 },
   poCard: { flexDirection: 'row', gap: 10, borderWidth: 1, borderRadius: 12, padding: 11 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   tag: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 },
-  tagText: { fontSize: 10, fontWeight: '700' },
+  tagText: { fontFamily: 'Urbanist-Bold', fontSize: 10 },
   selBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 12, padding: 10, marginTop: 12 },
   uploadBox: { alignItems: 'center', borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 16, padding: 22 },
-  sectionTitle: { fontSize: 12, fontWeight: '900', letterSpacing: 0.6, textTransform: 'uppercase', flexShrink: 1 },
+  sectionTitle: { fontFamily: 'Urbanist-Bold', fontSize: 12, letterSpacing: 0.6, textTransform: 'uppercase', flexShrink: 1 },
   linkBtn: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  linkText: { fontSize: 12, fontWeight: '800' },
+  linkText: { fontFamily: 'Urbanist-Bold', fontSize: 12 },
   lineCard: { borderWidth: 1, borderRadius: 12, padding: 12 },
   numRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
-  cellLabel: { fontSize: 10, fontWeight: '700', marginBottom: 3 },
-  inlineInput: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 7, fontSize: 13 },
+  cellLabel: { fontFamily: 'Urbanist-Bold', fontSize: 10, marginBottom: 3 },
+  inlineInput: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 7, fontFamily: 'Urbanist-Regular', fontSize: 13 },
   totals: { flexDirection: 'row', flexWrap: 'wrap', borderWidth: 1, borderRadius: 12, padding: 10, marginTop: 12 },
-  bold: { fontSize: 13, fontWeight: '800' },
-  small: { fontSize: 12 },
-  tiny: { fontSize: 11 },
+  bold: { fontFamily: 'Urbanist-Bold', fontSize: 13 },
+  small: { fontFamily: 'Urbanist-Regular', fontSize: 12 },
+  tiny: { fontFamily: 'Urbanist-Regular', fontSize: 11 },
 });

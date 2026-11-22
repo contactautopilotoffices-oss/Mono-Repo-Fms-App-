@@ -294,8 +294,8 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     paddingTop: 16,
   },
   header: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
-  title: { color: tp.text, fontSize: 17, fontWeight: '800' },
-  label: { color: tp.accent('#94A3B8'), fontSize: 10, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase', marginTop: 12, marginBottom: 8 },
+  title: { color: tp.text, fontFamily: 'Urbanist-Bold', fontSize: 17 },
+  label: { color: tp.accent('#94A3B8'), fontFamily: 'Urbanist-Bold', fontSize: 10, letterSpacing: 1, textTransform: 'uppercase', marginTop: 12, marginBottom: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   option: {
     paddingHorizontal: 10,
@@ -307,7 +307,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     maxWidth: '100%',
   },
   optionOn: { borderColor: '#708F96', backgroundColor: 'rgba(112,143,150,0.25)' },
-  optionText: { color: tp.accent('#CBD5E1'), fontSize: 12, fontWeight: '600' },
+  optionText: { color: tp.accent('#CBD5E1'), fontFamily: 'Urbanist-SemiBold', fontSize: 12 },
   optionTextOn: { color: tp.text, fontWeight: '800' },
   input: {
     color: tp.text,
@@ -317,10 +317,10 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
   },
   primaryBtn: { marginTop: 16, backgroundColor: '#4F6E75', borderRadius: 12, paddingVertical: 13, alignItems: 'center' },
-  primaryText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
+  primaryText: { color: '#FFFFFF', fontFamily: 'Urbanist-Bold', fontSize: 14 },
   result: {
     marginTop: 16,
     padding: 14,
@@ -329,12 +329,12 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderColor: 'rgba(16,185,129,0.3)',
     backgroundColor: 'rgba(16,185,129,0.06)',
   },
-  resultTitle: { color: '#10B981', fontSize: 12, fontWeight: '800', marginBottom: 6 },
-  url: { color: tp.accent('#E2E8F0'), fontSize: 12 },
+  resultTitle: { color: '#10B981', fontFamily: 'Urbanist-Bold', fontSize: 12, marginBottom: 6 },
+  url: { color: tp.accent('#E2E8F0'), fontFamily: 'Urbanist-Regular', fontSize: 12 },
   qrWrap: { alignItems: 'center', marginTop: 12, padding: 8, backgroundColor: '#FFFFFF', borderRadius: 12, alignSelf: 'center' },
   metaRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 },
-  meta: { color: tp.accent('#94A3B8'), fontSize: 11, marginTop: 2 },
-  muted: { color: '#64748B', fontSize: 12 },
+  meta: { color: tp.accent('#94A3B8'), fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 2 },
+  muted: { color: '#64748B', fontFamily: 'Urbanist-Regular', fontSize: 12 },
   secondaryBtn: {
     flex: 1,
     flexDirection: 'row',
@@ -345,7 +345,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderRadius: 10,
     backgroundColor: 'rgba(112,143,150,0.35)',
   },
-  secondaryText: { color: tp.text, fontSize: 12, fontWeight: '800' },
+  secondaryText: { color: tp.text, fontFamily: 'Urbanist-Bold', fontSize: 12 },
   linkRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -353,7 +353,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: tp.line(0.06),
   },
-  linkTitle: { color: tp.accent('#E2E8F0'), fontSize: 13, fontWeight: '700' },
+  linkTitle: { color: tp.accent('#E2E8F0'), fontFamily: 'Urbanist-Bold', fontSize: 13 },
   iconBtn: { padding: 8 },
 });
 const useStyles = createThemedStyles(makeStyles);

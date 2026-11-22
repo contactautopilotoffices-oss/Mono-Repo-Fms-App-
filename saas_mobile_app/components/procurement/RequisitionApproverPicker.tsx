@@ -28,7 +28,7 @@ export default function RequisitionApproverPicker({ approvers, value, onChange, 
     );
   }
   if (approvers.length === 0) {
-    return <Text style={{ color: palette.subtext, fontSize: 13 }}>No active Org Super Admin or Ops Super Admin is available in this organization.</Text>;
+    return <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 13 }}>No active Org Super Admin or Ops Super Admin is available in this organization.</Text>;
   }
 
   return (
@@ -52,15 +52,15 @@ export default function RequisitionApproverPicker({ approvers, value, onChange, 
           >
             <Ionicons name={active ? 'radio-button-on' : 'radio-button-off'} size={18} color={active ? ACCENT : palette.subtext} />
             <View style={{ marginLeft: 10, flex: 1 }}>
-              <Text style={{ color: palette.text, fontWeight: '700', fontSize: 13 }}>{u.full_name || u.email}</Text>
-              <Text style={{ color: palette.subtext, fontSize: 11 }}>
+              <Text style={{ color: palette.text, fontFamily: 'Urbanist-Bold', fontSize: 13 }}>{u.full_name || u.email}</Text>
+              <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11 }}>
                 {u.email}{u.role ? ` · ${u.role === 'ops_super_admin' ? 'Ops Super Admin' : 'Org Super Admin'}` : ''}
               </Text>
             </View>
           </TouchableOpacity>
         );
       })}
-      {options.length === 0 ? <Text style={{ color: palette.subtext, fontSize: 12 }}>No approver matches your search.</Text> : null}
+      {options.length === 0 ? <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12 }}>No approver matches your search.</Text> : null}
     </View>
   );
 }

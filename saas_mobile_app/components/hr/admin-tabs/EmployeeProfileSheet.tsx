@@ -242,8 +242,8 @@ export default function EmployeeProfileSheet({
 
 const styles = StyleSheet.create({
   top: { flexDirection: 'row', gap: 12, alignItems: 'center' },
-  name: { fontSize: 17, fontWeight: '800' },
-  sub: { fontSize: 13 },
+  name: { fontFamily: 'Urbanist-Bold', fontSize: 17 },
+  sub: { fontFamily: 'Urbanist-Regular', fontSize: 13 },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 },
   actions: { flexDirection: 'row', gap: 10 },
   actionBtn: {
@@ -257,18 +257,18 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     minHeight: 44,
   },
-  actionText: { fontSize: 14, fontWeight: '700' },
+  actionText: { fontFamily: 'Urbanist-Bold', fontSize: 14 },
   mgrRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
-  mgrLabel: { fontSize: 11, fontWeight: '600' },
-  mgrName: { fontSize: 14, fontWeight: '700' },
+  mgrLabel: { fontFamily: 'Urbanist-SemiBold', fontSize: 11 },
+  mgrName: { fontFamily: 'Urbanist-Bold', fontSize: 14 },
   stats: { flexDirection: 'row', gap: 8 },
-  muted: { fontSize: 13 },
+  muted: { fontFamily: 'Urbanist-Regular', fontSize: 13 },
   retry: { paddingVertical: 6 },
   ticket: { borderWidth: 1, borderRadius: 12, padding: 10, gap: 4 },
   ticketHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  ticketNum: { fontSize: 12, fontWeight: '800', flexShrink: 1 },
-  ticketSubject: { fontSize: 13, fontWeight: '600' },
-  ticketMeta: { fontSize: 11 },
+  ticketNum: { fontFamily: 'Urbanist-Bold', fontSize: 12, flexShrink: 1 },
+  ticketSubject: { fontFamily: 'Urbanist-SemiBold', fontSize: 13 },
+  ticketMeta: { fontFamily: 'Urbanist-Regular', fontSize: 11 },
   bigBtn: {
     flex: 1,
     flexDirection: 'row',
@@ -280,5 +280,5 @@ const styles = StyleSheet.create({
     minHeight: 46,
   },
   outlineBtn: { borderWidth: 1.5, backgroundColor: 'transparent' },
-  bigBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  bigBtnText: { color: '#FFFFFF', fontFamily: 'Urbanist-Bold', fontSize: 15 },
 });

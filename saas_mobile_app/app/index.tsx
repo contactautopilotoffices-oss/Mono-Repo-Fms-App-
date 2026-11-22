@@ -128,10 +128,10 @@ export default function Index() {
   // (they may need to be invited, but we shouldn't log them out)
   return (
     <View style={{ flex: 1, backgroundColor: isDark ? '#121212' : colors.background, justifyContent: 'center', alignItems: 'center', padding: 24 }}>
-      <Text style={{ color: isDark ? '#fff' : colors.textPrimary, fontSize: 18, fontWeight: '600', marginBottom: 8 }}>
+      <Text style={{ color: isDark ? '#fff' : colors.textPrimary, fontFamily: 'Poppins-SemiBold', fontSize: 18, marginBottom: 8 }}>
         No Properties Assigned
       </Text>
-      <Text style={{ color: isDark ? 'rgba(255,255,255,0.6)' : colors.textSecondary, fontSize: 14, textAlign: 'center', marginBottom: 24 }}>
+      <Text style={{ color: isDark ? 'rgba(255,255,255,0.6)' : colors.textSecondary, fontFamily: 'Urbanist-Regular', fontSize: 14, textAlign: 'center', marginBottom: 24 }}>
         You don't have access to any properties yet. Contact your administrator.
       </Text>
       {/* HR / Tech users without a property can still use the org-wide Task Manager */}
@@ -142,7 +142,7 @@ export default function Index() {
         onPress={() => signOut()}
         style={{ paddingVertical: 12, paddingHorizontal: 24, backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)', borderRadius: 8 }}
       >
-        <Text style={{ color: isDark ? '#fff' : colors.textPrimary, fontSize: 14, fontWeight: '500' }}>Log Out</Text>
+        <Text style={{ color: isDark ? '#fff' : colors.textPrimary, fontFamily: 'Urbanist-Medium', fontSize: 14 }}>Log Out</Text>
       </TouchableOpacity>
     </View>
   );

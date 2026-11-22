@@ -92,5 +92,5 @@ export default function OpsAttendanceScreen() {
 const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 13 },
   title: { fontFamily: OF.display, fontSize: 14, color: OC.text },
-  sub: { fontFamily: OF.body, fontWeight: '600', fontSize: 12, color: OC.textMuted, marginTop: 2 },
+  sub: { fontFamily: OF.body, fontSize: 12, color: OC.textMuted, marginTop: 2 },
 });

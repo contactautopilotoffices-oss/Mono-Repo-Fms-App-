@@ -306,7 +306,7 @@ export function ValueRow({ label, sub, value, muted, strong, onPress, underline 
         {sub ? <Text style={s.valueSub}>{sub}</Text> : null}
       </View>
       <Text
-        style={[s.valueText, muted && { color: '#8EA2B5' }, strong && { fontSize: 25 }, underline && { textDecorationLine: 'underline' }]}
+        style={[s.valueText, muted && { color: '#8EA2B5' }, strong && { fontSize: 24 }, underline && { textDecorationLine: 'underline' }]}
         numberOfLines={1}
         adjustsFontSizeToFit
         minimumFontScale={0.6}
@@ -355,18 +355,18 @@ export const shortName = (full?: string | null) => {
 const s = StyleSheet.create({
   round: { width: 50, height: 50, borderRadius: 25, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', ...shadowCard },
   headRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 20 },
-  eyebrow: { fontFamily: OF.display, fontSize: 12.5, letterSpacing: 1.4, color: LK.eyebrow, textTransform: 'uppercase' },
+  eyebrow: { fontFamily: OF.display, fontSize: 13, letterSpacing: 1.4, color: LK.eyebrow, textTransform: 'uppercase' },
   title: { fontFamily: OF.display, fontSize: 30, lineHeight: 38, color: OC.text, marginTop: 4, letterSpacing: -0.4 },
   secRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6, marginBottom: -2, paddingHorizontal: 4 },
-  secRight: { fontFamily: OF.display, fontSize: 14.5, color: OC.primaryDark },
+  secRight: { fontFamily: OF.display, fontSize: 15, color: OC.primaryDark },
   banner: { flexDirection: 'row', alignItems: 'center', backgroundColor: LK.navy, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 15 },
   bang: { width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' },
   bangText: { fontFamily: OF.display, fontSize: 13, color: '#fff' },
-  bannerText: { flex: 1, fontFamily: OF.body, fontWeight: '600', fontSize: 14.5, lineHeight: 19, color: '#fff', marginLeft: 12 },
-  bannerAction: { fontFamily: OF.display, fontSize: 13.5, color: 'rgba(255,255,255,0.78)', marginLeft: 10 },
+  bannerText: { flex: 1, fontFamily: OF.body, fontSize: 15, lineHeight: 19, color: '#fff', marginLeft: 12 },
+  bannerAction: { fontFamily: OF.display, fontSize: 14, color: 'rgba(255,255,255,0.78)', marginLeft: 10 },
   amber: { flexDirection: 'row', alignItems: 'center', backgroundColor: LK.amberBg, borderWidth: 1, borderColor: LK.amberBorder, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 12 },
-  amberText: { flex: 1, fontFamily: OF.body, fontWeight: '600', fontSize: 13.5, lineHeight: 18, color: LK.amberText, marginLeft: 10 },
-  entryLabel: { fontFamily: OF.body, fontWeight: '600', fontSize: 14, color: OC.textMuted },
+  amberText: { flex: 1, fontFamily: OF.body, fontSize: 14, lineHeight: 18, color: LK.amberText, marginLeft: 10 },
+  entryLabel: { fontFamily: OF.body, fontSize: 14, color: OC.textMuted },
   entryValue: { fontFamily: OF.display, fontSize: 50, lineHeight: 60, color: OC.text, letterSpacing: -1, maxWidth: '86%' },
   entryUnit: { fontFamily: OF.display, fontSize: 18, color: '#9AAABB', marginLeft: 6, marginBottom: 10 },
   pad: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
@@ -376,18 +376,18 @@ const s = StyleSheet.create({
   btn: { flex: 1, height: 54, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   btnGhost: { backgroundColor: LK.ghost },
   btnDark: { backgroundColor: LK.navy },
-  btnText: { fontFamily: OF.display, fontSize: 15.5 },
+  btnText: { fontFamily: OF.display, fontSize: 16 },
   toast: { position: 'absolute', left: 16, right: 16, zIndex: 50, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: LK.navy, borderRadius: 22, paddingHorizontal: 18, paddingVertical: 15, ...shadowFloat },
-  toastText: { flex: 1, fontFamily: OF.body, fontWeight: '600', fontSize: 14.5, color: '#fff' },
+  toastText: { flex: 1, fontFamily: OF.body, fontSize: 15, color: '#fff' },
   card: { backgroundColor: '#fff', borderRadius: 24, ...shadowCard },
   valueRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 16 },
-  valueLabel: { fontFamily: OF.body, fontWeight: '600', fontSize: 14.5, color: OC.text },
-  valueSub: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: '#8EA2B5', marginTop: 2 },
+  valueLabel: { fontFamily: OF.body, fontSize: 15, color: OC.text },
+  valueSub: { fontFamily: OF.body, fontSize: 13, color: '#8EA2B5', marginTop: 2 },
   valueText: { fontFamily: OF.display, fontSize: 20, color: OC.text, maxWidth: '62%', textAlign: 'right' },
   sheetRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 6, borderRadius: 14 },
   sheetIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: '#EEF2F4', alignItems: 'center', justifyContent: 'center' },
-  sheetLabel: { fontFamily: OF.display, fontSize: 14.5, color: OC.text },
-  sheetSub: { fontFamily: OF.body, fontWeight: '600', fontSize: 12, color: OC.textMuted, marginTop: 1 },
+  sheetLabel: { fontFamily: OF.display, fontSize: 15, color: OC.text },
+  sheetSub: { fontFamily: OF.body, fontSize: 12, color: OC.textMuted, marginTop: 1 },
 });
 
 export const ios = Platform.OS === 'ios';

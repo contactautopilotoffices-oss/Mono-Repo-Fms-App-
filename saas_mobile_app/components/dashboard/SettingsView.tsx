@@ -238,7 +238,7 @@ export default function SettingsView({ onUpdate }: SettingsViewProps) {
             </View>
           ))
         ) : (
-          <Text style={{ textAlign: 'center', color: '#94A3B8', fontSize: 13, padding: 16 }}>No active memberships found.</Text>
+          <Text style={{ textAlign: 'center', color: '#94A3B8', fontFamily: 'Urbanist-Regular', fontSize: 13, padding: 16 }}>No active memberships found.</Text>
         )}
       </View>
 
@@ -260,26 +260,26 @@ export default function SettingsView({ onUpdate }: SettingsViewProps) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FAFBFC' },
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  pageTitle: { fontSize: 24, fontWeight: '700', color: '#1A2332', marginBottom: 4 },
-  pageSubtitle: { fontSize: 14, color: '#94A3B8', marginBottom: 20 },
+  pageTitle: { fontFamily: 'Poppins-SemiBold', fontSize: 24, color: '#1A2332', marginBottom: 4 },
+  pageSubtitle: { fontFamily: 'Urbanist-Regular', fontSize: 14, color: '#94A3B8', marginBottom: 20 },
   section: { backgroundColor: '#FFF', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0', padding: 20, marginBottom: 16 },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 },
-  sectionTitle: { fontSize: 16, fontWeight: '600', color: '#1A2332' },
+  sectionTitle: { fontFamily: 'Urbanist-SemiBold', fontSize: 16, color: '#1A2332' },
   avatarContainer: { alignSelf: 'center', marginBottom: 20, position: 'relative' },
   avatar: { width: 96, height: 96, borderRadius: 48, borderWidth: 4, borderColor: '#F1F5F9' },
   avatarPlaceholder: { width: 96, height: 96, borderRadius: 48, backgroundColor: '#F8FAFC', justifyContent: 'center', alignItems: 'center', borderWidth: 4, borderColor: '#F1F5F9' },
   cameraBadge: { position: 'absolute', bottom: 0, right: -4, width: 28, height: 28, borderRadius: 14, backgroundColor: '#4F6E75', justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: '#FFF' },
   fieldGroup: { marginBottom: 14 },
-  label: { fontSize: 13, fontWeight: '600', color: '#475569', marginBottom: 6 },
-  input: { height: 44, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', paddingHorizontal: 14, fontSize: 14, fontWeight: '500', color: '#1A2332' },
+  label: { fontFamily: 'Urbanist-SemiBold', fontSize: 13, color: '#475569', marginBottom: 6 },
+  input: { height: 44, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', paddingHorizontal: 14, fontFamily: 'Urbanist-Medium', fontSize: 14, color: '#1A2332' },
   readOnlyBadge: { position: 'absolute', right: 12, top: 12, backgroundColor: 'rgba(245,158,11,0.08)', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, borderWidth: 1, borderColor: 'rgba(245,158,11,0.2)' },
-  readOnlyText: { fontSize: 10, fontWeight: '700', color: '#D97706' },
+  readOnlyText: { fontFamily: 'Urbanist-Bold', fontSize: 10, color: '#D97706' },
   roleCard: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 12, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#F1F5F9', marginBottom: 8 },
   roleIcon: { width: 36, height: 36, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
-  roleType: { fontSize: 10, fontWeight: '700', color: '#94A3B8', textTransform: 'uppercase', letterSpacing: 0.5 },
-  roleEntity: { fontSize: 13, fontWeight: '700', color: '#1A2332' },
+  roleType: { fontFamily: 'Urbanist-Bold', fontSize: 10, color: '#94A3B8', textTransform: 'uppercase', letterSpacing: 0.5 },
+  roleEntity: { fontFamily: 'Urbanist-Bold', fontSize: 13, color: '#1A2332' },
   roleBadge: { paddingHorizontal: 8, paddingVertical: 4, backgroundColor: '#E2E8F0', borderRadius: 999 },
-  roleBadgeText: { fontSize: 10, fontWeight: '700', color: '#475569', textTransform: 'uppercase' },
+  roleBadgeText: { fontFamily: 'Urbanist-Bold', fontSize: 10, color: '#475569', textTransform: 'uppercase' },
   saveBtn: { backgroundColor: '#4F6E75', borderRadius: 12, height: 48, justifyContent: 'center', alignItems: 'center', marginTop: 4 },
-  saveBtnText: { fontSize: 15, fontWeight: '600', color: '#FFF' },
+  saveBtnText: { fontFamily: 'Urbanist-SemiBold', fontSize: 15, color: '#FFF' },
 });

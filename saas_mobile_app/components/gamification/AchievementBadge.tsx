@@ -86,14 +86,13 @@ const styles = StyleSheet.create({
   },
   name: {
     marginTop: 8,
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     color: '#FFFFFF',
     textAlign: 'center',
   },
   description: {
     marginTop: 2,
-    fontSize: 10,
+    fontFamily: 'Urbanist-Regular', fontSize: 10,
     color: 'rgba(255,255,255,0.50)',
     textAlign: 'center',
   },

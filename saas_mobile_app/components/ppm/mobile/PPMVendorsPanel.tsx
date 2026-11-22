@@ -557,7 +557,7 @@ export default function PPMVendorsPanel({
 
 const st = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  title: { fontSize: 17, fontFamily: 'Poppins-Bold' },
+  title: { fontSize: 17, fontFamily: 'Poppins-SemiBold' },
   sub: { fontSize: 12, fontFamily: 'Urbanist-Medium' },
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   card: { borderRadius: 16, borderWidth: 1, padding: 14 },

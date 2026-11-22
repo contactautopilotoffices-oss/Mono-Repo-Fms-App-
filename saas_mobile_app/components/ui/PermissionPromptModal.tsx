@@ -239,13 +239,12 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   title: {
-    fontSize: 18,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 18,
     textAlign: 'center',
     marginBottom: 8,
   },
   description: {
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
     lineHeight: 19,
     textAlign: 'center',
     marginBottom: 16,
@@ -262,8 +261,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   benefitText: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 12,
     flex: 1,
   },
   primaryButton: {
@@ -276,8 +274,7 @@ const styles = StyleSheet.create({
   },
   primaryButtonText: {
     color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 15,
   },
   cancelButton: {
     paddingVertical: 10,
@@ -287,7 +284,6 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   cancelButtonText: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 14,
   },
 });

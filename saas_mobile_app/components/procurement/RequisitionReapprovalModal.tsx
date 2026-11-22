@@ -187,10 +187,10 @@ export default function RequisitionReapprovalModal({
         {!chosen ? (
           <View>
             <Text style={[ui.label, { color: palette.text, marginTop: 0 }]}>1. Choose the upload to correct</Text>
-            <Text style={{ color: palette.subtext, fontSize: 12, marginBottom: 10 }}>Uploads already sent for approval, newest first.</Text>
+            <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginBottom: 10 }}>Uploads already sent for approval, newest first.</Text>
             {uploads.length === 0 ? (
               <View style={[ui.card, { borderColor: palette.border, backgroundColor: palette.card, alignItems: 'center' }]}>
-                <Text style={{ color: palette.subtext, fontSize: 13, textAlign: 'center' }}>
+                <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 13, textAlign: 'center' }}>
                   No uploads can be corrected right now. Only files sent for approval, and not yet turned into a PO, can be replaced.
                 </Text>
               </View>
@@ -202,8 +202,8 @@ export default function RequisitionReapprovalModal({
                 style={[ui.row, ui.card, { borderColor: palette.border, backgroundColor: palette.card, marginBottom: 8, padding: 12 }]}
               >
                 <View style={{ flex: 1, paddingRight: 8 }}>
-                  <Text style={{ color: palette.text, fontWeight: '700', fontSize: 13 }} numberOfLines={1}>{upload.label}</Text>
-                  <Text style={{ color: palette.subtext, fontSize: 11, marginTop: 2 }} numberOfLines={1}>
+                  <Text style={{ color: palette.text, fontFamily: 'Urbanist-Bold', fontSize: 13 }} numberOfLines={1}>{upload.label}</Text>
+                  <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 2 }} numberOfLines={1}>
                     {upload.fileName || 'No file attached'} · {upload.siteCount} site{upload.siteCount === 1 ? '' : 's'}
                   </Text>
                 </View>
@@ -214,10 +214,10 @@ export default function RequisitionReapprovalModal({
         ) : loading || !details ? (
           <View style={{ paddingVertical: 40, alignItems: 'center' }}>
             {loading ? <ActivityIndicator color={ACCENT} /> : null}
-            <Text style={{ color: palette.subtext, fontSize: 13, marginTop: 8 }}>{loading ? 'Loading upload…' : 'Upload unavailable.'}</Text>
+            <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 13, marginTop: 8 }}>{loading ? 'Loading upload…' : 'Upload unavailable.'}</Text>
             {!loading && !target ? (
               <TouchableOpacity onPress={() => setChosen(null)} style={{ marginTop: 10 }}>
-                <Text style={{ color: toneText(ACCENT, palette.isDark), fontWeight: '700', fontSize: 12 }}>Choose another upload</Text>
+                <Text style={{ color: toneText(ACCENT, palette.isDark), fontFamily: 'Urbanist-Bold', fontSize: 12 }}>Choose another upload</Text>
               </TouchableOpacity>
             ) : null}
           </View>
@@ -226,7 +226,7 @@ export default function RequisitionReapprovalModal({
             {!target ? (
               <TouchableOpacity onPress={() => setChosen(null)} style={[ui.row, { marginBottom: 8 }]} accessibilityRole="button">
                 <Ionicons name="arrow-back" size={14} color={toneText(ACCENT, palette.isDark)} />
-                <Text style={{ color: toneText(ACCENT, palette.isDark), fontWeight: '700', fontSize: 12, marginLeft: 4 }}>Choose another upload</Text>
+                <Text style={{ color: toneText(ACCENT, palette.isDark), fontFamily: 'Urbanist-Bold', fontSize: 12, marginLeft: 4 }}>Choose another upload</Text>
               </TouchableOpacity>
             ) : null}
 
@@ -239,14 +239,14 @@ export default function RequisitionReapprovalModal({
                   style={[ui.row, { padding: 10, borderRadius: 10, borderWidth: 1, borderColor: palette.border, marginBottom: 6, opacity: site.eligible ? 1 : 0.6 }]}
                 >
                   <View style={{ flex: 1, paddingRight: 8 }}>
-                    <Text style={{ color: palette.text, fontWeight: '700', fontSize: 12 }} numberOfLines={2}>{site.label}</Text>
-                    <Text style={{ color: palette.subtext, fontSize: 11, marginTop: 2 }}>{formatINR(site.amount)}</Text>
+                    <Text style={{ color: palette.text, fontFamily: 'Urbanist-Bold', fontSize: 12 }} numberOfLines={2}>{site.label}</Text>
+                    <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 2 }}>{formatINR(site.amount)}</Text>
                   </View>
                   <View style={{ alignItems: 'flex-end', maxWidth: '50%' }}>
-                    <Text style={{ color: palette.text, fontWeight: '700', fontSize: 11 }}>{statusLabel(site.status)}</Text>
+                    <Text style={{ color: palette.text, fontFamily: 'Urbanist-Bold', fontSize: 11 }}>{statusLabel(site.status)}</Text>
                     <View style={[ui.row, { marginTop: 2 }]}>
                       {!site.eligible ? <Ionicons name="lock-closed" size={11} color={tone} style={{ marginRight: 3 }} /> : null}
-                      <Text style={{ color: tone, fontSize: 11, fontWeight: site.status === 'approved' && site.eligible ? '700' : '500', textAlign: 'right' }}>
+                      <Text style={{ color: tone, fontFamily: site.status === 'approved' && site.eligible ? 'Urbanist-Bold' : 'Urbanist-Medium', fontSize: 11, textAlign: 'right' }}>
                         {site.eligible
                           ? (site.status === 'approved' ? 'Will need approval again' : 'Gets the new file')
                           : `Locked: ${site.blocked_reason}`}
@@ -257,7 +257,7 @@ export default function RequisitionReapprovalModal({
               );
             })}
             <View style={{ padding: 10, borderRadius: 10, borderWidth: 1, borderColor: AMBER + '55', backgroundColor: AMBER + '1A', marginTop: 4 }}>
-              <Text style={{ color: amberText, fontSize: 12 }}>
+              <Text style={{ color: amberText, fontFamily: 'Urbanist-Regular', fontSize: 12 }}>
                 {eligible.length} site{eligible.length === 1 ? '' : 's'} will get the new file.
                 {approvedAgain > 0 ? ` ${approvedAgain} of them ${approvedAgain === 1 ? 'was' : 'were'} already approved and will need approval again.` : ''}
                 {locked.length > 0 ? ` ${locked.length} site${locked.length === 1 ? ' is' : 's are'} locked (PO issued or delivery received) and will keep the old file.` : ''}
@@ -272,7 +272,7 @@ export default function RequisitionReapprovalModal({
                   {details.file.name || 'View file'}
                 </Text>
               </TouchableOpacity>
-            ) : <Text style={{ color: palette.subtext, fontSize: 12 }}>No file attached</Text>}
+            ) : <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12 }}>No file attached</Text>}
 
             <Text style={[ui.label, { color: palette.text }]}>Corrected comparison file * (.xlsx / .pdf / .csv)</Text>
             <TouchableOpacity onPress={pick} style={[ui.row, ui.input, { backgroundColor: palette.input }]} accessibilityRole="button">
@@ -297,7 +297,7 @@ export default function RequisitionReapprovalModal({
             />
 
             <Text style={[ui.label, { color: palette.text }]}>Approver</Text>
-            <Text style={{ color: palette.subtext, fontSize: 12, marginBottom: 6 }}>
+            <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginBottom: 6 }}>
               {details.approver ? `Currently with ${details.approver.name}. Keep them or choose someone else.` : 'Choose who should review the corrected file.'}
             </Text>
             <RequisitionApproverPicker
@@ -322,7 +322,7 @@ export function RevPill({ revision, palette }: { revision: number; palette: Pale
   const color = replaced ? AMBER : palette.subtext;
   return (
     <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, borderWidth: 1, borderColor: color + '55', backgroundColor: replaced ? AMBER + '1A' : 'transparent' }}>
-      <Text style={{ color: replaced ? toneText(AMBER, palette.isDark) : palette.subtext, fontSize: 10, fontWeight: '800' }}>Rev {revision}</Text>
+      <Text style={{ color: replaced ? toneText(AMBER, palette.isDark) : palette.subtext, fontFamily: 'Urbanist-Bold', fontSize: 10 }}>Rev {revision}</Text>
     </View>
   );
 }

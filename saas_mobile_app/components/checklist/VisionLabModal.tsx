@@ -201,7 +201,7 @@ export default function VisionLabModal({ visible, onClose }: Props) {
                 <FlaskConical size={18} color="#7C3AED" />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 15, fontFamily: 'Urbanist-ExtraBold', color: colors.text }}>AI Vision Testing Lab</Text>
+                <Text style={{ fontSize: 15, fontFamily: 'Urbanist-Bold', color: colors.text }}>AI Vision Testing Lab</Text>
                 <Text style={{ fontSize: 11, fontFamily: 'Urbanist-Medium', color: colors.textSecondary }}>
                   Test scoring, timestamp verification, and feedback on sample photos.
                 </Text>
@@ -279,10 +279,10 @@ export default function VisionLabModal({ visible, onClose }: Props) {
                 <View style={{ gap: 10, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: result.pass ? '#A7F3D0' : '#FECDD3', backgroundColor: result.pass ? '#ECFDF5' : '#FFF1F2' }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                     <View style={{ width: 46, height: 46, borderRadius: 14, backgroundColor: result.pass ? '#10B981' : '#F43F5E', justifyContent: 'center', alignItems: 'center' }}>
-                      <Text style={{ color: '#FFF', fontSize: 18, fontFamily: 'Urbanist-ExtraBold' }}>{result.score}</Text>
+                      <Text style={{ color: '#FFF', fontSize: 18, fontFamily: 'Urbanist-Bold' }}>{result.score}</Text>
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={{ fontSize: 11, fontFamily: 'Urbanist-ExtraBold', color: result.pass ? '#065F46' : '#9F1239', textTransform: 'uppercase' }}>
+                      <Text style={{ fontSize: 11, fontFamily: 'Urbanist-Bold', color: result.pass ? '#065F46' : '#9F1239', textTransform: 'uppercase' }}>
                         {result.pass ? 'Audit Passed · Cleanliness Verified' : 'Action Required · Audit Failed'}
                       </Text>
                       <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Medium', color: '#64748B' }}>Model: {result.modelUsed || 'Qwen Vision'}</Text>
@@ -293,14 +293,14 @@ export default function VisionLabModal({ visible, onClose }: Props) {
                   </View>
                   {!!result.timestamp_detected && (
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      <Text style={{ fontSize: 9, fontFamily: 'Urbanist-ExtraBold', color: '#94A3B8', textTransform: 'uppercase' }}>Timestamp:</Text>
+                      <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#94A3B8', textTransform: 'uppercase' }}>Timestamp:</Text>
                       <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, borderWidth: 1, borderColor: result.is_stale_image ? '#FCD34D' : '#6EE7B7', backgroundColor: result.is_stale_image ? '#FEF3C7' : '#D1FAE5' }}>
                         <Text style={{ fontSize: 10, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace', color: result.is_stale_image ? '#78350F' : '#064E3B' }}>{result.timestamp_detected}</Text>
                       </View>
                     </View>
                   )}
                   <View style={{ backgroundColor: 'rgba(255,255,255,0.9)', borderRadius: 10, padding: 10, gap: 4 }}>
-                    <Text style={{ fontSize: 9, fontFamily: 'Urbanist-ExtraBold', color: '#94A3B8', textTransform: 'uppercase' }}>AI Observation & Guidance:</Text>
+                    <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#94A3B8', textTransform: 'uppercase' }}>AI Observation & Guidance:</Text>
                     <Text style={{ fontSize: 12, fontFamily: 'Urbanist-Medium', color: '#334155', lineHeight: 17 }}>{result.reason}</Text>
                   </View>
                   <AIParameterBreakdown params={parseParamScores(result.parameters)} />

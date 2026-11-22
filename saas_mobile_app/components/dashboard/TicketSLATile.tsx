@@ -106,8 +106,7 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   title: {
-    fontSize: 16,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 16,
     color: '#1A2332',
     marginBottom: 20,
   },
@@ -118,13 +117,11 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   bigValue: {
-    fontSize: 36,
-    fontWeight: '800',
+    fontFamily: 'Poppins-Bold', fontSize: 36,
     letterSpacing: -1,
   },
   metric: {
-    fontSize: 11,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 11,
     color: '#94A3B8',
     textTransform: 'uppercase',
     letterSpacing: 0.8,
@@ -159,8 +156,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   alertText: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13,
     color: '#475569',
     flex: 1,
   },

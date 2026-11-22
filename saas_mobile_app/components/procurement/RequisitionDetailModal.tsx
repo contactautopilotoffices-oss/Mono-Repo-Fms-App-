@@ -129,8 +129,8 @@ export default function RequisitionDetailModal({ visible, requisition: requisiti
 
   const InfoRow = ({ label, value, bold }: any) => (
     <View style={[ui.row, { justifyContent: 'space-between', marginTop: 6 }]}>
-      <Text style={{ color: palette.subtext, fontSize: 12 }}>{label}</Text>
-      <Text style={{ color: palette.text, fontSize: 13, fontWeight: bold ? '800' : '600', flexShrink: 1, textAlign: 'right', marginLeft: 12 }}>{value}</Text>
+      <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12 }}>{label}</Text>
+      <Text style={{ color: palette.text, fontFamily: bold ? 'Urbanist-Bold' : 'Urbanist-SemiBold', fontSize: 13, flexShrink: 1, textAlign: 'right', marginLeft: 12 }}>{value}</Text>
     </View>
   );
 
@@ -163,7 +163,7 @@ export default function RequisitionDetailModal({ visible, requisition: requisiti
           {approver?.name ? (
             <InfoRow label="Approver" value={`${approver.name}${approver.status ? ` · ${approver.status}` : ''}`} />
           ) : null}
-          {approver?.remarks ? <Text style={{ color: palette.subtext, fontSize: 12, marginTop: 6, fontStyle: 'italic' }}>"{approver.remarks}"</Text> : null}
+          {approver?.remarks ? <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 6, fontStyle: 'italic' }}>"{approver.remarks}"</Text> : null}
           {requisition.delivery ? (
             <InfoRow
               label="Delivery"
@@ -173,7 +173,7 @@ export default function RequisitionDetailModal({ visible, requisition: requisiti
             />
           ) : null}
           {siteNotes ? (
-            <Text style={{ color: palette.subtext, fontSize: 12, marginTop: 8 }}>Site notes: {siteNotes}</Text>
+            <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 8 }}>Site notes: {siteNotes}</Text>
           ) : null}
         </View>
 
@@ -185,7 +185,7 @@ export default function RequisitionDetailModal({ visible, requisition: requisiti
               {requisition.is_over_budget ? `Over Budget (+${formatINR(requisition.over_budget_amount)})` : 'Within Budget'}
             </Text>
           </View>
-          <Text style={{ color: palette.subtext, fontSize: 12, marginTop: 6 }}>
+          <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 6 }}>
             Allocated limit: {requisition.budget_limit > 0 ? formatINR(requisition.budget_limit) : 'No fixed limit set'}
             {requisition.budget_breakdown?.hk_spent !== undefined ? ` · HK ${formatINR(requisition.budget_breakdown.hk_spent)}` : ''}
             {requisition.budget_breakdown?.beverage_spent !== undefined ? ` · Beverage ${formatINR(requisition.budget_breakdown.beverage_spent)}` : ''}
@@ -202,31 +202,31 @@ export default function RequisitionDetailModal({ visible, requisition: requisiti
               <Ionicons name="alert-circle" size={18} color={toneText(AMBER, palette.isDark)} />
               <Text style={{ color: toneText(AMBER, palette.isDark), fontWeight: '800', marginLeft: 6 }}>Re-approval request · Rev {revision}</Text>
             </View>
-            <Text style={{ color: palette.text, fontSize: 12, marginTop: 6 }}>
+            <Text style={{ color: palette.text, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 6 }}>
               The comparison file was updated
               {quote.replaced_by_name ? <Text style={{ fontWeight: '700' }}> by {quote.replaced_by_name}</Text> : null}
               {quote.replaced_at ? <Text style={{ fontWeight: '700' }}> on {new Date(quote.replaced_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</Text> : null}
               . Please review the new file before deciding.
             </Text>
             {quote.previous_decision?.status === 'approved' ? (
-              <Text style={{ color: palette.text, fontSize: 12, marginTop: 6, fontWeight: '700' }}>
+              <Text style={{ color: palette.text, fontFamily: 'Urbanist-Bold', fontSize: 12, marginTop: 6 }}>
                 This site was approved earlier by {quote.previous_decision.by_name || 'the approver'} on the old file and needs approval again.
               </Text>
             ) : null}
             {quote.previous_decision?.status === 'rejected' ? (
-              <Text style={{ color: palette.text, fontSize: 12, marginTop: 6 }}>
+              <Text style={{ color: palette.text, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 6 }}>
                 Rejected earlier by {quote.previous_decision.by_name || 'the approver'}
                 {quote.previous_decision.remarks ? `: "${quote.previous_decision.remarks}"` : '.'}
               </Text>
             ) : null}
             {quote.reapproval_note ? (
-              <Text style={{ color: palette.text, fontSize: 12, marginTop: 6 }}>
+              <Text style={{ color: palette.text, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 6 }}>
                 <Text style={{ fontWeight: '700' }}>What was corrected: </Text>{quote.reapproval_note}
               </Text>
             ) : null}
             {Array.isArray(quote.previous_files) && quote.previous_files.some((f) => f?.file_url) ? (
               <View style={{ marginTop: 8 }}>
-                <Text style={{ color: palette.subtext, fontSize: 11, fontWeight: '700' }}>Previous files</Text>
+                <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Bold', fontSize: 11 }}>Previous files</Text>
                 {quote.previous_files.map((previous, idx) => previous?.file_url ? (
                   <TouchableOpacity
                     key={`${previous.revision}-${idx}`}
@@ -235,7 +235,7 @@ export default function RequisitionDetailModal({ visible, requisition: requisiti
                     style={[ui.row, { marginTop: 6 }]}
                   >
                     <Ionicons name="download-outline" size={14} color={toneText(AMBER, palette.isDark)} />
-                    <Text style={{ color: toneText(AMBER, palette.isDark), fontSize: 12, fontWeight: '700', marginLeft: 6, flex: 1, textDecorationLine: 'underline' }} numberOfLines={1}>
+                    <Text style={{ color: toneText(AMBER, palette.isDark), fontFamily: 'Urbanist-Bold', fontSize: 12, marginLeft: 6, flex: 1, textDecorationLine: 'underline' }} numberOfLines={1}>
                       Rev {previous.revision || idx + 1}{previous.file_name ? `: ${previous.file_name}` : ''}
                     </Text>
                   </TouchableOpacity>
@@ -249,7 +249,7 @@ export default function RequisitionDetailModal({ visible, requisition: requisiti
           <View style={[ui.card, { borderColor: palette.border, backgroundColor: palette.card }]}>
             <View style={[ui.row, { justifyContent: 'space-between' }]}>
               <Text style={{ color: palette.text, fontWeight: '800' }}>Vendor Quotation</Text>
-              {revision > 1 ? <Text style={{ color: toneText(AMBER, palette.isDark), fontSize: 11, fontWeight: '800' }}>Rev {revision}</Text> : null}
+              {revision > 1 ? <Text style={{ color: toneText(AMBER, palette.isDark), fontFamily: 'Urbanist-Bold', fontSize: 11 }}>Rev {revision}</Text> : null}
             </View>
             <InfoRow label="Reference" value={quote.vendor_name || 'Vendor Quote'} />
             <InfoRow label={quote.amount_source === 'site_estimate' ? 'Site amount (estimated)' : 'Site quoted amount'} value={formatINR(quote.total_quoted_amount)} />
@@ -258,8 +258,8 @@ export default function RequisitionDetailModal({ visible, requisition: requisiti
                 <Ionicons name="document-attach-outline" size={16} color={ACCENT} />
                 <Text style={{ color: toneText(ACCENT, palette.isDark), fontWeight: '700', marginLeft: 6 }} numberOfLines={1}>{quote.file_name || 'View quotation document'}</Text>
               </TouchableOpacity>
-            ) : <Text style={{ color: palette.subtext, fontSize: 12, marginTop: 6 }}>No file attached</Text>}
-            {quote.notes ? <Text style={{ color: palette.subtext, fontSize: 12, marginTop: 6, fontStyle: 'italic' }}>"{quote.notes}"</Text> : null}
+            ) : <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 6 }}>No file attached</Text>}
+            {quote.notes ? <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 6, fontStyle: 'italic' }}>"{quote.notes}"</Text> : null}
           </View>
         ) : null}
 
@@ -278,7 +278,7 @@ export default function RequisitionDetailModal({ visible, requisition: requisiti
                 <Text style={{ color: toneText(ACCENT, palette.isDark), fontWeight: '700', marginLeft: 6 }} numberOfLines={1}>{requisition.po_info.file_name || 'View PO document'}</Text>
               </TouchableOpacity>
             ) : null}
-            {requisition.po_info.notes ? <Text style={{ color: palette.subtext, fontSize: 12, marginTop: 6, fontStyle: 'italic' }}>"{requisition.po_info.notes}"</Text> : null}
+            {requisition.po_info.notes ? <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 6, fontStyle: 'italic' }}>"{requisition.po_info.notes}"</Text> : null}
           </View>
         ) : null}
 
@@ -295,22 +295,22 @@ export default function RequisitionDetailModal({ visible, requisition: requisiti
           placeholderTextColor={palette.subtext}
           style={[ui.input, { backgroundColor: palette.input, color: palette.text, marginBottom: 8 }]}
         />
-        {shown.length === 0 ? <Text style={{ color: palette.subtext, fontSize: 13 }}>No items to show.</Text> : null}
+        {shown.length === 0 ? <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 13 }}>No items to show.</Text> : null}
         {shown.map((item, idx) => {
           const qty = Number(item.requested_qty) || 0;
           const price = item.unit_price !== undefined && item.unit_price !== null ? Number(item.unit_price) || 0 : null;
           return (
             <View key={`${item.id || idx}`} style={{ paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: palette.border }}>
               <View style={[ui.row, { justifyContent: 'space-between' }]}>
-                <Text style={{ color: palette.text, fontWeight: '700', fontSize: 13, flex: 1, paddingRight: 8 }}>{item.name}</Text>
-                <Text style={{ color: qty > 0 ? ACCENT : palette.subtext, fontWeight: '800', fontSize: 13 }}>{qty} {item.unit || 'pcs'}</Text>
+                <Text style={{ color: palette.text, fontFamily: 'Urbanist-Bold', fontSize: 13, flex: 1, paddingRight: 8 }}>{item.name}</Text>
+                <Text style={{ color: qty > 0 ? ACCENT : palette.subtext, fontFamily: 'Urbanist-Bold', fontSize: 13 }}>{qty} {item.unit || 'pcs'}</Text>
               </View>
-              <Text style={{ color: palette.subtext, fontSize: 11, marginTop: 2 }}>
+              <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 2 }}>
                 {item.category || 'HK'}{item.brand && item.brand !== 'NA' ? ` · ${item.brand}` : ''}{item.details ? ` · ${item.details}` : ''}
                 {` · Avail. ${Number(item.available_stock_qty) || 0}`}
               </Text>
               {price !== null ? (
-                <Text style={{ color: palette.subtext, fontSize: 11, marginTop: 2 }}>
+                <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 2 }}>
                   {formatINR(price)} / {item.unit || 'pcs'}{qty > 0 ? ` · Line ${formatINR(qty * price)}` : ''}
                 </Text>
               ) : null}

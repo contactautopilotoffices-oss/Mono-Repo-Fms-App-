@@ -583,8 +583,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headerTitle: {
-    fontSize: 17,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 17,
   },
   scrollContent: {
     paddingHorizontal: 16,
@@ -598,8 +597,7 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   sectionTitle: {
-    fontSize: 15,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 15,
   },
   inputGroup: {
     gap: 6,
@@ -609,15 +607,14 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   inputLabel: {
-    fontSize: 12,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 12,
   },
   input: {
     borderWidth: 1,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
   },
   catChips: {
     gap: 8,
@@ -630,8 +627,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   catChipText: {
-    fontSize: 12,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 12,
   },
   switchRow: {
     flexDirection: 'row',
@@ -640,11 +636,10 @@ const styles = StyleSheet.create({
     paddingTop: 6,
   },
   switchTitle: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 14,
   },
   switchSub: {
-    fontSize: 11,
+    fontFamily: 'Urbanist-Regular', fontSize: 11,
     marginTop: 2,
   },
   submitButton: {
@@ -657,8 +652,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   submitButtonText: {
-    fontSize: 15,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 15,
     color: '#FFFFFF',
   },
 });

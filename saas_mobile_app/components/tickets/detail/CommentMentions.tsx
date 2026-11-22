@@ -59,12 +59,12 @@ export function MentionPicker({ query, users, onPick, isDark, textPrimary, textS
       }}
     >
       <View style={{ paddingHorizontal: 14, paddingVertical: 8, backgroundColor: 'rgba(16,185,129,0.10)', borderBottomWidth: 1, borderBottomColor: border }}>
-        <Text style={{ fontSize: 10, fontWeight: '900', letterSpacing: 1, textTransform: 'uppercase', color: '#10B981' }}>
+        <Text style={{ fontFamily: 'Urbanist-Bold', fontSize: 10, letterSpacing: 1, textTransform: 'uppercase', color: '#10B981' }}>
           Tag Procurement Team
         </Text>
       </View>
       {matches.length === 0 ? (
-        <Text style={{ padding: 14, textAlign: 'center', fontSize: 12, fontStyle: 'italic', color: textSecondary }}>
+        <Text style={{ padding: 14, textAlign: 'center', fontFamily: 'Urbanist-Regular', fontSize: 12, fontStyle: 'italic', color: textSecondary }}>
           No procurement users match search
         </Text>
       ) : (
@@ -83,15 +83,15 @@ export function MentionPicker({ query, users, onPick, isDark, textPrimary, textS
                 backgroundColor: isDark ? 'rgba(16,185,129,0.2)' : '#D1FAE5',
               }}
             >
-              <Text style={{ color: '#10B981', fontWeight: '900', fontSize: 12, textTransform: 'uppercase' }}>
+              <Text style={{ color: '#10B981', fontFamily: 'Urbanist-Bold', fontSize: 12, textTransform: 'uppercase' }}>
                 {(u.full_name || u.email || '?').charAt(0)}
               </Text>
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 14, fontWeight: '700', color: textPrimary }} numberOfLines={1}>
+              <Text style={{ fontFamily: 'Urbanist-Bold', fontSize: 14, color: textPrimary }} numberOfLines={1}>
                 {u.full_name || 'Procurement User'}
               </Text>
-              {!!u.email && <Text style={{ fontSize: 10, color: textSecondary }} numberOfLines={1}>{u.email}</Text>}
+              {!!u.email && <Text style={{ fontFamily: 'Urbanist-Regular', fontSize: 10, color: textSecondary }} numberOfLines={1}>{u.email}</Text>}
             </View>
           </TouchableOpacity>
         ))

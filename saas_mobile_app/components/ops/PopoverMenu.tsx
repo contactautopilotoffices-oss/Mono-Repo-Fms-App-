@@ -141,7 +141,7 @@ const s = StyleSheet.create({
   solid: { backgroundColor: '#FBFCFD' },
   row: { height: ROW_H, flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 20, marginHorizontal: 6, borderRadius: 16 },
   rowPressed: { backgroundColor: 'rgba(26,35,50,0.07)' },
-  label: { flex: 1, fontFamily: OF.body, fontWeight: '600', fontSize: 15.5 },
+  label: { flex: 1, fontFamily: OF.body, fontSize: 16 },
   meta: { fontFamily: OF.display, fontSize: 12, color: OC.textMuted },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(15,23,42,0.14)', marginVertical: 6, marginHorizontal: 22 },
 });

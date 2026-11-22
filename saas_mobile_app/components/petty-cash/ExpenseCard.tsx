@@ -132,16 +132,16 @@ export default function ExpenseCard({
 
 const styles = StyleSheet.create({
   top: { flexDirection: 'row', gap: 10 },
-  vendor: { fontSize: 15, fontWeight: '700' },
-  desc: { fontSize: 13, marginTop: 2 },
-  meta: { fontSize: 12, marginTop: 4 },
-  amount: { fontSize: 16, fontWeight: '800' },
+  vendor: { fontFamily: 'Urbanist-Bold', fontSize: 15 },
+  desc: { fontFamily: 'Urbanist-Regular', fontSize: 13, marginTop: 2 },
+  meta: { fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 4 },
+  amount: { fontFamily: 'Urbanist-Bold', fontSize: 16 },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
   badge: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
-  badgeText: { fontSize: 11, fontWeight: '700', textTransform: 'capitalize' },
+  badgeText: { fontFamily: 'Urbanist-Bold', fontSize: 11, textTransform: 'capitalize' },
   bills: { marginTop: 8, gap: 4 },
   noBillTag: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' },
   bill: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32 },
-  billText: { fontSize: 13, flex: 1 },
+  billText: { fontFamily: 'Urbanist-Regular', fontSize: 13, flex: 1 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
 });

@@ -72,8 +72,8 @@ export default function PoInvoiceStatus({
         <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
           <View style={{ flex: 1 }}>
             {onOpenPo
-              ? <Text onPress={() => onOpenPo(po.id)} style={{ color: toneText(ACCENT, p.isDark), fontWeight: '800', fontSize: 14 }}>{po.po_number}</Text>
-              : <Text style={{ color: p.text, fontWeight: '800', fontSize: 14 }}>{po.po_number}</Text>}
+              ? <Text onPress={() => onOpenPo(po.id)} style={{ color: toneText(ACCENT, p.isDark), fontFamily: 'Urbanist-Bold', fontSize: 14 }}>{po.po_number}</Text>
+              : <Text style={{ color: p.text, fontFamily: 'Urbanist-Bold', fontSize: 14 }}>{po.po_number}</Text>}
             <Text style={{ color: p.muted, fontSize: 11 }} numberOfLines={1}>{po.vendor_name ?? '—'} · {inr(po.po_amount)}</Text>
           </View>
           <Ionicons name={isOpen ? 'chevron-up' : 'chevron-down'} size={16} color={p.muted} />
@@ -166,7 +166,7 @@ function CaseFlow({ c }) {
     <View style={{ marginTop: 6, marginLeft: 2, borderLeftWidth: 2, borderLeftColor: WARN + '99' }}>
       {c.overrides.map((o) => (
         <View key={`o${o.tranche_no}`} style={{ paddingLeft: 10, marginBottom: 8 }}>
-          <Text style={{ color: toneText(WARN, p.isDark), fontSize: 12, fontWeight: '800' }}>{o.aligned_by_name ?? 'Purchase'} aligned {inr(o.requested_amount)}{o.percent_of_po != null ? ` (${o.percent_of_po}%)` : ''} although the invoice was {label(o.invoice_match_at_align ?? 'missing').toLowerCase()}</Text>
+          <Text style={{ color: toneText(WARN, p.isDark), fontFamily: 'Urbanist-Bold', fontSize: 12 }}>{o.aligned_by_name ?? 'Purchase'} aligned {inr(o.requested_amount)}{o.percent_of_po != null ? ` (${o.percent_of_po}%)` : ''} although the invoice was {label(o.invoice_match_at_align ?? 'missing').toLowerCase()}</Text>
           <Text style={{ color: p.text, fontSize: 12 }}>“{o.invoice_override_reason}”</Text>
         </View>
       ))}
@@ -243,7 +243,7 @@ function LinkSheet({ orgId, po, onClose, onChanged, defaultHours }) {
           )}
           {history.length > 0 && (
             <View style={{ marginTop: 14 }}>
-              <Text style={{ color: p.subtext, fontSize: 12, fontWeight: '800', marginBottom: 6 }}>Earlier links</Text>
+              <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Bold', fontSize: 12, marginBottom: 6 }}>Earlier links</Text>
               <View style={{ borderWidth: 1, borderColor: p.border, borderRadius: 12 }}>
                 {history.map((l, i) => (
                   <View key={l.id} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 10, borderTopWidth: i ? 1 : 0, borderTopColor: p.border }}>
@@ -305,7 +305,7 @@ function InternalUploadSheet({ orgId, po, onClose, onDone }) {
       footer={<Btn label={busy ? 'Uploading…' : 'Upload and check'} onPress={submit} disabled={busy} loading={busy} style={{ flex: 1 }} />}
     >
       <Text style={{ color: p.subtext, fontSize: 13, marginBottom: 12 }}>For an invoice that reached you by mail or WhatsApp. It is stored and checked exactly like a vendor upload, and recorded as an internal upload by you.</Text>
-      <Text style={{ color: p.subtext, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 6 }}>Invoice file (PDF, JPEG or PNG)</Text>
+      <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Bold', fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 6 }}>Invoice file (PDF, JPEG or PNG)</Text>
       <TouchableOpacity onPress={pick} activeOpacity={0.8} style={{ flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderStyle: 'dashed', borderColor: p.border, backgroundColor: p.input, borderRadius: 12, padding: 12, marginBottom: 12 }}>
         <Ionicons name={file ? 'document-text-outline' : 'attach'} size={16} color={p.subtext} />
         <Text style={{ color: file ? p.text : p.muted, marginLeft: 8, flex: 1 }} numberOfLines={1}>{file ? file.name : 'Choose a file'}</Text>

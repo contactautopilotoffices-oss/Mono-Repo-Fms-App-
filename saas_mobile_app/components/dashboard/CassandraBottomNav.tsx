@@ -137,8 +137,7 @@ const styles = StyleSheet.create({
   },
   activeLabel: {
     color: '#1a1a1a',
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13,
     marginLeft: 8,
     zIndex: 1,
   },

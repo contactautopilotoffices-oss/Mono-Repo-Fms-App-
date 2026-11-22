@@ -305,7 +305,7 @@ export default function WaterAnalyticsScreen() {
                   style={[styles.customToggle, { backgroundColor: isCustomRange ? '#0EA5E9' : colors.border }]}
                   onPress={() => setIsCustomRange(!isCustomRange)}
                 >
-                  <Text style={{ color: '#fff', fontWeight: '700', fontSize: 12 }}>{isCustomRange ? 'ON' : 'OFF'}</Text>
+                  <Text style={{ color: '#fff', fontFamily: 'Urbanist-Bold', fontSize: 12 }}>{isCustomRange ? 'ON' : 'OFF'}</Text>
                 </TouchableOpacity>
               </View>
               {isCustomRange && (
@@ -341,13 +341,13 @@ export default function WaterAnalyticsScreen() {
                     style={[styles.periodBtn, trendPeriod === '7D' && { backgroundColor: '#0EA5E9' }]}
                     onPress={() => setTrendPeriod('7D')}
                   >
-                    <Text style={{ color: trendPeriod === '7D' ? '#fff' : colors.text, fontWeight: '700', fontSize: 12 }}>7D</Text>
+                    <Text style={{ color: trendPeriod === '7D' ? '#fff' : colors.text, fontFamily: 'Urbanist-Bold', fontSize: 12 }}>7D</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={[styles.periodBtn, trendPeriod === '30D' && { backgroundColor: '#0EA5E9' }]}
                     onPress={() => setTrendPeriod('30D')}
                   >
-                    <Text style={{ color: trendPeriod === '30D' ? '#fff' : colors.text, fontWeight: '700', fontSize: 12 }}>30D</Text>
+                    <Text style={{ color: trendPeriod === '30D' ? '#fff' : colors.text, fontFamily: 'Urbanist-Bold', fontSize: 12 }}>30D</Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -357,13 +357,13 @@ export default function WaterAnalyticsScreen() {
                   style={[styles.periodBtn, trendMetric === 'cost' && { backgroundColor: '#10B981' }]}
                   onPress={() => setTrendMetric('cost')}
                 >
-                  <Text style={{ color: trendMetric === 'cost' ? '#fff' : colors.text, fontWeight: '700', fontSize: 12 }}>₹ Cost</Text>
+                  <Text style={{ color: trendMetric === 'cost' ? '#fff' : colors.text, fontFamily: 'Urbanist-Bold', fontSize: 12 }}>₹ Cost</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.periodBtn, trendMetric === 'quantity' && { backgroundColor: '#3B82F6' }]}
                   onPress={() => setTrendMetric('quantity')}
                 >
-                  <Text style={{ color: trendMetric === 'quantity' ? '#fff' : colors.text, fontWeight: '700', fontSize: 12 }}>Quantity</Text>
+                  <Text style={{ color: trendMetric === 'quantity' ? '#fff' : colors.text, fontFamily: 'Urbanist-Bold', fontSize: 12 }}>Quantity</Text>
                 </TouchableOpacity>
               </View>
 
@@ -483,8 +483,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   headerTitle: {
-    fontSize: 20,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 20,
   },
   content: {
     flex: 1,
@@ -503,8 +502,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   toggleText: {
-    fontSize: 13,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 13,
   },
   sourcePickerWrap: {
     marginBottom: 16,
@@ -518,8 +516,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   sourcePickerText: {
-    fontSize: 15,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 15,
   },
   pickerDropdown: {
     borderRadius: 14,
@@ -532,8 +529,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   pickerOptionText: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 14,
   },
   loader: {
     paddingVertical: 60,
@@ -560,13 +556,11 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   tileValue: {
-    fontSize: 22,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 22,
     marginBottom: 4,
   },
   tileLabel: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
   },
   tileHeader: {
     flexDirection: 'row',
@@ -586,8 +580,7 @@ const styles = StyleSheet.create({
   },
   cardTitle: {
     flex: 1,
-    fontSize: 16,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 16,
   },
   customToggle: {
     paddingHorizontal: 12,
@@ -607,8 +600,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   dateBtnText: {
-    fontSize: 15,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 15,
   },
   periodToggle: {
     flexDirection: 'row',
@@ -622,8 +614,7 @@ const styles = StyleSheet.create({
   emptyChart: {
     textAlign: 'center',
     paddingVertical: 40,
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 14,
   },
   chart: {
     flexDirection: 'row',
@@ -648,8 +639,7 @@ const styles = StyleSheet.create({
     minHeight: 4,
   },
   barLabel: {
-    fontSize: 9,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     marginTop: 6,
     transform: [{ rotate: '-45deg' }],
   },

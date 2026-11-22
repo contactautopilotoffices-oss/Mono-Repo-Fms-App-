@@ -471,19 +471,18 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     padding: 32,
   },
   accessTitle: {
-    fontSize: 24,
-    fontWeight: '700',
+    fontFamily: 'Poppins-SemiBold', fontSize: 24,
     color: tp.text,
     marginTop: 20,
       },
   accessSubtitle: {
-    fontSize: 15,
+    fontFamily: 'Urbanist-Regular', fontSize: 15,
     color: tp.ink(0.55),
     marginTop: 8,
     textAlign: 'center',
       },
   accessEmail: {
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
     color: tp.ink(0.3),
     marginTop: 12,
       },
@@ -507,8 +506,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   consoleTab: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20 },
   consoleTabActive: { backgroundColor: 'rgba(112,143,150,0.25)' },
   consoleTabText: {
-        fontSize: 13,
-    fontWeight: '600',
+        fontFamily: 'Urbanist-SemiBold', fontSize: 13,
     color: tp.ink(0.45),
   },
   consoleTabTextActive: { color: '#708F96' },
@@ -521,14 +519,13 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     paddingBottom: SPACING.sm,
   },
   mainTitle: {
-    fontSize: 32,
-    fontWeight: '700',
+    fontFamily: 'Poppins-Bold', fontSize: 32,
     color: tp.text,
     letterSpacing: -1.2,
         lineHeight: 36,
   },
   mainSubtitle: {
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
     color: tp.ink(0.45),
     marginTop: 2,
   },
@@ -545,8 +542,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   addPropertyBtnText: {
     color: tp.text,
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 14,
   },
   signOutIconBtn: {
     width: 40,
@@ -573,14 +569,14 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    fontSize: 16,
+    fontFamily: 'Urbanist-Regular', fontSize: 16,
     color: tp.text,
         paddingVertical: 0,
   },
   propertiesList: { paddingHorizontal: SPACING.xl, gap: SPACING.lg, paddingTop: SPACING.md, paddingBottom: SPACING.md },
   emptyState: { alignItems: 'center', paddingVertical: 80 },
   emptyText: {
-        fontSize: 15,
+        fontFamily: 'Urbanist-Regular', fontSize: 15,
     color: tp.ink(0.45),
     marginTop: 12,
   },
@@ -599,12 +595,11 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   errorBannerText: {
     flex: 1,
-        fontSize: 13,
+        fontFamily: 'Urbanist-Regular', fontSize: 13,
     color: '#FF9500',
   },
   errorBannerRetry: {
-        fontSize: 13,
-    fontWeight: '700',
+        fontFamily: 'Urbanist-Bold', fontSize: 13,
     color: '#FF9500',
     textDecorationLine: 'underline',
   },

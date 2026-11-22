@@ -46,6 +46,6 @@ const s = StyleSheet.create({
   item: { flex: 1, alignItems: 'center' },
   iconBox: { width: 42, height: 32, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   iconBoxOn: { backgroundColor: OC.navy },
-  label: { fontFamily: OF.body, fontWeight: '600', fontSize: 11, color: OC.textMuted, marginTop: 3 },
-  labelOn: { color: OC.text, fontFamily: OF.display, fontWeight: '600' },
+  label: { fontFamily: OF.body, fontSize: 11, color: OC.textMuted, marginTop: 3 },
+  labelOn: { color: OC.text, fontFamily: OF.display },
 });

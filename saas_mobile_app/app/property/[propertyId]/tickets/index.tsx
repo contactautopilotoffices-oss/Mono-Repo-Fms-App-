@@ -1229,7 +1229,7 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                       setFloorFilter('all');
                     }}
                   >
-                    <Text style={{ color: '#64748B', fontWeight: '700', fontSize: 14 }}>Clear All</Text>
+                    <Text style={{ color: '#64748B', fontFamily: 'Urbanist-Bold', fontSize: 14 }}>Clear All</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={{ flex: 1.5, paddingVertical: 14, alignItems: 'center', backgroundColor: OC.navy, borderRadius: 16 }}
@@ -1238,7 +1238,7 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                       refetch();
                     }}
                   >
-                    <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 14 }}>{advancedCount ? `Show results · ${advancedCount} on` : 'Show results'}</Text>
+                    <Text style={{ color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 14 }}>{advancedCount ? `Show results · ${advancedCount} on` : 'Show results'}</Text>
                   </TouchableOpacity>
                 </View>
           }
@@ -1301,7 +1301,7 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                           onPress={() => setCategoryFilter(cat.value)}
                         >
                           <Text style={{
-                            fontSize: 12, fontWeight: categoryFilter === cat.value ? '700' : '500',
+                            fontFamily: categoryFilter === cat.value ? 'Urbanist-Bold' : 'Urbanist-Medium', fontSize: 12,
                             color: categoryFilter === cat.value ? (isDark ? '#7CB9A8' : '#FFFFFF') : textSecondary
                           }}>
                             {cat.label}
@@ -1329,7 +1329,7 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                           onPress={() => setSortBy(opt.value)}
                         >
                           <Text style={{
-                            fontSize: 12, fontWeight: sortBy === opt.value ? '700' : '500',
+                            fontFamily: sortBy === opt.value ? 'Urbanist-Bold' : 'Urbanist-Medium', fontSize: 12,
                             color: sortBy === opt.value ? (isDark ? '#3B82F6' : '#FFFFFF') : textSecondary
                           }}>
                             {opt.label}
@@ -1357,7 +1357,7 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                           onPress={() => setMaterialFilter(opt.key)}
                         >
                           <Text style={{
-                            fontSize: 12, fontWeight: materialFilter === opt.key ? '700' : '500',
+                            fontFamily: materialFilter === opt.key ? 'Urbanist-Bold' : 'Urbanist-Medium', fontSize: 12,
                             color: materialFilter === opt.key ? (isDark ? '#8B5CF6' : '#FFFFFF') : textSecondary
                           }}>
                             {opt.label}
@@ -1392,7 +1392,7 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                                 <Ionicons name="business-outline" size={12} color={active ? (isDark ? '#7CB9A8' : '#FFFFFF') : textSecondary} />
                               )}
                               <Text style={{
-                                fontSize: 12, fontWeight: active ? '700' : '500',
+                                fontFamily: active ? 'Urbanist-Bold' : 'Urbanist-Medium', fontSize: 12,
                                 color: active ? (isDark ? '#7CB9A8' : '#FFFFFF') : textSecondary
                               }}>
                                 {opt.label}
@@ -1421,7 +1421,7 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                           onPress={() => setRaisedByFilter('all')}
                         >
                           <Text style={{
-                            fontSize: 12, fontWeight: raisedByFilter === 'all' ? '700' : '500',
+                            fontFamily: raisedByFilter === 'all' ? 'Urbanist-Bold' : 'Urbanist-Medium', fontSize: 12,
                             color: raisedByFilter === 'all' ? (isDark ? '#7CB9A8' : '#FFFFFF') : textSecondary
                           }}>All</Text>
                         </TouchableOpacity>
@@ -1439,7 +1439,7 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                             onPress={() => setRaisedByFilter(u.id)}
                           >
                             <Text style={{
-                              fontSize: 12, fontWeight: raisedByFilter === u.id ? '700' : '500',
+                              fontFamily: raisedByFilter === u.id ? 'Urbanist-Bold' : 'Urbanist-Medium', fontSize: 12,
                               color: raisedByFilter === u.id ? (isDark ? '#7CB9A8' : '#FFFFFF') : textSecondary
                             }}>{u.full_name}</Text>
                           </TouchableOpacity>
@@ -1465,7 +1465,7 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                           onPress={() => setAssignedToFilter('all')}
                         >
                           <Text style={{
-                            fontSize: 12, fontWeight: assignedToFilter === 'all' ? '700' : '500',
+                            fontFamily: assignedToFilter === 'all' ? 'Urbanist-Bold' : 'Urbanist-Medium', fontSize: 12,
                             color: assignedToFilter === 'all' ? (isDark ? '#7CB9A8' : '#FFFFFF') : textSecondary
                           }}>All</Text>
                         </TouchableOpacity>
@@ -1483,7 +1483,7 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                             onPress={() => setAssignedToFilter(u.id)}
                           >
                             <Text style={{
-                              fontSize: 12, fontWeight: assignedToFilter === u.id ? '700' : '500',
+                              fontFamily: assignedToFilter === u.id ? 'Urbanist-Bold' : 'Urbanist-Medium', fontSize: 12,
                               color: assignedToFilter === u.id ? (isDark ? '#7CB9A8' : '#FFFFFF') : textSecondary
                             }}>{u.full_name}</Text>
                           </TouchableOpacity>
@@ -1576,8 +1576,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     alignItems: 'center',
   },
   headerTitleMain: {
-    fontSize: 20,
-    fontWeight: '900',
+    fontFamily: 'Poppins-SemiBold', fontSize: 20,
     letterSpacing: 0.5,
   },
   headerActions: {
@@ -1608,8 +1607,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     alignItems: 'center',
   },
   tabText: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 14,
   },
   countBadge: {
     marginLeft: 8,
@@ -1621,8 +1619,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     justifyContent: 'center',
   },
   countBadgeText: {
-    fontSize: 10,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
   },
   dateFilterRow: {
     flexDirection: 'row',
@@ -1642,8 +1639,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     backgroundColor: tp.fill(0.05),
   },
   dateFilterLabel: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 13,
   },
   updatingPill: {
     position: 'absolute',
@@ -1659,7 +1655,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderWidth: 1,
     elevation: 3,
   },
-  updatingText: { fontSize: 12, fontWeight: '600' },
+  updatingText: { fontFamily: 'Urbanist-SemiBold', fontSize: 12 },
   dateFilterDropdown: {
     position: 'absolute',
     top: 180,
@@ -1708,8 +1704,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   loadMoreBtnText: {
     color: '#FFF',
-    fontSize: 13,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 13,
   },
   emptyState: {
     flex: 1,
@@ -1718,8 +1713,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     paddingHorizontal: 40,
   },
   emptyTitle: {
-    fontSize: 20,
-    fontWeight: '700',
+    fontFamily: 'Poppins-SemiBold', fontSize: 20,
     marginTop: 16,
     marginBottom: 8,
   },
@@ -1736,8 +1730,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   emptyCreateBtnText: {
     color: '#FFF',
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
   },
   fab: {
     position: 'absolute',
@@ -1763,8 +1756,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     maxHeight: '85%',
   },
   filterLabel: {
-    fontSize: 11,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     marginBottom: 8,
@@ -1787,16 +1779,14 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     alignItems: 'center',
   },
   modalTitle: {
-    fontSize: 16,
-    fontWeight: '900',
+    fontFamily: 'Urbanist-Bold', fontSize: 16,
     textTransform: 'uppercase',
     letterSpacing: 1,
   },
   modalForm: { flex: 1 },
   field: { marginBottom: 20 },
   label: {
-    fontSize: 11,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     textTransform: 'uppercase',
     letterSpacing: 1,
     marginBottom: 8,
@@ -1827,8 +1817,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderWidth: 1,
   },
   chipText: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 12,
   },
   mediaPlaceholder: {
     height: 100,
@@ -1840,8 +1829,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     gap: 8,
   },
   mediaPlaceholderText: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
   },
   mediaPreview: {
     height: 160,
@@ -1866,8 +1854,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   errorText: {
     color: '#EF4444',
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
     textAlign: 'center',
     marginBottom: 16,
   },
@@ -1887,8 +1874,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   submitBtnText: {
     color: '#FFF',
-    fontSize: 15,
-    fontWeight: '900',
+    fontFamily: 'Urbanist-Bold', fontSize: 15,
     textTransform: 'uppercase',
     letterSpacing: 1,
   },
@@ -1897,8 +1883,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     paddingVertical: 60,
   },
   successText: {
-    fontSize: 22,
-    fontWeight: '900',
+    fontFamily: 'Poppins-SemiBold', fontSize: 22,
     marginTop: 20,
     marginBottom: 8,
   },
@@ -1913,15 +1898,15 @@ const useStyles = createThemedStyles(makeStyles);
 const tl = StyleSheet.create({
   activeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   activeChip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 999, backgroundColor: '#E6EEF0' },
-  activeText: { fontFamily: OF.body, fontWeight: '700', fontSize: 12.5, color: OC.primaryDark, maxWidth: 180 },
+  activeText: { fontFamily: 'Urbanist-Bold', fontSize: 13, color: OC.primaryDark, maxWidth: 180 },
   sheetChip: { paddingHorizontal: 14, height: 36, justifyContent: 'center', borderRadius: 999, backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#E2E8F0' },
   sheetChipOn: { backgroundColor: OC.navy, borderColor: OC.navy },
-  sheetChipText: { fontFamily: OF.body, fontWeight: '700', fontSize: 13, color: OC.textMuted },
+  sheetChipText: { fontFamily: 'Urbanist-Bold', fontSize: 13, color: OC.textMuted },
   head: { paddingHorizontal: 20, paddingBottom: 12, gap: 14, backgroundColor: OC.bg },
   headRow: { flexDirection: 'row', alignItems: 'center' },
   round: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', ...shadowCard },
   title: { fontFamily: OF.display, fontSize: 24, lineHeight: 30, color: OC.text },
-  sub: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.textMuted },
+  sub: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted },
   tab: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, borderRadius: 14, paddingLeft: 14, paddingRight: 8, backgroundColor: '#fff', borderWidth: 1, borderColor: OC.hairline },
   tabOn: { backgroundColor: OC.navy, borderColor: OC.navy },
   tabText: { fontFamily: OF.display, fontSize: 13, color: OC.text },
@@ -1930,9 +1915,9 @@ const tl = StyleSheet.create({
   pillRow: { flexDirection: 'row', gap: 10 },
   pill: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, borderRadius: 14, paddingHorizontal: 12, backgroundColor: '#fff', borderWidth: 1, borderColor: OC.hairline },
   pillOn: { borderColor: OC.primary, backgroundColor: '#F2F6F7' },
-  pillText: { flex: 1, fontFamily: OF.body, fontWeight: '700', fontSize: 12.5, color: OC.textMuted },
+  pillText: { flex: 1, fontFamily: 'Urbanist-Bold', fontSize: 13, color: OC.textMuted },
   drop: { position: 'absolute', zIndex: 100, width: 230, backgroundColor: '#fff', borderRadius: 16, paddingVertical: 6, ...shadowCard, elevation: 8 },
   dropRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 11 },
   dropRowOn: { backgroundColor: '#F2F6F7' },
-  dropText: { fontFamily: OF.body, fontWeight: '600', fontSize: 13.5, color: OC.textMuted },
+  dropText: { fontFamily: OF.body, fontSize: 14, color: OC.textMuted },
 });

@@ -64,23 +64,23 @@ export default function InvoiceQueue({ orgId, view, refreshKey, onOpen, header }
         <Card onPress={() => onOpen(i.id)}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             <View style={{ flex: 1, paddingRight: 8 }}>
-              <Text style={{ color: p.text, fontWeight: '800', fontSize: 14 }}>{i.invoice_number ?? '(no number)'}</Text>
-              <Text style={{ color: p.muted, fontSize: 11 }}>{shortDate(i.invoice_date)}</Text>
+              <Text style={{ color: p.text, fontFamily: 'Urbanist-Bold', fontSize: 14 }}>{i.invoice_number ?? '(no number)'}</Text>
+              <Text style={{ color: p.muted, fontFamily: 'Urbanist-Regular', fontSize: 11 }}>{shortDate(i.invoice_date)}</Text>
             </View>
             <View style={{ alignItems: 'flex-end' }}>
-              <Text style={{ color: p.text, fontWeight: '700', fontSize: 14 }}>{inr(i.invoice_total)}</Text>
-              <Text style={{ color: p.muted, fontSize: 11 }}>PO {inr(i.po?.po_amount)}</Text>
+              <Text style={{ color: p.text, fontFamily: 'Urbanist-Bold', fontSize: 14 }}>{inr(i.invoice_total)}</Text>
+              <Text style={{ color: p.muted, fontFamily: 'Urbanist-Regular', fontSize: 11 }}>PO {inr(i.po?.po_amount)}</Text>
             </View>
           </View>
-          <Text style={{ color: p.text, fontSize: 13, marginTop: 8 }}>{i.po?.po_number}</Text>
-          <Text style={{ color: p.muted, fontSize: 11 }} numberOfLines={1}>{i.po?.vendor_name}</Text>
+          <Text style={{ color: p.text, fontFamily: 'Urbanist-Regular', fontSize: 13, marginTop: 8 }}>{i.po?.po_number}</Text>
+          <Text style={{ color: p.muted, fontFamily: 'Urbanist-Regular', fontSize: 11 }} numberOfLines={1}>{i.po?.vendor_name}</Text>
           <View style={[s.row, { marginTop: 8 }]}>
             <Pill tone={matchTone(i.match_status)}>{['pending', 'processing'].includes(i.extraction_status) ? 'Reading…' : label(i.match_status)}</Pill>
             {i.review_status !== 'pending' && <Pill tone={reviewTone(i.review_status)}>{label(i.review_status)}</Pill>}
-            {i.blocking_issues > 0 && <Text style={{ color: red, fontSize: 11, fontWeight: '700', marginBottom: 4 }}>{i.blocking_issues} blocking</Text>}
+            {i.blocking_issues > 0 && <Text style={{ color: red, fontFamily: 'Urbanist-Bold', fontSize: 11, marginBottom: 4 }}>{i.blocking_issues} blocking</Text>}
           </View>
-          {i.extraction_status === 'failed' && <Text style={{ color: red, fontSize: 11 }}>Could not read the file</Text>}
-          <Text style={{ color: p.subtext, fontSize: 11, marginTop: 4 }}>
+          {i.extraction_status === 'failed' && <Text style={{ color: red, fontFamily: 'Urbanist-Regular', fontSize: 11 }}>Could not read the file</Text>}
+          <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 4 }}>
             Received {shortDate(i.submitted_at)} · {i.submitted_via === 'vendor_link' ? 'Vendor link' : 'Internal'}
           </Text>
         </Card>

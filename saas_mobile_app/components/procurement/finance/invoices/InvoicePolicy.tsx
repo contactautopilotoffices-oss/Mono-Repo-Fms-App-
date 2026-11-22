@@ -20,8 +20,8 @@ function RoleBox({ k, title, hint, roles, choices, canEdit, onToggle }) {
   const p = usePalette();
   return (
     <View style={{ marginBottom: 12 }}>
-      <Text style={{ color: p.subtext, fontSize: 12, fontWeight: '800' }}>{title}</Text>
-      <Text style={{ color: p.muted, fontSize: 11, marginBottom: 6 }}>{hint}</Text>
+      <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Bold', fontSize: 12 }}>{title}</Text>
+      <Text style={{ color: p.muted, fontFamily: 'Urbanist-Regular', fontSize: 11, marginBottom: 6 }}>{hint}</Text>
       <View style={s.row}>
         {choices.map((r) => <Chip key={r} small label={ROLE_NAMES[r] ?? r} active={roles.includes(r)} disabled={!canEdit} onPress={() => onToggle(k, r)} />)}
       </View>
@@ -66,7 +66,7 @@ export default function InvoicePolicy({ orgId, canEdit, onSaved, header }: { org
       {header}
       {!st ? (error ? <ErrorLine message={error} /> : <Loading />) : (
         <View>
-          <Text style={{ color: p.subtext, fontSize: 13, marginBottom: 14 }}>These rules apply to every new check and decision. Each save creates a new policy version, and every decision records the version it was made under. Version now: <Text style={{ fontWeight: '800', color: p.text }}>{st.policy_version}</Text>.</Text>
+          <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 13, marginBottom: 14 }}>These rules apply to every new check and decision. Each save creates a new policy version, and every decision records the version it was made under. Version now: <Text style={{ fontWeight: '800', color: p.text }}>{st.policy_version}</Text>.</Text>
 
           <SectionTitle>Fast-track approval</SectionTitle>
           <RoleBox k="approver_roles" title="Who can decide a request" hint="Nobody can ever decide a request they raised themselves." roles={st.approver_roles} choices={choices} canEdit={canEdit} onToggle={toggleRole} />
@@ -74,7 +74,7 @@ export default function InvoicePolicy({ orgId, canEdit, onSaved, header }: { org
           <RoleBox k="escalation_roles" title="Who can approve above the limit, and waive an invoice by policy" hint="Keep this to your most senior roles." roles={st.escalation_roles} choices={choices} canEdit={canEdit} onToggle={toggleRole} />
           <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
             <Switch value={!!st.evidence_required} disabled={!canEdit} onValueChange={(v) => set('evidence_required', v)} trackColor={{ true: ACCENT }} />
-            <Text style={{ color: p.text, fontSize: 13, marginLeft: 8, flex: 1 }}>Require evidence with every request</Text>
+            <Text style={{ color: p.text, fontFamily: 'Urbanist-Regular', fontSize: 13, marginLeft: 8, flex: 1 }}>Require evidence with every request</Text>
           </View>
           <Field label="Days to receive the invoice after a fast-track payment" {...num('doc_deadline_days')} />
 
@@ -97,7 +97,7 @@ export default function InvoicePolicy({ orgId, canEdit, onSaved, header }: { org
           <ErrorLine message={error} />
           {canEdit
             ? <Btn label={busy ? 'Saving…' : saved ? 'Saved' : 'Save policy'} onPress={save} disabled={busy} loading={busy} />
-            : <Text style={{ color: p.muted, fontSize: 12 }}>Only super admins can change this policy.</Text>}
+            : <Text style={{ color: p.muted, fontFamily: 'Urbanist-Regular', fontSize: 12 }}>Only super admins can change this policy.</Text>}
         </View>
       )}
     </ScrollView>

@@ -183,8 +183,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   name: {
-    fontSize: 15,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 15,
     flexShrink: 1,
   },
   loadBadge: {
@@ -193,8 +192,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   loadText: {
-    fontSize: 9,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     textTransform: 'uppercase',
   },
   metaRow: {
@@ -204,15 +202,13 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   team: {
-    fontSize: 10,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     flexShrink: 1,
   },
   offShift: {
-    fontSize: 9,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     marginLeft: 6,
   },
   counts: {
@@ -220,8 +216,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   countText: {
-    fontSize: 10,
-    fontWeight: '900',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
   },
   zones: {
     marginTop: 12,
@@ -239,8 +234,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 3,
     left: 8,
-    fontSize: 8,
-    fontWeight: '900',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     letterSpacing: 0.5,
   },
   zoneTickets: {
@@ -249,6 +243,6 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   zoneEmpty: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
   },
 });

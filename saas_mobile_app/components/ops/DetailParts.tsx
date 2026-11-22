@@ -345,7 +345,7 @@ export function ApprovalCard({
               <Text style={[d.pillText, { color: '#6D28D9' }]}>NEEDS APPROVAL</Text>
             </View>
           </View>
-          <Text style={[d.rowTitle, { fontSize: 15.5, marginTop: 8 }]} numberOfLines={2}>
+          <Text style={[d.rowTitle, { fontSize: 16, marginTop: 8 }]} numberOfLines={2}>
             {item.title}
           </Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
@@ -443,30 +443,30 @@ const d = StyleSheet.create({
   ringOuter: { position: 'absolute', right: -50, top: -50, width: 220, height: 220, borderRadius: 110, borderWidth: 26, borderColor: 'rgba(255,255,255,0.06)' },
   ringInner: { position: 'absolute', right: -6, top: -6, width: 132, height: 132, borderRadius: 66, backgroundColor: 'rgba(0,0,0,0.12)' },
   darkTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  darkLabel: { fontFamily: OF.body, fontWeight: '600', fontSize: 13, color: OC.heroMuted },
+  darkLabel: { fontFamily: OF.body, fontSize: 13, color: OC.heroMuted },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: OR.pill, paddingHorizontal: 11, paddingVertical: 5 },
   chipText: { fontFamily: OF.displayMedium, fontSize: 12, color: '#fff' },
   bigRow: { flexDirection: 'row', alignItems: 'flex-end', marginTop: 12 },
   big: { fontFamily: OF.display, fontSize: 34, lineHeight: 40, color: '#fff' },
-  bigUnit: { fontFamily: OF.body, fontWeight: '600', fontSize: 13.5, color: OC.heroMuted, marginLeft: 8, marginBottom: 7 },
-  stats: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, marginTop: 8 },
-  colLabel: { fontFamily: OF.body, fontWeight: '600', fontSize: 12, color: OC.heroMuted },
-  colValue: { fontFamily: OF.display, fontSize: 19, marginTop: 2 },
+  bigUnit: { fontFamily: OF.body, fontSize: 14, color: OC.heroMuted, marginLeft: 8, marginBottom: 7 },
+  stats: { fontFamily: OF.body, fontSize: 13, marginTop: 8 },
+  colLabel: { fontFamily: OF.body, fontSize: 12, color: OC.heroMuted },
+  colValue: { fontFamily: OF.display, fontSize: 20, marginTop: 2 },
   box: { flex: 1, backgroundColor: 'rgba(255,255,255,0.07)', borderRadius: 14, padding: 12 },
-  axis: { fontFamily: OF.body, fontWeight: '600', fontSize: 10.5, color: OC.heroMuted },
+  axis: { fontFamily: OF.body, fontSize: 11, color: OC.heroMuted },
   group: { backgroundColor: '#fff', borderRadius: 22, ...shadowCard },
   sep: { borderTopWidth: 1, borderTopColor: OC.hairline, marginHorizontal: 14 },
   secRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: -4 },
   secTitle: { fontFamily: OF.display, fontSize: 16, color: OC.text },
-  secRight: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.primaryDark },
+  secRight: { fontFamily: OF.body, fontSize: 13, color: OC.primaryDark },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 13 },
   rowTitle: { fontFamily: OF.display, fontSize: 14, color: OC.text },
-  rowSub: { fontFamily: OF.body, fontWeight: '600', fontSize: 12, color: OC.textMuted, marginTop: 2 },
+  rowSub: { fontFamily: OF.body, fontSize: 12, color: OC.textMuted, marginTop: 2 },
   rowValue: { fontFamily: OF.display, fontSize: 15 },
   iconBox: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   pill: { borderRadius: OR.pill, paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1, marginLeft: 8 },
-  pillText: { fontFamily: OF.display, fontSize: 10.5, letterSpacing: 0.4 },
-  action: { fontFamily: OF.body, fontWeight: '600', fontSize: 13, color: OC.primaryDark, marginLeft: 8 },
+  pillText: { fontFamily: OF.display, fontSize: 11, letterSpacing: 0.4 },
+  action: { fontFamily: OF.body, fontSize: 13, color: OC.primaryDark, marginLeft: 8 },
   call: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', ...shadowCard },
   amount: { fontFamily: OF.display, fontSize: 16, color: OC.text, marginLeft: 8 },
   btn: { flex: 1, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
@@ -477,5 +477,5 @@ const d = StyleSheet.create({
   toastText: { flex: 1, fontFamily: OF.display, fontSize: 13, color: OC.successText },
   tank: { width: 64, height: 76, borderRadius: 14, borderWidth: 2, borderColor: '#DCE3E8', overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' },
   tankPct: { fontFamily: OF.display, fontSize: 14, color: OC.text },
-  tankLabel: { fontFamily: OF.body, fontWeight: '600', fontSize: 12, color: OC.text, marginTop: 8 },
+  tankLabel: { fontFamily: OF.body, fontSize: 12, color: OC.text, marginTop: 8 },
 });

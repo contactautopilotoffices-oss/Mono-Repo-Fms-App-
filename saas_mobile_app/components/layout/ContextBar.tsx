@@ -109,8 +109,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   crumbText: {
-    fontSize: 11,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 11,
     color: '#94A3B8',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
@@ -133,8 +132,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#10B981',
   },
   statusText: {
-    fontSize: 9,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: '#94A3B8',
     textTransform: 'uppercase',
     letterSpacing: 1,

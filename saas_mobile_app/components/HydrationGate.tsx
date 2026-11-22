@@ -140,7 +140,7 @@ const styles = StyleSheet.create({
   loaderText: {
     marginTop: 16,
     color: '#8A8A8A',
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
   },
 });
 

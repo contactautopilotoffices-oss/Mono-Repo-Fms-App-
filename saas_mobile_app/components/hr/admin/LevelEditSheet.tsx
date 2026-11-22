@@ -231,9 +231,9 @@ export default function LevelEditSheet({
 
 const styles = StyleSheet.create({
   option: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 10, padding: 11 },
-  optionText: { flex: 1, fontSize: 13.5, fontWeight: '600' },
+  optionText: { flex: 1, fontFamily: 'Urbanist-SemiBold', fontSize: 14 },
   units: { flex: 1, flexDirection: 'row', borderWidth: 1, borderRadius: 10, padding: 3, gap: 3 },
   unit: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 38, borderRadius: 8, paddingHorizontal: 4 },
-  unitText: { fontSize: 12, fontWeight: '700' },
-  err: { fontSize: 12, fontWeight: '600' },
+  unitText: { fontFamily: 'Urbanist-Bold', fontSize: 12 },
+  err: { fontFamily: 'Urbanist-SemiBold', fontSize: 12 },
 });

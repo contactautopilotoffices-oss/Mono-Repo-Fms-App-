@@ -92,7 +92,7 @@ export function StatusDot({ label, color, size = 12 }: { label: string; color: s
   return (
     <View style={s.dotRow}>
       <View style={[s.dot, { backgroundColor: color }]} />
-      <Text style={{ color: fg, fontSize: size, fontWeight: '800' }}>{label}</Text>
+      <Text style={{ color: fg, fontFamily: 'Urbanist-Bold', fontSize: size }}>{label}</Text>
     </View>
   );
 }
@@ -121,7 +121,7 @@ export function PoApprovalLine({ status }: { status?: string | null }) {
         : m.tone === 'red'
           ? isDark ? '#F87171' : '#DC2626'
           : colors.textTertiary;
-  return <Text style={{ color, fontSize: 11, fontWeight: '600' }}>{m.label}</Text>;
+  return <Text style={{ color, fontFamily: 'Urbanist-SemiBold', fontSize: 11 }}>{m.label}</Text>;
 }
 
 export function PoCard({ title, right, children, style, padded = true }: any) {
@@ -156,8 +156,8 @@ export const s = StyleSheet.create({
   dot: { width: 7, height: 7, borderRadius: 4 },
   card: { borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 12 },
   cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, gap: 8 },
-  cardTitle: { fontSize: 11, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase', flexShrink: 1 },
+  cardTitle: { fontFamily: 'Urbanist-Bold', fontSize: 11, letterSpacing: 0.6, textTransform: 'uppercase', flexShrink: 1 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, paddingVertical: 4 },
-  rowLabel: { fontSize: 13, flexShrink: 0, maxWidth: '45%' },
-  rowValue: { fontSize: 13, flex: 1, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  rowLabel: { fontFamily: 'Urbanist-Regular', fontSize: 13, flexShrink: 0, maxWidth: '45%' },
+  rowValue: { fontFamily: 'Urbanist-Regular', fontSize: 13, flex: 1, textAlign: 'right', fontVariant: ['tabular-nums'] },
 });

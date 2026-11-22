@@ -62,7 +62,7 @@ export default function OpsApprovalsScreen() {
               onReject={() => flow.start(it, 'reject')}
             />
           ))}
-          {items.length === 0 ? <Text style={{ fontFamily: OF.body, fontWeight: '600', color: OC.textMuted, textAlign: 'center' }}>Nothing in this list.</Text> : null}
+          {items.length === 0 ? <Text style={{ fontFamily: OF.body, color: OC.textMuted, textAlign: 'center' }}>Nothing in this list.</Text> : null}
         </>
       ) : null}
       {flow.sheet}

@@ -196,7 +196,7 @@ const styles = StyleSheet.create({
   fileName: { fontFamily: 'Urbanist-Regular', fontSize: 12, marginBottom: 8 },
   stats: { flexDirection: 'row', gap: 28 },
   stat: { alignItems: 'flex-start' },
-  statValue: { fontFamily: 'Poppins-Bold', fontSize: 22 },
+  statValue: { fontFamily: 'Poppins-SemiBold', fontSize: 22 },
   statLabel: { fontFamily: 'Urbanist-Regular', fontSize: 12 },
   note: { fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 8, lineHeight: 17 },
   filters: { flexDirection: 'row', gap: 8, marginBottom: 12 },
@@ -216,6 +216,6 @@ const styles = StyleSheet.create({
   btnGhost: { borderWidth: 1, flex: 1 },
   btnGhostText: { fontFamily: 'Poppins-Medium', fontSize: 14 },
   btnPrimary: { flex: 2 },
-  btnPrimaryText: { color: '#FFFFFF', fontFamily: 'Poppins-Bold', fontSize: 14 },
+  btnPrimaryText: { color: '#FFFFFF', fontFamily: 'Poppins-SemiBold', fontSize: 14 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 });

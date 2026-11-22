@@ -180,8 +180,7 @@ const styles = StyleSheet.create({
   },
   titleText: {
     color: '#FFF',
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
   },
   timestampBadge: {
     flexDirection: 'row',
@@ -196,8 +195,7 @@ const styles = StyleSheet.create({
   },
   timestampText: {
     color: '#FFF',
-    fontSize: 11,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 11,
     fontVariant: ['tabular-nums'],
   },
   iconBtn: {

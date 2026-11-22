@@ -81,12 +81,12 @@ export const OF = {
 
 export const OT = {
   hero: { fontFamily: OF.display, fontSize: 28, lineHeight: 34 },
-  title: { fontFamily: OF.display, fontSize: 21, lineHeight: 27 },
+  title: { fontFamily: OF.display, fontSize: 22, lineHeight: 27 },
   cardTitle: { fontFamily: OF.display, fontSize: 15, lineHeight: 20 },
   section: { fontFamily: OF.display, fontSize: 14, lineHeight: 19 },
-  body: { fontFamily: OF.body, fontSize: 13, lineHeight: 18, fontWeight: '600' as const },
-  meta: { fontFamily: OF.body, fontSize: 11, lineHeight: 15, fontWeight: '600' as const },
-  badge: { fontFamily: OF.display, fontSize: 10.5, lineHeight: 14, letterSpacing: 0.3 },
+  body: { fontFamily: OF.body, fontSize: 13, lineHeight: 18 },
+  meta: { fontFamily: OF.body, fontSize: 11, lineHeight: 15 },
+  badge: { fontFamily: OF.display, fontSize: 11, lineHeight: 14, letterSpacing: 0.3 },
 } as const;
 
 /** Spacing 4/8/12/16/24 and radius 8/12/16/20/999 (00_02). */

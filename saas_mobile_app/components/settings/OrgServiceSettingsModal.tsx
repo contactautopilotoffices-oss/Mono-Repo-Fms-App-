@@ -480,7 +480,7 @@ export default function OrgServiceSettingsModal({ visible, organizationId, organ
 const styles = StyleSheet.create({
   container: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1 },
-  headerTitle: { fontSize: 18, fontFamily: 'Poppins-Bold' },
+  headerTitle: { fontSize: 18, fontFamily: 'Poppins-SemiBold' },
   tabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 12 },
   tab: { flex: 1, paddingVertical: 9, borderRadius: 12, alignItems: 'center', backgroundColor: 'rgba(112,143,150,0.1)' },
   tabText: { fontSize: 12, fontFamily: 'Urbanist-Bold' },
@@ -501,5 +501,5 @@ const styles = StyleSheet.create({
   input: { height: 46, borderRadius: 12, borderWidth: 1, paddingHorizontal: 14, fontSize: 14 },
   footer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 16, paddingTop: 12, borderTopWidth: 1 },
   saveBtn: { paddingVertical: 14, borderRadius: 14, backgroundColor: '#4F6E75', alignItems: 'center', justifyContent: 'center' },
-  saveText: { fontSize: 14, fontWeight: '700', color: '#fff' },
+  saveText: { fontFamily: 'Urbanist-Bold', fontSize: 14, color: '#fff' },
 });

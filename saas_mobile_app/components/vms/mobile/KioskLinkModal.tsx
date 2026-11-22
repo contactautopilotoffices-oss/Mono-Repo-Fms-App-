@@ -242,7 +242,7 @@ const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', alignItems: 'center', padding: 20 },
   card: { width: '100%', maxWidth: 380, borderRadius: 20, borderWidth: 1, padding: 20 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
-  title: { fontSize: 18, fontFamily: 'Poppins-Bold' },
+  title: { fontSize: 18, fontFamily: 'Poppins-SemiBold' },
   blurb: { fontSize: 12, fontFamily: 'Urbanist-Medium', marginBottom: 14, lineHeight: 17 },
   qrWrap: { alignSelf: 'center', padding: 8, backgroundColor: '#FFFFFF', borderRadius: 12 },
   qrPlaceholder: { width: 220, height: 220, alignItems: 'center', justifyContent: 'center', padding: 12 },

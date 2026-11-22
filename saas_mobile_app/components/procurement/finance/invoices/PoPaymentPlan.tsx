@@ -106,7 +106,7 @@ export default function PoPaymentPlan({ orgId, poId, poNumber, onClose, onChange
 
     body = (
       <View>
-        <Text style={{ color: p.subtext, fontSize: 13, marginBottom: 6 }}>{d.po.vendor_name} · {d.po.project_name ?? '—'} · PO {inr(d.po.po_amount)}{basicTotal ? ` (basic ${inr(basicTotal)})` : ''}</Text>
+        <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 13, marginBottom: 6 }}>{d.po.vendor_name} · {d.po.project_name ?? '—'} · PO {inr(d.po.po_amount)}{basicTotal ? ` (basic ${inr(basicTotal)})` : ''}</Text>
         <View style={[s.row, { marginBottom: 8 }]}>
           {d.schedule ? <Pill tone={confirmed ? 'green' : 'amber'}>{confirmed ? 'Confirmed' : 'Draft, not confirmed'}</Pill> : <Pill tone={noTerms ? 'grey' : 'amber'}>{noTerms ? 'No terms found' : 'Proposed from the PO terms'}</Pill>}
           {d.schedule?.source === 'manual' && <Pill tone="blue">Set by Purchase</Pill>}
@@ -116,8 +116,8 @@ export default function PoPaymentPlan({ orgId, poId, poNumber, onClose, onChange
         {picked && (
           <View style={{ borderWidth: 1, borderColor: ACCENT, borderRadius: 14, padding: 12, marginBottom: 12 }}>
             <SectionTitle>Mark this payment due</SectionTitle>
-            <Text style={{ color: p.text, fontSize: 13, marginBottom: 6 }}><Text style={{ fontWeight: '800' }}>{picked.percent}% · {inr(picked.amount)}</Text> — {picked.label}</Text>
-            <Text style={{ color: p.subtext, fontSize: 12, marginBottom: 8 }}>This tells Accounts the payment is due. It does not create or approve a payment; Accounts raises and aligns it in the Payment Tracker.</Text>
+            <Text style={{ color: p.text, fontFamily: 'Urbanist-Regular', fontSize: 13, marginBottom: 6 }}><Text style={{ fontWeight: '800' }}>{picked.percent}% · {inr(picked.amount)}</Text> — {picked.label}</Text>
+            <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginBottom: 8 }}>This tells Accounts the payment is due. It does not create or approve a payment; Accounts raises and aligns it in the Payment Tracker.</Text>
             {picked.due_early && <Note tone="amber">This stage is not recorded as reached yet, so it will be flagged as marked early. A reason is required.</Note>}
             <Field label={picked.due_early ? 'Reason (required)' : 'Note for Accounts (optional)'} value={note} onChangeText={setNote} />
             <ErrorLine message={error} />
@@ -131,11 +131,11 @@ export default function PoPaymentPlan({ orgId, poId, poNumber, onClose, onChange
 
         {!!warnings.length && (
           <Note tone="amber">
-            <Text style={{ color: t(WARN), fontSize: 12, fontWeight: '800' }}>⚠ Check before confirming</Text>
-            {warnings.map((w, i) => <Text key={i} style={{ color: p.subtext, fontSize: 12, marginTop: 2 }}>• {w}</Text>)}
+            <Text style={{ color: t(WARN), fontFamily: 'Urbanist-Bold', fontSize: 12 }}>⚠ Check before confirming</Text>
+            {warnings.map((w, i) => <Text key={i} style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 2 }}>• {w}</Text>)}
           </Note>
         )}
-        {!!notes.length && <View style={{ marginBottom: 10 }}>{notes.map((w, i) => <Text key={i} style={{ color: p.muted, fontSize: 12 }}>{w}</Text>)}</View>}
+        {!!notes.length && <View style={{ marginBottom: 10 }}>{notes.map((w, i) => <Text key={i} style={{ color: p.muted, fontFamily: 'Urbanist-Regular', fontSize: 12 }}>{w}</Text>)}</View>}
 
         {/* the timeline */}
         {!editing && !noTerms && (
@@ -153,13 +153,13 @@ export default function PoPaymentPlan({ orgId, poId, poNumber, onClose, onChange
                     <Ionicons name={isDue ? 'checkmark-circle' : reached ? 'time-outline' : 'ellipse-outline'} size={20} color={isDue ? t(SUCCESS) : reached ? t(ACCENT) : p.muted} style={{ marginTop: 1 }} />
                     <View style={{ flex: 1, marginLeft: 10 }}>
                       <View style={s.row}>
-                        <Text style={{ color: p.text, fontSize: 13, fontWeight: '800', marginRight: 6, marginBottom: 4 }}>{m.percent}% · {inr(m.amount)}</Text>
+                        <Text style={{ color: p.text, fontFamily: 'Urbanist-Bold', fontSize: 13, marginRight: 6, marginBottom: 4 }}>{m.percent}% · {inr(m.amount)}</Text>
                         <Pill>{TRIGGER_LABEL[m.trigger]}{m.trigger === 'on_progress' ? ` ${m.progress_pct}%` : ''}</Pill>
                         {m.basis === 'gst' && <Pill tone="blue">GST</Pill>}
-                        {m.due_within_days != null && <Text style={{ color: p.muted, fontSize: 11, marginBottom: 4 }}>within {m.due_within_days} days</Text>}
+                        {m.due_within_days != null && <Text style={{ color: p.muted, fontFamily: 'Urbanist-Regular', fontSize: 11, marginBottom: 4 }}>within {m.due_within_days} days</Text>}
                       </View>
-                      <Text style={{ color: p.subtext, fontSize: 12 }}>{m.label}</Text>
-                      <Text style={{ color: p.muted, fontSize: 11, marginTop: 4 }}>
+                      <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12 }}>{m.label}</Text>
+                      <Text style={{ color: p.muted, fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 4 }}>
                         {isDue ? <Text style={{ color: t(SUCCESS), fontWeight: '800' }}>Marked due{m.due_early ? ' early' : ''}. Accounts has been told.</Text>
                           : reached ? `Reached ${shortDate(m.reached.date)}${clickable ? ' · tap to mark it due' : ''}`
                             : m.reached?.auto === false ? 'Not tracked automatically' : 'Waiting for this to be recorded'}
@@ -167,7 +167,7 @@ export default function PoPaymentPlan({ orgId, poId, poNumber, onClose, onChange
                     </View>
                   </TouchableOpacity>
                   {isDue && m.id && d.can_edit && (
-                    <LinkText label="Undo “due” (lets you change the schedule)" disabled={busy} style={{ marginLeft: 40, marginTop: 4, fontSize: 11 }}
+                    <LinkText label="Undo “due” (lets you change the schedule)" disabled={busy} style={{ marginLeft: 40, marginTop: 4, fontFamily: 'Urbanist-Regular', fontSize: 11 }}
                       onPress={() => run(async () => { await milestoneAction(orgId, m.id, { action: 'reopen' }); })} />
                   )}
                 </View>
@@ -183,13 +183,13 @@ export default function PoPaymentPlan({ orgId, poId, poNumber, onClose, onChange
               </View>
             )}
             {confirmed && d.can_edit && <LinkText label="Change the schedule" onPress={() => startEdit(shown)} style={{ marginTop: 4 }} />}
-            {!d.can_edit && !confirmed && <Text style={{ color: p.muted, fontSize: 12, marginTop: 4 }}>Only Purchase can confirm or change this.</Text>}
+            {!d.can_edit && !confirmed && <Text style={{ color: p.muted, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 4 }}>Only Purchase can confirm or change this.</Text>}
           </View>
         )}
 
         {noTerms && !editing && (
           <View style={{ marginBottom: 14 }}>
-            <Text style={{ color: p.subtext, fontSize: 13, marginBottom: 8 }}>The PO text has no payment percentages. {d.can_edit ? 'Pick a standard plan to start from, then adjust it.' : 'Purchase needs to set one.'}</Text>
+            <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 13, marginBottom: 8 }}>The PO text has no payment percentages. {d.can_edit ? 'Pick a standard plan to start from, then adjust it.' : 'Purchase needs to set one.'}</Text>
             {d.can_edit && (
               <View style={[s.row, { gap: 8 }]}>
                 {d.presets.map((pr) => <SmallBtn key={pr.key} label={pr.label} onPress={() => fromPreset(pr.key)} />)}
@@ -204,7 +204,7 @@ export default function PoPaymentPlan({ orgId, poId, poNumber, onClose, onChange
           <View style={{ marginBottom: 14 }}>
             <SectionTitle>Edit the schedule</SectionTitle>
             <View style={[s.row, { marginBottom: 8 }]}>
-              <Text style={{ color: p.muted, fontSize: 12, marginRight: 8 }}>Start from:</Text>
+              <Text style={{ color: p.muted, fontFamily: 'Urbanist-Regular', fontSize: 12, marginRight: 8 }}>Start from:</Text>
               {d.presets.map((pr) => <LinkText key={pr.key} label={pr.label} onPress={() => fromPreset(pr.key)} style={{ marginRight: 10 }} />)}
             </View>
             {editing.map((m, i) => {
@@ -213,18 +213,18 @@ export default function PoPaymentPlan({ orgId, poId, poNumber, onClose, onChange
               return (
                 <View key={i} style={{ borderWidth: 1, borderColor: p.border, borderRadius: 12, padding: 10, marginBottom: 8 }}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                    <Text style={{ color: p.muted, fontSize: 11, fontWeight: '700' }}>Milestone {i + 1}</Text>
+                    <Text style={{ color: p.muted, fontFamily: 'Urbanist-Bold', fontSize: 11 }}>Milestone {i + 1}</Text>
                     <SmallBtn icon="trash-outline" color={DANGER} onPress={() => setEditing((rows) => rows.filter((_, j) => j !== i))} />
                   </View>
                   <Field label="What it pays for" value={m.label} onChangeText={(v) => set({ label: v })} style={{ marginBottom: 8 }} />
-                  <Text style={{ color: p.subtext, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', marginBottom: 6 }}>Of</Text>
+                  <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Bold', fontSize: 11, textTransform: 'uppercase', marginBottom: 6 }}>Of</Text>
                   <View style={s.row}>{BASES.map(([k, l]) => <Chip key={k} small label={l} active={m.basis === k} onPress={() => set({ basis: k })} />)}</View>
                   <View style={{ flexDirection: 'row', gap: 8 }}>
                     <Field label="%" keyboardType="decimal-pad" value={String(m.percent ?? '')} style={{ flex: 1, marginBottom: 8 }}
                       onChangeText={(v) => { const pc = Number(v); set({ percent: v, ...(ref != null ? { amount: Math.round(ref * pc) / 100 } : {}) }); }} />
                     <Field label="Amount" keyboardType="decimal-pad" value={String(m.amount ?? '')} style={{ flex: 1.4, marginBottom: 8 }} onChangeText={(v) => set({ amount: v })} />
                   </View>
-                  <Text style={{ color: p.subtext, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', marginBottom: 6 }}>Payable when</Text>
+                  <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Bold', fontSize: 11, textTransform: 'uppercase', marginBottom: 6 }}>Payable when</Text>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                     {TRIGGERS.map((tr) => <Chip key={tr} small label={TRIGGER_LABEL[tr]} active={m.trigger === tr} onPress={() => set({ trigger: tr })} />)}
                   </ScrollView>
@@ -235,7 +235,7 @@ export default function PoPaymentPlan({ orgId, poId, poNumber, onClose, onChange
                 </View>
               );
             })}
-            <Text style={{ fontSize: 12, marginBottom: 10, color: Math.abs(pctSum - 100) < 0.01 ? p.muted : t(DANGER), fontWeight: Math.abs(pctSum - 100) < 0.01 ? '400' : '800' }}>
+            <Text style={{ fontFamily: Math.abs(pctSum - 100) < 0.01 ? 'Urbanist-Regular' : 'Urbanist-Bold', fontSize: 12, marginBottom: 10, color: Math.abs(pctSum - 100) < 0.01 ? p.muted : t(DANGER) }}>
               Payment percentages add to {Math.round(pctSum * 100) / 100}% (GST rows are not counted). They must add to 100%.
             </Text>
             <View style={{ gap: 8 }}>
@@ -253,20 +253,20 @@ export default function PoPaymentPlan({ orgId, poId, poNumber, onClose, onChange
         {(confirmed || !!d.schedule || !noTerms) && (
           <View style={{ marginBottom: 14 }}>
             <SectionTitle>Work on site</SectionTitle>
-            {d.progress.length === 0 ? <Text style={{ color: p.muted, fontSize: 12, marginBottom: 8 }}>Nothing recorded yet. Record each stage as it is reached: that date is what each milestone above waits for.</Text> : (
+            {d.progress.length === 0 ? <Text style={{ color: p.muted, fontFamily: 'Urbanist-Regular', fontSize: 12, marginBottom: 8 }}>Nothing recorded yet. Record each stage as it is reached: that date is what each milestone above waits for.</Text> : (
               <View style={{ borderLeftWidth: 2, borderLeftColor: p.border, marginLeft: 4, marginBottom: 10 }}>
                 {d.progress.map((x) => (
                   <View key={x.id} style={{ paddingLeft: 12, marginBottom: 8 }}>
                     <View style={{ position: 'absolute', left: -5, top: 6, width: 8, height: 8, borderRadius: 4, backgroundColor: ACCENT }} />
-                    <Text style={{ color: p.text, fontSize: 13, fontWeight: '800' }}>{x.kind === 'delivery' ? 'Material delivered' : `${x.progress_pct}% complete`}<Text style={{ color: p.muted, fontSize: 12, fontWeight: '400' }}> · {shortDate(x.recorded_on)}</Text></Text>
-                    {x.note ? <Text style={{ color: p.subtext, fontSize: 12 }}>{x.note}</Text> : null}
+                    <Text style={{ color: p.text, fontFamily: 'Urbanist-Bold', fontSize: 13 }}>{x.kind === 'delivery' ? 'Material delivered' : `${x.progress_pct}% complete`}<Text style={{ color: p.muted, fontFamily: 'Urbanist-Regular', fontSize: 12 }}> · {shortDate(x.recorded_on)}</Text></Text>
+                    {x.note ? <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12 }}>{x.note}</Text> : null}
                   </View>
                 ))}
               </View>
             )}
             {d.can_edit && (
               <View>
-                <Text style={{ color: p.subtext, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', marginBottom: 6 }}>What happened</Text>
+                <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Bold', fontSize: 11, textTransform: 'uppercase', marginBottom: 6 }}>What happened</Text>
                 <View style={s.row}>
                   <Chip small label="Work % complete" active={log.kind === 'progress'} onPress={() => setLog({ ...log, kind: 'progress' })} />
                   <Chip small label="Material delivered" active={log.kind === 'delivery'} onPress={() => setLog({ ...log, kind: 'delivery' })} />
@@ -283,7 +283,7 @@ export default function PoPaymentPlan({ orgId, poId, poNumber, onClose, onChange
         {!!d.terms_text && (
           <View style={{ marginBottom: 10 }}>
             <LinkText label={`${showTerms ? 'Hide' : 'Show'} the terms text on the PO`} color={p.subtext} onPress={() => setShowTerms((v) => !v)} />
-            {showTerms && <Text style={{ color: p.subtext, fontSize: 12, backgroundColor: p.input, borderRadius: 12, padding: 12, marginTop: 8 }}>{d.terms_text}</Text>}
+            {showTerms && <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, backgroundColor: p.input, borderRadius: 12, padding: 12, marginTop: 8 }}>{d.terms_text}</Text>}
           </View>
         )}
         {!shown.length && !editing && !noTerms && <Empty>No milestones.</Empty>}

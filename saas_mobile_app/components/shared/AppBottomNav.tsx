@@ -194,8 +194,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   navText: {
-    fontSize: 10,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     letterSpacing: 0.5,
   },
   navItemCenter: {

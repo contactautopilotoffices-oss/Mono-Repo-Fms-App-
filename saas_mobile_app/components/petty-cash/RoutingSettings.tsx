@@ -191,7 +191,7 @@ export default function RoutingSettings({ context, onSaved }: { context: PettyCa
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 16, fontWeight: '800' },
-  sub: { fontSize: 12, marginTop: 4, marginBottom: 12 },
-  hint: { fontSize: 11, marginTop: 4, marginBottom: 10, lineHeight: 16 },
+  title: { fontFamily: 'Urbanist-Bold', fontSize: 16 },
+  sub: { fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 4, marginBottom: 12 },
+  hint: { fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 4, marginBottom: 10, lineHeight: 16 },
 });

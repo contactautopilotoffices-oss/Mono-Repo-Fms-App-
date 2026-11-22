@@ -188,6 +188,6 @@ const c = StyleSheet.create({
   chipText: { fontFamily: OF.display, fontSize: 13, color: OC.text },
   foot: { flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: 16, paddingVertical: 14, gap: 10 },
   name: { fontFamily: OF.display, fontSize: 18, color: OC.text },
-  meta: { fontFamily: OF.body, fontWeight: '600', fontSize: 13.5, color: OC.textSoft, marginTop: 3 },
-  rate: { fontFamily: OF.body, fontWeight: '600', fontSize: 13, color: OC.textSoft, marginTop: 4 },
+  meta: { fontFamily: OF.body, fontSize: 14, color: OC.textSoft, marginTop: 3 },
+  rate: { fontFamily: OF.body, fontSize: 13, color: OC.textSoft, marginTop: 4 },
 });

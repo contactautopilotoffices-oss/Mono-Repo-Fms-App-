@@ -74,14 +74,12 @@ const makeKpiStyles = (tp: ThemedPalette) => StyleSheet.create({
     marginBottom: 8,
   },
   value: {
-        fontSize: 24,
-    fontWeight: '800',
+        fontFamily: 'Poppins-SemiBold', fontSize: 24,
     color: tp.text,
     marginTop: 4,
   },
   label: {
-        fontSize: 11,
-    fontWeight: '600',
+        fontFamily: 'Urbanist-SemiBold', fontSize: 11,
     color: tp.ink(0.55),
     marginTop: 4,
     textAlign: 'center',
@@ -206,9 +204,9 @@ export default function AnalyticsTab() {
 const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   container: { gap: 20 },
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12, paddingVertical: 80 },
-  loadingText: { fontSize: 13, fontWeight: '700', color: tp.ink(0.55) },
-  title: {  fontSize: 22, fontWeight: '900', color: tp.text, letterSpacing: -0.5 },
-  subtitle: {  fontSize: 13, color: tp.ink(0.5), marginTop: 4 },
+  loadingText: { fontFamily: 'Urbanist-Bold', fontSize: 13, color: tp.ink(0.55) },
+  title: {  fontFamily: 'Poppins-SemiBold', fontSize: 22, color: tp.text, letterSpacing: -0.5 },
+  subtitle: {  fontFamily: 'Urbanist-Regular', fontSize: 13, color: tp.ink(0.5), marginTop: 4 },
   kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   section: {
     backgroundColor: CARD_SURFACES.cardBg,
@@ -226,7 +224,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  sectionTitle: {  fontSize: 16, fontWeight: '900', color: tp.text },
+  sectionTitle: {  fontFamily: 'Urbanist-Bold', fontSize: 16, color: tp.text },
   searchRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -239,8 +237,8 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     paddingHorizontal: 12,
     marginBottom: 12,
   },
-  searchInput: { flex: 1, fontSize: 13, fontWeight: '500', color: tp.text, },
-  emptyText: { textAlign: 'center', color: tp.ink(0.45), fontSize: 13, padding: 32, },
+  searchInput: { flex: 1, fontFamily: 'Urbanist-Medium', fontSize: 13, color: tp.text },
+  emptyText: { textAlign: 'center', color: tp.ink(0.45), fontFamily: 'Urbanist-Regular', fontSize: 13, padding: 32 },
   userRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -249,11 +247,11 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: tp.line(0.06),
   },
-  rank: { fontSize: 13, fontWeight: '900', width: 32, },
-  userName: { fontSize: 13, fontWeight: '900', color: tp.text, },
-  userEmail: { fontSize: 11, color: tp.ink(0.45), },
+  rank: { fontFamily: 'Urbanist-Bold', fontSize: 13, width: 32 },
+  userName: { fontFamily: 'Urbanist-Bold', fontSize: 13, color: tp.text },
+  userEmail: { fontFamily: 'Urbanist-Regular', fontSize: 11, color: tp.ink(0.45) },
   statsCol: { alignItems: 'center', minWidth: 52 },
-  statValue: { fontSize: 13, fontWeight: '900', color: tp.ink(0.8), },
-  statLabel: { fontSize: 9, color: tp.ink(0.4), textTransform: 'uppercase', letterSpacing: 0.5, },
+  statValue: { fontFamily: 'Urbanist-Bold', fontSize: 13, color: tp.ink(0.8) },
+  statLabel: { fontFamily: 'Urbanist-Regular', fontSize: 10, color: tp.ink(0.4), textTransform: 'uppercase', letterSpacing: 0.5 },
 });
 const useStyles = createThemedStyles(makeStyles);

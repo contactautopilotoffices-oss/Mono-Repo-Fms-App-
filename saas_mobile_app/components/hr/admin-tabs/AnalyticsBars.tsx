@@ -55,7 +55,7 @@ export default function AnalyticsBars({
   return (
     <SectionCard title={title} icon={icon}>
       {rows.length === 0 ? (
-        <Text style={{ color: colors.textSecondary, fontSize: 13 }}>{emptyText}</Text>
+        <Text style={{ color: colors.textSecondary, fontFamily: 'Urbanist-Regular', fontSize: 13 }}>{emptyText}</Text>
       ) : (
         rows.map((r) => <Bar key={r.label} row={r} max={max} total={total} />)
       )}
@@ -65,8 +65,8 @@ export default function AnalyticsBars({
 
 const styles = StyleSheet.create({
   rowHead: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
-  label: { fontSize: 13, fontWeight: '600', flex: 1 },
-  value: { fontSize: 12, fontWeight: '600' },
+  label: { fontFamily: 'Urbanist-SemiBold', fontSize: 13, flex: 1 },
+  value: { fontFamily: 'Urbanist-SemiBold', fontSize: 12 },
   track: { height: 8, borderRadius: 4, overflow: 'hidden' },
   fill: { height: 8, borderRadius: 4 },
 });

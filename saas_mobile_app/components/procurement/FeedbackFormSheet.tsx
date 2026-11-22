@@ -19,7 +19,7 @@ function Question({ text, options, value, onChange, remark, onRemark, remarkPlac
   const p = usePalette();
   return (
     <View style={{ marginBottom: 14 }}>
-      <Text style={{ color: p.text, fontWeight: '600', fontSize: 13, marginBottom: 8 }}>{text}</Text>
+      <Text style={{ color: p.text, fontFamily: 'Urbanist-SemiBold', fontSize: 13, marginBottom: 8 }}>{text}</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
         {options.map((opt) => (
           <Chip key={opt} label={opt} color={toneFor(opt)} active={value === opt} onPress={() => onChange(opt)} />

@@ -99,7 +99,7 @@ export function PoApprovalLine({ status }: { status?: string | null }) {
   if (!status) return null;
   const m = PO_APPROVAL[status] ?? { label: status.replace(/_/g, ' '), color: null };
   return (
-    <Text style={{ fontSize: 11, fontWeight: '600', color: m.color ? toneText(m.color, t.isDark) : t.muted }} numberOfLines={1}>
+    <Text style={{ fontFamily: 'Urbanist-SemiBold', fontSize: 11, color: m.color ? toneText(m.color, t.isDark) : t.muted }} numberOfLines={1}>
       {m.label}
     </Text>
   );
@@ -138,7 +138,7 @@ export function OptionalDateField({ label, value, onChange, placeholder = 'Pick 
       <View style={[s.input, s.row, { backgroundColor: t.input, borderColor: t.border }]}>
         <TouchableOpacity style={[s.row, { flex: 1 }]} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={label || placeholder}>
           <Ionicons name="calendar-outline" size={15} color={t.subtext} />
-          <Text style={{ marginLeft: 8, fontSize: 14, color: value ? t.text : t.muted }} numberOfLines={1}>
+          <Text style={{ marginLeft: 8, fontFamily: 'Urbanist-Regular', fontSize: 14, color: value ? t.text : t.muted }} numberOfLines={1}>
             {value ? fmtDate(value) : placeholder}
           </Text>
         </TouchableOpacity>
@@ -210,7 +210,7 @@ export function ChoiceField({ label, value, options, onChange, placeholder = 'â€
         accessibilityLabel={label}
         style={[s.input, s.row, { backgroundColor: t.input, borderColor: t.border }]}
       >
-        <Text style={{ flex: 1, fontSize: 14, color: current && current.value !== '' ? t.text : t.muted }} numberOfLines={1}>
+        <Text style={{ flex: 1, fontFamily: 'Urbanist-Regular', fontSize: 14, color: current && current.value !== '' ? t.text : t.muted }} numberOfLines={1}>
           {current ? current.label : value || placeholder}
         </Text>
         <Ionicons name="chevron-down" size={16} color={t.subtext} />
@@ -228,7 +228,7 @@ export function ChoiceField({ label, value, options, onChange, placeholder = 'â€
                 onPress={() => { onChange(o.value); setOpen(false); }}
                 style={[s.option, { borderColor: active ? t.primary : t.border, backgroundColor: active ? t.primary + '14' : 'transparent' }]}
               >
-                <Text style={{ flex: 1, color: t.text, fontSize: 14, fontWeight: active ? '700' : '500' }}>{o.label}</Text>
+                <Text style={{ flex: 1, color: t.text, fontFamily: active ? 'Urbanist-Bold' : 'Urbanist-Medium', fontSize: 14 }}>{o.label}</Text>
                 {active ? <Ionicons name="checkmark" size={16} color={t.primary} /> : null}
               </PressableScale>
             </View>
@@ -289,8 +289,8 @@ export function CheckRow({ checked, onToggle, title, subtitle, style }: any) {
         {checked ? <Ionicons name="checkmark" size={12} color="#FFF" /> : null}
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={{ color: t.text, fontSize: 13, fontWeight: '600' }}>{title}</Text>
-        {subtitle ? <Text style={{ color: t.subtext, fontSize: 11, marginTop: 1 }}>{subtitle}</Text> : null}
+        <Text style={{ color: t.text, fontFamily: 'Urbanist-SemiBold', fontSize: 13 }}>{title}</Text>
+        {subtitle ? <Text style={{ color: t.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 1 }}>{subtitle}</Text> : null}
       </View>
     </PressableScale>
   );
@@ -301,8 +301,8 @@ export function SummaryRow({ label, value, valueColor, bold }: any) {
   const t = useTrackerTheme();
   return (
     <View style={[s.row, { justifyContent: 'space-between', marginTop: 4 }]}>
-      <Text style={{ color: t.muted, fontSize: 13 }}>{label}</Text>
-      <Text style={{ color: valueColor || t.text, fontSize: 13, fontWeight: bold ? '800' : '600', flexShrink: 1, textAlign: 'right', marginLeft: 12 }} numberOfLines={2}>
+      <Text style={{ color: t.muted, fontFamily: 'Urbanist-Regular', fontSize: 13 }}>{label}</Text>
+      <Text style={{ color: valueColor || t.text, fontFamily: bold ? 'Urbanist-Bold' : 'Urbanist-SemiBold', fontSize: 13, flexShrink: 1, textAlign: 'right', marginLeft: 12 }} numberOfLines={2}>
         {value}
       </Text>
     </View>
@@ -386,9 +386,9 @@ export function parseCsv(text: string): Record<string, string>[] {
 const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   pill: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, borderWidth: 1 },
-  pillText: { fontSize: 11, fontWeight: '800' },
+  pillText: { fontFamily: 'Urbanist-Bold', fontSize: 11 },
   dot: { width: 6, height: 6, borderRadius: 3, marginRight: 5 },
-  label: { fontSize: 11, fontWeight: '700', letterSpacing: 0.5, marginBottom: 6, textTransform: 'uppercase' },
+  label: { fontFamily: 'Urbanist-Bold', fontSize: 11, letterSpacing: 0.5, marginBottom: 6, textTransform: 'uppercase' },
   input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 11, minHeight: 44 },
   option: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 12, marginTop: 8 },
   track: { height: 6, borderRadius: 3, overflow: 'hidden' },

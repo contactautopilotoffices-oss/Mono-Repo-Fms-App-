@@ -366,7 +366,7 @@ function ProcurementDashboard() {
               onPress={() => setScope(s)}
               style={[styles.scopeBtn, { borderColor, backgroundColor: scope === s ? '#708F96' : 'transparent' }]}
             >
-              <Text style={{ color: scope === s ? '#FFF' : subtextColor, fontWeight: '700', fontSize: 12 }}>
+              <Text style={{ color: scope === s ? '#FFF' : subtextColor, fontFamily: 'Urbanist-Bold', fontSize: 12 }}>
                 {s === 'property' ? 'This property' : 'All properties'}
               </Text>
             </PressableScale>
@@ -404,7 +404,7 @@ function ProcurementDashboard() {
                     <Text style={[styles.propName, { color: textColor }]} numberOfLines={1}>
                       {row.name}
                     </Text>
-                    <Text style={{ color: subtextColor, fontSize: 12 }}>
+                    <Text style={{ color: subtextColor, fontFamily: 'Urbanist-Regular', fontSize: 12 }}>
                       {row.total} total • {row.pending} pending • {row.ordered} ordered • {row.delivered} delivered
                     </Text>
                   </View>
@@ -434,7 +434,7 @@ function ProcurementDashboard() {
         <View style={pane('tasks')}>
           <View style={styles.contentContainer}>
             <Text style={[styles.sectionTitle, { color: textColor }]}>Procurement tasks</Text>
-            <Text style={{ color: subtextColor, fontSize: 13, lineHeight: 19, marginBottom: 14 }}>
+            <Text style={{ color: subtextColor, fontFamily: 'Urbanist-Regular', fontSize: 13, lineHeight: 19, marginBottom: 14 }}>
               The Procurement board of the Task Manager: your tasks, your team, tasks you assigned, notifications and
               requests to other departments. Who sees and does what is decided by the Task Manager.
             </Text>
@@ -545,13 +545,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  title: { flex: 1, fontSize: 24, fontWeight: '800' },
+  title: { flex: 1, fontFamily: 'Poppins-SemiBold', fontSize: 24 },
   tabContainer: { paddingHorizontal: 20 },
   tab: { paddingVertical: 12, marginRight: 22 },
   underline: { position: 'absolute', left: 0, bottom: 0, height: 2, borderRadius: 1, backgroundColor: '#708F96' },
   pane: { flex: 1 },
   hidden: { display: 'none' },
-  tabText: { fontSize: 12, fontWeight: '700', letterSpacing: 1 },
+  tabText: { fontFamily: 'Urbanist-Bold', fontSize: 12, letterSpacing: 1 },
   scopeRow: { flexDirection: 'row', paddingHorizontal: 20, paddingTop: 10, gap: 8 },
   scopeBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, borderWidth: 1 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
@@ -567,12 +567,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  cardValue: { fontSize: 28, fontWeight: '800', marginTop: 12 },
-  cardLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 0.5, marginTop: 4 },
-  sectionTitle: { fontSize: 13, fontWeight: '800', marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.5 },
+  cardValue: { fontFamily: 'Poppins-Bold', fontSize: 28, marginTop: 12 },
+  cardLabel: { fontFamily: 'Urbanist-Bold', fontSize: 10, letterSpacing: 0.5, marginTop: 4 },
+  sectionTitle: { fontFamily: 'Urbanist-Bold', fontSize: 13, marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.5 },
   propRow: { borderWidth: 1, borderRadius: 14, padding: 12, marginBottom: 8 },
-  propName: { fontSize: 14, fontWeight: '700', marginBottom: 2 },
+  propName: { fontFamily: 'Urbanist-Bold', fontSize: 14, marginBottom: 2 },
   logRow: { flexDirection: 'row', marginBottom: 16 },
-  logAction: { fontSize: 14, fontWeight: '700', textTransform: 'capitalize' },
-  logMeta: { fontSize: 11, marginTop: 4 },
+  logAction: { fontFamily: 'Urbanist-Bold', fontSize: 14, textTransform: 'capitalize' },
+  logMeta: { fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 4 },
 });

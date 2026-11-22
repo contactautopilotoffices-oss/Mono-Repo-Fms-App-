@@ -874,16 +874,14 @@ const styles = StyleSheet.create({
   logoTitle: {
     color: '#FFFFFF',
     fontSize: 16,
-    fontWeight: '700',
     letterSpacing: 1,
-    fontFamily: FONT_FAMILY,
+    fontFamily: 'Urbanist-Bold',
   },
   logoSubtitle: {
     color: 'rgba(255,255,255,0.7)',
-    fontSize: 9,
-    fontWeight: '600',
+    fontSize: 10,
     letterSpacing: 0.5,
-    fontFamily: FONT_FAMILY,
+    fontFamily: 'Urbanist-SemiBold',
   },
   badgesCol: {
     gap: 16,
@@ -911,8 +909,7 @@ const styles = StyleSheet.create({
   badgeText: {
     color: '#FFFFFF',
     fontSize: 10,
-    fontWeight: '600',
-    fontFamily: FONT_FAMILY,
+    fontFamily: 'Urbanist-SemiBold',
   },
   bottomSheetWrapper: {
     paddingTop: 32, // Space for the floating icon
@@ -970,16 +967,14 @@ const styles = StyleSheet.create({
   },
   tabText: {
     fontSize: 14,
-    fontWeight: '700',
     letterSpacing: FONT_TRACKING.body,
-    fontFamily: FONT_FAMILY,
+    fontFamily: 'Urbanist-Bold',
   },
   title: {
     fontSize: 26,
-    fontWeight: '800',
     textAlign: 'center',
     marginBottom: 8,
-    fontFamily: FONT_FAMILY,
+    fontFamily: 'Poppins-SemiBold',
   },
   subtitle: {
     fontSize: 13,
@@ -987,7 +982,7 @@ const styles = StyleSheet.create({
     marginBottom: 24,
     paddingHorizontal: 16,
     lineHeight: 20,
-    fontFamily: FONT_FAMILY,
+    fontFamily: 'Urbanist-Regular',
   },
   form: {
     gap: 16,
@@ -1006,7 +1001,7 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     fontSize: 15,
-    fontFamily: FONT_FAMILY,
+    fontFamily: 'Urbanist-Regular',
     height: '100%',
   },
   eyeButton: {
@@ -1019,8 +1014,7 @@ const styles = StyleSheet.create({
   },
   forgotPasswordText: {
     fontSize: 13,
-    fontWeight: '600',
-    fontFamily: FONT_FAMILY,
+    fontFamily: 'Urbanist-SemiBold',
   },
   solidButton: {
     flexDirection: 'row',
@@ -1038,8 +1032,7 @@ const styles = StyleSheet.create({
   solidButtonText: {
     color: '#FFFFFF',
     fontSize: 16,
-    fontWeight: '700',
-    fontFamily: FONT_FAMILY,
+    fontFamily: 'Urbanist-Bold',
   },
   dividerRow: {
     flexDirection: 'row',
@@ -1052,10 +1045,9 @@ const styles = StyleSheet.create({
   },
   dividerText: {
     fontSize: 11,
-    fontWeight: '700',
     marginHorizontal: 12,
     letterSpacing: 0.5,
-    fontFamily: FONT_FAMILY,
+    fontFamily: 'Urbanist-Bold',
   },
   socialRow: {
     flexDirection: 'row',
@@ -1096,13 +1088,11 @@ const styles = StyleSheet.create({
   },
   trustTitle: {
     fontSize: 12,
-    fontWeight: '700',
-    fontFamily: FONT_FAMILY,
+    fontFamily: 'Urbanist-Bold',
   },
   trustSub: {
     fontSize: 11,
-    fontWeight: '500',
-    fontFamily: FONT_FAMILY,
+    fontFamily: 'Urbanist-Medium',
   },
   messageBox: {
     flexDirection: 'row',
@@ -1114,8 +1104,7 @@ const styles = StyleSheet.create({
   messageText: {
     flex: 1,
     fontSize: 13,
-    fontWeight: '600',
     lineHeight: 18,
-    fontFamily: FONT_FAMILY,
+    fontFamily: 'Urbanist-SemiBold',
   }
 });

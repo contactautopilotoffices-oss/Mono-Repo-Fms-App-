@@ -421,7 +421,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     marginBottom: 12,
   },
-  hrWorkspaceText: { fontSize: 14.5, fontWeight: '800' },
+  hrWorkspaceText: { fontFamily: 'Urbanist-Bold', fontSize: 15 },
   container: { flex: 1 },
   scrollContent: {
     flexGrow: 1,
@@ -440,7 +440,6 @@ const styles = StyleSheet.create({
   logoContainer: { alignItems: 'center', marginBottom: 16 },
   title: {
     fontSize: 24,
-    fontWeight: '800',
     letterSpacing: -0.5,
     textAlign: 'center',
     marginBottom: 6,
@@ -475,7 +474,6 @@ const styles = StyleSheet.create({
   propertyInfo: { flex: 1 },
   propertyName: {
     fontSize: 16,
-    fontWeight: '700',
     marginBottom: 2,
     fontFamily: 'Urbanist-Bold',
   },
@@ -506,7 +504,6 @@ const styles = StyleSheet.create({
   continueRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   continueText: {
     fontSize: 16,
-    fontWeight: '700',
     color: '#FFFFFF',
     fontFamily: 'Urbanist-Bold',
   },
@@ -526,7 +523,6 @@ const styles = StyleSheet.create({
   },
   inputLabel: {
     fontSize: 11,
-    fontWeight: '800',
     letterSpacing: 1,
     marginBottom: 8,
     fontFamily: 'Urbanist-Bold',
@@ -552,7 +548,6 @@ const styles = StyleSheet.create({
   },
   dropdownSelectedName: {
     fontSize: 15,
-    fontWeight: '700',
     fontFamily: 'Urbanist-Bold',
     marginBottom: 2,
   },
@@ -596,7 +591,6 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     fontSize: 18,
-    fontWeight: '800',
     fontFamily: 'Urbanist-Bold',
   },
   modalSubtitle: {

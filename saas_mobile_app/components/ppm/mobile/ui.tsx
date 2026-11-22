@@ -273,7 +273,7 @@ const s = StyleSheet.create({
   kpiRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   kpi: { flexGrow: 1, flexBasis: '45%', borderRadius: 14, borderWidth: 1, padding: 12 },
   kpiLabel: { fontSize: 10, fontFamily: 'Urbanist-Bold', textTransform: 'uppercase', letterSpacing: 0.6 },
-  kpiValue: { fontSize: 24, fontFamily: 'Poppins-Bold', marginTop: 2 },
+  kpiValue: { fontSize: 24, fontFamily: 'Poppins-SemiBold', marginTop: 2 },
   kpiSub: { fontSize: 11, fontFamily: 'Urbanist-Medium' },
   fieldLabel: {
     fontSize: 11,
@@ -311,7 +311,7 @@ const s = StyleSheet.create({
   barCol: { flex: 1, alignItems: 'center', height: '100%' },
   barPair: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', gap: 2, width: '100%', justifyContent: 'center' },
   bar: { width: 6, borderTopLeftRadius: 3, borderTopRightRadius: 3, minHeight: 0 },
-  barLabel: { fontSize: 9, fontFamily: 'Urbanist-Bold', marginTop: 4 },
+  barLabel: { fontSize: 10, fontFamily: 'Urbanist-Bold', marginTop: 4 },
   legend: { flexDirection: 'row', gap: 14, marginTop: 10, justifyContent: 'center', flexWrap: 'wrap' },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 8, height: 8, borderRadius: 4 },

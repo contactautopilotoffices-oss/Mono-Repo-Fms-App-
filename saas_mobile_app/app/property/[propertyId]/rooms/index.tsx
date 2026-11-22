@@ -277,7 +277,7 @@ function RoomDetailSheet({
         {/* Room Info */}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16 }}>
           <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 20, fontFamily: 'Poppins-Bold', color: colors.text }}>{room.name}</Text>
+            <Text style={{ fontSize: 20, fontFamily: 'Poppins-SemiBold', color: colors.text }}>{room.name}</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
               <MapPin size={14} color={colors.textSecondary} />
               <Text style={{ color: colors.textSecondary, fontFamily: 'Urbanist-Medium', fontSize: 14 }}>{room.location || 'General Area'}</Text>
@@ -309,7 +309,7 @@ function RoomDetailSheet({
               style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, borderRadius: 12, borderWidth: 1, borderColor: '#708F96' }}
             >
               <Pencil size={16} color="#708F96" />
-              <Text style={{ color: readableTone('#708F96', isDark), fontFamily: 'Poppins-Bold', fontSize: 15 }}>Edit</Text>
+              <Text style={{ color: readableTone('#708F96', isDark), fontFamily: 'Poppins-SemiBold', fontSize: 15 }}>Edit</Text>
             </TouchableOpacity>
             {room.status !== 'inactive' && onDeactivate && (
               <TouchableOpacity
@@ -320,7 +320,7 @@ function RoomDetailSheet({
                 style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, borderRadius: 12, backgroundColor: 'rgba(239,68,68,0.12)', opacity: deactivating ? 0.6 : 1 }}
               >
                 {deactivating ? <ActivityIndicator color="#EF4444" /> : <Trash2 size={16} color="#EF4444" />}
-                <Text style={{ color: readableTone('#EF4444', isDark), fontFamily: 'Poppins-Bold', fontSize: 15 }}>Deactivate</Text>
+                <Text style={{ color: readableTone('#EF4444', isDark), fontFamily: 'Poppins-SemiBold', fontSize: 15 }}>Deactivate</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -365,7 +365,7 @@ function RoomDetailSheet({
                 style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, marginRight: 8, backgroundColor: isSelected ? '#4F6E75' : chipBg }}
               >
                 <Text style={{ color: isSelected ? '#FFFFFF' : colors.text, fontFamily: 'Urbanist-SemiBold', fontSize: 13 }}>{format(d, 'EEE')}</Text>
-                <Text style={{ color: isSelected ? '#FFFFFF' : colors.text, fontFamily: 'Poppins-Bold', fontSize: 16 }}>{format(d, 'd')}</Text>
+                <Text style={{ color: isSelected ? '#FFFFFF' : colors.text, fontFamily: 'Poppins-SemiBold', fontSize: 16 }}>{format(d, 'd')}</Text>
               </TouchableOpacity>
             );
           })}
@@ -397,7 +397,7 @@ function RoomDetailSheet({
           {bookingLoading ? (
             <ActivityIndicator color="#FFFFFF" />
           ) : (
-            <Text style={{ color: '#FFFFFF', fontFamily: 'Poppins-Bold', fontSize: 16 }}>
+            <Text style={{ color: '#FFFFFF', fontFamily: 'Poppins-SemiBold', fontSize: 16 }}>
               {selectedSlot ? `Book ${selectedSlot.label}` : 'Select a time slot'}
             </Text>
           )}
@@ -1086,20 +1086,20 @@ const makeStyles = (c: typeof Colors.light, isDark: boolean) => StyleSheet.creat
   header: { paddingHorizontal: 20, paddingBottom: 12, zIndex: 10 },
   headerTop: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
   backBtn: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', marginBottom: 14, ...shadowCard },
-  headerEyebrow: { fontFamily: OF.display, fontSize: 12.5, letterSpacing: 1.6, color: OC.textSoft, textTransform: 'uppercase', marginBottom: 4 },
+  headerEyebrow: { fontFamily: OF.display, fontSize: 13, letterSpacing: 1.6, color: OC.textSoft, textTransform: 'uppercase', marginBottom: 4 },
   headerTitle: { fontFamily: OF.display, fontSize: 32, lineHeight: 40, color: OC.text },
   headerSubtitle: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: c.textSecondary, marginTop: 2 },
   adminBtn: { width: 52, height: 52, borderRadius: 26, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', ...shadowCard },
   creditBanner: { paddingHorizontal: 16, paddingTop: 12 },
   creditBannerInner: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,159,10,0.25)', overflow: 'hidden' },
   creditBannerText: { fontSize: 13, fontFamily: 'Urbanist-SemiBold', color: c.text },
-  creditBannerHighlight: { color: '#FF9F0A', fontFamily: 'Poppins-Bold' },
+  creditBannerHighlight: { color: '#FF9F0A', fontFamily: 'Poppins-SemiBold' },
   refillBtn: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.05)' },
   refillBtnText: { fontSize: 10, fontFamily: 'Urbanist-Bold', textTransform: 'uppercase', letterSpacing: 0.5 },
   propertyBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.12)' : c.border, backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.05)' },
   propertyBarText: { flex: 1, fontSize: 14, fontFamily: 'Urbanist-Bold', color: c.text },
   changePropertyBtn: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, marginTop: 10, paddingHorizontal: 12, height: 34, borderRadius: 17, backgroundColor: '#fff', borderWidth: 1, borderColor: OC.border },
-  changePropertyText: { fontFamily: OF.display, fontSize: 12.5, color: OC.textMuted },
+  changePropertyText: { fontFamily: OF.display, fontSize: 13, color: OC.textMuted },
   propertyCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 22, backgroundColor: '#fff', marginBottom: 10, ...shadowCard },
   propertyIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: 'rgba(112,143,150,0.18)', alignItems: 'center', justifyContent: 'center' },
   newRefillBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 52, borderRadius: 18, backgroundColor: OC.navy, marginBottom: 12 },
@@ -1122,11 +1122,11 @@ const makeStyles = (c: typeof Colors.light, isDark: boolean) => StyleSheet.creat
   loadingText: { fontSize: 14, fontFamily: 'Urbanist-Medium', color: c.textSecondary, marginTop: 16 },
   listContent: { paddingHorizontal: 20, paddingTop: 8 },
   searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, height: 50, borderRadius: 18, backgroundColor: '#fff', marginBottom: 12, ...shadowCard },
-  searchInput: { flex: 1, paddingVertical: 0, fontSize: 14, fontFamily: OF.body, fontWeight: '600', color: OC.text },
+  searchInput: { flex: 1, paddingVertical: 0, fontSize: 14, fontFamily: OF.body, color: OC.text },
   bookingCard: { borderRadius: 22, backgroundColor: '#fff', marginBottom: 12, ...shadowCard },
   cardContent: { padding: 16 },
   cardName: { fontSize: 16, fontFamily: OF.display, color: OC.text },
-  cardMetaText: { fontSize: 12.5, fontFamily: OF.body, fontWeight: '600', color: OC.textMuted },
+  cardMetaText: { fontSize: 13, fontFamily: OF.body, color: OC.textMuted },
   amenityChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.05)', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.08)' : c.border },
   amenityText: { fontSize: 10, fontFamily: 'Urbanist-SemiBold', color: c.textSecondary },
   emptyState: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 60, paddingHorizontal: 32 },

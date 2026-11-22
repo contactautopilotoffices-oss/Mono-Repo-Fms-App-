@@ -96,7 +96,7 @@ export default function FilesSection({ taskId, canAttach = true }: { taskId: str
           <Text style={[styles.name, { color: t.colors.textSecondary }]}>{taskErrorMessage(q.error, 'Could not load the files.')} Tap to retry.</Text>
         </PressableScale>
       ) : files.length === 0 ? (
-        <Text style={{ color: t.colors.textTertiary, fontSize: 13 }}>No files on this task.</Text>
+        <Text style={{ color: t.colors.textTertiary, fontFamily: 'Urbanist-Regular', fontSize: 13 }}>No files on this task.</Text>
       ) : (
         files.map((f) => (
           <View key={f.id} style={[styles.row, { borderColor: t.colors.border, backgroundColor: t.colors.surface }]}>
@@ -121,10 +121,10 @@ export default function FilesSection({ taskId, canAttach = true }: { taskId: str
 
 const styles = StyleSheet.create({
   attach: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingHorizontal: 6 },
-  attachText: { fontSize: 13, fontWeight: '800' },
+  attachText: { fontFamily: 'Urbanist-Bold', fontSize: 13 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 12, paddingLeft: 10, minHeight: 50 },
   openArea: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
-  name: { fontSize: 13.5, fontWeight: '700', flexShrink: 1 },
-  sub: { fontSize: 11.5, marginTop: 1 },
+  name: { fontFamily: 'Urbanist-Bold', fontSize: 14, flexShrink: 1 },
+  sub: { fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 1 },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
 });

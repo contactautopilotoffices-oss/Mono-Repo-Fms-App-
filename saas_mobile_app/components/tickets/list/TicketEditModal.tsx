@@ -59,7 +59,7 @@ export default function TicketEditModal({
                 onPress={onClose}
                 disabled={saving}
               >
-                <Text style={{ color: '#64748B', fontWeight: '700', fontSize: 14 }}>Cancel</Text>
+                <Text style={{ color: '#64748B', fontFamily: 'Urbanist-Bold', fontSize: 14 }}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.btn, { flex: 1.5, backgroundColor: '#7CB9A8', opacity: canSave ? 1 : 0.5 }]}
@@ -69,7 +69,7 @@ export default function TicketEditModal({
                 {saving ? (
                   <ActivityIndicator size="small" color="#FFF" />
                 ) : (
-                  <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 14 }}>Save Changes</Text>
+                  <Text style={{ color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 14 }}>Save Changes</Text>
                 )}
               </TouchableOpacity>
             </View>
@@ -104,15 +104,14 @@ export default function TicketEditModal({
 
 const styles = StyleSheet.create({
   label: {
-    fontSize: 11,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     marginBottom: 8,
   },
-  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 },
+  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontFamily: 'Urbanist-Regular', fontSize: 14 },
   textArea: { height: 120, textAlignVertical: 'top' },
-  error: { color: '#EF4444', fontSize: 12, fontWeight: '700', marginTop: 12 },
+  error: { color: '#EF4444', fontFamily: 'Urbanist-Bold', fontSize: 12, marginTop: 12 },
   actions: { flexDirection: 'row', gap: 12 },
   btn: { paddingVertical: 12, alignItems: 'center', justifyContent: 'center', borderRadius: 12 },
 });

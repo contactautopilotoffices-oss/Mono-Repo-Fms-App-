@@ -270,13 +270,13 @@ export default function HROrgTreeScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   list: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 32, gap: 8, flexGrow: 1 },
-  hint: { fontSize: 12, fontWeight: '600', marginBottom: 4, marginLeft: 4 },
+  hint: { fontFamily: 'Urbanist-SemiBold', fontSize: 12, marginBottom: 4, marginLeft: 4 },
   rowWrap: { position: 'relative' },
   guide: { position: 'absolute', top: 0, bottom: 0, width: StyleSheet.hairlineWidth * 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 12, paddingVertical: 8, paddingRight: 10 },
   chevronSpace: { width: 44 },
-  name: { fontSize: 14, fontWeight: '700' },
-  meta: { fontSize: 12 },
+  name: { fontFamily: 'Urbanist-Bold', fontSize: 14 },
+  meta: { fontFamily: 'Urbanist-Regular', fontSize: 12 },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   banner: {
     flexDirection: 'row',
@@ -288,5 +288,5 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     borderWidth: 1,
   },
-  bannerText: { flex: 1, fontSize: 12 },
+  bannerText: { flex: 1, fontFamily: 'Urbanist-Regular', fontSize: 12 },
 });

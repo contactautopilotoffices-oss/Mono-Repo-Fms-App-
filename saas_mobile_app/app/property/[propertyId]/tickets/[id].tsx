@@ -1637,7 +1637,7 @@ function TicketDetailScreen() {
                   </View>
                 ) : null}
               </View>
-              <Text style={[tv.heroTitle, activeTab === 'chat' && { fontSize: 19, lineHeight: 24 }]} numberOfLines={activeTab === 'chat' ? 1 : 3}>
+              <Text style={[tv.heroTitle, activeTab === 'chat' && { fontSize: 20, lineHeight: 24 }]} numberOfLines={activeTab === 'chat' ? 1 : 3}>
                 {ticket.title}
               </Text>
               <Text style={tv.heroMeta} numberOfLines={1}>
@@ -1783,7 +1783,7 @@ function TicketDetailScreen() {
             <View style={styles.mediaGrid}>
               {/* Before */}
               <View style={{ flex: 1, gap: 6 }}>
-                <Text style={{ fontSize: 12, fontWeight: '700', color: textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 }}>Before Photo</Text>
+                <Text style={{ fontFamily: 'Urbanist-Bold', fontSize: 12, color: textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 }}>Before Photo</Text>
                 <TouchableOpacity
                   style={[styles.mediaSlot, { backgroundColor: isDark ? '#1E2633' : '#F8FAFC', borderColor }]}
                   onPress={() => {
@@ -1804,7 +1804,7 @@ function TicketDetailScreen() {
                       <View style={{ position: 'relative', width: '100%', height: '100%' }}>
                         <Video source={{ uri: optimisticMedia.before.uri }} style={[styles.mediaImage, { width: '100%', height: '100%' }]} resizeMode={ResizeMode.COVER} isMuted shouldPlay isLooping />
                         <View style={{ position: 'absolute', bottom: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
-                          <Text style={{ color: '#FFF', fontSize: 9, fontWeight: '700' }}>Just now</Text>
+                          <Text style={{ color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 10 }}>Just now</Text>
                         </View>
                       </View>
                     )
@@ -1812,7 +1812,7 @@ function TicketDetailScreen() {
                     <View style={{ position: 'relative', width: '100%', height: '100%' }}>
                       <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: resolveStorageUrl(ticket.photo_before_url) }} style={[styles.mediaImage, { width: '100%', height: '100%' }]} />
                       <View style={{ position: 'absolute', bottom: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
-                        <Text style={{ color: '#FFF', fontSize: 9, fontWeight: '700' }}>
+                        <Text style={{ color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 10 }}>
                           {ticket.created_at ? new Date(ticket.created_at).toLocaleString() : ''}
                         </Text>
                       </View>
@@ -1829,10 +1829,10 @@ function TicketDetailScreen() {
                       />
                       <View style={{ position: 'absolute', top: 4, left: 4, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4, flexDirection: 'row', alignItems: 'center', gap: 3 }}>
                         <Ionicons name="videocam" size={10} color="#FFF" />
-                        <Text style={{ color: '#FFF', fontSize: 8, fontWeight: '700' }}>VIDEO</Text>
+                        <Text style={{ color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 10 }}>VIDEO</Text>
                       </View>
                       <View style={{ position: 'absolute', bottom: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
-                        <Text style={{ color: '#FFF', fontSize: 9, fontWeight: '700' }}>
+                        <Text style={{ color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 10 }}>
                           {ticket.created_at ? new Date(ticket.created_at).toLocaleString() : ''}
                         </Text>
                       </View>
@@ -1853,7 +1853,7 @@ function TicketDetailScreen() {
 
               {/* After */}
               <View style={{ flex: 1, gap: 6 }}>
-                <Text style={{ fontSize: 12, fontWeight: '700', color: textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 }}>After Photo</Text>
+                <Text style={{ fontFamily: 'Urbanist-Bold', fontSize: 12, color: textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 }}>After Photo</Text>
                 <TouchableOpacity
                   style={[styles.mediaSlot, { backgroundColor: isDark ? '#1E2633' : '#F8FAFC', borderColor }]}
                   onPress={() => {
@@ -1874,7 +1874,7 @@ function TicketDetailScreen() {
                       <View style={{ position: 'relative', width: '100%', height: '100%' }}>
                         <Video source={{ uri: optimisticMedia.after.uri }} style={[styles.mediaImage, { width: '100%', height: '100%' }]} resizeMode={ResizeMode.COVER} isMuted shouldPlay isLooping />
                         <View style={{ position: 'absolute', bottom: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
-                          <Text style={{ color: '#FFF', fontSize: 9, fontWeight: '700' }}>Just now</Text>
+                          <Text style={{ color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 10 }}>Just now</Text>
                         </View>
                       </View>
                     )
@@ -1882,7 +1882,7 @@ function TicketDetailScreen() {
                     <View style={{ position: 'relative', width: '100%', height: '100%' }}>
                       <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: resolveStorageUrl(ticket.photo_after_url) }} style={[styles.mediaImage, { width: '100%', height: '100%' }]} />
                       <View style={{ position: 'absolute', bottom: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
-                        <Text style={{ color: '#FFF', fontSize: 9, fontWeight: '700' }}>
+                        <Text style={{ color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 10 }}>
                           {(ticket.resolved_at || ticket.updated_at) ? new Date(ticket.resolved_at || ticket.updated_at).toLocaleString() : ''}
                         </Text>
                       </View>
@@ -1899,10 +1899,10 @@ function TicketDetailScreen() {
                       />
                       <View style={{ position: 'absolute', top: 4, left: 4, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4, flexDirection: 'row', alignItems: 'center', gap: 3 }}>
                         <Ionicons name="videocam" size={10} color="#FFF" />
-                        <Text style={{ color: '#FFF', fontSize: 8, fontWeight: '700' }}>VIDEO</Text>
+                        <Text style={{ color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 10 }}>VIDEO</Text>
                       </View>
                       <View style={{ position: 'absolute', bottom: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
-                        <Text style={{ color: '#FFF', fontSize: 9, fontWeight: '700' }}>
+                        <Text style={{ color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 10 }}>
                           {(ticket.resolved_at || ticket.updated_at) ? new Date(ticket.resolved_at || ticket.updated_at).toLocaleString() : ''}
                         </Text>
                       </View>
@@ -2339,7 +2339,7 @@ function TicketDetailScreen() {
                 <Ionicons name="flash" size={20} color="#F59E0B" />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 16, fontWeight: '700', color: textPrimary }}>Electricity Logger</Text>
+                <Text style={{ fontFamily: 'Urbanist-Bold', fontSize: 16, color: textPrimary }}>Electricity Logger</Text>
                 <Text style={{ fontSize: 12, color: textSecondary }}>Log power consumption & meter readings</Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={textTertiary} />
@@ -2353,7 +2353,7 @@ function TicketDetailScreen() {
                 <Ionicons name="water" size={20} color="#3B82F6" />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 16, fontWeight: '700', color: textPrimary }}>Diesel</Text>
+                <Text style={{ fontFamily: 'Urbanist-Bold', fontSize: 16, color: textPrimary }}>Diesel</Text>
                 <Text style={{ fontSize: 12, color: textSecondary }}>Log fuel refills & generator levels</Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={textTertiary} />
@@ -2437,7 +2437,7 @@ function TicketDetailScreen() {
                 onPress={() => setIsEditing(false)}
                 disabled={isUpdatingContent}
               >
-                <Text style={{ color: '#64748B', fontWeight: '700', fontSize: 14 }}>Cancel</Text>
+                <Text style={{ color: '#64748B', fontFamily: 'Urbanist-Bold', fontSize: 14 }}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={{ flex: 1.5, paddingVertical: 15, alignItems: 'center', backgroundColor: OC.navy, borderRadius: 16, opacity: isUpdatingContent || !editTitle.trim() ? 0.6 : 1 }}
@@ -2474,14 +2474,14 @@ function TicketDetailScreen() {
                 {isUpdatingContent ? (
                   <ActivityIndicator size="small" color="#FFF" />
                 ) : (
-                  <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 14 }}>Save Changes</Text>
+                  <Text style={{ color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 14 }}>Save Changes</Text>
                 )}
               </TouchableOpacity>
             </View>
         }
       >
               <View style={{ marginBottom: 16 }}>
-                <Text style={{ fontSize: 11, fontWeight: '700', color: tp.accent('#94A3B8'), marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 }}>Title</Text>
+                <Text style={{ fontFamily: 'Urbanist-Bold', fontSize: 11, color: tp.accent('#94A3B8'), marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 }}>Title</Text>
                 <TextInput
                   style={{
                     borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12,
@@ -2496,7 +2496,7 @@ function TicketDetailScreen() {
               </View>
 
               <View style={{ marginBottom: 20 }}>
-                <Text style={{ fontSize: 11, fontWeight: '700', color: tp.accent('#94A3B8'), marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 }}>Description</Text>
+                <Text style={{ fontFamily: 'Urbanist-Bold', fontSize: 11, color: tp.accent('#94A3B8'), marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 }}>Description</Text>
                 <TextInput
                   style={{
                     borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12,
@@ -2553,22 +2553,19 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     elevation: 2,
   },
   sectionTitle: {
-    fontSize: 14,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
     marginBottom: 12,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   ticketNumberLabel: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     marginBottom: 4,
   },
   ticketTitle: {
-    fontSize: 22,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 22,
     marginBottom: 16,
     lineHeight: 28,
   },
@@ -2584,8 +2581,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderRadius: 999,
   },
   priorityText: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
@@ -2595,8 +2591,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderRadius: 999,
   },
   categoryText: {
-    fontSize: 11,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 11,
     textTransform: 'capitalize',
   },
   pausedBadge: {
@@ -2608,8 +2603,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderRadius: 999,
   },
   pausedText: {
-    fontSize: 10,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     textTransform: 'uppercase',
   },
   slaCard: {
@@ -2625,13 +2619,11 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     marginBottom: 4,
   },
   slaTitle: {
-    fontSize: 15,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 15,
     flex: 1,
   },
   slaBreachTime: {
-    fontSize: 13,
-    fontWeight: '900',
+    fontFamily: 'Urbanist-Bold', fontSize: 13,
     color: '#F43F5E',
   },
   slaSubtext: {
@@ -2689,8 +2681,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     paddingBottom: 20,
   },
   timelineLabel: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13,
     marginBottom: 2,
   },
   timelineTime: {
@@ -2703,8 +2694,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     marginTop: 2,
   },
   timelineUserName: {
-    fontSize: 10,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 10,
   },
   reassignLeft: {
     alignItems: 'center',
@@ -2719,8 +2709,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     marginTop: 2,
   },
   reassignAvatarText: {
-    fontSize: 10,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: '#3B82F6',
   },
   reassignLine: {
@@ -2730,8 +2719,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     minHeight: 16,
   },
   reassignAction: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 13,
     marginBottom: 2,
   },
   reassignDetail: {
@@ -2770,13 +2758,11 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     backgroundColor: 'rgba(244,63,94,0.15)',
   },
   levelText: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     color: tp.accent('#94A3B8'),
   },
   levelTextActive: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     color: '#F43F5E',
   },
   reasonBadge: {
@@ -2785,8 +2771,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderRadius: 999,
   },
   reasonText: {
-    fontSize: 10,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
   },
   escTime: {
     fontSize: 10,
@@ -2811,13 +2796,11 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     alignItems: 'center',
   },
   escAvatarText: {
-    fontSize: 9,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: '#64748B',
   },
   escEmployeeName: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 12,
     flex: 1,
   },
   // Sequence of Events (timeline)
@@ -2828,8 +2811,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     marginBottom: 16,
   },
   seqCount: {
-    fontSize: 11,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 11,
     marginLeft: 'auto',
   },
   seqTimeline: {
@@ -2874,8 +2856,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     flexWrap: 'wrap',
   },
   seqAction: {
-    fontSize: 12,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
   },
   seqTime: {
     fontSize: 10,
@@ -2887,8 +2868,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderRadius: 999,
   },
   seqReasonText: {
-    fontSize: 10,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
   },
   seqUserRow: {
     flexDirection: 'row',
@@ -2904,12 +2884,10 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     alignItems: 'center',
   },
   seqAvatarText: {
-    fontSize: 8,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
   },
   seqUserName: {
-    fontSize: 11,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 11,
   },
   seqNote: {
     fontSize: 11,
@@ -2931,12 +2909,10 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     flex: 1,
   },
   seqReassignLabel: {
-    fontSize: 10,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 10,
   },
   seqReassignName: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     flex: 1,
   },
   seqChangeRow: {
@@ -2946,8 +2922,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     gap: 4,
   },
   seqChangeLabel: {
-    fontSize: 11,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 11,
   },
   seqPriorityBadge: {
     paddingHorizontal: 8,
@@ -2955,8 +2930,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderRadius: 6,
   },
   seqPriorityText: {
-    fontSize: 10,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
   },
   seqLevelRow: {
     flexDirection: 'row',
@@ -2974,13 +2948,11 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     backgroundColor: 'rgba(244,63,94,0.12)',
   },
   seqLevelText: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     color: tp.accent('#94A3B8'),
   },
   seqLevelTextActive: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     color: '#F43F5E',
   },
   seqEscEmployeeRow: {
@@ -3026,8 +2998,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     gap: 8,
   },
   mediaSlotLabel: {
-    fontSize: 11,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 11,
   },
   assigneeRow: {
     flexDirection: 'row',
@@ -3048,13 +3019,11 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderRadius: 22,
   },
   assigneeInitials: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
     color: '#3B82F6',
   },
   assigneeName: {
-    fontSize: 15,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 15,
     marginBottom: 2,
   },
   assigneeMeta: {
@@ -3072,8 +3041,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     backgroundColor: 'rgba(59,130,246,0.08)',
   },
   reassignBtnText: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     color: '#3B82F6',
   },
   noAssignee: {
@@ -3091,8 +3059,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     backgroundColor: 'rgba(59,130,246,0.12)',
   },
   assignNowBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
     color: '#3B82F6',
   },
   whatsappBackground: {
@@ -3117,13 +3084,12 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     alignItems: 'center',
   },
   systemPillText: {
-    fontSize: 11,
+    fontFamily: 'Urbanist-Medium', fontSize: 11,
     color: '#64748B',
-    fontWeight: '500',
     textAlign: 'center',
   },
   systemPillTime: {
-    fontSize: 9,
+    fontSize: 10,
     color: tp.accent('#94A3B8'),
     marginTop: 2,
   },
@@ -3150,8 +3116,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     marginLeft: 6,
   },
   chatAvatarText: {
-    fontSize: 10,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
   },
   chatAvatarImg: {
     width: 28,
@@ -3176,8 +3141,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderTopLeftRadius: 4,
   },
   chatAuthorName: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     marginBottom: 4,
   },
   chatMessageText: {
@@ -3209,8 +3173,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     paddingRight: 16,
   },
   customBackText: {
-    fontSize: 16,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 16,
     marginLeft: 4,
   },
   tabContainer: {
@@ -3229,8 +3192,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderBottomColor: '#3B82F6',
   },
   tabBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
     letterSpacing: 0.5,
   },
   commentHeader: {
@@ -3240,8 +3202,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     marginBottom: 4,
   },
   commentAuthor: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 13,
   },
   commentText: {
     fontSize: 13,
@@ -3264,8 +3225,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     justifyContent: 'center',
   },
   actionBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 13,
   },
   primaryActionRow: {
     flexDirection: 'row',
@@ -3287,8 +3247,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   primaryBlockBtnText: {
     color: '#FFF',
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
   },
   validationHeader: {
     flexDirection: 'row',
@@ -3324,8 +3283,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     backgroundColor: '#10B981',
   },
   validateBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 13,
     color: '#FFF',
   },
   rejectBtn: {
@@ -3340,8 +3298,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderColor: 'rgba(239,68,68,0.2)',
   },
   rejectBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 13,
     color: '#EF4444',
   },
   whatsappInputBar: {
@@ -3396,8 +3353,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     elevation: 10,
   },
   pickerTitle: {
-    fontSize: 18,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 18,
     marginBottom: 20,
     textAlign: 'center',
   },
@@ -3406,8 +3362,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderBottomWidth: 1,
   },
   pickerItemText: {
-    fontSize: 16,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 16,
     textAlign: 'center',
   },
   noMSTText: {
@@ -3416,8 +3371,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     paddingVertical: 12,
   },
   notFoundTitle: {
-    fontSize: 20,
-    fontWeight: '700',
+    fontFamily: 'Poppins-SemiBold', fontSize: 20,
     marginTop: 16,
     marginBottom: 8,
   },
@@ -3435,8 +3389,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   backBtnText: {
     color: '#FFF',
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
   },
   topNav: {
     flexDirection: 'row',
@@ -3448,8 +3401,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     zIndex: 10,
   },
   topNavTitle: {
-    fontSize: 18,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 18,
     letterSpacing: -0.5,
   },
   headerActionBtn: {
@@ -3477,8 +3429,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   cartBadgeText: {
     color: '#FFF',
-    fontSize: 10,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
   },
   materialRequestsSheet: {
     width: '100%',
@@ -3505,8 +3456,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     backgroundColor: 'rgba(148,163,184,0.4)',
   },
   sheetTitle: {
-    fontSize: 20,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 20,
   },
   materialRequestSheetCard: {
     padding: 14,
@@ -3554,8 +3504,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     elevation: 8,
   },
   navText: {
-    fontSize: 10,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     letterSpacing: 0.5,
   },
   optimisticOverlay: {
@@ -3572,7 +3521,7 @@ const useStyles = createThemedStyles(makeStyles);
 const tv = StyleSheet.create({
   hero: { height: 340, paddingHorizontal: 20, paddingBottom: 18, backgroundColor: OC.heroFrom, overflow: 'hidden' },
   heroCompact: { height: 210 },
-  chatText: { fontFamily: OF.bodyRegular, fontSize: 14.5, lineHeight: 20, color: OC.text },
+  chatText: { fontFamily: OF.bodyRegular, fontSize: 15, lineHeight: 20, color: OC.text },
   composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 12, paddingVertical: 8, marginHorizontal: 12, borderRadius: 26, backgroundColor: '#fff', borderWidth: 1, borderColor: OC.hairline, ...shadowCard },
   composerBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: OC.bg, alignItems: 'center', justifyContent: 'center' },
   composerInput: { flex: 1, minHeight: 40, maxHeight: 120, paddingHorizontal: 6, paddingTop: 10, paddingBottom: 10, fontFamily: OF.bodyRegular, fontSize: 15, color: OC.text },
@@ -3587,9 +3536,9 @@ const tv = StyleSheet.create({
   glassBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(255,255,255,0.22)', alignItems: 'center', justifyContent: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
   chip: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
-  chipText: { fontFamily: OF.display, fontSize: 11.5, letterSpacing: 0.4 },
+  chipText: { fontFamily: OF.display, fontSize: 12, letterSpacing: 0.4 },
   heroTitle: { fontFamily: OF.display, fontSize: 24, lineHeight: 30, color: '#fff' },
-  heroMeta: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: 'rgba(255,255,255,0.75)', marginTop: 4 },
+  heroMeta: { fontFamily: OF.body, fontSize: 13, color: 'rgba(255,255,255,0.75)', marginTop: 4 },
   card: { backgroundColor: '#fff', borderRadius: 26, padding: 16, ...shadowCard },
   row: { flexDirection: 'row', alignItems: 'center' },
   stepRow: { flexDirection: 'row', alignItems: 'flex-start' },
@@ -3599,10 +3548,10 @@ const tv = StyleSheet.create({
   stepDone: { backgroundColor: OC.success, borderColor: OC.success },
   stepCurrent: { backgroundColor: OC.navy, borderColor: '#CBD5E1', borderWidth: 4 },
   stepInner: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#fff' },
-  stepLabel: { fontFamily: OF.body, fontWeight: '600', fontSize: 11.5, color: OC.textSoft, marginTop: 6 },
+  stepLabel: { fontFamily: OF.body, fontSize: 12, color: OC.textSoft, marginTop: 6 },
   iconTile: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   cardTitle: { fontFamily: OF.display, fontSize: 15, color: OC.text },
-  cardSub: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.textMuted, marginTop: 1 },
+  cardSub: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted, marginTop: 1 },
   avatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   avatarText: { fontFamily: OF.display, fontSize: 15, color: '#fff' },
   roundBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#fff', borderWidth: 1, borderColor: OC.hairline, alignItems: 'center', justifyContent: 'center', marginLeft: 8, ...shadowCard },
@@ -3625,6 +3574,6 @@ const tv = StyleSheet.create({
   radio: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: OC.border, alignItems: 'center', justifyContent: 'center' },
   radioOn: { borderColor: OC.primaryDark },
   radioDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: OC.primaryDark },
-  reasonInput: { minHeight: 90, borderRadius: 16, borderWidth: 1, borderColor: OC.border, backgroundColor: '#fff', padding: 12, marginTop: 12, fontFamily: OF.body, fontSize: 14.5, color: OC.text, textAlignVertical: 'top' },
+  reasonInput: { minHeight: 90, borderRadius: 16, borderWidth: 1, borderColor: OC.border, backgroundColor: '#fff', padding: 12, marginTop: 12, fontFamily: OF.body, fontSize: 15, color: OC.text, textAlignVertical: 'top' },
   moreIcon: { width: 48, height: 48, borderRadius: 16, backgroundColor: '#F4F7F8', alignItems: 'center', justifyContent: 'center' },
 });

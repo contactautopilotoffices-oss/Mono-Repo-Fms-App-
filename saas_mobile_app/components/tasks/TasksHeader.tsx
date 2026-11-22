@@ -30,6 +30,6 @@ export default function TasksHeader({ title, subtitle, right }: { title: string;
 
 const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingBottom: 8, borderBottomWidth: StyleSheet.hairlineWidth },
-  title: { fontSize: 20, fontWeight: '900' },
-  sub: { fontSize: 12.5, fontWeight: '600', marginTop: 1 },
+  title: { fontFamily: 'Poppins-SemiBold', fontSize: 20 },
+  sub: { fontFamily: 'Urbanist-SemiBold', fontSize: 13, marginTop: 1 },
 });

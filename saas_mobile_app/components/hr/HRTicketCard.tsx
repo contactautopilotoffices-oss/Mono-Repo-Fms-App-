@@ -71,9 +71,9 @@ export default HRTicketCard;
 const styles = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 6 },
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  number: { fontSize: 12, fontWeight: '700', flexShrink: 1 },
-  subject: { fontSize: 15, fontWeight: '700' },
-  category: { fontSize: 12 },
+  number: { fontFamily: 'Urbanist-Bold', fontSize: 12, flexShrink: 1 },
+  subject: { fontFamily: 'Urbanist-Bold', fontSize: 15 },
+  category: { fontFamily: 'Urbanist-Regular', fontSize: 12 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 },
   footer: {
     flexDirection: 'row',
@@ -83,5 +83,5 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   footItem: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4 },
-  footText: { fontSize: 12, flexShrink: 1 },
+  footText: { fontFamily: 'Urbanist-Regular', fontSize: 12, flexShrink: 1 },
 });

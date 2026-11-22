@@ -796,7 +796,7 @@ export default function MeetingDetailScreen() {
                           },
                     ]}
                   >
-                    <Text style={{ fontSize: 12, color: isSelected ? '#FFFFFF' : colors.textPrimary }}>
+                    <Text style={{ fontFamily: 'Urbanist-Regular', fontSize: 12, color: isSelected ? '#FFFFFF' : colors.textPrimary }}>
                       {p.name}
                     </Text>
                   </TouchableOpacity>
@@ -868,11 +868,10 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     marginTop: 12,
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
   },
   errorText: {
-    fontSize: 16,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 16,
     marginBottom: 12,
   },
   backButton: {
@@ -899,11 +898,10 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   headerTitle: {
-    fontSize: 17,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 17,
   },
   headerSub: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     marginTop: 2,
   },
   processingBanner: {
@@ -918,12 +916,11 @@ const styles = StyleSheet.create({
   },
   processingTitle: {
     color: '#FFFFFF',
-    fontWeight: '600',
-    fontSize: 13,
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13,
   },
   processingSubtitle: {
     color: 'rgba(255,255,255,0.7)',
-    fontSize: 11,
+    fontFamily: 'Urbanist-Regular', fontSize: 11,
     marginTop: 1,
   },
   tabBar: {
@@ -936,8 +933,7 @@ const styles = StyleSheet.create({
     marginRight: 20,
   },
   tabText: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 14,
   },
   badgeCount: {
     backgroundColor: 'rgba(59, 130, 246, 0.15)',
@@ -947,8 +943,7 @@ const styles = StyleSheet.create({
   },
   badgeCountText: {
     color: '#3B82F6',
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
   },
   contentWrap: {
     padding: 16,
@@ -968,8 +963,7 @@ const styles = StyleSheet.create({
   },
   actionPillText: {
     color: '#FFFFFF',
-    fontWeight: '600',
-    fontSize: 13,
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13,
   },
   sectionCard: {
     padding: 16,
@@ -983,11 +977,10 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   cardTitle: {
-    fontSize: 15,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 15,
   },
   cardBodyText: {
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
     lineHeight: 22,
   },
   bulletRow: {
@@ -997,18 +990,16 @@ const styles = StyleSheet.create({
   },
   bulletText: {
     flex: 1,
-    fontSize: 13.5,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
     lineHeight: 20,
   },
   groupHeading: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     letterSpacing: 0.8,
     marginTop: 8,
   },
   topicTitle: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
     marginBottom: 8,
   },
   taskBarRow: {
@@ -1023,8 +1014,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   selectDraftsText: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13,
   },
   sendBatchBtn: {
     flexDirection: 'row',
@@ -1036,8 +1026,7 @@ const styles = StyleSheet.create({
   },
   sendBatchText: {
     color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 12,
   },
   emptyTasksBox: {
     alignItems: 'center',
@@ -1046,11 +1035,10 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   emptyTasksTitle: {
-    fontSize: 16,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 16,
   },
   emptyTasksSub: {
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
     textAlign: 'center',
     lineHeight: 18,
   },
@@ -1069,8 +1057,7 @@ const styles = StyleSheet.create({
     padding: 2,
   },
   taskTitle: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 14,
     lineHeight: 20,
   },
   taskStatusPill: {
@@ -1079,11 +1066,10 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   taskStatusText: {
-    fontSize: 11,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 11,
   },
   taskNote: {
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
     lineHeight: 18,
   },
   quoteBox: {
@@ -1094,7 +1080,7 @@ const styles = StyleSheet.create({
     borderLeftColor: '#3B82F6',
   },
   quoteText: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     fontStyle: 'italic',
     color: '#64748B',
   },
@@ -1110,9 +1096,8 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   ownerText: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Medium', fontSize: 12,
     color: '#3B82F6',
-    fontWeight: '500',
   },
   dueBadge: {
     flexDirection: 'row',
@@ -1120,9 +1105,8 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   dueText: {
-    fontSize: 11,
+    fontFamily: 'Urbanist-Medium', fontSize: 11,
     color: '#F59E0B',
-    fontWeight: '500',
   },
   taskActionsRight: {
     flexDirection: 'row',
@@ -1139,8 +1123,7 @@ const styles = StyleSheet.create({
   },
   taskSendSingleText: {
     color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 11,
   },
   searchBox: {
     flexDirection: 'row',
@@ -1154,7 +1137,7 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
   },
   transcriptRow: {
     paddingVertical: 10,
@@ -1167,15 +1150,14 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   speakerTag: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
     color: '#3B82F6',
   },
   timeTag: {
-    fontSize: 11,
+    fontFamily: 'Urbanist-Regular', fontSize: 11,
   },
   transcriptText: {
-    fontSize: 13.5,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
     lineHeight: 20,
   },
   modalOverlay: {
@@ -1195,12 +1177,10 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   modalTitle: {
-    fontSize: 16,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 16,
   },
   inputLabel: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     letterSpacing: 0.6,
   },
   modalInput: {
@@ -1208,7 +1188,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
     marginTop: 4,
   },
   ownerChip: {
@@ -1226,7 +1206,6 @@ const styles = StyleSheet.create({
   },
   saveBtnText: {
     color: '#FFFFFF',
-    fontWeight: '600',
-    fontSize: 14,
+    fontFamily: 'Urbanist-SemiBold', fontSize: 14,
   },
 });

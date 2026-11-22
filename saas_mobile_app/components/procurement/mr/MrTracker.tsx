@@ -43,6 +43,6 @@ const s = StyleSheet.create({
   dotCur: { borderColor: OC.navy, borderWidth: 4 },
   dotOff: { borderColor: '#FBCFD4' },
   labels: { flexDirection: 'row', marginTop: 8 },
-  label: { flex: 1, textAlign: 'center', fontFamily: OF.body, fontWeight: '600', fontSize: 11.5, color: OC.textSoft },
+  label: { flex: 1, textAlign: 'center', fontFamily: OF.body, fontSize: 12, color: OC.textSoft },
   labelOn: { color: OC.text },
 });

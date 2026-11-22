@@ -59,7 +59,7 @@ export default function AssignedView({ range, header }: { range: DateRange; head
           ]}
         />
       ) : (
-        <Text style={{ color: t.colors.textSecondary, fontSize: 12.5, fontWeight: '600' }}>Tasks you gave to other people, and how they are going.</Text>
+        <Text style={{ color: t.colors.textSecondary, fontFamily: 'Urbanist-SemiBold', fontSize: 13 }}>Tasks you gave to other people, and how they are going.</Text>
       )}
       {who === 'me' && overdue.length > 0 ? (
         <TButton
@@ -165,13 +165,13 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingBottom: 120, paddingTop: 4 },
   card: { borderRadius: 16, borderWidth: 1, padding: 13 },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  title: { flex: 1, fontSize: 14.5, fontWeight: '700', lineHeight: 20 },
+  title: { flex: 1, fontFamily: 'Urbanist-Bold', fontSize: 15, lineHeight: 20 },
   statusPill: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
-  statusText: { fontSize: 11, fontWeight: '800' },
-  desc: { fontSize: 12.5, marginTop: 5, lineHeight: 18 },
+  statusText: { fontFamily: 'Urbanist-Bold', fontSize: 11 },
+  desc: { fontFamily: 'Urbanist-Regular', fontSize: 13, marginTop: 5, lineHeight: 18 },
   meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 10 },
-  metaText: { fontSize: 12, fontWeight: '700' },
-  times: { fontSize: 10.5, fontWeight: '600', marginTop: 8 },
+  metaText: { fontFamily: 'Urbanist-Bold', fontSize: 12 },
+  times: { fontFamily: 'Urbanist-SemiBold', fontSize: 11, marginTop: 8 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10, paddingTop: 9, borderTopWidth: StyleSheet.hairlineWidth },
   iconBtn: { width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
 });

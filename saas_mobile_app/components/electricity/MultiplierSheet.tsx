@@ -108,11 +108,11 @@ export default function MultiplierSheet({
 
 const s = StyleSheet.create({
   row: { flexDirection: 'row', gap: 10 },
-  label: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.textMuted, marginBottom: 6 },
+  label: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted, marginBottom: 6 },
   input: { height: 48, borderRadius: 14, borderWidth: 1, borderColor: OC.border, paddingHorizontal: 12, fontFamily: OF.display, fontSize: 16, color: OC.text },
   total: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#F3F6F7', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 },
   totalVal: { fontFamily: OF.display, fontSize: 20, color: OC.text },
-  err: { fontFamily: OF.body, fontWeight: '600', fontSize: 13, color: OC.errorText },
+  err: { fontFamily: OF.body, fontSize: 13, color: OC.errorText },
   btn: { height: 52, borderRadius: 16, backgroundColor: OC.navy, alignItems: 'center', justifyContent: 'center' },
   btnText: { fontFamily: OF.display, fontSize: 15, color: '#fff' },
 });

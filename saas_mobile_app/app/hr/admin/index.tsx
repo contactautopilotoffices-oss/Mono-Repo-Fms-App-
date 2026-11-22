@@ -165,9 +165,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     gap: 2,
   },
-  headerTitle: { fontSize: 17, fontWeight: '700' },
-  headerSub: { fontSize: 12, marginTop: 1 },
+  headerTitle: { fontFamily: 'Urbanist-Bold', fontSize: 17 },
+  headerSub: { fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 1 },
   body: { padding: 16, gap: 12, paddingBottom: 48 },
   hidden: { display: 'none' },
-  stale: { fontSize: 12, fontWeight: '600' },
+  stale: { fontFamily: 'Urbanist-SemiBold', fontSize: 12 },
 });

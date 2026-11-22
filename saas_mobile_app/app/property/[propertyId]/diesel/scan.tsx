@@ -222,7 +222,7 @@ const styles = StyleSheet.create({
   scanIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   scanHero: { alignItems: 'center', gap: 8, borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 18, paddingVertical: 32, paddingHorizontal: 16 },
   notice: { alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 18, padding: 20 },
-  noticeTitle: { fontSize: 17, fontFamily: 'Poppins-Bold' },
+  noticeTitle: { fontSize: 17, fontFamily: 'Poppins-SemiBold' },
   noticeBody: { fontSize: 13, fontFamily: 'Urbanist-Medium', textAlign: 'center' },
   primaryBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 10, marginTop: 6 },
   primaryText: { color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 13 },

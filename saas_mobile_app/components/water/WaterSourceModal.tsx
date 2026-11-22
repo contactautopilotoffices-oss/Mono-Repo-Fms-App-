@@ -137,7 +137,7 @@ export function WaterSourceModal({ visible, onClose, source, onSave, colors, isD
             placeholderTextColor={colors.textTertiary}
             keyboardType="decimal-pad"
           />
-          <Text style={{ color: isDark ? colors.textTertiary : colors.textSecondary, fontSize: 12, marginTop: 6 }}>
+          <Text style={{ color: isDark ? colors.textTertiary : colors.textSecondary, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 6 }}>
             Effective from today. You can change it later in Water Costs.
           </Text>
         </>
@@ -168,12 +168,10 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   sheetTitle: {
-    fontSize: 18,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 18,
   },
   fieldLabel: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     marginBottom: 8,
@@ -182,8 +180,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 12,
     padding: 14,
-    fontSize: 16,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 16,
   },
   typeRow: {
     flexDirection: 'row',
@@ -200,8 +197,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   typeBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 13,
   },
   submitBtn: {
     flexDirection: 'row',
@@ -211,7 +207,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
   },
   submitBtnText: {
-    fontSize: 14,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
   },
 });

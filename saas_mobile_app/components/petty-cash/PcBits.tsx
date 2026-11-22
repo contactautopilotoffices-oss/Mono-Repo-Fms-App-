@@ -191,7 +191,7 @@ export function PcButton({
       style={[styles.button, compact && styles.buttonCompact, { backgroundColor: bg, opacity: disabled ? 0.45 : 1 }, style]}
     >
       {busy ? <ActivityIndicator size="small" color={fg} /> : icon ? <Ionicons name={icon} size={compact ? 15 : 17} color={fg} /> : null}
-      <Text style={[styles.buttonText, compact && { fontSize: 12.5 }, { color: fg }]} numberOfLines={1}>
+      <Text style={[styles.buttonText, compact && { fontSize: 13 }, { color: fg }]} numberOfLines={1}>
         {label}
       </Text>
     </PressableScale>
@@ -218,29 +218,29 @@ export function PcNotice({ text, tone = 'info' }: { text: string; tone?: 'info' 
 const styles = StyleSheet.create({
   pill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 5, borderRadius: OR.pill, alignSelf: 'flex-start', maxWidth: 210 },
   pillDot: { width: 8, height: 8, borderRadius: 4, borderWidth: 2 },
-  pillText: { fontFamily: OF.display, fontSize: 11.5 },
+  pillText: { fontFamily: OF.display, fontSize: 12 },
   card: { backgroundColor: OC.card, borderRadius: OR.xl, padding: 16, marginBottom: 12, ...shadowCard },
   kicker: { fontFamily: OF.display, fontSize: 12, letterSpacing: 1.2, color: '#8A9BB0', textTransform: 'uppercase', marginBottom: 10 },
-  label: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.textMuted, marginBottom: 6 },
+  label: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted, marginBottom: 6 },
   fieldWrap: { marginBottom: 12 },
   input: { borderWidth: 1, borderColor: OC.border, backgroundColor: OC.card, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 11, fontFamily: OF.body, fontSize: 15, color: OC.text },
-  hint: { fontFamily: OF.body, fontWeight: '600', fontSize: 11.5, color: OC.textSoft, marginTop: 4 },
+  hint: { fontFamily: OF.body, fontSize: 12, color: OC.textSoft, marginTop: 4 },
   group: { backgroundColor: OC.card, borderRadius: OR.xl, paddingHorizontal: 16, marginBottom: 14, ...shadowCard },
   groupSep: { borderTopWidth: 1, borderTopColor: OC.hairline },
   inlineWrap: { paddingVertical: 12 },
-  inlineLabel: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.textMuted },
+  inlineLabel: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted },
   inlineInput: { fontFamily: OF.display, fontSize: 16, color: OC.text, paddingVertical: 4, paddingHorizontal: 0 },
   inlineValue: { flex: 1, fontFamily: OF.display, fontSize: 16, color: OC.text, paddingVertical: 4 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { borderRadius: OR.pill, paddingHorizontal: 16, height: 40, justifyContent: 'center' },
   chipOn: { backgroundColor: OC.navy },
   chipOff: { backgroundColor: OC.card, borderWidth: 1, borderColor: OC.border },
-  chipText: { fontFamily: OF.display, fontSize: 13.5 },
+  chipText: { fontFamily: OF.display, fontSize: 14 },
   button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 18, paddingHorizontal: 16, minHeight: 52 },
   buttonCompact: { minHeight: 38, paddingHorizontal: 12, borderRadius: 12 },
-  buttonText: { fontFamily: OF.display, fontSize: 14.5 },
+  buttonText: { fontFamily: OF.display, fontSize: 15 },
   notice: { flexDirection: 'row', gap: 8, borderRadius: 16, padding: 12, marginBottom: 12, alignItems: 'flex-start' },
-  noticeText: { flex: 1, fontFamily: OF.body, fontWeight: '600', fontSize: 13, lineHeight: 18 },
+  noticeText: { flex: 1, fontFamily: OF.body, fontSize: 13, lineHeight: 18 },
 });
 
 /* Date rows: owner 2026-11-21 "check where dropdowns / pickers are needed" — never type YYYY-MM-DD. */
@@ -271,7 +271,7 @@ function PcDateBox({ label, required, hint, value, onChange, min, max, disabled 
       <PcLabel required={required}>{label}</PcLabel>
       <Pressable onPress={pick.show} disabled={disabled} style={[styles.input, { flexDirection: 'row', alignItems: 'center', gap: 8, opacity: disabled ? 0.6 : 1 }]} accessibilityRole="button" accessibilityLabel={`${label}: ${pick.nice || 'pick a date'}`}>
         <Ionicons name="calendar-outline" size={17} color={OC.navy} />
-        <Text style={{ flex: 1, fontFamily: OF.body, fontWeight: '600', fontSize: 15, color: value ? OC.text : OC.textSoft }} numberOfLines={1}>
+        <Text style={{ flex: 1, fontFamily: OF.body, fontSize: 15, color: value ? OC.text : OC.textSoft }} numberOfLines={1}>
           {pick.nice || value || 'Pick a date'}
         </Text>
       </Pressable>

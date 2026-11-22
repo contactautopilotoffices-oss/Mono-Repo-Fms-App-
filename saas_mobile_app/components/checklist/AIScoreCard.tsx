@@ -98,7 +98,7 @@ export default function AIScoreCard({
             onPress={onEvaluateNow}
             style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}
           >
-            <Text style={{ fontSize: 9, fontFamily: 'Urbanist-Bold', color: colors.text, textTransform: 'uppercase', letterSpacing: 0.8 }}>Evaluate Now</Text>
+            <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: colors.text, textTransform: 'uppercase', letterSpacing: 0.8 }}>Evaluate Now</Text>
           </TouchableOpacity>
         </View>
       );
@@ -121,10 +121,10 @@ export default function AIScoreCard({
       <View style={{ padding: 12, borderRadius: 14, borderWidth: 1, borderColor: tone.border, backgroundColor: tone.bg, gap: 10 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: tone.badge, justifyContent: 'center', alignItems: 'center' }}>
-            <Text style={{ color: '#FFF', fontSize: 13, fontFamily: 'Urbanist-ExtraBold' }}>{s}</Text>
+            <Text style={{ color: '#FFF', fontSize: 13, fontFamily: 'Urbanist-Bold' }}>{s}</Text>
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 10, fontFamily: 'Urbanist-ExtraBold', color: tone.fg, textTransform: 'uppercase', letterSpacing: 0.6 }}>{title}</Text>
+            <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: tone.fg, textTransform: 'uppercase', letterSpacing: 0.6 }}>{title}</Text>
             <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Medium', color: '#64748B', marginTop: 1 }}>
               {referenceUsed === 'cad' ? 'CAD Blueprint Match' : 'Reference Standard Match'} · Pass ≥ {threshold}
             </Text>
@@ -135,7 +135,7 @@ export default function AIScoreCard({
               style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: '#FECDD3', backgroundColor: '#FFFFFF' }}
             >
               <RefreshCw size={11} color="#E11D48" />
-              <Text style={{ fontSize: 9, fontFamily: 'Urbanist-Bold', color: '#E11D48', textTransform: 'uppercase', letterSpacing: 0.6 }}>Retake</Text>
+              <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#E11D48', textTransform: 'uppercase', letterSpacing: 0.6 }}>Retake</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -171,10 +171,10 @@ export default function AIScoreCard({
     <View style={{ gap: 10 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 12, borderWidth: 1, borderColor: tone.border, backgroundColor: tone.bg }}>
         <View style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: tone.badge, justifyContent: 'center', alignItems: 'center' }}>
-          <Text style={{ color: '#FFF', fontSize: 12, fontFamily: 'Urbanist-ExtraBold' }}>{s}</Text>
+          <Text style={{ color: '#FFF', fontSize: 12, fontFamily: 'Urbanist-Bold' }}>{s}</Text>
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: 9, fontFamily: 'Urbanist-ExtraBold', color: tone.fg, textTransform: 'uppercase', letterSpacing: 0.8 }}>
+          <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: tone.fg, textTransform: 'uppercase', letterSpacing: 0.8 }}>
             AI Cleanliness Score{referenceUsed === 'cad' ? ' · vs CAD' : referenceUsed === 'uploaded' ? ' · vs Reference' : ''}
           </Text>
           {!!reason && (
@@ -183,7 +183,7 @@ export default function AIScoreCard({
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, borderWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#FFFFFF' }}>
           <ShieldCheck size={11} color="#10B981" />
-          <Text style={{ fontSize: 8, fontFamily: 'Urbanist-Bold', color: '#64748B', textTransform: 'uppercase' }}>Saved Audit</Text>
+          <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#64748B', textTransform: 'uppercase' }}>Saved Audit</Text>
         </View>
       </View>
       {breakdown ?? <AIParameterBreakdown params={params} />}
@@ -198,7 +198,7 @@ export function AIParameterBreakdown({ params }: { params: AIParameterScore[] })
   if (!params.length) return null;
   return (
     <View style={{ borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, padding: 10, gap: 6 }}>
-      <Text style={{ fontSize: 9, fontFamily: 'Urbanist-Bold', color: colors.textTertiary, textTransform: 'uppercase', letterSpacing: 0.8 }}>
+      <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: colors.textTertiary, textTransform: 'uppercase', letterSpacing: 0.8 }}>
         Parameter Inspection Breakdown ({params.length})
       </Text>
       {params.map((p, idx) => {
@@ -211,12 +211,12 @@ export function AIParameterBreakdown({ params }: { params: AIParameterScore[] })
               <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: isPass ? '#10B981' : isFail ? '#F43F5E' : '#CBD5E1' }} />
               <Text style={{ fontSize: 12, fontFamily: 'Urbanist-Bold', color: colors.text, flexShrink: 1 }}>{p.name}</Text>
               <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: isPass ? '#D1FAE5' : isFail ? '#FFE4E6' : '#E2E8F0' }}>
-                <Text style={{ fontSize: 8, fontFamily: 'Urbanist-ExtraBold', color: isPass ? '#065F46' : isFail ? '#9F1239' : '#475569', textTransform: 'uppercase' }}>
+                <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: isPass ? '#065F46' : isFail ? '#9F1239' : '#475569', textTransform: 'uppercase' }}>
                   {isPass ? 'Pass' : isFail ? 'Needs Attention' : 'N/A · Not in frame'}
                 </Text>
               </View>
               {!isNA && p.score !== null && p.score !== undefined && (
-                <Text style={{ fontSize: 10, fontFamily: 'Urbanist-ExtraBold', color: colors.textSecondary }}>{p.score}/100</Text>
+                <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: colors.textSecondary }}>{p.score}/100</Text>
               )}
             </View>
             {!!p.reason && <Text style={{ fontSize: 11, fontFamily: 'Urbanist-Medium', color: colors.textSecondary }}>{p.reason}</Text>}

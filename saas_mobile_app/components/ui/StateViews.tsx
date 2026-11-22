@@ -443,8 +443,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   suggestionsLabel: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 12,
     marginBottom: 6,
   },
   chipsRow: {
@@ -460,8 +459,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   chipText: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 12,
   },
   cachedPill: {
     flexDirection: 'row',
@@ -474,8 +472,7 @@ const styles = StyleSheet.create({
     marginVertical: 6,
   },
   cachedText: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     color: '#D97706',
   },
 });

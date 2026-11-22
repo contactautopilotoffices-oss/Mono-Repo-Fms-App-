@@ -527,12 +527,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   headerTitle: {
-    fontSize: 20,
-    fontWeight: '700',
+    fontFamily: 'Poppins-SemiBold', fontSize: 20,
     letterSpacing: -0.3,
   },
   headerSubtitle: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     marginTop: 2,
   },
   newButton: {
@@ -546,8 +545,7 @@ const styles = StyleSheet.create({
   },
   newButtonText: {
     color: '#FFFFFF',
-    fontWeight: '600',
-    fontSize: 13,
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13,
   },
   spaceRow: {
     flexDirection: 'row',
@@ -556,15 +554,15 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   pendingBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 12, padding: 12 },
-  pendingTitle: { fontSize: 13, fontWeight: '700' },
-  pendingSub: { fontSize: 12, marginTop: 2 },
+  pendingTitle: { fontFamily: 'Urbanist-Bold', fontSize: 13 },
+  pendingSub: { fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 2 },
   selectBar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingBottom: 8, minHeight: 32 },
-  selectLink: { fontSize: 13, fontWeight: '700' },
-  selectCount: { fontSize: 13, fontWeight: '700', marginRight: 'auto' },
+  selectLink: { fontFamily: 'Urbanist-Bold', fontSize: 13 },
+  selectCount: { fontFamily: 'Urbanist-Bold', fontSize: 13, marginRight: 'auto' },
   selectToggle: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  selectSmall: { fontSize: 12 },
+  selectSmall: { fontFamily: 'Urbanist-Regular', fontSize: 12 },
   selectBtn: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, height: 32, alignItems: 'center', justifyContent: 'center' },
-  selectBtnText: { fontSize: 13, fontWeight: '700' },
+  selectBtnText: { fontFamily: 'Urbanist-Bold', fontSize: 13 },
   spacePill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -574,8 +572,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   spacePillText: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13,
   },
   searchContainer: {
     paddingHorizontal: 16,
@@ -592,7 +589,7 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
   },
   listContent: {
     padding: 16,
@@ -614,8 +611,7 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   title: {
-    fontSize: 16,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 16,
     lineHeight: 22,
   },
   confidentialBadge: {
@@ -626,8 +622,7 @@ const styles = StyleSheet.create({
   },
   confidentialText: {
     color: '#F59E0B',
-    fontSize: 11,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 11,
   },
   statusBadge: {
     paddingHorizontal: 8,
@@ -635,8 +630,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   statusText: {
-    fontSize: 11,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 11,
   },
   metaRow: {
     flexDirection: 'row',
@@ -650,7 +644,7 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   metaText: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
   },
   cardFooter: {
     flexDirection: 'row',
@@ -661,7 +655,7 @@ const styles = StyleSheet.create({
     borderTopColor: 'rgba(150, 150, 150, 0.15)',
   },
   createdText: {
-    fontSize: 11,
+    fontFamily: 'Urbanist-Regular', fontSize: 11,
   },
   taskBadge: {
     flexDirection: 'row',
@@ -673,8 +667,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   taskBadgeText: {
-    fontSize: 11,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 11,
     color: '#3B82F6',
   },
 });

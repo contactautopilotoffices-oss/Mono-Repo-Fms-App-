@@ -107,13 +107,12 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   title: {
-    fontSize: 20,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 20,
     textAlign: 'center',
     marginBottom: 8,
   },
   description: {
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
     lineHeight: 19,
     textAlign: 'center',
     marginBottom: 24,
@@ -128,7 +127,6 @@ const styles = StyleSheet.create({
   },
   primaryButtonText: {
     color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 15,
   },
 });

@@ -122,20 +122,20 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   value: {
-    fontSize: 36,
+    fontFamily: 'Urbanist-Regular', fontSize: 36,
     letterSpacing: -0.5,
     lineHeight: 42,
     textAlign: 'center',
     width: '100%',
   },
   title: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     textAlign: 'center',
     marginTop: 4,
     letterSpacing: 0.2,
   },
   subtitle: {
-    fontSize: 10,
+    fontFamily: 'Urbanist-Regular', fontSize: 10,
     textAlign: 'center',
     marginTop: 2,
   },

@@ -208,10 +208,10 @@ export default function DeliveryChallanModal({ visible, requisitionId, title, pa
                   <TouchableOpacity key={c.id} onPress={() => c.file_url && openDocumentUrl(c.file_url)}
                     style={[ui.card, { borderColor: palette.border, backgroundColor: palette.card, marginBottom: 6, padding: 10 }]}>
                     <View style={[ui.row, { justifyContent: 'space-between' }]}>
-                      <Text style={{ color: palette.text, fontWeight: '700', fontSize: 13 }}>#{c.challan_number || '—'} · {c.challan_date || ''}</Text>
+                      <Text style={{ color: palette.text, fontFamily: 'Urbanist-Bold', fontSize: 13 }}>#{c.challan_number || '—'} · {c.challan_date || ''}</Text>
                       <Ionicons name="document-outline" size={16} color={ACCENT} />
                     </View>
-                    <Text style={{ color: palette.subtext, fontSize: 11, marginTop: 2 }}>
+                    <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 2 }}>
                       {c.total_items} item(s) · {fmt(Number(c.total_qty) || 0)} unit(s){c.confirmed_by ? ` · by ${c.confirmed_by}` : ''}
                     </Text>
                   </TouchableOpacity>
@@ -227,15 +227,15 @@ export default function DeliveryChallanModal({ visible, requisitionId, title, pa
 
             {!fullyReceived && blockedReason ? (
               <View style={[ui.card, { borderColor: '#F59E0B55', backgroundColor: 'rgba(245,158,11,0.08)' }]}>
-                <Text style={{ color: toneText('#F59E0B', palette.isDark), fontWeight: '700', fontSize: 13 }}>{blockedReason}</Text>
+                <Text style={{ color: toneText('#F59E0B', palette.isDark), fontFamily: 'Urbanist-Bold', fontSize: 13 }}>{blockedReason}</Text>
               </View>
             ) : null}
 
             {/* Read-only progress when the form is not shown */}
             {!showForm && lines.length > 0 ? lines.map((l) => (
               <View key={l.catalog_item_id} style={{ paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: palette.border }}>
-                <Text style={{ color: palette.text, fontWeight: '700', fontSize: 13 }}>{l.item_name}</Text>
-                <Text style={{ color: palette.subtext, fontSize: 11 }}>
+                <Text style={{ color: palette.text, fontFamily: 'Urbanist-Bold', fontSize: 13 }}>{l.item_name}</Text>
+                <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11 }}>
                   Ordered {fmt(l.ordered_qty)} · Received {fmt(l.received_qty)} · Pending {fmt(l.pending_qty)} {l.unit}
                 </Text>
               </View>
@@ -272,8 +272,8 @@ export default function DeliveryChallanModal({ visible, requisitionId, title, pa
                     <View key={l.catalog_item_id} style={{ paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: palette.border }}>
                       <View style={[ui.row, { justifyContent: 'space-between' }]}>
                         <View style={{ flex: 1, paddingRight: 8 }}>
-                          <Text style={{ color: palette.text, fontWeight: '700', fontSize: 13 }}>{l.item_name}</Text>
-                          <Text style={{ color: palette.subtext, fontSize: 11 }}>
+                          <Text style={{ color: palette.text, fontFamily: 'Urbanist-Bold', fontSize: 13 }}>{l.item_name}</Text>
+                          <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11 }}>
                             Ordered {fmt(l.ordered_qty)} · Received {fmt(l.received_qty)} · Pending {fmt(l.pending_qty)} {l.unit}
                           </Text>
                         </View>
@@ -294,7 +294,7 @@ export default function DeliveryChallanModal({ visible, requisitionId, title, pa
                     </View>
                   );
                 })}
-                <Text style={{ color: palette.subtext, fontSize: 12, marginTop: 10 }}>
+                <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 10 }}>
                   {entered.length} item(s), {fmt(totalUnits)} unit(s) will be added to stock.
                 </Text>
               </>

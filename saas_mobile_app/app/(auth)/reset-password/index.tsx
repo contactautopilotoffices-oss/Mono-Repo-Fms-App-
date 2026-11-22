@@ -190,7 +190,7 @@ export default function ResetPasswordScreen() {
                   </TouchableOpacity>
                 </View>
                 {confirmPassword !== '' && (
-                  <Text style={{ fontSize: 12, fontWeight: '500', color: password === confirmPassword ? '#10B981' : '#EF4444', marginTop: 4 }}>
+                  <Text style={{ fontFamily: 'Urbanist-Medium', fontSize: 12, color: password === confirmPassword ? '#10B981' : '#EF4444', marginTop: 4 }}>
                     {password === confirmPassword ? '✓ Passwords match' : '✗ Passwords do not match'}
                   </Text>
                 )}
@@ -264,15 +264,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center', alignItems: 'center', marginBottom: 16,
     borderWidth: 1, borderColor: 'rgba(124,58,237,0.2)',
   },
-  title: { fontSize: 24, fontWeight: '800', color: '#1A2332', marginBottom: 6, textAlign: 'center' },
-  subtitle: { fontSize: 14, color: '#64748B', textAlign: 'center', marginBottom: 24, lineHeight: 20 },
+  title: { fontFamily: 'Poppins-SemiBold', fontSize: 24, color: '#1A2332', marginBottom: 6, textAlign: 'center' },
+  subtitle: { fontFamily: 'Urbanist-Regular', fontSize: 14, color: '#64748B', textAlign: 'center', marginBottom: 24, lineHeight: 20 },
   fieldGroup: { width: '100%', marginBottom: 16 },
   labelRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 },
-  label: { fontSize: 13, fontWeight: '600', color: '#1A2332' },
+  label: { fontFamily: 'Urbanist-SemiBold', fontSize: 13, color: '#1A2332' },
   input: {
     height: 44, borderRadius: 8, borderWidth: 1, borderColor: '#E2E8F0',
     backgroundColor: '#FFFFFF', paddingHorizontal: 16, paddingRight: 48,
-    fontSize: 14, color: '#1A2332', width: '100%',
+    fontFamily: 'Urbanist-Regular', fontSize: 14, color: '#1A2332', width: '100%',
   },
   passwordContainer: { position: 'relative' as const },
   eyeButton: { position: 'absolute' as const, right: 12, top: 12 },
@@ -280,21 +280,21 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(239,68,68,0.08)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.2)',
     borderRadius: 8, padding: 12, marginBottom: 16, width: '100%',
   },
-  errorText: { fontSize: 13, fontWeight: '600', color: '#EF4444' },
+  errorText: { fontFamily: 'Urbanist-SemiBold', fontSize: 13, color: '#EF4444' },
   warningBox: {
     backgroundColor: 'rgba(245,158,11,0.08)', borderWidth: 1, borderColor: 'rgba(245,158,11,0.2)',
     borderRadius: 8, padding: 12, marginBottom: 16, width: '100%',
   },
-  warningText: { fontSize: 13, fontWeight: '600', color: '#F59E0B' },
+  warningText: { fontFamily: 'Urbanist-SemiBold', fontSize: 13, color: '#F59E0B' },
   submitButton: {
     backgroundColor: '#F59E0B', borderRadius: 8, height: 48,
     justifyContent: 'center', alignItems: 'center',
     borderWidth: 1, borderColor: '#D97706', width: '100%',
   },
   submitRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  submitText: { fontSize: 15, fontWeight: '700', color: '#FFFFFF' },
-  linkText: { fontSize: 14, fontWeight: '600', color: '#708F96' },
-  backLink: { fontSize: 12, color: '#94A3B8' },
+  submitText: { fontFamily: 'Urbanist-Bold', fontSize: 15, color: '#FFFFFF' },
+  linkText: { fontFamily: 'Urbanist-SemiBold', fontSize: 14, color: '#708F96' },
+  backLink: { fontFamily: 'Urbanist-Regular', fontSize: 12, color: '#94A3B8' },
   successContainer: { alignItems: 'center', paddingVertical: 16 },
   successIcon: {
     width: 80, height: 80, borderRadius: 40,
@@ -302,6 +302,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center', alignItems: 'center', marginBottom: 24,
     borderWidth: 1, borderColor: 'rgba(16,185,129,0.2)',
   },
-  successTitle: { fontSize: 22, fontWeight: '800', color: '#1A2332', marginBottom: 8 },
-  successSubtitle: { fontSize: 14, color: '#64748B', textAlign: 'center', marginBottom: 24, lineHeight: 20 },
+  successTitle: { fontFamily: 'Poppins-SemiBold', fontSize: 22, color: '#1A2332', marginBottom: 8 },
+  successSubtitle: { fontFamily: 'Urbanist-Regular', fontSize: 14, color: '#64748B', textAlign: 'center', marginBottom: 24, lineHeight: 20 },
 });

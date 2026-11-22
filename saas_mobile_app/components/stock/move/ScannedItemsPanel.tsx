@@ -228,9 +228,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingBottom: 4,
   },
-  title: { fontSize: 17, fontWeight: '800' },
+  title: { fontFamily: 'Urbanist-Bold', fontSize: 17 },
   clear: { paddingVertical: 8, paddingHorizontal: 4 },
-  clearText: { fontSize: 14, fontWeight: '700' },
+  clearText: { fontFamily: 'Urbanist-Bold', fontSize: 14 },
   list: { flex: 1 },
   listContent: { paddingHorizontal: 18, paddingBottom: 8 },
   footer: { paddingHorizontal: 16, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
@@ -243,5 +243,5 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 16,
   },
-  ctaText: { fontSize: 16, fontWeight: '700' },
+  ctaText: { fontFamily: 'Urbanist-Bold', fontSize: 16 },
 });

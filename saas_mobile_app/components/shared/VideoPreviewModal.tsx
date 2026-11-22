@@ -152,8 +152,7 @@ const styles = StyleSheet.create({
   },
   videoTitle: {
     color: '#FFF',
-    fontSize: 16,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 16,
   },
   timestampBadge: {
     flexDirection: 'row',
@@ -169,8 +168,7 @@ const styles = StyleSheet.create({
   },
   timestampText: {
     color: '#FFF',
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 12,
     fontVariant: ['tabular-nums'],
   },
   closeBtn: {

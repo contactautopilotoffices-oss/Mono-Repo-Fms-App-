@@ -393,7 +393,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  headerTitle: { fontSize: 18, fontFamily: 'Poppins-Bold' },
+  headerTitle: { fontSize: 18, fontFamily: 'Poppins-SemiBold' },
   headerSub: { fontSize: 12, fontFamily: 'Urbanist-Medium', marginTop: 2 },
   headerClose: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.06)', justifyContent: 'center', alignItems: 'center' },
   scrollContent: { padding: 16, gap: 12 },
@@ -412,7 +412,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  sectionTitle: { fontSize: 15, fontFamily: 'Poppins-Bold' },
+  sectionTitle: { fontSize: 15, fontFamily: 'Poppins-SemiBold' },
   fieldLabel: { fontSize: 12, fontFamily: 'Urbanist-Bold', marginBottom: 8, marginTop: 12 },
   input: {
     paddingHorizontal: 16,
@@ -433,7 +433,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1.5,
   },
-  statusText: { fontSize: 14, fontFamily: 'Poppins-Bold' },
+  statusText: { fontSize: 14, fontFamily: 'Poppins-SemiBold' },
   setupHint: { fontSize: 12, fontFamily: 'Urbanist-Medium', marginBottom: 10, marginTop: -6 },
   errorBox: {
     flexDirection: 'row',
@@ -451,7 +451,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 8,
   },
-  submitBtnText: { fontSize: 16, fontFamily: 'Poppins-Bold', color: '#FFFFFF' },
+  submitBtnText: { fontSize: 16, fontFamily: 'Poppins-SemiBold', color: '#FFFFFF' },
   cancelBtn: {
     paddingVertical: 14,
     borderRadius: 16,
@@ -460,5 +460,5 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.08)',
   },
-  cancelBtnText: { fontSize: 14, fontFamily: 'Poppins-Bold' },
+  cancelBtnText: { fontSize: 14, fontFamily: 'Poppins-SemiBold' },
 });

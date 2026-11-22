@@ -152,8 +152,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   headerText: { flex: 1, minWidth: 0, paddingHorizontal: 4 },
-  title: { fontSize: 20, fontWeight: '800', letterSpacing: -0.3 },
-  subtitle: { fontSize: 13, fontWeight: '500', marginTop: 2 },
+  title: { fontFamily: 'Poppins-SemiBold', fontSize: 20, letterSpacing: -0.3 },
+  subtitle: { fontFamily: 'Urbanist-Medium', fontSize: 13, marginTop: 2 },
 
   segment: {
     flex: 1,
@@ -180,7 +180,7 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 2,
   },
-  segmentLabel: { fontSize: 12, fontWeight: '600' },
+  segmentLabel: { fontFamily: 'Urbanist-SemiBold', fontSize: 12 },
   segmentLabelActive: { fontWeight: '700' },
 
   direction: {
@@ -199,6 +199,6 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   directionItemCompact: { minWidth: 50, paddingHorizontal: 6 },
-  directionSmall: { fontSize: 11, fontWeight: '600' },
-  directionBig: { fontSize: 14, fontWeight: '800', letterSpacing: 0.3 },
+  directionSmall: { fontFamily: 'Urbanist-SemiBold', fontSize: 11 },
+  directionBig: { fontFamily: 'Urbanist-Bold', fontSize: 14, letterSpacing: 0.3 },
 });

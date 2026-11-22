@@ -206,5 +206,5 @@ export default function DesignatedPeoplePanel({
 }
 
 const styles = StyleSheet.create({
-  none: { fontSize: 13, fontStyle: 'italic', padding: 10, borderWidth: 1, borderStyle: 'dashed', borderRadius: 10 },
+  none: { fontFamily: 'Urbanist-Regular', fontSize: 13, fontStyle: 'italic', padding: 10, borderWidth: 1, borderStyle: 'dashed', borderRadius: 10 },
 });

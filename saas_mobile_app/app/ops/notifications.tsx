@@ -186,8 +186,8 @@ const s = StyleSheet.create({
   section: { fontFamily: OF.display, fontSize: 16, color: OC.text, marginBottom: -4 },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 14 },
   icon: { width: 42, height: 42, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
-  title: { fontFamily: OF.display, fontSize: 14.5, color: OC.text },
-  sub: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.textMuted, marginTop: 2 },
-  time: { fontFamily: OF.body, fontWeight: '600', fontSize: 12, color: OC.textMuted },
+  title: { fontFamily: OF.display, fontSize: 15, color: OC.text },
+  sub: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted, marginTop: 2 },
+  time: { fontFamily: OF.body, fontSize: 12, color: OC.textMuted },
   dot: { width: 9, height: 9, borderRadius: 5, backgroundColor: OC.error },
 });

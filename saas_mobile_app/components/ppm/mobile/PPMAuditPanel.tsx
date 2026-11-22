@@ -223,7 +223,7 @@ export default function PPMAuditPanel({ propertyId, colors }: { propertyId: stri
 const st = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   navBtn: { padding: 8 },
-  month: { fontSize: 16, fontFamily: 'Poppins-Bold', minWidth: 120, textAlign: 'center' },
+  month: { fontSize: 16, fontFamily: 'Poppins-SemiBold', minWidth: 120, textAlign: 'center' },
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10, marginBottom: 6 },
   item: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },

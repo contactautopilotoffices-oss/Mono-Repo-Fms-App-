@@ -308,15 +308,15 @@ function CheckRow({ label, sub, value, onPress, sep, warn }: { label: string; su
 }
 
 const s = StyleSheet.create({
-  opening: { fontFamily: OF.body, fontWeight: '600', fontSize: 13.5, color: '#8EA2B5', textAlign: 'center', marginTop: 12 },
+  opening: { fontFamily: OF.body, fontSize: 14, color: '#8EA2B5', textAlign: 'center', marginTop: 12 },
   card: { backgroundColor: '#fff', borderRadius: 24, ...shadowCard },
   checkRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingVertical: 15 },
-  checkLabel: { fontFamily: OF.display, fontSize: 15.5, color: OC.text },
-  checkSub: { fontFamily: OF.body, fontWeight: '600', fontSize: 13, color: '#8EA2B5', marginTop: 2 },
+  checkLabel: { fontFamily: OF.display, fontSize: 16, color: OC.text },
+  checkSub: { fontFamily: OF.body, fontSize: 13, color: '#8EA2B5', marginTop: 2 },
   checkVal: { fontFamily: OF.display, fontSize: 17, color: OC.text },
   sumRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  sumLabel: { fontFamily: OF.body, fontWeight: '600', fontSize: 14, color: OC.textMuted },
-  sumVal: { fontFamily: OF.display, fontSize: 19, color: OC.text },
+  sumLabel: { fontFamily: OF.body, fontSize: 14, color: OC.textMuted },
+  sumVal: { fontFamily: OF.display, fontSize: 20, color: OC.text },
   notes: { minHeight: 64, backgroundColor: '#fff', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 12, fontFamily: OF.body, fontSize: 14, color: OC.text, textAlignVertical: 'top', ...shadowCard },
 });
 

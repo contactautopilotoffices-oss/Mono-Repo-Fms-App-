@@ -462,7 +462,7 @@ function PaymentsSection({ payments, can, pending, onAlign, onMarkPaid }) {
                     <Text style={[st.link, { color: colors.primary }]}>View</Text>
                   </TouchableOpacity>
                 ) : (
-                  <Text style={{ color: colors.textTertiary, fontSize: 12 }}>—</Text>
+                  <Text style={{ color: colors.textTertiary, fontFamily: 'Urbanist-Regular', fontSize: 12 }}>—</Text>
                 )}
               </View>
               {can.complete && p.status === 'aligned' ? (
@@ -813,32 +813,32 @@ function EmptyShell({ icon, title, text, onBack, children }: any) {
 const st = StyleSheet.create({
   center: { paddingVertical: 60, alignItems: 'center' },
   headTop: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 },
-  poNumber: { fontSize: 20, fontWeight: '800' },
-  headSub: { fontSize: 13, marginTop: 4 },
+  poNumber: { fontFamily: 'Poppins-SemiBold', fontSize: 20 },
+  headSub: { fontFamily: 'Urbanist-Regular', fontSize: 13, marginTop: 4 },
   headActions: { flexDirection: 'row', gap: 10, marginTop: 12 },
   notice: { flexDirection: 'row', gap: 8, borderWidth: 1, borderRadius: 12, padding: 12, marginBottom: 12 },
-  noticeText: { flex: 1, fontSize: 12, lineHeight: 17, fontWeight: '600' },
+  noticeText: { flex: 1, fontFamily: 'Urbanist-SemiBold', fontSize: 12, lineHeight: 17 },
   tabs: { gap: 8, paddingBottom: 12 },
   tab: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 18, borderWidth: 1, minHeight: 36 },
-  tabText: { fontSize: 12, fontWeight: '800' },
-  body: { fontSize: 13, lineHeight: 18, paddingVertical: 4 },
-  small: { fontSize: 12, lineHeight: 17 },
-  meta: { fontSize: 11, fontWeight: '800' },
-  link: { fontSize: 12, fontWeight: '800' },
+  tabText: { fontFamily: 'Urbanist-Bold', fontSize: 12 },
+  body: { fontFamily: 'Urbanist-Regular', fontSize: 13, lineHeight: 18, paddingVertical: 4 },
+  small: { fontFamily: 'Urbanist-Regular', fontSize: 12, lineHeight: 17 },
+  meta: { fontFamily: 'Urbanist-Bold', fontSize: 11 },
+  link: { fontFamily: 'Urbanist-Bold', fontSize: 12 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   trancheChip: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 },
   smallBtn: { paddingVertical: 7, paddingHorizontal: 10, borderRadius: 10 },
   emptyBox: { alignItems: 'center', paddingVertical: 24, gap: 6 },
-  emptyTitle: { fontSize: 14, fontWeight: '800', textAlign: 'center' },
+  emptyTitle: { fontFamily: 'Urbanist-Bold', fontSize: 14, textAlign: 'center' },
   tranche: { paddingVertical: 10 },
   trancheTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
-  trancheNo: { fontSize: 14, fontWeight: '800' },
+  trancheNo: { fontFamily: 'Urbanist-Bold', fontSize: 14 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 },
-  rowLabel: { fontSize: 13 },
+  rowLabel: { fontFamily: 'Urbanist-Regular', fontSize: 13 },
   docRow: { paddingVertical: 10 },
   docHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  docLabel: { fontSize: 13, fontWeight: '700', flex: 1 },
-  pill: { fontSize: 11, fontWeight: '800', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, overflow: 'hidden' },
+  docLabel: { fontFamily: 'Urbanist-Bold', fontSize: 13, flex: 1 },
+  pill: { fontFamily: 'Urbanist-Bold', fontSize: 11, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, overflow: 'hidden' },
   inline: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
   older: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 4 },
   docActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8, marginTop: 8 },
@@ -847,7 +847,7 @@ const st = StyleSheet.create({
   vdocRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 9 },
   act: { flexDirection: 'row', gap: 10, paddingVertical: 8 },
   actIcon: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
-  viaEmail: { alignSelf: 'flex-start', fontSize: 10, fontWeight: '800', letterSpacing: 0.5, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4, overflow: 'hidden', marginTop: 2 },
+  viaEmail: { alignSelf: 'flex-start', fontFamily: 'Urbanist-Bold', fontSize: 10, letterSpacing: 0.5, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4, overflow: 'hidden', marginTop: 2 },
   shell: { alignItems: 'center', paddingVertical: 24, gap: 6 },
   shellBack: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginBottom: 20 },
 });

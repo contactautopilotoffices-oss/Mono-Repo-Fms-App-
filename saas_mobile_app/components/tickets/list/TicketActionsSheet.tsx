@@ -61,8 +61,8 @@ export default function TicketActionsSheet({
 }
 
 const styles = StyleSheet.create({
-  ticketNumber: { fontSize: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5 },
-  title: { fontSize: 16, fontWeight: '800', marginTop: 4 },
+  ticketNumber: { fontFamily: 'Urbanist-Bold', fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.5 },
+  title: { fontFamily: 'Urbanist-Bold', fontSize: 16, marginTop: 4 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -71,7 +71,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   rowIcon: { width: 34, height: 34, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
-  rowText: { flex: 1, fontSize: 15, fontWeight: '700' },
+  rowText: { flex: 1, fontFamily: 'Urbanist-Bold', fontSize: 15 },
   cancelBtn: { marginTop: 16, paddingVertical: 12, alignItems: 'center', borderRadius: 12 },
-  cancelText: { color: '#64748B', fontWeight: '700', fontSize: 14 },
+  cancelText: { color: '#64748B', fontFamily: 'Urbanist-Bold', fontSize: 14 },
 });

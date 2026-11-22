@@ -543,11 +543,11 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
                         <Text style={styles.modalTime}>{formatTimeForDisplay(shownPending.start)} - {formatTimeForDisplay(shownPending.end)}</Text>
                         {room.hourly_rate != null && (
                           <View style={{ backgroundColor: g.recess(0.2), padding: 8, borderRadius: 8, marginBottom: 12 }}>
-                            <Text style={{ fontSize: 11, color: g.ink(0.7) }}>
+                            <Text style={{ fontFamily: 'Urbanist-Regular', fontSize: 11, color: g.ink(0.7) }}>
                               Rate: {Number(room.hourly_rate) > 0 ? `₹${Number(room.hourly_rate).toLocaleString('en-IN')}/hr` : 'Free'} • Duration: {((timeToMins(shownPending.end) - timeToMins(shownPending.start)) / 60).toFixed(1)} hrs
                             </Text>
                             {Number(room.hourly_rate) > 0 && (
-                              <Text style={{ fontSize: 13, color: g.accent, fontWeight: '700', marginTop: 2 }}>
+                              <Text style={{ fontFamily: 'Urbanist-Bold', fontSize: 13, color: g.accent, marginTop: 2 }}>
                                 Estimated: ₹{Math.round(((timeToMins(shownPending.end) - timeToMins(shownPending.start)) / 60) * Number(room.hourly_rate)).toLocaleString('en-IN')}
                               </Text>
                             )}
@@ -653,8 +653,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     flex: 1,
   },
   roomName: {
-    fontSize: 16,
-    fontWeight: 'bold',
+    fontFamily: 'Urbanist-Bold', fontSize: 16,
     color: g.ink(),
     marginBottom: 4,
   },
@@ -663,14 +662,13 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     alignItems: 'flex-start',
   },
   metaText: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Medium', fontSize: 12,
     color: g.ink(0.6),
-    fontWeight: '500',
   },
   metaDot: {
     color: g.ink(0.3),
     marginHorizontal: 6,
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     marginTop: -2,
   },
   bookingSection: {
@@ -685,8 +683,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     marginBottom: 10,
   },
   sectionTitle: {
-    fontSize: 11,
-    fontWeight: 'bold',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     color: g.ink(0.5),
     textTransform: 'uppercase',
     letterSpacing: 0.5,
@@ -697,8 +694,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     gap: 4,
   },
   toggleText: {
-    fontSize: 10,
-    fontWeight: 'bold',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: g.accent,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
@@ -717,9 +713,8 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     flex: 1,
   },
   timeLabel: {
-    fontSize: 10,
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: g.ink(0.5),
-    fontWeight: 'bold',
     marginBottom: 6,
   },
   timeInput: {
@@ -730,18 +725,16 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     color: g.ink(),
     paddingHorizontal: 12,
     paddingVertical: 8,
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
   },
   errorText: {
     color: g.pick('#FF6B6B', '#DC2626'),
-    fontSize: 10,
-    fontWeight: 'bold',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     marginBottom: 8,
   },
   inputLabel: {
-    fontSize: 11,
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     color: g.ink(0.5),
-    fontWeight: 'bold',
     marginBottom: 6,
     marginTop: 12,
   },
@@ -753,7 +746,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     color: g.ink(),
     paddingHorizontal: 12,
     paddingVertical: 8,
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
     textAlignVertical: 'top',
     minHeight: 56,
   },
@@ -765,8 +758,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
   },
   customBookBtnText: {
     color: '#fff',
-    fontSize: 12,
-    fontWeight: 'bold',
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
@@ -787,8 +779,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
   },
   dropdownBtnText: {
     color: g.ink(),
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 14,
   },
   modalDropdownContainer: {
     backgroundColor: g.pick('#1E2330', '#FFFFFF'),
@@ -809,8 +800,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
   },
   modalCloseBtnText: {
     color: g.accent,
-    fontWeight: 'bold',
-    fontSize: 14,
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
   },
   dropdownItem: {
     paddingVertical: 12,
@@ -823,7 +813,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
   },
   dropdownItemText: {
     color: g.ink(0.7),
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
   },
   dropdownItemTextSelected: {
     color: g.ink(),
@@ -836,7 +826,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
   },
   noSlotsText: {
     color: g.ink(0.5),
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     fontStyle: 'italic',
   },
   slotBtn: {
@@ -861,13 +851,11 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     backgroundColor: 'rgba(212,160,23,0.1)',
   },
   slotTime: {
-    fontSize: 14,
-    fontWeight: 'bold',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
     marginBottom: 2,
   },
   slotAmPm: {
-    fontSize: 9,
-    fontWeight: 'bold',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     textTransform: 'uppercase',
   },
   slotTimeAvailable: {
@@ -899,27 +887,25 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     borderColor: g.line(0.1),
   },
   modalTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
+    fontFamily: 'Poppins-SemiBold', fontSize: 18,
     color: g.ink(),
     marginBottom: 8,
     textAlign: 'center',
   },
   modalDesc: {
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
     color: g.ink(0.6),
     textAlign: 'center',
     marginBottom: 16,
   },
   modalTime: {
-    fontSize: 20,
-    fontWeight: 'bold',
+    fontFamily: 'Poppins-SemiBold', fontSize: 20,
     color: g.accent,
     textAlign: 'center',
     marginBottom: 24,
   },
   modalComment: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     color: g.ink(0.7),
     textAlign: 'center',
     marginBottom: 16,

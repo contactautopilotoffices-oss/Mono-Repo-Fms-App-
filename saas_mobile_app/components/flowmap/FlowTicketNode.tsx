@@ -67,20 +67,17 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   symbol: {
-    fontSize: 14,
-    fontWeight: '900',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
   },
   initials: {
-    fontSize: 10,
-    fontWeight: '900',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     backgroundColor: 'rgba(0,0,0,0.12)',
     paddingHorizontal: 4,
     borderRadius: 2,
     overflow: 'hidden',
   },
   shortId: {
-    fontSize: 9,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     opacity: 0.85,
     marginTop: 1,
   },

@@ -55,8 +55,7 @@ const styles = StyleSheet.create({
   },
   text: {
     color: Colors.textPrimary,
-    fontWeight: '600',
-    fontSize: 16,
+    fontFamily: 'Urbanist-SemiBold', fontSize: 16,
   },
 });
 

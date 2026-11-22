@@ -577,7 +577,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
   },
   headerTitle: {
-    fontSize: 18,
+    fontFamily: 'Urbanist-Regular', fontSize: 18,
         color: '#fff',
     letterSpacing: 0.3,
   },
@@ -597,8 +597,7 @@ const s = StyleSheet.create({
     marginBottom: 16,
   },
   sectionLabel: {
-    fontSize: 10,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     letterSpacing: 1.2,
     marginBottom: 16,
     textTransform: 'uppercase',
@@ -631,7 +630,7 @@ const s = StyleSheet.create({
     borderColor: 'rgba(112,143,150,0.4)',
   },
   avatarPlaceholderText: {
-    fontSize: 36,
+    fontFamily: 'Urbanist-Regular', fontSize: 36,
         color: '#708F96',
   },
   cameraBtn: {
@@ -648,11 +647,11 @@ const s = StyleSheet.create({
     borderColor: '#0f172a',
   },
   nameText: {
-    fontSize: 20,
+    fontFamily: 'Urbanist-Regular', fontSize: 20,
         textAlign: 'center',
   },
   emailText: {
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
         textAlign: 'center',
     marginTop: 2,
   },
@@ -664,7 +663,7 @@ const s = StyleSheet.create({
     backgroundColor: 'rgba(112,143,150,0.15)',
   },
   roleBadgeText: {
-    fontSize: 11,
+    fontFamily: 'Urbanist-Regular', fontSize: 11,
         color: '#708F96',
     textTransform: 'capitalize',
   },
@@ -672,7 +671,7 @@ const s = StyleSheet.create({
   // Fields
   fieldGroup: {},
   fieldLabel: {
-    fontSize: 10,
+    fontFamily: 'Urbanist-Regular', fontSize: 10,
         letterSpacing: 1,
     marginBottom: 8,
     textTransform: 'uppercase',
@@ -682,7 +681,7 @@ const s = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     paddingHorizontal: 14,
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
       },
 
   // Action button
@@ -697,8 +696,7 @@ const s = StyleSheet.create({
     backgroundColor: '#4F6E75',
   },
   actionBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
     color: '#fff',
   },
 
@@ -720,15 +718,13 @@ const s = StyleSheet.create({
     marginRight: 12,
   },
   widgetLabel: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     letterSpacing: 0.5,
     marginBottom: 2,
     textTransform: 'uppercase',
   },
   widgetValue: {
-    fontSize: 15,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 15,
   },
 
   // Modal
@@ -753,8 +749,7 @@ const s = StyleSheet.create({
     marginBottom: 24,
   },
   modalTitle: {
-    fontSize: 20,
-    fontWeight: '600',
+    fontFamily: 'Poppins-SemiBold', fontSize: 20,
   },
   sheetContent: {
     flex: 1,
@@ -781,7 +776,7 @@ const s = StyleSheet.create({
     marginBottom: 8,
   },
   sheetOptionText: {
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
   },
   fullPhotoClose: {
     position: 'absolute',

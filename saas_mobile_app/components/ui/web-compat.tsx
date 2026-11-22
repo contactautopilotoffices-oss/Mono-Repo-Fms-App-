@@ -307,22 +307,19 @@ export const Divider: React.FC<{ style?: ViewStyle }> = ({ style }) => (
 const styles = StyleSheet.create({
   // Typography
   h1: {
-    fontSize: 28,
-    fontWeight: '700',
+    fontFamily: 'Poppins-Bold', fontSize: 28,
     color: PALETTE.textPrimary,
     letterSpacing: -0.5,
     lineHeight: 36,
   },
   h2: {
-    fontSize: 22,
-    fontWeight: '600',
+    fontFamily: 'Poppins-SemiBold', fontSize: 22,
     color: PALETTE.textPrimary,
     letterSpacing: -0.3,
     lineHeight: 28,
   },
   h3: {
-    fontSize: 18,
-    fontWeight: '600',
+    fontFamily: 'Poppins-SemiBold', fontSize: 18,
     color: PALETTE.textPrimary,
     lineHeight: 24,
   },
@@ -335,8 +332,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   badgeText: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 12,
     letterSpacing: 0.2,
   },
   // Avatar
@@ -366,15 +362,14 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   emptyTitle: {
-    fontSize: 18,
-    fontWeight: '600',
+    fontFamily: 'Poppins-SemiBold', fontSize: 18,
     color: PALETTE.textPrimary,
     textAlign: 'center',
     marginBottom: 8,
     letterSpacing: -0.2,
   },
   emptyDesc: {
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
     color: PALETTE.textSecondary,
     textAlign: 'center',
     lineHeight: 20,
@@ -395,8 +390,7 @@ const styles = StyleSheet.create({
   },
   emptyActionText: {
     color: '#FFFFFF',
-    fontWeight: '600',
-    fontSize: 14,
+    fontFamily: 'Urbanist-SemiBold', fontSize: 14,
     letterSpacing: 0.2,
   },
   // Search Bar
@@ -416,14 +410,14 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   searchIcon: {
-    fontSize: 11,
+    fontFamily: 'Urbanist-Regular', fontSize: 11,
     color: PALETTE.textSecondary,
     marginRight: 8,
     opacity: 0.6,
   },
   searchInput: {
     flex: 1,
-    fontSize: 15,
+    fontFamily: 'Urbanist-Regular', fontSize: 15,
     color: PALETTE.textPrimary,
     padding: 0,
   },
@@ -443,8 +437,7 @@ const styles = StyleSheet.create({
     borderBottomColor: PALETTE.primary,
   },
   tabText: {
-    fontSize: 14,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 14,
     color: PALETTE.textSecondary,
   },
   tabTextActive: {
@@ -473,7 +466,6 @@ const styles = StyleSheet.create({
   },
   retryButtonText: {
     color: '#FFFFFF',
-    fontWeight: '600',
-    fontSize: 14,
+    fontFamily: 'Urbanist-SemiBold', fontSize: 14,
   },
 });

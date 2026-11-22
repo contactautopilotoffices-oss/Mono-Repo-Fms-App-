@@ -206,7 +206,7 @@ const TicketCard = memo(function TicketCard({
       {/* Timing Pill */}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, backgroundColor: isClosed ? (isDark ? 'rgba(148,163,184,0.15)' : '#F1F5F9') : 'rgba(245, 158, 11, 0.12)', alignSelf: 'flex-start', marginTop: 4 }}>
         <Ionicons name="timer-outline" size={12} color={isClosed ? '#94A3B8' : '#F59E0B'} />
-        <Text style={{ fontSize: 12, fontWeight: '700', color: isClosed ? '#94A3B8' : '#F59E0B' }}>
+        <Text style={{ fontFamily: 'Urbanist-Bold', fontSize: 12, color: isClosed ? '#94A3B8' : '#F59E0B' }}>
           {formatElapsed(elapsedSec)}
         </Text>
       </View>
@@ -255,7 +255,7 @@ const TicketCard = memo(function TicketCard({
             <ExpoImage source={{ uri: assigneePhotoUrl }} style={[styles.assigneeAvatar, { backgroundColor: 'rgba(148,163,184,0.15)' }, compact && { width: 18, height: 18 }]} contentFit="cover" cachePolicy="memory-disk" transition={150} />
           ) : (
             <View style={[styles.assigneeInitials, { backgroundColor: colors.background, borderColor: colors.border }, compact && { width: 18, height: 18 }]}>
-              <Text style={[styles.initialsText, { color: colors.primary }, compact && { fontSize: 7 }]}>
+              <Text style={[styles.initialsText, { color: colors.primary }, compact && { fontSize: 10 }]}>
                 {assignedTo.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()}
               </Text>
             </View>
@@ -267,7 +267,7 @@ const TicketCard = memo(function TicketCard({
       {/* Escalation chain */}
       {escalationChain && escalationChain.length > 0 && (
         <View style={[styles.escalationRow, { gap: compact ? 3 : 4 }]}>
-          <Text style={[styles.escalatedLabel, compact && { fontSize: 9, marginRight: 2 }]}>Escalated</Text>
+          <Text style={[styles.escalatedLabel, compact && { fontSize: 10, marginRight: 2 }]}>Escalated</Text>
           {escalationChain.slice(0, compact ? 4 : 6).map((person, i) => {
             const initials = person.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();
             const isLast = i === Math.min(escalationChain.length, compact ? 4 : 6) - 1;
@@ -290,7 +290,7 @@ const TicketCard = memo(function TicketCard({
       {/* Footer */}
       <View style={[styles.footer, { borderTopColor: colors.border, paddingTop: compact ? 8 : 10 }]}>
         <View style={styles.footerLeft}>
-          <Text style={[styles.metaText, { color: colors.textSecondary, fontWeight: '700' }, compact && { fontSize: 9, marginBottom: 0 }]}>{ticketNumber} • {dateStr}</Text>
+          <Text style={[styles.metaText, { color: colors.textSecondary, fontWeight: '700' }, compact && { fontSize: 10, marginBottom: 0 }]}>{ticketNumber} • {dateStr}</Text>
         </View>
         <TouchableOpacity style={[styles.viewBtn, compact && { paddingHorizontal: 10, paddingVertical: 5 }]} onPress={onClick}>
           <Text style={[styles.viewBtnText, compact && { fontSize: 10 }]}>View</Text>
@@ -345,34 +345,34 @@ const styles = StyleSheet.create({
   },
   headerRow: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
   thumbnail: { width: 56, height: 56, borderRadius: 12 },
-  title: { flex: 1, fontSize: 15, fontWeight: '700', lineHeight: 20 },
+  title: { flex: 1, fontFamily: 'Urbanist-Bold', fontSize: 15, lineHeight: 20 },
   topActions: { flexDirection: 'row', gap: 6, marginLeft: 4 },
   topIconBtn: { width: 30, height: 30, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
   badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   badge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, borderWidth: 1 },
-  badgeText: { fontSize: 10, fontWeight: '700', textTransform: 'uppercase' },
+  badgeText: { fontFamily: 'Urbanist-Bold', fontSize: 10, textTransform: 'uppercase' },
   assigneeRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  assigneeLabel: { fontSize: 12 },
+  assigneeLabel: { fontFamily: 'Urbanist-Regular', fontSize: 12 },
   assigneeAvatar: { width: 20, height: 20, borderRadius: 10, borderWidth: 1 },
   assigneeInitials: { width: 20, height: 20, borderRadius: 10, justifyContent: 'center', alignItems: 'center', borderWidth: 1 },
-  initialsText: { fontSize: 8, fontWeight: '700' },
-  assigneeName: { fontSize: 13, fontWeight: '600' },
+  initialsText: { fontFamily: 'Urbanist-Bold', fontSize: 10 },
+  assigneeName: { fontFamily: 'Urbanist-SemiBold', fontSize: 13 },
   escalationRow: { flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' },
-  escalatedLabel: { fontSize: 10, fontWeight: '600', color: '#EF4444', textTransform: 'uppercase', letterSpacing: 0.5, marginRight: 4 },
+  escalatedLabel: { fontFamily: 'Urbanist-SemiBold', fontSize: 10, color: '#EF4444', textTransform: 'uppercase', letterSpacing: 0.5, marginRight: 4 },
   escalationCircle: { width: 24, height: 24, borderRadius: 12, borderWidth: 1, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
-  escalationInitials: { fontSize: 8, fontWeight: '700' },
+  escalationInitials: { fontFamily: 'Urbanist-Bold', fontSize: 10 },
   footer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 10, borderTopWidth: 1 },
   footerLeft: { flex: 1 },
-  metaText: { fontSize: 10, marginBottom: 1 },
+  metaText: { fontFamily: 'Urbanist-Regular', fontSize: 10, marginBottom: 1 },
   timerRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  timerText: { fontSize: 10, fontWeight: '700' },
+  timerText: { fontFamily: 'Urbanist-Bold', fontSize: 10 },
   viewBtn: { paddingHorizontal: 14, paddingVertical: 7, backgroundColor: '#4F6E75', borderRadius: 10 },
-  viewBtnText: { fontSize: 12, fontWeight: '700', color: '#FFF' },
+  viewBtnText: { fontFamily: 'Urbanist-Bold', fontSize: 12, color: '#FFF' },
   actionRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 8 },
   iconBtn: { width: 34, height: 34, borderRadius: 10, backgroundColor: 'rgba(100,116,139,0.08)', justifyContent: 'center', alignItems: 'center' },
   validationRow: { flexDirection: 'row', gap: 8, paddingTop: 12, borderTopWidth: 1 },
   validateBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, backgroundColor: '#10B981', borderRadius: 12 },
-  validateBtnText: { fontSize: 12, fontWeight: '700', color: '#FFF' },
+  validateBtnText: { fontFamily: 'Urbanist-Bold', fontSize: 12, color: '#FFF' },
   rejectBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, backgroundColor: 'rgba(239,68,68,0.06)', borderRadius: 12, borderWidth: 1, borderColor: 'rgba(239,68,68,0.2)' },
-  rejectBtnText: { fontSize: 12, fontWeight: '700', color: '#EF4444' },
+  rejectBtnText: { fontFamily: 'Urbanist-Bold', fontSize: 12, color: '#EF4444' },
 });

@@ -975,7 +975,6 @@ const styles = StyleSheet.create({
   },
   welcomeTitle: {
     fontSize: 28,
-    fontWeight: '800',
     textAlign: 'center',
     fontFamily: 'Urbanist-Bold',
     marginBottom: 6,
@@ -1004,7 +1003,6 @@ const styles = StyleSheet.create({
   },
   stepTitle: {
     fontSize: 22,
-    fontWeight: '800',
     fontFamily: 'Urbanist-Bold',
     marginBottom: 4,
   },
@@ -1025,7 +1023,6 @@ const styles = StyleSheet.create({
   },
   phonePrefix: {
     fontSize: 16,
-    fontWeight: '600',
     fontFamily: 'Urbanist-SemiBold',
     marginRight: 4,
   },
@@ -1037,7 +1034,6 @@ const styles = StyleSheet.create({
   phoneTextInput: {
     flex: 1,
     fontSize: 18,
-    fontWeight: '600',
     fontFamily: 'Urbanist-SemiBold',
     letterSpacing: 1,
   },
@@ -1059,7 +1055,7 @@ const styles = StyleSheet.create({
   },
   propertyEmoji: { fontSize: 24, marginRight: 12 },
   propertyInfo: { flex: 1 },
-  propertyName: { fontSize: 16, fontWeight: '700', fontFamily: 'Urbanist-Bold' },
+  propertyName: { fontSize: 16, fontFamily: 'Urbanist-Bold' },
   propertyCode: { fontSize: 12, fontFamily: 'Urbanist-Regular', marginTop: 2 },
 
   // Role
@@ -1081,7 +1077,7 @@ const styles = StyleSheet.create({
   },
   roleEmoji: { fontSize: 24 },
   roleInfo: { flex: 1 },
-  roleLabel: { fontSize: 15, fontWeight: '700', fontFamily: 'Urbanist-Bold' },
+  roleLabel: { fontSize: 15, fontFamily: 'Urbanist-Bold' },
   roleDesc: { fontSize: 12, fontFamily: 'Urbanist-Regular', marginTop: 2 },
 
   // Voice
@@ -1121,7 +1117,6 @@ const styles = StyleSheet.create({
   voiceEnrollButtonText: {
     color: '#fff',
     fontSize: 16,
-    fontWeight: '700',
     fontFamily: 'Urbanist-Bold',
   },
   voiceSkipButton: { padding: 8 },
@@ -1141,7 +1136,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     padding: 16,
   },
-  skillLabel: { fontSize: 15, fontWeight: '600', fontFamily: 'Urbanist-SemiBold' },
+  skillLabel: { fontSize: 15, fontFamily: 'Urbanist-SemiBold' },
   skillCheck: {
     width: 24,
     height: 24,
@@ -1164,7 +1159,6 @@ const styles = StyleSheet.create({
   errorBoxText: {
     flex: 1,
     fontSize: 13,
-    fontWeight: '600',
     fontFamily: 'Urbanist-SemiBold',
   },
 
@@ -1186,7 +1180,6 @@ const styles = StyleSheet.create({
   backButtonHidden: { opacity: 0 },
   backText: {
     fontSize: 15,
-    fontWeight: '600',
     fontFamily: 'Urbanist-SemiBold',
   },
   nextButton: {
@@ -1202,7 +1195,6 @@ const styles = StyleSheet.create({
   nextText: {
     color: '#fff',
     fontSize: 16,
-    fontWeight: '700',
     fontFamily: 'Urbanist-Bold',
   },
   propertyDropdownTrigger: {
@@ -1246,7 +1238,6 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     fontSize: 18,
-    fontWeight: '800',
     fontFamily: 'Urbanist-Bold',
   },
   modalSubtitle: {

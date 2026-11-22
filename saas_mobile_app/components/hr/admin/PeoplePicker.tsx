@@ -166,10 +166,10 @@ export function PeoplePickerSheet({
 
 const styles = StyleSheet.create({
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, minHeight: 44 },
-  searchInput: { flex: 1, fontSize: 14, paddingVertical: 8 },
+  searchInput: { flex: 1, fontFamily: 'Urbanist-Regular', fontSize: 14, paddingVertical: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth },
-  name: { fontSize: 14, fontWeight: '600' },
-  sub: { fontSize: 12, marginTop: 1 },
-  tag: { fontSize: 10, fontWeight: '700', borderWidth: 1, borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1 },
-  empty: { textAlign: 'center', fontSize: 13, paddingVertical: 24 },
+  name: { fontFamily: 'Urbanist-SemiBold', fontSize: 14 },
+  sub: { fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 1 },
+  tag: { fontFamily: 'Urbanist-Bold', fontSize: 10, borderWidth: 1, borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1 },
+  empty: { textAlign: 'center', fontFamily: 'Urbanist-Regular', fontSize: 13, paddingVertical: 24 },
 });

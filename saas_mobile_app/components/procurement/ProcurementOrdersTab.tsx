@@ -592,7 +592,7 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
             {!!req.quotation_file_url && (
               <Section title="Quotation" color={textColor}>
                 <TouchableOpacity onPress={() => openDocumentUrl(req.quotation_file_url!)}>
-                  <Text style={{ color: toneText('#708F96', isDark), fontWeight: '700', fontSize: 12 }}>View Quotation File</Text>
+                  <Text style={{ color: toneText('#708F96', isDark), fontFamily: 'Urbanist-Bold', fontSize: 12 }}>View Quotation File</Text>
                 </TouchableOpacity>
               </Section>
             )}
@@ -635,7 +635,7 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
                       <TouchableOpacity
                         onPress={() => setQuoteItems(prev => [...prev, { _key: quoteRowKey(), name: '', quantity: 1, unit_price: 0, photo_url: null }])}
                       >
-                        <Text style={{ color: toneText('#708F96', isDark), fontWeight: '700', fontSize: 12 }}>+ Add Item</Text>
+                        <Text style={{ color: toneText('#708F96', isDark), fontFamily: 'Urbanist-Bold', fontSize: 12 }}>+ Add Item</Text>
                       </TouchableOpacity>
                     </View>
                     {quoteItems.map((item, idx) => (
@@ -682,7 +682,7 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
                     ))}
                     <View style={[styles.rowBetween, { marginTop: 8 }]}>
                       <Text style={[styles.small, { color: subtextColor, fontWeight: '700' }]}>QUOTATION TOTAL</Text>
-                      <Text style={{ color: toneText('#708F96', isDark), fontWeight: '800', fontSize: 16 }}>{money(quoteTotal)}</Text>
+                      <Text style={{ color: toneText('#708F96', isDark), fontFamily: 'Urbanist-Bold', fontSize: 16 }}>{money(quoteTotal)}</Text>
                     </View>
                     <View style={styles.actions}>
                       {btn('cancelq', 'Cancel', isDark ? '#475569' : '#94A3B8', () => setEditingQuote(false))}
@@ -708,10 +708,10 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
                       </View>
                       {c.file_url ? (
                         <TouchableOpacity onPress={() => openDocumentUrl(c.file_url)}>
-                          <Text style={{ color: toneText('#708F96', isDark), fontWeight: '700', fontSize: 12 }}>View File</Text>
+                          <Text style={{ color: toneText('#708F96', isDark), fontFamily: 'Urbanist-Bold', fontSize: 12 }}>View File</Text>
                         </TouchableOpacity>
                       ) : (
-                        <Text style={{ color: subtextColor, fontWeight: '700', fontSize: 12 }}>Note Only</Text>
+                        <Text style={{ color: subtextColor, fontFamily: 'Urbanist-Bold', fontSize: 12 }}>Note Only</Text>
                       )}
                     </View>
                     <Text style={[styles.detail, { color: textColor, marginTop: 6, fontWeight: '700' }]}>
@@ -782,7 +782,7 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
                     </Text>
                     {compFile ? (
                       <TouchableOpacity onPress={() => setCompFile(null)} accessibilityLabel="Clear file" hitSlop={8}>
-                        <Text style={{ color: '#F43F5E', fontWeight: '700', fontSize: 12 }}>Clear</Text>
+                        <Text style={{ color: '#F43F5E', fontFamily: 'Urbanist-Bold', fontSize: 12 }}>Clear</Text>
                       </TouchableOpacity>
                     ) : null}
                   </TouchableOpacity>
@@ -865,29 +865,29 @@ function Section({ title, color, children }) {
 
 const styles = StyleSheet.create({
   chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, borderWidth: 1, marginRight: 8 },
-  chipText: { fontSize: 12, fontWeight: '700' },
+  chipText: { fontFamily: 'Urbanist-Bold', fontSize: 12 },
   card: { padding: 16, borderRadius: 20, borderWidth: 1, marginBottom: 14, overflow: 'hidden' },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  ticketNo: { fontSize: 14, fontWeight: '800' },
+  ticketNo: { fontFamily: 'Urbanist-Bold', fontSize: 14 },
   newDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#3B82F6', marginLeft: 6 },
-  title: { fontSize: 14, fontWeight: '600', marginTop: 6, marginBottom: 4 },
-  meta: { fontSize: 12 },
+  title: { fontFamily: 'Urbanist-SemiBold', fontSize: 14, marginTop: 6, marginBottom: 4 },
+  meta: { fontFamily: 'Urbanist-Regular', fontSize: 12 },
   badge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
-  badgeText: { fontSize: 10, fontWeight: '800', textTransform: 'uppercase' },
+  badgeText: { fontFamily: 'Urbanist-Bold', fontSize: 10, textTransform: 'uppercase' },
   divider: { height: 1, backgroundColor: 'rgba(150,150,150,0.2)', marginBottom: 12 },
-  sectionTitle: { fontSize: 12, fontWeight: '800', marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 },
-  detail: { fontSize: 14, lineHeight: 20 },
-  small: { fontSize: 12, lineHeight: 17 },
+  sectionTitle: { fontFamily: 'Urbanist-Bold', fontSize: 12, marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 },
+  detail: { fontFamily: 'Urbanist-Regular', fontSize: 14, lineHeight: 20 },
+  small: { fontFamily: 'Urbanist-Regular', fontSize: 12, lineHeight: 17 },
   thumb: { width: 72, height: 72, borderRadius: 10, marginTop: 4 },
-  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, marginBottom: 8 },
+  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontFamily: 'Urbanist-Regular', fontSize: 14, marginBottom: 8 },
   quoteItem: { borderWidth: 1, borderRadius: 12, padding: 10, marginTop: 8 },
   compCard: { borderWidth: 1, borderRadius: 12, padding: 12, marginBottom: 8 },
   uploadBox: { borderWidth: 1, borderStyle: 'dashed', borderRadius: 12, padding: 12, marginTop: 8, marginBottom: 8 },
   fileBtn: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 10, padding: 10, marginBottom: 8 },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8, marginTop: 8 },
-  stepLabel: { fontSize: 8, fontWeight: '900', letterSpacing: 0.5 },
-  stepTime: { fontSize: 8, marginTop: 2, textAlign: 'center' },
+  stepLabel: { fontFamily: 'Urbanist-Bold', fontSize: 10, letterSpacing: 0.5 },
+  stepTime: { fontFamily: 'Urbanist-Regular', fontSize: 10, marginTop: 2, textAlign: 'center' },
   stepBar: { flex: 1, height: 5, borderRadius: 3 },
   btn: { flexDirection: 'row', alignItems: 'center', paddingVertical: 9, paddingHorizontal: 14, borderRadius: 10 },
-  btnText: { color: '#FFF', fontWeight: '700', fontSize: 12 },
+  btnText: { color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 12 },
 });

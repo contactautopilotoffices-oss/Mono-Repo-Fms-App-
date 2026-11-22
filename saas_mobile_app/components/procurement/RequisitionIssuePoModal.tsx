@@ -218,7 +218,7 @@ export default function RequisitionIssuePoModal({ visible, requisition: requisit
 }
 
 const s = StyleSheet.create({
-  label: { fontFamily: OF.body, fontWeight: '700', fontSize: 12.5, marginBottom: 7, marginTop: 4 },
+  label: { fontFamily: 'Urbanist-Bold', fontSize: 13, marginBottom: 7, marginTop: 4 },
   input: { marginBottom: 12, borderRadius: OR.md, fontFamily: OF.body },
   banner: { flexDirection: 'row', alignItems: 'flex-start', borderWidth: 1, borderRadius: OR.md, padding: 12, marginBottom: 14 },
   bannerTitle: { fontFamily: OF.display, fontSize: 13 },
@@ -226,5 +226,5 @@ const s = StyleSheet.create({
   fileRow: { minHeight: 46, borderRadius: OR.md, paddingHorizontal: 12, marginBottom: 12, gap: 8 },
   fileName: { flex: 1, fontFamily: OF.body, fontSize: 13 },
   pickBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 46, borderRadius: OR.md, borderWidth: 1 },
-  pickText: { fontFamily: OF.body, fontWeight: '700', fontSize: 13 },
+  pickText: { fontFamily: 'Urbanist-Bold', fontSize: 13 },
 });

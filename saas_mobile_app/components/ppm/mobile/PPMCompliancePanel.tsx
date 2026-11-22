@@ -195,11 +195,11 @@ export default function PPMCompliancePanel({ propertyId, colors }: { propertyId:
 
 const st = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  title: { fontSize: 18, fontFamily: 'Poppins-Bold' },
+  title: { fontSize: 18, fontFamily: 'Poppins-SemiBold' },
   sub: { fontSize: 12, fontFamily: 'Urbanist-Medium' },
   yearBtn: { padding: 8 },
-  year: { fontSize: 17, fontFamily: 'Poppins-Bold', minWidth: 52, textAlign: 'center' },
-  ringPct: { fontSize: 22, fontFamily: 'Poppins-Bold' },
+  year: { fontSize: 17, fontFamily: 'Poppins-SemiBold', minWidth: 52, textAlign: 'center' },
+  ringPct: { fontSize: 22, fontFamily: 'Poppins-SemiBold' },
   ringLabel: { fontSize: 10, fontFamily: 'Urbanist-Bold' },
   stack: { flexDirection: 'row', height: 14, borderRadius: 7, overflow: 'hidden' },
   legendRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 10 },

@@ -232,7 +232,6 @@ const styles = StyleSheet.create({
   successContent: { flex: 1 },
   successTitle: {
     fontSize: 14,
-    fontWeight: '700',
     marginBottom: 2,
     fontFamily: 'Urbanist-Bold',
   },
@@ -262,7 +261,6 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 24,
-    fontWeight: '800',
     letterSpacing: -0.5,
     textAlign: 'center',
     marginBottom: 6,
@@ -279,7 +277,6 @@ const styles = StyleSheet.create({
   fieldGroup: { marginBottom: 16 },
   label: {
     fontSize: 13,
-    fontWeight: '600',
     marginBottom: 6,
     fontFamily: 'Urbanist-SemiBold',
   },
@@ -299,9 +296,8 @@ const styles = StyleSheet.create({
   },
   fieldError: {
     fontSize: 12,
-    fontWeight: '500',
     marginTop: 4,
-    fontFamily: 'Urbanist-Regular',
+    fontFamily: 'Urbanist-Medium',
   },
   messageBox: {
     flexDirection: 'row',
@@ -314,7 +310,6 @@ const styles = StyleSheet.create({
   messageText: {
     flex: 1,
     fontSize: 13,
-    fontWeight: '600',
     lineHeight: 18,
     fontFamily: 'Urbanist-SemiBold',
   },
@@ -332,7 +327,6 @@ const styles = StyleSheet.create({
   submitRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   submitText: {
     fontSize: 16,
-    fontWeight: '700',
     color: '#FFFFFF',
     fontFamily: 'Urbanist-Bold',
   },
@@ -344,7 +338,6 @@ const styles = StyleSheet.create({
   },
   backText: {
     fontSize: 14,
-    fontWeight: '600',
     fontFamily: 'Urbanist-SemiBold',
   },
 });

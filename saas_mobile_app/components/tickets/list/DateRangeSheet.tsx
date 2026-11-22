@@ -91,13 +91,13 @@ export default function DateRangeSheet({
               style={[styles.btn, { flex: 1, backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9' }]}
               onPress={() => { setFrom(''); setTo(''); }}
             >
-              <Text style={{ color: '#64748B', fontWeight: '700', fontSize: 14 }}>Clear</Text>
+              <Text style={{ color: '#64748B', fontFamily: 'Urbanist-Bold', fontSize: 14 }}>Clear</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.btn, { flex: 1.5, backgroundColor: '#7CB9A8' }]}
               onPress={() => onApply(from, to)}
             >
-              <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 14 }}>Apply</Text>
+              <Text style={{ color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 14 }}>Apply</Text>
             </TouchableOpacity>
           </View>
       }
@@ -137,9 +137,9 @@ export default function DateRangeSheet({
 
 const styles = StyleSheet.create({
   field: { flex: 1, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
-  fieldLabel: { fontSize: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 },
+  fieldLabel: { fontFamily: 'Urbanist-Bold', fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 },
   fieldValueRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  fieldValue: { flex: 1, fontSize: 14, fontWeight: '700' },
+  fieldValue: { flex: 1, fontFamily: 'Urbanist-Bold', fontSize: 14 },
   actions: { flexDirection: 'row', gap: 12 },
   btn: { paddingVertical: 12, alignItems: 'center', justifyContent: 'center', borderRadius: 12 },
 });

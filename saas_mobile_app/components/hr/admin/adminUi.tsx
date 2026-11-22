@@ -212,9 +212,9 @@ export function FieldLabel({ text, required }: { text: string; required?: boolea
 }
 
 export const adminStyles = StyleSheet.create({
-  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, fontSize: 14 },
+  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, fontFamily: 'Urbanist-Regular', fontSize: 14 },
   textarea: { minHeight: 84, textAlignVertical: 'top' },
-  hint: { fontSize: 12, lineHeight: 17 },
+  hint: { fontFamily: 'Urbanist-Regular', fontSize: 12, lineHeight: 17 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
 });
@@ -222,8 +222,8 @@ export const adminStyles = StyleSheet.create({
 const styles = StyleSheet.create({
   section: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 12 },
   sectionHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  sectionTitle: { fontSize: 15, fontWeight: '700' },
-  sectionSub: { fontSize: 12, lineHeight: 17, marginTop: 2 },
+  sectionTitle: { fontFamily: 'Urbanist-Bold', fontSize: 15 },
+  sectionSub: { fontFamily: 'Urbanist-Regular', fontSize: 12, lineHeight: 17, marginTop: 2 },
   btn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -235,17 +235,17 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   btnCompact: { minHeight: 36, paddingHorizontal: 12, borderRadius: 10 },
-  btnText: { fontSize: 14, fontWeight: '700' },
-  btnTextCompact: { fontSize: 13 },
+  btnText: { fontFamily: 'Urbanist-Bold', fontSize: 14 },
+  btnTextCompact: { fontFamily: 'Urbanist-Regular', fontSize: 13 },
   segWrap: { flexDirection: 'row', borderWidth: 1, borderRadius: 12, padding: 3, gap: 3 },
   seg: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, minHeight: 38, borderRadius: 9 },
   segFlex: { flex: 1, paddingHorizontal: 6 },
   segScroll: { paddingHorizontal: 12 },
-  segText: { fontSize: 13, fontWeight: '700' },
+  segText: { fontFamily: 'Urbanist-Bold', fontSize: 13 },
   segBadge: { borderRadius: 8, paddingHorizontal: 5, paddingVertical: 1 },
-  segBadgeText: { fontSize: 10, fontWeight: '700' },
+  segBadgeText: { fontFamily: 'Urbanist-Bold', fontSize: 10 },
   banner: { flexDirection: 'row', gap: 8, padding: 12, borderRadius: 12 },
-  bannerText: { flex: 1, fontSize: 12.5, lineHeight: 18, fontWeight: '500' },
+  bannerText: { flex: 1, fontFamily: 'Urbanist-Medium', fontSize: 13, lineHeight: 18 },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -256,7 +256,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     maxWidth: '100%',
   },
-  chipText: { fontSize: 12.5, fontWeight: '600', flexShrink: 1 },
+  chipText: { fontFamily: 'Urbanist-SemiBold', fontSize: 13, flexShrink: 1 },
   chipX: { padding: 2 },
-  label: { fontSize: 13.5, fontWeight: '700', marginTop: 6 },
+  label: { fontFamily: 'Urbanist-Bold', fontSize: 14, marginTop: 6 },
 });

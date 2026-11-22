@@ -332,25 +332,24 @@ const styles = StyleSheet.create({
   },
   processingText: {
     marginTop: 16,
-    fontSize: 16,
+    fontFamily: 'Urbanist-Regular', fontSize: 16,
     color: 'rgba(255,255,255,0.85)',
     textAlign: 'center',
   },
   errorText: {
-    fontSize: 20,
-    fontWeight: '600',
+    fontFamily: 'Poppins-SemiBold', fontSize: 20,
     color: '#FF6B6B',
     marginBottom: 8,
     textAlign: 'center',
   },
   errorMessage: {
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
     color: '#A0AEC0',
     textAlign: 'center',
     marginBottom: 16,
   },
   redirectText: {
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
     color: '#708F96',
   },
 });

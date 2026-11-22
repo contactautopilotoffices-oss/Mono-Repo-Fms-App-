@@ -654,7 +654,7 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    fontSize: 15,
+    fontFamily: 'Urbanist-Regular', fontSize: 15,
     paddingVertical: 0,
   },
   cancelBtn: {
@@ -663,8 +663,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   cancelText: {
-    fontSize: 15,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 15,
   },
   categoryBar: {
     paddingVertical: 6,
@@ -679,8 +678,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   categoryLabel: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13,
   },
   contentList: {
     flex: 1,
@@ -692,12 +690,10 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   loadingText: {
-    fontSize: 14,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 14,
   },
   sectionHeader: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
     textTransform: 'uppercase',
     letterSpacing: 0.8,
     marginBottom: 10,
@@ -727,13 +723,11 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   resultTitle: {
-    fontSize: 15,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 15,
     flex: 1,
   },
   resultSubtitle: {
-    fontSize: 13,
-    fontWeight: '400',
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
   },
   resultBadge: {
     paddingHorizontal: 7,
@@ -742,8 +736,7 @@ const styles = StyleSheet.create({
     marginLeft: 8,
   },
   resultBadgeText: {
-    fontSize: 10,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
   },
   recentWrap: {
     flexDirection: 'row',
@@ -760,8 +753,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   recentText: {
-    fontSize: 13,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 13,
   },
   quickJumpRow: {
     flexDirection: 'row',
@@ -778,11 +770,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   quickJumpTitle: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 14,
   },
   quickJumpSub: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     marginTop: 2,
   },
 });

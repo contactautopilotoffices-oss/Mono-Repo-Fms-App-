@@ -531,7 +531,7 @@ export default function ProcurementCatalogModal({
                         {type === 'rnm' ? 'Repair &\nMaintenance' : 'General\nAccount'}
                       </Text>
                       {hasAmount && (
-                        <Text style={{ marginTop: 6, fontSize: 13, fontWeight: '800', color: remaining >= cartTotal ? green : red }}>
+                        <Text style={{ marginTop: 6, fontFamily: 'Urbanist-Bold', fontSize: 13, color: remaining >= cartTotal ? green : red }}>
                           {money(remaining)} left
                         </Text>
                       )}
@@ -560,7 +560,7 @@ export default function ProcurementCatalogModal({
                       activeOpacity={0.8}
                     >
                       <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#708F96', alignItems: 'center', justifyContent: 'center', marginRight: 10 }}>
-                        <Text style={{ color: '#fff', fontWeight: '800', fontSize: 12 }}>
+                        <Text style={{ color: '#fff', fontFamily: 'Urbanist-Bold', fontSize: 12 }}>
                           {String(u.full_name || '?').split(' ').map((w: string) => w[0]).join('').slice(0, 2).toUpperCase()}
                         </Text>
                       </View>
@@ -641,7 +641,7 @@ export default function ProcurementCatalogModal({
                         </View>
                       ) : (
                         <View style={{ borderWidth: 1.5, borderColor: '#1D4E56', borderRadius: 12, paddingHorizontal: 14, height: 34, alignItems: 'center', justifyContent: 'center' }}>
-                          <Text style={{ color: '#1D4E56', fontWeight: '800', fontSize: 12 }}>ADD</Text>
+                          <Text style={{ color: '#1D4E56', fontFamily: 'Urbanist-Bold', fontSize: 12 }}>ADD</Text>
                         </View>
                       )}
                     </TouchableOpacity>
@@ -812,8 +812,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
     borderRadius: 20,
   },
   headerTitle: {
-    fontSize: 18,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 18,
     color: isDark ? '#FFF' : '#1D1D1F',
   },
   headerSubtitle: {
@@ -839,8 +838,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
     marginBottom: 12,
   },
   sectionLabel: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 13,
     color: isDark ? 'rgba(255,255,255,0.7)' : '#4B5563',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
@@ -855,8 +853,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
     borderRadius: 8,
   },
   addItemBtnText: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 12,
     color: isDark ? '#10B981' : '#047857',
   },
   budgetCard: {
@@ -874,8 +871,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
   },
   budgetCardText: {
     marginTop: 8,
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 12,
     color: '#64748B',
     textAlign: 'center',
     lineHeight: 16,
@@ -894,8 +890,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
     borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.10)',
   },
   dropdownText: {
-    fontSize: 15,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 15,
     color: isDark ? '#FFF' : '#1D1D1F',
   },
   dropdownPlaceholder: {
@@ -940,8 +935,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
     marginBottom: 12,
   },
   itemNumber: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
     color: isDark ? 'rgba(255,255,255,0.7)' : '#4B5563',
   },
   removeItemBtn: {
@@ -978,8 +972,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
     borderColor: 'rgba(16,185,129,0.25)',
   },
   photoBtnText: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 14,
     color: '#64748B',
   },
   removePhotoBtn: {
@@ -1019,8 +1012,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
     opacity: 0.5,
   },
   submitBtnText: {
-    fontSize: 16,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 16,
     color: '#FFF',
   },
 });
@@ -1033,7 +1025,7 @@ const sentStyles = StyleSheet.create({
   meta: { fontFamily: 'Urbanist-SemiBold', fontSize: 14, color: '#64748B', marginTop: 6 },
   card: { alignSelf: 'stretch', backgroundColor: '#FFF', borderRadius: 26, padding: 18, marginTop: 26 },
   cardTitle: { fontFamily: 'Poppins-SemiBold', fontSize: 15, color: '#1A2332' },
-  hint: { fontFamily: 'Urbanist-SemiBold', fontSize: 12.5, color: '#64748B', textAlign: 'center', marginTop: 14 },
+  hint: { fontFamily: 'Urbanist-SemiBold', fontSize: 13, color: '#64748B', textAlign: 'center', marginTop: 14 },
   footer: { flexDirection: 'row', gap: 10, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 34, backgroundColor: '#FFF' },
   ghost: { flex: 1, height: 54, borderRadius: 18, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' },
   ghostText: { fontFamily: 'Poppins-SemiBold', fontSize: 15, color: '#1A2332' },

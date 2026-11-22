@@ -41,12 +41,11 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   text: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   textSm: {
-    fontSize: 9,
+    fontFamily: 'Urbanist-Regular', fontSize: 10,
   },
 });

@@ -119,10 +119,10 @@ const styles = StyleSheet.create({
     borderWidth: 1.2,
     borderColor: '#EC4899',
   },
-  pillText: { fontSize: 12, fontWeight: '700', color: '#141418', textAlign: 'center' },
+  pillText: { fontFamily: 'Urbanist-Bold', fontSize: 12, color: '#141418', textAlign: 'center' },
   code: { fontSize: 10, fontFamily: 'monospace' },
   body: { fontSize: 14, lineHeight: 20 },
   hint: { fontSize: 12, marginTop: 6 },
   button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, borderRadius: 14 },
-  buttonText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  buttonText: { color: '#FFFFFF', fontFamily: 'Urbanist-Bold', fontSize: 15 },
 });

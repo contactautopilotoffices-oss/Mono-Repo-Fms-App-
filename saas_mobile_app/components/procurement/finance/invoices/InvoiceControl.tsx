@@ -93,9 +93,9 @@ export default function InvoiceControl({ orgId }: { orgId: string; mode?: 'procu
     <View style={{ marginBottom: 12 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <Ionicons name="document-text-outline" size={20} color={accent} />
-        <Text style={{ color: p.text, fontSize: 20, fontWeight: '800', marginLeft: 6 }}>Invoice Control</Text>
+        <Text style={{ color: p.text, fontFamily: 'Poppins-SemiBold', fontSize: 20, marginLeft: 6 }}>Invoice Control</Text>
       </View>
-      <Text style={{ color: p.subtext, fontSize: 12, marginTop: 2, marginBottom: 12 }}>Collect each vendor invoice once, check it against the PO, and keep payment approval separate from invoice verification.</Text>
+      <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 2, marginBottom: 12 }}>Collect each vendor invoice once, check it against the PO, and keep payment approval separate from invoice verification.</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" accessibilityRole="tablist">
         {tabs.map((t) => {
           const active = tab === t.key;
@@ -104,10 +104,10 @@ export default function InvoiceControl({ orgId }: { orgId: string; mode?: 'procu
               onPress={() => { if (!active) { haptics.select(); setTab(t.key); } }}
               style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 12, marginRight: 8, borderRadius: 16, borderWidth: 1,
                 backgroundColor: active ? ACCENT : p.input, borderColor: active ? ACCENT : p.border }}>
-              <Text style={{ color: active ? '#FFF' : p.subtext, fontSize: 12, fontWeight: '800' }}>{t.label}</Text>
+              <Text style={{ color: active ? '#FFF' : p.subtext, fontFamily: 'Urbanist-Bold', fontSize: 12 }}>{t.label}</Text>
               {!!t.badge && (
                 <View style={{ minWidth: 20, height: 20, paddingHorizontal: 6, borderRadius: 10, marginLeft: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: active ? 'rgba(255,255,255,0.25)' : ACCENT + '26' }}>
-                  <Text style={{ color: active ? '#FFF' : accent, fontSize: 11, fontWeight: '800' }}>{t.badge}</Text>
+                  <Text style={{ color: active ? '#FFF' : accent, fontFamily: 'Urbanist-Bold', fontSize: 11 }}>{t.badge}</Text>
                 </View>
               )}
             </TouchableOpacity>

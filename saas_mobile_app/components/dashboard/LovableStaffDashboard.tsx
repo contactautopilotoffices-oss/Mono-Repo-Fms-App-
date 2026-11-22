@@ -909,9 +909,9 @@ export default function LovableStaffDashboard({ propertyId }: Props) {
 
       <View style={{ marginTop: 24 }}>
         <View style={[styles.sectionHeader, { marginTop: 0 }]}>
-          <Text style={{ fontSize: 14, fontWeight: '600', color: tp.text, letterSpacing: 1 }}>RECENT TICKETS</Text>
+          <Text style={{ fontFamily: 'Urbanist-SemiBold', fontSize: 14, color: tp.text, letterSpacing: 1 }}>RECENT TICKETS</Text>
           <TouchableOpacity onPress={() => router.push(`/property/${propertyId}/tickets` as any)}>
-            <Text style={{ fontSize: 12, color: tp.text }}>View All</Text>
+            <Text style={{ fontFamily: 'Urbanist-Regular', fontSize: 12, color: tp.text }}>View All</Text>
           </TouchableOpacity>
         </View>
         {!hasValidDashboardData && (isLoading || isFetching) ? (
@@ -1156,8 +1156,8 @@ export default function LovableStaffDashboard({ propertyId }: Props) {
 // ─── Styles ──────────────────────────────────────────────────────────────────
 
 const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
-  tileMetricMid: { fontSize: 28, fontWeight: '800', color: tp.text },
-  tileSubtext: { fontSize: 12, color: tp.ink(0.4), marginTop: 4 },
+  tileMetricMid: { fontFamily: 'Poppins-Bold', fontSize: 28, color: tp.text },
+  tileSubtext: { fontFamily: 'Urbanist-Regular', fontSize: 12, color: tp.ink(0.4), marginTop: 4 },
   container: {
     flex: 1,
     backgroundColor: tp.screen('#4A1A1A'),
@@ -1173,7 +1173,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   loadingText: {
     marginTop: 16,
-    fontSize: 16,
+    fontFamily: 'Urbanist-Regular', fontSize: 16,
     color: tp.ink(0.55),
   },
 
@@ -1217,7 +1217,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     minWidth: 0,
   },
   headerSubtitle: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     color: tp.ink(0.6),
     marginTop: 1,
   },
@@ -1286,8 +1286,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     marginBottom: 10,
   },
   drawerSectionLabel: {
-    fontSize: 10,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: tp.ink(0.35),
     letterSpacing: 1.5,
   },
@@ -1300,8 +1299,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderRadius: 12,
   },
   drawerItemLabel: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 14,
     color: tp.ink(0.82),
   },
   drawerSignOut: {
@@ -1314,8 +1312,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderTopColor: tp.line(0.08),
   },
   drawerSignOutText: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
     color: '#EF4444',
   },
   drawerBackdrop: {
@@ -1354,8 +1351,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderRadius: 22,
   },
   avatarText: {
-    fontSize: 14,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
     color: '#FFFFFF',
   },
   greeting: {
@@ -1363,12 +1359,11 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     minWidth: 0,
   },
   greetingName: {
-    fontSize: 16,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 16,
     color: tp.text,
   },
   greetingTime: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     color: tp.ink(0.6),
     marginTop: 1,
   },
@@ -1404,8 +1399,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
 
   // Hero title
   heroTitle: {
-    fontSize: 30,
-    fontWeight: '800',
+    fontFamily: 'Poppins-Bold', fontSize: 30,
     color: tp.text,
     textTransform: 'uppercase',
     lineHeight: 34,
@@ -1437,8 +1431,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     justifyContent: 'space-between',
   },
   gamifyLevelName: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
     color: tp.text,
   },
   gamifyChips: {
@@ -1453,8 +1446,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     paddingVertical: 3,
   },
   rankBadgeText: {
-    fontSize: 10,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: tp.accent('#FDE68A'),
   },
   gamifyXp: {
@@ -1484,8 +1476,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderColor: 'rgba(99,102,241,0.50)',
   },
   filterChipText: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 12,
     color: tp.ink(0.7),
   },
   filterChipTextActive: {
@@ -1511,7 +1502,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     backgroundColor: tp.fill(0.12),
   },
   timeToggleText: {
-    fontSize: 11,
+    fontFamily: 'Urbanist-Regular', fontSize: 11,
     color: tp.ink(0.4),
   },
   timeToggleTextActive: {
@@ -1537,8 +1528,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderTopColor: tp.line(0.08),
   },
   ticketStackTitle: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
     color: tp.ink(0.72),
     letterSpacing: 1.1,
     textTransform: 'uppercase',
@@ -1555,7 +1545,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     paddingHorizontal: 16,
   },
   ticketStackEmptyText: {
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
     color: tp.ink(0.58),
     textAlign: 'center',
   },
@@ -1576,8 +1566,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     paddingVertical: 6,
   },
   customizeBtnText: {
-    fontSize: 11,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 11,
     color: tp.ink(0.8),
   },
   statsGrid: {
@@ -1613,15 +1602,13 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     opacity: 0.4,
   },
   statTileValue: {
-    fontSize: 36,
-    fontWeight: '800',
+    fontFamily: 'Poppins-Bold', fontSize: 36,
     color: tp.text,
     letterSpacing: -1,
   },
   statTileLabel: {
     marginTop: 6,
-    fontSize: 10,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: tp.ink(0.7),
     letterSpacing: 2,
     textTransform: 'uppercase',
@@ -1636,15 +1623,13 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     marginBottom: 12,
   },
   sectionHeaderTitle: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
     color: tp.ink(0.6),
     letterSpacing: 3,
     textTransform: 'uppercase',
   },
   sectionHeaderHint: {
-    fontSize: 10,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 10,
     color: tp.ink(0.4),
     letterSpacing: 0.5,
   },
@@ -1692,8 +1677,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     gap: 6,
   },
   tcTitle: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 13,
     color: tp.text,
     lineHeight: 18,
   },
@@ -1708,8 +1692,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderRadius: 6,
   },
   tcBadgeText: {
-    fontSize: 10,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     letterSpacing: 0.3,
   },
   tcBadgeDark: {
@@ -1718,8 +1701,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderColor: tp.line(0.08),
   },
   tcBadgeDarkText: {
-    fontSize: 10,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: tp.ink(0.55),
     letterSpacing: 0.3,
   },
@@ -1745,15 +1727,13 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     gap: 6,
   },
   tcMetaLabel: {
-    fontSize: 11,
+    fontFamily: 'Urbanist-Medium', fontSize: 11,
     color: tp.ink(0.45),
-    fontWeight: '500',
     width: 62,
   },
   tcMetaValue: {
-    fontSize: 11,
+    fontFamily: 'Urbanist-SemiBold', fontSize: 11,
     color: tp.text,
-    fontWeight: '600',
     flex: 1,
   },
   // "MH" pill
@@ -1764,8 +1744,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     paddingVertical: 1,
   },
   tcMhPillText: {
-    fontSize: 9,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: tp.ink(0.75),
     letterSpacing: 0.5,
   },
@@ -1781,9 +1760,8 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     gap: 8,
   },
   tcFooterTkt: {
-    fontSize: 10,
+    fontFamily: 'Urbanist-Medium', fontSize: 10,
     color: tp.ink(0.4),
-    fontWeight: '500',
   },
   tcSlaRow: {
     flexDirection: 'row',
@@ -1791,8 +1769,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     gap: 3,
   },
   tcSlaText: {
-    fontSize: 10,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
   },
   tcViewBtn: {
     backgroundColor: tp.dk('#FFFFFF', '#1D1D1F'),
@@ -1802,8 +1779,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     flexShrink: 0,
   },
   tcViewBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
     color: tp.dk('#0F172A', '#FFFFFF'),
   },
 
@@ -1814,8 +1790,8 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   tcActionCol: { gap: 6 },
   tcMetaSection: { gap: 4 },
   tcServingPill: { backgroundColor: tp.raised('#1E293B'), borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1 },
-  tcServingPillText: { fontSize: 9, fontWeight: '800', color: tp.text },
-  tcFooterId: { fontSize: 10, color: tp.ink(0.4), flex: 1 },
+  tcServingPillText: { fontFamily: 'Urbanist-Bold', fontSize: 10, color: tp.text },
+  tcFooterId: { fontFamily: 'Urbanist-Regular', fontSize: 10, color: tp.ink(0.4), flex: 1 },
 
   // Legacy (kept for safety)
   ticketCard: {
@@ -1853,12 +1829,11 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     minWidth: 0,
   },
   ticketId: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
     color: tp.text,
   },
   ticketDate: {
-    fontSize: 11,
+    fontFamily: 'Urbanist-Regular', fontSize: 11,
     color: tp.ink(0.6),
     marginTop: 2,
   },
@@ -1886,15 +1861,13 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     paddingVertical: 5,
   },
   ticketBadgeText: {
-    fontSize: 10,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     letterSpacing: 1,
     textTransform: 'uppercase',
   },
   ticketTitle: {
     marginTop: 12,
-    fontSize: 15,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 15,
     color: tp.text,
     lineHeight: 22,
   },
@@ -1913,12 +1886,11 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     alignItems: 'center',
   },
   ticketAssigneeInitials: {
-    fontSize: 10,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: '#FFFFFF',
   },
   ticketAssigneeName: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     color: tp.ink(0.8),
   },
   ticketFooter: {
@@ -1931,8 +1903,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderTopColor: tp.line(0.1),
   },
   ticketFooterLabel: {
-    fontSize: 10,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: tp.ink(0.5),
     letterSpacing: 1.8,
     textTransform: 'uppercase',
@@ -1949,14 +1920,12 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     alignSelf: 'flex-start',
   },
   ticketSlaText: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
     color: tp.accent('#FCA5A5'),
   },
   ticketScore: {
     marginTop: 6,
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
     color: tp.text,
   },
   ticketActionsRow: {
@@ -1977,8 +1946,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     elevation: 12,
   },
   ticketViewBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
     color: '#FFFFFF',
   },
   ticketAcceptBtn: {
@@ -1991,8 +1959,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     alignItems: 'center',
   },
   ticketAcceptBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
     color: tp.ink(0.9),
   },
 
@@ -2014,8 +1981,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     gap: 6,
   },
   countdownLabel: {
-    fontSize: 10,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: tp.ink(0.6),
     letterSpacing: 2,
     textTransform: 'uppercase',
@@ -2033,19 +1999,17 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     paddingVertical: 8,
   },
   timeBlockText: {
-    fontSize: 32,
-    fontWeight: '800',
+    fontFamily: 'Poppins-Bold', fontSize: 32,
     color: tp.text,
     fontVariant: ['tabular-nums'],
   },
   countdownColon: {
-    fontSize: 24,
-    fontWeight: '300',
+    fontFamily: 'Urbanist-Regular', fontSize: 24,
     color: tp.ink(0.3),
   },
   countdownHint: {
     marginTop: 12,
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     color: tp.ink(0.55),
   },
 
@@ -2081,8 +2045,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     elevation: 12,
   },
   championAvatarText: {
-    fontSize: 18,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 18,
     color: tp.text,
   },
   crownBadge: {
@@ -2102,21 +2065,19 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     minWidth: 0,
   },
   championLabel: {
-    fontSize: 10,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: tp.accent('#FDE68A'),
     letterSpacing: 1.8,
     textTransform: 'uppercase',
   },
   championName: {
     marginTop: 2,
-    fontSize: 18,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 18,
     color: tp.text,
   },
   championMeta: {
     marginTop: 4,
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     color: tp.ink(0.6),
   },
   // Profile
@@ -2151,8 +2112,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     position: 'relative',
   },
   identityAvatarText: {
-    fontSize: 24,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 24,
     color: '#FFFFFF',
   },
   identityLevel: {
@@ -2165,13 +2125,12 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     minWidth: 0,
   },
   identityName: {
-    fontSize: 20,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 20,
     color: tp.text,
   },
   identityLevelName: {
     marginTop: 2,
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     color: tp.ink(0.6),
   },
   identityChips: {
@@ -2188,7 +2147,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   identityXpHint: {
     marginTop: 8,
-    fontSize: 11,
+    fontFamily: 'Urbanist-Regular', fontSize: 11,
     color: tp.ink(0.55),
   },
   profileStatsGrid: {
@@ -2215,14 +2174,12 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   profileStatValue: {
     marginTop: 8,
-    fontSize: 18,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 18,
     color: tp.text,
   },
   profileStatLabel: {
     marginTop: 4,
-    fontSize: 9,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: tp.ink(0.55),
     letterSpacing: 1.8,
     textTransform: 'uppercase',
@@ -2260,8 +2217,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     elevation: 12,
   },
   askCassandraLabel: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
     color: tp.text,
     letterSpacing: 1,
   },

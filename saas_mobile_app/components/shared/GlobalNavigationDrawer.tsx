@@ -728,13 +728,11 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     marginBottom: 8
   },
   roleBadgeText: {
-    fontSize: 9,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     letterSpacing: 1.5
   },
   sectionTitle: {
-    fontSize: 10,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: tp.ink(0.35),
     letterSpacing: 1.5
   },
@@ -748,7 +746,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     marginBottom: 2,
   },
   menuItemContent: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  menuItemLabel: { fontSize: 15, fontWeight: '500', color: tp.text },
+  menuItemLabel: { fontFamily: 'Urbanist-Medium', fontSize: 15, color: tp.text },
   signOutBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -760,6 +758,6 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: tp.line(0.1),
   },
-  signOutText: { color: '#EF4444', fontWeight: '600', fontSize: 15 },
+  signOutText: { color: '#EF4444', fontFamily: 'Urbanist-SemiBold', fontSize: 15 },
 });
 const useStyles = createThemedStyles(makeStyles);

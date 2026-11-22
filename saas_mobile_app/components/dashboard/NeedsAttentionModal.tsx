@@ -309,15 +309,13 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     marginBottom: SPACING.sm,
   },
   labelText: {
-        fontSize: 11,
-    fontWeight: '700',
+        fontFamily: 'Urbanist-Bold', fontSize: 11,
     color: tp.ink(0.6),
     letterSpacing: 1.5,
     textTransform: 'uppercase',
   },
   titleText: {
-        fontSize: 22,
-    fontWeight: '700',
+        fontFamily: 'Poppins-SemiBold', fontSize: 22,
     color: tp.text,
     letterSpacing: -0.5,
   },
@@ -351,14 +349,12 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     position: 'relative',
   },
   metricValue: {
-        fontSize: 22,
-    fontWeight: '700',
+        fontFamily: 'Poppins-SemiBold', fontSize: 22,
     color: tp.text,
     letterSpacing: -0.5,
   },
   metricLabel: {
-        fontSize: 9,
-    fontWeight: '600',
+        fontFamily: 'Urbanist-SemiBold', fontSize: 10,
     color: tp.ink(0.5),
     letterSpacing: 0.5,
     textTransform: 'uppercase',
@@ -376,8 +372,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
 
   // List
   listTitle: {
-        fontSize: 12,
-    fontWeight: '700',
+        fontFamily: 'Urbanist-Bold', fontSize: 12,
     color: tp.ink(0.45),
     letterSpacing: 1.2,
     textTransform: 'uppercase',
@@ -391,9 +386,8 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     gap: 12,
   },
   emptyText: {
-        fontSize: 14,
+        fontFamily: 'Urbanist-SemiBold', fontSize: 14,
     color: tp.ink(0.35),
-    fontWeight: '600',
   },
 
   // Attention card
@@ -419,13 +413,12 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     height: '100%',
   },
   attentionTitle: {
-        fontSize: 13,
-    fontWeight: '700',
+        fontFamily: 'Urbanist-Bold', fontSize: 13,
     color: tp.text,
     flex: 1,
   },
   attentionDesc: {
-        fontSize: 11,
+        fontFamily: 'Urbanist-Regular', fontSize: 11,
     color: tp.ink(0.55),
     marginTop: 1,
     lineHeight: 16,
@@ -436,8 +429,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderRadius: 4,
   },
   typeBadgeText: {
-        fontSize: 8,
-    fontWeight: '700',
+        fontFamily: 'Urbanist-Bold', fontSize: 10,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },

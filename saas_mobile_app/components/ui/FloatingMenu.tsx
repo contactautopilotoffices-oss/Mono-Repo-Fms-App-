@@ -117,8 +117,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   drawerTitle: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 13,
     color: 'rgba(255,255,255,0.35)',
     letterSpacing: 1.5,
     textTransform: 'uppercase',
@@ -130,7 +129,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
   },
   itemText: {
-    fontSize: 15,
+    fontFamily: 'Urbanist-Regular', fontSize: 15,
     color: 'rgba(255,255,255,0.85)',
     marginLeft: 14,
   },
@@ -144,7 +143,7 @@ const styles = StyleSheet.create({
     marginTop: 'auto',
   },
   footerText: {
-    fontSize: 15,
+    fontFamily: 'Urbanist-Regular', fontSize: 15,
     color: 'rgba(255,255,255,0.85)',
     marginLeft: 14,
   },

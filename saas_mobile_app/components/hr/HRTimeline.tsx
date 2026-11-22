@@ -87,7 +87,7 @@ const styles = StyleSheet.create({
   line: { width: 2, flex: 1, minHeight: 12 },
   body: { flex: 1, paddingBottom: 16, gap: 3 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  time: { fontSize: 11 },
-  actor: { fontSize: 12 },
-  detail: { fontSize: 13, lineHeight: 18 },
+  time: { fontFamily: 'Urbanist-Regular', fontSize: 11 },
+  actor: { fontFamily: 'Urbanist-Regular', fontSize: 12 },
+  detail: { fontFamily: 'Urbanist-Regular', fontSize: 13, lineHeight: 18 },
 });

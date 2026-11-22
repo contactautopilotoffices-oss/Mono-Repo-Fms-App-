@@ -267,8 +267,7 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   headerTitle: {
-    fontSize: 18,
-    fontWeight: '600',
+    fontFamily: 'Poppins-SemiBold', fontSize: 18,
   },
   scroll: {
     flex: 1,
@@ -289,11 +288,10 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   lastUpdated: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
   },
   title: {
-    fontSize: 20,
-    fontWeight: '700',
+    fontFamily: 'Poppins-SemiBold', fontSize: 20,
     marginBottom: 8,
   },
   sectionHeader: {
@@ -303,16 +301,15 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   sectionTitle: {
-    fontSize: 16,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 16,
   },
   paragraph: {
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
     lineHeight: 20,
     marginBottom: 6,
   },
   bullet: {
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
     lineHeight: 20,
     marginBottom: 4,
   },
@@ -323,18 +320,15 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.15)',
   },
   subBoxTitle: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 13,
     marginBottom: 4,
   },
   linkText: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13,
     marginTop: 6,
   },
   contactEmail: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 14,
     marginTop: 6,
   },
 });

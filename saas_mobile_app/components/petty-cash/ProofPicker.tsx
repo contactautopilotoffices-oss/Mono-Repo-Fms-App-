@@ -140,16 +140,16 @@ export default function ProofPicker({
 
 const styles = StyleSheet.create({
   wrap: { marginBottom: 12 },
-  hint: { fontSize: 11, marginBottom: 8 },
+  hint: { fontFamily: 'Urbanist-Regular', fontSize: 11, marginBottom: 8 },
   row: { flexDirection: 'row', gap: 8 },
   status: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
-  statusText: { fontSize: 12 },
-  error: { fontSize: 12, marginTop: 8 },
+  statusText: { fontFamily: 'Urbanist-Regular', fontSize: 12 },
+  error: { fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 8 },
   list: { borderWidth: 1, borderRadius: 12, padding: 10, marginTop: 10, gap: 6 },
   listHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  listTitle: { fontSize: 12, fontWeight: '700' },
-  clear: { fontSize: 12, fontWeight: '700' },
+  listTitle: { fontFamily: 'Urbanist-Bold', fontSize: 12 },
+  clear: { fontFamily: 'Urbanist-Bold', fontSize: 12 },
   fileRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  fileName: { flex: 1, fontSize: 13 },
+  fileName: { flex: 1, fontFamily: 'Urbanist-Regular', fontSize: 13 },
   remove: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
 });

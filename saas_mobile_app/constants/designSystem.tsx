@@ -33,6 +33,8 @@ export interface SpacingScale {
 }
 
 export interface TypographyStyle {
+  /** Static font file for this weight (web: Poppins display, Urbanist body). */
+  fontFamily: string;
   fontSize: number;
   fontWeight: TextStyle['fontWeight'];
   lineHeight?: number;
@@ -112,27 +114,32 @@ export const SPACING: SpacingScale = {
 
 export const TYPOGRAPHY: Record<string, TypographyStyle> = {
   displayLarge: {
+    fontFamily: 'Poppins-Bold',
     fontSize: 48,
     fontWeight: '700',
     lineHeight: 52,
     letterSpacing: -1.5,
   },
   displayMedium: {
+    fontFamily: 'Poppins-Bold',
     fontSize: 32,
     fontWeight: '700',
     lineHeight: 36,
   },
   title: {
+    fontFamily: 'Poppins-SemiBold',
     fontSize: 20,
     fontWeight: '600',
     lineHeight: 24,
   },
   body: {
+    fontFamily: 'Urbanist-Regular',
     fontSize: 15,
     fontWeight: '400',
     lineHeight: 20,
   },
   caption: {
+    fontFamily: 'Urbanist-Medium',
     fontSize: 13,
     fontWeight: '500',
     lineHeight: 16,
@@ -140,6 +147,7 @@ export const TYPOGRAPHY: Record<string, TypographyStyle> = {
     textTransform: 'uppercase',
   },
   micro: {
+    fontFamily: 'Urbanist-SemiBold',
     fontSize: 11,
     fontWeight: '600',
     lineHeight: 14,

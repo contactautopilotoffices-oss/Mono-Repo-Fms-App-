@@ -144,7 +144,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
     borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)',
   },
   header: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
-  title: { color: isDark ? '#FFF' : '#1D1D1F', fontSize: 17, fontFamily: 'Poppins-Bold' },
+  title: { color: isDark ? '#FFF' : '#1D1D1F', fontSize: 17, fontFamily: 'Poppins-SemiBold' },
   subtitle: { color: isDark ? 'rgba(255,255,255,0.5)' : '#6B7280', fontSize: 12, fontFamily: 'Urbanist-Medium' },
   label: { color: isDark ? 'rgba(255,255,255,0.6)' : '#4B5563', fontSize: 12, fontFamily: 'Urbanist-SemiBold', marginTop: 12, marginBottom: 6 },
   input: {

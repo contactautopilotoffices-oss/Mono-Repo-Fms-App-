@@ -355,7 +355,7 @@ export function DieselLoggerCard({
               {exceedsCapacity && (
                 <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 4, marginTop: 6 }}>
                   <AlertTriangle size={12} color="#d97706" />
-                  <Text style={{ fontSize: 10, fontWeight: '700', color: isDark ? '#d97706' : '#B45309', flex: 1 }}>
+                  <Text style={{ fontFamily: 'Urbanist-Bold', fontSize: 10, color: isDark ? '#d97706' : '#B45309', flex: 1 }}>
                     Exceeds tank capacity ({generator.tank_capacity_litres} L)
                   </Text>
                 </View>
@@ -363,7 +363,7 @@ export function DieselLoggerCard({
               {exceedsAvailable && (
                 <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 4, marginTop: 6 }}>
                   <AlertTriangle size={12} color="#d97706" />
-                  <Text style={{ fontSize: 10, fontWeight: '700', color: isDark ? '#d97706' : '#B45309', flex: 1 }}>
+                  <Text style={{ fontFamily: 'Urbanist-Bold', fontSize: 10, color: isDark ? '#d97706' : '#B45309', flex: 1 }}>
                     Closing level is above opening + added ({(openingDiesel + (isNaN(nAdded) ? 0 : nAdded)).toFixed(1)} L)
                   </Text>
                 </View>
@@ -389,7 +389,7 @@ export function DieselLoggerCard({
           </View>
 
           {!isNaN(nClosingDiesel) && (
-            <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textSecondary, marginTop: 10 }}>
+            <Text style={{ fontFamily: 'Urbanist-Bold', fontSize: 11, color: colors.textSecondary, marginTop: 10 }}>
               Consumed: {consumedLitres.toFixed(1)} L
               {activeTariff ? ` · ₹${(consumedLitres * (activeTariff.cost_per_litre || 0)).toFixed(0)}` : ''}
             </Text>
@@ -458,13 +458,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   generatorName: {
-    fontSize: 18,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 18,
     marginBottom: 4,
   },
   generatorMeta: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
@@ -489,8 +487,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   warningText: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
     flex: 1,
   },
   fieldSection: {
@@ -508,8 +505,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   fieldLabel: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
@@ -520,8 +516,7 @@ const styles = StyleSheet.create({
     borderRadius: 99,
   },
   openingBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     color: '#64748b',
   },
   picker: {
@@ -533,8 +528,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   pickerText: {
-    fontSize: 15,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 15,
   },
   pickerDropdown: {
     borderRadius: 12,
@@ -547,15 +541,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   pickerOptionText: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 14,
   },
   textInput: {
     borderWidth: 1,
     borderRadius: 12,
     padding: 14,
-    fontSize: 16,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 16,
   },
   splitRow: {
     flexDirection: 'row',
@@ -570,14 +562,12 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 14,
     paddingRight: 30,
-    fontSize: 16,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 16,
   },
   unitLabel: {
     position: 'absolute',
     right: 14,
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
   },
   saveErrorBox: {
     flexDirection: 'row',
@@ -591,8 +581,7 @@ const styles = StyleSheet.create({
   },
   saveErrorText: {
     flex: 1,
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
     color: '#ef4444',
   },
   submitBtn: {
@@ -604,8 +593,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   submitBtnText: {
-    fontSize: 13,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 13,
     letterSpacing: 0.5,
   },
 });

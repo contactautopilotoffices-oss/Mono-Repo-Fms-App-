@@ -307,8 +307,8 @@ export default function ProcurementSettingsTab({ organizationId, propertyId }: P
           <Ionicons name="shield-checkmark" size={22} color={ACCENT} />
         </View>
         <View style={{ flex: 1, marginLeft: 10 }}>
-          <Text style={{ color: p.text, fontSize: 20, fontWeight: '800' }}>Supply Controls</Text>
-          <Text style={{ color: p.subtext, fontSize: 12 }}>Set limits and managers for orders</Text>
+          <Text style={{ color: p.text, fontFamily: 'Poppins-SemiBold', fontSize: 20 }}>Supply Controls</Text>
+          <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12 }}>Set limits and managers for orders</Text>
         </View>
       </View>
 
@@ -332,11 +332,11 @@ export default function ProcurementSettingsTab({ organizationId, propertyId }: P
             ].map(([t, d], i) => (
               <View key={t} style={{ flexDirection: 'row', marginBottom: 8 }}>
                 <View style={[styles.step, { backgroundColor: p.input }]}>
-                  <Text style={{ color: p.text, fontSize: 10, fontWeight: '800' }}>{i + 1}</Text>
+                  <Text style={{ color: p.text, fontFamily: 'Urbanist-Bold', fontSize: 10 }}>{i + 1}</Text>
                 </View>
                 <View style={{ flex: 1, marginLeft: 8 }}>
-                  <Text style={{ color: p.text, fontSize: 12, fontWeight: '800' }}>{t}</Text>
-                  <Text style={{ color: p.subtext, fontSize: 11 }}>{d}</Text>
+                  <Text style={{ color: p.text, fontFamily: 'Urbanist-Bold', fontSize: 12 }}>{t}</Text>
+                  <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11 }}>{d}</Text>
                 </View>
               </View>
             ))}
@@ -356,19 +356,19 @@ export default function ProcurementSettingsTab({ organizationId, propertyId }: P
                 <View key={type} style={[styles.budget, { borderColor: p.border, backgroundColor: p.input }]}>
                   <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
                     <View style={{ flex: 1 }}>
-                      <Text style={{ color: p.text, fontWeight: '800', fontSize: 13 }}>
+                      <Text style={{ color: p.text, fontFamily: 'Urbanist-Bold', fontSize: 13 }}>
                         {type === 'rnm' ? 'Repair and Maintenance Account' : 'General Account'}
                       </Text>
-                      <Text style={{ color: p.muted, fontSize: 10 }}>Money for current month</Text>
+                      <Text style={{ color: p.muted, fontFamily: 'Urbanist-Regular', fontSize: 10 }}>Money for current month</Text>
                     </View>
-                    <Text style={{ color: p.text, fontWeight: '800', fontSize: 16 }}>₹{total.toLocaleString('en-IN')}</Text>
+                    <Text style={{ color: p.text, fontFamily: 'Urbanist-Bold', fontSize: 16 }}>₹{total.toLocaleString('en-IN')}</Text>
                   </View>
                   <View style={[styles.barTrack, { backgroundColor: p.border }]}>
                     <View style={{ width: `${pct}%`, height: '100%', backgroundColor: barColor, borderRadius: 6 }} />
                   </View>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                    <Text style={{ color: p.subtext, fontSize: 10, fontWeight: '700' }}>SPENT: ₹{spent.toLocaleString('en-IN')}</Text>
-                    <Text style={{ color: pct > 90 ? DANGER : p.subtext, fontSize: 10, fontWeight: '700' }}>{pct.toFixed(1)}% USED</Text>
+                    <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Bold', fontSize: 10 }}>SPENT: ₹{spent.toLocaleString('en-IN')}</Text>
+                    <Text style={{ color: pct > 90 ? DANGER : p.subtext, fontFamily: 'Urbanist-Bold', fontSize: 10 }}>{pct.toFixed(1)}% USED</Text>
                   </View>
                   <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 }}>
                     <Text style={{ color: p.subtext, fontWeight: '800', marginRight: 6 }}>₹</Text>
@@ -381,13 +381,13 @@ export default function ProcurementSettingsTab({ organizationId, propertyId }: P
                       placeholderTextColor={p.muted}
                       style={[styles.budgetInput, { color: p.text, borderColor: p.border, backgroundColor: p.card }]}
                     />
-                    <Text style={{ color: p.muted, fontSize: 10, marginLeft: 8 }}>Auto-save</Text>
+                    <Text style={{ color: p.muted, fontFamily: 'Urbanist-Regular', fontSize: 10, marginLeft: 8 }}>Auto-save</Text>
                   </View>
                 </View>
               );
             })}
             <Btn label="Save Account Limits" icon="save-outline" loading={savingAccounts} onPress={saveAllBudgets} />
-            <Text style={{ color: p.subtext, fontSize: 11, marginTop: 8 }}>
+            <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 8 }}>
               Accounts are updated automatically whenever a procurement order is marked as "Quoted" by the procurement team.
             </Text>
           </View>
@@ -431,7 +431,7 @@ export default function ProcurementSettingsTab({ organizationId, propertyId }: P
             </View>
             {search.length > 0 && (
               <View style={{ marginBottom: 8 }}>
-                {searchResults.length === 0 && <Text style={{ color: p.subtext, fontSize: 12 }}>No matching users.</Text>}
+                {searchResults.length === 0 && <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12 }}>No matching users.</Text>}
                 {searchResults.map((emp) => (
                   <TouchableOpacity
                     key={emp.id}
@@ -440,7 +440,7 @@ export default function ProcurementSettingsTab({ organizationId, propertyId }: P
                   >
                     <View style={{ flex: 1 }}>
                       <Text style={{ color: p.text, fontWeight: '700' }}>{emp.full_name}</Text>
-                      <Text style={{ color: p.subtext, fontSize: 11 }}>
+                      <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11 }}>
                         {(emp.membership_role || '').replace(/_/g, ' ')} · {propName(emp.property_id)}
                       </Text>
                     </View>
@@ -450,7 +450,7 @@ export default function ProcurementSettingsTab({ organizationId, propertyId }: P
               </View>
             )}
             {exceptions.length === 0 ? (
-              <Text style={{ color: p.muted, fontSize: 12 }}>No user exceptions yet.</Text>
+              <Text style={{ color: p.muted, fontFamily: 'Urbanist-Regular', fontSize: 12 }}>No user exceptions yet.</Text>
             ) : (
               exceptions.map(({ pid, uid }) => {
                 const emp = employees.find((e) => e.id === uid);
@@ -458,7 +458,7 @@ export default function ProcurementSettingsTab({ organizationId, propertyId }: P
                   <View key={`${pid}-${uid}`} style={[styles.exception, { borderColor: p.border, backgroundColor: p.input }]}>
                     <View style={{ flex: 1 }}>
                       <Text style={{ color: p.text, fontWeight: '700' }}>{emp?.full_name || 'User'}</Text>
-                      <Text style={{ color: p.subtext, fontSize: 11 }}>
+                      <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11 }}>
                         {(emp?.membership_role || '').replace(/_/g, ' ')}
                         {emp?.membership_role ? ' · ' : ''}
                         {propName(pid)}
@@ -485,11 +485,11 @@ export default function ProcurementSettingsTab({ organizationId, propertyId }: P
               <Ionicons name="cart-outline" size={18} color={SUCCESS} />
               <Text style={{ color: p.text, fontWeight: '800', marginLeft: 6 }}>PO Generation Active</Text>
             </View>
-            <Text style={{ color: p.subtext, fontSize: 12 }}>
+            <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12 }}>
               Purchase Orders can be generated automatically in Zoho Books using AI. The server environment must contain ZOHO_CLIENT_ID,
               ZOHO_CLIENT_SECRET, ZOHO_REFRESH_TOKEN and GOOGLE_AI_API_KEY.
             </Text>
-            <Text style={{ color: p.muted, fontSize: 11, marginTop: 6 }}>
+            <Text style={{ color: p.muted, fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 6 }}>
               Note: The Zoho Organization ID is requested during the PO generation process to allow flexibility across multiple accounts.
             </Text>
           </View>
@@ -504,7 +504,7 @@ const styles = StyleSheet.create({
   step: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   budget: { borderWidth: 1, borderRadius: 14, padding: 12, marginBottom: 10 },
   barTrack: { height: 10, borderRadius: 6, overflow: 'hidden', marginVertical: 8 },
-  budgetInput: { flex: 1, borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, fontSize: 14, fontWeight: '700' },
+  budgetInput: { flex: 1, borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, fontFamily: 'Urbanist-Bold', fontSize: 14 },
   search: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 8 },
   exception: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 12, padding: 10, marginBottom: 6 },
 });

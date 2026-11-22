@@ -223,7 +223,7 @@ export default function DieselImportModal({ visible, onClose, propertyId, genera
 const styles = StyleSheet.create({
   container: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', padding: 16, borderBottomWidth: 1 },
-  title: { fontSize: 18, fontFamily: 'Poppins-Bold' },
+  title: { fontSize: 18, fontFamily: 'Poppins-SemiBold' },
   subtitle: { fontSize: 12, fontFamily: 'Urbanist-Medium' },
   label: { fontSize: 11, fontFamily: 'Urbanist-Bold', marginTop: 16, marginBottom: 8, letterSpacing: 0.5 },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
@@ -240,5 +240,5 @@ const styles = StyleSheet.create({
   rowError: { fontSize: 11, fontFamily: 'Urbanist-SemiBold', color: '#EF4444', marginTop: 4 },
   doneText: { fontSize: 13, fontFamily: 'Urbanist-Bold', color: '#10B981', marginTop: 12 },
   submit: { marginTop: 20, borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
-  submitText: { color: '#FFF', fontFamily: 'Poppins-Bold', fontSize: 15 },
+  submitText: { color: '#FFF', fontFamily: 'Poppins-SemiBold', fontSize: 15 },
 });

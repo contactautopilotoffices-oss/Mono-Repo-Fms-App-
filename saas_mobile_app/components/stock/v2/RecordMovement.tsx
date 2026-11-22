@@ -259,7 +259,7 @@ export default function RecordMovement({
 
               <View style={[s.box, s.resultBox]}>
                 <Text style={s.boxLabel}>Result</Text>
-                <Text style={[s.result, tooMuch && { color: OC.errorText, fontSize: 13.5 }]} numberOfLines={2}>
+                <Text style={[s.result, tooMuch && { color: OC.errorText, fontSize: 14 }]} numberOfLines={2}>
                   {!valid
                     ? '—'
                     : tooMuch
@@ -315,29 +315,29 @@ function MenuRow({ icon: Icon, label, sub, onPress, danger }: { icon: any; label
 const s = StyleSheet.create({
   head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   round: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', ...shadowCard },
-  eyebrow: { fontFamily: OF.display, fontSize: 12.5, letterSpacing: 1.2, color: OC.textSoft, marginTop: 18 },
+  eyebrow: { fontFamily: OF.display, fontSize: 13, letterSpacing: 1.2, color: OC.textSoft, marginTop: 18 },
   title: { fontFamily: OF.display, fontSize: 28, lineHeight: 36, color: OC.text, marginTop: 2 },
   card: { backgroundColor: '#fff', borderRadius: 24, padding: 16, marginTop: 16, ...shadowCard },
   name: { fontFamily: OF.display, fontSize: 16, color: OC.text },
-  meta: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.textMuted, marginTop: 2 },
+  meta: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted, marginTop: 2 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   health: { fontFamily: OF.display, fontSize: 13 },
   cardLine: { height: 1, backgroundColor: OC.hairline, marginVertical: 14 },
   curRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  curLabel: { fontFamily: OF.body, fontWeight: '600', fontSize: 14, color: OC.textMuted },
+  curLabel: { fontFamily: OF.body, fontSize: 14, color: OC.textMuted },
   curValue: { fontFamily: OF.display, fontSize: 20, color: OC.text },
-  foot: { fontFamily: OF.body, fontWeight: '600', fontSize: 12, color: OC.textSoft, marginTop: 6 },
+  foot: { fontFamily: OF.body, fontSize: 12, color: OC.textSoft, marginTop: 6 },
   locked: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', backgroundColor: '#FEF6E4', borderRadius: 16, padding: 14, marginTop: 16 },
-  lockedText: { flex: 1, fontFamily: OF.body, fontWeight: '600', fontSize: 13, color: OC.warningText },
+  lockedText: { flex: 1, fontFamily: OF.body, fontSize: 13, color: OC.warningText },
   label: { fontFamily: OF.display, fontSize: 12, letterSpacing: 1.1, color: OC.textSoft, marginTop: 18, marginBottom: 8 },
   qty: { flexDirection: 'row', alignItems: 'center', height: 58, borderRadius: 18, backgroundColor: '#E9EEF1', paddingHorizontal: 8 },
   qtyBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   qtyInput: { fontFamily: OF.display, fontSize: 22, color: OC.text, minWidth: 40, textAlign: 'center', paddingVertical: 0 },
-  qtyUnit: { fontFamily: OF.body, fontWeight: '600', fontSize: 14, color: OC.textSoft, marginLeft: 4 },
-  hint: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.textSoft, marginTop: 8 },
+  qtyUnit: { fontFamily: OF.body, fontSize: 14, color: OC.textSoft, marginLeft: 4 },
+  hint: { fontFamily: OF.body, fontSize: 13, color: OC.textSoft, marginTop: 8 },
   box: { backgroundColor: '#fff', borderRadius: 20, paddingHorizontal: 16, paddingVertical: 12, marginTop: 14 },
-  boxLabel: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.textMuted },
-  notes: { fontFamily: OF.body, fontSize: 15.5, color: OC.text, minHeight: 34, paddingVertical: 4 },
+  boxLabel: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted },
+  notes: { fontFamily: OF.body, fontSize: 16, color: OC.text, minHeight: 34, paddingVertical: 4 },
   resultBox: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 16, gap: 12 },
   result: { flexShrink: 1, textAlign: 'right', fontFamily: OF.display, fontSize: 17, color: OC.text },
   footer: { paddingHorizontal: 20, paddingTop: 10, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: OC.hairline },

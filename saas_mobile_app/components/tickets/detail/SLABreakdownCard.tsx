@@ -69,8 +69,8 @@ export default function SLABreakdownCard({ ticket, isDark, cardBg, borderColor, 
 
   const Pill = ({ value, label, color, bg }: { value: string; label: string; color: string; bg: string }) => (
     <View style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: bg, alignItems: 'center', minWidth: 64 }}>
-      <Text style={{ fontSize: 14, fontWeight: '900', color }}>{value}</Text>
-      <Text style={{ fontSize: 9, color: textSecondary, textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 1 }}>{label}</Text>
+      <Text style={{ fontFamily: 'Urbanist-Bold', fontSize: 14, color }}>{value}</Text>
+      <Text style={{ fontFamily: 'Urbanist-Regular', fontSize: 10, color: textSecondary, textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 1 }}>{label}</Text>
     </View>
   );
 
@@ -90,8 +90,8 @@ export default function SLABreakdownCard({ ticket, isDark, cardBg, borderColor, 
       }}
     >
       <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: dot, borderWidth: 2, borderColor: cardBg }} />
-      <Text style={{ flex: 1, fontSize: 12, color: color ?? textSecondary, fontWeight: bold ? '800' : '500' }}>{label}</Text>
-      <Text style={{ fontSize: 11, color: color ?? textSecondary, fontWeight: bold ? '800' : '500', textAlign: 'right', maxWidth: '50%' }}>
+      <Text style={{ flex: 1, fontFamily: bold ? 'Urbanist-Bold' : 'Urbanist-Medium', fontSize: 12, color: color ?? textSecondary }}>{label}</Text>
+      <Text style={{ fontFamily: bold ? 'Urbanist-Bold' : 'Urbanist-Medium', fontSize: 11, color: color ?? textSecondary, textAlign: 'right', maxWidth: '50%' }}>
         {value}
       </Text>
     </View>
@@ -110,10 +110,10 @@ export default function SLABreakdownCard({ ticket, isDark, cardBg, borderColor, 
           <Ionicons name={isSLABreached ? 'alert-circle' : 'time-outline'} size={20} color={tone} />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: 14, fontWeight: '800', color: textPrimary }}>
+          <Text style={{ fontFamily: 'Urbanist-Bold', fontSize: 14, color: textPrimary }}>
             SLA Status: <Text style={{ color: tone }}>{isSLABreached ? 'BREACHED' : 'ON TRACK'}</Text>
           </Text>
-          <Text style={{ fontSize: 12, color: textSecondary, marginTop: 2 }}>
+          <Text style={{ fontFamily: 'Urbanist-Regular', fontSize: 12, color: textSecondary, marginTop: 2 }}>
             {isSLABreached
               ? `Resolution target (${targetHours}h ${ticket.priority ? String(ticket.priority).toUpperCase() : ''} Priority) was missed.`
               : 'Ticket is progressing within target SLA window.'}

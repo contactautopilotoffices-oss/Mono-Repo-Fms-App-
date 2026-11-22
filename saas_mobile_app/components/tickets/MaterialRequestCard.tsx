@@ -308,7 +308,7 @@ const m = StyleSheet.create({
   track: { flexDirection: 'row', gap: 4, marginTop: 12 },
   bar: { height: 5, borderRadius: 3, alignSelf: 'stretch' },
   stepLabel: { fontFamily: OF.body, fontSize: 10, color: OC.textSoft, marginTop: 5 },
-  stepTime: { fontFamily: OF.bodyRegular, fontSize: 9, color: OC.textSoft, marginTop: 2 },
+  stepTime: { fontFamily: OF.bodyRegular, fontSize: 10, color: OC.textSoft, marginTop: 2 },
   box: { backgroundColor: OC.bg, borderRadius: 12, padding: 10, marginTop: 10, gap: 3 },
   boxLabel: { fontFamily: OF.body, fontSize: 11, color: OC.textMuted, textTransform: 'uppercase', letterSpacing: 0.5 },
   boxMain: { fontFamily: OF.display, fontSize: 13, color: OC.text },

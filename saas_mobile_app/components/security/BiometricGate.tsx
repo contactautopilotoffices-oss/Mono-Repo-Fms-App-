@@ -47,16 +47,16 @@ const styles = StyleSheet.create({
     zIndex: 9999,
     elevation: 9999,
   },
-  icon: { fontSize: 48, marginBottom: 16 },
-  title: { color: '#FFFFFF', fontSize: 20, fontWeight: '700', marginBottom: 6 },
-  subtitle: { color: 'rgba(255,255,255,0.75)', fontSize: 14, marginBottom: 28 },
+  icon: { fontFamily: 'Urbanist-Regular', fontSize: 48, marginBottom: 16 },
+  title: { color: '#FFFFFF', fontFamily: 'Poppins-SemiBold', fontSize: 20, marginBottom: 6 },
+  subtitle: { color: 'rgba(255,255,255,0.75)', fontFamily: 'Urbanist-Regular', fontSize: 14, marginBottom: 28 },
   btn: {
     backgroundColor: '#FFFFFF',
     paddingHorizontal: 32,
     paddingVertical: 14,
     borderRadius: 12,
   },
-  btnText: { color: '#1D4E56', fontSize: 16, fontWeight: '600' },
+  btnText: { color: '#1D4E56', fontFamily: 'Urbanist-SemiBold', fontSize: 16 },
 });
 
 export default BiometricGate;

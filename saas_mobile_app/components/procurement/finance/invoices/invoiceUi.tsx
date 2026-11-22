@@ -45,7 +45,7 @@ export function ErrorLine({ message }: { message: string | null | undefined }) {
   if (!message) return null;
   return (
     <View accessibilityRole="alert" style={[s.box, { borderColor: DANGER + '40', backgroundColor: DANGER + '14' }]}>
-      <Text style={{ color: toneText(DANGER, p.isDark), fontSize: 13 }}>{message}</Text>
+      <Text style={{ color: toneText(DANGER, p.isDark), fontFamily: 'Urbanist-Regular', fontSize: 13 }}>{message}</Text>
     </View>
   );
 }
@@ -56,19 +56,19 @@ export function Note({ tone = 'amber', children, bold, style }: any) {
   const c = TONE_COLOR[tone] || GREY;
   return (
     <View style={[s.box, { borderColor: c + '4D', backgroundColor: c + '14' }, style]}>
-      {typeof children === 'string' ? <Text style={{ color: toneText(c, p.isDark), fontSize: 12, fontWeight: bold ? '700' : '400' }}>{children}</Text> : children}
+      {typeof children === 'string' ? <Text style={{ color: toneText(c, p.isDark), fontFamily: bold ? 'Urbanist-Bold' : 'Urbanist-Regular', fontSize: 12 }}>{children}</Text> : children}
     </View>
   );
 }
 
 export function Empty({ children }: { children: React.ReactNode }) {
   const p = usePalette();
-  return <Text style={{ textAlign: 'center', color: p.muted, fontSize: 13, paddingVertical: 40, paddingHorizontal: 16 }}>{children}</Text>;
+  return <Text style={{ textAlign: 'center', color: p.muted, fontFamily: 'Urbanist-Regular', fontSize: 13, paddingVertical: 40, paddingHorizontal: 16 }}>{children}</Text>;
 }
 
 export function Loading({ text = 'Loading…' }: { text?: string }) {
   const p = usePalette();
-  return <Text style={{ textAlign: 'center', color: p.muted, fontSize: 13, paddingVertical: 32 }}>{text}</Text>;
+  return <Text style={{ textAlign: 'center', color: p.muted, fontFamily: 'Urbanist-Regular', fontSize: 13, paddingVertical: 32 }}>{text}</Text>;
 }
 
 export function Pager({ page, totalPages, onPage }: { page: number; totalPages: number; onPage: (p: number) => void }) {
@@ -77,7 +77,7 @@ export function Pager({ page, totalPages, onPage }: { page: number; totalPages: 
   return (
     <View style={s.pager}>
       <SmallBtn label="Previous" disabled={page <= 1} onPress={() => onPage(page - 1)} />
-      <Text style={{ color: p.muted, fontSize: 12, marginHorizontal: 10 }}>Page {page} of {totalPages}</Text>
+      <Text style={{ color: p.muted, fontFamily: 'Urbanist-Regular', fontSize: 12, marginHorizontal: 10 }}>Page {page} of {totalPages}</Text>
       <SmallBtn label="Next" disabled={page >= totalPages} onPress={() => onPage(page + 1)} />
     </View>
   );
@@ -95,7 +95,7 @@ export function SmallBtn({ label, onPress, disabled, icon, color, style }: any) 
       style={[s.ghost, { borderColor: color ? color + '66' : p.border, opacity: disabled ? 0.5 : 1 }, style]}
     >
       {icon ? <Ionicons name={icon} size={14} color={fg} style={{ marginRight: label ? 6 : 0 }} /> : null}
-      {label ? <Text style={{ color: fg, fontSize: 13, fontWeight: '700' }}>{label}</Text> : null}
+      {label ? <Text style={{ color: fg, fontFamily: 'Urbanist-Bold', fontSize: 13 }}>{label}</Text> : null}
     </TouchableOpacity>
   );
 }
@@ -114,8 +114,8 @@ export function Info({ l, v }: { l: string; v: React.ReactNode }) {
   const p = usePalette();
   return (
     <View style={{ width: '50%', paddingRight: 8, marginBottom: 10 }}>
-      <Text style={{ color: p.muted, fontSize: 11 }}>{l}</Text>
-      <Text style={{ color: p.text, fontSize: 13, fontWeight: '600' }}>{v ?? '—'}</Text>
+      <Text style={{ color: p.muted, fontFamily: 'Urbanist-Regular', fontSize: 11 }}>{l}</Text>
+      <Text style={{ color: p.text, fontFamily: 'Urbanist-SemiBold', fontSize: 13 }}>{v ?? '—'}</Text>
     </View>
   );
 }
@@ -146,7 +146,7 @@ export function SearchBox({ value, onChangeText, placeholder, onRefresh, loading
           onChangeText={onChangeText}
           placeholder={placeholder}
           placeholderTextColor={p.muted}
-          style={{ flex: 1, color: p.text, marginLeft: 8, paddingVertical: 0, fontSize: 14 }}
+          style={{ flex: 1, color: p.text, marginLeft: 8, paddingVertical: 0, fontFamily: 'Urbanist-Regular', fontSize: 14 }}
           autoCorrect={false}
           autoCapitalize="none"
         />
@@ -172,7 +172,7 @@ export function DateInput({ label: l, value, onChange, maxDate, optional }: any)
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <TouchableOpacity onPress={() => setOpen((o) => !o)} activeOpacity={0.8} style={[ui.input, { flex: 1, flexDirection: 'row', alignItems: 'center', backgroundColor: p.input, borderColor: p.border }]}>
           <Ionicons name="calendar-outline" size={15} color={p.subtext} />
-          <Text style={{ color: value ? p.text : p.muted, marginLeft: 8, fontSize: 14 }}>{shown}</Text>
+          <Text style={{ color: value ? p.text : p.muted, marginLeft: 8, fontFamily: 'Urbanist-Regular', fontSize: 14 }}>{shown}</Text>
         </TouchableOpacity>
         {optional && value ? <SmallBtn icon="close" onPress={() => onChange('')} style={{ marginLeft: 8 }} /> : null}
       </View>
@@ -219,7 +219,7 @@ export function ask(message: string, okText = 'Continue', title = 'Please confir
 
 export const s = StyleSheet.create({
   pill: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, alignSelf: 'flex-start', marginRight: 6, marginBottom: 4 },
-  pillText: { fontSize: 11, fontWeight: '700' },
+  pillText: { fontFamily: 'Urbanist-Bold', fontSize: 11 },
   box: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, marginBottom: 10 },
   pager: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', paddingVertical: 12 },
   ghost: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 },

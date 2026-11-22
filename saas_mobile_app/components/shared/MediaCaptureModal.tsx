@@ -213,10 +213,10 @@ export default function MediaCaptureModal({ isOpen, onClose, onCapture, title = 
               {!cameraPermission?.granted ? (
                 <View style={{ alignItems: 'center', paddingHorizontal: 32 }}>
                   <Ionicons name="camera-outline" size={48} color="#94A3B8" style={{ marginBottom: 12 }} />
-                  <Text style={{ color: '#FFF', fontSize: 17, fontWeight: '700', marginBottom: 6 }}>
+                  <Text style={{ color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 17, marginBottom: 6 }}>
                     Camera Access Needed
                   </Text>
-                  <Text style={{ color: '#94A3B8', fontSize: 13, textAlign: 'center', marginBottom: 20 }}>
+                  <Text style={{ color: '#94A3B8', fontFamily: 'Urbanist-Regular', fontSize: 13, textAlign: 'center', marginBottom: 20 }}>
                     We need camera access so you can attach before/after photos and videos to tickets and inspections.
                   </Text>
                   <TouchableOpacity
@@ -311,12 +311,12 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12 },
   closeBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.1)', justifyContent: 'center', alignItems: 'center' },
   flipBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.1)', justifyContent: 'center', alignItems: 'center' },
-  headerTitle: { fontSize: 14, fontWeight: '900', color: '#FFF', textTransform: 'uppercase', letterSpacing: 2 },
+  headerTitle: { fontFamily: 'Urbanist-Bold', fontSize: 14, color: '#FFF', textTransform: 'uppercase', letterSpacing: 2 },
   modeRow: { flexDirection: 'row', justifyContent: 'center', gap: 4, paddingHorizontal: 16, paddingBottom: 12 },
   modeTab: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.08)' },
   modeTabActive: { backgroundColor: '#FFF' },
   modeTabActiveRed: { backgroundColor: '#EF4444' },
-  modeTabText: { fontSize: 13, fontWeight: '900', color: 'rgba(255,255,255,0.6)' },
+  modeTabText: { fontFamily: 'Urbanist-Bold', fontSize: 13, color: 'rgba(255,255,255,0.6)' },
   modeTabTextActive: { color: '#000' },
   content: { flex: 1 },
   preview: { width: '100%', height: '100%' },
@@ -327,16 +327,16 @@ const styles = StyleSheet.create({
   placeholder: { alignItems: 'center', gap: 20 },
   iconCircle: { width: 80, height: 80, borderRadius: 40, backgroundColor: 'rgba(255,255,255,0.05)', justifyContent: 'center', alignItems: 'center' },
   launchBtn: { paddingHorizontal: 32, paddingVertical: 16, backgroundColor: '#FFF', borderRadius: 20 },
-  launchBtnText: { fontSize: 14, fontWeight: '900', color: '#000', textTransform: 'uppercase', letterSpacing: 2 },
+  launchBtnText: { fontFamily: 'Urbanist-Bold', fontSize: 14, color: '#000', textTransform: 'uppercase', letterSpacing: 2 },
   controls: { padding: 24 },
   reviewRow: { flexDirection: 'row', gap: 12 },
   retakeBtn: { flex: 1, paddingVertical: 16, alignItems: 'center', gap: 4, borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)', borderRadius: 16 },
-  retakeText: { fontSize: 10, fontWeight: '900', color: 'rgba(255,255,255,0.6)', textTransform: 'uppercase', letterSpacing: 2 },
+  retakeText: { fontFamily: 'Urbanist-Bold', fontSize: 10, color: 'rgba(255,255,255,0.6)', textTransform: 'uppercase', letterSpacing: 2 },
   confirmBtn: { flex: 2, flexDirection: 'row', paddingVertical: 16, backgroundColor: '#FFF', borderRadius: 16, justifyContent: 'center', alignItems: 'center', gap: 8 },
-  confirmBtnText: { fontSize: 14, fontWeight: '900', color: '#000', textTransform: 'uppercase', letterSpacing: 1 },
+  confirmBtnText: { fontFamily: 'Urbanist-Bold', fontSize: 14, color: '#000', textTransform: 'uppercase', letterSpacing: 1 },
   captureRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   galleryBtn: { width: 56, alignItems: 'center', gap: 4 },
-  galleryText: { fontSize: 9, fontWeight: '900', color: 'rgba(255,255,255,0.5)', textTransform: 'uppercase', letterSpacing: 1 },
+  galleryText: { fontFamily: 'Urbanist-Bold', fontSize: 10, color: 'rgba(255,255,255,0.5)', textTransform: 'uppercase', letterSpacing: 1 },
   shutterOuter: { width: 72, height: 72, borderRadius: 36, borderWidth: 4, borderColor: '#FFF', justifyContent: 'center', alignItems: 'center' },
   shutterInner: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#FFF' },
 });

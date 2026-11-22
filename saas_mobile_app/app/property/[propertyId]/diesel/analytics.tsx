@@ -913,7 +913,7 @@ const makeStyles = (P: any) => StyleSheet.create({
   headerCard: { margin: 16, marginBottom: 8, marginTop: 8 },
   headerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
   backBtn: { width: 36, height: 36, borderRadius: 12, backgroundColor: P.line, justifyContent: 'center', alignItems: 'center' },
-  headerTitle: { fontSize: 20, fontFamily: 'Poppins-Bold', color: P.text },
+  headerTitle: { fontSize: 20, fontFamily: 'Poppins-SemiBold', color: P.text },
 
   tariffBadge: {
     flexDirection: 'row',
@@ -939,7 +939,7 @@ const makeStyles = (P: any) => StyleSheet.create({
   dateRangeText: { fontSize: 11, fontFamily: 'Urbanist-Bold', color: P.soft },
 
   genSelector: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: P.hairline, borderWidth: 1, borderColor: P.line },
-  genSelectorText: { fontSize: 13, fontFamily: 'Poppins-Bold', color: P.text },
+  genSelectorText: { fontSize: 13, fontFamily: 'Poppins-SemiBold', color: P.text },
 
   // Tiles
   tilesRow: { flexDirection: 'row', gap: 10, marginBottom: 10 },
@@ -952,7 +952,7 @@ const makeStyles = (P: any) => StyleSheet.create({
   metricToggleBtn: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
   metricToggleText: { fontSize: 10, fontFamily: 'Urbanist-Bold' },
   metricValueWrap: { flexDirection: 'row', alignItems: 'baseline', gap: 4, marginBottom: 4 },
-  metricValue: { fontSize: 22, fontFamily: 'Poppins-Bold', letterSpacing: -0.5 },
+  metricValue: { fontSize: 22, fontFamily: 'Poppins-SemiBold', letterSpacing: -0.5 },
   metricUnit: { fontSize: 11, fontFamily: 'Urbanist-Medium' },
   metricAccentLine: { height: 3, width: 24, borderRadius: 2, marginBottom: 6 },
   metricSub: { fontSize: 10, fontFamily: 'Urbanist-Medium', marginBottom: 2 },
@@ -962,13 +962,13 @@ const makeStyles = (P: any) => StyleSheet.create({
   averageCard: { marginBottom: 10 },
   averageHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
   averageValues: { flexDirection: 'row', gap: 24 },
-  averageValueSecondary: { fontSize: 18, fontFamily: 'Poppins-Bold' },
+  averageValueSecondary: { fontSize: 18, fontFamily: 'Poppins-SemiBold' },
   miniLine: { height: 2, width: 16, borderRadius: 1, marginTop: 4 },
 
   // Chart
   chartCard: { marginBottom: 10 },
   chartHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 10 },
-  chartTitle: { fontSize: 16, fontFamily: 'Poppins-Bold' },
+  chartTitle: { fontSize: 16, fontFamily: 'Poppins-SemiBold' },
   chartSub: { fontSize: 12, fontFamily: 'Urbanist-Medium', marginTop: 2 },
   chartToggles: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
   metricToggleRow: { flexDirection: 'row', backgroundColor: P.track, borderRadius: 10, padding: 3, gap: 2 },
@@ -986,22 +986,22 @@ const makeStyles = (P: any) => StyleSheet.create({
   // Bar Chart
   barChartInner: { flexDirection: 'row', alignItems: 'flex-end', paddingLeft: 36 },
   barChartYAxis: { position: 'absolute', left: 0, top: 0, bottom: 20, justifyContent: 'space-between', paddingVertical: 4 },
-  barChartYLabel: { fontSize: 9, fontFamily: 'Urbanist-Medium', textAlign: 'right', width: 30 },
+  barChartYLabel: { fontSize: 10, fontFamily: 'Urbanist-Medium', textAlign: 'right', width: 30 },
   barChartBars: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', gap: 3, paddingRight: 4 },
   barWrapper: { alignItems: 'center', justifyContent: 'flex-end' },
   barChartTrack: { width: '100%', borderRadius: 4, overflow: 'hidden', justifyContent: 'flex-end', height: '100%' },
   barChartBar: { width: '100%', borderRadius: 4 },
-  barChartXLabel: { fontSize: 9, fontFamily: 'Urbanist-Medium', marginTop: 4, textAlign: 'center', width: '100%' },
+  barChartXLabel: { fontSize: 10, fontFamily: 'Urbanist-Medium', marginTop: 4, textAlign: 'center', width: '100%' },
 
   // Generator Comparison
   genCompareRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderBottomWidth: 1, borderColor: P.hairline },
   genCompareLeft: { width: 100 },
-  genCompareName: { fontSize: 13, fontFamily: 'Poppins-Bold' },
+  genCompareName: { fontSize: 13, fontFamily: 'Poppins-SemiBold' },
   genCompareMeta: { fontSize: 10, fontFamily: 'Urbanist-Medium', marginTop: 1 },
   genCompareBarWrap: { flex: 1, paddingHorizontal: 8 },
   genCompareTrack: { height: 6, borderRadius: 3, overflow: 'hidden' },
   genCompareFill: { height: '100%', borderRadius: 3 },
-  genCompareValue: { fontSize: 12, fontFamily: 'Poppins-Bold', width: 50, textAlign: 'right' },
+  genCompareValue: { fontSize: 12, fontFamily: 'Poppins-SemiBold', width: 50, textAlign: 'right' },
 
   // Alerts
   alertRow: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 10, borderWidth: 1, marginBottom: 6 },
@@ -1011,9 +1011,9 @@ const makeStyles = (P: any) => StyleSheet.create({
   tableHeader: { flexDirection: 'row', paddingVertical: 8, borderBottomWidth: 1, borderColor: P.line, marginBottom: 4 },
   tableH: { fontSize: 10, fontFamily: 'Urbanist-Bold', textTransform: 'uppercase', letterSpacing: 0.3 },
   tableRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1 },
-  tableName: { fontSize: 13, fontFamily: 'Poppins-Bold' },
+  tableName: { fontSize: 13, fontFamily: 'Poppins-SemiBold' },
   tableMeta: { fontSize: 10, fontFamily: 'Urbanist-Medium', marginTop: 1 },
-  tableVal: { fontSize: 13, fontFamily: 'Poppins-Bold', flex: 1 },
+  tableVal: { fontSize: 13, fontFamily: 'Poppins-SemiBold', flex: 1 },
 
   // Segmented
   segmentedRow: { flexDirection: 'row', backgroundColor: P.track, borderRadius: 10, padding: 3, gap: 2 },
@@ -1025,20 +1025,20 @@ const makeStyles = (P: any) => StyleSheet.create({
   modalOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.5)' },
   modalSheet: { margin: 16, marginBottom: 40, borderRadius: 24, overflow: 'hidden' },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 },
-  modalTitle: { fontSize: 18, fontFamily: 'Poppins-Bold' },
+  modalTitle: { fontSize: 18, fontFamily: 'Poppins-SemiBold' },
   dateInputs: { flexDirection: 'row', gap: 10, marginBottom: 12 },
   dateInputWrap: { flex: 1, padding: 12, borderRadius: 12, borderWidth: 1 },
   dateInputLabel: { fontSize: 11, fontFamily: 'Urbanist-Bold', marginBottom: 4, textTransform: 'uppercase' },
-  dateInputValue: { fontSize: 14, fontFamily: 'Poppins-Bold' },
+  dateInputValue: { fontSize: 14, fontFamily: 'Poppins-SemiBold' },
   presetRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
   presetBtn: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, borderWidth: 1 },
   presetText: { fontSize: 12, fontFamily: 'Urbanist-Bold' },
   modalActions: { flexDirection: 'row', gap: 10 },
   modalBtn: { flex: 1, paddingVertical: 12, borderRadius: 12, alignItems: 'center' },
-  modalBtnText: { fontSize: 14, fontFamily: 'Poppins-Bold' },
+  modalBtnText: { fontSize: 14, fontFamily: 'Poppins-SemiBold' },
 
   genOption: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, paddingHorizontal: 8, borderRadius: 10, marginBottom: 4 },
-  genOptionText: { fontSize: 14, fontFamily: 'Poppins-Bold' },
+  genOptionText: { fontSize: 14, fontFamily: 'Poppins-SemiBold' },
   genOptionDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#708F96' },
 });
 

@@ -57,7 +57,7 @@ const styles = StyleSheet.create({
   sheet: { borderRadius: 16, padding: 16 },
   title: { fontFamily: 'Poppins-Medium', fontSize: 12, marginBottom: 8, textAlign: 'center' },
   yearRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
-  yearText: { fontFamily: 'Poppins-Bold', fontSize: 16 },
+  yearText: { fontFamily: 'Poppins-SemiBold', fontSize: 16 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   cell: { width: '30%', flexGrow: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 10 },
 });

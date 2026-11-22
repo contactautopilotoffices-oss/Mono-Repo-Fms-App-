@@ -144,7 +144,7 @@ export const ChecklistProgressCard: React.FC<ChecklistProgressCardProps> = ({
           </View>
         )}
         {updatedAt ? (
-          <Text style={{ fontSize: 9, color: tp.ink(0.3), marginTop: 8, textAlign: 'right', fontWeight: '500' }}>
+          <Text style={{ fontFamily: 'Urbanist-Medium', fontSize: 10, color: tp.ink(0.3), marginTop: 8, textAlign: 'right' }}>
             Updated {new Date(updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
           </Text>
         ) : null}
@@ -175,14 +175,12 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   cardTitle: {
     color: tp.text,
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
     letterSpacing: 0.3,
   },
   cardTitleMuted: {
     color: tp.ink(0.5),
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 12,
   },
   barsWrapper: {
     gap: 16,
@@ -196,23 +194,20 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     marginBottom: 6,
   },
   barLabel: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
     width: 60,
   },
   barValue: {
     flex: 1,
     textAlign: 'center',
     color: tp.text,
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 12,
   },
   barValueMuted: {
     color: tp.ink(0.4),
   },
   barPct: {
-    fontSize: 12,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
     width: 40,
     textAlign: 'right',
   },
@@ -236,8 +231,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     gap: 8,
   },
   shiftGroupTitle: {
-    fontSize: 11,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     color: tp.accent('#FCD34D'),
     letterSpacing: 1,
     marginBottom: 4,
@@ -251,8 +245,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   itemTitle: {
     color: tp.text,
-    fontSize: 13,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 13,
     flex: 1,
   },
   itemTitleCompleted: {

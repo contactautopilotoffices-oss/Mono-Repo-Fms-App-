@@ -77,7 +77,7 @@ export default function OpsPpmScreen() {
               })}
             </Group>
           ) : (
-            <Text style={{ fontFamily: OF.body, fontWeight: '600', color: OC.textMuted, textAlign: 'center', marginTop: 8 }}>
+            <Text style={{ fontFamily: OF.body, color: OC.textMuted, textAlign: 'center', marginTop: 8 }}>
               {tab === 'overdue' ? 'Nothing overdue.' : tab === 'today' ? 'Nothing due today.' : 'Nothing due in the next 7 days.'}
             </Text>
           )}

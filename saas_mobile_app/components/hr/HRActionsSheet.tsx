@@ -232,7 +232,7 @@ export default function HRActionsSheet({
         </View>
       ) : mode === 'reassign' ? (
         <View style={{ gap: 10 }}>
-          <Text style={{ fontSize: 12, lineHeight: 17, color: colors.textTertiary }}>
+          <Text style={{ fontFamily: 'Urbanist-Regular', fontSize: 12, lineHeight: 17, color: colors.textTertiary }}>
             Only people configured for this ticket type in Admin Config, or an HR / HR manager / director authority, can take it over.
           </Text>
           <TextInput
@@ -323,12 +323,12 @@ export default function HRActionsSheet({
 const styles = StyleSheet.create({
   item: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 12, borderWidth: 1 },
   itemIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  itemTitle: { fontSize: 14, fontWeight: '700' },
-  itemSub: { fontSize: 12, marginTop: 1 },
+  itemTitle: { fontFamily: 'Urbanist-Bold', fontSize: 14 },
+  itemSub: { fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 1 },
   person: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 12, borderWidth: 1 },
-  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 },
+  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontFamily: 'Urbanist-Regular', fontSize: 14 },
   noteInput: { minHeight: 100, textAlignVertical: 'top' },
-  help: { fontSize: 13, lineHeight: 18 },
+  help: { fontFamily: 'Urbanist-Regular', fontSize: 13, lineHeight: 18 },
   footerRow: { flexDirection: 'row', gap: 10 },
   btn: {
     flex: 1,
@@ -339,5 +339,5 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     borderRadius: 12,
   },
-  btnText: { fontSize: 14, fontWeight: '700' },
+  btnText: { fontFamily: 'Urbanist-Bold', fontSize: 14 },
 });

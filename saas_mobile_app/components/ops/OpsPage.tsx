@@ -118,7 +118,7 @@ export default function OpsPage({
 const s = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', marginBottom: 18 },
   round: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', ...shadowCard },
-  title: { fontFamily: OF.display, fontSize: 21, color: OC.text, lineHeight: 27 },
-  sub: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.textMuted },
-  rightText: { fontFamily: OF.body, fontWeight: '600', fontSize: 13.5, color: OC.primaryDark },
+  title: { fontFamily: OF.display, fontSize: 22, color: OC.text, lineHeight: 27 },
+  sub: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted },
+  rightText: { fontFamily: OF.body, fontSize: 14, color: OC.primaryDark },
 });

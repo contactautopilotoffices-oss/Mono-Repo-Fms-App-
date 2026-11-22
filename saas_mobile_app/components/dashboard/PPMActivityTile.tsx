@@ -232,7 +232,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   iconText: {
-    fontSize: 18,
+    fontFamily: 'Urbanist-Regular', fontSize: 18,
   },
   title: {
     ...Typography.h3,
@@ -254,8 +254,7 @@ const styles = StyleSheet.create({
   },
   arrowText: {
     color: Colors.textSecondary,
-    fontSize: 18,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 18,
     lineHeight: 22,
   },
   periodsRow: {

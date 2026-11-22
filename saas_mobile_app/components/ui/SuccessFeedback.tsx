@@ -129,13 +129,12 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   title: {
-    fontSize: 20,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 20,
     textAlign: 'center',
     marginBottom: 8,
   },
   message: {
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
     lineHeight: 19,
     textAlign: 'center',
     marginBottom: 24,
@@ -154,8 +153,7 @@ const styles = StyleSheet.create({
   },
   primaryBtnText: {
     color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 15,
   },
   secondaryBtn: {
     flex: 1,
@@ -166,7 +164,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   secondaryBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
   },
 });

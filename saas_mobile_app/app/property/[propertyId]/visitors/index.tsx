@@ -372,6 +372,6 @@ function ToolRow({ icon, title, sub, onPress }: { icon: any; title: string; sub:
 
 const t = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 18, borderWidth: 1, borderColor: OC.hairline, backgroundColor: '#fff' },
-  title: { fontFamily: OF.display, fontSize: 14.5, color: OC.text },
-  sub: { fontFamily: OF.body, fontWeight: '600', fontSize: 12, color: OC.textMuted, marginTop: 2 },
+  title: { fontFamily: OF.display, fontSize: 15, color: OC.text },
+  sub: { fontFamily: OF.body, fontSize: 12, color: OC.textMuted, marginTop: 2 },
 });

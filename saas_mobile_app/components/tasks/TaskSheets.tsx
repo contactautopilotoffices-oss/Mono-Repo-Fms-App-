@@ -96,13 +96,13 @@ export function EditTaskSheet({ task: openTask, people, dueDates, onClose, onMov
         <View style={{ gap: 8 }}>
           <SectionLabel>Assigned to</SectionLabel>
           {task.status === 'completed' ? (
-            <Text style={{ color: t.colors.textSecondary, fontSize: 13 }}>A finished task stays with {task.ownerName}.</Text>
+            <Text style={{ color: t.colors.textSecondary, fontFamily: 'Urbanist-Regular', fontSize: 13 }}>A finished task stays with {task.ownerName}.</Text>
           ) : (
             <PersonChips people={options} selected={[person]} onToggle={(id) => setPerson(id)} meLabel="Me" />
           )}
         </View>
         {dueDates ? <DuePicker start={date || task.assignedDate} value={due} onChange={setDue} /> : null}
-        {dueError ? <Text style={{ color: t.danger, fontSize: 12, fontWeight: '600' }}>{dueError}</Text> : null}
+        {dueError ? <Text style={{ color: t.danger, fontFamily: 'Urbanist-SemiBold', fontSize: 12 }}>{dueError}</Text> : null}
         {moving ? (
           <Notice
             hue="zinc"
@@ -180,7 +180,7 @@ export function GiveToSheet({ task, people, dueDates, onClose, onGiven }: {
         </View>
         <Field label="Note (optional)" value={note} onChangeText={setNote} maxLength={300} multiline />
         {dueDates ? <DuePicker start={start} value={due} onChange={setDue} /> : null}
-        <Text style={{ color: t.colors.textSecondary, fontSize: 12.5, fontWeight: '600' }}>{hint}</Text>
+        <Text style={{ color: t.colors.textSecondary, fontFamily: 'Urbanist-SemiBold', fontSize: 13 }}>{hint}</Text>
       </View>
     </AppSheet>
   );
@@ -211,11 +211,11 @@ export function PendingOnSheet({ task, people, onClose }: {
   return (
     <AppSheet visible={!!task} onClose={onClose} title="Pending on…" subtitle={task ? `"${task.title}" is waiting on someone` : undefined}>
       <View style={{ gap: 8 }}>
-        <Text style={{ color: t.colors.textSecondary, fontSize: 13, marginBottom: 4 }}>
+        <Text style={{ color: t.colors.textSecondary, fontFamily: 'Urbanist-Regular', fontSize: 13, marginBottom: 4 }}>
           They are told the task is waiting on them. It stays on your list. At most once an hour.
         </Text>
         {people.length === 0 ? (
-          <Text style={{ color: t.colors.textTertiary, fontSize: 13 }}>Nobody in your team to tell.</Text>
+          <Text style={{ color: t.colors.textTertiary, fontFamily: 'Urbanist-Regular', fontSize: 13 }}>Nobody in your team to tell.</Text>
         ) : (
           people.map((p) => (
             <PressableScale
@@ -227,7 +227,7 @@ export function PendingOnSheet({ task, people, onClose }: {
             >
               <Avatar name={p.name} size={28} />
               <Text style={[styles.personName, { color: t.colors.textPrimary }]}>{p.name}</Text>
-              <Text style={{ color: t.accent, fontWeight: '800', fontSize: 13 }}>{busy === p.userId ? 'Sending…' : 'Tell'}</Text>
+              <Text style={{ color: t.accent, fontFamily: 'Urbanist-Bold', fontSize: 13 }}>{busy === p.userId ? 'Sending…' : 'Tell'}</Text>
             </PressableScale>
           ))
         )}
@@ -288,5 +288,5 @@ export function TextSheet({ visible, title, subtitle, label, initial = '', maxLe
 
 const styles = StyleSheet.create({
   personRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, minHeight: 52 },
-  personName: { flex: 1, fontSize: 14.5, fontWeight: '700' },
+  personName: { flex: 1, fontFamily: 'Urbanist-Bold', fontSize: 15 },
 });

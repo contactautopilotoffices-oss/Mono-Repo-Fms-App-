@@ -48,12 +48,11 @@ const makeStyles = (Colors: CassandraColors, isDark: boolean) => StyleSheet.crea
   },
   title: {
     color: Colors.textPrimary,
-    fontWeight: '600',
-    fontSize: 15,
+    fontFamily: 'Urbanist-SemiBold', fontSize: 15,
   },
   body: {
     color: Colors.textSecondary,
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
     marginTop: 4,
   },
 });

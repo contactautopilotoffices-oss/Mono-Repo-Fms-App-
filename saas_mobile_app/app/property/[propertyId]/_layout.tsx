@@ -854,8 +854,8 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   sectionLabel: {
-    fontFamily: 'Poppins-Bold',
-    fontSize: 9,
+    fontFamily: 'Poppins-SemiBold',
+    fontSize: 10,
     letterSpacing: 1.5,
     marginBottom: 6,
     marginTop: 20,
@@ -922,8 +922,7 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   errorTitle: {
-    fontSize: 22,
-    fontWeight: '700',
+    fontFamily: 'Poppins-SemiBold', fontSize: 22,
     marginBottom: 8,
     textAlign: 'center',
   },
@@ -948,8 +947,7 @@ const styles = StyleSheet.create({
   },
   deniedPrimaryText: {
     color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 15,
   },
   deniedSecondaryBtn: {
     minHeight: 48,
@@ -959,8 +957,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   deniedSecondaryText: {
-    fontSize: 15,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 15,
   },
   deniedLinkBtn: {
     minHeight: 44,
@@ -969,7 +966,6 @@ const styles = StyleSheet.create({
   },
   deniedLinkText: {
     color: '#EF4444',
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 14,
   },
 });

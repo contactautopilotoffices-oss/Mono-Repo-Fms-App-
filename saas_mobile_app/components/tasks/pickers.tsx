@@ -360,15 +360,15 @@ function RangeSheet({ visible, value, onClose, onApply }: { visible: boolean; va
 }
 
 const styles = StyleSheet.create({
-  label: { fontSize: 11, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase', marginBottom: 6 },
+  label: { fontFamily: 'Urbanist-Bold', fontSize: 11, letterSpacing: 1, textTransform: 'uppercase', marginBottom: 6 },
   fieldBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, minHeight: 46 },
-  fieldBtnText: { fontSize: 14.5, fontWeight: '600', flexShrink: 1 },
+  fieldBtnText: { fontFamily: 'Urbanist-SemiBold', fontSize: 15, flexShrink: 1 },
   clearBtn: { padding: 6 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  hint: { fontSize: 12, fontWeight: '600' },
+  hint: { fontFamily: 'Urbanist-SemiBold', fontSize: 12 },
   rangeChip: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, minHeight: 40, alignSelf: 'flex-start' },
-  rangeChipText: { fontSize: 13, fontWeight: '700' },
+  rangeChipText: { fontFamily: 'Urbanist-Bold', fontSize: 13 },
   option: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 11 },
-  optionText: { fontSize: 15, fontWeight: '700' },
-  optionHint: { fontSize: 12, marginTop: 1 },
+  optionText: { fontFamily: 'Urbanist-Bold', fontSize: 15 },
+  optionHint: { fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 1 },
 });

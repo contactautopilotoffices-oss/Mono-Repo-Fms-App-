@@ -208,9 +208,9 @@ export default function VendorProcurementCard({ ticket, canTag, onChanged }: { t
 }
 
 const v = StyleSheet.create({
-  help: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, lineHeight: 18, color: OC.textMuted },
+  help: { fontFamily: OF.body, fontSize: 13, lineHeight: 18, color: OC.textMuted },
   label: { fontFamily: OF.display, fontSize: 14, color: OC.text, marginBottom: 8 },
-  input: { minHeight: 96, textAlignVertical: 'top', borderRadius: 16, borderWidth: 1, borderColor: OC.border, backgroundColor: '#fff', padding: 12, fontFamily: OF.body, fontSize: 14.5, color: OC.text },
+  input: { minHeight: 96, textAlignVertical: 'top', borderRadius: 16, borderWidth: 1, borderColor: OC.border, backgroundColor: '#fff', padding: 12, fontFamily: OF.body, fontSize: 15, color: OC.text },
   chip: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7, backgroundColor: '#F4F7F8', borderWidth: 1, borderColor: OC.hairline },
   chipText: { fontFamily: OF.display, fontSize: 12, color: OC.text },
   person: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 16, borderWidth: 1, borderColor: OC.hairline, backgroundColor: '#fff', padding: 10 },
@@ -228,7 +228,7 @@ const v = StyleSheet.create({
   cardHead: { flexDirection: 'row', alignItems: 'center' },
   cardIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   cardTitle: { fontFamily: OF.display, fontSize: 15, color: OC.text },
-  cardSub: { fontFamily: OF.body, fontWeight: '700', fontSize: 12, marginTop: 1 },
+  cardSub: { fontFamily: 'Urbanist-Bold', fontSize: 12, marginTop: 1 },
   cardBody: { fontFamily: OF.body, fontSize: 14, lineHeight: 20, color: OC.text, marginTop: 10 },
   edit: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: '#E6EEF0' },
   editText: { fontFamily: OF.display, fontSize: 12, color: OC.primaryDark },

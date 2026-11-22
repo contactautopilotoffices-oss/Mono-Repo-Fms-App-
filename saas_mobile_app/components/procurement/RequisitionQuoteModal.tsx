@@ -147,24 +147,24 @@ export default function RequisitionQuoteModal({
 
         {mode === 'single' ? (
           <View style={[ui.card, { borderColor: palette.border, backgroundColor: palette.card }]}>
-            <Text style={{ color: palette.subtext, fontSize: 12 }}>Site estimated amount</Text>
-            <Text style={{ color: palette.text, fontSize: 20, fontWeight: '800', marginTop: 2 }}>{formatINR(siteEstimate(requisition))}</Text>
+            <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12 }}>Site estimated amount</Text>
+            <Text style={{ color: palette.text, fontFamily: 'Poppins-SemiBold', fontSize: 20, marginTop: 2 }}>{formatINR(siteEstimate(requisition))}</Text>
           </View>
         ) : (
           <View>
             <View style={[ui.row, { justifyContent: 'space-between' }]}>
               <Text style={[ui.label, { color: palette.text }]}>1. Requisitions to include ({selected.size} of {eligible.length})</Text>
               <TouchableOpacity onPress={() => setSelected(selected.size === eligible.length ? new Set() : new Set(eligible.map((r) => r.id)))}>
-                <Text style={{ color: toneText(ACCENT, palette.isDark), fontWeight: '700', fontSize: 12, marginTop: 12 }}>{selected.size === eligible.length ? 'Clear' : 'Select all'}</Text>
+                <Text style={{ color: toneText(ACCENT, palette.isDark), fontFamily: 'Urbanist-Bold', fontSize: 12, marginTop: 12 }}>{selected.size === eligible.length ? 'Clear' : 'Select all'}</Text>
               </TouchableOpacity>
             </View>
             {alreadySentCount > 0 ? (
-              <Text style={{ color: toneText('#F59E0B', palette.isDark), fontSize: 12, fontWeight: '700', marginBottom: 8 }}>
+              <Text style={{ color: toneText('#F59E0B', palette.isDark), fontFamily: 'Urbanist-Bold', fontSize: 12, marginBottom: 8 }}>
                 {alreadySentCount} site{alreadySentCount === 1 ? ' is' : 's are'} already sent for approval and not listed here. To fix their file, use Replace File.
               </Text>
             ) : null}
             {eligible.length === 0 ? (
-              <Text style={{ color: palette.subtext, fontSize: 13 }}>No requisitions are waiting for a quotation.</Text>
+              <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 13 }}>No requisitions are waiting for a quotation.</Text>
             ) : eligible.map((r) => {
               const on = selected.has(r.id);
               return (
@@ -172,18 +172,18 @@ export default function RequisitionQuoteModal({
                   style={[ui.row, { padding: 10, borderRadius: 10, borderWidth: 1, marginBottom: 6, borderColor: on ? ACCENT : palette.border }]}>
                   <Ionicons name={on ? 'checkbox' : 'square-outline'} size={20} color={on ? ACCENT : palette.subtext} />
                   <View style={{ marginLeft: 10, flex: 1 }}>
-                    <Text style={{ color: palette.text, fontWeight: '700', fontSize: 13 }}>
+                    <Text style={{ color: palette.text, fontFamily: 'Urbanist-Bold', fontSize: 13 }}>
                       {r.property?.name || 'Property'}{r.floor_tag && r.floor_tag !== 'All Floors' ? ` (${r.floor_tag})` : ''}
                     </Text>
-                    <Text style={{ color: palette.subtext, fontSize: 11 }}>
+                    <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11 }}>
                       {MONTH_NAMES[(r.requisition_month || 1) - 1]} {r.requisition_year} · {String(r.status).replace(/_/g, ' ')}
                     </Text>
                   </View>
-                  <Text style={{ color: palette.text, fontWeight: '700', fontSize: 13 }}>{formatINR(siteEstimate(r))}</Text>
+                  <Text style={{ color: palette.text, fontFamily: 'Urbanist-Bold', fontSize: 13 }}>{formatINR(siteEstimate(r))}</Text>
                 </TouchableOpacity>
               );
             })}
-            <Text style={{ color: palette.subtext, fontSize: 12, marginTop: 4 }}>Combined estimate: <Text style={{ fontWeight: '800', color: palette.text }}>{formatINR(totalSelected)}</Text></Text>
+            <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 4 }}>Combined estimate: <Text style={{ fontWeight: '800', color: palette.text }}>{formatINR(totalSelected)}</Text></Text>
           </View>
         )}
 

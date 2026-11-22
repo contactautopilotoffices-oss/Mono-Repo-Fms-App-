@@ -739,12 +739,11 @@ const styles = StyleSheet.create({
     marginLeft: 12,
   },
   headerTitle: {
-    fontSize: 18,
-    fontWeight: '700',
+    fontFamily: 'Poppins-SemiBold', fontSize: 18,
     letterSpacing: -0.3,
   },
   headerSubtitle: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     marginTop: 1,
   },
   headerActions: {
@@ -762,8 +761,7 @@ const styles = StyleSheet.create({
   },
   newButtonText: {
     color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13,
   },
   toolsRow: {
     paddingHorizontal: 16,
@@ -780,8 +778,7 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
   },
   toolChipText: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 12,
   },
   selectBar: {
     flexDirection: 'row',
@@ -792,8 +789,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   selectBarText: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13,
   },
   metricsWrapper: {
     paddingHorizontal: 16,
@@ -813,13 +809,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   metricNum: {
-    fontSize: 18,
-    fontWeight: '700',
+    fontFamily: 'Poppins-SemiBold', fontSize: 18,
     color: '#FFFFFF',
   },
   metricLabel: {
-    fontSize: 10,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 10,
     color: '#94A3B8',
     marginTop: 2,
   },
@@ -844,8 +838,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   gradeTabText: {
-    fontSize: 11,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 11,
   },
   categoryBarWrap: {
     marginBottom: 8,
@@ -869,8 +862,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   categoryChipText: {
-    fontSize: 12,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 12,
   },
   searchContainer: {
     paddingHorizontal: 16,
@@ -887,7 +879,7 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
     padding: 0,
   },
   listContent: {
@@ -913,8 +905,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   assetCode: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 13,
     letterSpacing: 0.2,
   },
   categoryBadge: {
@@ -931,8 +922,7 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   categoryName: {
-    fontSize: 11,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 11,
   },
   gradeBadge: {
     paddingHorizontal: 8,
@@ -940,15 +930,13 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   gradeText: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
   },
   assetName: {
-    fontSize: 15,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 15,
   },
   specText: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
   },
   indicatorsRow: {
     flexDirection: 'row',
@@ -965,8 +953,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   indicatorText: {
-    fontSize: 11,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 11,
   },
   cardFooter: {
     flexDirection: 'row',
@@ -983,6 +970,6 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   footerText: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
   },
 });

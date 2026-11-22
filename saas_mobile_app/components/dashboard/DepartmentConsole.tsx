@@ -441,8 +441,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   title: {
-    fontSize: 18,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 18,
     letterSpacing: -0.3,
   },
   deptPill: {
@@ -452,13 +451,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   deptPillText: {
-    fontSize: 9,
-    fontWeight: '900',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     letterSpacing: 0.5,
   },
   subTitle: {
-    fontSize: 12,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 12,
     marginTop: 1,
   },
   headerRight: {
@@ -491,8 +488,7 @@ const styles = StyleSheet.create({
   },
   primaryActionText: {
     color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
   },
   secondaryActionBtn: {
     flex: 1,
@@ -505,8 +501,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   secondaryActionText: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13,
   },
   section: {
     marginBottom: 24,
@@ -518,8 +513,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   sectionTitle: {
-    fontSize: 16,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 16,
     letterSpacing: -0.2,
   },
   seeAllBtn: {
@@ -528,8 +522,7 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   seeAllText: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 12,
   },
   moduleGrid: {
     gap: 12,
@@ -549,12 +542,11 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   moduleTitle: {
-    fontSize: 15,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 15,
     marginBottom: 4,
   },
   moduleSub: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     lineHeight: 16,
     marginBottom: 14,
   },
@@ -564,8 +556,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   footerText: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
   },
   ticketsList: {
     gap: 8,
@@ -588,8 +579,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   ticketNum: {
-    fontSize: 11,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
   },
   statusTag: {
     paddingHorizontal: 6,
@@ -597,13 +587,11 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   statusTagText: {
-    fontSize: 10,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     textTransform: 'uppercase',
   },
   ticketTitle: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13,
   },
   emptyBox: {
     alignItems: 'center',
@@ -614,8 +602,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   emptyText: {
-    fontSize: 13,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 13,
   },
 });
 

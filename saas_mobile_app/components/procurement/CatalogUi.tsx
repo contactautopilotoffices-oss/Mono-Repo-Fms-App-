@@ -170,7 +170,7 @@ export function Banner({ text, kind = 'error', onClose }: any) {
         color={fg}
         style={{ marginRight: 8 }}
       />
-      <Text style={{ color: fg, flex: 1, fontSize: 12, fontWeight: '600' }}>{shown}</Text>
+      <Text style={{ color: fg, flex: 1, fontFamily: 'Urbanist-SemiBold', fontSize: 12 }}>{shown}</Text>
       {onClose ? (
         <IconButton icon="close" size={16} color={fg} accessibilityLabel="Dismiss" onPress={onClose} style={{ minWidth: 32, minHeight: 32 }} />
       ) : null}
@@ -189,10 +189,10 @@ export const ui = StyleSheet.create({
     marginRight: 8,
     marginBottom: 8,
   },
-  chipText: { fontSize: 11, fontWeight: '700' },
-  label: { fontSize: 11, fontWeight: '700', letterSpacing: 0.5, marginBottom: 6, textTransform: 'uppercase' },
-  hint: { fontSize: 11, marginTop: 4 },
-  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 },
+  chipText: { fontFamily: 'Urbanist-Bold', fontSize: 11 },
+  label: { fontFamily: 'Urbanist-Bold', fontSize: 11, letterSpacing: 0.5, marginBottom: 6, textTransform: 'uppercase' },
+  hint: { fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 4 },
+  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontFamily: 'Urbanist-Regular', fontSize: 14 },
   btn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -201,7 +201,7 @@ export const ui = StyleSheet.create({
     paddingHorizontal: 16,
     borderRadius: 12,
   },
-  btnText: { fontSize: 13, fontWeight: '800' },
+  btnText: { fontFamily: 'Urbanist-Bold', fontSize: 13 },
   sheetFooterRow: { flexDirection: 'row', gap: 10 },
   banner: {
     flexDirection: 'row',
@@ -212,5 +212,5 @@ export const ui = StyleSheet.create({
     marginBottom: 12,
   },
   card: { borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 10 },
-  sectionTitle: { fontSize: 12, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase' },
+  sectionTitle: { fontFamily: 'Urbanist-Bold', fontSize: 12, letterSpacing: 1, textTransform: 'uppercase' },
 });

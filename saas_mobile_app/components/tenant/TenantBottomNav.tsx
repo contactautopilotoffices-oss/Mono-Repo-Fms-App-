@@ -100,8 +100,8 @@ const fb = StyleSheet.create({
   item: { flex: 1, alignItems: 'center', minHeight: 44 },
   iconBox: { width: 46, height: 32, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   iconBoxOn: { backgroundColor: OC.navy },
-  label: { fontFamily: OF.body, fontWeight: '600', fontSize: 11, color: OC.textMuted, marginTop: 3 },
-  labelOn: { color: OC.text, fontFamily: OF.display, fontWeight: '600' },
+  label: { fontFamily: OF.body, fontSize: 11, color: OC.textMuted, marginTop: 3 },
+  labelOn: { color: OC.text, fontFamily: OF.display },
 });
 
 const makeStyles = (g: TenantGlass) => StyleSheet.create({
@@ -140,8 +140,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
   },
   navLabel: {
     color: g.ink(0.45),
-    fontSize: 10,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 10,
     marginTop: 2,
     letterSpacing: -0.1,
   },

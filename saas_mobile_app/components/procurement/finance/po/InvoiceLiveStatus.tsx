@@ -264,10 +264,10 @@ export default function InvoiceLiveStatus({ orgId, poId, uploadedAt }: { orgId: 
 
 const st = StyleSheet.create({
   inline: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  small: { fontSize: 12, lineHeight: 17 },
-  tiny: { fontSize: 10, lineHeight: 14, marginTop: 6 },
-  link: { fontSize: 12, fontWeight: '800' },
-  conf: { fontSize: 10, fontWeight: '800', borderRadius: 8, overflow: 'hidden' },
+  small: { fontFamily: 'Urbanist-Regular', fontSize: 12, lineHeight: 17 },
+  tiny: { fontFamily: 'Urbanist-Regular', fontSize: 10, lineHeight: 14, marginTop: 6 },
+  link: { fontFamily: 'Urbanist-Bold', fontSize: 12 },
+  conf: { fontFamily: 'Urbanist-Bold', fontSize: 10, borderRadius: 8, overflow: 'hidden' },
   readBox: { marginTop: 6, borderWidth: 1, borderRadius: 10, padding: 10 },
   readHead: { paddingBottom: 8, marginBottom: 6, borderBottomWidth: StyleSheet.hairlineWidth, gap: 3 },
   kv: { flexDirection: 'row', gap: 8, paddingVertical: 2 },

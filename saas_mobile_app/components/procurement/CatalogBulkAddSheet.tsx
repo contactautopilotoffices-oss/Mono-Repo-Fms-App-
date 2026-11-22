@@ -81,7 +81,7 @@ export default function CatalogBulkAddSheet({ visible, onClose, organizationId, 
       {rows.map((r, idx) => (
         <View key={r.key} style={[ui.card, { backgroundColor: p.card, borderColor: p.border }]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
-            <Text style={{ color: p.subtext, fontWeight: '800', fontSize: 12, flex: 1 }}>ROW {idx + 1}</Text>
+            <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Bold', fontSize: 12, flex: 1 }}>ROW {idx + 1}</Text>
             {rows.length > 1 && (
               <TouchableOpacity onPress={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>
                 <Ionicons name="trash-outline" size={18} color={DANGER} />

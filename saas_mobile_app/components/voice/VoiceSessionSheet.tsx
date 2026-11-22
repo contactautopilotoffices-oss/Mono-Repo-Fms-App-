@@ -136,8 +136,7 @@ const styles = StyleSheet.create({
   stateLabel: {
     flex: 1,
     color: '#F0F6FC',
-    fontSize: 13,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 13,
   },
   closeBtn: {
     width: 28,
@@ -149,7 +148,7 @@ const styles = StyleSheet.create({
   },
   closeBtnText: {
     color: '#F0F6FC',
-    fontSize: 18,
+    fontFamily: 'Urbanist-Regular', fontSize: 18,
     lineHeight: 20,
   },
   content: {
@@ -163,7 +162,7 @@ const styles = StyleSheet.create({
   },
   errorText: {
     color: '#EF4444',
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
   },
   bubbleRow: {
     flexDirection: 'row',
@@ -191,12 +190,12 @@ const styles = StyleSheet.create({
   },
   userBubbleText: {
     color: '#E0D4FF',
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     lineHeight: 17,
   },
   aiBubbleText: {
     color: '#FFD080',
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     lineHeight: 17,
   },
   historySection: {
@@ -207,9 +206,8 @@ const styles = StyleSheet.create({
   },
   historyTitle: {
     color: '#6E7681',
-    fontSize: 10,
+    fontFamily: 'Urbanist-SemiBold', fontSize: 10,
     marginBottom: 6,
-    fontWeight: '600',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
@@ -219,6 +217,6 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     color: '#6E7681',
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
   },
 });

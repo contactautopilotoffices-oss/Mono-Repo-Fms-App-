@@ -169,16 +169,16 @@ export default function AttendeesSheet({
 }
 
 const styles = StyleSheet.create({
-  label: { fontSize: 11, fontWeight: '700', letterSpacing: 0.6, marginBottom: 6 },
+  label: { fontFamily: 'Urbanist-Bold', fontSize: 11, letterSpacing: 0.6, marginBottom: 6 },
   addRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 },
+  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontFamily: 'Urbanist-Regular', fontSize: 14 },
   addBtn: { width: 44, height: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
-  chipText: { fontSize: 13, fontWeight: '500' },
+  chipText: { fontFamily: 'Urbanist-Medium', fontSize: 13 },
   person: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10 },
-  personName: { fontSize: 14, fontWeight: '600' },
-  personDept: { fontSize: 12, marginTop: 1 },
+  personName: { fontFamily: 'Urbanist-SemiBold', fontSize: 14 },
+  personDept: { fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 1 },
   saveBtn: { height: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  saveText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  saveText: { color: '#FFFFFF', fontFamily: 'Urbanist-Bold', fontSize: 15 },
 });

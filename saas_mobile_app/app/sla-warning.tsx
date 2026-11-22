@@ -83,12 +83,12 @@ export default function SlaWarning() {
 
 const st = StyleSheet.create({
   big: { fontFamily: OF.display, fontSize: 52, color: '#fff' },
-  ringSub: { fontFamily: OF.body, fontWeight: '600', fontSize: 14, color: 'rgba(255,255,255,0.7)', marginTop: -2 },
-  h1: { fontFamily: OF.display, fontSize: 25, color: '#fff', textAlign: 'center', marginTop: 34 },
-  h2: { fontFamily: OF.body, fontWeight: '600', fontSize: 14.5, lineHeight: 21, color: 'rgba(255,255,255,0.72)', textAlign: 'center', marginTop: 8 },
+  ringSub: { fontFamily: OF.body, fontSize: 14, color: 'rgba(255,255,255,0.7)', marginTop: -2 },
+  h1: { fontFamily: OF.display, fontSize: 24, color: '#fff', textAlign: 'center', marginTop: 34 },
+  h2: { fontFamily: OF.body, fontSize: 15, lineHeight: 21, color: 'rgba(255,255,255,0.72)', textAlign: 'center', marginTop: 8 },
   btn: { flex: 1, height: 58, borderRadius: OR.xl, alignItems: 'center', justifyContent: 'center' },
   ghost: { backgroundColor: 'rgba(255,255,255,0.16)' },
   light: { backgroundColor: '#fff' },
   btnText: { fontFamily: OF.display, fontSize: 16 },
-  dismiss: { fontFamily: OF.body, fontWeight: '700', fontSize: 14, color: 'rgba(255,255,255,0.8)' },
+  dismiss: { fontFamily: 'Urbanist-Bold', fontSize: 14, color: 'rgba(255,255,255,0.8)' },
 });

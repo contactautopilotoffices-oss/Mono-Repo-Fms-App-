@@ -64,15 +64,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   levelLabel: {
-    fontSize: 10,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: 'rgba(255,255,255,0.55)',
     letterSpacing: 1.6,
     textTransform: 'uppercase',
   },
   levelName: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
     color: '#FFFFFF',
     marginTop: 1,
   },

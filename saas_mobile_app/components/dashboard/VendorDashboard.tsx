@@ -51,11 +51,10 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   title: {
-    fontSize: 24,
-    fontWeight: '700',
+    fontFamily: 'Poppins-SemiBold', fontSize: 24,
   },
   subtitle: {
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
     marginTop: 4,
   },
   content: {
@@ -70,13 +69,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   cardTitle: {
-    fontSize: 20,
-    fontWeight: '700',
+    fontFamily: 'Poppins-SemiBold', fontSize: 20,
     marginTop: 16,
     marginBottom: 8,
   },
   cardText: {
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
     textAlign: 'center',
     lineHeight: 22,
   },
@@ -91,7 +89,6 @@ const styles = StyleSheet.create({
   },
   signOutText: {
     color: '#EF4444',
-    fontSize: 16,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 16,
   },
 });

@@ -578,13 +578,12 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   greeting: {
     color: tp.ink(0.7),
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
     textAlign: 'center',
   },
   shopName: {
     color: tp.text,
-    fontSize: 20,
-    fontWeight: '700',
+    fontFamily: 'Poppins-SemiBold', fontSize: 20,
     textAlign: 'center',
   },
   tabRow: {
@@ -605,8 +604,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   tabText: {
     color: tp.ink(0.6),
-    fontSize: 13,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 13,
   },
   tabTextActive: {
     color: '#FFFFFF',
@@ -621,8 +619,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   cardTitle: {
     color: tp.text,
-    fontSize: 22,
-    fontWeight: '700',
+    fontFamily: 'Poppins-SemiBold', fontSize: 22,
     marginBottom: 8,
   },
   dateChip: {
@@ -637,8 +634,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   dateChipText: {
     color: tp.ink(0.85),
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 14,
   },
   inputContainer: {
     flexDirection: 'row',
@@ -654,15 +650,13 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   currencySymbol: {
     color: tp.text,
-    fontSize: 32,
-    fontWeight: '600',
+    fontFamily: 'Poppins-SemiBold', fontSize: 32,
     marginRight: 10,
   },
   revenueInput: {
     flex: 1,
     color: tp.text,
-    fontSize: 40,
-    fontWeight: '700',
+    fontFamily: 'Poppins-Bold', fontSize: 40,
   },
   submitBtn: {
     backgroundColor: '#4F46E5',
@@ -673,8 +667,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   submitBtnText: {
     color: '#FFFFFF',
-    fontSize: 17,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 17,
   },
   payBtn: {
     flexDirection: 'row',
@@ -697,8 +690,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   cycleTitle: {
     color: tp.text,
-    fontSize: 16,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 16,
     marginLeft: 8,
   },
   cycleStats: {
@@ -710,13 +702,12 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   statLabel: {
     color: tp.ink(0.6),
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
     marginBottom: 4,
   },
   statValue: {
     color: tp.text,
-    fontSize: 20,
-    fontWeight: '700',
+    fontFamily: 'Poppins-SemiBold', fontSize: 20,
   },
   divider: {
     width: 1,
@@ -726,7 +717,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   noCycleText: {
     color: tp.ink(0.5),
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
     fontStyle: 'italic',
   },
   sectionRow: {
@@ -737,13 +728,11 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   linkText: {
     color: tp.accent('#A5B4FC'),
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
   },
   historySectionTitle: {
     color: tp.text,
-    fontSize: 18,
-    fontWeight: '700',
+    fontFamily: 'Poppins-SemiBold', fontSize: 18,
     marginLeft: 4,
   },
   filterCard: {
@@ -764,8 +753,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   rangeText: {
     color: tp.text,
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
   },
   actionRow: {
     flexDirection: 'row',
@@ -784,8 +772,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   secondaryText: {
     color: tp.text,
-    fontSize: 13,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 13,
   },
   historyRow: {
     flexDirection: 'row',
@@ -809,22 +796,20 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   historyDate: {
     color: tp.text,
-    fontSize: 16,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 16,
     marginBottom: 2,
   },
   historyStatus: {
     color: tp.ink(0.5),
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
   },
   historyAmount: {
     color: tp.text,
-    fontSize: 18,
-    fontWeight: '700',
+    fontFamily: 'Poppins-SemiBold', fontSize: 18,
   },
   noHistoryText: {
     color: tp.ink(0.5),
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
     textAlign: 'center',
     marginTop: 20,
   }

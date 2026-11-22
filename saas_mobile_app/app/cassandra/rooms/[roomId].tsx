@@ -525,7 +525,7 @@ const makeStyles = (Colors: any, isDark: boolean) => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  checkmark: { color: isDark ? Colors.textPrimary : '#FFFFFF', fontSize: 11, fontWeight: '700' },
+  checkmark: { color: isDark ? Colors.textPrimary : '#FFFFFF', fontFamily: 'Urbanist-Bold', fontSize: 11 },
   actionContent: { flex: 1, gap: 4 },
   actionDesc: { ...Typography.body, color: Colors.textPrimary, lineHeight: 22 },
   actionResolved: { textDecorationLine: 'line-through', color: Colors.textMuted },

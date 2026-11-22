@@ -54,7 +54,7 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
   header: { paddingHorizontal: 16, paddingBottom: 16, borderBottomWidth: 1.5, borderBottomColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.12)', zIndex: 10 },
   headerTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)', alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { fontSize: 20, fontFamily: 'Poppins-Bold', color: isDark ? '#FFFFFF' : '#1D1D1F' },
+  headerTitle: { fontSize: 20, fontFamily: 'Poppins-SemiBold', color: isDark ? '#FFFFFF' : '#1D1D1F' },
   headerSub: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: isDark ? '#94A3B8' : '#4B5563', marginTop: 2 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   emptyText: { color: isDark ? '#94A3B8' : '#4B5563', fontFamily: 'Urbanist-Medium' },

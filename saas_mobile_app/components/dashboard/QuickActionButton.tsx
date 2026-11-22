@@ -115,7 +115,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   label: {
-    fontSize: 10,
+    fontFamily: 'Urbanist-Regular', fontSize: 10,
         textAlign: 'center',
     letterSpacing: 0.1,
     lineHeight: 13,

@@ -97,9 +97,9 @@ const s = StyleSheet.create({
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   eyebrow: { fontFamily: OF.display, fontSize: 12, letterSpacing: 1.2, color: 'rgba(255,255,255,0.75)' },
   bigRow: { flexDirection: 'row', alignItems: 'flex-end', marginTop: 2 },
-  big: { fontFamily: OF.display, fontSize: 38, lineHeight: 46, color: '#fff' },
-  bigUnit: { fontFamily: OF.body, fontWeight: '600', fontSize: 17, color: 'rgba(255,255,255,0.82)', marginLeft: 8, marginBottom: 7 },
+  big: { fontFamily: OF.display, fontSize: 36, lineHeight: 46, color: '#fff' },
+  bigUnit: { fontFamily: OF.body, fontSize: 17, color: 'rgba(255,255,255,0.82)', marginLeft: 8, marginBottom: 7 },
   stats: { flexDirection: 'row', marginTop: 14 },
-  statV: { fontFamily: OF.display, fontSize: 19, color: '#fff' },
-  statL: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: 'rgba(255,255,255,0.72)', marginTop: -2 },
+  statV: { fontFamily: OF.display, fontSize: 20, color: '#fff' },
+  statL: { fontFamily: OF.body, fontSize: 13, color: 'rgba(255,255,255,0.72)', marginTop: -2 },
 });

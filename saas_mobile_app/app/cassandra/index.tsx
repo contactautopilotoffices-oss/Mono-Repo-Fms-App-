@@ -375,7 +375,7 @@ const makeStyles = (Colors: any, isDark: boolean) => StyleSheet.create({
     borderColor: Colors.borderGlass,
   },
   menuIcon: {
-    fontSize: 18,
+    fontFamily: 'Urbanist-Regular', fontSize: 18,
     color: Colors.textPrimary,
   },
   orbContainer: {
@@ -463,7 +463,7 @@ const makeStyles = (Colors: any, isDark: boolean) => StyleSheet.create({
     borderColor: Colors.borderGlass,
   },
   dockIcon: {
-    fontSize: 22,
+    fontFamily: 'Urbanist-Regular', fontSize: 22,
   },
   dockLabel: {
     ...Typography.caption,

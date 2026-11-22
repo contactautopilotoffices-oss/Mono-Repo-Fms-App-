@@ -544,7 +544,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
   },
   headerTitle: {
     fontSize: 20,
-    fontFamily: 'Poppins-Bold',
+    fontFamily: 'Poppins-SemiBold',
     color: g.ink(),
     letterSpacing: -0.5,
   },
@@ -743,7 +743,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
   submitBtnText: {
     color: '#FFFFFF',
     fontSize: 16,
-    fontFamily: 'Poppins-Bold',
+    fontFamily: 'Poppins-SemiBold',
   },
   modalOverlay: {
     flex: 1,
@@ -763,7 +763,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
   },
   modalTitle: {
     fontSize: 18,
-    fontFamily: 'Poppins-Bold',
+    fontFamily: 'Poppins-SemiBold',
     color: g.ink(),
     marginBottom: 16,
     textAlign: 'center',

@@ -266,7 +266,7 @@ export default function NewMeetingScreen() {
           </Text>
           {selectedAttendeeIds.length > 0 && (
             <TouchableOpacity onPress={() => setSelectedAttendeeIds([])}>
-              <Text style={{ fontSize: 12, color: colors.primary, fontWeight: '500' }}>Clear all</Text>
+              <Text style={{ fontFamily: 'Urbanist-Medium', fontSize: 12, color: colors.primary }}>Clear all</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -378,16 +378,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headerTitle: {
-    fontSize: 18,
-    fontWeight: '700',
+    fontFamily: 'Poppins-SemiBold', fontSize: 18,
   },
   scrollContent: {
     padding: 16,
     paddingBottom: 24,
   },
   sectionLabel: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     letterSpacing: 0.8,
     marginBottom: 8,
   },
@@ -402,15 +400,14 @@ const styles = StyleSheet.create({
     borderRadius: 16,
   },
   spacePillText: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13,
   },
   input: {
     height: 46,
     borderWidth: 1,
     borderRadius: 12,
     paddingHorizontal: 14,
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
     marginBottom: 12,
   },
   toggleCard: {
@@ -433,11 +430,10 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   toggleTitle: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 14,
   },
   toggleDescription: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     lineHeight: 16,
   },
   addNameRow: {
@@ -468,9 +464,8 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   chipText: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Medium', fontSize: 12,
     color: '#3B82F6',
-    fontWeight: '500',
   },
   teamHeaderRow: {
     flexDirection: 'row',
@@ -494,11 +489,10 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   personName: {
-    fontSize: 14,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 14,
   },
   personDept: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     marginTop: 2,
   },
   checkbox: {
@@ -524,7 +518,6 @@ const styles = StyleSheet.create({
   },
   submitButtonText: {
     color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 16,
   },
 });

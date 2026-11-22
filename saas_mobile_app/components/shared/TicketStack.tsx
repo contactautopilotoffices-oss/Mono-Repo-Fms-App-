@@ -263,7 +263,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   emptyText: {
     color: tp.ink(0.3),
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
     marginTop: 12,
   },
   cardWrapper: {
@@ -287,8 +287,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     marginBottom: 10,
   },
   cardTitle: {
-    fontSize: 15,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 15,
     color: tp.text,
     lineHeight: 20,
   },
@@ -304,8 +303,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderWidth: 1,
   },
   badgeText: {
-    fontSize: 9,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     letterSpacing: 0.5,
   },
   assigneeRow: {
@@ -323,12 +321,11 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     alignItems: 'center',
   },
   avatarText: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     color: '#FFFFFF',
   },
   assigneeName: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     color: tp.ink(0.7),
     flex: 1,
   },
@@ -346,8 +343,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     backgroundColor: 'rgba(239,68,68,0.1)',
   },
   slaText: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 12,
     color: '#F59E0B',
   },
   slaTextOverdue: {
@@ -369,14 +365,12 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderRadius: 10,
   },
   scoreText: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     color: '#EAB308',
   },
   ticketNumber: {
-    fontSize: 11,
+    fontFamily: 'Urbanist-Medium', fontSize: 11,
     color: tp.ink(0.4),
-    fontWeight: '500',
   },
   swipeHint: {
     position: 'absolute',
@@ -388,7 +382,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     opacity: 0.4,
   },
   swipeHintText: {
-    fontSize: 9,
+    fontFamily: 'Urbanist-Regular', fontSize: 10,
     color: tp.ink(0.5),
   },
 });

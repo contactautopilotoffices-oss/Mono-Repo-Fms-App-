@@ -333,13 +333,11 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderBottomColor: tp.line(0.06),
   },
   statValue: {
-    fontSize: 20,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 20,
     color: tp.text,
   },
   statLabel: {
-    fontSize: 9,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: tp.ink(0.4),
     letterSpacing: 1,
     marginTop: 2,
@@ -362,8 +360,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     justifyContent: 'center',
   },
   monthLabel: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 13,
     color: tp.text,
   },
   dayHeaderRow: {
@@ -376,8 +373,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     paddingVertical: 2,
   },
   dayHeaderText: {
-    fontSize: 10,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: tp.ink(0.4),
   },
   calendarGrid: {
@@ -392,8 +388,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   todayCell: {},
   selectedCell: {},
   dayText: {
-    fontSize: 11,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 11,
     color: tp.ink(0.7),
   },
   todayText: {
@@ -434,9 +429,8 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderRadius: 3,
   },
   legendText: {
-    fontSize: 10,
+    fontFamily: 'Urbanist-SemiBold', fontSize: 10,
     color: tp.ink(0.5),
-    fontWeight: '600',
   },
   selectedDaySection: {
     marginTop: 12,
@@ -445,8 +439,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderTopColor: tp.line(0.06),
   },
   selectedDayTitle: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
     color: tp.text,
     marginBottom: 8,
   },
@@ -465,14 +458,12 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   taskName: {
     flex: 1,
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 12,
     color: tp.ink(0.8),
   },
   moreTasks: {
-    fontSize: 11,
+    fontFamily: 'Urbanist-SemiBold', fontSize: 11,
     color: '#3B82F6',
-    fontWeight: '600',
     marginTop: 4,
   },
   upcomingSection: {
@@ -482,8 +473,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderTopColor: tp.line(0.06),
   },
   upcomingTitle: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     color: tp.ink(0.5),
     letterSpacing: 1,
     marginBottom: 8,
@@ -499,8 +489,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     width: 40,
   },
   upcomingDate: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     color: tp.ink(0.6),
   },
   upcomingStatus: {
@@ -509,13 +498,11 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderRadius: 4,
   },
   upcomingStatusText: {
-    fontSize: 9,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
   },
   upcomingName: {
     flex: 1,
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 12,
     color: tp.ink(0.8),
   },
   loadingOverlay: {
@@ -531,8 +518,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   loadingText: {
     color: tp.text,
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 14,
   },
 });
 const useStyles = createThemedStyles(makeStyles);

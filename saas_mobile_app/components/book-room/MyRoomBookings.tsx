@@ -190,7 +190,7 @@ const makeStyles = (c: ReturnType<typeof useTheme>['colors'], isDark: boolean) =
       gap: 6,
     },
     row: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-    roomName: { fontSize: 16, fontFamily: 'Poppins-Bold', color: c.textPrimary },
+    roomName: { fontSize: 16, fontFamily: 'Poppins-SemiBold', color: c.textPrimary },
     metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     meta: { flexShrink: 1, fontSize: 13, fontFamily: 'Urbanist-Medium', color: c.textSecondary },
     chip: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, borderWidth: 1 },

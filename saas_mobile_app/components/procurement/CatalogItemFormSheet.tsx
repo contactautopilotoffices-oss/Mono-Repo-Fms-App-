@@ -231,8 +231,8 @@ export default function CatalogItemFormSheet({
         ) : null}
         {rows.map(([k, v]) => (
           <View key={k} style={{ flexDirection: 'row', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: p.border }}>
-            <Text style={{ color: p.subtext, width: 110, fontSize: 12 }}>{k}</Text>
-            <Text style={{ color: p.text, flex: 1, fontSize: 13, fontWeight: '600' }}>{String(v)}</Text>
+            <Text style={{ color: p.subtext, width: 110, fontFamily: 'Urbanist-Regular', fontSize: 12 }}>{k}</Text>
+            <Text style={{ color: p.text, flex: 1, fontFamily: 'Urbanist-SemiBold', fontSize: 13 }}>{String(v)}</Text>
           </View>
         ))}
       </Sheet>
@@ -277,7 +277,7 @@ export default function CatalogItemFormSheet({
           ) : (
             <>
               <Ionicons name="camera-outline" size={26} color={p.subtext} />
-              <Text style={{ color: p.subtext, fontSize: 11, marginTop: 4 }}>Add photo</Text>
+              <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 4 }}>Add photo</Text>
             </>
           )}
         </TouchableOpacity>

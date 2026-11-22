@@ -86,14 +86,13 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   title: {
-    fontSize: 22,
-    fontWeight: '600',
+    fontFamily: 'Poppins-SemiBold', fontSize: 22,
     color: '#1D1D1F',
     letterSpacing: -0.3,
     lineHeight: 28,
   },
   description: {
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
     color: '#6B7280',
     lineHeight: 20,
   },

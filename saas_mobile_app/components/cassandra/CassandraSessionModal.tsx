@@ -1385,7 +1385,7 @@ const makeStyles = (Colors: CassandraColors, isDark: boolean) => {
   },
   chipTextMuted: {
     color: Colors.textSecondary,
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
   },
   /* ─── Input Bar ─── */
   inputBar: {
@@ -1519,8 +1519,7 @@ const makeStyles = (Colors: CassandraColors, isDark: boolean) => {
   },
   historyDeleteText: {
     color: '#ef4444',
-    fontSize: 18,
-    fontWeight: '600',
+    fontFamily: 'Poppins-SemiBold', fontSize: 18,
   },
   suggestionsStrip: {
     paddingVertical: CassSpacing.md,
@@ -1585,8 +1584,7 @@ const makeStyles = (Colors: CassandraColors, isDark: boolean) => {
   },
   attachmentRemoveText: {
     color: '#ef4444',
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
     lineHeight: 18,
   },
   attachmentUploadingOverlay: {
@@ -1614,7 +1612,7 @@ const makeStyles = (Colors: CassandraColors, isDark: boolean) => {
     gap: CassSpacing.sm,
   },
   toolCallIcon: {
-    fontSize: 16,
+    fontFamily: 'Urbanist-Regular', fontSize: 16,
   },
   toolCallTitle: {
     ...Typography.body,
@@ -1666,7 +1664,7 @@ const makeStyles = (Colors: CassandraColors, isDark: boolean) => {
     gap: CassSpacing.sm,
   },
   blockedIcon: {
-    fontSize: 20,
+    fontFamily: 'Urbanist-Regular', fontSize: 20,
   },
   blockedTitle: {
     ...Typography.body,

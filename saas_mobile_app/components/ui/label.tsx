@@ -13,8 +13,7 @@ export const Label: React.FC<LabelProps> = ({ children, style, disabled }) => (
 
 const styles = StyleSheet.create({
   label: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 12,
     color: '#1D1D1F',
     marginBottom: 6,
     letterSpacing: -0.12,

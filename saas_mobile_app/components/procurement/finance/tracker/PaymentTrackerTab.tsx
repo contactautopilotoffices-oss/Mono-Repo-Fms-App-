@@ -437,7 +437,7 @@ export default function PaymentTrackerTab({ organizationId }: { organizationId: 
       style={[styles.card, { borderColor: t.border, backgroundColor: t.card }]}>
       <View style={styles.rowBetween}>
         {poHead(p)}
-        <Text style={{ color: t.text, fontSize: 14, fontWeight: '800' }}>{inr(p.paid_amount)}</Text>
+        <Text style={{ color: t.text, fontFamily: 'Urbanist-Bold', fontSize: 14 }}>{inr(p.paid_amount)}</Text>
       </View>
       <Text style={{ color: t.text, fontSize: 13, marginTop: 2 }} numberOfLines={1}>{p.vendor_name || '—'}</Text>
       <View style={[styles.grid, { borderTopColor: t.border }]}>
@@ -452,7 +452,7 @@ export default function PaymentTrackerTab({ organizationId }: { organizationId: 
         {p.payment_proof_url ? (
           <TouchableOpacity onPress={() => openDocumentUrl(p.payment_proof_url)} accessibilityRole="link" style={{ flexDirection: 'row', alignItems: 'center' }}>
             <Ionicons name="document-text-outline" size={14} color={t.primary} />
-            <Text style={{ color: t.primary, fontSize: 12, fontWeight: '800', marginLeft: 4 }}>View proof</Text>
+            <Text style={{ color: t.primary, fontFamily: 'Urbanist-Bold', fontSize: 12, marginLeft: 4 }}>View proof</Text>
           </TouchableOpacity>
         ) : (
           <Text style={{ color: t.muted, fontSize: 12 }}>—</Text>
@@ -476,7 +476,7 @@ export default function PaymentTrackerTab({ organizationId }: { organizationId: 
             <PressableScale key={x.key} haptic="select" onPress={() => setTab(x.key)} accessibilityRole="tab" accessibilityState={{ selected: active }}
               style={[styles.tab, { borderBottomColor: active ? t.primary : 'transparent' }]}>
               <View style={[styles.tabDot, { backgroundColor: payStatusMeta(x.key).color }]} />
-              <Text style={{ color: active ? toneText(t.primary, t.isDark) : t.subtext, fontSize: 13, fontWeight: '800' }}>{x.label}</Text>
+              <Text style={{ color: active ? toneText(t.primary, t.isDark) : t.subtext, fontFamily: 'Urbanist-Bold', fontSize: 13 }}>{x.label}</Text>
             </PressableScale>
           );
         })}
@@ -518,9 +518,9 @@ export default function PaymentTrackerTab({ organizationId }: { organizationId: 
         <View style={{ marginTop: 16 }} onLayout={(e) => { trackerY.current = e.nativeEvent.layout.y; }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' }}>
             <Ionicons name="cash-outline" size={20} color={t.primary} style={{ marginRight: 6 }} />
-            <Text style={{ color: t.text, fontSize: 18, fontWeight: '800', marginRight: 8 }}>Payment Tracker</Text>
+            <Text style={{ color: t.text, fontFamily: 'Poppins-SemiBold', fontSize: 18, marginRight: 8 }}>Payment Tracker</Text>
             <View style={[styles.rolePill, { backgroundColor: t.input }]}>
-              <Text style={{ color: t.subtext, fontSize: 11, fontWeight: '700' }}>{roleConfig.roleName}</Text>
+              <Text style={{ color: t.subtext, fontFamily: 'Urbanist-Bold', fontSize: 11 }}>{roleConfig.roleName}</Text>
             </View>
           </View>
           <Text style={{ color: t.subtext, fontSize: 12, marginTop: 2 }}>Align PO payments, disburse, and track UTRs — live.</Text>
@@ -646,7 +646,7 @@ function Cell({ label, value, color, bold, mono }: { label: string; value: strin
   const t = useTrackerTheme();
   return (
     <View style={{ width: '50%', paddingVertical: 4, paddingRight: 6 }}>
-      <Text style={{ color: t.muted, fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4 }}>{label}</Text>
+      <Text style={{ color: t.muted, fontFamily: 'Urbanist-Bold', fontSize: 10, textTransform: 'uppercase', letterSpacing: 0.4 }}>{label}</Text>
       <Text style={{ color: color || t.text, fontSize: mono ? 12 : 13, fontWeight: bold ? '800' : '600', fontFamily: mono ? 'monospace' : undefined }} numberOfLines={1}>{value}</Text>
     </View>
   );
@@ -655,7 +655,7 @@ function Cell({ label, value, color, bold, mono }: { label: string; value: strin
 const styles = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 10 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  poNo: { fontSize: 14, fontWeight: '800' },
+  poNo: { fontFamily: 'Urbanist-Bold', fontSize: 14 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', borderTopWidth: StyleSheet.hairlineWidth, marginTop: 10, paddingTop: 6 },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, flex: 1, marginRight: 8 },
   flagBtn: { width: 36, height: 36, borderRadius: 10, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },

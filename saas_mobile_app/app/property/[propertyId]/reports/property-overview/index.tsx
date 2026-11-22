@@ -182,7 +182,7 @@ export default function PropertyOverviewScreen() {
             </TouchableOpacity>
             {showHow && HOW_CALCULATED.map((h, i) => (
               <Text key={h.title} style={[styles.howLine, { color: c.text }]}>
-                {i + 1}. <Text style={{ fontFamily: 'Poppins-Bold' }}>{h.title}</Text> {h.text}
+                {i + 1}. <Text style={{ fontFamily: 'Poppins-SemiBold' }}>{h.title}</Text> {h.text}
               </Text>
             ))}
           </View>
@@ -726,7 +726,7 @@ function UsageAcrossProperties({ properties, values, days }: { properties: { id:
           <View style={styles.usageTop}>
             <ChevronRight size={12} color={c.muted} />
             <Text style={[vizStyles.smallBold, { color: c.text, flex: 1 }]}>{m.label}</Text>
-            <Text style={[vizStyles.small, { color: c.muted }]}><Text style={{ fontFamily: 'Poppins-Bold', color: c.text }}>{using} of {N}</Text> · {n0.format(total)} {m.entry}</Text>
+            <Text style={[vizStyles.small, { color: c.muted }]}><Text style={{ fontFamily: 'Poppins-SemiBold', color: c.text }}>{using} of {N}</Text> · {n0.format(total)} {m.entry}</Text>
           </View>
           <View style={[styles.lowTrack, { backgroundColor: c.chipBg, height: 8 }]}>
             <View style={{ width: `${pctUsing(using)}%`, height: '100%', borderRadius: 4, backgroundColor: toneColor(using) }} />
@@ -749,7 +749,7 @@ function UsageAcrossProperties({ properties, values, days }: { properties: { id:
                 <View key={p.id} style={[styles.gridRow, i % 2 === 0 && { backgroundColor: c.chipBg }]}>
                   <Text style={[styles.gridFirst, { color: c.text }]} numberOfLines={1}>{p.name}</Text>
                   {counts.map((v, j) => <Text key={USAGE_MODULES[j].key} style={[styles.gridCell, { color: v > 0 ? c.text : c.muted }]}>{v > 0 ? n0.format(v) : '–'}</Text>)}
-                  <Text style={[styles.gridCell, { color: c.text, fontFamily: 'Poppins-Bold' }]}>{inUse} of {USAGE_MODULES.length}</Text>
+                  <Text style={[styles.gridCell, { color: c.text, fontFamily: 'Poppins-SemiBold' }]}>{inUse} of {USAGE_MODULES.length}</Text>
                 </View>
               ))}
             </View>
@@ -832,7 +832,7 @@ function PropertyComparison({ properties, values }: { properties: { id: string; 
       </View>
       <Text style={[vizStyles.small, { color: c.muted, marginBottom: 10 }]}>
         Each module gets a simple score out of 100 for every property, and the overall score is the average of the modules that property uses.
-        {' '}<Text style={{ color: '#047857', fontFamily: 'Poppins-Bold' }}>Good</Text> is {GOOD_AT} or more, <Text style={{ color: '#B45309', fontFamily: 'Poppins-Bold' }}>Okay</Text> is {OKAY_AT} to {GOOD_AT - 1}, <Text style={{ color: '#B91C1C', fontFamily: 'Poppins-Bold' }}>Needs attention</Text> is below {OKAY_AT}.
+        {' '}<Text style={{ color: '#047857', fontFamily: 'Poppins-SemiBold' }}>Good</Text> is {GOOD_AT} or more, <Text style={{ color: '#B45309', fontFamily: 'Poppins-SemiBold' }}>Okay</Text> is {OKAY_AT} to {GOOD_AT - 1}, <Text style={{ color: '#B91C1C', fontFamily: 'Poppins-SemiBold' }}>Needs attention</Text> is below {OKAY_AT}.
       </Text>
 
       <View style={[styles.bestBox, { borderColor: '#D1FAE5', backgroundColor: c.card }]}>
@@ -854,7 +854,7 @@ function PropertyComparison({ properties, values }: { properties: { id: string; 
       <ChartTitle title="Module by module" note="One sentence per module: best property, lowest property, how many need attention" />
       {modulesInUse.length ? modulesInUse.map(m => (
         <Text key={m.key} style={[vizStyles.small, { color: c.text, marginBottom: 6, lineHeight: 18 }]}>
-          <Text style={{ fontFamily: 'Poppins-Bold' }}>{m.module}</Text>
+          <Text style={{ fontFamily: 'Poppins-SemiBold' }}>{m.module}</Text>
           <Text style={{ color: c.muted }}> ({m.question})</Text>: {moduleSentence(cards, m)}
         </Text>
       )) : <Text style={[vizStyles.small, { color: c.muted, fontStyle: 'italic' }]}>No module has data for more than one property yet.</Text>}
@@ -919,27 +919,27 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   scroll: { padding: 20, paddingBottom: 100 },
   headerRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 12 },
-  title: { fontSize: 22, fontFamily: 'Poppins-Bold' },
+  title: { fontSize: 22, fontFamily: 'Poppins-SemiBold' },
   subtitle: { fontSize: 12, fontFamily: 'Urbanist-Regular' },
   rangeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
   actions: { flexDirection: 'row', gap: 8, marginVertical: 12 },
   howCard: { borderWidth: 1, borderRadius: 18, padding: 14, marginBottom: 12 },
   howToggle: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
-  howToggleText: { fontFamily: 'Poppins-Bold', fontSize: 12, textDecorationLine: 'underline' },
+  howToggleText: { fontFamily: 'Poppins-SemiBold', fontSize: 12, textDecorationLine: 'underline' },
   howLine: { fontFamily: 'Urbanist-Regular', fontSize: 12, lineHeight: 17, marginTop: 6 },
   loadingText: { fontFamily: 'Urbanist-Regular', fontSize: 13, marginBottom: 8 },
   errorText: { color: '#EF4444', fontFamily: 'Urbanist-Regular', fontSize: 13, marginBottom: 10 },
   banner: { borderRadius: 18, padding: 16, marginBottom: 12, backgroundColor: '#1D4E56', gap: 12 },
   bannerIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.1)', alignItems: 'center', justifyContent: 'center' },
-  bannerTitle: { color: '#FFFFFF', fontFamily: 'Poppins-Bold', fontSize: 18 },
-  bannerSub: { color: '#CBD5E1', fontFamily: 'Urbanist-Regular', fontSize: 11.5 },
+  bannerTitle: { color: '#FFFFFF', fontFamily: 'Poppins-SemiBold', fontSize: 18 },
+  bannerSub: { color: '#CBD5E1', fontFamily: 'Urbanist-Regular', fontSize: 12 },
   bannerRange: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.2)', paddingTop: 10 },
-  bannerKicker: { color: '#CBD5E1', fontFamily: 'Poppins-Bold', fontSize: 10, letterSpacing: 0.8 },
-  bannerDates: { color: '#FFFFFF', fontFamily: 'Poppins-Bold', fontSize: 14 },
+  bannerKicker: { color: '#CBD5E1', fontFamily: 'Poppins-SemiBold', fontSize: 10, letterSpacing: 0.8 },
+  bannerDates: { color: '#FFFFFF', fontFamily: 'Poppins-SemiBold', fontSize: 14 },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 12 },
   tile: { width: '48%', flexGrow: 1, borderWidth: 1, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 10 },
-  tileValue: { fontFamily: 'Poppins-Bold', fontSize: 18 },
-  tileLabel: { fontFamily: 'Urbanist-Medium', fontSize: 11.5 },
+  tileValue: { fontFamily: 'Poppins-SemiBold', fontSize: 18 },
+  tileLabel: { fontFamily: 'Urbanist-Medium', fontSize: 12 },
   subHead: { flexDirection: 'row', alignItems: 'center', gap: 6, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10, marginBottom: 10 },
   lowRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
   lowTrack: { height: 6, borderRadius: 3, overflow: 'hidden' },
@@ -947,10 +947,10 @@ const styles = StyleSheet.create({
   sysTrack: { flex: 1, height: 12, borderRadius: 4, overflow: 'hidden', flexDirection: 'row' },
   usageRow: { paddingVertical: 6 },
   usageTop: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
-  link: { fontFamily: 'Poppins-Bold', fontSize: 12, textDecorationLine: 'underline' },
+  link: { fontFamily: 'Poppins-SemiBold', fontSize: 12, textDecorationLine: 'underline' },
   gridRow: { flexDirection: 'row', alignItems: 'center', minHeight: 30 },
-  gridHead: { fontFamily: 'Poppins-Bold', fontSize: 10 },
-  gridFirst: { width: 140, fontFamily: 'Urbanist-Medium', fontSize: 11.5, paddingHorizontal: 6 },
+  gridHead: { fontFamily: 'Poppins-SemiBold', fontSize: 10 },
+  gridFirst: { width: 140, fontFamily: 'Urbanist-Medium', fontSize: 12, paddingHorizontal: 6 },
   gridFirstBox: { width: 140, paddingHorizontal: 6 },
   gridCell: { width: 92, fontFamily: 'Urbanist-Regular', fontSize: 11, textAlign: 'right', paddingHorizontal: 6 },
   gridCellBox: { width: 92, paddingHorizontal: 6, alignItems: 'flex-start' },

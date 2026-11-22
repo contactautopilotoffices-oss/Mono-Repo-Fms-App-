@@ -52,6 +52,6 @@ export default function PoApprovalsScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8 },
-  kicker: { fontSize: 10, fontWeight: '800', letterSpacing: 1 },
-  title: { fontSize: 22, fontWeight: '800' },
+  kicker: { fontFamily: 'Urbanist-Bold', fontSize: 10, letterSpacing: 1 },
+  title: { fontFamily: 'Poppins-SemiBold', fontSize: 22 },
 });

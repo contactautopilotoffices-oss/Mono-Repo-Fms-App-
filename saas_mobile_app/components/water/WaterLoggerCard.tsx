@@ -359,13 +359,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   sourceName: {
-    fontSize: 18,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 18,
     marginBottom: 4,
   },
   sourceMeta: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
@@ -390,8 +388,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   warningText: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
     flex: 1,
   },
   tariffInfo: {
@@ -403,13 +400,11 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   tariffLabel: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     letterSpacing: 0.5,
   },
   tariffValue: {
-    fontSize: 15,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 15,
   },
   fieldSection: {
     marginBottom: 16,
@@ -426,8 +421,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   fieldLabel: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
@@ -438,8 +432,7 @@ const styles = StyleSheet.create({
     borderRadius: 99,
   },
   mtdBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     color: '#64748b',
   },
   picker: {
@@ -451,8 +444,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   pickerText: {
-    fontSize: 15,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 15,
   },
   pickerDropdown: {
     borderRadius: 12,
@@ -465,8 +457,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   pickerOptionText: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 14,
   },
   inputWithUnit: {
     position: 'relative',
@@ -477,14 +468,12 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 14,
     paddingRight: 60,
-    fontSize: 16,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 16,
   },
   unitLabel: {
     position: 'absolute',
     right: 14,
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
   },
   previewBox: {
     flexDirection: 'row',
@@ -495,13 +484,11 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   previewLabel: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     letterSpacing: 0.5,
   },
   previewValue: {
-    fontSize: 16,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 16,
   },
   mtdRow: {
     flexDirection: 'row',
@@ -510,13 +497,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   mtdLabel: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     letterSpacing: 0.5,
   },
   mtdValue: {
-    fontSize: 15,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 15,
   },
   saveErrorBox: {
     flexDirection: 'row',
@@ -529,8 +514,7 @@ const styles = StyleSheet.create({
   },
   saveErrorText: {
     flex: 1,
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
     color: '#ef4444',
   },
   submitBtn: {
@@ -542,8 +526,7 @@ const styles = StyleSheet.create({
     marginTop: 16,
   },
   submitBtnText: {
-    fontSize: 13,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 13,
     letterSpacing: 0.5,
   },
 });

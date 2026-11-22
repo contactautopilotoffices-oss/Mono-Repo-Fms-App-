@@ -9,9 +9,9 @@ interface AutopilotLogoProps {
 }
 
 const SIZE_MAP = {
-  sm: { height: 24, fontSize: 14 },
-  md: { height: 32, fontSize: 18 },
-  lg: { height: 48, fontSize: 26 },
+  sm: { height: 24, fontFamily: 'Urbanist-Regular', fontSize: 14 },
+  md: { height: 32, fontFamily: 'Urbanist-Regular', fontSize: 18 },
+  lg: { height: 48, fontFamily: 'Urbanist-Regular', fontSize: 26 },
 };
 
 export const AutopilotLogo: React.FC<AutopilotLogoProps> = ({
@@ -20,7 +20,7 @@ export const AutopilotLogo: React.FC<AutopilotLogoProps> = ({
   style,
 }) => {
   const sizeConfig = typeof size === 'number'
-    ? { height: size, fontSize: size * 0.7 }
+    ? { height: size, fontFamily: 'Urbanist-Regular', fontSize: size * 0.7 }
     : SIZE_MAP[size];
   const { height, fontSize } = sizeConfig;
   const color = variant === 'dark' ? '#000000' : '#FFFFFF';

@@ -134,10 +134,10 @@ function ErrorFallback({ onRetry }: { onRetry: () => void }) {
 const styles = StyleSheet.create({
   errorContainer: { flex: 1, padding: 24, justifyContent: 'center', alignItems: 'center' },
   errorIcon: { width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center', marginBottom: 20 },
-  errorTitle: { fontSize: 20, fontWeight: '700', marginBottom: 8, textAlign: 'center' },
-  errorMsg: { fontSize: 14, lineHeight: 20, textAlign: 'center', maxWidth: 320, marginBottom: 24 },
+  errorTitle: { fontFamily: 'Poppins-SemiBold', fontSize: 20, marginBottom: 8, textAlign: 'center' },
+  errorMsg: { fontFamily: 'Urbanist-Regular', fontSize: 14, lineHeight: 20, textAlign: 'center', maxWidth: 320, marginBottom: 24 },
   errorButton: { minHeight: 48, minWidth: 160, paddingHorizontal: 24, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  errorButtonText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  errorButtonText: { color: '#FFFFFF', fontFamily: 'Urbanist-Bold', fontSize: 15 },
 });
 
 function RootLayoutInner() {
@@ -158,10 +158,12 @@ function RootLayoutInner() {
             'Poppins-Medium': require('../assets/fonts/Poppins-Medium.ttf'),
             'Poppins-SemiBold': require('../assets/fonts/Poppins-SemiBold.ttf'),
             'Poppins-Bold': require('../assets/fonts/Poppins-Bold.ttf'),
-            'Urbanist-Regular': require('../assets/fonts/Urbanist.ttf'),
-            'Urbanist-Medium': require('../assets/fonts/Urbanist.ttf'),
-            'Urbanist-SemiBold': require('../assets/fonts/Urbanist.ttf'),
-            'Urbanist-Bold': require('../assets/fonts/Urbanist.ttf'),
+            // One static file per weight. The old single Urbanist.ttf was a variable font, so on Android
+            // every name below drew at its default weight (400) and "Bold" text looked Regular.
+            'Urbanist-Regular': require('../assets/fonts/Urbanist-Regular.ttf'),
+            'Urbanist-Medium': require('../assets/fonts/Urbanist-Medium.ttf'),
+            'Urbanist-SemiBold': require('../assets/fonts/Urbanist-SemiBold.ttf'),
+            'Urbanist-Bold': require('../assets/fonts/Urbanist-Bold.ttf'),
             'PressStart2P': require('../assets/fonts/PressStart2P.ttf'),
           }),
           new Promise((_, reject) =>

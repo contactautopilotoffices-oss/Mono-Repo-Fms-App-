@@ -110,8 +110,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   title: {
-    fontSize: 11,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 11,
     color: '#94A3B8',
     textTransform: 'uppercase',
     letterSpacing: 0.8,
@@ -124,8 +123,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   value: {
-    fontSize: 36,
-    fontWeight: '800',
+    fontFamily: 'Poppins-Bold', fontSize: 36,
     color: '#1A2332',
     letterSpacing: -1,
   },
@@ -136,8 +134,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   trendText: {
-    fontSize: 11,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 11,
   },
   iconContainer: {
     width: 48,
@@ -156,7 +153,7 @@ const styles = StyleSheet.create({
     borderTopColor: 'rgba(226,232,240,0.5)',
   },
   subtitle: {
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
     color: '#94A3B8',
   },
 });

@@ -201,5 +201,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  seedText: { fontSize: 14, fontWeight: '700', color: '#fff' },
+  seedText: { fontFamily: 'Urbanist-Bold', fontSize: 14, color: '#fff' },
 });

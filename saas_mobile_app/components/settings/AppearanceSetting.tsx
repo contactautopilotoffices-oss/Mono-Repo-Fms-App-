@@ -82,7 +82,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  title: { fontSize: 14, fontFamily: 'Poppins-Bold' },
+  title: { fontSize: 14, fontFamily: 'Poppins-SemiBold' },
   subtitle: { fontSize: 11, fontFamily: 'Urbanist-Regular', marginTop: 1, textTransform: 'none' },
   track: { flexDirection: 'row', borderRadius: 12, borderWidth: 1, padding: 3, gap: 3 },
   segment: {

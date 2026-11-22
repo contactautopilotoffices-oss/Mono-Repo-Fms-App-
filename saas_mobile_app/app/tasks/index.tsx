@@ -383,7 +383,7 @@ function RemarkOffer({ task, onAdd, onDismiss }: { task: WTask; onAdd: () => voi
 const styles = StyleSheet.create({
   tabs: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6 },
   snack: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 16, paddingLeft: 14, paddingRight: 6, paddingVertical: 8, elevation: 6, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
-  snackText: { flex: 1, fontSize: 13, fontWeight: '700' },
+  snackText: { flex: 1, fontFamily: 'Urbanist-Bold', fontSize: 13 },
   snackBtn: { borderRadius: 10, paddingHorizontal: 12, minHeight: 36, justifyContent: 'center' },
-  snackBtnText: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '800' },
+  snackBtnText: { color: '#FFFFFF', fontFamily: 'Urbanist-Bold', fontSize: 13 },
 });

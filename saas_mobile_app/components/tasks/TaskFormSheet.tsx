@@ -162,7 +162,7 @@ export default function TaskFormSheet({ visible, assignable, defaultTarget, date
             <View style={{ gap: 8 }}>
               <SectionLabel>{targets.length > 1 ? `For · ${targets.length} people, each gets their own copy` : 'For'}</SectionLabel>
               <PersonChips people={assignable} selected={targets} onToggle={toggle} />
-              {triedSubmit && targets.length === 0 ? <Text style={{ color: t.danger, fontSize: 12, fontWeight: '600' }}>Choose who this task is for.</Text> : null}
+              {triedSubmit && targets.length === 0 ? <Text style={{ color: t.danger, fontFamily: 'Urbanist-SemiBold', fontSize: 12 }}>Choose who this task is for.</Text> : null}
             </View>
           ) : null}
           <Field
@@ -178,7 +178,7 @@ export default function TaskFormSheet({ visible, assignable, defaultTarget, date
           <Field label="Details (optional)" value={description} onChangeText={setDescription} maxLength={1000} multiline placeholder="Anything that helps" />
           <DateField label={dueDates ? 'Start date' : 'Date'} value={when} onChange={(d) => { setWhen(d); if (due && due.date < d) setDue({ ...due, date: d }); }} />
           {dueDates ? <DuePicker start={when} value={due} onChange={setDue} /> : null}
-          {dueError ? <Text style={{ color: t.danger, fontSize: 12, fontWeight: '600' }}>{dueError}</Text> : null}
+          {dueError ? <Text style={{ color: t.danger, fontFamily: 'Urbanist-SemiBold', fontSize: 12 }}>{dueError}</Text> : null}
 
           <View style={{ gap: 8 }}>
             <SectionLabel
@@ -214,12 +214,12 @@ export default function TaskFormSheet({ visible, assignable, defaultTarget, date
 
 const styles = StyleSheet.create({
   dupe: { borderWidth: 1, borderRadius: 14, padding: 12 },
-  dupeName: { fontSize: 10.5, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase' },
-  dupeTitle: { fontSize: 14, fontWeight: '700', marginTop: 4 },
-  dupeSub: { fontSize: 12, marginTop: 2 },
+  dupeName: { fontFamily: 'Urbanist-Bold', fontSize: 11, letterSpacing: 1, textTransform: 'uppercase' },
+  dupeTitle: { fontFamily: 'Urbanist-Bold', fontSize: 14, marginTop: 4 },
+  dupeSub: { fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 2 },
   attach: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingHorizontal: 6 },
-  attachText: { fontSize: 13, fontWeight: '800' },
-  muted: { fontSize: 12 },
+  attachText: { fontFamily: 'Urbanist-Bold', fontSize: 13 },
+  muted: { fontFamily: 'Urbanist-Regular', fontSize: 12 },
   fileRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 12, paddingLeft: 10, minHeight: 42 },
-  fileName: { flex: 1, fontSize: 13, fontWeight: '700' },
+  fileName: { flex: 1, fontFamily: 'Urbanist-Bold', fontSize: 13 },
 });

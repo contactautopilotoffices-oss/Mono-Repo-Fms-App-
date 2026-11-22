@@ -1990,22 +1990,21 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   scopeBtn: { flex: 1, paddingVertical: 8, borderRadius: 9, alignItems: 'center' },
   scopeBtnOn: { backgroundColor: tp.fill(0.15) },
-  scopeText: { color: tp.accent('#94A3B8'), fontSize: 12, fontWeight: '700' },
+  scopeText: { color: tp.accent('#94A3B8'), fontFamily: 'Urbanist-Bold', fontSize: 12 },
   scopeTextOn: { color: tp.text, fontWeight: '800' },
   statusWrapper: { paddingHorizontal: 16, paddingBottom: 12, marginTop: -4 },
   cardPropertyRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
-  cardPropertyText: { color: '#708F96', fontSize: 11, fontWeight: '700', flexShrink: 1 },
+  cardPropertyText: { color: '#708F96', fontFamily: 'Urbanist-Bold', fontSize: 11, flexShrink: 1 },
   roleGroupLabel: {
     color: tp.ink(0.3),
-    fontSize: 9,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     letterSpacing: 1,
     textTransform: 'uppercase',
     marginBottom: 6,
   },
   approvalRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
   approveBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: '#059669' },
-  approveBtnText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800', letterSpacing: 0.5, textTransform: 'uppercase' },
+  approveBtnText: { color: '#FFFFFF', fontFamily: 'Urbanist-Bold', fontSize: 11, letterSpacing: 0.5, textTransform: 'uppercase' },
   rejectBtn: {
     paddingHorizontal: 10,
     paddingVertical: 6,
@@ -2014,7 +2013,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(244,63,94,0.35)',
   },
-  rejectBtnText: { color: '#FB7185', fontSize: 11, fontWeight: '800', letterSpacing: 0.5, textTransform: 'uppercase' },
+  rejectBtnText: { color: '#FB7185', fontFamily: 'Urbanist-Bold', fontSize: 11, letterSpacing: 0.5, textTransform: 'uppercase' },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 24 },
   modalCard: {
     backgroundColor: tp.surface('#0f172a'),
@@ -2023,12 +2022,12 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderWidth: 1,
     borderColor: tp.line(0.1),
   },
-  modalTitle: { color: tp.text, fontSize: 17, fontWeight: '800', marginBottom: 6 },
-  modalSubtitle: { color: tp.accent('#94A3B8'), fontSize: 13, marginBottom: 12 },
+  modalTitle: { color: tp.text, fontFamily: 'Urbanist-Bold', fontSize: 17, marginBottom: 6 },
+  modalSubtitle: { color: tp.accent('#94A3B8'), fontFamily: 'Urbanist-Regular', fontSize: 13, marginBottom: 12 },
   modalInput: {
     minHeight: 72,
     color: tp.text,
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: tp.line(0.15),
@@ -2038,9 +2037,9 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   modalActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 16 },
   modalCancelBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, backgroundColor: tp.fill(0.08) },
-  modalCancelText: { color: tp.accent('#CBD5E1'), fontSize: 14, fontWeight: '600' },
+  modalCancelText: { color: tp.accent('#CBD5E1'), fontFamily: 'Urbanist-SemiBold', fontSize: 14 },
   modalRejectBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, backgroundColor: '#E11D48' },
-  modalRejectText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+  modalRejectText: { color: '#FFFFFF', fontFamily: 'Urbanist-Bold', fontSize: 14 },
   container: {
     flex: 1,
   },
@@ -2072,12 +2071,12 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     flex: 1,
   },
   headerTitleMain: {
-    fontSize: 20,
+    fontFamily: 'Urbanist-Regular', fontSize: 20,
         letterSpacing: -0.5,
     textAlign: 'center',
   },
   headerSubtitleMain: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
         marginTop: 1,
     textAlign: 'center',
   },
@@ -2106,7 +2105,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
         paddingVertical: 0,
   },
   segmentWrapper: {
@@ -2140,7 +2139,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     minWidth: 80,
   },
   segmentText: {
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
       },
   searchIconBtn: {
     padding: 4,
@@ -2190,7 +2189,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     height: '100%',
   },
   avatarInitials: {
-    fontSize: 16,
+    fontFamily: 'Urbanist-Regular', fontSize: 16,
       },
   userCardInfo: {
     flex: 1,
@@ -2204,7 +2203,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     marginBottom: 2,
   },
   userCardName: {
-    fontSize: 15,
+    fontFamily: 'Urbanist-Regular', fontSize: 15,
         flexShrink: 1,
   },
   roleBadge: {
@@ -2214,12 +2213,12 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderWidth: 1,
   },
   roleBadgeText: {
-    fontSize: 9,
+    fontFamily: 'Urbanist-Regular', fontSize: 10,
         textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   userCardEmail: {
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
         marginBottom: 4,
   },
   userCardMeta: {
@@ -2233,10 +2232,10 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     marginRight: 4,
   },
   statusText: {
-    fontSize: 11,
+    fontFamily: 'Urbanist-Regular', fontSize: 11,
       },
   metaDivider: {
-    fontSize: 11,
+    fontFamily: 'Urbanist-Regular', fontSize: 11,
   },
   chevron: {
     marginLeft: 8,
@@ -2259,12 +2258,12 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     overflow: 'hidden',
   },
   emptyTitle: {
-    fontSize: 18,
+    fontFamily: 'Urbanist-Regular', fontSize: 18,
         textAlign: 'center',
     marginBottom: 8,
   },
   emptySubtitle: {
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
         textAlign: 'center',
     lineHeight: 20,
   },
@@ -2275,7 +2274,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     paddingTop: 60,
   },
   loadingText: {
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
         marginTop: 16,
   },
   // Bottom Sheet styles — Glassmorphic Dark
@@ -2294,13 +2293,13 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
   },
   sheetAvatarImage: { width: '100%', height: '100%' },
-  sheetAvatarText: { fontSize: 30,  color: tp.text },
-  sheetName: { fontSize: 22,  color: tp.text, marginBottom: 8, letterSpacing: -0.3 },
+  sheetAvatarText: { fontFamily: 'Urbanist-Regular', fontSize: 30,  color: tp.text },
+  sheetName: { fontFamily: 'Urbanist-Regular', fontSize: 22,  color: tp.text, marginBottom: 8, letterSpacing: -0.3 },
   sheetRoleBadge: { paddingHorizontal: 14, paddingVertical: 5, borderRadius: 20, borderWidth: 1, marginBottom: 8 },
-  sheetRoleBadgeText: { fontSize: 10,  textTransform: 'uppercase', letterSpacing: 1 },
+  sheetRoleBadgeText: { fontFamily: 'Urbanist-Regular', fontSize: 10,  textTransform: 'uppercase', letterSpacing: 1 },
   sheetStatusBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20 },
   sheetStatusDot: { width: 7, height: 7, borderRadius: 4 },
-  sheetStatusText: { fontSize: 12, },
+  sheetStatusText: { fontFamily: 'Urbanist-Regular', fontSize: 12 },
   sheetSection: {
     borderRadius: 18, borderWidth: 1,
     borderColor: tp.line(0.1),
@@ -2315,8 +2314,8 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   detailIcon: { width: 28, alignItems: 'center' },
   detailContent: { flex: 1, marginLeft: 10 },
-  detailLabel: { fontSize: 9,  textTransform: 'uppercase', letterSpacing: 1, color: tp.ink(0.4), marginBottom: 2 },
-  detailValue: { fontSize: 14,  color: tp.text },
+  detailLabel: { fontFamily: 'Urbanist-Regular', fontSize: 10,  textTransform: 'uppercase', letterSpacing: 1, color: tp.ink(0.4), marginBottom: 2 },
+  detailValue: { fontFamily: 'Urbanist-Regular', fontSize: 14,  color: tp.text },
   sheetActions: { gap: 10 },
   actionButton: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
@@ -2328,7 +2327,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   actionButtonDanger: { borderWidth: 1 },
   actionIconWrap: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   actionLeft: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  actionText: { fontSize: 15,  color: tp.text },
+  actionText: { fontFamily: 'Urbanist-Regular', fontSize: 15,  color: tp.text },
   rolePickerContainer: {
     borderRadius: 16, borderWidth: 1,
     borderColor: tp.line(0.1),
@@ -2339,7 +2338,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingVertical: 12, paddingHorizontal: 14, borderRadius: 12,
   },
-  roleOptionText: { fontSize: 14,  color: tp.text },
+  roleOptionText: { fontFamily: 'Urbanist-Regular', fontSize: 14,  color: tp.text },
   roleOptionDot: { width: 8, height: 8, borderRadius: 4 },
   confirmDeleteContainer: {
     borderRadius: 16, borderWidth: 1,
@@ -2347,7 +2346,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     backgroundColor: 'rgba(239,68,68,0.08)',
     padding: 18,
   },
-  confirmDeleteText: { fontSize: 14,  color: tp.accent('#FCA5A5'), textAlign: 'center', marginBottom: 14 },
+  confirmDeleteText: { fontFamily: 'Urbanist-Regular', fontSize: 14,  color: tp.accent('#FCA5A5'), textAlign: 'center', marginBottom: 14 },
   confirmDeleteButtons: { flexDirection: 'row', gap: 10, justifyContent: 'center' },
 
 
@@ -2376,13 +2375,12 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderColor: 'rgba(112,143,150,0.3)',
   },
   inviteTitle: {
-    fontSize: 20,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 20,
     color: tp.text,
     marginBottom: 6,
   },
   inviteSubtitle: {
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
     color: tp.ink(0.45),
     textAlign: 'center',
     paddingHorizontal: 20,
@@ -2406,8 +2404,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     backgroundColor: '#4F6E75',
   },
   modeToggleText: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13,
     color: tp.ink(0.5),
   },
   modeToggleTextActive: {
@@ -2436,14 +2433,13 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   glassInput: {
     flex: 1,
     height: 52,
-    fontSize: 15,
+    fontFamily: 'Urbanist-Regular', fontSize: 15,
     color: tp.text,
     marginLeft: 8,
   },
   inputGroup: {},
   sectionLabel: {
-    fontSize: 11,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     color: tp.ink(0.35),
     textTransform: 'uppercase',
     letterSpacing: 1.2,
@@ -2460,7 +2456,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderColor: 'rgba(239,68,68,0.2)',
   },
   alertText: {
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
     color: tp.accent('#FCA5A5'),
     flex: 1,
   },
@@ -2482,8 +2478,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderColor: '#4F6E75',
   },
   roleChipText: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13,
     color: tp.ink(0.6),
   },
   roleChipTextActive: {
@@ -2503,8 +2498,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     gap: 8,
   },
   submitBtnText: {
-    fontSize: 15,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 15,
     color: '#FFFFFF',
   },
   cancelBtn: {
@@ -2514,8 +2508,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     justifyContent: 'center',
   },
   cancelBtnText: {
-    fontSize: 15,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 15,
     color: tp.ink(0.5),
   },
   skillListContainer: {
@@ -2538,8 +2531,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderColor: 'rgba(112,143,150,0.35)',
   },
   skillItemText: {
-    fontSize: 14,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 14,
     color: tp.ink(0.7),
   },
   skillItemTextActive: {

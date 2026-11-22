@@ -169,7 +169,7 @@ const st = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   sheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingHorizontal: 20, paddingTop: 16, maxHeight: '85%' },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
-  title: { flex: 1, fontSize: 17, fontFamily: 'Poppins-Bold' },
+  title: { flex: 1, fontSize: 17, fontFamily: 'Poppins-SemiBold' },
   body: { fontSize: 12, fontFamily: 'Urbanist-Medium', lineHeight: 18 },
   drop: { borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 14, alignItems: 'center', padding: 20, gap: 6, marginTop: 14 },
   dropText: { fontSize: 14, fontFamily: 'Urbanist-Bold', textAlign: 'center' },

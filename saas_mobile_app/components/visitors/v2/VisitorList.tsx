@@ -186,7 +186,7 @@ export function ListCard({ children }: { children: React.ReactNode }) {
 
 const h = StyleSheet.create({
   card: { backgroundColor: '#fff', borderRadius: 24, padding: 18, ...shadowCard },
-  label: { fontFamily: OF.display, fontSize: 12.5, letterSpacing: 1.4, color: OC.textSoft, textTransform: 'uppercase' },
+  label: { fontFamily: OF.display, fontSize: 13, letterSpacing: 1.4, color: OC.textSoft, textTransform: 'uppercase' },
   topRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 8 },
   big: { fontFamily: OF.display, fontSize: 44, lineHeight: 50, color: OC.text },
   unit: { fontFamily: OF.displayMedium, fontSize: 17, color: OC.textSoft },
@@ -194,11 +194,11 @@ const h = StyleSheet.create({
   cols: { flexDirection: 'row', marginTop: 16 },
   sep: { width: 1, backgroundColor: OC.hairline, marginHorizontal: 12 },
   colValue: { fontFamily: OF.display, fontSize: 22, color: OC.text },
-  colLabel: { fontFamily: OF.body, fontWeight: '600', fontSize: 13, color: OC.textSoft, marginTop: 2 },
+  colLabel: { fontFamily: OF.body, fontSize: 13, color: OC.textSoft, marginTop: 2 },
   banner: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderColor: '#F9C9D3', paddingHorizontal: 16, height: 54 },
   bannerDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: '#E11D48', marginRight: 12 },
-  bannerText: { flex: 1, fontFamily: OF.displayMedium, fontSize: 14.5, color: OC.text },
-  bannerAction: { fontFamily: OF.display, fontSize: 14.5, color: '#E11D48', marginLeft: 8 },
+  bannerText: { flex: 1, fontFamily: OF.displayMedium, fontSize: 15, color: OC.text },
+  bannerAction: { fontFamily: OF.display, fontSize: 15, color: '#E11D48', marginLeft: 8 },
 });
 
 const r = StyleSheet.create({
@@ -207,5 +207,5 @@ const r = StyleSheet.create({
   line: { borderTopWidth: 1, borderTopColor: OC.hairline },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14 },
   name: { fontFamily: OF.display, fontSize: 16, color: OC.text },
-  sub: { fontFamily: OF.body, fontWeight: '600', fontSize: 13, lineHeight: 18, color: OC.textSoft, marginTop: 2 },
+  sub: { fontFamily: OF.body, fontSize: 13, lineHeight: 18, color: OC.textSoft, marginTop: 2 },
 });

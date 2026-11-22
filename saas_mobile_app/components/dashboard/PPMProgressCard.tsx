@@ -329,13 +329,12 @@ const styles = StyleSheet.create({
   },
   monthLabel: {
     color: '#FFFFFF',
-    fontSize: 18,
-    fontWeight: '700',
+    fontFamily: 'Poppins-SemiBold', fontSize: 18,
     letterSpacing: -0.5,
   },
   yearLabel: {
     color: 'rgba(255,255,255,0.4)',
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     marginTop: 2,
   },
   statsRow: {
@@ -355,8 +354,7 @@ const styles = StyleSheet.create({
   },
   statItemText: {
     color: 'rgba(255,255,255,0.6)',
-    fontSize: 11,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 11,
   },
   calendarContainer: {
     marginVertical: 8,
@@ -372,8 +370,7 @@ const styles = StyleSheet.create({
   },
   dayLabelText: {
     color: 'rgba(255,255,255,0.35)',
-    fontSize: 10,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 10,
   },
   calendarGrid: {
     flexDirection: 'row',
@@ -394,8 +391,7 @@ const styles = StyleSheet.create({
   },
   dayText: {
     color: 'rgba(255,255,255,0.7)',
-    fontSize: 11,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 11,
   },
   todayText: {
     color: '#FFFFFF',
@@ -414,8 +410,7 @@ const styles = StyleSheet.create({
   },
   moreDotsText: {
     color: 'rgba(255,255,255,0.5)',
-    fontSize: 8,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 10,
   },
   statBadge: {
     flexDirection: 'row',
@@ -426,13 +421,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   statValue: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
     marginRight: 4,
   },
   statLabel: {
     color: 'rgba(255,255,255,0.5)',
-    fontSize: 10,
+    fontFamily: 'Urbanist-Regular', fontSize: 10,
   },
   summaryContainer: {
     marginTop: 12,
@@ -459,12 +453,11 @@ const styles = StyleSheet.create({
   },
   summaryTitle: {
     color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13,
   },
   summarySubtitle: {
     color: 'rgba(255,255,255,0.4)',
-    fontSize: 10,
+    fontFamily: 'Urbanist-Regular', fontSize: 10,
     marginTop: 1,
   },
   summaryRight: {},
@@ -476,8 +469,7 @@ const styles = StyleSheet.create({
   },
   upcomingText: {
     color: '#8B5CF6',
-    fontSize: 10,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
   },
   actionBtn: {
     flexDirection: 'row',
@@ -491,8 +483,7 @@ const styles = StyleSheet.create({
   },
   actionBtnText: {
     color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13,
   },
 });
 

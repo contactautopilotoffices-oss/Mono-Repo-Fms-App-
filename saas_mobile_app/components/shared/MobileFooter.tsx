@@ -197,8 +197,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   navLabel: {
     color: tp.ink(0.45),
-    fontSize: 10,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 10,
     marginTop: 2,
     letterSpacing: -0.1,
   },
@@ -230,8 +229,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderBottomColor: tp.line(0.1),
   },
   morePanelTitle: {
-    fontSize: 16,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 16,
     color: tp.text,
   },
   moreCloseBtn: {
@@ -262,9 +260,8 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   moreMenuLabel: {
     flex: 1,
-    fontSize: 14,
+    fontFamily: 'Urbanist-Medium', fontSize: 14,
     color: tp.text,
-    fontWeight: '500',
   },
   moreMenuBadge: {
     backgroundColor: '#EF4444',
@@ -275,8 +272,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   moreMenuBadgeText: {
     color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
   },
 });
 const useStyles = createThemedStyles(makeStyles);

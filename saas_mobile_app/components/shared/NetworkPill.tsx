@@ -98,5 +98,5 @@ const s = StyleSheet.create({
     elevation: 8,
   },
   icon: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  text: { flexShrink: 1, fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.text },
+  text: { flexShrink: 1, fontFamily: OF.body, fontSize: 13, color: OC.text },
 });

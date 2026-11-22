@@ -349,7 +349,7 @@ function makeStyles(colors: typeof Colors.light, isDark: boolean) {
     overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
     sheet: { backgroundColor: colors.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '92%' },
     header: { flexDirection: 'row', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: colors.border },
-    title: { fontSize: 18, fontFamily: 'Poppins-Bold', color: colors.text },
+    title: { fontSize: 18, fontFamily: 'Poppins-SemiBold', color: colors.text },
     subtitle: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: colors.textSecondary, marginTop: 2 },
     closeBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card },
     tabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 12 },
@@ -357,7 +357,7 @@ function makeStyles(colors: typeof Colors.light, isDark: boolean) {
     tabActive: { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill },
     tabText: { fontSize: 13, fontFamily: 'Urbanist-Bold', color: colors.textSecondary },
     stepBox: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, marginBottom: 6 },
-    stepTitle: { fontSize: 14, fontFamily: 'Poppins-Bold', color: colors.text },
+    stepTitle: { fontSize: 14, fontFamily: 'Poppins-SemiBold', color: colors.text },
     stepText: { fontSize: 12, fontFamily: 'Urbanist-Medium', color: colors.textSecondary, marginTop: 2 },
     smallBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.primaryFill, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
     smallBtnText: { color: '#fff', fontSize: 12, fontFamily: 'Urbanist-Bold' },
@@ -378,6 +378,6 @@ function makeStyles(colors: typeof Colors.light, isDark: boolean) {
     okText: { fontSize: 11, fontFamily: 'Urbanist-SemiBold', color: isDark ? '#10b981' : '#047857' },
     sheetCard: { padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
     submitBtn: { marginTop: 18, backgroundColor: colors.primaryFill, borderRadius: 14, paddingVertical: 14, alignItems: 'center' },
-    submitText: { color: '#fff', fontSize: 15, fontFamily: 'Poppins-Bold' },
+    submitText: { color: '#fff', fontSize: 15, fontFamily: 'Poppins-SemiBold' },
   });
 }

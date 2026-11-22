@@ -146,7 +146,7 @@ const styles = StyleSheet.create({
   },
   sheetTitle: {
     fontSize: 18,
-    fontFamily: 'Poppins-Bold',
+    fontFamily: 'Poppins-SemiBold',
   },
   fieldLabel: {
     fontSize: 13,
@@ -191,6 +191,6 @@ const styles = StyleSheet.create({
   saveBtnText: {
     color: '#FFF',
     fontSize: 16,
-    fontFamily: 'Poppins-Bold',
+    fontFamily: 'Poppins-SemiBold',
   },
 });

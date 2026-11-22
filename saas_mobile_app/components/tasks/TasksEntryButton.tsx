@@ -38,5 +38,5 @@ export function useShowTasksEntry(): boolean {
 
 const styles = StyleSheet.create({
   btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1, borderRadius: 12, minHeight: 46, paddingHorizontal: 16 },
-  text: { fontSize: 14.5, fontWeight: '800' },
+  text: { fontFamily: 'Urbanist-Bold', fontSize: 15 },
 });

@@ -133,14 +133,12 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   title: {
-    fontSize: 20,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 20,
     marginBottom: 8,
     textAlign: 'center',
   },
   subtitle: {
-    fontSize: 15,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 15,
     textAlign: 'center',
     marginBottom: 32,
     lineHeight: 22,
@@ -160,8 +158,7 @@ const styles = StyleSheet.create({
   },
   confirmText: {
     color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
   },
   loadingRow: {
     flexDirection: 'row',
@@ -176,7 +173,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   cancelText: {
-    fontSize: 14,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
   },
 });

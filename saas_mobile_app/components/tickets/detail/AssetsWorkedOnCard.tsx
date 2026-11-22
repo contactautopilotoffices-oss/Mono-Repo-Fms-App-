@@ -26,7 +26,7 @@ export default function AssetsWorkedOnCard({ events, isDark, cardBg, borderColor
     <View style={{ borderRadius: 16, padding: 20, borderWidth: 1, backgroundColor: cardBg, borderColor }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 }}>
         <Ionicons name="construct" size={16} color="#3B82F6" />
-        <Text style={{ fontSize: 14, fontWeight: '800', color: textPrimary, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+        <Text style={{ fontFamily: 'Urbanist-Bold', fontSize: 14, color: textPrimary, textTransform: 'uppercase', letterSpacing: 0.5 }}>
           Asset{events.length > 1 ? 's' : ''} Worked On
         </Text>
       </View>
@@ -55,11 +55,11 @@ export default function AssetsWorkedOnCard({ events, isDark, cardBg, borderColor
                   backgroundColor: asset.category?.color || '#708F96',
                 }}
               >
-                <Text style={{ color: tp.text, fontSize: 11, fontWeight: '900' }}>{code.slice(0, 2)}</Text>
+                <Text style={{ color: tp.text, fontFamily: 'Urbanist-Bold', fontSize: 11 }}>{code.slice(0, 2)}</Text>
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8 }}>
-                  <Text style={{ fontSize: 14, fontWeight: '700', color: textPrimary }}>{asset.name}</Text>
+                  <Text style={{ fontFamily: 'Urbanist-Bold', fontSize: 14, color: textPrimary }}>{asset.name}</Text>
                   <Text style={{ fontSize: 10, color: textSecondary, fontFamily: 'monospace' }}>{code}</Text>
                 </View>
                 {!!place && <Text style={{ fontSize: 11, color: textSecondary, marginTop: 2 }}>{place}</Text>}

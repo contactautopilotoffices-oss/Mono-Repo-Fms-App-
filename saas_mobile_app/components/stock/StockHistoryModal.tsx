@@ -121,7 +121,7 @@ const createStyles = (c: ReturnType<typeof useTheme>['colors'], isDark: boolean)
     borderBottomWidth: 1,
     borderBottomColor: line,
   },
-  title: { fontSize: 20, fontFamily: 'Poppins-Bold', color: c.textPrimary },
+  title: { fontSize: 20, fontFamily: 'Poppins-SemiBold', color: c.textPrimary },
   subtitle: { fontSize: 13, fontFamily: 'Urbanist-Medium', color: c.textSecondary, marginTop: 2 },
   list: { padding: 20, gap: 12, paddingBottom: 60 },
   card: {

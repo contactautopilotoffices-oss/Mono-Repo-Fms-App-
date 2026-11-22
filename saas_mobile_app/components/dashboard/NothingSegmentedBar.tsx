@@ -191,14 +191,12 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   valueText: {
-        fontSize: 13,
-    fontWeight: '700',
+        fontFamily: 'Urbanist-Bold', fontSize: 13,
     color: '#FFFFFF',
     letterSpacing: 0.5,
   },
   maxText: {
-        fontSize: 11,
-    fontWeight: '400',
+        fontFamily: 'Urbanist-Regular', fontSize: 11,
     color: 'rgba(255,255,255,0.35)',
     letterSpacing: 0.5,
   },
@@ -209,14 +207,12 @@ const styles = StyleSheet.create({
     alignItems: 'baseline',
   },
   gaugeValue: {
-        fontSize: 14,
-    fontWeight: '700',
+        fontFamily: 'Urbanist-Bold', fontSize: 14,
     color: '#FFFFFF',
     letterSpacing: 0,
   },
   gaugeMax: {
-        fontSize: 10,
-    fontWeight: '400',
+        fontFamily: 'Urbanist-Regular', fontSize: 10,
     color: 'rgba(255,255,255,0.35)',
   },
 });

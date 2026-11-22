@@ -222,8 +222,7 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   sheetTitle: {
-    fontSize: 17,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 17,
     color: '#1A2332',
   },
   closeBtn: {
@@ -258,15 +257,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   actionLabel: {
-    fontSize: 15,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 15,
     color: '#1A2332',
     marginBottom: 2,
   },
   actionHint: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Medium', fontSize: 12,
     color: '#94A3B8',
-    fontWeight: '500',
   },
   cancelBtn: {
     marginHorizontal: 16,
@@ -277,8 +274,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   cancelText: {
-    fontSize: 15,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 15,
     color: '#64748B',
   },
 });

@@ -196,15 +196,15 @@ export default function LiveSheetList({ orgId, onOpenPo, refreshKey = 0 }: { org
             >
               <View style={styles.rowBetween}>
                 <View style={{ flex: 1, marginRight: 8 }}>
-                  <Text style={{ color: t.text, fontSize: 14, fontWeight: '800' }} numberOfLines={1}>{row.po_number}</Text>
+                  <Text style={{ color: t.text, fontFamily: 'Urbanist-Bold', fontSize: 14 }} numberOfLines={1}>{row.po_number}</Text>
                   {hl ? (
-                    <Text style={{ color: t.primary, fontSize: 10, fontWeight: '600' }}>{hl.actor ? `${hl.actor} just updated this` : 'Just updated'}</Text>
+                    <Text style={{ color: t.primary, fontFamily: 'Urbanist-SemiBold', fontSize: 10 }}>{hl.actor ? `${hl.actor} just updated this` : 'Just updated'}</Text>
                   ) : null}
                   <Text style={{ color: t.subtext, fontSize: 12, marginTop: 2 }} numberOfLines={1}>{row.vendor_name || '—'}</Text>
                 </View>
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                   <View style={[styles.dot, { backgroundColor: meta.color }]} />
-                  <Text style={{ color: toneText(meta.color, t.isDark), fontSize: 12, fontWeight: '800' }}>{meta.label}</Text>
+                  <Text style={{ color: toneText(meta.color, t.isDark), fontFamily: 'Urbanist-Bold', fontSize: 12 }}>{meta.label}</Text>
                   <Ionicons name="chevron-forward" size={16} color={t.muted} style={{ marginLeft: 4 }} />
                 </View>
               </View>
@@ -219,7 +219,7 @@ export default function LiveSheetList({ orgId, onOpenPo, refreshKey = 0 }: { org
                 {cmeta ? (
                   <View style={[styles.pill, { backgroundColor: cmeta.color + '1A' }]}>
                     <Ionicons name={cmeta.icon as any} size={11} color={toneText(cmeta.color, t.isDark)} style={{ marginRight: 3 }} />
-                    <Text style={{ color: toneText(cmeta.color, t.isDark), fontSize: 11, fontWeight: '800' }}>
+                    <Text style={{ color: toneText(cmeta.color, t.isDark), fontFamily: 'Urbanist-Bold', fontSize: 11 }}>
                       {cmeta.label}{row.documents_missing ? ` · ${row.documents_missing} missing` : ''}
                     </Text>
                   </View>
@@ -249,8 +249,8 @@ function Cell({ label, value, bold }: { label: string; value: string; bold?: boo
   const t = useTrackerTheme();
   return (
     <View style={{ width: '50%', paddingVertical: 4 }}>
-      <Text style={{ color: t.muted, fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4 }}>{label}</Text>
-      <Text style={{ color: t.text, fontSize: 13, fontWeight: bold ? '800' : '600' }}>{value}</Text>
+      <Text style={{ color: t.muted, fontFamily: 'Urbanist-Bold', fontSize: 10, textTransform: 'uppercase', letterSpacing: 0.4 }}>{label}</Text>
+      <Text style={{ color: t.text, fontFamily: bold ? 'Urbanist-Bold' : 'Urbanist-SemiBold', fontSize: 13 }}>{value}</Text>
     </View>
   );
 }

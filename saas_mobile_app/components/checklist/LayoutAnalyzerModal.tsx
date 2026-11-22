@@ -134,8 +134,8 @@ export default function LayoutAnalyzerModal({ visible, propertyId, onClose, onSe
               <Sparkles size={16} color={colors.primary} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 15, fontFamily: 'Urbanist-ExtraBold', color: colors.text }}>AI Template Generator</Text>
-              <Text style={{ fontSize: 9, fontFamily: 'Urbanist-Bold', color: colors.textTertiary, textTransform: 'uppercase', letterSpacing: 1 }}>From Building Layout</Text>
+              <Text style={{ fontSize: 15, fontFamily: 'Urbanist-Bold', color: colors.text }}>AI Template Generator</Text>
+              <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: colors.textTertiary, textTransform: 'uppercase', letterSpacing: 1 }}>From Building Layout</Text>
             </View>
             <IconButton accessibilityLabel="Close" onPress={close} size={18} color={colors.textSecondary} style={{ marginRight: -10 }} />
           </View>
@@ -184,7 +184,7 @@ export default function LayoutAnalyzerModal({ visible, propertyId, onClose, onSe
             {step === 'loading' && (
               <View style={{ alignItems: 'center', paddingVertical: 48, gap: 10 }}>
                 <ActivityIndicator size="large" color={colors.primary} />
-                <Text style={{ fontSize: 14, fontFamily: 'Urbanist-ExtraBold', color: colors.text }}>Analyzing Floor Plan</Text>
+                <Text style={{ fontSize: 14, fontFamily: 'Urbanist-Bold', color: colors.text }}>Analyzing Floor Plan</Text>
                 <Text style={{ fontSize: 12, fontFamily: 'Urbanist-Medium', color: colors.textSecondary, textAlign: 'center' }}>
                   AI is identifying areas and generating tailored checklist templates…
                 </Text>
@@ -194,7 +194,7 @@ export default function LayoutAnalyzerModal({ visible, propertyId, onClose, onSe
             {step === 'error' && (
               <View style={{ alignItems: 'center', paddingVertical: 36, gap: 10 }}>
                 <AlertCircle size={26} color="#F43F5E" />
-                <Text style={{ fontSize: 14, fontFamily: 'Urbanist-ExtraBold', color: colors.text }}>Failed</Text>
+                <Text style={{ fontSize: 14, fontFamily: 'Urbanist-Bold', color: colors.text }}>Failed</Text>
                 <Text style={{ fontSize: 12, fontFamily: 'Urbanist-Medium', color: colors.textSecondary, textAlign: 'center' }}>{errorMsg}</Text>
                 <TouchableOpacity onPress={reset} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 12, backgroundColor: colors.text }}>
                   <RefreshCw size={12} color={colors.background} />
@@ -207,7 +207,7 @@ export default function LayoutAnalyzerModal({ visible, propertyId, onClose, onSe
               <>
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                   <Text style={{ fontSize: 12, fontFamily: 'Urbanist-Medium', color: colors.textSecondary, flex: 1 }}>
-                    Found <Text style={{ fontFamily: 'Urbanist-ExtraBold', color: colors.text }}>{suggestions.length} areas</Text> — pick a template to review and save it
+                    Found <Text style={{ fontFamily: 'Urbanist-Bold', color: colors.text }}>{suggestions.length} areas</Text> — pick a template to review and save it
                   </Text>
                   <TouchableOpacity onPress={reset} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }} hitSlop={8}>
                     <RefreshCw size={11} color={colors.textTertiary} />
@@ -226,11 +226,11 @@ export default function LayoutAnalyzerModal({ visible, propertyId, onClose, onSe
                       >
                         <MapPin size={14} color={colors.primary} />
                         <View style={{ flex: 1 }}>
-                          <Text style={{ fontSize: 13, fontFamily: 'Urbanist-ExtraBold', color: colors.text }} numberOfLines={1}>{area.area}</Text>
-                          <Text style={{ fontSize: 9, fontFamily: 'Urbanist-Bold', color: colors.textTertiary, textTransform: 'uppercase' }}>{area.floor}</Text>
+                          <Text style={{ fontSize: 13, fontFamily: 'Urbanist-Bold', color: colors.text }} numberOfLines={1}>{area.area}</Text>
+                          <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: colors.textTertiary, textTransform: 'uppercase' }}>{area.floor}</Text>
                         </View>
                         <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: cat.bg }}>
-                          <Text style={{ fontSize: 9, fontFamily: 'Urbanist-ExtraBold', color: cat.fg, textTransform: 'uppercase' }}>{area.category}</Text>
+                          <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: cat.fg, textTransform: 'uppercase' }}>{area.category}</Text>
                         </View>
                         <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: colors.textTertiary }}>{templates.length}</Text>
                         <ChevronRight size={14} color={colors.textTertiary} style={{ transform: [{ rotate: open ? '90deg' : '0deg' }] }} />
@@ -240,13 +240,13 @@ export default function LayoutAnalyzerModal({ visible, propertyId, onClose, onSe
                           <View key={tIdx} style={{ padding: 12, borderTopWidth: 1, borderTopColor: colors.border, gap: 6 }}>
                             <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
                               <View style={{ flex: 1 }}>
-                                <Text style={{ fontSize: 13, fontFamily: 'Urbanist-ExtraBold', color: colors.text }}>{template.title}</Text>
+                                <Text style={{ fontSize: 13, fontFamily: 'Urbanist-Bold', color: colors.text }}>{template.title}</Text>
                                 {!!template.description && (
                                   <Text style={{ fontSize: 11, fontFamily: 'Urbanist-Medium', color: colors.textSecondary, marginTop: 2 }}>{template.description}</Text>
                                 )}
                               </View>
                               <View style={{ alignItems: 'flex-end', gap: 6 }}>
-                                <Text style={{ fontSize: 9, fontFamily: 'Urbanist-Bold', color: colors.textTertiary, textTransform: 'uppercase' }}>
+                                <Text style={{ fontSize: 10, fontFamily: 'Urbanist-Bold', color: colors.textTertiary, textTransform: 'uppercase' }}>
                                   {frequencyLabel(template.frequency)}
                                 </Text>
                                 <TouchableOpacity

@@ -240,9 +240,8 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   title: {
-    fontFamily: 'Poppins-Medium',
+    fontFamily: 'Poppins-SemiBold',
     fontSize: 14,
-    fontWeight: '600',
     marginBottom: 2,
   },
   body: {

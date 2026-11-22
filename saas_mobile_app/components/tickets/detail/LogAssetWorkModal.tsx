@@ -135,7 +135,7 @@ export default function LogAssetWorkModal({
               >
                 <Ionicons name={isDone ? 'checkmark-circle' : 'construct'} size={20} color={isDone ? '#10B981' : '#3B82F6'} />
               </View>
-              <Text style={{ fontSize: 18, fontWeight: '800', color: textPrimary }}>
+              <Text style={{ fontFamily: 'Poppins-SemiBold', fontSize: 18, color: textPrimary }}>
                 {isDone ? 'Logged' : 'What was fixed?'}
               </Text>
             </View>
@@ -151,7 +151,7 @@ export default function LogAssetWorkModal({
             >
               <Ionicons name="qr-code-outline" size={18} color={tp.accent('#94A3B8')} />
               <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 14, fontWeight: '700', color: textPrimary }} numberOfLines={1}>{assetPreview.name}</Text>
+                <Text style={{ fontFamily: 'Urbanist-Bold', fontSize: 14, color: textPrimary }} numberOfLines={1}>{assetPreview.name}</Text>
                 <Text style={{ fontSize: 12, color: textSecondary, fontFamily: 'monospace' }}>{assetPreview.asset_code}</Text>
               </View>
             </View>
@@ -163,7 +163,7 @@ export default function LogAssetWorkModal({
             </Text>
           ) : (
             <>
-              <Text style={{ fontSize: 11, fontWeight: '700', color: tp.accent('#94A3B8'), marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+              <Text style={{ fontFamily: 'Urbanist-Bold', fontSize: 11, color: tp.accent('#94A3B8'), marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 }}>
                 1-2 lines on what was fixed
               </Text>
               <TextInput
@@ -180,7 +180,7 @@ export default function LogAssetWorkModal({
                   minHeight: 90, textAlignVertical: 'top',
                 }}
               />
-              {!!error && <Text style={{ color: '#EF4444', fontSize: 12, fontWeight: '600', marginTop: 8 }}>{error}</Text>}
+              {!!error && <Text style={{ color: '#EF4444', fontFamily: 'Urbanist-SemiBold', fontSize: 12, marginTop: 8 }}>{error}</Text>}
             </>
           )}
 
@@ -190,7 +190,7 @@ export default function LogAssetWorkModal({
                 onPress={onClose}
                 style={{ flex: 1, paddingVertical: 14, alignItems: 'center', backgroundColor: '#3B82F6', borderRadius: 14 }}
               >
-                <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 14 }}>Done</Text>
+                <Text style={{ color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 14 }}>Done</Text>
               </TouchableOpacity>
             ) : (
               <>
@@ -199,7 +199,7 @@ export default function LogAssetWorkModal({
                   disabled={step === 'saving'}
                   style={{ paddingHorizontal: 18, paddingVertical: 14, alignItems: 'center', backgroundColor: isDark ? '#2D3748' : '#F1F5F9', borderRadius: 14 }}
                 >
-                  <Text style={{ color: '#64748B', fontWeight: '700', fontSize: 14 }}>Rescan</Text>
+                  <Text style={{ color: '#64748B', fontFamily: 'Urbanist-Bold', fontSize: 14 }}>Rescan</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={handleSubmit}
@@ -210,7 +210,7 @@ export default function LogAssetWorkModal({
                   }}
                 >
                   {step === 'saving' && <ActivityIndicator size="small" color="#FFF" />}
-                  <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 14 }}>
+                  <Text style={{ color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 14 }}>
                     {step === 'saving' ? 'Saving...' : 'Save to Asset'}
                   </Text>
                 </TouchableOpacity>

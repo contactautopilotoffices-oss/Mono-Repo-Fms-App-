@@ -301,7 +301,7 @@ function FilterGroup({
         <Text style={[styles.groupTitle, { color: colors.textPrimary }]}>{title}</Text>
       </View>
       {options.length === 0 ? (
-        <Text style={{ color: colors.textTertiary, fontSize: 13 }}>None recorded</Text>
+        <Text style={{ color: colors.textTertiary, fontFamily: 'Urbanist-Regular', fontSize: 13 }}>None recorded</Text>
       ) : (
         <View style={styles.wrap}>
           <DirChip label="All" active={!value} onPress={() => onChange(null)} />
@@ -320,16 +320,16 @@ const styles = StyleSheet.create({
   chips: { paddingHorizontal: 16, paddingVertical: 10, gap: 8 },
   list: { paddingHorizontal: 16, paddingBottom: 32, gap: 10, flexGrow: 1 },
   stats: { flexDirection: 'row', gap: 8 },
-  count: { fontSize: 12, fontWeight: '600' },
+  count: { fontFamily: 'Urbanist-SemiBold', fontSize: 12 },
   card: { flexDirection: 'row', gap: 12, borderWidth: 1, borderRadius: 14, padding: 12, alignItems: 'center' },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  name: { flex: 1, fontSize: 15, fontWeight: '700' },
-  code: { fontSize: 12, fontWeight: '800' },
-  meta: { fontSize: 13 },
+  name: { flex: 1, fontFamily: 'Urbanist-Bold', fontSize: 15 },
+  code: { fontFamily: 'Urbanist-Bold', fontSize: 12 },
+  meta: { fontFamily: 'Urbanist-Regular', fontSize: 13 },
   cardBottom: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 },
-  mgr: { flex: 1, fontSize: 12 },
+  mgr: { flex: 1, fontFamily: 'Urbanist-Regular', fontSize: 12 },
   clearBtn: { paddingHorizontal: 10, paddingVertical: 8 },
   groupHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  groupTitle: { fontSize: 14, fontWeight: '700' },
+  groupTitle: { fontFamily: 'Urbanist-Bold', fontSize: 14 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });

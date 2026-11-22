@@ -74,7 +74,7 @@ export function ChoiceChip({ label, active, onPress, count, tone = OC.navy, icon
       accessibilityState={{ selected: !!active }}
     >
       {Icon ? <Icon size={small ? 13 : 14} color={active ? '#fff' : OC.textMuted} strokeWidth={2.2} /> : null}
-      <Text style={[m.chipText, small && { fontSize: 12.5 }, { color: active ? '#fff' : OC.text }]} numberOfLines={1}>
+      <Text style={[m.chipText, small && { fontSize: 13 }, { color: active ? '#fff' : OC.text }]} numberOfLines={1}>
         {label}
       </Text>
       {count != null ? (
@@ -497,36 +497,36 @@ const m = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingBottom: 10, backgroundColor: OC.bg },
   roundBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: OC.card, alignItems: 'center', justifyContent: 'center', ...shadowCard },
   topTitle: { fontFamily: OF.display, fontSize: 17, color: OC.text },
-  topSub: { fontFamily: OF.body, fontWeight: '600', fontSize: 11.5, color: OC.textMuted, marginTop: 1 },
+  topSub: { fontFamily: OF.body, fontSize: 12, color: OC.textMuted, marginTop: 1 },
 
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 38, paddingHorizontal: 14, borderRadius: OR.pill, borderWidth: 1 },
   chipSm: { height: 34, paddingHorizontal: 12 },
   chipIdle: { backgroundColor: OC.card, borderColor: OC.border },
-  chipText: { fontFamily: OF.body, fontWeight: '600', fontSize: 13.5 },
+  chipText: { fontFamily: OF.body, fontSize: 14 },
   chipCount: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
   chipCountText: { fontFamily: OF.display, fontSize: 11 },
 
   toggle: { flexDirection: 'row', alignItems: 'center', gap: 7, height: 38, paddingHorizontal: 12, borderRadius: OR.pill, borderWidth: 1 },
   toggleBox: { width: 17, height: 17, borderRadius: 5, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
-  toggleText: { fontFamily: OF.body, fontWeight: '600', fontSize: 13 },
+  toggleText: { fontFamily: OF.body, fontSize: 13 },
 
   section: { backgroundColor: OC.card, borderRadius: OR.lg, padding: 16, marginBottom: 12, ...shadowCard },
   sectionTitle: { fontFamily: OF.display, fontSize: 15, color: OC.text },
-  sectionSub: { fontFamily: OF.body, fontWeight: '600', fontSize: 12, color: OC.textMuted, marginTop: 2 },
-  label: { fontFamily: OF.body, fontWeight: '700', fontSize: 12.5, color: OC.textMuted, marginBottom: 7, marginTop: 4 },
+  sectionSub: { fontFamily: OF.body, fontSize: 12, color: OC.textMuted, marginTop: 2 },
+  label: { fontFamily: 'Urbanist-Bold', fontSize: 13, color: OC.textMuted, marginBottom: 7, marginTop: 4 },
   labelHint: { fontWeight: '600', color: OC.textSoft },
-  input: { minHeight: 48, borderRadius: OR.md, backgroundColor: '#F7F9FA', borderWidth: 1, borderColor: OC.border, paddingHorizontal: 14, paddingVertical: 12, fontFamily: OF.body, fontSize: 14.5, color: OC.text, marginBottom: 12 },
+  input: { minHeight: 48, borderRadius: OR.md, backgroundColor: '#F7F9FA', borderWidth: 1, borderColor: OC.border, paddingHorizontal: 14, paddingVertical: 12, fontFamily: OF.body, fontSize: 15, color: OC.text, marginBottom: 12 },
   inputMulti: { minHeight: 84, textAlignVertical: 'top' },
   inputFocus: { borderColor: OC.navy, backgroundColor: OC.card },
 
   time: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: 48, borderRadius: OR.md, backgroundColor: '#F7F9FA', borderWidth: 1, borderColor: OC.border, paddingHorizontal: 12 },
-  timeText: { flex: 1, fontFamily: OF.body, fontWeight: '600', fontSize: 14.5, color: OC.text },
+  timeText: { flex: 1, fontFamily: OF.body, fontSize: 15, color: OC.text },
   iosBackdrop: { flex: 1, backgroundColor: 'rgba(13,48,54,0.25)' },
   iosSheet: { backgroundColor: OC.card, borderTopLeftRadius: OR.xl, borderTopRightRadius: OR.xl, paddingHorizontal: 16, paddingBottom: 34, paddingTop: 8 },
   iosBtn: { fontFamily: OF.display, fontSize: 15 },
 
   select: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, borderRadius: OR.md, backgroundColor: '#F7F9FA', borderWidth: 1, borderColor: OC.border, paddingHorizontal: 14, marginBottom: 12 },
-  selectText: { flex: 1, fontFamily: OF.body, fontWeight: '600', fontSize: 14.5, color: OC.text },
+  selectText: { flex: 1, fontFamily: OF.body, fontSize: 15, color: OC.text },
   selectCount: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: OC.navy, alignItems: 'center', justifyContent: 'center' },
   selectCountText: { fontFamily: OF.display, fontSize: 11, color: '#fff' },
   sheetBackdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(13,48,54,0.32)' },
@@ -537,14 +537,14 @@ const m = StyleSheet.create({
   sheetDoneText: { fontFamily: OF.display, fontSize: 13, color: '#fff' },
   sheetSearch: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 46, paddingHorizontal: 14, borderRadius: OR.md, backgroundColor: '#F7F9FA', borderWidth: 1, borderColor: OC.border, marginBottom: 6 },
   selRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingHorizontal: 6, borderBottomWidth: 1, borderBottomColor: OC.hairline },
-  selLabel: { fontFamily: OF.body, fontWeight: '600', fontSize: 15, color: OC.text },
+  selLabel: { fontFamily: OF.body, fontSize: 15, color: OC.text },
   step: { backgroundColor: OC.card, borderRadius: OR.md, borderWidth: 1, borderColor: OC.border, marginBottom: 10, overflow: 'hidden' },
   stepOpen: { borderColor: OC.primary },
   stepHead: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 },
   stepNum: { width: 30, height: 30, borderRadius: 15, backgroundColor: OC.hairline, alignItems: 'center', justifyContent: 'center' },
   stepNumText: { fontFamily: OF.display, fontSize: 13, color: OC.text },
   stepTitle: { fontFamily: OF.display, fontSize: 14, color: OC.text },
-  stepMeta: { fontFamily: OF.body, fontWeight: '600', fontSize: 11.5, color: OC.textMuted, marginTop: 1 },
+  stepMeta: { fontFamily: OF.body, fontSize: 12, color: OC.textMuted, marginTop: 1 },
   stepRemove: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 42, marginTop: 14, borderRadius: OR.md, backgroundColor: TINT.red.bg },
   stepRemoveText: { fontFamily: OF.display, fontSize: 13, color: OC.errorText },
   stepBody: { paddingHorizontal: 12, paddingBottom: 14, borderTopWidth: 1, borderTopColor: OC.hairline, paddingTop: 12 },
@@ -552,10 +552,10 @@ const m = StyleSheet.create({
   card: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: OC.card, borderRadius: OR.lg, padding: 14, marginBottom: 10, ...shadowCard },
   pressed: { opacity: 0.85, transform: [{ scale: 0.99 }] },
   disc: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
-  cardTitle: { fontFamily: OF.display, fontSize: 14.5, color: OC.text },
-  cardMeta: { fontFamily: OF.body, fontWeight: '600', fontSize: 12, color: OC.textMuted, marginTop: 2 },
+  cardTitle: { fontFamily: OF.display, fontSize: 15, color: OC.text },
+  cardMeta: { fontFamily: OF.body, fontSize: 12, color: OC.textMuted, marginTop: 2 },
   pill: { paddingHorizontal: 9, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-start' },
-  pillText: { fontFamily: OF.display, fontSize: 10.5, letterSpacing: 0.2 },
+  pillText: { fontFamily: OF.display, fontSize: 11, letterSpacing: 0.2 },
   action: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 32, paddingHorizontal: 12, borderRadius: OR.pill },
   actionText: { fontFamily: OF.display, fontSize: 12, color: '#fff' },
   moreBtn: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: OC.hairline },

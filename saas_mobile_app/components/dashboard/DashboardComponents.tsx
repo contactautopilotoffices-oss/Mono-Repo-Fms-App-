@@ -90,7 +90,7 @@ export function GlassTile({
             </View>
             <View style={styles.tileBody}>{children}</View>
             {updatedAt ? (
-              <Text style={{ fontSize: 9, color: tp.ink(0.3), marginTop: 8, textAlign: 'right', fontWeight: '500' }}>
+              <Text style={{ fontFamily: 'Urbanist-Medium', fontSize: 10, color: tp.ink(0.3), marginTop: 8, textAlign: 'right' }}>
                 Updated {new Date(updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
               </Text>
             ) : null}
@@ -115,7 +115,7 @@ export function MiniBarChart({ data, highlightColor }: { data: number[]; highlig
           <View style={styles.barTrack}>
             {activeIndex === i && (
               <View style={{ position: 'absolute', top: -20, left: -20, right: -20, alignItems: 'center', zIndex: 10 }}>
-                <Text style={{ color: tp.text, fontSize: 10, fontWeight: '700' }}>{Math.round(v)}</Text>
+                <Text style={{ color: tp.text, fontFamily: 'Urbanist-Bold', fontSize: 10 }}>{Math.round(v)}</Text>
               </View>
             )}
             <Pressable
@@ -242,14 +242,14 @@ export function AttentionCard({ item, index, onAction }: { item: any; index: num
               {/* Ticket age + SLA countdown row */}
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 3 }}>
                 {ticketAge && (
-                  <Text style={{ fontSize: 10, color: tp.ink(0.35), fontWeight: '500' }}>
+                  <Text style={{ fontFamily: 'Urbanist-Medium', fontSize: 10, color: tp.ink(0.35) }}>
                     🕐 {ticketAge}
                   </Text>
                 )}
                 {countdown !== '' && (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: isBreached ? 'rgba(239,68,68,0.15)' : 'rgba(245,158,11,0.12)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
                     <Ionicons name={isBreached ? 'warning' : 'timer-outline'} size={10} color={isBreached ? '#EF4444' : '#F59E0B'} />
-                    <Text style={{ fontSize: 10, fontWeight: '700', color: isBreached ? '#EF4444' : '#F59E0B' }}>
+                    <Text style={{ fontFamily: 'Urbanist-Bold', fontSize: 10, color: isBreached ? '#EF4444' : '#F59E0B' }}>
                       {countdown}
                     </Text>
                   </View>
@@ -427,7 +427,7 @@ export function LiveDieselSphere({ level }: { level: number }) {
         }, animatedWaveStyle2]} />
 
       </Animated.View>
-      <Text style={{ color: tp.text, fontSize: 16, fontWeight: '800', zIndex: 10 }}>{validLevel}%</Text>
+      <Text style={{ color: tp.text, fontFamily: 'Urbanist-Bold', fontSize: 16, zIndex: 10 }}>{validLevel}%</Text>
     </View>
   );
 }
@@ -645,8 +645,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   tileLabel: {
     flex: 1,
-        fontSize: 10,
-    fontWeight: '700',
+        fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: tp.ink(0.4),
     letterSpacing: 1.5,
   },
@@ -697,12 +696,11 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     height: '100%',
   },
   attentionTitle: {
-        fontSize: 13,
-    fontWeight: '700',
+        fontFamily: 'Urbanist-Bold', fontSize: 13,
     color: tp.text,
   },
   attentionDesc: {
-        fontSize: 11,
+        fontFamily: 'Urbanist-Regular', fontSize: 11,
     color: tp.ink(0.55),
     marginTop: 1,
     lineHeight: 16,
@@ -713,8 +711,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderRadius: 6,
   },
   attentionActionText: {
-        fontSize: 10,
-    fontWeight: '700',
+        fontFamily: 'Urbanist-Bold', fontSize: 10,
   },
   // Stat Columns
   statColumnsRow: {
@@ -731,8 +728,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderRightColor: tp.line(0.08),
   },
   statValue: {
-        fontSize: 48,
-    fontWeight: '800',
+        fontFamily: 'Poppins-Bold', fontSize: 48,
     color: tp.text,
     marginBottom: 2,
     letterSpacing: -1,
@@ -748,8 +744,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderRadius: 3,
   },
   statLabelText: {
-        fontSize: 10,
-    fontWeight: '700',
+        fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: tp.ink(0.4),
     letterSpacing: 1,
   },
@@ -804,19 +799,16 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     alignItems: 'baseline',
   },
   gaugeValueBig: {
-        fontSize: 42,
-    fontWeight: '800',
+        fontFamily: 'Poppins-Bold', fontSize: 42,
     color: tp.text,
   },
   gaugeValueSlash: {
-        fontSize: 18,
-    fontWeight: '600',
+        fontFamily: 'Poppins-SemiBold', fontSize: 18,
     color: tp.ink(0.3),
     marginLeft: 4,
   },
   gaugePercentLabel: {
-        fontSize: 11,
-    fontWeight: '700',
+        fontFamily: 'Urbanist-Bold', fontSize: 11,
     color: tp.ink(0.4),
     marginTop: -2,
   },
@@ -830,8 +822,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderColor: tp.line(0.15),
   },
   askCassandraPillText: {
-        fontSize: 10,
-    fontWeight: '800',
+        fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: tp.text,
     letterSpacing: 0.5,
   },
@@ -855,13 +846,11 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     overflow: 'hidden',
   },
   scheduleMonth: {
-        fontSize: 8,
-    fontWeight: '800',
+        fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: tp.ink(0.6),
   },
   scheduleDate: {
-        fontSize: 18,
-    fontWeight: '800',
+        fontFamily: 'Poppins-SemiBold', fontSize: 18,
     color: tp.text,
   },
   scheduleContent: {
@@ -869,19 +858,16 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     marginLeft: 16,
   },
   scheduleTitle: {
-        fontSize: 16,
-    fontWeight: '700',
+        fontFamily: 'Urbanist-Bold', fontSize: 16,
     color: tp.text,
   },
   scheduleType: {
-        fontSize: 9,
-    fontWeight: '600',
+        fontFamily: 'Urbanist-SemiBold', fontSize: 10,
     color: tp.ink(0.4),
     marginTop: 2,
   },
   scheduleStatus: {
-        fontSize: 11,
-    fontWeight: '700',
+        fontFamily: 'Urbanist-Bold', fontSize: 11,
     marginRight: 16,
   },
 });

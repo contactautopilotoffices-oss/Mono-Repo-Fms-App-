@@ -184,8 +184,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   brandText: {
-    fontSize: 10,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     letterSpacing: 1.5,
   },
   signOutBtn: {
@@ -207,12 +206,11 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   heroTitle: {
-    fontSize: 28,
-    fontWeight: '900',
+    fontFamily: 'Poppins-Bold', fontSize: 28,
     letterSpacing: -0.5,
   },
   heroSubtitle: {
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
     textAlign: 'center',
     lineHeight: 21,
     maxWidth: 280,
@@ -246,13 +244,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   cardTitle: {
-    fontSize: 15,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 15,
     letterSpacing: -0.2,
   },
   cardCode: {
-    fontSize: 12,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 12,
     marginTop: 2,
     letterSpacing: 0.5,
   },
@@ -271,11 +267,10 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   emptyTitle: {
-    fontSize: 18,
-    fontWeight: '700',
+    fontFamily: 'Poppins-SemiBold', fontSize: 18,
   },
   emptySubtitle: {
-    fontSize: 13,
+    fontFamily: 'Urbanist-Regular', fontSize: 13,
     textAlign: 'center',
     lineHeight: 20,
   },

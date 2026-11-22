@@ -484,7 +484,7 @@ function SummaryCell({ label, value, color, strong }: { label: string; value: st
       <Text style={[s.tiny, { color: color && strong ? toneText(color, p.isDark) : p.muted, fontWeight: strong ? '800' : '500' }]}>
         {label}
       </Text>
-      <Text style={{ fontSize: strong ? 15 : 13, fontWeight: strong ? '900' : '800', color: color ? toneText(color, p.isDark) : p.text, marginTop: 2 }}>
+      <Text style={{ fontFamily: 'Urbanist-Bold', fontSize: strong ? 15 : 13, color: color ? toneText(color, p.isDark) : p.text, marginTop: 2 }}>
         {value}
       </Text>
     </View>
@@ -504,23 +504,23 @@ function Amt({ label, value }: { label: string; value: string }) {
 const s = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: 14, padding: 14, marginBottom: 10 },
   center: { alignItems: 'center', justifyContent: 'center', paddingVertical: 40 },
-  title: { fontSize: 16, fontWeight: '800' },
+  title: { fontFamily: 'Urbanist-Bold', fontSize: 16 },
   badge: { alignSelf: 'flex-start', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, borderWidth: 1 },
-  badgeText: { fontSize: 10, fontWeight: '800' },
+  badgeText: { fontFamily: 'Urbanist-Bold', fontSize: 10 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
   summaryCell: { width: '48.5%', borderWidth: 1, borderRadius: 12, padding: 11, marginBottom: 10 },
-  sectionTitle: { fontSize: 12, fontWeight: '900', letterSpacing: 0.6, textTransform: 'uppercase', marginTop: 4 },
+  sectionTitle: { fontFamily: 'Urbanist-Bold', fontSize: 12, letterSpacing: 0.6, textTransform: 'uppercase', marginTop: 4 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   tag: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 },
-  tagText: { fontSize: 10, fontWeight: '700' },
+  tagText: { fontFamily: 'Urbanist-Bold', fontSize: 10 },
   amountGrid: { flexDirection: 'row', flexWrap: 'wrap', borderTopWidth: 1, borderBottomWidth: 1, paddingVertical: 6, marginVertical: 8 },
   tabRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 12 },
   tabBar: { flex: 1, flexDirection: 'row', borderRadius: 12, padding: 3 },
   tabBtn: { flex: 1, alignItems: 'center', paddingVertical: 8, paddingHorizontal: 4, borderRadius: 9 },
-  tabText: { fontSize: 11, fontWeight: '800' },
+  tabText: { fontFamily: 'Urbanist-Bold', fontSize: 11 },
   mono: { fontSize: 11, fontWeight: '800', fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' },
   listStats: { flexDirection: 'row', borderTopWidth: 1, borderBottomWidth: 1, paddingVertical: 8, marginVertical: 10 },
-  bold: { fontSize: 13, fontWeight: '800' },
+  bold: { fontFamily: 'Urbanist-Bold', fontSize: 13 },
   small: { fontSize: 12 },
   tiny: { fontSize: 11 },
 });

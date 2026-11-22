@@ -183,10 +183,10 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   center: { alignItems: 'center', justifyContent: 'center' },
   permIcon: { width: 72, height: 72, borderRadius: 22, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
-  permTitle: { fontSize: 18, fontWeight: '800', textAlign: 'center' },
-  permText: { fontSize: 14, textAlign: 'center', marginTop: 6, lineHeight: 20 },
+  permTitle: { fontFamily: 'Poppins-SemiBold', fontSize: 18, textAlign: 'center' },
+  permText: { fontFamily: 'Urbanist-Regular', fontSize: 14, textAlign: 'center', marginTop: 6, lineHeight: 20 },
   permBtn: { marginTop: 20, paddingHorizontal: 28, paddingVertical: 13, borderRadius: 14 },
-  permBtnText: { fontSize: 15, fontWeight: '700' },
+  permBtnText: { fontFamily: 'Urbanist-Bold', fontSize: 15 },
 
   frame: { position: 'absolute' },
   corner: {
@@ -226,5 +226,5 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     maxWidth: '100%',
   },
-  pillText: { fontSize: 14, fontWeight: '600', flexShrink: 1 },
+  pillText: { fontFamily: 'Urbanist-SemiBold', fontSize: 14, flexShrink: 1 },
 });

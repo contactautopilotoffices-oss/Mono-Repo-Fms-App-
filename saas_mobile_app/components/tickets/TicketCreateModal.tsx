@@ -582,7 +582,7 @@ export function LegacyTicketCreateModal({
                         ) : (
                            <Ionicons name="mic" size={14} color={tp.accent('#F87171')} />
                         )}
-                        <Text style={{ color: isTranscribing ? '#A5B4FC' : '#F87171', fontSize: 12, fontStyle: 'italic', fontWeight: '600' }}>
+                        <Text style={{ color: isTranscribing ? '#A5B4FC' : '#F87171', fontFamily: 'Urbanist-SemiBold', fontSize: 12, fontStyle: 'italic' }}>
                           {isTranscribing ? 'Processing voice...' : `Listening... (${recordDuration}s)`}
                         </Text>
                       </View>
@@ -779,16 +779,14 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     alignItems: 'center',
   },
   headerTitle: {
-    fontSize: 16,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 16,
     color: tp.text,
     letterSpacing: 0.5,
   },
   headerSubtitle: {
-    fontSize: 11,
+    fontFamily: 'Urbanist-Medium', fontSize: 11,
     color: tp.ink(0.35),
     marginTop: 1,
-    fontWeight: '500',
   },
   submitHeaderBtn: {
     width: 38,
@@ -817,8 +815,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     backgroundColor: tp.fill(0.03),
   },
   sectionLabel: {
-    fontSize: 10,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: tp.ink(0.35),
     textTransform: 'uppercase',
     letterSpacing: 1.5,
@@ -836,8 +833,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderColor: 'rgba(99,102,241,0.5)',
   },
   filterChipText: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 12,
     color: tp.ink(0.5),
   },
   filterChipTextActive: {
@@ -861,10 +857,9 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     overflow: 'hidden',
   },
   textArea: {
-    fontSize: 15,
+    fontFamily: 'Urbanist-Regular', fontSize: 15,
     color: tp.text,
     height: 150,
-    fontWeight: '400',
     lineHeight: 22,
   },
   suggestionsScroll: {
@@ -882,8 +877,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   suggestionText: {
     color: tp.accent('#A5B4FC'),
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 12,
   },
   mentionDropdown: {
     marginTop: 8,
@@ -907,9 +901,9 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  avatarText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
-  mentionName: { fontSize: 13, fontWeight: '700', color: tp.text },
-  mentionRole: { fontSize: 10, color: tp.ink(0.4), textTransform: 'uppercase', marginTop: 1 },
+  avatarText: { color: '#FFFFFF', fontFamily: 'Urbanist-Bold', fontSize: 11 },
+  mentionName: { fontFamily: 'Urbanist-Bold', fontSize: 13, color: tp.text },
+  mentionRole: { fontFamily: 'Urbanist-Regular', fontSize: 10, color: tp.ink(0.4), textTransform: 'uppercase', marginTop: 1 },
   taggedRow: { flexDirection: 'row', marginTop: 8 },
   taggedChip: {
     flexDirection: 'row',
@@ -922,7 +916,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(99,102,241,0.3)',
   },
-  taggedChipText: { fontSize: 12, fontWeight: '700' },
+  taggedChipText: { fontFamily: 'Urbanist-Bold', fontSize: 12 },
   mediaBadge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -936,7 +930,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(96,165,250,0.25)',
   },
-  mediaBadgeText: { color: tp.accent('#60A5FA'), fontSize: 12, fontWeight: '600' },
+  mediaBadgeText: { color: tp.accent('#60A5FA'), fontFamily: 'Urbanist-SemiBold', fontSize: 12 },
   toolbar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -974,8 +968,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderColor: 'rgba(239,68,68,0.25)',
   },
   pillBtnText: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 12,
     color: tp.ink(0.65),
   },
   sendBtn: {
@@ -1008,8 +1001,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     marginBottom: 10,
   },
   classificationLabel: {
-    fontSize: 10,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     textTransform: 'uppercase',
     letterSpacing: 1.2,
   },
@@ -1026,8 +1018,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderWidth: 1,
   },
   sgBadgeText: {
-    fontSize: 11,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
@@ -1040,8 +1031,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderColor: tp.line(0.12),
   },
   issueBadgeText: {
-    fontSize: 11,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 11,
     color: tp.ink(0.7),
   },
   confidenceBadge: {
@@ -1051,11 +1041,10 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderWidth: 1,
   },
   confidenceText: {
-    fontSize: 10,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
   },
   classifyingText: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     color: tp.ink(0.4),
     fontStyle: 'italic',
   },
@@ -1090,12 +1079,11 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     alignItems: 'center',
   },
   toggleCardLabel: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
     color: tp.text,
   },
   toggleCardSub: {
-    fontSize: 11,
+    fontFamily: 'Urbanist-Regular', fontSize: 11,
     color: tp.ink(0.38),
     marginTop: 1,
   },
@@ -1136,8 +1124,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   errorText: {
     color: tp.accent('#FCA5A5'),
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 13,
     flex: 1,
   },
 
@@ -1164,13 +1151,12 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     marginBottom: 20,
   },
   successTitle: {
-    fontSize: 22,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 22,
     color: tp.text,
     marginBottom: 8,
   },
   successBody: {
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
     color: tp.ink(0.45),
     textAlign: 'center',
     lineHeight: 20,

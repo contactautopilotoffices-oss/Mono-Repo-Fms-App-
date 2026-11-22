@@ -847,13 +847,11 @@ const styles = StyleSheet.create({
     marginLeft: 10,
   },
   headerTitle: {
-    fontSize: 20,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 20,
     letterSpacing: -0.5,
   },
   headerSubtitle: {
-    fontSize: 10,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     letterSpacing: 1,
     marginTop: 1,
   },
@@ -873,8 +871,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   viewToggleText: {
-    fontSize: 12,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
   },
   refreshIcon: {
     width: 40,
@@ -910,8 +907,7 @@ const styles = StyleSheet.create({
   },
   stageLabel: {
     flex: 1,
-    fontSize: 11,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 11,
     letterSpacing: 1,
   },
   stageCount: {
@@ -921,8 +917,7 @@ const styles = StyleSheet.create({
     marginRight: 10,
   },
   stageCountText: {
-    fontSize: 10,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
   },
   stageContent: {
     paddingHorizontal: 16,
@@ -950,7 +945,7 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     color: '#94A3B8',
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     fontStyle: 'italic',
   },
   actionBadge: {
@@ -969,8 +964,7 @@ const styles = StyleSheet.create({
   },
   actionBadgeText: {
     color: '#FFF',
-    fontSize: 13,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 13,
     letterSpacing: 0.5,
   }
 });

@@ -457,11 +457,10 @@ const styles = StyleSheet.create({
     marginHorizontal: 12,
   },
   headerTitle: {
-    fontSize: 17,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 17,
   },
   headerSub: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     marginTop: 1,
   },
   scrollContent: {
@@ -487,8 +486,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   typeBtnText: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 12,
   },
   formCard: {
     borderRadius: 14,
@@ -500,8 +498,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   inputLabel: {
-    fontSize: 11,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 11,
     letterSpacing: 0.5,
   },
   input: {
@@ -509,14 +506,14 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
   },
   textArea: {
     borderWidth: 1,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
     minHeight: 80,
   },
   statusOptionsWrap: {
@@ -529,8 +526,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   statusOptionLabel: {
-    fontSize: 14,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 14,
   },
   photoActionsRow: {
     flexDirection: 'row',
@@ -547,8 +543,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   captureBtnText: {
-    fontSize: 13,
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium', fontSize: 13,
   },
   previewContainer: {
     position: 'relative',
@@ -581,8 +576,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   saveBtnText: {
-    fontSize: 15,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 15,
     color: '#FFFFFF',
   },
 });

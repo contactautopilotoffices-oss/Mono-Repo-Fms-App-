@@ -185,7 +185,7 @@ export default function CafeteriaAnalyticsScreen() {
                   style={[styles.customToggle, { backgroundColor: isCustomRange ? '#F59E0B' : colors.border }]}
                   onPress={() => setIsCustomRange(!isCustomRange)}
                 >
-                  <Text style={{ color: '#fff', fontWeight: '700', fontSize: 12 }}>{isCustomRange ? 'ON' : 'OFF'}</Text>
+                  <Text style={{ color: '#fff', fontFamily: 'Urbanist-Bold', fontSize: 12 }}>{isCustomRange ? 'ON' : 'OFF'}</Text>
                 </TouchableOpacity>
               </View>
               {isCustomRange && (
@@ -222,13 +222,13 @@ export default function CafeteriaAnalyticsScreen() {
                       style={[styles.periodBtn, trendPeriod === '7D' && { backgroundColor: '#F59E0B' }]}
                       onPress={() => setTrendPeriod('7D')}
                     >
-                      <Text style={{ color: trendPeriod === '7D' ? '#fff' : colors.text, fontWeight: '700', fontSize: 12 }}>7D</Text>
+                      <Text style={{ color: trendPeriod === '7D' ? '#fff' : colors.text, fontFamily: 'Urbanist-Bold', fontSize: 12 }}>7D</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={[styles.periodBtn, trendPeriod === '30D' && { backgroundColor: '#F59E0B' }]}
                       onPress={() => setTrendPeriod('30D')}
                     >
-                      <Text style={{ color: trendPeriod === '30D' ? '#fff' : colors.text, fontWeight: '700', fontSize: 12 }}>30D</Text>
+                      <Text style={{ color: trendPeriod === '30D' ? '#fff' : colors.text, fontFamily: 'Urbanist-Bold', fontSize: 12 }}>30D</Text>
                     </TouchableOpacity>
                   </View>
                 )}
@@ -325,8 +325,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   headerTitle: {
-    fontSize: 20,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 20,
   },
   content: {
     flex: 1,
@@ -355,13 +354,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   tileValue: {
-    fontSize: 22,
-    fontWeight: '800',
+    fontFamily: 'Poppins-SemiBold', fontSize: 22,
     marginTop: 12,
   },
   tileLabel: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
     marginTop: 4,
   },
   card: {
@@ -376,8 +373,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   cardTitle: {
-    fontSize: 16,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 16,
     flex: 1,
   },
   customToggle: {
@@ -398,8 +394,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   dateBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 14,
   },
   periodToggle: {
     flexDirection: 'row',
@@ -430,8 +425,7 @@ const styles = StyleSheet.create({
     minHeight: 4,
   },
   chartLabel: {
-    fontSize: 9,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 10,
     marginTop: 6,
     transform: [{ rotate: '-45deg' }],
     width: 40,
@@ -444,26 +438,21 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   breakdownName: {
-    fontSize: 15,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 15,
     marginBottom: 4,
   },
   breakdownMeta: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 12,
   },
   breakdownValue: {
-    fontSize: 15,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', fontSize: 15,
     marginBottom: 2,
   },
   breakdownCommission: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 13,
   },
   emptyText: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 14,
     textAlign: 'center',
     paddingVertical: 20,
   },

@@ -80,7 +80,7 @@ export default function DefectMarksSheet({ visible, imageUrl, title, boxes, isLo
                   }}
                 >
                   <View style={{ position: 'absolute', top: -18, left: -2, backgroundColor: BOX_COLOR, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, maxWidth: 180 }}>
-                    <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: 9, fontFamily: 'Urbanist-Bold' }}>
+                    <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: 10, fontFamily: 'Urbanist-Bold' }}>
                       {box.label || activeLabel || `Defect #${idx + 1}`}
                     </Text>
                   </View>

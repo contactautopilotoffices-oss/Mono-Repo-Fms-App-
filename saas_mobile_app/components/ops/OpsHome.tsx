@@ -309,8 +309,8 @@ const s = StyleSheet.create({
   hint: { position: 'absolute', top: 54, right: 20, zIndex: 20, alignItems: 'flex-end' },
   hintArrow: { width: 12, height: 12, backgroundColor: OC.navy, transform: [{ rotate: '45deg' }], marginRight: 16, marginBottom: -6 },
   hintBody: { flexDirection: 'row', alignItems: 'center', gap: 8, width: 250, backgroundColor: OC.navy, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10 },
-  hintText: { flexShrink: 1, fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: '#fff', lineHeight: 17 },
+  hintText: { flexShrink: 1, fontFamily: OF.body, fontSize: 13, color: '#fff', lineHeight: 17 },
   error: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 20, marginBottom: 12, paddingVertical: 11, paddingHorizontal: 14, borderRadius: 18, backgroundColor: '#FEF6E4' },
-  errorText: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.warningText },
-  retry: { fontFamily: OF.display, fontSize: 12.5, color: OC.warningText },
+  errorText: { fontFamily: OF.body, fontSize: 13, color: OC.warningText },
+  retry: { fontFamily: OF.display, fontSize: 13, color: OC.warningText },
 });

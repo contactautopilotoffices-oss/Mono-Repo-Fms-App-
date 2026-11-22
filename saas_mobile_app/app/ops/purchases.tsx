@@ -112,9 +112,9 @@ export default function OpsPurchasesScreen() {
 const s = StyleSheet.create({
   card: { padding: 16, borderRadius: 22, gap: 8 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { fontFamily: OF.display, fontSize: 15.5, color: OC.text },
-  meta: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.textMuted },
+  title: { fontFamily: OF.display, fontSize: 16, color: OC.text },
+  meta: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted },
   amount: { fontFamily: OF.display, fontSize: 16, color: OC.text },
   pill: { backgroundColor: '#FEF2F2', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
-  pillText: { fontFamily: OF.display, fontSize: 10.5, color: OC.errorText, letterSpacing: 0.4 },
+  pillText: { fontFamily: OF.display, fontSize: 11, color: OC.errorText, letterSpacing: 0.4 },
 });

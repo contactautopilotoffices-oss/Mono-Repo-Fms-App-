@@ -135,7 +135,7 @@ export default function InvoiceReview({ orgId, invoiceId, onClose, onChanged }: 
             {inv.extraction_status === 'failed' && <Pill tone="red">Could not read</Pill>}
             {inv.corrected_at && <Pill tone="blue">Corrected by a person</Pill>}
           </View>
-          {!!d.po?.vendor_name && <Text style={{ color: p.muted, fontSize: 12, marginBottom: 8 }}>{d.po.vendor_name}</Text>}
+          {!!d.po?.vendor_name && <Text style={{ color: p.muted, fontFamily: 'Urbanist-Regular', fontSize: 12, marginBottom: 8 }}>{d.po.vendor_name}</Text>}
           {doc?.signed_url ? <SmallBtn icon="open-outline" label="Open original" onPress={() => WebBrowser.openBrowserAsync(doc.signed_url).catch(() => {})} style={{ alignSelf: 'flex-start', marginBottom: 10 }} /> : null}
 
           {inFlight && d.summary && <StepProgress stage={d.summary.stage} />}
@@ -145,8 +145,8 @@ export default function InvoiceReview({ orgId, invoiceId, onClose, onChanged }: 
             ) : (
               <Note tone="amber">
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}><Ionicons name="warning" size={16} color={t(WARN)} /><Text style={{ color: t(WARN), fontWeight: '800', marginLeft: 6, flex: 1 }}>{d.summary.headline}</Text></View>
-                {d.summary.reasons.map((r) => <Text key={r} style={{ color: p.text, fontSize: 13, marginTop: 4 }}>· {r}</Text>)}
-                {d.summary.next ? <Text style={{ color: t(WARN), fontSize: 12, fontWeight: '700', marginTop: 6 }}>{d.summary.next}</Text> : null}
+                {d.summary.reasons.map((r) => <Text key={r} style={{ color: p.text, fontFamily: 'Urbanist-Regular', fontSize: 13, marginTop: 4 }}>· {r}</Text>)}
+                {d.summary.next ? <Text style={{ color: t(WARN), fontFamily: 'Urbanist-Bold', fontSize: 12, marginTop: 6 }}>{d.summary.next}</Text> : null}
               </Note>
             )
           )}
@@ -156,7 +156,7 @@ export default function InvoiceReview({ orgId, invoiceId, onClose, onChanged }: 
 
           {/* checks */}
           <SectionTitle style={{ marginTop: 6 }}>Checks against the PO</SectionTitle>
-          {!d.rules.length && <Text style={{ color: p.muted, fontSize: 13, marginBottom: 10 }}>{reading ? 'Waiting for the invoice to be read…' : 'No checks have run yet.'}</Text>}
+          {!d.rules.length && <Text style={{ color: p.muted, fontFamily: 'Urbanist-Regular', fontSize: 13, marginBottom: 10 }}>{reading ? 'Waiting for the invoice to be read…' : 'No checks have run yet.'}</Text>}
           {d.rules.length > 0 && (
             <View style={{ marginLeft: 11, borderLeftWidth: 2, borderLeftColor: p.border, marginBottom: 12 }}>
               {steps.map((st, i) => {
@@ -164,21 +164,21 @@ export default function InvoiceReview({ orgId, invoiceId, onClose, onChanged }: 
                 return (
                   <View key={st.code} style={{ paddingLeft: 18, paddingBottom: 12 }}>
                     <View style={{ position: 'absolute', left: -13, top: 0, width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: bg || p.sheet, borderWidth: bg ? 0 : 1, borderColor: p.border }}>
-                      <Text style={{ color: bg ? '#FFF' : p.muted, fontSize: 11, fontWeight: '800' }}>{st.state === 'pass' ? '✓' : st.state === 'fail' ? '✗' : st.state === 'unknown' ? '?' : i + 1}</Text>
+                      <Text style={{ color: bg ? '#FFF' : p.muted, fontFamily: 'Urbanist-Bold', fontSize: 11 }}>{st.state === 'pass' ? '✓' : st.state === 'fail' ? '✗' : st.state === 'unknown' ? '?' : i + 1}</Text>
                     </View>
-                    <Text style={{ fontSize: 13, color: st.state === 'pass' || st.state === 'none' ? p.subtext : p.text, fontWeight: st.state === 'pass' || st.state === 'none' ? '400' : '800', marginTop: 3 }}>
+                    <Text style={{ fontFamily: st.state === 'pass' || st.state === 'none' ? 'Urbanist-Regular' : 'Urbanist-Bold', fontSize: 13, color: st.state === 'pass' || st.state === 'none' ? p.subtext : p.text, marginTop: 3 }}>
                       {st.label}
-                      {st.state === 'pass' ? <Text style={{ color: t(SUCCESS), fontSize: 11 }}>  ok</Text> : null}
-                      {st.state === 'none' ? <Text style={{ color: p.muted, fontSize: 11 }}>  not checked</Text> : null}
-                      {st.resolved > 0 ? <Text style={{ color: t(INFO), fontSize: 11 }}>  {st.resolved} resolved by a person</Text> : null}
+                      {st.state === 'pass' ? <Text style={{ color: t(SUCCESS), fontFamily: 'Urbanist-Regular', fontSize: 11 }}>  ok</Text> : null}
+                      {st.state === 'none' ? <Text style={{ color: p.muted, fontFamily: 'Urbanist-Regular', fontSize: 11 }}>  not checked</Text> : null}
+                      {st.resolved > 0 ? <Text style={{ color: t(INFO), fontFamily: 'Urbanist-Regular', fontSize: 11 }}>  {st.resolved} resolved by a person</Text> : null}
                     </Text>
                     {st.state !== 'pass' && st.state !== 'none' && st.rows.map((r) => {
                       const canResolve = !finished && !r.resolved_at && (r.severity === 'blocking' || r.rule_code === 'DUPLICATE_CHECK' ? d.caps.can_resolve_blocking : d.caps.can_resolve_soft);
                       return (
                         <View key={r.id} style={{ marginTop: 6 }}>
-                          <Text style={{ color: p.text, fontSize: 13 }}>
+                          <Text style={{ color: p.text, fontFamily: 'Urbanist-Regular', fontSize: 13 }}>
                             {reasonFor(r)}
-                            {r.resolved_at ? <Text style={{ color: t(INFO), fontSize: 12 }}> · resolved: {r.resolution_note}</Text> : null}
+                            {r.resolved_at ? <Text style={{ color: t(INFO), fontFamily: 'Urbanist-Regular', fontSize: 12 }}> · resolved: {r.resolution_note}</Text> : null}
                           </Text>
                           {canResolve && (resolving === r.id ? (
                             <View style={{ marginTop: 6 }}>
@@ -200,7 +200,7 @@ export default function InvoiceReview({ orgId, invoiceId, onClose, onChanged }: 
 
           {/* values */}
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-            <Text onPress={() => setShowValues((v) => !v)} style={{ color: p.text, fontSize: 14, fontWeight: '800' }}>
+            <Text onPress={() => setShowValues((v) => !v)} style={{ color: p.text, fontFamily: 'Urbanist-Bold', fontSize: 14 }}>
               <Ionicons name={showValues || editing ? 'chevron-up' : 'chevron-down'} size={14} color={p.text} /> What the invoice says
             </Text>
             {!editing && !finished && d.caps.can_resolve_soft && <SmallBtn icon="pencil" label="Edit values" disabled={reading} onPress={() => { setShowValues(true); startEdit(); }} />}
@@ -209,8 +209,8 @@ export default function InvoiceReview({ orgId, invoiceId, onClose, onChanged }: 
             <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
               {HEADER_FIELDS.map(([k, l, ty]) => (
                 <View key={k} style={{ width: '50%', paddingRight: 8, marginBottom: 8 }}>
-                  <Text style={{ color: p.muted, fontSize: 11 }}>{l}</Text>
-                  <Text style={{ color: p.text, fontSize: 13, fontWeight: '600' }}>{ty === 'number' ? inr(inv[k]) : ty === 'date' ? shortDate(inv[k]) : inv[k] ?? '—'}</Text>
+                  <Text style={{ color: p.muted, fontFamily: 'Urbanist-Regular', fontSize: 11 }}>{l}</Text>
+                  <Text style={{ color: p.text, fontFamily: 'Urbanist-SemiBold', fontSize: 13 }}>{ty === 'number' ? inr(inv[k]) : ty === 'date' ? shortDate(inv[k]) : inv[k] ?? '—'}</Text>
                 </View>
               ))}
             </View>
@@ -225,11 +225,11 @@ export default function InvoiceReview({ orgId, invoiceId, onClose, onChanged }: 
                   </View>
                 ))}
               </View>
-              <Text style={{ color: p.subtext, fontSize: 12, fontWeight: '700', marginBottom: 6 }}>Lines</Text>
+              <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Bold', fontSize: 12, marginBottom: 6 }}>Lines</Text>
               {lines.map((l, i) => (
                 <View key={i} style={{ borderWidth: 1, borderColor: p.border, borderRadius: 12, padding: 10, marginBottom: 8 }}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                    <Text style={{ color: p.muted, fontSize: 11, fontWeight: '700' }}>Line {i + 1}</Text>
+                    <Text style={{ color: p.muted, fontFamily: 'Urbanist-Bold', fontSize: 11 }}>Line {i + 1}</Text>
                     <SmallBtn icon="close" color={DANGER} onPress={() => setLines((ls) => ls.filter((_, j) => j !== i))} />
                   </View>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4 }}>
@@ -257,13 +257,13 @@ export default function InvoiceReview({ orgId, invoiceId, onClose, onChanged }: 
                 const po = d.po_lines.find((x) => x.id === l.po_line_item_id);
                 return (
                   <View key={l.id} style={{ borderTopWidth: 1, borderTopColor: p.border, paddingVertical: 8 }}>
-                    <Text style={{ color: p.text, fontSize: 13 }}>{l.line_no}. {l.description}</Text>
+                    <Text style={{ color: p.text, fontFamily: 'Urbanist-Regular', fontSize: 13 }}>{l.line_no}. {l.description}</Text>
                     <View style={[s.row, { marginTop: 4 }]}>
                       {l.po_line_item_id
-                        ? <Text style={{ color: p.subtext, fontSize: 12, flex: 1 }}>{poLineName.get(l.po_line_item_id)} <Text style={{ color: p.muted }}>({fmt(po?.quantity)} @ {fmt(po?.rate)})</Text></Text>
+                        ? <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, flex: 1 }}>{poLineName.get(l.po_line_item_id)} <Text style={{ color: p.muted }}>({fmt(po?.quantity)} @ {fmt(po?.rate)})</Text></Text>
                         : <Pill tone="amber">Not matched</Pill>}
                     </View>
-                    <Text style={{ color: p.subtext, fontSize: 12, marginTop: 2 }}>Qty {fmt(l.quantity)} · Rate {fmt(l.unit_rate)} · Total {inr(l.line_total)}</Text>
+                    <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 2 }}>Qty {fmt(l.quantity)} · Rate {fmt(l.unit_rate)} · Total {inr(l.line_total)}</Text>
                   </View>
                 );
               })}
@@ -273,19 +273,19 @@ export default function InvoiceReview({ orgId, invoiceId, onClose, onChanged }: 
           {/* history */}
           {(d.history.length > 0 || d.events.length > 0) && (
             <View style={{ marginTop: 6, marginBottom: 8 }}>
-              <Text onPress={() => setShowAudit((v) => !v)} style={{ color: p.subtext, fontSize: 12, fontWeight: '800' }}>
+              <Text onPress={() => setShowAudit((v) => !v)} style={{ color: p.subtext, fontFamily: 'Urbanist-Bold', fontSize: 12 }}>
                 <Ionicons name={showAudit ? 'chevron-up' : 'chevron-down'} size={13} color={p.subtext} /> History and audit trail
               </Text>
               {showAudit && (
                 <View style={{ marginTop: 8 }}>
                   {d.history.length > 0 && (
                     <View style={{ marginBottom: 8 }}>
-                      <Text style={{ color: p.muted, fontSize: 11, fontWeight: '700', marginBottom: 4 }}>Earlier checks that did not pass (kept on record)</Text>
-                      {d.history.slice(0, 30).map((r) => <Text key={r.id} style={{ color: p.subtext, fontSize: 12, marginBottom: 2 }}>{shortDate(r.created_at)} · {RULE_LABELS[r.rule_code] ?? r.rule_code}: {r.explanation}</Text>)}
+                      <Text style={{ color: p.muted, fontFamily: 'Urbanist-Bold', fontSize: 11, marginBottom: 4 }}>Earlier checks that did not pass (kept on record)</Text>
+                      {d.history.slice(0, 30).map((r) => <Text key={r.id} style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginBottom: 2 }}>{shortDate(r.created_at)} · {RULE_LABELS[r.rule_code] ?? r.rule_code}: {r.explanation}</Text>)}
                     </View>
                   )}
                   {d.events.map((e) => (
-                    <Text key={e.id} style={{ color: p.subtext, fontSize: 12, marginBottom: 2 }}>
+                    <Text key={e.id} style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginBottom: 2 }}>
                       {dateTime(e.created_at)} · <Text style={{ fontWeight: '800' }}>{label(e.event_type)}</Text> · {e.actor_name ?? (e.event_type.startsWith('invoice_submitted') ? 'Vendor' : 'System')}{e.actor_role ? ` (${e.actor_role})` : ''}
                     </Text>
                   ))}
@@ -319,7 +319,7 @@ export default function InvoiceReview({ orgId, invoiceId, onClose, onChanged }: 
                   {busy ? <ActivityIndicator color={ACCENT} /> : null}
                 </View>
               )}
-              {d.caps.can_accept && inv.match_status !== 'matched' && !reading && <Text style={{ color: p.muted, fontSize: 12, marginTop: 8 }}>Accept unlocks once every open check is resolved or corrected.</Text>}
+              {d.caps.can_accept && inv.match_status !== 'matched' && !reading && <Text style={{ color: p.muted, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 8 }}>Accept unlocks once every open check is resolved or corrected.</Text>}
             </View>
           )}
         </View>
@@ -339,9 +339,9 @@ function StepProgress({ stage }: { stage: string }) {
         return (
           <View key={step.key} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: i < STAGE_STEPS.length - 1 ? 8 : 0 }}>
             <View style={{ width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: done ? SUCCESS : current ? ACCENT : 'transparent', borderWidth: done || current ? 0 : 1, borderColor: p.border }}>
-              {done ? <Text style={{ color: '#FFF', fontSize: 11, fontWeight: '800' }}>✓</Text> : current ? <ActivityIndicator size="small" color="#FFF" style={{ transform: [{ scale: 0.6 }] }} /> : <Text style={{ color: p.muted, fontSize: 11, fontWeight: '800' }}>{i + 1}</Text>}
+              {done ? <Text style={{ color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 11 }}>✓</Text> : current ? <ActivityIndicator size="small" color="#FFF" style={{ transform: [{ scale: 0.6 }] }} /> : <Text style={{ color: p.muted, fontFamily: 'Urbanist-Bold', fontSize: 11 }}>{i + 1}</Text>}
             </View>
-            <Text style={{ marginLeft: 8, fontSize: 12, color: current ? p.text : done ? p.subtext : p.muted, fontWeight: current ? '800' : '400' }}>{step.label}</Text>
+            <Text style={{ marginLeft: 8, fontFamily: current ? 'Urbanist-Bold' : 'Urbanist-Regular', fontSize: 12, color: current ? p.text : done ? p.subtext : p.muted }}>{step.label}</Text>
           </View>
         );
       })}

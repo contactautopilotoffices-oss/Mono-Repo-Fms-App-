@@ -29,6 +29,6 @@ export default function DieselScreenHeader({
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingBottom: 12, borderBottomWidth: 1 },
   back: { width: 38, height: 38, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  title: { fontSize: 18, fontFamily: 'Poppins-Bold' },
+  title: { fontSize: 18, fontFamily: 'Poppins-SemiBold' },
   subtitle: { fontSize: 12, fontFamily: 'Urbanist-Medium' },
 });

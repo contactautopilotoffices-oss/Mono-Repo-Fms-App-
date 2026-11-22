@@ -588,14 +588,14 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   retakeBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: 'rgba(244,63,94,0.25)', backgroundColor: 'rgba(244,63,94,0.1)', marginBottom: 12 },
-  retakeTitle: { fontSize: 11, fontFamily: 'Poppins-Bold', color: '#f43f5e', letterSpacing: 0.5 },
-  retakeSub: { fontSize: 9, fontFamily: 'Urbanist-Bold', color: '#f43f5e', opacity: 0.8 },
-  retakeDate: { fontSize: 10, fontFamily: 'Poppins-Bold', color: '#f43f5e', opacity: 0.7 },
+  retakeTitle: { fontSize: 11, fontFamily: 'Poppins-SemiBold', color: '#f43f5e', letterSpacing: 0.5 },
+  retakeSub: { fontSize: 10, fontFamily: 'Urbanist-Bold', color: '#f43f5e', opacity: 0.8 },
+  retakeDate: { fontSize: 10, fontFamily: 'Poppins-SemiBold', color: '#f43f5e', opacity: 0.7 },
   closingLabelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 6, flexWrap: 'wrap' },
   ocrChip: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  ocrChipText: { fontSize: 10, fontFamily: 'Poppins-Bold' },
+  ocrChipText: { fontSize: 10, fontFamily: 'Poppins-SemiBold' },
   pfChip: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 4, paddingVertical: 1, borderRadius: 4, backgroundColor: 'rgba(59,130,246,0.1)' },
-  pfChipText: { fontSize: 9, fontFamily: 'Poppins-Bold', color: '#3b82f6' },
+  pfChipText: { fontSize: 10, fontFamily: 'Poppins-SemiBold', color: '#3b82f6' },
   cameraBtn: { marginLeft: 6, width: 32, height: 32, borderRadius: 8, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   statusText: { fontSize: 11, fontFamily: 'Urbanist-SemiBold', marginTop: 6 },
   saveErrorRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: 'rgba(239,68,68,0.25)', backgroundColor: 'rgba(239,68,68,0.08)', marginBottom: 12 },
@@ -636,7 +636,7 @@ const styles = StyleSheet.create({
   },
   meterName: {
     fontSize: 18,
-    fontFamily: 'Poppins-Bold',
+    fontFamily: 'Poppins-SemiBold',
     lineHeight: 22,
   },
   meterMeta: {
@@ -681,7 +681,7 @@ const styles = StyleSheet.create({
   },
   openingVal: {
     fontSize: 18,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: 'Poppins-SemiBold',
   },
   unitText: {
     fontSize: 11,
@@ -699,7 +699,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 14,
     fontSize: 18,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: 'Poppins-SemiBold',
   },
   closingRight: {
     position: 'absolute',
@@ -728,11 +728,11 @@ const styles = StyleSheet.create({
   },
   previewMult: {
     fontSize: 11,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: 'Urbanist-Medium',
   },
   previewVal: {
     fontSize: 24,
-    fontFamily: 'Poppins-Black',
+    fontFamily: 'Poppins-SemiBold',
   },
   previewValUnit: {
     fontSize: 12,
@@ -754,7 +754,7 @@ const styles = StyleSheet.create({
   },
   saveButtonText: {
     fontSize: 16,
-    fontFamily: 'Poppins-Bold',
+    fontFamily: 'Poppins-SemiBold',
   },
   backHeader: {
     flexDirection: 'row',
@@ -775,7 +775,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     padding: 10,
     fontSize: 15,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: 'Urbanist-Medium',
   },
   totalFactorBox: {
     backgroundColor: 'rgba(59, 130, 246, 0.05)',
@@ -788,7 +788,7 @@ const styles = StyleSheet.create({
   },
   totalFactorVal: {
     fontSize: 20,
-    fontFamily: 'Poppins-Black',
+    fontFamily: 'Poppins-SemiBold',
     marginTop: 4,
   }
 });

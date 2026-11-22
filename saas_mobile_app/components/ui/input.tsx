@@ -47,8 +47,7 @@ export const Input: React.FC<InputProps> = ({
 
 const styles = StyleSheet.create({
   label: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 12,
     color: '#1D1D1F',
     marginBottom: 6,
     letterSpacing: -0.12,
@@ -60,7 +59,7 @@ const styles = StyleSheet.create({
     borderColor: '#E8E8ED',
     backgroundColor: '#FFFFFF',
     paddingHorizontal: 12,
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
     color: '#1D1D1F',
   },
   focused: {
@@ -74,7 +73,7 @@ const styles = StyleSheet.create({
     borderColor: '#FF3B30',
   },
   errorText: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     color: '#FF3B30',
     marginTop: 4,
   },

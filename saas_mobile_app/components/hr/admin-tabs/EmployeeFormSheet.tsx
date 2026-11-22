@@ -369,10 +369,10 @@ const styles = StyleSheet.create({
   row2: { flexDirection: 'row', gap: 10 },
   chips: { gap: 8, paddingVertical: 2 },
   wrapChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  note: { fontSize: 12, lineHeight: 17 },
+  note: { fontFamily: 'Urbanist-Regular', fontSize: 12, lineHeight: 17 },
   accountBox: { borderWidth: 1, borderRadius: 12, padding: 12, gap: 12 },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  switchTitle: { fontSize: 14, fontWeight: '700' },
+  switchTitle: { fontFamily: 'Urbanist-Bold', fontSize: 14 },
   saveBtn: { borderRadius: 12, paddingVertical: 14, alignItems: 'center', justifyContent: 'center', minHeight: 48 },
-  saveText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  saveText: { color: '#FFFFFF', fontFamily: 'Urbanist-Bold', fontSize: 15 },
 });

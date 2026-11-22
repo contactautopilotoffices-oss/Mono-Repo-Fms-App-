@@ -64,15 +64,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   label: {
-    fontSize: 10,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: 'rgba(255,255,255,0.60)',
     letterSpacing: 1.6,
     textTransform: 'uppercase',
   },
   value: {
-    fontSize: 10,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', fontSize: 10,
     color: 'rgba(255,255,255,0.80)',
     letterSpacing: 0.5,
   },

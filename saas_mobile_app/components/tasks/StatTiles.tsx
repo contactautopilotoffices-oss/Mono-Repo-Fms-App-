@@ -52,14 +52,14 @@ export default function StatTiles({ tiles, progress }: { tiles: Tile[]; progress
 
 const styles = StyleSheet.create({
   progress: { flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, padding: 14 },
-  progressText: { fontSize: 13, fontWeight: '600', marginTop: 2 },
+  progressText: { fontFamily: 'Urbanist-SemiBold', fontSize: 13, marginTop: 2 },
   track: { height: 6, borderRadius: 3, marginTop: 8, overflow: 'hidden' },
   fillBar: { height: 6, borderRadius: 3 },
-  pct: { fontSize: 26, fontWeight: '900' },
+  pct: { fontFamily: 'Poppins-SemiBold', fontSize: 26 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   tile: { flexBasis: '47%', flexGrow: 1, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, padding: 12 },
   tileHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  label: { fontSize: 10.5, fontWeight: '800', letterSpacing: 0.8, textTransform: 'uppercase', flexShrink: 1 },
-  value: { fontSize: 26, fontWeight: '900', marginTop: 2 },
+  label: { fontFamily: 'Urbanist-Bold', fontSize: 11, letterSpacing: 0.8, textTransform: 'uppercase', flexShrink: 1 },
+  value: { fontFamily: 'Poppins-SemiBold', fontSize: 26, marginTop: 2 },
 });

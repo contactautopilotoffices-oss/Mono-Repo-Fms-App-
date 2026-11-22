@@ -325,17 +325,17 @@ export default function CatalogManagerTab({ organizationId, propertyId, canManag
         </View>
         <View style={{ flex: 1, marginLeft: 10 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            {item.sort_order ? <Text style={{ color: p.muted, fontSize: 11, fontWeight: '700', marginRight: 6 }}>{item.sort_order}.</Text> : null}
+            {item.sort_order ? <Text style={{ color: p.muted, fontFamily: 'Urbanist-Bold', fontSize: 11, marginRight: 6 }}>{item.sort_order}.</Text> : null}
             <Text style={{ color: p.text, fontWeight: '700', flex: 1 }} numberOfLines={2}>
               {item.name}
             </Text>
           </View>
-          <Text style={{ color: p.subtext, fontSize: 11, marginTop: 2 }} numberOfLines={1}>
+          <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 2 }} numberOfLines={1}>
             {[item.item_code, item.brand, item.unit || 'pcs', item.color_size_details].filter(Boolean).join(' · ')}
           </Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4 }}>
             <Ionicons name={assigned.length === 0 ? 'globe-outline' : 'business-outline'} size={11} color={assigned.length === 0 ? ACCENT : INFO} />
-            <Text style={{ color: p.subtext, fontSize: 10, marginLeft: 4 }} numberOfLines={1}>
+            <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 10, marginLeft: 4 }} numberOfLines={1}>
               {assigned.length === 0
                 ? 'All properties'
                 : assigned.length === 1
@@ -355,13 +355,13 @@ export default function CatalogManagerTab({ organizationId, propertyId, canManag
     <View style={{ paddingBottom: 6 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
         <View style={{ flex: 1 }}>
-          <Text style={{ color: p.text, fontSize: 20, fontWeight: '800' }}>Manage Items</Text>
-          <Text style={{ color: p.subtext, fontSize: 12 }}>Standard requisition item master</Text>
+          <Text style={{ color: p.text, fontFamily: 'Poppins-SemiBold', fontSize: 20 }}>Manage Items</Text>
+          <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12 }}>Standard requisition item master</Text>
         </View>
         {!canManage && (
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <Ionicons name="lock-closed-outline" size={12} color={p.subtext} />
-            <Text style={{ color: p.subtext, fontSize: 11, marginLeft: 4 }}>View only</Text>
+            <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11, marginLeft: 4 }}>View only</Text>
           </View>
         )}
       </View>
@@ -449,12 +449,12 @@ export default function CatalogManagerTab({ organizationId, propertyId, canManag
         accessibilityRole="button"
       >
         <Ionicons name="options-outline" size={14} color={moreFilterCount > 0 ? ACCENT : p.subtext} />
-        <Text style={{ color: moreFilterCount > 0 ? ACCENT : p.subtext, fontSize: 12, fontWeight: '700', marginLeft: 6 }}>
+        <Text style={{ color: moreFilterCount > 0 ? ACCENT : p.subtext, fontFamily: 'Urbanist-Bold', fontSize: 12, marginLeft: 6 }}>
           More filters{moreFilterCount > 0 ? ` (${moreFilterCount})` : ''}
         </Text>
         <Ionicons name={showMore ? 'chevron-up' : 'chevron-down'} size={14} color={p.subtext} style={{ marginLeft: 4 }} />
         {moreFilterCount > 0 ? (
-          <Text style={{ color: p.subtext, fontSize: 12, marginLeft: 12, textDecorationLine: 'underline' }} onPress={resetMoreFilters}>
+          <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginLeft: 12, textDecorationLine: 'underline' }} onPress={resetMoreFilters}>
             Reset
           </Text>
         ) : null}
@@ -516,7 +516,7 @@ export default function CatalogManagerTab({ organizationId, propertyId, canManag
         </View>
       )}
 
-      <Text style={{ color: p.subtext, fontSize: 11, marginTop: 4 }}>
+      <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 4 }}>
         {visible.length} item{visible.length === 1 ? '' : 's'}
         {canManage && !selectionMode ? ' · Long-press to select several' : ''}
       </Text>

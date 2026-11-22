@@ -102,14 +102,14 @@ export default function PoOrderedItems({ orgId, poId }: { orgId: string; poId: s
 }
 
 const st = StyleSheet.create({
-  meta: { fontSize: 11 },
-  body: { fontSize: 13, paddingVertical: 8 },
-  small: { fontSize: 12, lineHeight: 17 },
-  tiny: { fontSize: 11, marginTop: 2 },
-  link: { fontSize: 12, fontWeight: '800', marginTop: 6, marginBottom: 4 },
+  meta: { fontFamily: 'Urbanist-Regular', fontSize: 11 },
+  body: { fontFamily: 'Urbanist-Regular', fontSize: 13, paddingVertical: 8 },
+  small: { fontFamily: 'Urbanist-Regular', fontSize: 12, lineHeight: 17 },
+  tiny: { fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 2 },
+  link: { fontFamily: 'Urbanist-Bold', fontSize: 12, marginTop: 6, marginBottom: 4 },
   line: { paddingVertical: 9 },
   lineTop: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
-  name: { fontSize: 13, fontWeight: '700', flex: 1 },
-  amount: { fontSize: 13, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  name: { fontFamily: 'Urbanist-Bold', fontSize: 13, flex: 1 },
+  amount: { fontFamily: 'Urbanist-Bold', fontSize: 13, fontVariant: ['tabular-nums'] },
   foot: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 8, marginTop: 4, gap: 2 },
 });

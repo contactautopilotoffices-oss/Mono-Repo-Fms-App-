@@ -677,7 +677,6 @@ const styles = StyleSheet.create({
   },
   backBtnText: {
     fontSize: 16,
-    fontWeight: '600',
     fontFamily: 'Urbanist-SemiBold',
   },
 
@@ -697,7 +696,6 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 26,
-    fontWeight: '800',
     fontFamily: 'Urbanist-Bold',
     marginBottom: 6,
     textAlign: 'center',
@@ -754,13 +752,11 @@ const styles = StyleSheet.create({
   phraseNumText: {
     color: '#fff',
     fontSize: 13,
-    fontWeight: '700',
     fontFamily: 'Urbanist-Bold',
   },
   phraseText: {
     flex: 1,
     fontSize: 15,
-    fontWeight: '600',
     fontFamily: 'Urbanist-SemiBold',
     lineHeight: 22,
   },
@@ -781,7 +777,6 @@ const styles = StyleSheet.create({
   errorBannerText: {
     flex: 1,
     fontSize: 13,
-    fontWeight: '600',
     fontFamily: 'Urbanist-SemiBold',
   },
 
@@ -818,7 +813,6 @@ const styles = StyleSheet.create({
   },
   statusLabel: {
     fontSize: 17,
-    fontWeight: '700',
     fontFamily: 'Urbanist-Bold',
     marginBottom: 4,
   },
@@ -857,7 +851,6 @@ const styles = StyleSheet.create({
   },
   successTitle: {
     fontSize: 28,
-    fontWeight: '800',
     fontFamily: 'Urbanist-Bold',
     marginBottom: 8,
     textAlign: 'center',
@@ -887,7 +880,6 @@ const styles = StyleSheet.create({
   continueButtonText: {
     color: '#fff',
     fontSize: 17,
-    fontWeight: '700',
     fontFamily: 'Urbanist-Bold',
   },
 
@@ -902,7 +894,6 @@ const styles = StyleSheet.create({
   },
   errorTitle: {
     fontSize: 24,
-    fontWeight: '800',
     fontFamily: 'Urbanist-Bold',
     marginBottom: 8,
     textAlign: 'center',
@@ -930,7 +921,6 @@ const styles = StyleSheet.create({
   },
   retryButtonText: {
     fontSize: 15,
-    fontWeight: '700',
     fontFamily: 'Urbanist-Bold',
   },
   skipButton: {
@@ -953,7 +943,6 @@ const styles = StyleSheet.create({
   },
   submitTitle: {
     fontSize: 24,
-    fontWeight: '800',
     fontFamily: 'Urbanist-Bold',
     marginBottom: 8,
   },

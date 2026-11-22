@@ -1522,7 +1522,7 @@ function PPMScreen() {
               setEditVendorContact("");
             }}
           >
-            <Text style={{ color: colors.textSecondary, fontFamily: "Urbanist-Bold" }}>
+            <Text style={{ color: colors.textSecondary, fontFamily: 'Urbanist-Bold' }}>
               Enter Vendor Manually
             </Text>
           </TouchableOpacity>
@@ -2584,7 +2584,7 @@ function PPMScreen() {
                               marginLeft: 10,
                               color: colors.text,
                               flex: 1,
-                              fontFamily: "Urbanist-Medium",
+                              fontFamily: 'Urbanist-Medium',
                             }}
                           >
                             {doc.label}
@@ -2614,7 +2614,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 16,
   },
-  loadingText: { fontSize: 14, fontFamily: "Urbanist-Medium" },
+  loadingText: { fontSize: 14, fontFamily: 'Urbanist-Medium' },
 
   header: {
     paddingHorizontal: 20,
@@ -2637,13 +2637,13 @@ const styles = StyleSheet.create({
   headerTitleWrap: { flex: 1, marginLeft: 16 },
   headerTitleMain: {
     fontSize: 22,
-    fontFamily: "Poppins-Bold",
+    fontFamily: 'Poppins-SemiBold',
     letterSpacing: -0.5,
     color: "#FFFFFF",
   },
   headerSubtitleMain: {
     fontSize: 12,
-    fontFamily: "Urbanist-Medium",
+    fontFamily: 'Urbanist-Medium',
     marginTop: 2,
   },
   headerAddBtn: {
@@ -2663,7 +2663,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 24,
   },
-  tabText: { fontSize: 13, fontFamily: "Urbanist-Bold" },
+  tabText: { fontSize: 13, fontFamily: 'Urbanist-Bold' },
   badge: {
     backgroundColor: "#EF6B6B",
     borderRadius: 10,
@@ -2673,7 +2673,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 4,
   },
-  badgeText: { color: "#FFFFFF", fontSize: 10, fontFamily: "Urbanist-Bold" },
+  badgeText: { color: "#FFFFFF", fontSize: 10, fontFamily: 'Urbanist-Bold' },
 
   // Calendar
   calendarContent: { padding: 16, paddingBottom: 100 },
@@ -2692,7 +2692,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  monthNavTitle: { fontSize: 18, fontFamily: "Poppins-Bold" },
+  monthNavTitle: { fontSize: 18, fontFamily: 'Poppins-SemiBold' },
 
   calendarCard: { borderRadius: 16, borderWidth: 1, padding: 12 },
   calendarDayHeaderRow: { flexDirection: "row", marginBottom: 8 },
@@ -2700,7 +2700,7 @@ const styles = StyleSheet.create({
     flex: 1,
     textAlign: "center",
     fontSize: 11,
-    fontFamily: "Urbanist-Bold",
+    fontFamily: 'Urbanist-Bold',
     textTransform: "uppercase",
   },
   calendarGrid: { flexDirection: "row", flexWrap: "wrap" },
@@ -2716,7 +2716,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  calendarDayText: { fontSize: 14, fontFamily: "Urbanist-Medium" },
+  calendarDayText: { fontSize: 14, fontFamily: 'Urbanist-Medium' },
   calendarDotsRow: {
     flexDirection: "row",
     gap: 3,
@@ -2735,12 +2735,12 @@ const styles = StyleSheet.create({
   },
   legendItem: { flexDirection: "row", alignItems: "center", gap: 6 },
   legendDot: { width: 8, height: 8, borderRadius: 4 },
-  legendText: { fontSize: 11, fontFamily: "Urbanist-Medium" },
+  legendText: { fontSize: 11, fontFamily: 'Urbanist-Medium' },
 
   dayDetailSection: { marginTop: 8 },
   dayDetailTitle: {
     fontSize: 16,
-    fontFamily: "Poppins-Bold",
+    fontFamily: 'Poppins-SemiBold',
     marginBottom: 12,
   },
   emptyDay: {
@@ -2752,7 +2752,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     paddingVertical: 24,
   },
-  emptyDayText: { fontSize: 13, fontFamily: "Urbanist-Medium" },
+  emptyDayText: { fontSize: 13, fontFamily: 'Urbanist-Medium' },
 
   overdueAlert: { marginTop: 16, borderRadius: 12, padding: 12 },
   overdueAlertHeader: {
@@ -2761,14 +2761,14 @@ const styles = StyleSheet.create({
     gap: 8,
     marginBottom: 8,
   },
-  overdueAlertTitle: { fontSize: 13, fontFamily: "Urbanist-Bold" },
+  overdueAlertTitle: { fontSize: 13, fontFamily: 'Urbanist-Bold' },
   overdueItem: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     paddingVertical: 6,
   },
-  overdueItemText: { fontSize: 13, fontFamily: "Urbanist-Medium", flex: 1 },
+  overdueItemText: { fontSize: 13, fontFamily: 'Urbanist-Medium', flex: 1 },
 
   listContent: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 100 },
   overdueBanner: {
@@ -2779,7 +2779,7 @@ const styles = StyleSheet.create({
     padding: 10,
     marginBottom: 12,
   },
-  overdueBannerText: { fontSize: 12, fontFamily: "Urbanist-Bold" },
+  overdueBannerText: { fontSize: 12, fontFamily: 'Urbanist-Bold' },
   emptyState: {
     flex: 1,
     alignItems: "center",
@@ -2787,9 +2787,9 @@ const styles = StyleSheet.create({
     paddingTop: 60,
     gap: 12,
   },
-  emptyTitle: { fontSize: 16, fontFamily: "Poppins-Bold" },
+  emptyTitle: { fontSize: 16, fontFamily: 'Poppins-SemiBold' },
   createBtn: { paddingHorizontal: 20, paddingVertical: 10, borderRadius: 10 },
-  createBtnText: { color: "#FFFFFF", fontSize: 13, fontFamily: "Poppins-Bold" },
+  createBtnText: { color: "#FFFFFF", fontSize: 13, fontFamily: 'Poppins-SemiBold' },
 
   scheduleCard: {
     flexDirection: "row",
@@ -2809,13 +2809,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   scheduleCardContent: { flex: 1 },
-  scheduleName: { fontSize: 14, fontFamily: "Poppins-Bold", marginBottom: 2 },
-  scheduleMeta: { fontSize: 11, fontFamily: "Urbanist-Regular" },
+  scheduleName: { fontSize: 14, fontFamily: 'Poppins-SemiBold', marginBottom: 2 },
+  scheduleMeta: { fontSize: 11, fontFamily: 'Urbanist-Regular' },
   scheduleCardRight: { flexDirection: "row", alignItems: "center", gap: 8 },
   statusBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
   statusBadgeText: {
-    fontSize: 9,
-    fontFamily: "Urbanist-Bold",
+    fontSize: 10,
+    fontFamily: 'Urbanist-Bold',
     letterSpacing: 0.5,
   },
 
@@ -2839,17 +2839,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   contractContent: { flex: 1 },
-  contractAsset: { fontSize: 15, fontFamily: "Poppins-Bold", marginBottom: 2 },
-  contractVendor: { fontSize: 11, fontFamily: "Urbanist-Regular" },
+  contractAsset: { fontSize: 15, fontFamily: 'Poppins-SemiBold', marginBottom: 2 },
+  contractVendor: { fontSize: 11, fontFamily: 'Urbanist-Regular' },
   contractDates: { flexDirection: "row", alignItems: "center" },
   dateItem: { flex: 1, alignItems: "center" },
   dateLabel: {
-    fontSize: 9,
-    fontFamily: "Urbanist-Medium",
+    fontSize: 10,
+    fontFamily: 'Urbanist-Medium',
     textTransform: "uppercase",
     letterSpacing: 0.3,
   },
-  dateValue: { fontSize: 12, fontFamily: "Poppins-Bold", marginTop: 2 },
+  dateValue: { fontSize: 12, fontFamily: 'Poppins-SemiBold', marginTop: 2 },
   dateDivider: { width: 1, height: 24, backgroundColor: "rgba(0,0,0,0.08)" },
   expiryAlert: {
     flexDirection: "row",
@@ -2860,10 +2860,10 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     marginTop: 10,
   },
-  expiryAlertText: { fontSize: 11, fontFamily: "Urbanist-Bold" },
+  expiryAlertText: { fontSize: 11, fontFamily: 'Urbanist-Bold' },
   contractDesc: {
     fontSize: 11,
-    fontFamily: "Urbanist-Regular",
+    fontFamily: 'Urbanist-Regular',
     marginTop: 8,
     lineHeight: 16,
   },
@@ -2895,11 +2895,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 16,
   },
-  modalTitle: { fontSize: 18, fontFamily: "Poppins-Bold" },
+  modalTitle: { fontSize: 18, fontFamily: 'Poppins-SemiBold' },
   modalBody: { maxHeight: 400 },
   inputLabel: {
     fontSize: 11,
-    fontFamily: "Urbanist-Bold",
+    fontFamily: 'Urbanist-Bold',
     textTransform: "uppercase",
     letterSpacing: 0.5,
     marginBottom: 6,
@@ -2911,7 +2911,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 14,
-    fontFamily: "Urbanist-Regular",
+    fontFamily: 'Urbanist-Regular',
   },
   textArea: { minHeight: 80, textAlignVertical: "top" },
   scheduleTypeRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
@@ -2923,7 +2923,7 @@ const styles = StyleSheet.create({
   },
   typeChipText: {
     fontSize: 12,
-    fontFamily: "Urbanist-Medium",
+    fontFamily: 'Urbanist-Medium',
     textTransform: "capitalize",
   },
   submitBtn: {
@@ -2932,7 +2932,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginTop: 20,
   },
-  submitBtnText: { color: "#FFFFFF", fontSize: 15, fontFamily: "Poppins-Bold" },
+  submitBtnText: { color: "#FFFFFF", fontSize: 15, fontFamily: 'Poppins-SemiBold' },
 
   // Detail sheet
   detailSheet: {
@@ -2956,10 +2956,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   detailHeaderContent: { flex: 1 },
-  detailTitle: { fontSize: 18, fontFamily: "Poppins-Bold" },
+  detailTitle: { fontSize: 18, fontFamily: 'Poppins-SemiBold' },
   detailSubtitle: {
     fontSize: 12,
-    fontFamily: "Urbanist-Regular",
+    fontFamily: 'Urbanist-Regular',
     marginTop: 2,
   },
   detailStatsRow: { flexDirection: "row", gap: 8, marginBottom: 16 },
@@ -2970,14 +2970,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   detailStatLabel: {
-    fontSize: 9,
-    fontFamily: "Urbanist-Medium",
+    fontSize: 10,
+    fontFamily: 'Urbanist-Medium',
     textTransform: "uppercase",
     letterSpacing: 0.3,
   },
   detailStatValue: {
     fontSize: 13,
-    fontFamily: "Poppins-Bold",
+    fontFamily: 'Poppins-SemiBold',
     marginTop: 4,
     textAlign: "center",
   },
@@ -2990,20 +2990,20 @@ const styles = StyleSheet.create({
     padding: 12,
     marginBottom: 10,
   },
-  infoRowText: { fontSize: 13, fontFamily: "Urbanist-Regular", flex: 1 },
+  infoRowText: { fontSize: 13, fontFamily: 'Urbanist-Regular', flex: 1 },
   descBanner: { borderRadius: 10, padding: 12, marginBottom: 10 },
-  descText: { fontSize: 13, fontFamily: "Urbanist-Regular", lineHeight: 20 },
+  descText: { fontSize: 13, fontFamily: 'Urbanist-Regular', lineHeight: 20 },
 
   sectionCard: { borderRadius: 10, padding: 12, marginBottom: 12 },
   sectionLabel: {
-    fontSize: 9,
-    fontFamily: "Urbanist-Bold",
+    fontSize: 10,
+    fontFamily: 'Urbanist-Bold',
     textTransform: "uppercase",
     letterSpacing: 0.5,
     marginBottom: 4,
   },
-  sectionValue: { fontSize: 14, fontFamily: "Poppins-Bold", marginBottom: 2 },
-  sectionSub: { fontSize: 12, fontFamily: "Urbanist-Regular", marginTop: 2 },
+  sectionValue: { fontSize: 14, fontFamily: 'Poppins-SemiBold', marginBottom: 2 },
+  sectionSub: { fontSize: 12, fontFamily: 'Urbanist-Regular', marginTop: 2 },
 
   statusPickerRow: {
     flexDirection: "row",
@@ -3021,7 +3021,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   statusChipDot: { width: 8, height: 8, borderRadius: 4 },
-  statusChipText: { fontSize: 12, fontFamily: "Urbanist-Bold" },
+  statusChipText: { fontSize: 12, fontFamily: 'Urbanist-Bold' },
 
   photoThumbWrap: { marginRight: 10, position: "relative", paddingTop: 8, paddingRight: 8 },
   photoThumb: { width: 80, height: 80, borderRadius: 10 },
@@ -3051,7 +3051,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderStyle: "dashed",
   },
-  uploadBtnText: { fontSize: 14, fontFamily: "Urbanist-Bold" },
+  uploadBtnText: { fontSize: 14, fontFamily: 'Urbanist-Bold' },
 
   verificationBanner: {
     flexDirection: "row",
@@ -3082,6 +3082,6 @@ const styles = StyleSheet.create({
   markCompleteBtnText: {
     color: "#FFFFFF",
     fontSize: 15,
-    fontFamily: "Poppins-Bold",
+    fontFamily: 'Poppins-SemiBold',
   },
 });

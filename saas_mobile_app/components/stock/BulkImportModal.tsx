@@ -279,7 +279,7 @@ export default function BulkImportModal({ visible, onClose, onSuccess, propertyI
                   <Text style={[styles.sectionLabel, { color: colors.text }]}>Add Items</Text>
                   <TouchableOpacity style={[styles.addRowBtn, { borderColor: colors.primary }]} onPress={addManualRow}>
                     <Plus size={16} color={colors.primary} />
-                    <Text style={{ color: colors.primary, fontSize: 13, fontWeight: '600' }}>Add Row</Text>
+                    <Text style={{ color: colors.primary, fontFamily: 'Urbanist-SemiBold', fontSize: 13 }}>Add Row</Text>
                   </TouchableOpacity>
                 </View>
 
@@ -333,7 +333,7 @@ export default function BulkImportModal({ visible, onClose, onSuccess, propertyI
               <View style={[styles.previewSummary, { backgroundColor: colors.surface }]}>
                 <View style={styles.summaryRow}>
                   <Text style={{ color: colors.text }}>Items to import:</Text>
-                  <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 18 }}>{validCount}</Text>
+                  <Text style={{ color: colors.primary, fontFamily: 'Poppins-SemiBold', fontSize: 18 }}>{validCount}</Text>
                 </View>
                 {rows.length > validCount && (
                   <View style={styles.summaryRow}>
@@ -372,10 +372,10 @@ const styles = StyleSheet.create({
   container: { borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '90%' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, borderBottomWidth: 1 },
   headerIcon: { width: 36, height: 36, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
-  headerTitle: { fontSize: 17, fontWeight: '600' },
+  headerTitle: { fontFamily: 'Urbanist-SemiBold', fontSize: 17 },
   tabs: { flexDirection: 'row', padding: 16, gap: 12 },
   tab: { flex: 1, paddingVertical: 10, borderRadius: 10, alignItems: 'center' },
-  tabText: { fontSize: 14, fontWeight: '600' },
+  tabText: { fontFamily: 'Urbanist-SemiBold', fontSize: 14 },
   content: { paddingHorizontal: 16, maxHeight: 400 },
   csvSection: { gap: 12 },
   templateLink: { fontSize: 13, marginBottom: 8 },
@@ -383,16 +383,16 @@ const styles = StyleSheet.create({
   templateText: { fontSize: 11, fontFamily: 'monospace' },
   csvInput: { borderWidth: 1, borderRadius: 12, padding: 14, fontSize: 13, minHeight: 120, textAlignVertical: 'top' },
   previewBtn: { paddingVertical: 12, borderRadius: 10, alignItems: 'center' },
-  previewBtnText: { color: '#fff', fontSize: 14, fontWeight: '600' },
+  previewBtnText: { color: '#fff', fontFamily: 'Urbanist-SemiBold', fontSize: 14 },
   manualSection: { gap: 12 },
   manualHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  sectionLabel: { fontSize: 14, fontWeight: '600' },
+  sectionLabel: { fontFamily: 'Urbanist-SemiBold', fontSize: 14 },
   addRowBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1 },
   emptyState: { padding: 24, alignItems: 'center' },
   emptyText: { fontSize: 14, textAlign: 'center' },
   rowCard: { padding: 12, borderRadius: 12, borderWidth: 1, marginBottom: 8 },
   rowHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  rowNumber: { fontSize: 12, fontWeight: '600' },
+  rowNumber: { fontFamily: 'Urbanist-SemiBold', fontSize: 12 },
   rowInput: { borderWidth: 1, borderRadius: 8, padding: 10, fontSize: 14, marginBottom: 6 },
   rowInputSmall: { flex: 1, borderWidth: 1, borderRadius: 8, padding: 10, fontSize: 13 },
   rowFields: { flexDirection: 'row', gap: 8 },
@@ -401,7 +401,7 @@ const styles = StyleSheet.create({
   summaryRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },
   footer: { flexDirection: 'row', gap: 12, padding: 16 },
   cancelBtn: { flex: 1, paddingVertical: 14, borderRadius: 12, borderWidth: 1, alignItems: 'center' },
-  cancelText: { fontSize: 15, fontWeight: '600' },
+  cancelText: { fontFamily: 'Urbanist-SemiBold', fontSize: 15 },
   importBtn: { flex: 2, paddingVertical: 14, borderRadius: 12, alignItems: 'center' },
-  importText: { color: '#fff', fontSize: 15, fontWeight: '600' },
+  importText: { color: '#fff', fontFamily: 'Urbanist-SemiBold', fontSize: 15 },
 });

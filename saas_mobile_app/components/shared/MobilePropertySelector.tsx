@@ -151,7 +151,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   headerSubtitle: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     color: 'rgba(255,255,255,0.60)',
     marginTop: 1,
     flexShrink: 1,
@@ -177,8 +177,7 @@ const styles = StyleSheet.create({
     borderBottomColor: '#F1F5F9',
   },
   modalTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
+    fontFamily: 'Poppins-SemiBold', fontSize: 18,
     color: '#0F172A',
   },
   closeBtn: {
@@ -216,8 +215,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   propertyName: {
-    fontSize: 15,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', fontSize: 15,
     color: '#334155',
     marginBottom: 2,
   },
@@ -225,10 +223,9 @@ const styles = StyleSheet.create({
     color: '#708F96',
   },
   propertyRole: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Bold', fontSize: 12,
     color: '#64748B',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
-    fontWeight: 'bold',
   },
 });
