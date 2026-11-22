@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
+import { afterMaterialRequestCreated } from "@/app/api/procurement/_lib/notifications";
 
 export async function POST(
   request: NextRequest,
@@ -14,7 +15,7 @@ export async function POST(
     }
 
     const body = await request.json();
-    const { items, assignee_uid } = body;
+    const { items, assignee_uid, budget_type, has_custom_items } = body;
 
     if (!Array.isArray(items) || items.length === 0) {
       return NextResponse.json({ error: "Items required" }, { status: 400 });
@@ -53,6 +54,9 @@ export async function POST(
         organization_id: ticket.organization_id,
         requested_by: auth.user.id,
         assignee_uid,
+        // Web catalog flow (saas_one app/api/procurement/requests POST): same fields the app sends.
+        budget_type: budget_type ?? null,
+        has_custom_items: !!has_custom_items,
         total_amount: totalAmount,
         status: "pending_quotation",
       })
@@ -89,32 +93,24 @@ export async function POST(
       }
     }
 
-    const summary = items
-      .map((item: any, index: number) => {
-        const quantity = item.qty ?? item.quantity ?? 1;
-        const notes = item.notes ? ` - Notes: ${item.notes}` : "";
-        return `${index + 1}. ${quantity} of ${item.name}${notes}`;
-      })
-      .join("\n");
-
+    // Same chat line, activity and alerts as web's catalog flow (parity audit 2026-11-22).
+    const totalText = totalAmount.toLocaleString("en-IN");
     void admin.from("ticket_comments").insert({
       ticket_id: ticketId,
       user_id: auth.user.id,
-      comment: `[MATERIAL REQUESTED]\n${summary}`,
-      // Internal so tenants don't see procurement chatter; matches saas_one app/api/tickets/[id]/materials/route.ts:91.
-      is_internal: true,
-      metadata: {
-        material_request_id: materialRequest.id,
-        assignee_uid,
-      },
+      comment: `Material requested: ${items.length} items (Total: ₹${totalText}). Sent to procurement for quotation.`,
+      is_internal: false,
+      metadata: { system_update: true, material_request_id: materialRequest.id },
     });
 
     void admin.from("ticket_activity_log").insert({
       ticket_id: ticketId,
       user_id: auth.user.id,
       action: "procurement_requested",
-      new_value: materialRequest.id,
+      new_value: `Requested ${items.length} materials (Total: ₹${totalText})`,
     });
+
+    afterMaterialRequestCreated(materialRequest.id).catch((err) => console.error("[saas-mobile-server] material request alert failed:", err));
 
     return NextResponse.json({ success: true, material_request: materialRequest }, { status: 201 });
   } catch (error) {
