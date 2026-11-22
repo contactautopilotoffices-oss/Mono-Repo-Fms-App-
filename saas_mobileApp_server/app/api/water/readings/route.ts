@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
+import { isInternalPropertyMember } from "@/lib/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { invalidateWaterAnalytics } from "../_shared";
 
@@ -23,6 +24,10 @@ export async function GET(request: NextRequest) {
 
     const access = await getPropertyAccess(auth.user.id, propertyId);
     if (!access.authorized) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    // Web guardProperty: tenants, clients, residents and vendors are refused (saas_one backend/lib/auth/callerAccess.ts).
+    if (!(await isInternalPropertyMember(auth.user.id, propertyId))) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
@@ -98,6 +103,10 @@ export async function POST(request: NextRequest) {
 
     const access = await getPropertyAccess(auth.user.id, propertyId);
     if (!access.authorized) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    // Web guardProperty: tenants, clients, residents and vendors are refused (saas_one backend/lib/auth/callerAccess.ts).
+    if (!(await isInternalPropertyMember(auth.user.id, propertyId))) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

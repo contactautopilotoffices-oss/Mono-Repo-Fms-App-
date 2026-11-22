@@ -74,7 +74,8 @@ export async function resolvePettyCashAccessForUser(
     isInternalPettyCashRole(m.role)
   );
   const orgs = [...new Set(memberships.map((m) => m.organization_id).filter(Boolean))];
-  const organizationId = org || (orgs.length >= 1 ? orgs[0] : null);
+  // Same as web (saas_one backend/lib/pettyCash/access.ts): only infer the org when there is exactly one.
+  const organizationId = org || (orgs.length === 1 ? orgs[0] : null);
 
   if (!organizationId) {
     return NextResponse.json({ error: 'organization_id is required' }, { status: 400 });
@@ -84,19 +85,42 @@ export async function resolvePettyCashAccessForUser(
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
+  // Master admins acting on an organisation are audited (web: pc_audit_support).
+  if (master) {
+    const { error } = await admin.rpc('pc_audit_support', { actor: user.id, org: organizationId });
+    if (error) {
+      return NextResponse.json({ error: 'Could not verify and audit selected-organization support access' }, { status: 503 });
+    }
+  }
+
   const roles = [
     ...new Set(
       memberships.filter((m) => m.organization_id === organizationId).map((m) => m.role as string)
     ),
   ];
 
-  const propertyIds = [
-    ...new Set(
-      (pm.data || [])
-        .filter((m) => m.organization_id === organizationId && isInternalPettyCashRole(m.role))
-        .map((m) => m.property_id)
-    ),
-  ];
+  const canManageRouting = roles.some((r) => r === 'org_super_admin' || r === 'ops_super_admin');
+  const isAdmin = master || canManageRouting;
+
+  // Web: admins see every active property of the organisation; others only their memberships.
+  let propertyIds: string[];
+  if (isAdmin) {
+    const { data: allProps } = await admin
+      .from('properties')
+      .select('id')
+      .eq('organization_id', organizationId)
+      .is('deleted_at', null)
+      .eq('is_active', true);
+    propertyIds = (allProps || []).map((p: any) => p.id);
+  } else {
+    propertyIds = [
+      ...new Set(
+        (pm.data || [])
+          .filter((m) => m.organization_id === organizationId && isInternalPettyCashRole(m.role))
+          .map((m) => m.property_id)
+      ),
+    ];
+  }
 
   const [assignments, assigned] = await Promise.all([
     admin
@@ -113,7 +137,9 @@ export async function resolvePettyCashAccessForUser(
       .limit(1),
   ]);
 
-  const canManageRouting = roles.some((r) => r === 'org_super_admin' || r === 'ops_super_admin');
+  if (assignments.error || assigned.error) {
+    return NextResponse.json({ error: 'Petty cash workflow migration must be applied before using this module' }, { status: 503 });
+  }
 
   return {
     user,
@@ -121,7 +147,7 @@ export async function resolvePettyCashAccessForUser(
     roles,
     propertyIds,
     isMasterAdmin: master,
-    isAdmin: master || canManageRouting,
+    isAdmin,
     canManageRouting,
     canAllocate: Boolean(
       assignments.data?.some((a) => a.kind === 'allocator') ||

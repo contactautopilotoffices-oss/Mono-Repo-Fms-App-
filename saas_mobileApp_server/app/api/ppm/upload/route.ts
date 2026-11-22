@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getPropertyOrganizationId } from "@/lib/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { auditPpmBulkAction, fetchPropertySchedulesSnapshot, restorePpmBackupRows, summarizePpmRows, writePpmBackupSnapshot } from "@/lib/ppm/scheduleGuard";
 import { checkPpmAdminAccess } from "../_lib/ppmAdmin";
 import { readFirstSheetRows, parseExcelSerial, type CellValue } from "../_lib/xlsxReader";
 
@@ -143,26 +144,61 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "No valid PPM records found in the file" }, { status: 400 });
     }
 
-    const admin = createAdminClient();
-
-    // Same as web: replace the existing records for this org + property.
-    const { error: deleteError } = await admin
-      .from("ppm_schedules")
-      .delete()
-      .eq("organization_id", organizationId)
-      .eq("property_id", propertyId);
-    if (deleteError) console.error("[saas-mobile-server] ppm upload delete error:", deleteError);
-
-    const BATCH = 200;
-    for (let i = 0; i < records.length; i += BATCH) {
-      const { error: insertError } = await admin
+    // Web scheduleGuard (parity audit 2026-11-22): back up the current schedules, stop if the backup or the
+    // delete fails, restore them if any insert fails, and write the audit trail.
+    const eventBy = auth.user.id;
+    const existingRows = await fetchPropertySchedulesSnapshot(organizationId, propertyId);
+    const previousSummary = summarizePpmRows(existingRows);
+    let backupLogId: number | string | null = null;
+    if (existingRows.length > 0) {
+      const backup = await writePpmBackupSnapshot({ eventBy, organizationId, propertyId, triggerAction: "ppm_schedules.replaced", rows: existingRows });
+      if (!backup.ok) {
+        console.error("[saas-mobile-server] ppm upload backup failed:", backup.error);
+        return NextResponse.json({ error: "Failed to create safety backup before replacing schedules; existing data was kept." }, { status: 500 });
+      }
+      backupLogId = backup.backupLogId ?? null;
+      const { error: deleteError } = await createAdminClient()
         .from("ppm_schedules")
-        .insert(records.slice(i, i + BATCH));
-      if (insertError) {
-        console.error("[saas-mobile-server] ppm upload insert error:", insertError);
-        return NextResponse.json({ error: `Insert failed: ${insertError.message}` }, { status: 500 });
+        .delete()
+        .eq("organization_id", organizationId)
+        .eq("property_id", propertyId);
+      if (deleteError) {
+        console.error("[saas-mobile-server] ppm upload delete error:", deleteError);
+        return NextResponse.json({ error: `Failed to replace existing schedules: ${deleteError.message}` }, { status: 500 });
       }
     }
+
+    const admin = createAdminClient();
+    const BATCH = 200;
+    for (let i = 0; i < records.length; i += BATCH) {
+      const { error: insertError } = await admin.from("ppm_schedules").insert(records.slice(i, i + BATCH));
+      if (insertError) {
+        console.error("[saas-mobile-server] ppm upload insert error:", insertError);
+        let rolledBack = false;
+        if (existingRows.length > 0) {
+          const rollback = await restorePpmBackupRows(organizationId, propertyId, existingRows);
+          rolledBack = rollback.ok;
+          if (!rollback.ok) console.error("[saas-mobile-server] ppm upload rollback failed:", rollback.error);
+          await auditPpmBulkAction({
+            eventBy,
+            propertyId,
+            action: "ppm_schedules.upload_rollback",
+            payload: { organization_id: organizationId, property_id: propertyId, actor_email: auth.user.email, insert_error: insertError.message, rolled_back: rolledBack, backup_audit_log_id: backupLogId },
+          });
+        }
+        return NextResponse.json(
+          { error: rolledBack ? `Insert failed (previous schedules restored): ${insertError.message}` : `Insert failed: ${insertError.message}` },
+          { status: 500 },
+        );
+      }
+    }
+
+    await auditPpmBulkAction({
+      eventBy,
+      propertyId,
+      action: "ppm_schedules.replaced",
+      payload: { organization_id: organizationId, property_id: propertyId, actor_email: auth.user.email, deleted_count: existingRows.length, inserted_count: records.length, previous_summary: previousSummary, backup_audit_log_id: backupLogId },
+    });
 
     return NextResponse.json({ success: true, inserted: records.length });
   } catch (err) {

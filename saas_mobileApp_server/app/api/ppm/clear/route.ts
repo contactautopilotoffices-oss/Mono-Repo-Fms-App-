@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getPropertyOrganizationId } from "@/lib/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { auditPpmBulkAction, fetchPropertySchedulesSnapshot, restorePpmBackupRows, summarizePpmRows, writePpmBackupSnapshot } from "@/lib/ppm/scheduleGuard";
 import { checkPpmAdminAccess } from "../_lib/ppmAdmin";
 
 /**
@@ -34,6 +35,17 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: "Property has no organization" }, { status: 400 });
     }
 
+    // Web scheduleGuard: back up first (stop if that fails), then delete, then audit.
+    const existingRows = await fetchPropertySchedulesSnapshot(organizationId, propertyId);
+    let backupLogId: number | string | null = null;
+    if (existingRows.length > 0) {
+      const backup = await writePpmBackupSnapshot({ eventBy: auth.user.id, organizationId, propertyId, triggerAction: "ppm_schedules.cleared", rows: existingRows });
+      if (!backup.ok) {
+        return NextResponse.json({ error: "Failed to create safety backup before clearing schedules; nothing was deleted." }, { status: 500 });
+      }
+      backupLogId = backup.backupLogId ?? null;
+    }
+
     const admin = createAdminClient();
     const { error, count } = await admin
       .from("ppm_schedules")
@@ -42,6 +54,13 @@ export async function DELETE(request: NextRequest) {
       .eq("property_id", propertyId);
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+    await auditPpmBulkAction({
+      eventBy: auth.user.id,
+      propertyId,
+      action: "ppm_schedules.cleared",
+      payload: { organization_id: organizationId, property_id: propertyId, actor_email: auth.user.email, deleted_count: count ?? existingRows.length, summary: summarizePpmRows(existingRows), backup_audit_log_id: backupLogId },
+    });
 
     return NextResponse.json({ success: true, deleted: count ?? "all" });
   } catch (err) {

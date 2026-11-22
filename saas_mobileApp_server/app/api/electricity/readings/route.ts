@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
-import { canWritePropertyMemberData } from "@/lib/authorization";
+import { isInternalPropertyMember } from "@/lib/authorization";
 import { notifyUser } from "@/lib/whatsapp/whatsappService";
 import { checkReadings } from "@/lib/utilities/readingRules";
 import {
@@ -34,6 +34,10 @@ export async function GET(request: NextRequest) {
 
     const access = await getPropertyAccess(auth.user.id, propertyId);
     if (!access.authorized) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    // Web guardProperty: tenants, clients, residents and vendors are refused (saas_one backend/lib/auth/callerAccess.ts).
+    if (!(await isInternalPropertyMember(auth.user.id, propertyId))) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
@@ -89,6 +93,10 @@ export async function POST(request: NextRequest) {
     }
     const access = await getPropertyAccess(auth.user.id, propertyId);
     if (!access.authorized) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    // Web guardProperty: tenants, clients, residents and vendors are refused (saas_one backend/lib/auth/callerAccess.ts).
+    if (!(await isInternalPropertyMember(auth.user.id, propertyId))) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     // Web reading rules (no negatives / non-numbers; single reading: no future date, closing >= opening
@@ -187,7 +195,7 @@ export async function PATCH(request: NextRequest) {
     if (!id) return NextResponse.json({ error: "Reading ID is required" }, { status: 400 });
     if (!propertyId) return NextResponse.json({ error: "Missing propertyId" }, { status: 400 });
     // Web lets any authenticated member PATCH (RLS: active property members).
-    if (!(await canWritePropertyMemberData(auth.user.id, propertyId))) {
+    if (!(await isInternalPropertyMember(auth.user.id, propertyId))) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

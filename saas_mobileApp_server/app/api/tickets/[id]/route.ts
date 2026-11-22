@@ -209,10 +209,8 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
       .single();
     if (fetchError || !ticket) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
 
-    const access = await getPropertyAccess(auth.user.id, ticket.property_id);
-    if (!access.authorized) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-
-    // Same rule as web DELETE /api/tickets/[id]: master admin, the creator, or an
+    // Same rule as web DELETE /api/tickets/[id] (no separate property-access precheck: the role checks below
+    // are the gate, so org-level members can delete too — parity audit 2026-11-22): master admin, the creator, or an
     // admin/manager/staff/MST role at the ticket's property or organization
     const DELETE_ROLES = ["property_admin", "org_admin", "org_super_admin", "admin", "manager", "manager_executive", "super_admin", "staff", "mst"];
     const { data: profile } = await admin.from("users").select("is_master_admin").eq("id", auth.user.id).maybeSingle();
@@ -228,10 +226,13 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
     if (!canDelete && ticket.organization_id) {
       const { data: oms } = await admin
         .from("organization_memberships")
-        .select("role")
+        .select("role, is_active")
         .eq("user_id", auth.user.id)
         .eq("organization_id", ticket.organization_id);
-      canDelete = (oms ?? []).some((m: any) => DELETE_ROLES.includes(String(m.role).toLowerCase()));
+      // Web (owner 2026-11-03): the org-level Tech team may delete too (org membership only).
+      canDelete = (oms ?? []).some(
+        (m: any) => DELETE_ROLES.includes(String(m.role).toLowerCase()) || (String(m.role ?? "").toLowerCase().trim() === "tech" && m.is_active !== false),
+      );
     }
     if (!canDelete) {
       return NextResponse.json({ error: "You do not have permission to delete this ticket" }, { status: 403 });
