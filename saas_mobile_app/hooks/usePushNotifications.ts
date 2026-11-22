@@ -173,9 +173,11 @@ async function registerForPushNotificationsAsync(): Promise<string | null> {
       console.log('[Push] Trying @react-native-firebase/messaging...');
       let fcmToken;
       const getToken = firebaseMessaging.getToken || firebaseMessaging.default?.getToken;
-      if (typeof getToken === 'function') {
-        // V22+ Modular API
-        fcmToken = await getToken();
+      const getMessaging = firebaseMessaging.getMessaging || firebaseMessaging.default?.getMessaging;
+      if (typeof getToken === 'function' && typeof getMessaging === 'function') {
+        // V22+ Modular API: getToken needs the messaging instance (it was called with none, so every
+        // start logged "Cannot read property 'getToken' of undefined" and fell back to expo-notifications).
+        fcmToken = await getToken(getMessaging());
       } else {
         // V21 and below
         const factory = firebaseMessaging.default || firebaseMessaging;
