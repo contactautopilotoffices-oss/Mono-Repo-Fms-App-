@@ -8,7 +8,8 @@
  */
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { View, StyleSheet, Dimensions, Image } from 'react-native';
+import { AccessibilityInfo, StyleSheet, Text } from 'react-native';
+import Svg, { Polygon } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import * as SplashScreen from 'expo-splash-screen';
 import Animated, {
@@ -16,21 +17,28 @@ import Animated, {
   useAnimatedStyle,
   withTiming,
   withSpring,
+  withDelay,
+  useAnimatedProps,
+  FadeIn,
+  FadeInDown,
   Easing,
   runOnJS,
 } from 'react-native-reanimated';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useAuth } from '@/hooks/useAuth';
 import { useDashboardStore } from '@/stores/dashboardStore';
 import { prefetchDashboard } from '@/services/prefetchService';
 
-const MIN_DISPLAY_MS = 300; // Fast minimum time before exiting
+// Ink splash (owner 2026-11-22, concept 2): the A is drawn and filled by ~1.0 s, the name and lines by ~1.5 s.
+const MIN_DISPLAY_MS = 1550;
 const HOLD_DURATION = 80;   // Short hold time for smooth handoff
 const EXIT_DURATION = 250;  // Snappy fade-out duration
 const SCALE_INITIAL = 1.0;
-const GROW_SCALE = 1.12;    // Scale to grow to during the subtle phase
+const GROW_SCALE = 1.03;    // Barely grows while the ink draws (calm, premium)
 const EXIT_SCALE = 1.25;    // Scale out when finishing
 const EXIT_TRANSLATE_Y = 0; // Keep centered
+
+let reduceMotion = false;
+AccessibilityInfo.isReduceMotionEnabled?.().then((v) => (reduceMotion = !!v)).catch(() => {});
 
 interface AnimatedSplashProps {
   onAnimationComplete: () => void;
@@ -145,7 +153,7 @@ export function AnimatedSplash({ onAnimationComplete, startupComplete }: Animate
     return () => clearTimeout(timer);
   }, [startupComplete, isAuthLoading, isMembershipLoading, phase, runExitAnimation]);
 
-  // Safety fallback — ensure splash exits cleanly after max 2.5s even on slow network
+  // Safety fallback — ensure splash exits cleanly after max 3.2s even on slow network
   useEffect(() => {
     const maxTimer = setTimeout(() => {
       if (!hasCompletedRef.current) {
@@ -154,7 +162,7 @@ export function AnimatedSplash({ onAnimationComplete, startupComplete }: Animate
           runOnJS(onAnimationComplete)();
         });
       }
-    }, 2500);
+    }, 3200);
     return () => clearTimeout(maxTimer);
   }, [onAnimationComplete, opacity]);
 
@@ -168,27 +176,77 @@ export function AnimatedSplash({ onAnimationComplete, startupComplete }: Animate
 
   return (
     <Animated.View style={[styles.container, containerStyle]} pointerEvents="none" onLayout={onLayout}>
-      <View style={StyleSheet.absoluteFill}>
-        <LinearGradient
-          colors={['#1D4E56', '#245B63', '#2F6B73']}
-          style={StyleSheet.absoluteFill}
-        />
-      </View>
       <Animated.View style={[styles.logoContainer, logoStyle]}>
-        <Image
-          source={require('../../assets/images/splash.png')}
-          style={styles.logo}
-          resizeMode="contain"
-        />
+        <InkMark size={132} />
+        <Animated.View entering={reduceMotion ? undefined : FadeInDown.duration(380).delay(950)} style={styles.wordRow}>
+          <AMark size={22} />
+          <Text style={styles.word}>UTOPILOT</Text>
+        </Animated.View>
+        <Animated.Text entering={reduceMotion ? undefined : FadeIn.duration(360).delay(1180)} style={styles.tagline}>
+          Every building, running
+        </Animated.Text>
+        <Animated.Text entering={reduceMotion ? undefined : FadeIn.duration(360).delay(1330)} style={styles.quote}>
+          Facilities management, on autopilot
+        </Animated.Text>
       </Animated.View>
     </Animated.View>
+  );
+}
+
+/* ---------------------------------------------------------------- the three-triangle A */
+
+// Mark geometry (assets/images/autopilot-icon-*.png, 1024 box): blade, top triangle, base trapezoid.
+const PIECES = [
+  { points: '278,228 473,228 278,688', len: 1155 },
+  { points: '519,262 640,545 404,545', len: 850 },
+  { points: '375,611 668,611 745,795 300,795', len: 1137 },
+];
+const VIEWBOX = '270 220 490 590';
+const INK = '#0B0B0B';
+
+const APolygon = Animated.createAnimatedComponent(Polygon);
+
+/** Small solid mark used as the first letter of AUTOPILOT. */
+function AMark({ size }: { size: number }) {
+  return (
+    <Svg width={size * 0.83} height={size} viewBox={VIEWBOX}>
+      {PIECES.map((p, i) => (
+        <Polygon key={i} points={p.points} fill={INK} />
+      ))}
+    </Svg>
+  );
+}
+
+function InkPiece({ points, len, delay }: { points: string; len: number; delay: number }) {
+  const draw = useSharedValue(reduceMotion ? 1 : 0);
+  const fill = useSharedValue(reduceMotion ? 1 : 0);
+  useEffect(() => {
+    if (reduceMotion) return;
+    draw.value = withDelay(delay, withTiming(1, { duration: 640, easing: Easing.out(Easing.cubic) }));
+    fill.value = withDelay(700, withTiming(1, { duration: 260, easing: Easing.out(Easing.quad) }));
+  }, [delay, draw, fill]);
+  const props = useAnimatedProps(() => ({
+    strokeDashoffset: len * (1 - draw.value),
+    fillOpacity: fill.value,
+  }));
+  return <APolygon points={points} stroke={INK} strokeWidth={16} strokeLinejoin="round" fill={INK} strokeDasharray={[len, len]} animatedProps={props} />;
+}
+
+/** Concept 2 "Ink": the mark is drawn like a plan in black lines, then filled solid. */
+function InkMark({ size }: { size: number }) {
+  return (
+    <Svg width={size * 0.83} height={size} viewBox={VIEWBOX}>
+      {PIECES.map((p, i) => (
+        <InkPiece key={i} points={p.points} len={p.len} delay={i * 90} />
+      ))}
+    </Svg>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: '#1D4E56',
+    backgroundColor: '#FFFFFF',
     justifyContent: 'center',
     alignItems: 'center',
     zIndex: 9999,
@@ -196,14 +254,11 @@ const styles = StyleSheet.create({
   logoContainer: {
     justifyContent: 'center',
     alignItems: 'center',
-    width: 240,
-    height: 80,
   },
-  logo: {
-    width: 220,
-    height: 70,
-    tintColor: '#FFFFFF',
-  },
+  wordRow: { flexDirection: 'row', alignItems: 'flex-end', marginTop: 26, gap: 2 },
+  word: { fontFamily: 'Poppins-SemiBold', fontSize: 22, lineHeight: 24, letterSpacing: 4.2, color: INK },
+  tagline: { fontFamily: 'Urbanist-SemiBold', fontSize: 15, color: '#3F3F3F', marginTop: 14, letterSpacing: 0.3 },
+  quote: { fontFamily: 'Urbanist-Regular', fontSize: 12.5, color: '#8A8A8A', marginTop: 6, letterSpacing: 0.3 },
 });
 
 export default AnimatedSplash;

@@ -6,17 +6,17 @@
     "orientation": "portrait",
     "androidStatusBar": {
       "translucent": true,
-      "barStyle": "light-content",
-      "backgroundColor": "#1D4E56"
+      "barStyle": "dark-content",
+      "backgroundColor": "#FFFFFF"
     },
     "icon": "./assets/images/autopilot-icon-white.png",
     "scheme": "autopilot",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "splash": {
-      "image": "./assets/images/splash.png",
+      "image": "./assets/images/splash-blank.png",
       "resizeMode": "contain",
-      "backgroundColor": "#1D4E56"
+      "backgroundColor": "#FFFFFF"
     },
     "ios": {
       "supportsTablet": true,
@@ -59,10 +59,10 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/splash.png",
+          "image": "./assets/images/splash-blank.png",
           "imageWidth": 280,
           "resizeMode": "contain",
-          "backgroundColor": "#1D4E56"
+          "backgroundColor": "#FFFFFF"
         }
       ],
       [
