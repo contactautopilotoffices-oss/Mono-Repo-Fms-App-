@@ -14,12 +14,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import NotificationBanner from '@/components/notifications/NotificationBanner';
 import { PersistGate } from '@/components/PersistGate';
+import { perfMark } from '@/lib/perf';
+perfMark('layout module loaded');
 import { focusManager, onlineManager } from '@tanstack/react-query';
 import NetInfo from '@react-native-community/netinfo';
 import { AppToast } from '@/components/ui/AppToast';
 import NetworkPill from '@/components/shared/NetworkPill';
 import { AppDialogHost, installAppDialog } from '@/components/ui/AppDialog';
-import { SuccessHost } from '@/components/ops/Motion';
+import { SuccessHost, markMotionReady } from '@/components/ops/Motion';
 import LiveTicketsHost from '@/components/liveTickets/LiveTicketsHost';
 
 // Every Alert.alert in the app uses the app-styled dialog (audit 2026-11-20).
@@ -141,6 +143,7 @@ const styles = StyleSheet.create({
 });
 
 function RootLayoutInner() {
+  perfMark('root layout first render');
   const [appReady, setAppReady] = useState(false);
   const [isHydrated, setIsHydrated] = useState(false);
   const [splashAnimationComplete, setSplashAnimationComplete] = useState(false);
@@ -171,6 +174,7 @@ function RootLayoutInner() {
           ),
         ]);
         setFontsLoaded(true);
+        perfMark('fonts loaded');
       } catch (err: any) {
         console.warn('[RootLayout] Font loading failed or timed out, using system fallback fonts:', err.message);
         setFontError(err);
@@ -207,6 +211,7 @@ function RootLayoutInner() {
 
   // Track hydration completion from PersistGate
   const handleHydrationComplete = useCallback(() => {
+    perfMark('cache restored');
     setIsHydrated(true);
   }, []);
 
@@ -256,7 +261,7 @@ function AppContent({
   // Monitor real-time network connectivity changes with toast notifications
   useNetworkMonitor();
 
-  const { isLoading: isAuthLoading, isMembershipLoading } = useAuth();
+  const { isLoading: isAuthLoading, isMembershipLoading, membership } = useAuth();
   // StatusBar follows the IN-APP theme (ThemeContext), not the OS scheme.
   const { isDark } = useTheme();
 
@@ -268,6 +273,7 @@ function AppContent({
         hasBeenInactive.current = true;
       } else if (nextAppState === 'active' && hasBeenInactive.current) {
         // Warm resume from background: hide splash immediately instead of replaying it.
+        markMotionReady();
         setSplashAnimationComplete(true);
         SplashScreen.hideAsync().catch(() => {});
       }
@@ -278,6 +284,8 @@ function AppContent({
   // Handle animated splash completion - this is when we finally hide the animated splash
   const handleAnimatedSplashComplete = useCallback(() => {
     console.log('[RootLayout] Animated splash complete');
+    perfMark('splash done');
+    markMotionReady(); // count-ups animate only once the home is visible
     setSplashAnimationComplete(true);
   }, [setSplashAnimationComplete]);
 
@@ -285,7 +293,11 @@ function AppContent({
   const showAnimatedSplash = !splashAnimationComplete;
 
   // Splash stays until fonts, hydration, and auth/membership are all resolved
-  const startupComplete = appReady && isHydrated && !isAuthLoading && !isMembershipLoading;
+  // A cached membership is enough to start (AuthContext refreshes it in the background); waiting for the
+  // server kept the splash up ~2.5 s longer on every start (start-up audit 2026-11-22).
+  const startupComplete = appReady && isHydrated && !isAuthLoading && (!isMembershipLoading || !!membership);
+  if (startupComplete) perfMark('startup complete');
+  else perfMark('startup waiting', `app=${appReady} hydrated=${isHydrated} auth=${!isAuthLoading} member=${!isMembershipLoading || !!membership}`);
 
   return (
     <>

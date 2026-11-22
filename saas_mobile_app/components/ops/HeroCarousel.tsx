@@ -147,12 +147,23 @@ function HeroShell({ width, children, loading, index, step, scrollX }: { width: 
       transform: [{ scale: interpolate(scrollX.value, input, [0.94, 1, 0.94], Extrapolation.CLAMP) }],
     };
   });
+  // Fade in only when real numbers replace the skeleton. With cached numbers the content mounts in the
+  // same frame as the home's own FadeInDown, and a nested entering animation then stays at opacity 0 on
+  // Android (start-up audit 2026-11-22: the tickets hero showed an empty teal card).
+  const sawSkeleton = useRef(!!loading);
+  if (loading) sawSkeleton.current = true;
   return (
     <Animated.View style={[{ width }, anim]}>
       <LinearGradient colors={[OC.heroFrom, OC.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.card, { width }]}>
         <View style={s.ringOuter} pointerEvents="none" />
         <View style={s.ringInner} pointerEvents="none" />
-        {loading ? <HeroSkeleton /> : <Animated.View entering={FadeIn.duration(260)} style={{ flex: 1 }}>{children}</Animated.View>}
+        {loading ? (
+          <HeroSkeleton />
+        ) : (
+          <Animated.View entering={sawSkeleton.current ? FadeIn.duration(260) : undefined} style={{ flex: 1 }}>
+            {children}
+          </Animated.View>
+        )}
       </LinearGradient>
     </Animated.View>
   );

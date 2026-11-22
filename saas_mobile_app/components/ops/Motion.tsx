@@ -39,10 +39,17 @@ AccessibilityInfo.isReduceMotionEnabled?.().then((v) => (reduceMotion = !!v)).ca
 
 const NUM = /-?\d[\d,]*(\.\d+)?/;
 
+// Start-up audit 2026-11-22: every count-up re-renders ~45 times; dozens of them ran under the splash
+// (invisible) and kept the JS thread busy ~3 s. Until the splash is gone numbers show their value at once.
+let motionReady = false;
+export function markMotionReady() {
+  motionReady = true;
+}
+
 export function CountUpText({ text, style, duration = 750, numberOfLines }: { text: string | number; style?: StyleProp<TextStyle>; duration?: number; numberOfLines?: number }) {
   const str = String(text ?? '');
   const m = str.match(NUM);
-  const [shown, setShown] = useState(m && !reduceMotion ? str.replace(NUM, '0') : str);
+  const [shown, setShown] = useState(m && !reduceMotion && motionReady ? str.replace(NUM, '0') : str);
   const last = useRef<number>(0);
 
   useEffect(() => {
@@ -53,6 +60,12 @@ export function CountUpText({ text, style, duration = 750, numberOfLines }: { te
     const raw = m[0];
     const target = Number(raw.replace(/,/g, ''));
     if (!isFinite(target)) {
+      setShown(str);
+      return;
+    }
+    if (!motionReady || target === last.current) {
+      // Under the splash, or the same number again after a refresh: no animation, no per-frame renders.
+      last.current = target;
       setShown(str);
       return;
     }
@@ -240,7 +253,8 @@ export function StaggerIn({ index, id, children, style }: { index: number; id?: 
   // Decided once on mount; the same element type is always rendered so children never remount.
   const play = useRef<boolean | null>(null);
   if (play.current === null) {
-    play.current = !reduceMotion && index < STAGGER_ROWS && !(id && seenRows.has(id));
+    // Not under the splash: rows mounted there are already in place when the home appears.
+    play.current = motionReady && !reduceMotion && index < STAGGER_ROWS && !(id && seenRows.has(id));
     if (id) seenRows.add(id);
   }
   return (

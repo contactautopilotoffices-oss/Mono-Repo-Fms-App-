@@ -21,19 +21,23 @@ export default function OpsShell() {
   const params = useLocalSearchParams<{ tab?: string; at?: string; property?: string }>();
   const { user, membership } = useAuth();
   const [tab, setTab] = useState<OpsTab>('home');
-  const [selectedPropertyId, setSelectedPropertyId] = useState<string | null>(null);
   const [period, setPeriod] = useState<Period>('today');
 
   const properties = useOpsProperties();
   // Property admin (Figma 03): the server's scope decides; the membership is the fallback while it loads.
   const scopeKind = useOpsScopeKind();
   const propertyMode = scopeKind ? scopeKind === 'property' : isPropertyAdminHome(membership);
+  // Pick the property on the first render (the list is already in the start-up cache), so the home
+  // reads its cached numbers at once instead of after an extra full render (start-up audit 2026-11-22).
+  const [selectedPropertyId, setSelectedPropertyId] = useState<string | null>(() =>
+    propertyMode && properties.length ? properties[0].id : null,
+  );
   // A property admin always works on one property (never "All").
   useEffect(() => {
     if (!propertyMode || !properties.length) return;
     if (!selectedPropertyId || !properties.some((p) => p.id === selectedPropertyId)) setSelectedPropertyId(properties[0].id);
   }, [propertyMode, properties, selectedPropertyId]);
-  const dash = useOpsDashboard({ propertyId: selectedPropertyId, period, properties });
+  const dash = useOpsDashboard({ propertyId: selectedPropertyId, period, properties, waitForProperty: propertyMode });
   const targetPid = selectedPropertyId ?? properties[0]?.id;
   const isOrgSuperAdmin = String(membership?.org_role || '').toLowerCase().includes('org_super_admin');
 

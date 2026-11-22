@@ -23,6 +23,11 @@ config.serializer.customSerializer = (...args) => {
 config.transformer = {
   ...config.transformer,
   unstable_workerThreads: false,
+  // Start-up audit 2026-11-22: load a module the first time it is used, not all ~3,000 at launch
+  // (React Native's own template default; Expo ships it off). Side-effect imports (`import 'x'`) still run in order.
+  getTransformOptions: async () => ({
+    transform: { experimentalImportSupport: true, inlineRequires: true },
+  }),
 };
 config.maxWorkers = process.env.METRO_MAX_WORKERS ? parseInt(process.env.METRO_MAX_WORKERS, 10) : 2;
 

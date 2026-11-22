@@ -15,6 +15,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import { View, ActivityIndicator, StyleSheet, Text } from 'react-native';
+import { perfMark } from '@/lib/perf';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import {
   queryClient,
@@ -30,6 +31,7 @@ interface PersistGateProps {
 }
 
 export function PersistGate({ children, onReady }: PersistGateProps) {
+  perfMark('cache restore started');
   const [isRestored, setIsRestored] = useState(false);
 
   useEffect(() => {

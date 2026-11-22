@@ -1,3 +1,4 @@
+import { perfMark } from '@/lib/perf';
 import React, {
   createContext,
   useContext,
@@ -496,6 +497,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await persistMembershipCache(userId, membershipData);
         // Identity is kept when unchanged, so dependents do not re-run.
         setMembership(userId, membershipData);
+        perfMark('membership from server');
         lastMembershipFetchRef.current = { userId, at: Date.now() };
       } catch (err) {
         console.error('[AuthContext] fetchMembership error:', err);
@@ -577,6 +579,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             setUser(enrichUser(stored.user));
             reconcileSelectedProperty(cached);
             setMembership(stored.user.id, cached);
+            perfMark('membership from cache');
             setIsLoading(false);
           }
         }

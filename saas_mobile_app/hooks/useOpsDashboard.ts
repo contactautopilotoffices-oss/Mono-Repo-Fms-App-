@@ -80,19 +80,39 @@ type BasicProperty = { id: string; name: string; code?: string | null; city?: st
 type OpsBasics = { properties: BasicProperty[]; me: { designation: string | null }; scope: { kind: OpsScopeKind; role: string } | null };
 
 /** Org properties + the caller's designation: one call, shared by useOpsProperties and useOpsMe. */
+// Shared by the hooks and the start-up prefetch (services/prefetchService) so both use the same cache entry.
+export const opsBasicsKey = (orgId: string) => ['ops', 'properties-v2', orgId] as const;
+export const opsHomeKey = (orgId: string, propertyId: string | null, period: Period) => ['ops', 'home', orgId, propertyId ?? 'all', period] as const;
+
+export async function fetchOpsBasics(orgId: string): Promise<OpsBasics> {
+  const res = await serverApi.get<Partial<OpsBasics>>('/api/dashboard/ops-home', { orgId, section: 'properties' });
+  if (res.error) throw new Error(res.error.message);
+  return { properties: res.data?.properties ?? [], me: { designation: res.data?.me?.designation ?? null }, scope: (res.data as any)?.scope ?? null };
+}
+
+export async function fetchOpsHome(orgId: string, propertyId: string | null, period: Period): Promise<OpsDashboardData> {
+  const res = await serverApi.get<OpsDashboardData>('/api/dashboard/ops-home', { orgId, propertyId: propertyId ?? undefined, period });
+  if (res.error) throw new Error(res.error.message);
+  return res.data ?? EMPTY_OPS_DATA;
+}
+
+const cleanName = (n: unknown) => String(n || '').replace(/[\s,]+$/, '') || 'Property';
+
+/** The property a property admin's home opens on first (same order as useOpsProperties: by name). */
+export function firstOpsPropertyId(list: { id: string; name?: string | null }[]): string | null {
+  const sorted = [...list].sort((a, b) => cleanName(a.name).localeCompare(cleanName(b.name)));
+  return sorted[0]?.id ?? null;
+}
+
 function useOpsBasics() {
   const { membership } = useAuth();
   const orgId = membership?.org_id ?? '';
   return useQuery({
     // v2: the cached value is { properties, me }; the old key held a plain array.
-    queryKey: ['ops', 'properties-v2', orgId],
+    queryKey: opsBasicsKey(orgId),
     enabled: !!orgId,
     staleTime: 5 * 60_000,
-    queryFn: async (): Promise<OpsBasics> => {
-      const res = await serverApi.get<Partial<OpsBasics>>('/api/dashboard/ops-home', { orgId, section: 'properties' });
-      if (res.error) throw new Error(res.error.message);
-      return { properties: res.data?.properties ?? [], me: { designation: res.data?.me?.designation ?? null }, scope: (res.data as any)?.scope ?? null };
-    },
+    queryFn: () => fetchOpsBasics(orgId),
   });
 }
 
@@ -114,7 +134,7 @@ export function useOpsProperties(): OpsProperty[] {
   return useMemo(() => {
     const src = data ?? (membership?.properties ?? []).map((p) => ({ id: p.id, name: p.name, code: p.code }));
     return [...src]
-      .sort((a, b) => String(a.name).localeCompare(String(b.name)))
+      .sort((a, b) => cleanName(a.name).localeCompare(cleanName(b.name)))
       .map((p: BasicProperty) => {
         // Some names carry a trailing " ," from data entry ("C Mafatlal Chambers ,").
         const name = String(p.name || '').replace(/[\s,]+$/, '') || 'Property';
@@ -131,22 +151,20 @@ export interface OpsDashboardState {
   refetch: () => void;
 }
 
-export function useOpsDashboard({ propertyId, period, properties }: { propertyId: string | null; period: Period; properties: OpsProperty[] }): OpsDashboardState {
+export function useOpsDashboard({ propertyId, period, properties, waitForProperty = false }: { propertyId: string | null; period: Period; properties: OpsProperty[]; waitForProperty?: boolean }): OpsDashboardState {
   const { membership } = useAuth();
   const orgId = membership?.org_id ?? '';
   const q = useQuery({
-    queryKey: ['ops', 'home', orgId, propertyId ?? 'all', period],
-    enabled: !!orgId,
+    queryKey: opsHomeKey(orgId, propertyId, period),
+    // Property mode: wait for the property, or the first render fetches the heavy all-properties
+    // data and throws it away (start-up audit 2026-11-22).
+    enabled: !!orgId && (!waitForProperty || !!propertyId),
     staleTime: 2 * 60_000,
     placeholderData: (prev) => prev,
     // Home is the first screen: try a little harder before showing "didn't load" (1.5s, 3s backoff).
     retry: 2,
     retryDelay: (n) => Math.min(1500 * 2 ** n, 6000),
-    queryFn: async () => {
-      const res = await serverApi.get<OpsDashboardData>('/api/dashboard/ops-home', { orgId, propertyId: propertyId ?? undefined, period });
-      if (res.error) throw new Error(res.error.message);
-      return res.data ?? EMPTY_OPS_DATA;
-    },
+    queryFn: () => fetchOpsHome(orgId, propertyId, period),
   });
 
   // Property names come from the shared list so chips, sheet and hero rows agree.
@@ -178,7 +196,8 @@ export function useOpsDashboard({ propertyId, period, properties }: { propertyId
 
   return {
     data,
-    isLoading: q.isLoading,
+    // "No data yet" (also while waiting for the property), so tiles show skeletons, never zeros.
+    isLoading: q.data === undefined && !q.error,
     isRefetching: q.isRefetching && !q.isLoading,
     error: q.error,
     refetch: () => void q.refetch(),

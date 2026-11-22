@@ -1,3 +1,4 @@
+import { perfMark } from '@/lib/perf';
 import { QueryClient } from '@tanstack/react-query';
 import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persister';
 
@@ -21,7 +22,9 @@ const clientStorage = {
     mmkvStorage.set(key, value);
   },
   getItem: (key: string) => {
+    const t0 = Date.now();
     const value = mmkvStorage.getString(key);
+    perfMark('cache read', `${Math.round((value?.length ?? 0) / 1024)} KB in ${Date.now() - t0}ms`);
     return value === undefined ? null : value;
   },
   removeItem: (key: string) => {
@@ -80,6 +83,7 @@ const PERSISTED_QUERY_ROOTS = new Set<string>([
   'petty-cash',                  // petty cash wallet balances and claims
   'meetings',                    // meeting assistant notes and transcripts
   'assets',                      // fixed assets register and equipment health
+  'ops',                         // Figma Ops home + property list (start-up audit 2026-11-22: home waited for the network)
 ]);
 
 /** Values the ticket list uses for "no filter" (tickets/index.tsx defaults). */

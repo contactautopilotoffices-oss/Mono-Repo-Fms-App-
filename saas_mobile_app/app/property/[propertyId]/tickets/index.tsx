@@ -1134,7 +1134,9 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
             action={{ label: 'Raise a request', onPress: () => setShowCreateModal(true) }}
           />
         ) : (
-          <Animated.View key={`${statusFilter}|${dateRange}|${ticketTypeFilter}`} entering={FadeIn.duration(220)} style={{ flex: 1, width: '100%' }}>
+          <Animated.View key={`${statusFilter}|${dateRange}|${ticketTypeFilter}`} style={{ flex: 1, width: '100%' }}>
+          {/* No fade on this wrapper: rows have their own StaggerIn, and a nested entering animation that
+              starts in the same frame can stay invisible on Android (2026-11-22: first ticket card missing). */}
           {showUpdating && (
             <Animated.View
               entering={FadeIn.duration(150)}

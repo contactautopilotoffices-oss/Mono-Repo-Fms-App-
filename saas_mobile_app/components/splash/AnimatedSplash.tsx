@@ -26,7 +26,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useAuth } from '@/hooks/useAuth';
 import { useDashboardStore } from '@/stores/dashboardStore';
-import { prefetchDashboard } from '@/services/prefetchService';
+import { perfMark } from '@/lib/perf';
+import { prefetchHome } from '@/services/prefetchService';
 
 // Ink splash (owner 2026-11-22, concept 2): the A is drawn and filled by ~1.0 s, the name and lines by ~1.5 s.
 const MIN_DISPLAY_MS = 1550;
@@ -48,8 +49,13 @@ interface AnimatedSplashProps {
 export function AnimatedSplash({ onAnimationComplete, startupComplete }: AnimatedSplashProps) {
   const { user, isLoading: isAuthLoading, membership, isMembershipLoading } = useAuth();
 
+  const phaseRef = useRef('mounting');
+  const startupRef = useRef(false);
   const [phase, setPhase] = useState<'mounting' | 'holding' | 'animating' | 'prefetching' | 'exiting' | 'done'>('mounting');
+  phaseRef.current = phase;
+  startupRef.current = startupComplete;
   const splashStartTime = useRef(Date.now());
+  perfMark('splash mounted');
   const hasCompletedRef = useRef(false);
   const hasPrefetchedRef = useRef(false);
 
@@ -73,6 +79,8 @@ export function AnimatedSplash({ onAnimationComplete, startupComplete }: Animate
   useEffect(() => {
     if (phase === 'holding') {
       const timer = setTimeout(() => {
+        // The exit may already be scheduled (UI-thread delay); never override its animations.
+        if (hasCompletedRef.current) return;
         setPhase('animating');
         
         // Stage 2: Smooth spring scale
@@ -90,47 +98,51 @@ export function AnimatedSplash({ onAnimationComplete, startupComplete }: Animate
     }
   }, [phase, scale, opacity]);
 
-  const runExitAnimation = useCallback(() => {
+  // Start-up audit 2026-11-22: the exit is scheduled on the UI thread (withDelay), so a busy JS thread
+  // (the home rendering fresh data) can no longer hold the splash up past its minimum time.
+  const runExitAnimation = useCallback((delayMs = 0) => {
     if (hasCompletedRef.current) return;
     hasCompletedRef.current = true;
+    perfMark('splash exit scheduled', `in ${delayMs}ms`);
     setPhase('exiting');
-    
-    // Haptic feedback as we exit to dashboard
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
 
     // Stage 4: Zoom out and crossfade
-    scale.value = withTiming(EXIT_SCALE, {
+    scale.value = withDelay(delayMs, withTiming(EXIT_SCALE, {
       duration: EXIT_DURATION,
       easing: Easing.in(Easing.ease),
-    });
+    }));
 
-    translateY.value = withTiming(EXIT_TRANSLATE_Y, {
+    translateY.value = withDelay(delayMs, withTiming(EXIT_TRANSLATE_Y, {
       duration: EXIT_DURATION,
       easing: Easing.out(Easing.ease),
-    });
+    }));
 
-    opacity.value = withTiming(0, {
+    opacity.value = withDelay(delayMs, withTiming(0, {
       duration: EXIT_DURATION,
       easing: Easing.out(Easing.ease),
     }, (finished) => {
       if (finished) {
         runOnJS(onAnimationComplete)();
       }
-    });
+    }));
+
+    // Haptic feedback as we exit to the home
+    setTimeout(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}), delayMs);
   }, [onAnimationComplete, opacity, scale, translateY]);
 
   // Background prefetch
   useEffect(() => {
     if (hasPrefetchedRef.current) return;
-    if (isAuthLoading || isMembershipLoading) return;
+    if (isAuthLoading || (isMembershipLoading && !membership)) return;
     if (!user || !membership?.properties?.length) return;
 
     hasPrefetchedRef.current = true;
     const propertyId = useDashboardStore.getState().selectedPropertyId || membership.properties[0].id;
     if (!propertyId) return;
 
+    // Prefetch the home this person will actually see (admins: the Figma Ops home, not the old dashboard).
     Promise.allSettled([
-      prefetchDashboard(propertyId),
+      prefetchHome(membership, propertyId),
     ]).then(() => {
       console.log('[AnimatedSplash] Background prefetch complete');
     });
@@ -138,26 +150,21 @@ export function AnimatedSplash({ onAnimationComplete, startupComplete }: Animate
 
   // Trigger exit
   useEffect(() => {
-    if (phase === 'exiting' || phase === 'done' || phase === 'mounting' || phase === 'holding') return;
+    if (phase === 'exiting' || phase === 'done' || phase === 'mounting') return;
 
     if (!startupComplete) return;
-    if (isAuthLoading || isMembershipLoading) return;
+    if (isAuthLoading || (isMembershipLoading && !membership)) return;
 
     const elapsed = Date.now() - splashStartTime.current;
-    const remaining = Math.max(0, MIN_DISPLAY_MS - elapsed);
-
-    const timer = setTimeout(() => {
-      runExitAnimation();
-    }, remaining);
-
-    return () => clearTimeout(timer);
-  }, [startupComplete, isAuthLoading, isMembershipLoading, phase, runExitAnimation]);
+    runExitAnimation(Math.max(0, MIN_DISPLAY_MS - elapsed));
+  }, [startupComplete, isAuthLoading, isMembershipLoading, membership, phase, runExitAnimation]);
 
   // Safety fallback — ensure splash exits cleanly after max 3.2s even on slow network
   useEffect(() => {
     const maxTimer = setTimeout(() => {
       if (!hasCompletedRef.current) {
         hasCompletedRef.current = true;
+        perfMark('splash safety timeout', `phase=${phaseRef.current} startup=${startupRef.current}`);
         opacity.value = withTiming(0, { duration: 300 }, () => {
           runOnJS(onAnimationComplete)();
         });

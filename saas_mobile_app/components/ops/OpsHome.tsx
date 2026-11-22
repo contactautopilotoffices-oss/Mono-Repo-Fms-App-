@@ -2,6 +2,7 @@
  * Ops Super Admin home — Figma "2 · Roles" › "02 · Ops Super Admin" › Home dashboard (02_01–02_04)
  * plus header actions (02_05 Switch property, 02_06 Create new).
  */
+import { perfMark } from '@/lib/perf';
 import React, { useEffect, useMemo, useState } from 'react';
 import Animated, { FadeInDown, FadeOut } from 'react-native-reanimated';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -59,6 +60,8 @@ export default function OpsHome({
   const [ticketOpen, setTicketOpen] = useState(false);
 
   const { data, isLoading, isRefetching, refetch, error } = dash;
+  perfMark('home first paint');
+  if (!isLoading && !error) perfMark('home shows data', isRefetching ? '(from cache, refreshing)' : '');
   const propertyMode = mode === 'property';
 
   // Grievances tile: open grievances the viewer can see, with the HR desk's own rules (server-scoped list).

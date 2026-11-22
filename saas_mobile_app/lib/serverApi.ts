@@ -1,3 +1,4 @@
+import { perfMark } from '@/lib/perf';
 // ============================================================================
 // serverApi — Mobile Fastify Server Proxy
 // ============================================================================
@@ -144,6 +145,7 @@ async function serverFetch(endpoint: string, body: unknown): Promise<unknown> {
       retryPolicy
     );
 
+  const t0 = Date.now();
   let tokens = await getAuthTokens();
   let response = await doFetch(tokens);
 
@@ -158,6 +160,7 @@ async function serverFetch(endpoint: string, body: unknown): Promise<unknown> {
     }
   }
 
+  perfMark(`POST ${endpoint}`, `${response.status} in ${Date.now() - t0}ms`, false);
   if (!response.ok) {
     const text = await response.text().catch(() => '');
     throw new ServerApiError(
@@ -188,6 +191,7 @@ async function serverGet(
       headers: buildAuthHeaders(tokens),
     });
 
+  const t0 = Date.now();
   let tokens = await getAuthTokens();
   let response = await doFetch(tokens);
 
@@ -200,6 +204,7 @@ async function serverGet(
     }
   }
 
+  perfMark(`GET ${endpoint}${query?.section ? `?section=${query.section}` : ''}${query?.propertyId ? ' (property)' : ''}`, `${response.status} in ${Date.now() - t0}ms`, false);
   if (!response.ok) {
     const text = await response.text().catch(() => '');
     throw new ServerApiError(

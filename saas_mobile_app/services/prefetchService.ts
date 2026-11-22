@@ -18,6 +18,16 @@
 import { queryClient } from '@/utils/queryClient';
 import { queryKeys } from '@/utils/queryKeys';
 import { fetchDashboardData, type DashboardData } from '@/hooks/useDashboardQuery';
+import {
+  isOpsHomeRole,
+  isPropertyAdminHome,
+  opsBasicsKey,
+  opsHomeKey,
+  fetchOpsBasics,
+  fetchOpsHome,
+  firstOpsPropertyId,
+} from '@/hooks/useOpsDashboard';
+import type { UserMembership } from '@/types/membership';
 
 // ---------------------------------------------------------------------------
 // Helper: Check if error is an access-denied error
@@ -38,6 +48,28 @@ function isAccessDeniedError(error: any): boolean {
  * This replaces individual fetchers and writes directly to RQ.
  * Handles 403 errors gracefully - some users may not have access to all properties.
  */
+/**
+ * Start-up prefetch of the home this person will see (start-up audit 2026-11-22). Admins with the Figma
+ * Ops home get its property list + home numbers (same keys as hooks/useOpsDashboard, so the home renders
+ * from this cache); everyone else keeps the old property dashboard prefetch.
+ */
+export async function prefetchHome(membership: UserMembership | null | undefined, propertyId: string): Promise<void> {
+  const orgId = membership?.org_id ?? '';
+  if (orgId && (isOpsHomeRole(membership) || isPropertyAdminHome(membership))) {
+    try {
+      const basics = await queryClient.fetchQuery({ queryKey: opsBasicsKey(orgId), queryFn: () => fetchOpsBasics(orgId), staleTime: 5 * 60_000 });
+      const propertyMode = basics.scope?.kind ? basics.scope.kind === 'property' : isPropertyAdminHome(membership);
+      const pid = propertyMode ? firstOpsPropertyId(basics.properties.length ? basics.properties : membership?.properties ?? []) : null;
+      if (propertyMode && !pid) return;
+      await queryClient.prefetchQuery({ queryKey: opsHomeKey(orgId, pid, 'today'), queryFn: () => fetchOpsHome(orgId, pid, 'today'), staleTime: 2 * 60_000 });
+    } catch (error) {
+      console.log('[prefetchService] Ops home prefetch skipped:', (error as any)?.message ?? error);
+    }
+    return;
+  }
+  await prefetchDashboard(propertyId);
+}
+
 export async function prefetchDashboard(propertyId: string): Promise<void> {
   if (!propertyId || propertyId === 'all') return;
 
