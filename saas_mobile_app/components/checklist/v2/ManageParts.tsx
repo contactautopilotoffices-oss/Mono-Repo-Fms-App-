@@ -514,7 +514,7 @@ const m = StyleSheet.create({
   sectionTitle: { fontFamily: OF.display, fontSize: 15, color: OC.text },
   sectionSub: { fontFamily: OF.body, fontSize: 12, color: OC.textMuted, marginTop: 2 },
   label: { fontFamily: 'Urbanist-Bold', fontSize: 13, color: OC.textMuted, marginBottom: 7, marginTop: 4 },
-  labelHint: { fontWeight: '600', color: OC.textSoft },
+  labelHint: { fontFamily: 'Urbanist-SemiBold', color: OC.textSoft },
   input: { minHeight: 48, borderRadius: OR.md, backgroundColor: '#F7F9FA', borderWidth: 1, borderColor: OC.border, paddingHorizontal: 14, paddingVertical: 12, fontFamily: OF.body, fontSize: 15, color: OC.text, marginBottom: 12 },
   inputMulti: { minHeight: 84, textAlignVertical: 'top' },
   inputFocus: { borderColor: OC.navy, backgroundColor: OC.card },

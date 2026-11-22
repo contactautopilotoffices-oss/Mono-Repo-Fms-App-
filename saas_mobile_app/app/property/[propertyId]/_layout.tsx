@@ -925,7 +925,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   errorMessage: {
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
     textAlign: 'center',
     lineHeight: 20,
     maxWidth: 320,

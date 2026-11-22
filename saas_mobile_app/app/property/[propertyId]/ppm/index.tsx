@@ -394,7 +394,7 @@ function MonthCalendar({
                           : "#1A2332",
                     },
                     isToday &&
-                      !isSelected && { color: "#3B82F6", fontWeight: "700" },
+                      !isSelected && { fontFamily: 'Urbanist-Bold', color: "#3B82F6" },
                   ]}
                 >
                   {day}
@@ -2441,7 +2441,7 @@ function PPMScreen() {
                     <Text
                       style={[
                         styles.sectionSub,
-                        { color: colors.success, fontWeight: "bold" },
+                        { fontFamily: 'Urbanist-Bold', color: colors.success },
                       ]}
                     >
                       {formatDate(selectedSchedule.done_date || "")}

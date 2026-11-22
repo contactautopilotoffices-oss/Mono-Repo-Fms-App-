@@ -367,7 +367,7 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
           </View>
         ) : null}
         {r.status === 'pending_approval' && r.approver_info?.name ? (
-          <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 4 }}>Approver: <Text style={{ fontWeight: '700', color: palette.text }}>{r.approver_info.name}</Text></Text>
+          <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 4 }}>Approver: <Text style={{ fontFamily: 'Urbanist-Bold', color: palette.text }}>{r.approver_info.name}</Text></Text>
         ) : null}
         {r.status === 'rejected' && r.approver_info?.remarks ? (
           <Text style={{ color: toneText('#F43F5E', palette.isDark), fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 4 }} numberOfLines={2}>Rejected: {r.approver_info.remarks}</Text>
@@ -506,7 +506,7 @@ export default function RequisitionsTab({ propertyId, organizationId, userId, ro
           ) : (
             <View style={{ alignItems: 'center', marginTop: 40, paddingHorizontal: 20 }}>
               <Ionicons name="document-text-outline" size={42} color={palette.subtext} />
-              <Text style={{ color: palette.text, fontWeight: '800', marginTop: 10 }}>No Monthly Requisitions Found</Text>
+              <Text style={{ fontFamily: 'Urbanist-Bold', color: palette.text, marginTop: 10 }}>No Monthly Requisitions Found</Text>
               <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 4, textAlign: 'center' }}>
                 Create this month's requisition sheet. Procurement attaches the vendor quote and sends it for approval.
               </Text>

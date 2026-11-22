@@ -371,7 +371,7 @@ export default function ProcurementSettingsTab({ organizationId, propertyId }: P
                     <Text style={{ color: pct > 90 ? DANGER : p.subtext, fontFamily: 'Urbanist-Bold', fontSize: 10 }}>{pct.toFixed(1)}% USED</Text>
                   </View>
                   <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 }}>
-                    <Text style={{ color: p.subtext, fontWeight: '800', marginRight: 6 }}>₹</Text>
+                    <Text style={{ fontFamily: 'Urbanist-Bold', color: p.subtext, marginRight: 6 }}>₹</Text>
                     <TextInput
                       value={budgetInputs[type] ?? ''}
                       onChangeText={(v) => setBudgetInputs((s) => ({ ...s, [type]: v.replace(/[^0-9]/g, '') }))}
@@ -439,7 +439,7 @@ export default function ProcurementSettingsTab({ organizationId, propertyId }: P
                     style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: p.border }}
                   >
                     <View style={{ flex: 1 }}>
-                      <Text style={{ color: p.text, fontWeight: '700' }}>{emp.full_name}</Text>
+                      <Text style={{ fontFamily: 'Urbanist-Bold', color: p.text }}>{emp.full_name}</Text>
                       <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11 }}>
                         {(emp.membership_role || '').replace(/_/g, ' ')} · {propName(emp.property_id)}
                       </Text>
@@ -457,7 +457,7 @@ export default function ProcurementSettingsTab({ organizationId, propertyId }: P
                 return (
                   <View key={`${pid}-${uid}`} style={[styles.exception, { borderColor: p.border, backgroundColor: p.input }]}>
                     <View style={{ flex: 1 }}>
-                      <Text style={{ color: p.text, fontWeight: '700' }}>{emp?.full_name || 'User'}</Text>
+                      <Text style={{ fontFamily: 'Urbanist-Bold', color: p.text }}>{emp?.full_name || 'User'}</Text>
                       <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11 }}>
                         {(emp?.membership_role || '').replace(/_/g, ' ')}
                         {emp?.membership_role ? ' · ' : ''}
@@ -483,7 +483,7 @@ export default function ProcurementSettingsTab({ organizationId, propertyId }: P
             <Text style={[ui.sectionTitle, { color: p.text, marginBottom: 8 }]}>Zoho Books Integration</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
               <Ionicons name="cart-outline" size={18} color={SUCCESS} />
-              <Text style={{ color: p.text, fontWeight: '800', marginLeft: 6 }}>PO Generation Active</Text>
+              <Text style={{ fontFamily: 'Urbanist-Bold', color: p.text, marginLeft: 6 }}>PO Generation Active</Text>
             </View>
             <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12 }}>
               Purchase Orders can be generated automatically in Zoho Books using AI. The server environment must contain ZOHO_CLIENT_ID,

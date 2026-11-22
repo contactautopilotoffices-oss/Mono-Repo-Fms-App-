@@ -475,7 +475,7 @@ export default function PaymentSheetBuilderSheet({ visible, onClose, orgId: prop
                       <Ionicons name="trash-outline" size={17} color={toneText(DANGER, p.isDark)} />
                     </TouchableOpacity>
                   </View>
-                  <Text style={[s.small, { color: p.text, fontWeight: '700' }]} numberOfLines={1}>
+                  <Text style={[s.small, { fontFamily: 'Urbanist-Bold', color: p.text }]} numberOfLines={1}>
                     {row.vendor_name}
                   </Text>
                   <Text style={[s.tiny, { color: p.muted }]} numberOfLines={1}>
@@ -523,7 +523,7 @@ export default function PaymentSheetBuilderSheet({ visible, onClose, orgId: prop
 
       {rows.length > 0 && (
         <Text style={[s.tiny, { color: p.subtext, marginTop: 12 }]}>
-          Net: <Text style={{ fontWeight: '800' }}>{inr(summary.totalNet)}</Text> across {rows.length} PO lines
+          Net: <Text style={{ fontFamily: 'Urbanist-Bold' }}>{inr(summary.totalNet)}</Text> across {rows.length} PO lines
         </Text>
       )}
     </Sheet>

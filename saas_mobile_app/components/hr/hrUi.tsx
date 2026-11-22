@@ -210,7 +210,7 @@ const styles = StyleSheet.create({
   },
   pillText: { fontFamily: 'Urbanist-Bold', fontSize: 11 },
   avatar: { alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: '#FFFFFF', fontWeight: '700' },
+  avatarText: { fontFamily: 'Urbanist-Bold', color: '#FFFFFF' },
   card: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 10 },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   cardTitle: { fontFamily: 'Urbanist-Bold', fontSize: 14 },

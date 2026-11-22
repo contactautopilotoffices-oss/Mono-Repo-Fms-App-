@@ -498,7 +498,7 @@ const styles = StyleSheet.create({
   track: { width: 50, height: 28, borderRadius: 14, padding: 3, justifyContent: 'center' },
   knob: { width: 22, height: 22, borderRadius: 11, backgroundColor: '#fff' },
   label: { fontSize: 10, letterSpacing: 1, marginBottom: 6, marginTop: 12, fontFamily: 'Urbanist-Bold' },
-  input: { height: 46, borderRadius: 12, borderWidth: 1, paddingHorizontal: 14, fontSize: 14 },
+  input: { height: 46, borderRadius: 12, borderWidth: 1, paddingHorizontal: 14, fontFamily: 'Urbanist-Regular', fontSize: 14 },
   footer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 16, paddingTop: 12, borderTopWidth: 1 },
   saveBtn: { paddingVertical: 14, borderRadius: 14, backgroundColor: '#4F6E75', alignItems: 'center', justifyContent: 'center' },
   saveText: { fontFamily: 'Urbanist-Bold', fontSize: 14, color: '#fff' },

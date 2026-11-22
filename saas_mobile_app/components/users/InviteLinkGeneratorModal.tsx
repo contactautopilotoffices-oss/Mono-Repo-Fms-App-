@@ -263,7 +263,7 @@ export default function InviteLinkGeneratorModal({ visible, onClose, organizatio
                     <Text style={styles.meta}>
                       Expires: {new Date(link.expires_at).toLocaleDateString()} · Uses: {link.current_uses ?? 0}/{link.max_uses}
                     </Text>
-                    <Text style={[styles.meta, { color: active ? '#10B981' : '#FB7185', fontWeight: '800' }]}>
+                    <Text style={[styles.meta, { fontFamily: 'Urbanist-Bold', color: active ? '#10B981' : '#FB7185' }]}>
                       {active ? 'Active' : 'Expired'}
                     </Text>
                   </View>
@@ -308,7 +308,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   optionOn: { borderColor: '#708F96', backgroundColor: 'rgba(112,143,150,0.25)' },
   optionText: { color: tp.accent('#CBD5E1'), fontFamily: 'Urbanist-SemiBold', fontSize: 12 },
-  optionTextOn: { color: tp.text, fontWeight: '800' },
+  optionTextOn: { fontFamily: 'Urbanist-Bold', color: tp.text },
   input: {
     color: tp.text,
     borderWidth: 1,

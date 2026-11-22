@@ -52,7 +52,7 @@ export default function AutoNotifySettings({ orgId, canEdit }: { orgId: string; 
           </TouchableOpacity>
         );
       })}
-      <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginVertical: 6 }}>Test number: {st.has_phone ? <Text style={{ fontWeight: '800', color: p.text }}>ending {st.last4}</Text> : 'not set'}</Text>
+      <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginVertical: 6 }}>Test number: {st.has_phone ? <Text style={{ fontFamily: 'Urbanist-Bold', color: p.text }}>ending {st.last4}</Text> : 'not set'}</Text>
       {canEdit && (
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
           <Field style={{ flex: 1, marginBottom: 8 }} keyboardType="phone-pad" placeholder="91 98123 45678" value={phone} onChangeText={setPhone} />

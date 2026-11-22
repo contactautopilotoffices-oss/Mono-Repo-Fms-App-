@@ -57,8 +57,7 @@ const styles = StyleSheet.create({
     elevation: 12,
   },
   number: {
-    color: '#FFFFFF',
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', color: '#FFFFFF',
   },
   nameContainer: {
     justifyContent: 'center',

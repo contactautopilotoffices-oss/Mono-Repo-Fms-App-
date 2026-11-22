@@ -394,8 +394,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Urbanist-Medium', fontSize: 11,
   },
   todayText: {
-    color: '#FFFFFF',
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', color: '#FFFFFF',
   },
   dotsContainer: {
     flexDirection: 'row',

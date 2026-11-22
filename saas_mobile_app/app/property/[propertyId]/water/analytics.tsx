@@ -318,7 +318,7 @@ export default function WaterAnalyticsScreen() {
                       {dateFrom ? new Date(dateFrom + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) : 'From'}
                     </Text>
                   </TouchableOpacity>
-                  <Text style={{ color: colors.textSecondary, fontWeight: '700' }}>→</Text>
+                  <Text style={{ fontFamily: 'Urbanist-Bold', color: colors.textSecondary }}>→</Text>
                   <TouchableOpacity
                     style={[styles.dateBtn, { backgroundColor: colors.background, borderColor: colors.border }]}
                     onPress={() => setShowToPicker(true)}

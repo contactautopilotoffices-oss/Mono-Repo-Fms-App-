@@ -326,7 +326,7 @@ export default function CatalogManagerTab({ organizationId, propertyId, canManag
         <View style={{ flex: 1, marginLeft: 10 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             {item.sort_order ? <Text style={{ color: p.muted, fontFamily: 'Urbanist-Bold', fontSize: 11, marginRight: 6 }}>{item.sort_order}.</Text> : null}
-            <Text style={{ color: p.text, fontWeight: '700', flex: 1 }} numberOfLines={2}>
+            <Text style={{ fontFamily: 'Urbanist-Bold', color: p.text, flex: 1 }} numberOfLines={2}>
               {item.name}
             </Text>
           </View>
@@ -345,7 +345,7 @@ export default function CatalogManagerTab({ organizationId, propertyId, canManag
           </View>
         </View>
         {showPrice && price !== null ? (
-          <Text style={{ color: p.text, fontWeight: '800', marginLeft: 8 }}>₹{Number(price).toLocaleString('en-IN')}</Text>
+          <Text style={{ fontFamily: 'Urbanist-Bold', color: p.text, marginLeft: 8 }}>₹{Number(price).toLocaleString('en-IN')}</Text>
         ) : null}
       </TouchableOpacity>
     );
@@ -559,7 +559,7 @@ export default function CatalogManagerTab({ organizationId, propertyId, canManag
 
       {canManage && selectionMode && (
         <View style={[styles.selectionBar, { backgroundColor: p.sheet, borderColor: p.border, paddingBottom: 14 + insets.bottom }]}>
-          <Text style={{ color: p.text, fontWeight: '800', marginBottom: 8 }}>
+          <Text style={{ fontFamily: 'Urbanist-Bold', color: p.text, marginBottom: 8 }}>
             {selected.size} selected
             <Text style={{ color: toneText(ACCENT, p.isDark) }} onPress={() => setSelected(new Set(visible.map((i) => i.id)))}>
               {'  '}Select all visible

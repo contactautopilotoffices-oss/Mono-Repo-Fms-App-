@@ -323,7 +323,7 @@ const styles = StyleSheet.create({
   cameraContainer: { flex: 1, backgroundColor: '#000' },
   camera: { flex: 1 },
   permissionBtn: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  permissionText: { color: '#FFF', fontWeight: '700' },
+  permissionText: { fontFamily: 'Urbanist-Bold', color: '#FFF' },
   placeholder: { alignItems: 'center', gap: 20 },
   iconCircle: { width: 80, height: 80, borderRadius: 40, backgroundColor: 'rgba(255,255,255,0.05)', justifyContent: 'center', alignItems: 'center' },
   launchBtn: { paddingHorizontal: 32, paddingVertical: 16, backgroundColor: '#FFF', borderRadius: 20 },

@@ -202,8 +202,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     letterSpacing: -0.1,
   },
   navLabelActive: {
-    color: tp.text,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', color: tp.text,
   },
   moreOverlay: {
     flex: 1,

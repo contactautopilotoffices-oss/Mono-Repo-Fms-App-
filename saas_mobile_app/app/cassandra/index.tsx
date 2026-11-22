@@ -421,9 +421,8 @@ const makeStyles = (Colors: any, isDark: boolean) => StyleSheet.create({
     borderColor: 'rgba(167,139,250,0.25)',
   },
   promptChipText: {
-    ...Typography.caption,
+    ...Typography.caption, fontFamily: 'Urbanist-Medium',
     color: isDark ? 'rgba(255,255,255,0.85)' : Colors.violetLight,
-    fontWeight: '500',
   },
   chatCard: {
     flex: 1,

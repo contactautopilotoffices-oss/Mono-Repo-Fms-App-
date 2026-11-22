@@ -487,7 +487,7 @@ export default function LovablePropertyAdminDashboard({ propertyId }: Props) {
               onPress={forceRefresh}
               style={{ backgroundColor: '#3B82F6', paddingHorizontal: 24, paddingVertical: 12, borderRadius: 8 }}
             >
-              <Text style={{ color: tp.text, fontWeight: 'bold' }}>Retry Connection</Text>
+              <Text style={{ fontFamily: 'Urbanist-Bold', color: tp.text }}>Retry Connection</Text>
             </TouchableOpacity>
           </View>
         ) : !isDataReady ? (
@@ -580,11 +580,11 @@ export default function LovablePropertyAdminDashboard({ propertyId }: Props) {
               </View>
               <View style={{ flexDirection: 'row', gap: 12 }}>
                 <View style={{ alignItems: 'center' }}>
-                  <Text style={{ color: '#10B981', fontWeight: '700' }}>{vmsStats?.[timeFilter]?.in || 0}</Text>
+                  <Text style={{ fontFamily: 'Urbanist-Bold', color: '#10B981' }}>{vmsStats?.[timeFilter]?.in || 0}</Text>
                   <Text style={{ color: tp.ink(0.4), fontFamily: 'Urbanist-Regular', fontSize: 10 }}>IN</Text>
                 </View>
                 <View style={{ alignItems: 'center' }}>
-                  <Text style={{ color: tp.ink(0.6), fontWeight: '700' }}>{vmsStats?.[timeFilter]?.out || 0}</Text>
+                  <Text style={{ fontFamily: 'Urbanist-Bold', color: tp.ink(0.6) }}>{vmsStats?.[timeFilter]?.out || 0}</Text>
                   <Text style={{ color: tp.ink(0.4), fontFamily: 'Urbanist-Regular', fontSize: 10 }}>OUT</Text>
                 </View>
               </View>
@@ -773,7 +773,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   timeToggleBtn: { flex: 1, paddingVertical: 8, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   timeToggleBtnActive: { backgroundColor: tp.fill(0.12) },
   timeToggleText: { fontFamily: 'Urbanist-Regular', fontSize: 11, color: tp.ink(0.4) },
-  timeToggleTextActive: { color: tp.text, fontWeight: '700' },
+  timeToggleTextActive: { fontFamily: 'Urbanist-Bold', color: tp.text },
   trendChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(31,194,110,0.1)', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
   trendChipText: { color: '#1FC26E', fontFamily: 'Urbanist-Bold', fontSize: 12 },
 });

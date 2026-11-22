@@ -152,7 +152,7 @@ export default function LiveMeetingsScreen() {
             <Text style={[styles.cardTitle, { color: colors.textPrimary, flex: 1 }]} numberOfLines={2}>
               {m.title}
             </Text>
-            <Text style={[styles.small, { color: '#047857', fontWeight: '700' }]}>Live · View</Text>
+            <Text style={[styles.small, { fontFamily: 'Urbanist-Bold', color: '#047857' }]}>Live · View</Text>
           </TouchableOpacity>
         ))}
 
@@ -238,7 +238,7 @@ export default function LiveMeetingsScreen() {
                 <Text style={[styles.small, { color: colors.textSecondary, flex: 1 }]}>
                   {m.items} POs · {when(m.created_at)}
                 </Text>
-                <Text style={[styles.small, { color: colors.primary, fontWeight: '700' }]}>{STATUS[m.status].action}</Text>
+                <Text style={[styles.small, { fontFamily: 'Urbanist-Bold', color: colors.primary }]}>{STATUS[m.status].action}</Text>
               </View>
             </TouchableOpacity>
           ))

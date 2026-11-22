@@ -97,7 +97,7 @@ export default function PoInvoiceStatus({
               <View style={{ marginBottom: 4 }}>
                 {po.invoices.slice(0, 4).map((i) => (
                   <Text key={i.id} style={line}>
-                    <Text onPress={() => onOpenInvoice(i.id)} style={{ color: toneText(ACCENT, p.isDark), fontWeight: '800' }}>{i.invoice_number ?? 'No number'}</Text>
+                    <Text onPress={() => onOpenInvoice(i.id)} style={{ fontFamily: 'Urbanist-Bold', color: toneText(ACCENT, p.isDark) }}>{i.invoice_number ?? 'No number'}</Text>
                     {' '}· {inr(i.invoice_total)} · {label(i.match_status)}{i.review_status !== 'pending' ? ` · ${label(i.review_status).toLowerCase()}` : ''}
                   </Text>
                 ))}
@@ -172,7 +172,7 @@ function CaseFlow({ c }) {
       ))}
       {c.notes.map((n, i) => (
         <View key={i} style={{ paddingLeft: 10, marginBottom: 8 }}>
-          <Text style={{ color: p.subtext, fontSize: 12 }}><Text style={{ color: p.text, fontWeight: '800' }}>{n.actor_name ?? 'Someone'}</Text> {EVENT_WORDS[n.event_type] ?? label(n.event_type).toLowerCase()}{n.rule_code ? ` (${label(n.rule_code).toLowerCase()})` : ''}</Text>
+          <Text style={{ color: p.subtext, fontSize: 12 }}><Text style={{ fontFamily: 'Urbanist-Bold', color: p.text }}>{n.actor_name ?? 'Someone'}</Text> {EVENT_WORDS[n.event_type] ?? label(n.event_type).toLowerCase()}{n.rule_code ? ` (${label(n.rule_code).toLowerCase()})` : ''}</Text>
           {n.text ? <Text style={{ color: p.text, fontSize: 12 }}>“{n.text}”</Text> : null}
         </View>
       ))}
@@ -220,7 +220,7 @@ function LinkSheet({ orgId, po, onClose, onChanged, defaultHours }) {
     <Sheet visible={!!po} title={cur ? `Invoice link · ${cur.po_number}` : 'Invoice link'} onClose={onClose}>
       {cur && (
         <View>
-          <Text style={{ color: p.subtext, fontSize: 13, marginBottom: 12 }}>One link, one invoice, for <Text style={{ fontWeight: '800', color: p.text }}>{cur.vendor_name}</Text>. The vendor needs no account. Once they submit, the link stops working.</Text>
+          <Text style={{ color: p.subtext, fontSize: 13, marginBottom: 12 }}>One link, one invoice, for <Text style={{ fontFamily: 'Urbanist-Bold', color: p.text }}>{cur.vendor_name}</Text>. The vendor needs no account. Once they submit, the link stops working.</Text>
           {!made ? (
             <>
               <Field label="Expires in (hours)" hint="Default comes from the policy. Maximum 720 (30 days)." keyboardType="number-pad" value={hours} onChangeText={setHours} />

@@ -232,7 +232,7 @@ const makeStyles = (Colors: CassandraColors, isDark: boolean) => StyleSheet.crea
 
   segmentMeta: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginBottom: 6 },
   speakerPill: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: Radius.full, borderWidth: 1 },
-  speakerPillText: { ...Typography.caption, fontWeight: '600', fontSize: 10 },
+  speakerPillText: { ...Typography.caption, fontFamily: 'Urbanist-SemiBold', fontSize: 10 },
   timeStamp: { ...Typography.caption, color: Colors.textMuted, marginLeft: 'auto' },
 
   correctedBadge: {
@@ -243,7 +243,7 @@ const makeStyles = (Colors: CassandraColors, isDark: boolean) => StyleSheet.crea
     borderWidth: 1,
     borderColor: Colors.success + '30',
   },
-  correctedBadgeText: { ...Typography.caption, color: Colors.success, fontSize: 9, fontWeight: '600' },
+  correctedBadgeText: { ...Typography.caption, fontFamily: 'Urbanist-SemiBold', color: Colors.success, fontSize: 10 },
 
   segmentText: { ...Typography.body, color: Colors.textSecondary, lineHeight: 22 },
   correctedText: { color: Colors.success + 'cc' },
@@ -280,5 +280,5 @@ const makeStyles = (Colors: CassandraColors, isDark: boolean) => StyleSheet.crea
   cancelBtnText: { ...Typography.bodySmall, color: Colors.textSecondary },
   saveBtn: { paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm, borderRadius: Radius.lg, backgroundColor: Colors.violet },
   saveBtnDisabled: { opacity: 0.6 },
-  saveBtnText: { ...Typography.bodySmall, color: isDark ? Colors.textPrimary : '#FFFFFF', fontWeight: '600' },
+  saveBtnText: { ...Typography.bodySmall, fontFamily: 'Urbanist-SemiBold', color: isDark ? Colors.textPrimary : '#FFFFFF' },
 });

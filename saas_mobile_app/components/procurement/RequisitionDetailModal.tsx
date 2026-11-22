@@ -181,7 +181,7 @@ export default function RequisitionDetailModal({ visible, requisition: requisiti
         <View style={[ui.card, { borderColor: requisition.is_over_budget ? '#F43F5E66' : palette.border, backgroundColor: requisition.is_over_budget ? 'rgba(244,63,94,0.08)' : palette.card }]}>
           <View style={ui.row}>
             <Ionicons name={requisition.is_over_budget ? 'alert-circle' : 'checkmark-circle'} size={18} color={requisition.is_over_budget ? '#F43F5E' : '#10B981'} />
-            <Text style={{ color: palette.text, fontWeight: '800', marginLeft: 6 }}>
+            <Text style={{ fontFamily: 'Urbanist-Bold', color: palette.text, marginLeft: 6 }}>
               {requisition.is_over_budget ? `Over Budget (+${formatINR(requisition.over_budget_amount)})` : 'Within Budget'}
             </Text>
           </View>
@@ -200,12 +200,12 @@ export default function RequisitionDetailModal({ visible, requisition: requisiti
           >
             <View style={ui.row}>
               <Ionicons name="alert-circle" size={18} color={toneText(AMBER, palette.isDark)} />
-              <Text style={{ color: toneText(AMBER, palette.isDark), fontWeight: '800', marginLeft: 6 }}>Re-approval request · Rev {revision}</Text>
+              <Text style={{ fontFamily: 'Urbanist-Bold', color: toneText(AMBER, palette.isDark), marginLeft: 6 }}>Re-approval request · Rev {revision}</Text>
             </View>
             <Text style={{ color: palette.text, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 6 }}>
               The comparison file was updated
-              {quote.replaced_by_name ? <Text style={{ fontWeight: '700' }}> by {quote.replaced_by_name}</Text> : null}
-              {quote.replaced_at ? <Text style={{ fontWeight: '700' }}> on {new Date(quote.replaced_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</Text> : null}
+              {quote.replaced_by_name ? <Text style={{ fontFamily: 'Urbanist-Bold' }}> by {quote.replaced_by_name}</Text> : null}
+              {quote.replaced_at ? <Text style={{ fontFamily: 'Urbanist-Bold' }}> on {new Date(quote.replaced_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</Text> : null}
               . Please review the new file before deciding.
             </Text>
             {quote.previous_decision?.status === 'approved' ? (
@@ -221,7 +221,7 @@ export default function RequisitionDetailModal({ visible, requisition: requisiti
             ) : null}
             {quote.reapproval_note ? (
               <Text style={{ color: palette.text, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 6 }}>
-                <Text style={{ fontWeight: '700' }}>What was corrected: </Text>{quote.reapproval_note}
+                <Text style={{ fontFamily: 'Urbanist-Bold' }}>What was corrected: </Text>{quote.reapproval_note}
               </Text>
             ) : null}
             {Array.isArray(quote.previous_files) && quote.previous_files.some((f) => f?.file_url) ? (
@@ -248,7 +248,7 @@ export default function RequisitionDetailModal({ visible, requisition: requisiti
         {quote ? (
           <View style={[ui.card, { borderColor: palette.border, backgroundColor: palette.card }]}>
             <View style={[ui.row, { justifyContent: 'space-between' }]}>
-              <Text style={{ color: palette.text, fontWeight: '800' }}>Vendor Quotation</Text>
+              <Text style={{ fontFamily: 'Urbanist-Bold', color: palette.text }}>Vendor Quotation</Text>
               {revision > 1 ? <Text style={{ color: toneText(AMBER, palette.isDark), fontFamily: 'Urbanist-Bold', fontSize: 11 }}>Rev {revision}</Text> : null}
             </View>
             <InfoRow label="Reference" value={quote.vendor_name || 'Vendor Quote'} />
@@ -256,7 +256,7 @@ export default function RequisitionDetailModal({ visible, requisition: requisiti
             {quote.file_url ? (
               <TouchableOpacity onPress={() => openStoredFile(quote.file_url)} style={[ui.row, { marginTop: 8 }]} accessibilityRole="link">
                 <Ionicons name="document-attach-outline" size={16} color={ACCENT} />
-                <Text style={{ color: toneText(ACCENT, palette.isDark), fontWeight: '700', marginLeft: 6 }} numberOfLines={1}>{quote.file_name || 'View quotation document'}</Text>
+                <Text style={{ fontFamily: 'Urbanist-Bold', color: toneText(ACCENT, palette.isDark), marginLeft: 6 }} numberOfLines={1}>{quote.file_name || 'View quotation document'}</Text>
               </TouchableOpacity>
             ) : <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 6 }}>No file attached</Text>}
             {quote.notes ? <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 6, fontStyle: 'italic' }}>"{quote.notes}"</Text> : null}
@@ -265,7 +265,7 @@ export default function RequisitionDetailModal({ visible, requisition: requisiti
 
         {requisition.po_info?.po_number ? (
           <View style={[ui.card, { borderColor: palette.border, backgroundColor: palette.card }]}>
-            <Text style={{ color: palette.text, fontWeight: '800' }}>Purchase Order</Text>
+            <Text style={{ fontFamily: 'Urbanist-Bold', color: palette.text }}>Purchase Order</Text>
             <InfoRow label="PO number" value={`#${requisition.po_info.po_number}`} />
             <InfoRow label="Vendor" value={requisition.po_info.vendor_name || 'N/A'} />
             <InfoRow label="PO value" value={formatINR(requisition.po_info.total_po_amount)} />
@@ -275,7 +275,7 @@ export default function RequisitionDetailModal({ visible, requisition: requisiti
             {requisition.po_info.file_url ? (
               <TouchableOpacity onPress={() => openStoredFile(requisition.po_info.file_url)} style={[ui.row, { marginTop: 8 }]} accessibilityRole="link">
                 <Ionicons name="document-attach-outline" size={16} color={ACCENT} />
-                <Text style={{ color: toneText(ACCENT, palette.isDark), fontWeight: '700', marginLeft: 6 }} numberOfLines={1}>{requisition.po_info.file_name || 'View PO document'}</Text>
+                <Text style={{ fontFamily: 'Urbanist-Bold', color: toneText(ACCENT, palette.isDark), marginLeft: 6 }} numberOfLines={1}>{requisition.po_info.file_name || 'View PO document'}</Text>
               </TouchableOpacity>
             ) : null}
             {requisition.po_info.notes ? <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 6, fontStyle: 'italic' }}>"{requisition.po_info.notes}"</Text> : null}

@@ -116,8 +116,7 @@ const styles = StyleSheet.create({
     maxWidth: 120,
   },
   crumbTextActive: {
-    color: '#1A2332',
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', color: '#1A2332',
   },
   statusRow: {
     flexDirection: 'row',

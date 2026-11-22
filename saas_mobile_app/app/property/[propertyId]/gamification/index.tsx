@@ -227,8 +227,7 @@ const makeStyles = (colors: any, isDark: boolean) => StyleSheet.create({
     color: isDark ? 'rgba(255,255,255,0.8)' : colors.textPrimary,
   },
   highlight: {
-    color: isDark ? '#34D399' : '#047857',
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', color: isDark ? '#34D399' : '#047857',
   },
   sectionTitle: {
     fontFamily: 'Poppins-SemiBold', fontSize: 20,

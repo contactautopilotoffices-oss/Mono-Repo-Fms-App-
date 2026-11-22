@@ -1053,7 +1053,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     padding: 14,
   },
-  propertyEmoji: { fontSize: 24, marginRight: 12 },
+  propertyEmoji: { fontFamily: 'Urbanist-Regular', fontSize: 24, marginRight: 12 },
   propertyInfo: { flex: 1 },
   propertyName: { fontSize: 16, fontFamily: 'Urbanist-Bold' },
   propertyCode: { fontSize: 12, fontFamily: 'Urbanist-Regular', marginTop: 2 },
@@ -1075,7 +1075,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginRight: 12,
   },
-  roleEmoji: { fontSize: 24 },
+  roleEmoji: { fontFamily: 'Urbanist-Regular', fontSize: 24 },
   roleInfo: { flex: 1 },
   roleLabel: { fontSize: 15, fontFamily: 'Urbanist-Bold' },
   roleDesc: { fontSize: 12, fontFamily: 'Urbanist-Regular', marginTop: 2 },
@@ -1241,7 +1241,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Urbanist-Bold',
   },
   modalSubtitle: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     marginTop: 2,
   },
   modalCloseBtn: {
@@ -1263,6 +1263,6 @@ const styles = StyleSheet.create({
   },
   modalSearchInput: {
     flex: 1,
-    fontSize: 14,
+    fontFamily: 'Urbanist-Regular', fontSize: 14,
   },
 });

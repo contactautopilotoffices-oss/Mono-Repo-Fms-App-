@@ -338,13 +338,13 @@ export const DesignTokens = {
   },
 
   // ---- Typography ----
-  fontDisplay: 'Poppins',
-  fontBody: 'Urbanist',
-  h1: { fontSize: 34, fontWeight: '700' as const, letterSpacing: -0.4 },
-  h2: { fontSize: 28, fontWeight: '600' as const, letterSpacing: -0.3 },
-  h3: { fontSize: 22, fontWeight: '600' as const, letterSpacing: -0.2 },
-  body: { fontSize: 17, fontWeight: '400' as const, letterSpacing: -0.2 },
-  caption: { fontSize: 13, fontWeight: '400' as const, letterSpacing: -0.1 },
+  fontDisplay: 'Poppins-SemiBold',
+  fontBody: 'Urbanist-Regular',
+  h1: { fontFamily: 'Poppins-Bold', fontSize: 34, letterSpacing: -0.4 },
+  h2: { fontFamily: 'Poppins-SemiBold', fontSize: 28, letterSpacing: -0.3 },
+  h3: { fontFamily: 'Poppins-SemiBold', fontSize: 22, letterSpacing: -0.2 },
+  body: { fontFamily: 'Urbanist-Regular', fontSize: 17, letterSpacing: -0.2 },
+  caption: { fontFamily: 'Urbanist-Regular', fontSize: 13, letterSpacing: -0.1 },
 
   // ---- Layout ----
   cardPadding: 20,

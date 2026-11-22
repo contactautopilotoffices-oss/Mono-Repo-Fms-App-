@@ -308,7 +308,7 @@ export function MeetingRoomCard({ room, slots: apiSlots, selectedDate, onBook }:
              {room.hourly_rate != null && (
                <>
                  <Text style={styles.metaDot}>•</Text>
-                 <Text style={[styles.metaText, { fontWeight: '700', color: g.accent }]}>
+                 <Text style={[styles.metaText, { fontFamily: 'Urbanist-Bold', color: g.accent }]}>
                    {Number(room.hourly_rate) > 0 ? `₹${Number(room.hourly_rate).toLocaleString('en-IN')}/hr` : 'Free'}
                  </Text>
                </>
@@ -816,8 +816,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     fontFamily: 'Urbanist-Regular', fontSize: 14,
   },
   dropdownItemTextSelected: {
-    color: g.ink(),
-    fontWeight: 'bold',
+    fontFamily: 'Urbanist-Bold', color: g.ink(),
   },
 
   slotsScroll: {
@@ -923,8 +922,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     alignItems: 'center',
   },
   modalCancelText: {
-    color: g.ink(0.7),
-    fontWeight: 'bold',
+    fontFamily: 'Urbanist-Bold', color: g.ink(0.7),
   },
   modalConfirm: {
     flex: 1,
@@ -935,7 +933,6 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     justifyContent: 'center',
   },
   modalConfirmText: {
-    color: '#fff',
-    fontWeight: 'bold',
+    fontFamily: 'Urbanist-Bold', color: '#fff',
   },
 });

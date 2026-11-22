@@ -348,7 +348,7 @@ export default function WaterHistoryScreen() {
           <TouchableOpacity onPress={() => { setShowToPicker(false); setShowFromPicker(true); }} style={styles.rangeBtn}>
             <Text style={[styles.rangeText, { color: colors.text }]}>{fmtDay(fromDate)}</Text>
           </TouchableOpacity>
-          <Text style={{ color: isDark ? colors.textTertiary : colors.textSecondary, fontWeight: '700' }}>to</Text>
+          <Text style={{ fontFamily: 'Urbanist-Bold', color: isDark ? colors.textTertiary : colors.textSecondary }}>to</Text>
           <TouchableOpacity onPress={() => { setShowFromPicker(false); setShowToPicker(true); }} style={styles.rangeBtn}>
             <Text style={[styles.rangeText, { color: colors.text }]}>{fmtDay(toDate)}</Text>
           </TouchableOpacity>

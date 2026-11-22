@@ -126,7 +126,7 @@ export default function ElectricityPaymentQueue({ orgId, canMarkPaid }: Props) {
   return (
     <View>
       <View style={s.headRow}>
-        <Text style={[s.tiny, { color: p.muted, flex: 1, fontWeight: '600' }]}>
+        <Text style={[s.tiny, { fontFamily: 'Urbanist-SemiBold', color: p.muted, flex: 1 }]}>
           {open.length > 0
             ? `${open.length} run${open.length === 1 ? '' : 's'} awaiting payment${done.length > 0 ? ` · ${done.length} completed` : ''}.`
             : 'No electricity runs awaiting payment.'}
@@ -156,7 +156,7 @@ export default function ElectricityPaymentQueue({ orgId, canMarkPaid }: Props) {
               <View style={[s.runHead, { backgroundColor: p.input, borderColor: p.border }]}>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={[s.bold, { color: p.text }]}>{monthLabel(run.period_month)} run</Text>
-                  <Text style={[s.tiny, { color: p.muted, fontWeight: '600' }]}>
+                  <Text style={[s.tiny, { fontFamily: 'Urbanist-SemiBold', color: p.muted }]}>
                     {inr(bills.reduce((sum, b) => sum + (Number(b.scenario_amount) || 0), 0))} · {bills.length} bill
                     {bills.length === 1 ? '' : 's'}
                   </Text>
@@ -168,7 +168,7 @@ export default function ElectricityPaymentQueue({ orgId, canMarkPaid }: Props) {
               </View>
 
               {bills.length === 0 ? (
-                <Text style={[s.tiny, { color: p.muted, textAlign: 'center', paddingVertical: 24, fontWeight: '600' }]}>
+                <Text style={[s.tiny, { fontFamily: 'Urbanist-SemiBold', color: p.muted, textAlign: 'center', paddingVertical: 24 }]}>
                   No bills in this run.
                 </Text>
               ) : (
@@ -181,7 +181,7 @@ export default function ElectricityPaymentQueue({ orgId, canMarkPaid }: Props) {
                           <Text style={[s.bold, { color: p.text }]} numberOfLines={1}>
                             {b.bill?.account?.site_label || '—'}
                           </Text>
-                          <Text style={[s.tiny, { color: p.muted, fontWeight: '600' }]} numberOfLines={1}>
+                          <Text style={[s.tiny, { fontFamily: 'Urbanist-SemiBold', color: p.muted }]} numberOfLines={1}>
                             {b.bill?.account?.provider}
                             {b.bill?.account?.consumer_ref ? ` #${b.bill.account.consumer_ref}` : ''}
                           </Text>
@@ -233,7 +233,7 @@ function Meta({ label, value }: { label: string; value: string }) {
   return (
     <View style={{ flex: 1 }}>
       <Text style={[s.metaLabel, { color: p.muted }]}>{label}</Text>
-      <Text style={[s.tiny, { color: p.subtext, fontWeight: '600' }]} numberOfLines={1}>
+      <Text style={[s.tiny, { fontFamily: 'Urbanist-SemiBold', color: p.subtext }]} numberOfLines={1}>
         {value}
       </Text>
     </View>
@@ -350,7 +350,7 @@ function SumRow({ label, value }: { label: string; value: string }) {
   return (
     <View style={[s.rowBetween, { paddingVertical: 2 }]}>
       <Text style={[s.small, { color: p.muted }]}>{label}</Text>
-      <Text style={[s.small, { color: p.text, fontWeight: '600' }]}>{value}</Text>
+      <Text style={[s.small, { fontFamily: 'Urbanist-SemiBold', color: p.text }]}>{value}</Text>
     </View>
   );
 }

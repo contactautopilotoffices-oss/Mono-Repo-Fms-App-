@@ -383,7 +383,7 @@ function VendorRevenueScreen() {
         <TouchableOpacity style={styles.rangeBtn} onPress={() => { setPicker('start'); }}>
           <Text style={[styles.rangeText, { color: colors.text }]}>{shortDate(startDate)}</Text>
         </TouchableOpacity>
-        <Text style={{ color: mutedText, fontWeight: '700' }}>to</Text>
+        <Text style={{ fontFamily: 'Urbanist-Bold', color: mutedText }}>to</Text>
         <TouchableOpacity style={styles.rangeBtn} onPress={() => { setPicker('end'); }}>
           <Text style={[styles.rangeText, { color: colors.text }]}>{shortDate(endDate)}</Text>
         </TouchableOpacity>

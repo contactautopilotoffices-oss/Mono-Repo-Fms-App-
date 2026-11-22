@@ -174,7 +174,7 @@ const TicketCard = memo(function TicketCard({
         {photoUrl && (
           <ExpoImage source={{ uri: resolveStorageUrl(photoUrl) }} style={[styles.thumbnail, { backgroundColor: 'rgba(148,163,184,0.15)' }, compact && { width: 44, height: 44 }]} contentFit="cover" cachePolicy="memory-disk" transition={150} />
         )}
-        <Text style={[styles.title, { color: colors.textPrimary, fontWeight: '700' }, compact && { fontSize: 14, lineHeight: 18 }]} numberOfLines={compact ? 1 : 2}>{title}</Text>
+        <Text style={[styles.title, { fontFamily: 'Urbanist-Bold', color: colors.textPrimary }, compact && { fontSize: 14, lineHeight: 18 }]} numberOfLines={compact ? 1 : 2}>{title}</Text>
         <View style={styles.topActions}>
           {onEdit && (
             <TouchableOpacity 
@@ -243,7 +243,7 @@ const TicketCard = memo(function TicketCard({
       {raisedByName && (
         <View style={[styles.assigneeRow, { gap: compact ? 4 : 6, marginBottom: compact ? 2 : 4 }]}>
           <Text style={[styles.assigneeLabel, { color: colors.textSecondary }, compact && { fontSize: 11 }]}>Raised By:</Text>
-          <Text style={[styles.assigneeName, { color: colors.textPrimary, fontWeight: '700' }, compact && { fontSize: 12 }]} numberOfLines={1}>{raisedByName}</Text>
+          <Text style={[styles.assigneeName, { fontFamily: 'Urbanist-Bold', color: colors.textPrimary }, compact && { fontSize: 12 }]} numberOfLines={1}>{raisedByName}</Text>
         </View>
       )}
 
@@ -290,7 +290,7 @@ const TicketCard = memo(function TicketCard({
       {/* Footer */}
       <View style={[styles.footer, { borderTopColor: colors.border, paddingTop: compact ? 8 : 10 }]}>
         <View style={styles.footerLeft}>
-          <Text style={[styles.metaText, { color: colors.textSecondary, fontWeight: '700' }, compact && { fontSize: 10, marginBottom: 0 }]}>{ticketNumber} • {dateStr}</Text>
+          <Text style={[styles.metaText, { fontFamily: 'Urbanist-Bold', color: colors.textSecondary }, compact && { fontSize: 10, marginBottom: 0 }]}>{ticketNumber} • {dateStr}</Text>
         </View>
         <TouchableOpacity style={[styles.viewBtn, compact && { paddingHorizontal: 10, paddingVertical: 5 }]} onPress={onClick}>
           <Text style={[styles.viewBtnText, compact && { fontSize: 10 }]}>View</Text>

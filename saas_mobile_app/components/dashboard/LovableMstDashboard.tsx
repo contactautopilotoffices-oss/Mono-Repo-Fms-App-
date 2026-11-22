@@ -1484,8 +1484,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     color: tp.ink(0.7),
   },
   filterChipTextActive: {
-    color: tp.text,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', color: tp.text,
   },
   timeToggleRow: {
     flexDirection: 'row',
@@ -1510,8 +1509,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     color: tp.ink(0.4),
   },
   timeToggleTextActive: {
-    color: tp.text,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', color: tp.text,
   },
 
   // Stats card

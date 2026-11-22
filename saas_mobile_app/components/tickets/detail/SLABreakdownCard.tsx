@@ -136,7 +136,7 @@ export default function SLABreakdownCard({ ticket, isDark, cardBg, borderColor, 
         {!!ticket.assigned_at && (
           <Row
             dot={BLUE}
-            label={<Text>SLA Clock Started <Text style={{ color: GREY }}>(Assigned)</Text></Text>}
+            label={<Text style={{ fontFamily: 'Urbanist-Regular' }}>SLA Clock Started <Text style={{ color: GREY }}>(Assigned)</Text></Text>}
             value={fmt(ticket.assigned_at)}
           />
         )}
@@ -153,7 +153,7 @@ export default function SLABreakdownCard({ ticket, isDark, cardBg, borderColor, 
             dot={GREEN}
             color={GREEN}
             label={
-              <Text>
+              <Text style={{ fontFamily: 'Urbanist-Regular' }}>
                 Resolved
                 {isSLABreached && <Text style={{ color: RED }}>{`  (+${formatDuration(breachMs)} late)`}</Text>}
               </Text>

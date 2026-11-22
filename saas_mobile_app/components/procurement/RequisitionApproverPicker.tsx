@@ -22,7 +22,7 @@ export default function RequisitionApproverPicker({ approvers, value, onChange, 
       <View style={ui.errorBox}>
         <Text style={[ui.errorText, palette?.isDark === false && ui.errorTextLight]}>{error}</Text>
         {onRetry ? (
-          <TouchableOpacity onPress={onRetry}><Text style={{ color: toneText(ACCENT, palette.isDark), fontWeight: '700', marginTop: 6 }}>Retry</Text></TouchableOpacity>
+          <TouchableOpacity onPress={onRetry}><Text style={{ fontFamily: 'Urbanist-Bold', color: toneText(ACCENT, palette.isDark), marginTop: 6 }}>Retry</Text></TouchableOpacity>
         ) : null}
       </View>
     );

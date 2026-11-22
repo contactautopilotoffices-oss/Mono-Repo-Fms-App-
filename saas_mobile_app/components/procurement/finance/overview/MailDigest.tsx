@@ -227,7 +227,7 @@ function ThreadRow({ thread, accent, first, onToggle }: { thread: MailThread; ac
           </Text>
         ) : null}
         <Text style={[s.tiny, { color: p.muted, marginTop: 4 }]} numberOfLines={1}>
-          Waiting on <Text style={{ fontWeight: '800', color: p.subtext }}>{waiting}</Text>
+          Waiting on <Text style={{ fontFamily: 'Urbanist-Bold', color: p.subtext }}>{waiting}</Text>
         </Text>
         {thread.from_address ? (
           <Text style={[s.tiny, { color: p.muted }]} numberOfLines={1}>

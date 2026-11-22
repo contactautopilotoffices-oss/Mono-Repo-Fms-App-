@@ -139,7 +139,7 @@ export default function FeedbackFormSheet({ visible, onClose, onSuccess, propert
       ) : (
         <View style={{ marginBottom: 12 }}>
           <Text style={[ui.label, { color: p.subtext }]}>Property</Text>
-          <Text style={{ color: p.text, fontWeight: '700' }}>
+          <Text style={{ fontFamily: 'Urbanist-Bold', color: p.text }}>
             {properties.find((x) => x.id === propertyId)?.name || 'Assigned Property'}
           </Text>
         </View>

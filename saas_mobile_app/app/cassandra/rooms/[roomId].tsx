@@ -445,7 +445,7 @@ const makeStyles = (Colors: any, isDark: boolean) => StyleSheet.create({
 
   errorText: { ...Typography.body, color: Colors.textMuted, textAlign: 'center', marginBottom: Spacing.md },
   backBtn: { paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm, backgroundColor: Colors.violet, borderRadius: Radius.lg },
-  backBtnText: { ...Typography.body, color: isDark ? Colors.textPrimary : '#FFFFFF', fontWeight: '600' },
+  backBtnText: { ...Typography.body, fontFamily: 'Urbanist-SemiBold', color: isDark ? Colors.textPrimary : '#FFFFFF' },
 
   roomMeta: { marginBottom: Spacing.lg },
   roomProperty: { ...Typography.caption, color: Colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.5 },
@@ -481,7 +481,7 @@ const makeStyles = (Colors: any, isDark: boolean) => StyleSheet.create({
     borderRadius: Radius.lg,
     alignItems: 'center',
   },
-  endBtnText: { ...Typography.body, color: isDark ? Colors.textPrimary : '#FFFFFF', fontWeight: '600' },
+  endBtnText: { ...Typography.body, fontFamily: 'Urbanist-SemiBold', color: isDark ? Colors.textPrimary : '#FFFFFF' },
 
   // Sections
   section: { marginBottom: Spacing.xl },
@@ -495,7 +495,7 @@ const makeStyles = (Colors: any, isDark: boolean) => StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.violet + '40',
   },
-  scoreChipText: { ...Typography.caption, color: Colors.violetLight, fontWeight: '700' },
+  scoreChipText: { ...Typography.caption, fontFamily: 'Urbanist-Bold', color: Colors.violetLight },
 
   // Speaker map
   speakerList: { gap: Spacing.sm },
@@ -538,7 +538,7 @@ const makeStyles = (Colors: any, isDark: boolean) => StyleSheet.create({
     borderRadius: Radius.full,
     marginTop: 2,
   },
-  actionBadgeText: { ...Typography.caption, fontWeight: '600', fontSize: 10, textTransform: 'capitalize' },
+  actionBadgeText: { ...Typography.caption, fontFamily: 'Urbanist-SemiBold', fontSize: 10, textTransform: 'capitalize' },
 
   // Transcript
   segment: { paddingVertical: Spacing.md, borderBottomWidth: 1, borderBottomColor: Colors.borderGlass },
@@ -550,7 +550,7 @@ const makeStyles = (Colors: any, isDark: boolean) => StyleSheet.create({
     borderRadius: Radius.full,
     borderWidth: 1,
   },
-  speakerPillText: { ...Typography.caption, fontWeight: '600', fontSize: 10 },
+  speakerPillText: { ...Typography.caption, fontFamily: 'Urbanist-SemiBold', fontSize: 10 },
   timeStamp: { ...Typography.caption, color: Colors.textMuted },
   segmentText: { ...Typography.body, color: Colors.textSecondary, lineHeight: 22 },
   segmentCorrected: { color: Colors.success + 'cc' },
@@ -571,7 +571,7 @@ const makeStyles = (Colors: any, isDark: boolean) => StyleSheet.create({
   errorTitle: { ...Typography.h3, color: Colors.error, marginBottom: Spacing.sm },
   errorMsg: { ...Typography.body, color: Colors.textMuted, textAlign: 'center', marginBottom: Spacing.lg },
   retryBtn: { backgroundColor: Colors.violet, paddingHorizontal: Spacing.xl, paddingVertical: Spacing.md, borderRadius: Radius.lg },
-  retryBtnText: { ...Typography.body, color: isDark ? Colors.textPrimary : '#FFFFFF', fontWeight: '600' },
+  retryBtnText: { ...Typography.body, fontFamily: 'Urbanist-SemiBold', color: isDark ? Colors.textPrimary : '#FFFFFF' },
 });
 
 export default function RoomDetailScreen() {

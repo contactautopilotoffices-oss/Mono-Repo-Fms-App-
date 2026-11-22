@@ -230,7 +230,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   label: {
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold',
     letterSpacing: 0.2,
   },
   disabled: {

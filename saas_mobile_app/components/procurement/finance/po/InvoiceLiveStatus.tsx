@@ -125,10 +125,10 @@ function WhatWasRead({ orgId, invoiceId }: { orgId: string; invoiceId: string })
             <Text style={[st.small, { color: colors.textSecondary }]}>
               Reader confidence:{' '}
               {lowest == null ? (
-                <Text style={{ fontWeight: '800', color: colors.textPrimary }}>nothing read</Text>
+                <Text style={{ fontFamily: 'Urbanist-Bold', color: colors.textPrimary }}>nothing read</Text>
               ) : (
                 <>
-                  <Text style={{ fontWeight: '800', color: colors.textPrimary }}>{Math.round(lowest)}%</Text> on the least sure key field
+                  <Text style={{ fontFamily: 'Urbanist-Bold', color: colors.textPrimary }}>{Math.round(lowest)}%</Text> on the least sure key field
                 </>
               )}
               {notRead > 0 ? `, ${notRead} key field${notRead > 1 ? 's' : ''} not read` : ''}
@@ -175,7 +175,7 @@ function WhatWasRead({ orgId, invoiceId }: { orgId: string; invoiceId: string })
                     </Text>
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
-                    <Text style={[st.small, { color: colors.textPrimary, fontWeight: '800' }]}>{inr(l.taxable_amount ?? l.line_total)}</Text>
+                    <Text style={[st.small, { fontFamily: 'Urbanist-Bold', color: colors.textPrimary }]}>{inr(l.taxable_amount ?? l.line_total)}</Text>
                     <Conf v={l.extraction_confidence == null ? null : Number(l.extraction_confidence) * 100} />
                   </View>
                 </View>
@@ -233,7 +233,7 @@ export default function InvoiceLiveStatus({ orgId, poId, uploadedAt }: { orgId: 
       <View accessibilityLiveRegion="polite">
         <View style={st.inline}>
           <Ionicons name="checkmark-circle" size={14} color={t.green} />
-          <Text style={[st.small, { color: t.green, fontWeight: '800', flex: 1 }]}>
+          <Text style={[st.small, { fontFamily: 'Urbanist-Bold', color: t.green, flex: 1 }]}>
             Matches the PO{v.invoice_number ? ` · ${v.invoice_number}` : ''}
           </Text>
         </View>
@@ -246,7 +246,7 @@ export default function InvoiceLiveStatus({ orgId, poId, uploadedAt }: { orgId: 
     <View style={[st.warnBox, { borderColor: t.amberBorder, backgroundColor: t.amberBg }]} accessibilityLiveRegion="polite">
       <View style={st.inline}>
         <Ionicons name="warning-outline" size={14} color={t.amber} />
-        <Text style={[st.small, { color: t.amber, fontWeight: '800', flex: 1 }]}>
+        <Text style={[st.small, { fontFamily: 'Urbanist-Bold', color: t.amber, flex: 1 }]}>
           {v.headline || 'This invoice needs attention'}
           {v.invoice_number ? ` · ${v.invoice_number}` : ''}
         </Text>
@@ -256,7 +256,7 @@ export default function InvoiceLiveStatus({ orgId, poId, uploadedAt }: { orgId: 
           · {r}
         </Text>
       ))}
-      {v.next ? <Text style={[st.small, { color: t.amber, fontWeight: '800', marginTop: 4 }]}>{v.next}</Text> : null}
+      {v.next ? <Text style={[st.small, { fontFamily: 'Urbanist-Bold', color: t.amber, marginTop: 4 }]}>{v.next}</Text> : null}
       {v.invoice_id && v.headline !== 'The invoice could not be read' ? <WhatWasRead key={v.invoice_id} orgId={orgId} invoiceId={v.invoice_id} /> : null}
     </View>
   );

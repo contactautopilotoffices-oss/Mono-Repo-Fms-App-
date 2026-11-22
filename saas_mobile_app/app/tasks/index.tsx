@@ -374,7 +374,7 @@ function RemarkOffer({ task, onAdd, onDismiss }: { task: WTask; onAdd: () => voi
         <Text style={styles.snackBtnText}>Add remark</Text>
       </PressableScale>
       <PressableScale onPress={onDismiss} accessibilityLabel="Dismiss" style={{ padding: 6 }}>
-        <Text style={{ color: t.colors.textTertiary, fontWeight: '800' }}>✕</Text>
+        <Text style={{ fontFamily: 'Urbanist-Bold', color: t.colors.textTertiary }}>✕</Text>
       </PressableScale>
     </Animated.View>
   );

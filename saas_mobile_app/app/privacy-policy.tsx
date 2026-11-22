@@ -46,7 +46,7 @@ export default function PrivacyPolicyScreen() {
           </View>
           <Text style={[styles.title, { color: textPrimary }]}>Autopilot FMS Privacy Policy</Text>
           <Text style={[styles.paragraph, { color: textSecondary }]}>
-            This Privacy Policy governs the data collection, processing, storage, and privacy practices of <Text style={{ fontWeight: '700', color: textPrimary }}>Autopilot FMS</Text> (&quot;Autopilot&quot;, &quot;we&quot;, &quot;our&quot;, or &quot;us&quot;). It is designed to fully comply with Google Play Developer Policies, Google Play Data Safety declaration requirements, and international data protection standards.
+            This Privacy Policy governs the data collection, processing, storage, and privacy practices of <Text style={{ fontFamily: 'Urbanist-Bold', color: textPrimary }}>Autopilot FMS</Text> (&quot;Autopilot&quot;, &quot;we&quot;, &quot;our&quot;, or &quot;us&quot;). It is designed to fully comply with Google Play Developer Policies, Google Play Data Safety declaration requirements, and international data protection standards.
           </Text>
         </View>
 
@@ -57,7 +57,7 @@ export default function PrivacyPolicyScreen() {
             <Text style={[styles.sectionTitle, { color: textPrimary }]}>Enterprise Operational Media Disclosure</Text>
           </View>
           <Text style={[styles.paragraph, { color: textSecondary }]}>
-            Photos, videos, and attachments uploaded through Autopilot FMS are captured and processed <Text style={{ fontWeight: '700', color: textPrimary }}>solely as operational evidence</Text> for maintenance work orders, inspection verification, proof of completion, visitor gate logging, asset audits, and facility compliance. Such media is strictly scoped to your enterprise organization.
+            Photos, videos, and attachments uploaded through Autopilot FMS are captured and processed <Text style={{ fontFamily: 'Urbanist-Bold', color: textPrimary }}>solely as operational evidence</Text> for maintenance work orders, inspection verification, proof of completion, visitor gate logging, asset audits, and facility compliance. Such media is strictly scoped to your enterprise organization.
           </Text>
         </View>
 
@@ -67,10 +67,10 @@ export default function PrivacyPolicyScreen() {
             <FileText size={20} color={accentColor} />
             <Text style={[styles.sectionTitle, { color: textPrimary }]}>1. Data Controller Information</Text>
           </View>
-          <Text style={[styles.bullet, { color: textSecondary }]}>• <Text style={{ fontWeight: '700', color: textPrimary }}>Company Legal Name: </Text>Autopilot Offices / Autopilot FMS</Text>
-          <Text style={[styles.bullet, { color: textSecondary }]}>• <Text style={{ fontWeight: '700', color: textPrimary }}>Support Email: </Text>contact.autopilotoffices@gmail.com</Text>
-          <Text style={[styles.bullet, { color: textSecondary }]}>• <Text style={{ fontWeight: '700', color: textPrimary }}>Inquiry Contact: </Text>Privacy & Compliance Desk</Text>
-          <Text style={[styles.bullet, { color: textSecondary }]}>• <Text style={{ fontWeight: '700', color: textPrimary }}>Service Type: </Text>Enterprise Facility Management SaaS</Text>
+          <Text style={[styles.bullet, { color: textSecondary }]}>• <Text style={{ fontFamily: 'Urbanist-Bold', color: textPrimary }}>Company Legal Name: </Text>Autopilot Offices / Autopilot FMS</Text>
+          <Text style={[styles.bullet, { color: textSecondary }]}>• <Text style={{ fontFamily: 'Urbanist-Bold', color: textPrimary }}>Support Email: </Text>contact.autopilotoffices@gmail.com</Text>
+          <Text style={[styles.bullet, { color: textSecondary }]}>• <Text style={{ fontFamily: 'Urbanist-Bold', color: textPrimary }}>Inquiry Contact: </Text>Privacy & Compliance Desk</Text>
+          <Text style={[styles.bullet, { color: textSecondary }]}>• <Text style={{ fontFamily: 'Urbanist-Bold', color: textPrimary }}>Service Type: </Text>Enterprise Facility Management SaaS</Text>
         </View>
 
         {/* 2. Google Play Data Safety Alignment */}
@@ -115,11 +115,11 @@ export default function PrivacyPolicyScreen() {
             <Smartphone size={20} color={accentColor} />
             <Text style={[styles.sectionTitle, { color: textPrimary }]}>3. Android Permissions Used</Text>
           </View>
-          <Text style={[styles.bullet, { color: textSecondary }]}>• <Text style={{ fontWeight: '700', color: textPrimary }}>CAMERA: </Text>Capturing live ticket proof, scanning QR codes, photographing visitor badges.</Text>
-          <Text style={[styles.bullet, { color: textSecondary }]}>• <Text style={{ fontWeight: '700', color: textPrimary }}>READ_MEDIA_IMAGES / GALLERY: </Text>Selecting photo attachments from device gallery.</Text>
-          <Text style={[styles.bullet, { color: textSecondary }]}>• <Text style={{ fontWeight: '700', color: textPrimary }}>POST_NOTIFICATIONS: </Text>Receiving push notifications for urgent work order updates.</Text>
-          <Text style={[styles.bullet, { color: textSecondary }]}>• <Text style={{ fontWeight: '700', color: textPrimary }}>ACCESS_FINE_LOCATION: </Text>Verifying technician check-in location on site.</Text>
-          <Text style={[styles.bullet, { color: textSecondary }]}>• <Text style={{ fontWeight: '700', color: textPrimary }}>INTERNET / NETWORK STATE: </Text>Transmitting cloud-synchronized ticket data with backend.</Text>
+          <Text style={[styles.bullet, { color: textSecondary }]}>• <Text style={{ fontFamily: 'Urbanist-Bold', color: textPrimary }}>CAMERA: </Text>Capturing live ticket proof, scanning QR codes, photographing visitor badges.</Text>
+          <Text style={[styles.bullet, { color: textSecondary }]}>• <Text style={{ fontFamily: 'Urbanist-Bold', color: textPrimary }}>READ_MEDIA_IMAGES / GALLERY: </Text>Selecting photo attachments from device gallery.</Text>
+          <Text style={[styles.bullet, { color: textSecondary }]}>• <Text style={{ fontFamily: 'Urbanist-Bold', color: textPrimary }}>POST_NOTIFICATIONS: </Text>Receiving push notifications for urgent work order updates.</Text>
+          <Text style={[styles.bullet, { color: textSecondary }]}>• <Text style={{ fontFamily: 'Urbanist-Bold', color: textPrimary }}>ACCESS_FINE_LOCATION: </Text>Verifying technician check-in location on site.</Text>
+          <Text style={[styles.bullet, { color: textSecondary }]}>• <Text style={{ fontFamily: 'Urbanist-Bold', color: textPrimary }}>INTERNET / NETWORK STATE: </Text>Transmitting cloud-synchronized ticket data with backend.</Text>
         </View>
 
         {/* 4. Third Party Services */}
@@ -148,9 +148,9 @@ export default function PrivacyPolicyScreen() {
             <Server size={20} color={accentColor} />
             <Text style={[styles.sectionTitle, { color: textPrimary }]}>5. Data Retention Schedule</Text>
           </View>
-          <Text style={[styles.bullet, { color: textSecondary }]}>• <Text style={{ fontWeight: '700', color: textPrimary }}>Account Info: </Text>Retained during active subscription or until deleted by organization admin.</Text>
-          <Text style={[styles.bullet, { color: textSecondary }]}>• <Text style={{ fontWeight: '700', color: textPrimary }}>Tickets & Audit Logs: </Text>Retained 1 to 5 years per organization data policy.</Text>
-          <Text style={[styles.bullet, { color: textSecondary }]}>• <Text style={{ fontWeight: '700', color: textPrimary }}>Crash Logs: </Text>Purged automatically within 90 days.</Text>
+          <Text style={[styles.bullet, { color: textSecondary }]}>• <Text style={{ fontFamily: 'Urbanist-Bold', color: textPrimary }}>Account Info: </Text>Retained during active subscription or until deleted by organization admin.</Text>
+          <Text style={[styles.bullet, { color: textSecondary }]}>• <Text style={{ fontFamily: 'Urbanist-Bold', color: textPrimary }}>Tickets & Audit Logs: </Text>Retained 1 to 5 years per organization data policy.</Text>
+          <Text style={[styles.bullet, { color: textSecondary }]}>• <Text style={{ fontFamily: 'Urbanist-Bold', color: textPrimary }}>Crash Logs: </Text>Purged automatically within 90 days.</Text>
         </View>
 
         {/* 6. Children's Privacy */}

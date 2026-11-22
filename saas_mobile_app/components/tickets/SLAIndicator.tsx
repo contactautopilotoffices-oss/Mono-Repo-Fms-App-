@@ -114,7 +114,7 @@ function TimelineNode({ label, subLabel, time, color, isBold }: { label: string;
       <View style={[styles.dot, { backgroundColor: color }]} />
       <View style={styles.nodeContent}>
         <View>
-          <Text style={[styles.nodeLabel, isBold && { fontWeight: '900', color }]}>
+          <Text style={[styles.nodeLabel, isBold && { fontFamily: 'Urbanist-Bold', color }]}>
             {label} {subLabel && <Text style={styles.nodeSubLabel}>— {subLabel}</Text>}
           </Text>
         </View>

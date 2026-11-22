@@ -116,7 +116,7 @@ export default function PoPaymentPlan({ orgId, poId, poNumber, onClose, onChange
         {picked && (
           <View style={{ borderWidth: 1, borderColor: ACCENT, borderRadius: 14, padding: 12, marginBottom: 12 }}>
             <SectionTitle>Mark this payment due</SectionTitle>
-            <Text style={{ color: p.text, fontFamily: 'Urbanist-Regular', fontSize: 13, marginBottom: 6 }}><Text style={{ fontWeight: '800' }}>{picked.percent}% · {inr(picked.amount)}</Text> — {picked.label}</Text>
+            <Text style={{ color: p.text, fontFamily: 'Urbanist-Regular', fontSize: 13, marginBottom: 6 }}><Text style={{ fontFamily: 'Urbanist-Bold' }}>{picked.percent}% · {inr(picked.amount)}</Text> — {picked.label}</Text>
             <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginBottom: 8 }}>This tells Accounts the payment is due. It does not create or approve a payment; Accounts raises and aligns it in the Payment Tracker.</Text>
             {picked.due_early && <Note tone="amber">This stage is not recorded as reached yet, so it will be flagged as marked early. A reason is required.</Note>}
             <Field label={picked.due_early ? 'Reason (required)' : 'Note for Accounts (optional)'} value={note} onChangeText={setNote} />
@@ -160,7 +160,7 @@ export default function PoPaymentPlan({ orgId, poId, poNumber, onClose, onChange
                       </View>
                       <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12 }}>{m.label}</Text>
                       <Text style={{ color: p.muted, fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 4 }}>
-                        {isDue ? <Text style={{ color: t(SUCCESS), fontWeight: '800' }}>Marked due{m.due_early ? ' early' : ''}. Accounts has been told.</Text>
+                        {isDue ? <Text style={{ fontFamily: 'Urbanist-Bold', color: t(SUCCESS) }}>Marked due{m.due_early ? ' early' : ''}. Accounts has been told.</Text>
                           : reached ? `Reached ${shortDate(m.reached.date)}${clickable ? ' · tap to mark it due' : ''}`
                             : m.reached?.auto === false ? 'Not tracked automatically' : 'Waiting for this to be recorded'}
                       </Text>

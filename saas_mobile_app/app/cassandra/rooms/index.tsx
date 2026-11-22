@@ -326,7 +326,7 @@ const makeStyles = (Colors: any, isDark: boolean) => StyleSheet.create({
   errorTitle: { ...Typography.h3, color: Colors.error, marginBottom: Spacing.sm },
   errorMsg: { ...Typography.body, color: Colors.textMuted, textAlign: 'center', marginBottom: Spacing.lg },
   retryBtn: { backgroundColor: Colors.violet, paddingHorizontal: Spacing.xl, paddingVertical: Spacing.md, borderRadius: Radius.lg },
-  retryBtnText: { ...Typography.body, color: isDark ? Colors.textPrimary : '#FFFFFF', fontWeight: '600' },
+  retryBtnText: { ...Typography.body, fontFamily: 'Urbanist-SemiBold', color: isDark ? Colors.textPrimary : '#FFFFFF' },
   loadingCenter: {
     flex: 1,
     alignItems: 'center',
@@ -382,8 +382,7 @@ const makeStyles = (Colors: any, isDark: boolean) => StyleSheet.create({
     borderRadius: 3,
   },
   badgeText: {
-    ...Typography.caption,
-    fontWeight: '600',
+    ...Typography.caption, fontFamily: 'Urbanist-SemiBold',
     fontSize: 10,
   },
   cardMeta: {
@@ -404,9 +403,8 @@ const makeStyles = (Colors: any, isDark: boolean) => StyleSheet.create({
     letterSpacing: 0.5,
   },
   metaValue: {
-    ...Typography.bodySmall,
+    ...Typography.bodySmall, fontFamily: 'Urbanist-Medium',
     color: Colors.textSecondary,
-    fontWeight: '500',
   },
   cardFooter: {
     flexDirection: 'row',
@@ -435,14 +433,12 @@ const makeStyles = (Colors: any, isDark: boolean) => StyleSheet.create({
     borderRadius: 2,
   },
   qualityText: {
-    ...Typography.caption,
-    fontWeight: '700',
+    ...Typography.caption, fontFamily: 'Urbanist-Bold',
     fontSize: 11,
   },
   viewDetail: {
-    ...Typography.caption,
+    ...Typography.caption, fontFamily: 'Urbanist-Medium',
     color: Colors.violetLight,
-    fontWeight: '500',
   },
   emptyState: {
     flex: 1,
@@ -482,9 +478,8 @@ const makeStyles = (Colors: any, isDark: boolean) => StyleSheet.create({
     borderRadius: Radius.lg,
   },
   emptyBtnText: {
-    ...Typography.body,
+    ...Typography.body, fontFamily: 'Urbanist-SemiBold',
     color: isDark ? Colors.textPrimary : '#FFFFFF',
-    fontWeight: '600',
   },
 });
 

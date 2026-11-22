@@ -183,7 +183,7 @@ export default function RequisitionQuoteModal({
                 </TouchableOpacity>
               );
             })}
-            <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 4 }}>Combined estimate: <Text style={{ fontWeight: '800', color: palette.text }}>{formatINR(totalSelected)}</Text></Text>
+            <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 4 }}>Combined estimate: <Text style={{ fontFamily: 'Urbanist-Bold', color: palette.text }}>{formatINR(totalSelected)}</Text></Text>
           </View>
         )}
 

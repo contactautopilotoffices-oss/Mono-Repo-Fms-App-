@@ -4,7 +4,7 @@ import { View, Text } from 'react-native';
 export default function Placeholder() {
   return (
     <View>
-      <Text>Placeholder</Text>
+      <Text style={{ fontFamily: 'Urbanist-Regular' }}>Placeholder</Text>
     </View>
   );
 }

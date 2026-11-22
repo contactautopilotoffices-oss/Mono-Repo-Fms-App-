@@ -392,12 +392,10 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     color: tp.ink(0.7),
   },
   todayText: {
-    color: '#3B82F6',
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', color: '#3B82F6',
   },
   selectedText: {
-    color: tp.text,
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', color: tp.text,
   },
   dotsRow: {
     flexDirection: 'row',

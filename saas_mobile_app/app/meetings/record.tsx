@@ -660,13 +660,13 @@ export default function MeetingRecordScreen() {
 
             <View style={[styles.statsRow, { borderColor: colors.border }]}>
               <Text style={[styles.statText, { color: colors.textSecondary }]}>
-                Saved <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>{recorded}</Text>
+                Saved <Text style={{ fontFamily: 'Urbanist-Bold', color: colors.textPrimary }}>{recorded}</Text>
               </Text>
               <Text style={[styles.statText, { color: colors.textSecondary }]}>
-                Uploaded <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>{up.uploaded}</Text>
+                Uploaded <Text style={{ fontFamily: 'Urbanist-Bold', color: colors.textPrimary }}>{up.uploaded}</Text>
               </Text>
               <Text style={[styles.statText, { color: colors.textSecondary }]}>
-                Waiting <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>{up.pending}</Text>
+                Waiting <Text style={{ fontFamily: 'Urbanist-Bold', color: colors.textPrimary }}>{up.pending}</Text>
               </Text>
             </View>
             {(up.state === 'offline' || up.state === 'retrying') && up.pending > 0 && (

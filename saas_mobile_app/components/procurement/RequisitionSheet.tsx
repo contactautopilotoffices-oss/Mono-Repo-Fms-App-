@@ -338,7 +338,7 @@ export default function RequisitionSheet({ visible, organizationId, propertyId, 
       />
       <TouchableOpacity onPress={uploadExcel} disabled={busy} style={[ui.row, { marginTop: 14 }]}>
         <Ionicons name="cloud-upload-outline" size={16} color={ACCENT} />
-        <Text style={{ color: toneText(ACCENT, palette.isDark), fontWeight: '700', marginLeft: 6 }}>{uploading ? 'Uploading…' : 'Upload an existing Excel sheet instead'}</Text>
+        <Text style={{ fontFamily: 'Urbanist-Bold', color: toneText(ACCENT, palette.isDark), marginLeft: 6 }}>{uploading ? 'Uploading…' : 'Upload an existing Excel sheet instead'}</Text>
       </TouchableOpacity>
     </View>
   );
@@ -375,7 +375,7 @@ export default function RequisitionSheet({ visible, organizationId, propertyId, 
               onChangeText={(v) => setText(item.id, 'name', v)}
               placeholder="Item Name"
               placeholderTextColor={palette.subtext}
-              style={[ui.input, { backgroundColor: palette.input, color: palette.text, fontWeight: '700', marginBottom: 6 }]}
+              style={[ui.input, { fontFamily: 'Urbanist-Bold', backgroundColor: palette.input, color: palette.text, marginBottom: 6 }]}
             />
             <View style={[ui.row, { gap: 6, marginBottom: 6 }]}>
               <TextInput
@@ -419,7 +419,7 @@ export default function RequisitionSheet({ visible, organizationId, propertyId, 
                 keyboardType="decimal-pad"
                 placeholder="Req."
                 placeholderTextColor={palette.subtext}
-                style={[ui.input, { width: 64, textAlign: 'center', paddingHorizontal: 4, backgroundColor: palette.input, color: item.requested_qty ? ACCENT : palette.text, fontWeight: '700' }]}
+                style={[ui.input, { fontFamily: 'Urbanist-Bold', width: 64, textAlign: 'center', paddingHorizontal: 4, backgroundColor: palette.input, color: item.requested_qty ? ACCENT : palette.text }]}
               />
             </View>
             <Text style={{ color: palette.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 4 }}>Custom item: sent at ₹0 unless its name matches a standard item.</Text>
@@ -446,7 +446,7 @@ export default function RequisitionSheet({ visible, organizationId, propertyId, 
               keyboardType="decimal-pad"
               placeholder="0"
               placeholderTextColor={palette.subtext}
-              style={[ui.input, { width: 56, textAlign: 'center', paddingHorizontal: 4, backgroundColor: palette.input, color: item.requested_qty ? ACCENT : palette.text, fontWeight: '700' }]}
+              style={[ui.input, { fontFamily: 'Urbanist-Bold', width: 56, textAlign: 'center', paddingHorizontal: 4, backgroundColor: palette.input, color: item.requested_qty ? ACCENT : palette.text }]}
             />
           </View>
         )}

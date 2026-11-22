@@ -47,7 +47,7 @@ function BarChartBase({ data, title }: { data: BarChartData; title?: string }) {
           return (
             <G key={i}>
               <Line x1={28} y1={y} x2={CHART_WIDTH - 4} y2={y} stroke="rgba(112,143,150,0.15)" strokeWidth={1} />
-              <SvgText x={24} y={y + 4} fontSize={9} fill={axis} textAnchor="end">{val}</SvgText>
+              <SvgText x={24} y={y + 4} fontSize={10} fontFamily="Urbanist-Medium" fill={axis} textAnchor="end">{val}</SvgText>
             </G>
           );
         })}
@@ -75,10 +75,10 @@ function BarChartBase({ data, title }: { data: BarChartData; title?: string }) {
               <SvgText
                 x={groupX + groupWidth / 2 - BAR_GAP}
                 y={CHART_HEIGHT - 4}
-                fontSize={9}
+                fontSize={10}
+                fontFamily="Urbanist-SemiBold"
                 fill={axis}
                 textAnchor="middle"
-                fontWeight="600"
               >
                 {label.length > 8 ? label.slice(0, 7) + '…' : label}
               </SvgText>
@@ -132,7 +132,7 @@ function LineChartBase({ data, title }: { data: LineChartData; title?: string })
           return (
             <G key={i}>
               <Line x1={20} y1={y} x2={CHART_WIDTH - 4} y2={y} stroke="rgba(112,143,150,0.15)" strokeWidth={1} />
-              <SvgText x={16} y={y + 4} fontSize={9} fill={axis} textAnchor="end">{val}</SvgText>
+              <SvgText x={16} y={y + 4} fontSize={10} fontFamily="Urbanist-Medium" fill={axis} textAnchor="end">{val}</SvgText>
             </G>
           );
         })}
@@ -145,7 +145,7 @@ function LineChartBase({ data, title }: { data: LineChartData; title?: string })
               return (
                 <G key={i}>
                   <Rect x={cx - 2} y={cy - 2} width={4} height={4} rx={2} fill={s.color} />
-                  <SvgText x={cx} y={cy - 6} fontSize={8} fill={axis} textAnchor="middle">{v}</SvgText>
+                  <SvgText x={cx} y={cy - 6} fontSize={10} fontFamily="Urbanist-Medium" fill={axis} textAnchor="middle">{v}</SvgText>
                 </G>
               );
             })}
@@ -158,7 +158,7 @@ function LineChartBase({ data, title }: { data: LineChartData; title?: string })
           .map(({ label, i }) => {
           const x = 20 + i * stepX;
           return (
-            <SvgText key={`x-${i}`} x={x} y={CHART_HEIGHT - 4} fontSize={8} fill={axis} textAnchor="middle">
+            <SvgText key={`x-${i}`} x={x} y={CHART_HEIGHT - 4} fontSize={10} fontFamily="Urbanist-Medium" fill={axis} textAnchor="middle">
               {label}
             </SvgText>
           );

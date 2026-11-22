@@ -235,9 +235,8 @@ const styles = StyleSheet.create({
     fontFamily: 'Urbanist-Regular', fontSize: 18,
   },
   title: {
-    ...Typography.h3,
+    ...Typography.h3, fontFamily: 'Poppins-SemiBold',
     color: Colors.textPrimary,
-    fontWeight: '600',
   },
   subtitle: {
     ...Typography.caption,
@@ -272,14 +271,12 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.06)',
   },
   periodLabel: {
-    ...Typography.caption,
+    ...Typography.caption, fontFamily: 'Urbanist-Medium',
     color: Colors.textMuted,
-    fontWeight: '500',
   },
   periodCount: {
-    ...Typography.h1,
+    ...Typography.h1, fontFamily: 'Poppins-SemiBold',
     color: Colors.textPrimary,
-    fontWeight: '700',
     marginVertical: 4,
   },
   dotsRow: {

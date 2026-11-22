@@ -121,8 +121,8 @@ const styles = StyleSheet.create({
   },
   pillText: { fontFamily: 'Urbanist-Bold', fontSize: 12, color: '#141418', textAlign: 'center' },
   code: { fontSize: 10, fontFamily: 'monospace' },
-  body: { fontSize: 14, lineHeight: 20 },
-  hint: { fontSize: 12, marginTop: 6 },
+  body: { fontFamily: 'Urbanist-Regular', fontSize: 14, lineHeight: 20 },
+  hint: { fontFamily: 'Urbanist-Regular', fontSize: 12, marginTop: 6 },
   button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, borderRadius: 14 },
   buttonText: { color: '#FFFFFF', fontFamily: 'Urbanist-Bold', fontSize: 15 },
 });

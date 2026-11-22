@@ -294,7 +294,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   optionOn: { borderColor: '#708F96', backgroundColor: 'rgba(112,143,150,0.25)' },
   optionText: { color: tp.accent('#CBD5E1'), fontFamily: 'Urbanist-SemiBold', fontSize: 12 },
-  optionTextOn: { color: tp.text, fontWeight: '800' },
+  optionTextOn: { fontFamily: 'Urbanist-Bold', color: tp.text },
   actions: { flexDirection: 'row', gap: 8, marginTop: 14 },
   cancelBtn: {
     flex: 1,

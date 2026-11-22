@@ -248,9 +248,8 @@ const makeStyles = (Colors: CassandraColors, isDark: boolean) => {
     borderColor: 'rgba(244,63,94,0.3)',
   },
   abortText: {
-    ...Typography.bodySmall,
+    ...Typography.bodySmall, fontFamily: 'Urbanist-SemiBold',
     color: isDark ? '#F43F5E' : '#E11D48',
-    fontWeight: '600',
     fontSize: 12,
   },
   dotsRow: {

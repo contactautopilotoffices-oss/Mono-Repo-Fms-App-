@@ -333,7 +333,7 @@ function RoomDetailSheet({
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
               {room.amenities.map((a) => (
                 <View key={a} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: chipBg, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 }}>
-                  <Text>{getAmenityIcon(a)}</Text>
+                  <Text style={{ fontFamily: 'Urbanist-Regular' }}>{getAmenityIcon(a)}</Text>
                   <Text style={{ color: colors.textSecondary, fontSize: 12, fontFamily: 'Urbanist-SemiBold' }}>{formatAmenityLabel(a)}</Text>
                 </View>
               ))}

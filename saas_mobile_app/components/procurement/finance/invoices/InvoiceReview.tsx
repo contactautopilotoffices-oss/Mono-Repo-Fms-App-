@@ -141,10 +141,10 @@ export default function InvoiceReview({ orgId, invoiceId, onClose, onChanged }: 
           {inFlight && d.summary && <StepProgress stage={d.summary.stage} />}
           {!inFlight && d.summary && inv.match_status !== 'pending' && (
             d.summary.reasons.length === 0 ? (
-              <Note tone="green"><View style={{ flexDirection: 'row', alignItems: 'center' }}><Ionicons name="checkmark-circle" size={16} color={t(SUCCESS)} /><Text style={{ color: t(SUCCESS), fontWeight: '700', marginLeft: 6, flex: 1 }}>{d.summary.headline}</Text></View></Note>
+              <Note tone="green"><View style={{ flexDirection: 'row', alignItems: 'center' }}><Ionicons name="checkmark-circle" size={16} color={t(SUCCESS)} /><Text style={{ fontFamily: 'Urbanist-Bold', color: t(SUCCESS), marginLeft: 6, flex: 1 }}>{d.summary.headline}</Text></View></Note>
             ) : (
               <Note tone="amber">
-                <View style={{ flexDirection: 'row', alignItems: 'center' }}><Ionicons name="warning" size={16} color={t(WARN)} /><Text style={{ color: t(WARN), fontWeight: '800', marginLeft: 6, flex: 1 }}>{d.summary.headline}</Text></View>
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}><Ionicons name="warning" size={16} color={t(WARN)} /><Text style={{ fontFamily: 'Urbanist-Bold', color: t(WARN), marginLeft: 6, flex: 1 }}>{d.summary.headline}</Text></View>
                 {d.summary.reasons.map((r) => <Text key={r} style={{ color: p.text, fontFamily: 'Urbanist-Regular', fontSize: 13, marginTop: 4 }}>· {r}</Text>)}
                 {d.summary.next ? <Text style={{ color: t(WARN), fontFamily: 'Urbanist-Bold', fontSize: 12, marginTop: 6 }}>{d.summary.next}</Text> : null}
               </Note>
@@ -286,7 +286,7 @@ export default function InvoiceReview({ orgId, invoiceId, onClose, onChanged }: 
                   )}
                   {d.events.map((e) => (
                     <Text key={e.id} style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginBottom: 2 }}>
-                      {dateTime(e.created_at)} · <Text style={{ fontWeight: '800' }}>{label(e.event_type)}</Text> · {e.actor_name ?? (e.event_type.startsWith('invoice_submitted') ? 'Vendor' : 'System')}{e.actor_role ? ` (${e.actor_role})` : ''}
+                      {dateTime(e.created_at)} · <Text style={{ fontFamily: 'Urbanist-Bold' }}>{label(e.event_type)}</Text> · {e.actor_name ?? (e.event_type.startsWith('invoice_submitted') ? 'Vendor' : 'System')}{e.actor_role ? ` (${e.actor_role})` : ''}
                     </Text>
                   ))}
                 </View>

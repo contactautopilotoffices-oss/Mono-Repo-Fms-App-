@@ -189,7 +189,7 @@ export default function NotificationModal({ visible, onClose, propertyId, role }
       )}
       <View style={styles.notificationContent}>
         <View style={styles.notificationHeader}>
-          <Text style={[styles.notificationTitle, { color: colors.textPrimary }, item.is_read && { fontWeight: '500' }]} numberOfLines={1}>{item.title}</Text>
+          <Text style={[styles.notificationTitle, { color: colors.textPrimary }, item.is_read && { fontFamily: 'Urbanist-Medium' }]} numberOfLines={1}>{item.title}</Text>
           {!item.is_read && <View style={styles.unreadDot} />}
         </View>
         <Text style={[styles.notificationBody, { color: colors.textSecondary }]} numberOfLines={2}>{item.body || item.message}</Text>
@@ -259,8 +259,8 @@ const styles = StyleSheet.create({
   notificationHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 4 },
   notificationTitle: { fontFamily: 'Urbanist-SemiBold', fontSize: 15, flex: 1 },
   unreadDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#3B82F6', marginLeft: 8 },
-  notificationBody: { fontSize: 13, lineHeight: 18, marginBottom: 6 },
-  notificationTime: { fontSize: 11 },
+  notificationBody: { fontFamily: 'Urbanist-Regular', fontSize: 13, lineHeight: 18, marginBottom: 6 },
+  notificationTime: { fontFamily: 'Urbanist-Regular', fontSize: 11 },
 });
 
 // ── Needs your action ────────────────────────────────────────────────────────────────────────────

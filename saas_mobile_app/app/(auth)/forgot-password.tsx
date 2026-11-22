@@ -100,7 +100,7 @@ export default function ForgotPasswordScreen() {
               <Text style={[styles.successTitle, { color: theme.text }]}>Reset Link Sent!</Text>
               <Text style={[styles.successMessage, { color: theme.textSecondary }]}>
                 A password reset link has been sent to{' '}
-                <Text style={{ fontWeight: '700', color: theme.text }}>{getValues('email')}</Text>.
+                <Text style={{ fontFamily: 'Urbanist-Bold', color: theme.text }}>{getValues('email')}</Text>.
                 Check your inbox and spam folder.
               </Text>
             </View>

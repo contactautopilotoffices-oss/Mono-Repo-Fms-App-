@@ -135,7 +135,7 @@ export default function LiveSheetList({ orgId, onOpenPo, refreshKey = 0 }: { org
     return (
       <View style={[styles.card, { borderColor: t.border, backgroundColor: t.card, alignItems: 'center', paddingVertical: 32 }]}>
         <Ionicons name="construct-outline" size={34} color={t.muted} />
-        <Text style={{ color: t.text, fontWeight: '800', marginTop: 10, textAlign: 'center' }}>The live payment sheet isn’t set up yet</Text>
+        <Text style={{ fontFamily: 'Urbanist-Bold', color: t.text, marginTop: 10, textAlign: 'center' }}>The live payment sheet isn’t set up yet</Text>
         <Text style={{ color: t.subtext, fontSize: 13, marginTop: 4, textAlign: 'center' }}>
           This organisation hasn’t had the payment-tracker compliance migration applied. Once it is, PO, vendor and document status will appear here for everyone at once.
         </Text>

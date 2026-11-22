@@ -235,7 +235,7 @@ export default function ApprovalWorkspace({ orgId: propOrgId, initialSheetId, on
                 <Badge status={sheetDetail.status} />
               </View>
               <Text style={[s.tiny, { color: p.muted, marginTop: 6 }]}>
-                Batch: <Text style={{ fontWeight: '800', color: p.subtext }}>{sheetDetail.batch_number}</Text> · Submitted by{' '}
+                Batch: <Text style={{ fontFamily: 'Urbanist-Bold', color: p.subtext }}>{sheetDetail.batch_number}</Text> · Submitted by{' '}
                 {sheetDetail.creator?.full_name || 'Procurement'} on {dateIn(sheetDetail.created_at)}
               </Text>
             </View>
@@ -306,7 +306,7 @@ export default function ApprovalWorkspace({ orgId: propOrgId, initialSheetId, on
                 </View>
               </View>
               <Text style={[s.bold, { color: toneText(primary, p.isDark), marginTop: 8 }]}>{item.po_number}</Text>
-              <Text style={[s.small, { color: p.text, fontWeight: '700' }]} numberOfLines={1}>
+              <Text style={[s.small, { fontFamily: 'Urbanist-Bold', color: p.text }]} numberOfLines={1}>
                 {item.vendor_name}
               </Text>
               <Text style={[s.tiny, { color: p.muted }]} numberOfLines={1}>
@@ -327,7 +327,7 @@ export default function ApprovalWorkspace({ orgId: propOrgId, initialSheetId, on
               <Text style={[s.tiny, { color: p.muted, marginTop: 6 }]} numberOfLines={2}>
                 Remarks / UTR:{' '}
                 {item.rejection_reason ? (
-                  <Text style={{ color: toneText('#EF4444', p.isDark), fontWeight: '700' }}>{item.rejection_reason}</Text>
+                  <Text style={{ fontFamily: 'Urbanist-Bold', color: toneText('#EF4444', p.isDark) }}>{item.rejection_reason}</Text>
                 ) : (
                   item.remarks || item.utr_no || '—'
                 )}
@@ -377,7 +377,7 @@ export default function ApprovalWorkspace({ orgId: propOrgId, initialSheetId, on
         >
           {rejectingItem ? (
             <Text style={[s.small, { color: p.subtext, marginBottom: 12, lineHeight: 18 }]}>
-              Are you sure you want to drop <Text style={{ fontWeight: '800', color: p.text }}>{rejectingItem.po_number}</Text> (
+              Are you sure you want to drop <Text style={{ fontFamily: 'Urbanist-Bold', color: p.text }}>{rejectingItem.po_number}</Text> (
               {rejectingItem.vendor_name}) of {inr(rejectingItem.net_payable_amount)}? This will automatically cancel it in
               Accounts.
             </Text>
@@ -458,7 +458,7 @@ export default function ApprovalWorkspace({ orgId: propOrgId, initialSheetId, on
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[s.tiny, { color: p.muted }]}>Net Disbursement</Text>
-                <Text style={[s.bold, { color: toneText(SUCCESS, p.isDark), fontWeight: '900' }]}>{inr(sheet.total_payable_amount)}</Text>
+                <Text style={[s.bold, { fontFamily: 'Urbanist-Bold', color: toneText(SUCCESS, p.isDark) }]}>{inr(sheet.total_payable_amount)}</Text>
               </View>
             </View>
             <View style={s.rowBetween}>
@@ -496,7 +496,7 @@ function Amt({ label, value }: { label: string; value: string }) {
   return (
     <View style={{ width: '50%', paddingVertical: 3 }}>
       <Text style={[s.tiny, { color: p.muted }]}>{label}</Text>
-      <Text style={[s.small, { color: p.text, fontWeight: '700' }]}>{value}</Text>
+      <Text style={[s.small, { fontFamily: 'Urbanist-Bold', color: p.text }]}>{value}</Text>
     </View>
   );
 }
@@ -521,6 +521,6 @@ const s = StyleSheet.create({
   mono: { fontSize: 11, fontWeight: '800', fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' },
   listStats: { flexDirection: 'row', borderTopWidth: 1, borderBottomWidth: 1, paddingVertical: 8, marginVertical: 10 },
   bold: { fontFamily: 'Urbanist-Bold', fontSize: 13 },
-  small: { fontSize: 12 },
-  tiny: { fontSize: 11 },
+  small: { fontFamily: 'Urbanist-Regular', fontSize: 12 },
+  tiny: { fontFamily: 'Urbanist-Regular', fontSize: 11 },
 });

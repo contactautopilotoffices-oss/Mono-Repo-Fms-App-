@@ -277,7 +277,7 @@ const styles = StyleSheet.create({
   badge: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, maxWidth: '100%' },
   badgeText: { fontFamily: 'Urbanist-Bold', fontSize: 11, flexShrink: 1 },
   avatar: { alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: '#FFFFFF', fontWeight: '900' },
+  avatarText: { fontFamily: 'Urbanist-Bold', color: '#FFFFFF' },
   sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   sectionLabel: { fontFamily: 'Urbanist-Bold', fontSize: 11, letterSpacing: 1, textTransform: 'uppercase' },
   card: { borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, padding: 14 },

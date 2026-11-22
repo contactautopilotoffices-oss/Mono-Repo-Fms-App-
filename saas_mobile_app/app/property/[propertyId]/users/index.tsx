@@ -1991,7 +1991,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   scopeBtn: { flex: 1, paddingVertical: 8, borderRadius: 9, alignItems: 'center' },
   scopeBtnOn: { backgroundColor: tp.fill(0.15) },
   scopeText: { color: tp.accent('#94A3B8'), fontFamily: 'Urbanist-Bold', fontSize: 12 },
-  scopeTextOn: { color: tp.text, fontWeight: '800' },
+  scopeTextOn: { fontFamily: 'Urbanist-Bold', color: tp.text },
   statusWrapper: { paddingHorizontal: 16, paddingBottom: 12, marginTop: -4 },
   cardPropertyRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
   cardPropertyText: { color: '#708F96', fontFamily: 'Urbanist-Bold', fontSize: 11, flexShrink: 1 },
@@ -2535,8 +2535,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     color: tp.ink(0.7),
   },
   skillItemTextActive: {
-    color: tp.text,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', color: tp.text,
   },
   skillCheckbox: {
     width: 20,

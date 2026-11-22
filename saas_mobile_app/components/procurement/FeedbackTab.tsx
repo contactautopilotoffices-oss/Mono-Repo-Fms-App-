@@ -219,7 +219,7 @@ export default function FeedbackTab({ organizationId, propertyId, isPropertyAdmi
     <TouchableOpacity activeOpacity={0.85} onPress={() => setDetail(item)} style={[ui.card, { backgroundColor: p.card, borderColor: p.border }]}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
         <View style={{ flex: 1 }}>
-          <Text style={{ color: p.text, fontWeight: '800' }}>{item.properties?.name || 'Property'}</Text>
+          <Text style={{ fontFamily: 'Urbanist-Bold', color: p.text }}>{item.properties?.name || 'Property'}</Text>
           <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11, marginTop: 2 }}>
             {MONTH_NAMES[item.month - 1]} {item.year} · {item.submitter?.full_name || 'Property Admin'}
           </Text>
@@ -249,7 +249,7 @@ export default function FeedbackTab({ organizationId, propertyId, isPropertyAdmi
   const DetailRow = ({ label, value, remark }) => (
     <View style={{ marginBottom: 10 }}>
       <Text style={{ color: p.text, fontFamily: 'Urbanist-Regular', fontSize: 13 }}>
-        {label}: <Text style={{ color: toneOf(value), fontWeight: '800' }}>{value}</Text>
+        {label}: <Text style={{ fontFamily: 'Urbanist-Bold', color: toneOf(value) }}>{value}</Text>
       </Text>
       {remark ? <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, fontStyle: 'italic', marginTop: 2 }}>Remark: "{remark}"</Text> : null}
     </View>

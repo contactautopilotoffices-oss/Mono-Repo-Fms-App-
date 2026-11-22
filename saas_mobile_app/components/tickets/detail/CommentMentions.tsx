@@ -113,7 +113,7 @@ export function MentionText({ text, style, mentionColor }: TextProps) {
     <Text style={style}>
       {parts.map((part, i) =>
         /^@[\w.\-]+$/.test(part) ? (
-          <Text key={i} style={{ color: mentionColor, fontWeight: '700' }}>{part}</Text>
+          <Text key={i} style={{ fontFamily: 'Urbanist-Bold', color: mentionColor }}>{part}</Text>
         ) : (
           part
         ),

@@ -126,7 +126,7 @@ const styles = StyleSheet.create({
   },
   qrDataHint: {
     marginTop: 8,
-    fontSize: 10,
+    fontFamily: 'Urbanist-Regular', fontSize: 10,
     color: '#94A3B8',
   },
   labelContainer: {
@@ -138,12 +138,12 @@ const styles = StyleSheet.create({
     color: '#1E293B',
   },
   itemCode: {
-    fontSize: 12,
+    fontFamily: 'Urbanist-Regular', fontSize: 12,
     color: '#64748B',
     marginTop: 2,
   },
   category: {
-    fontSize: 11,
+    fontFamily: 'Urbanist-Regular', fontSize: 11,
     color: '#94A3B8',
     marginTop: 2,
   },
@@ -173,7 +173,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   dataPreviewLabel: {
-    fontSize: 10,
+    fontFamily: 'Urbanist-Regular', fontSize: 10,
     color: '#94A3B8',
     marginBottom: 4,
   },

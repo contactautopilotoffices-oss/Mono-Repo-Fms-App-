@@ -174,7 +174,7 @@ export default function AssetReportsScreen() {
                   {r.name}
                 </Text>
                 <Text style={[styles.spendCell, { color: colors.textSecondary }]}>{formatINR(r.mtd)}</Text>
-                <Text style={[styles.spendCell, { color: colors.textPrimary, fontWeight: '700' }]}>{formatINR(r.ytd)}</Text>
+                <Text style={[styles.spendCell, { fontFamily: 'Urbanist-Bold', color: colors.textPrimary }]}>{formatINR(r.ytd)}</Text>
               </View>
             ))}
           </View>
@@ -221,7 +221,7 @@ const styles = StyleSheet.create({
   spendHead: { flexDirection: 'row' },
   spendRow: { flexDirection: 'row', paddingVertical: 4 },
   spendCell: { flex: 1, fontFamily: 'Urbanist-Regular', fontSize: 12, textAlign: 'right' },
-  spendName: { flex: 1.4, textAlign: 'left', fontWeight: '600' },
+  spendName: { fontFamily: 'Urbanist-SemiBold', flex: 1.4, textAlign: 'left' },
   watchRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   watchPrimary: { fontFamily: 'Urbanist-SemiBold', fontSize: 14 },
   watchTag: { fontFamily: 'Urbanist-Bold', fontSize: 12, color: '#D97706' },

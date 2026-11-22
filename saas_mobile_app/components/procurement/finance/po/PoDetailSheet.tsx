@@ -259,7 +259,7 @@ export default function PoDetailSheet({ orgId, poId, onClose }: Props) {
           </View>
           <PoApprovalLine status={po.status} />
           <Text style={[st.headSub, { color: colors.textSecondary }]}>
-            {po.vendor_name || 'Unknown vendor'} · <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>{inr(po.po_amount)}</Text>
+            {po.vendor_name || 'Unknown vendor'} · <Text style={{ fontFamily: 'Urbanist-Bold', color: colors.textPrimary }}>{inr(po.po_amount)}</Text>
             {po.department ? ` · ${po.department}` : ''}
           </Text>
           <View style={st.headActions}>
@@ -447,7 +447,7 @@ function PaymentsSection({ payments, can, pending, onAlign, onMarkPaid }) {
               <View style={st.trancheTop}>
                 <Text style={[st.trancheNo, { color: colors.textPrimary }]}>
                   #{p.tranche_no}
-                  <Text style={{ color: colors.textSecondary, fontWeight: '600' }}>{p.percent_of_po ? ` · ${p.percent_of_po}%` : ''}</Text>
+                  <Text style={{ fontFamily: 'Urbanist-SemiBold', color: colors.textSecondary }}>{p.percent_of_po ? ` · ${p.percent_of_po}%` : ''}</Text>
                 </Text>
                 <StatusDot label={m.label} color={m.color} />
               </View>
@@ -762,7 +762,7 @@ function ActivitySection({ activity }) {
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={[st.body, { color: colors.textSecondary, paddingVertical: 0 }]}>
-                <Text style={{ color: colors.textPrimary, fontWeight: '800' }}>{a.actor_name || (isAutomated ? 'System' : 'Someone')}</Text>{' '}
+                <Text style={{ fontFamily: 'Urbanist-Bold', color: colors.textPrimary }}>{a.actor_name || (isAutomated ? 'System' : 'Someone')}</Text>{' '}
                 {ACTION_LABEL[a.action] || a.action.replace(/_/g, ' ')}
               </Text>
               {isEmail ? <Text style={[st.viaEmail, { color: colors.info, backgroundColor: `${colors.info}1A` }]}>VIA EMAIL</Text> : null}

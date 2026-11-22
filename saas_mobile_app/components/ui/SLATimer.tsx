@@ -302,11 +302,11 @@ const styles = StyleSheet.create({
     // dynamic size set inline
   },
   timeText: {
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold',
     letterSpacing: 0.3,
   },
   labelText: {
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold',
     opacity: 0.8,
     letterSpacing: 0.3,
     textTransform: 'uppercase',
@@ -321,10 +321,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   circularText: {
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold',
   },
   circularLabel: {
-    fontWeight: '500',
+    fontFamily: 'Urbanist-Medium',
     marginTop: 1,
   },
 });

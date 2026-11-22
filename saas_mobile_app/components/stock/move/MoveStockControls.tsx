@@ -181,7 +181,7 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   segmentLabel: { fontFamily: 'Urbanist-SemiBold', fontSize: 12 },
-  segmentLabelActive: { fontWeight: '700' },
+  segmentLabelActive: { fontFamily: 'Urbanist-Bold' },
 
   direction: {
     flexDirection: 'row',

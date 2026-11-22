@@ -1273,18 +1273,16 @@ const makeStyles = (Colors: CassandraColors, isDark: boolean) => {
     backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.03)',
   },
   confirmChipText: {
-    ...Typography.bodySmall,
+    ...Typography.bodySmall, fontFamily: 'Urbanist-SemiBold',
     color: Colors.textMuted,
-    fontWeight: '600',
   },
   confirmChipYes: {
     borderColor: 'rgba(139,92,246,0.4)',
     backgroundColor: 'rgba(139,92,246,0.12)',
   },
   confirmChipYesText: {
-    ...Typography.bodySmall,
+    ...Typography.bodySmall, fontFamily: 'Urbanist-SemiBold',
     color: Colors.violet,
-    fontWeight: '600',
   },
   confirmResolved: {
     ...Typography.bodySmall,
@@ -1338,17 +1336,15 @@ const makeStyles = (Colors: CassandraColors, isDark: boolean) => {
     borderWidth: 2,
   },
   statusLabel: {
-    ...Typography.bodySmall,
+    ...Typography.bodySmall, fontFamily: 'Urbanist-Medium',
     marginTop: SPACING.md,
-    fontWeight: '500',
   },
   section: {
     marginBottom: CassSpacing.xl,
   },
   sectionTitle: {
-    ...Typography.caption,
+    ...Typography.caption, fontFamily: 'Urbanist-SemiBold',
     color: Colors.textMuted,
-    fontWeight: '600',
     letterSpacing: 0.8,
     marginBottom: CassSpacing.md,
     textTransform: 'uppercase',
@@ -1379,9 +1375,8 @@ const makeStyles = (Colors: CassandraColors, isDark: boolean) => {
     paddingVertical: 10,
   },
   chipText: {
-    ...Typography.caption,
+    ...Typography.caption, fontFamily: 'Urbanist-Medium',
     color: Colors.violetLight,
-    fontWeight: '500',
   },
   chipTextMuted: {
     color: Colors.textSecondary,
@@ -1471,9 +1466,8 @@ const makeStyles = (Colors: CassandraColors, isDark: boolean) => {
     alignItems: 'center',
   },
   newChatBtnText: {
-    ...Typography.body,
+    ...Typography.body, fontFamily: 'Urbanist-SemiBold',
     color: '#fff',
-    fontWeight: '600',
   },
   centered: {
     flex: 1,
@@ -1500,9 +1494,8 @@ const makeStyles = (Colors: CassandraColors, isDark: boolean) => {
     flex: 1,
   },
   historyItemTitle: {
-    ...Typography.body,
+    ...Typography.body, fontFamily: 'Urbanist-Medium',
     color: Colors.textPrimary,
-    fontWeight: '500',
   },
   historyItemDate: {
     ...Typography.caption,
@@ -1552,13 +1545,11 @@ const makeStyles = (Colors: CassandraColors, isDark: boolean) => {
     borderColor: 'rgba(139,92,246,0.5)',
   },
   propertyChipText: {
-    ...Typography.caption,
+    ...Typography.caption, fontFamily: 'Urbanist-Medium',
     color: Colors.textSecondary,
-    fontWeight: '500',
   },
   propertyChipTextActive: {
-    color: Colors.violetLight,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', color: Colors.violetLight,
   },
   /* ─── Attachment Preview ─── */
   attachmentPreview: {
@@ -1615,14 +1606,12 @@ const makeStyles = (Colors: CassandraColors, isDark: boolean) => {
     fontFamily: 'Urbanist-Regular', fontSize: 16,
   },
   toolCallTitle: {
-    ...Typography.body,
+    ...Typography.body, fontFamily: 'Urbanist-Bold',
     color: isDark ? '#10B981' : '#047857',
-    fontWeight: '700',
   },
   toolCallId: {
-    ...Typography.bodySmall,
+    ...Typography.bodySmall, fontFamily: 'Urbanist-SemiBold',
     color: Colors.textPrimary,
-    fontWeight: '600',
   },
   toolCallDesc: {
     ...Typography.caption,
@@ -1645,9 +1634,8 @@ const makeStyles = (Colors: CassandraColors, isDark: boolean) => {
     backgroundColor: isDark ? '#1E293B' : '#E2E8F0',
   },
   toolCallStatusText: {
-    ...Typography.caption,
+    ...Typography.caption, fontFamily: 'Urbanist-Bold',
     color: isDark ? '#10B981' : '#047857',
-    fontWeight: '700',
     fontSize: 11,
   },
   /* ─── Blocked Card ─── */
@@ -1667,9 +1655,8 @@ const makeStyles = (Colors: CassandraColors, isDark: boolean) => {
     fontFamily: 'Urbanist-Regular', fontSize: 20,
   },
   blockedTitle: {
-    ...Typography.body,
+    ...Typography.body, fontFamily: 'Urbanist-Bold',
     color: isDark ? '#F59E0B' : '#B45309',
-    fontWeight: '700',
   },
   blockedText: {
     ...Typography.caption,
@@ -1686,9 +1673,8 @@ const makeStyles = (Colors: CassandraColors, isDark: boolean) => {
     borderColor: 'rgba(245,158,11,0.3)',
   },
   blockedActionText: {
-    ...Typography.caption,
+    ...Typography.caption, fontFamily: 'Urbanist-Bold',
     color: isDark ? '#F59E0B' : '#B45309',
-    fontWeight: '700',
   },
   });
 };

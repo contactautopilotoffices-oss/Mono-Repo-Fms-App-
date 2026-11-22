@@ -181,7 +181,7 @@ export default function NeedsAttentionModal({
                     <Text
                       style={[
                         styles.metricLabel,
-                        isActive && { color: chip.color, fontWeight: '800' },
+                        isActive && { fontFamily: 'Urbanist-Bold', color: chip.color },
                       ]}
                     >
                       {chip.label}

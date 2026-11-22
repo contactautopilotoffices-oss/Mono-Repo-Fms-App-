@@ -130,11 +130,11 @@ export default function ExecutiveSummaryPanel({ propertyId }: ExecutiveSummaryPa
         { month: shortCurrMonth, ...currStats },
       ].map((row, idx) => (
         <View key={idx} style={[styles.tableRow, idx === 0 && { borderBottomWidth: 1, borderBottomColor: '#E2E8F0' }]}>
-          <Text style={[styles.td, { flex: 2, fontWeight: '700' }]}>{row.month}</Text>
+          <Text style={[styles.td, { fontFamily: 'Urbanist-Bold', flex: 2 }]}>{row.month}</Text>
           <Text style={styles.td}>{row.total}</Text>
           <Text style={styles.td}>{row.closed}</Text>
           <Text style={styles.td}>{row.open}</Text>
-          <Text style={[styles.td, { fontWeight: '700' }]}>{row.rate.toFixed(1)}%</Text>
+          <Text style={[styles.td, { fontFamily: 'Urbanist-Bold' }]}>{row.rate.toFixed(1)}%</Text>
         </View>
       ))}
 

@@ -145,7 +145,6 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     letterSpacing: -0.1,
   },
   navLabelActive: {
-    color: g.pick('#FFFFFF', '#5A737A'),
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', color: g.pick('#FFFFFF', '#5A737A'),
   },
 });

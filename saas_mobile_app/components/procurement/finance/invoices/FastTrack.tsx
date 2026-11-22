@@ -67,7 +67,7 @@ export default function FastTrack({ orgId, view, caps, approvalLimit, refreshKey
           <View>
             {header}
             <Text style={{ color: p.muted, fontFamily: 'Urbanist-Regular', fontSize: 12, marginBottom: 10 }}>
-              A fast-track request lets a payment be lined up before the invoice arrives. Approval allows <Text style={{ fontWeight: '800' }}>alignment only</Text>. It does not verify any invoice, and the invoice stays pending until one is received and accepted.
+              A fast-track request lets a payment be lined up before the invoice arrives. Approval allows <Text style={{ fontFamily: 'Urbanist-Bold' }}>alignment only</Text>. It does not verify any invoice, and the invoice stays pending until one is received and accepted.
             </Text>
             <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
               {caps.can_raise_fast_track && <Btn icon="add" label="New request" onPress={() => setCreating(true)} style={{ flex: 1 }} />}
@@ -174,13 +174,13 @@ function CreateSheet({ orgId, visible, onClose, onDone }: { orgId: string; visib
           <SearchBox value={q} onChangeText={setQ} placeholder="Search PO number or vendor" />
           {pos.map((x) => (
             <TouchableOpacity key={x.id} onPress={() => { setPo(x); setAmount(x.po_amount ? String(x.po_amount) : ''); }} style={{ paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: p.border }}>
-              <Text style={{ color: p.text, fontFamily: 'Urbanist-Regular', fontSize: 13 }}><Text style={{ fontWeight: '800' }}>{x.po_number}</Text> · {x.vendor_name} · {inr(x.po_amount)}</Text>
+              <Text style={{ color: p.text, fontFamily: 'Urbanist-Regular', fontSize: 13 }}><Text style={{ fontFamily: 'Urbanist-Bold' }}>{x.po_number}</Text> · {x.vendor_name} · {inr(x.po_amount)}</Text>
             </TouchableOpacity>
           ))}
         </View>
       ) : (
         <View style={{ flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: p.border, borderRadius: 12, padding: 10, marginBottom: 12 }}>
-          <Text style={{ color: p.text, fontFamily: 'Urbanist-Regular', fontSize: 13, flex: 1 }}><Text style={{ fontWeight: '800' }}>{po.po_number}</Text> · {po.vendor_name} · PO {inr(po.po_amount)}</Text>
+          <Text style={{ color: p.text, fontFamily: 'Urbanist-Regular', fontSize: 13, flex: 1 }}><Text style={{ fontFamily: 'Urbanist-Bold' }}>{po.po_number}</Text> · {po.vendor_name} · PO {inr(po.po_amount)}</Text>
           <LinkText label="Change" onPress={() => setPo(null)} />
         </View>
       )}
@@ -279,7 +279,7 @@ function DetailSheet({ orgId, id, caps, approvalLimit, onClose, onChanged }: {
         {d.decisions?.length > 0 && (
           <View style={{ marginBottom: 10 }}>
             <H>Decisions</H>
-            {d.decisions.map((x) => <Text key={x.id} style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginBottom: 2 }}><Text style={{ fontWeight: '800' }}>{label(x.decision)}</Text> by {x.approver?.full_name ?? '—'} on {shortDate(x.decided_at)}{x.approved_amount != null ? ` · ${inr(x.approved_amount)}` : ''} — {x.reason}</Text>)}
+            {d.decisions.map((x) => <Text key={x.id} style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginBottom: 2 }}><Text style={{ fontFamily: 'Urbanist-Bold' }}>{label(x.decision)}</Text> by {x.approver?.full_name ?? '—'} on {shortDate(x.decided_at)}{x.approved_amount != null ? ` · ${inr(x.approved_amount)}` : ''} — {x.reason}</Text>)}
           </View>
         )}
         {r.doc_close_reason ? <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginBottom: 8 }}>Documentation closed: {r.doc_close_reason}</Text> : null}
@@ -323,7 +323,7 @@ function DetailSheet({ orgId, id, caps, approvalLimit, onClose, onChanged }: {
         {/* accounts */}
         {r.status === 'approved' && caps.can_align && (
           <View style={border}>
-            <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 13, marginBottom: 10 }}>Approved for <Text style={{ fontWeight: '800', color: p.text }}>{inr(r.approved_amount)}</Text>. Aligning creates the payment tranche in the Payment Tracker. It does not mark any invoice verified.</Text>
+            <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 13, marginBottom: 10 }}>Approved for <Text style={{ fontFamily: 'Urbanist-Bold', color: p.text }}>{inr(r.approved_amount)}</Text>. Aligning creates the payment tranche in the Payment Tracker. It does not mark any invoice verified.</Text>
             <Btn label="Align payment" disabled={busy} loading={busy} onPress={() => act(async () => {
               try { await post('align', {}); } catch (e) {
                 if (e instanceof FinanceError && e.body?.error === 'payment_exceeds_po' && (await ask(`${e.message}\n\nAlign anyway?`, 'Align anyway'))) await post('align', { acknowledge_over_commit: true });

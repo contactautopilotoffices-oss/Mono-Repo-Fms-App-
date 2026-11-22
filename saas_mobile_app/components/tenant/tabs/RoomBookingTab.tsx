@@ -422,8 +422,7 @@ const makeStyles = (g: TenantGlass) => StyleSheet.create({
     color: g.ink(0.55),
   },
   capChipTextActive: {
-    color: '#fff',
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', color: '#fff',
   },
   listContent: {
     padding: 16,

@@ -78,13 +78,13 @@ export const Radius = {
 };
 
 export const Typography = {
-  hero: { fontSize: 32, fontWeight: '500' as const, letterSpacing: -0.8 },
-  h1: { fontSize: 24, fontWeight: '600' as const, letterSpacing: -0.5 },
-  h2: { fontSize: 20, fontWeight: '600' as const },
-  h3: { fontSize: 17, fontWeight: '600' as const },
-  body: { fontSize: 16, fontWeight: '400' as const, lineHeight: 24 },
-  bodySmall: { fontSize: 14, fontWeight: '400' as const, lineHeight: 20 },
-  caption: { fontSize: 12, fontWeight: '400' as const },
+  hero: { fontFamily: 'Poppins-Medium', fontSize: 32, letterSpacing: -0.8 },
+  h1: { fontFamily: 'Poppins-SemiBold', fontSize: 24, letterSpacing: -0.5 },
+  h2: { fontFamily: 'Poppins-SemiBold', fontSize: 20 },
+  h3: { fontFamily: 'Poppins-SemiBold', fontSize: 17 },
+  body: { fontFamily: 'Urbanist-Regular', fontSize: 16, lineHeight: 24 },
+  bodySmall: { fontFamily: 'Urbanist-Regular', fontSize: 14, lineHeight: 20 },
+  caption: { fontFamily: 'Urbanist-Regular', fontSize: 12 },
   mono: { fontSize: 13, fontWeight: '400' as const, fontFamily: 'monospace' },
 };
 

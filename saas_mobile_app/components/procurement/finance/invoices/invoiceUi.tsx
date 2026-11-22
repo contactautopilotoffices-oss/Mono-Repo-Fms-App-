@@ -104,7 +104,7 @@ export function SmallBtn({ label, onPress, disabled, icon, color, style }: any) 
 export function LinkText({ label, onPress, color = ACCENT, disabled, style }: any) {
   const p = usePalette();
   return (
-    <Text onPress={disabled ? undefined : onPress} style={[{ color: toneText(color, p.isDark), fontSize: 12, fontWeight: '700', opacity: disabled ? 0.5 : 1 }, style]}>
+    <Text onPress={disabled ? undefined : onPress} style={[{ fontFamily: 'Urbanist-Bold', color: toneText(color, p.isDark), fontSize: 12, opacity: disabled ? 0.5 : 1 }, style]}>
       {label}
     </Text>
   );
@@ -122,7 +122,7 @@ export function Info({ l, v }: { l: string; v: React.ReactNode }) {
 
 export function SectionTitle({ children, style }: any) {
   const p = usePalette();
-  return <Text style={[{ color: p.text, fontSize: 14, fontWeight: '800', marginBottom: 8 }, style]}>{children}</Text>;
+  return <Text style={[{ fontFamily: 'Urbanist-Bold', color: p.text, fontSize: 14, marginBottom: 8 }, style]}>{children}</Text>;
 }
 
 export function Card({ children, style, onPress }: any) {

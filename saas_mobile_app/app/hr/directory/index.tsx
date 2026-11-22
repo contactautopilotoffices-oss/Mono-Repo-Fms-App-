@@ -247,7 +247,7 @@ export default function HRDirectoryScreen() {
         headerRight={
           extraFilters ? (
             <PressableScale onPress={clearFilters} accessibilityRole="button" accessibilityLabel="Clear filters" style={styles.clearBtn}>
-              <Text style={{ color: colors.primary, fontWeight: '700' }}>Clear</Text>
+              <Text style={{ fontFamily: 'Urbanist-Bold', color: colors.primary }}>Clear</Text>
             </PressableScale>
           ) : undefined
         }

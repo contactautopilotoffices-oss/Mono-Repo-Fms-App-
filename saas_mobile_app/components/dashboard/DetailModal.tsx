@@ -162,7 +162,7 @@ function AreaSvgChart({ data, color }: AreaSvgChartProps) {
             x={pt.x}
             y={Math.max(10, pt.y - 10)}
             fontSize={10}
-            fontWeight="600"
+            fontFamily="Urbanist-SemiBold"
             fill="rgba(255,255,255,0.85)"
             textAnchor="middle"
           >

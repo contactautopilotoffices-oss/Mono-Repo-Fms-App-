@@ -251,7 +251,7 @@ export default function CatalogTemplateImportSheet({ visible, onClose, organizat
           )}
           {!rollback && (
             <View style={[ui.card, { backgroundColor: p.card, borderColor: p.border }]}>
-              <Text style={{ color: p.text, fontWeight: '800', marginBottom: 4 }}>Not what you expected?</Text>
+              <Text style={{ fontFamily: 'Urbanist-Bold', color: p.text, marginBottom: 4 }}>Not what you expected?</Text>
               <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginBottom: 10 }}>
                 This import can be undone exactly — updated fields go back to their previous values, newly added items are
                 deactivated, and items marked Legacy or Retired are restored.
@@ -303,7 +303,7 @@ export default function CatalogTemplateImportSheet({ visible, onClose, organizat
                     <Text style={{ color: toneText(st.color, p.isDark), fontFamily: 'Urbanist-Bold', fontSize: 10, marginLeft: 3 }}>{st.label}</Text>
                   </View>
                   <Text style={{ color: p.muted, fontFamily: 'Urbanist-Regular', fontSize: 10, marginRight: 6 }}>#{row.rowNumber}</Text>
-                  <Text style={{ color: p.text, fontWeight: '700', flex: 1 }} numberOfLines={2}>{row.name || '(no name)'}</Text>
+                  <Text style={{ fontFamily: 'Urbanist-Bold', color: p.text, flex: 1 }} numberOfLines={2}>{row.name || '(no name)'}</Text>
                   {row.photo_url ? <Ionicons name="image-outline" size={14} color={p.subtext} /> : null}
                 </View>
                 {row.item_code ? <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 10, marginTop: 2 }}>{row.item_code}</Text> : null}
@@ -338,7 +338,7 @@ export default function CatalogTemplateImportSheet({ visible, onClose, organizat
                 const current = decisions[it.id] || 'keep';
                 return (
                   <View key={it.id} style={{ paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: p.border }}>
-                    <Text style={{ color: p.text, fontWeight: '700' }}>{it.name}</Text>
+                    <Text style={{ fontFamily: 'Urbanist-Bold', color: p.text }}>{it.name}</Text>
                     <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 11, marginBottom: 6 }}>
                       {[it.item_code, it.category, it.lifecycle === 'legacy' ? 'Legacy' : null].filter(Boolean).join(' · ')}
                       {it.stock_property_count > 0
@@ -359,7 +359,7 @@ export default function CatalogTemplateImportSheet({ visible, onClose, organizat
       ) : (
         <View>
           <View style={[ui.card, { backgroundColor: p.card, borderColor: p.border }]}>
-            <Text style={{ color: p.text, fontWeight: '800', marginBottom: 4 }}>1. Download the template</Text>
+            <Text style={{ fontFamily: 'Urbanist-Bold', color: p.text, marginBottom: 4 }}>1. Download the template</Text>
             <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginBottom: 10 }}>
               Start blank, or with the current item list so you can edit and re-upload it.
             </Text>
@@ -376,7 +376,7 @@ export default function CatalogTemplateImportSheet({ visible, onClose, organizat
             </View>
           </View>
           <View style={[ui.card, { backgroundColor: p.card, borderColor: p.border }]}>
-            <Text style={{ color: p.text, fontWeight: '800', marginBottom: 4 }}>2. Upload the filled file</Text>
+            <Text style={{ fontFamily: 'Urbanist-Bold', color: p.text, marginBottom: 4 }}>2. Upload the filled file</Text>
             <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, marginBottom: 10 }}>
               The upload is previewed first — nothing is saved until you apply it. Re-uploading the same file changes nothing.
             </Text>

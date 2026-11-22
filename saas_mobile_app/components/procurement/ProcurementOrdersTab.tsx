@@ -544,10 +544,10 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
 
             <Section title="Request Details" color={textColor}>
               <Text style={[styles.detail, { color: subtextColor }]}>
-                <Text style={{ fontWeight: '700' }}>Assigned to: </Text>
+                <Text style={{ fontFamily: 'Urbanist-Bold' }}>Assigned to: </Text>
                 {req.assignee?.full_name || 'Unassigned'}
                 {'\n'}
-                <Text style={{ fontWeight: '700' }}>Account: </Text>
+                <Text style={{ fontFamily: 'Urbanist-Bold' }}>Account: </Text>
                 {req.budget_type === 'rnm' ? 'Repair & Maintenance' : req.budget_type === 'general' ? 'General' : req.budget_type || '—'}
                 {req.ticket?.floor_number != null && String(req.ticket.floor_number) !== '' ? `\nFloor: ${req.ticket.floor_number}` : ''}
                 {req.ticket?.description ? `\n${req.ticket.description}` : ''}
@@ -560,7 +560,7 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
                   <View key={idx} style={{ marginBottom: 6 }}>
                     <View style={styles.rowBetween}>
                       <Text style={[styles.detail, { color: subtextColor, flex: 1 }]}>• {item.name || 'Item'}</Text>
-                      <Text style={[styles.detail, { color: textColor, fontWeight: '600' }]}>
+                      <Text style={[styles.detail, { fontFamily: 'Urbanist-SemiBold', color: textColor }]}>
                         {item.quantity}
                         {item.unit_price != null ? ` × ${money(item.unit_price)}` : ''}
                       </Text>
@@ -574,7 +574,7 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
 
             {req.total_amount != null && Number(req.total_amount) > 0 && (
               <Section title="Total" color={textColor}>
-                <Text style={[styles.detail, { color: toneText('#10B981', isDark), fontWeight: '800' }]}>{money(req.total_amount)}</Text>
+                <Text style={[styles.detail, { fontFamily: 'Urbanist-Bold', color: toneText('#10B981', isDark) }]}>{money(req.total_amount)}</Text>
               </Section>
             )}
 
@@ -631,7 +631,7 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
                       onChangeText={setVendorEmail}
                     />
                     <View style={[styles.rowBetween, { marginTop: 6 }]}>
-                      <Text style={[styles.small, { color: subtextColor, fontWeight: '700' }]}>QUOTATION ITEMS</Text>
+                      <Text style={[styles.small, { fontFamily: 'Urbanist-Bold', color: subtextColor }]}>QUOTATION ITEMS</Text>
                       <TouchableOpacity
                         onPress={() => setQuoteItems(prev => [...prev, { _key: quoteRowKey(), name: '', quantity: 1, unit_price: 0, photo_url: null }])}
                       >
@@ -681,7 +681,7 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
                       </View>
                     ))}
                     <View style={[styles.rowBetween, { marginTop: 8 }]}>
-                      <Text style={[styles.small, { color: subtextColor, fontWeight: '700' }]}>QUOTATION TOTAL</Text>
+                      <Text style={[styles.small, { fontFamily: 'Urbanist-Bold', color: subtextColor }]}>QUOTATION TOTAL</Text>
                       <Text style={{ color: toneText('#708F96', isDark), fontFamily: 'Urbanist-Bold', fontSize: 16 }}>{money(quoteTotal)}</Text>
                     </View>
                     <View style={styles.actions}>
@@ -714,7 +714,7 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
                         <Text style={{ color: subtextColor, fontFamily: 'Urbanist-Bold', fontSize: 12 }}>Note Only</Text>
                       )}
                     </View>
-                    <Text style={[styles.detail, { color: textColor, marginTop: 6, fontWeight: '700' }]}>
+                    <Text style={[styles.detail, { fontFamily: 'Urbanist-Bold', color: textColor, marginTop: 6 }]}>
                       {c.total_cost != null ? `Total Cost: ${money(c.total_cost)}` : 'Total Cost: Not specified'}
                     </Text>
                     {!!c.notes && <Text style={[styles.small, { color: subtextColor }]}>{c.notes}</Text>}
@@ -728,13 +728,13 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
                       </Text>
                     )}
                     {!!c.approver_user && (
-                      <Text style={[styles.small, { color: c.status === 'pending_approval' ? '#F59E0B' : subtextColor, fontWeight: '700' }]}>
+                      <Text style={[styles.small, { fontFamily: 'Urbanist-Bold', color: c.status === 'pending_approval' ? '#F59E0B' : subtextColor }]}>
                         Assigned Approver: {c.approver_user.full_name}
                       </Text>
                     )}
                     {!!c.approver_comment && (
                       <Text style={[styles.small, { color: subtextColor }]}>
-                        <Text style={{ fontWeight: '700' }}>Approver Comment: </Text>
+                        <Text style={{ fontFamily: 'Urbanist-Bold' }}>Approver Comment: </Text>
                         {c.approver_comment}
                       </Text>
                     )}
@@ -767,7 +767,7 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
 
               {canUploadComparative && (
                 <View style={[styles.uploadBox, { borderColor }]}>
-                  <Text style={[styles.small, { color: toneText('#708F96', isDark), fontWeight: '800', marginBottom: 6 }]}>SEND FOR APPROVAL / ADD COMPARATIVE</Text>
+                  <Text style={[styles.small, { fontFamily: 'Urbanist-Bold', color: toneText('#708F96', isDark), marginBottom: 6 }]}>SEND FOR APPROVAL / ADD COMPARATIVE</Text>
                   <ComparativeApproverPicker
                     organizationId={req.organization_id || ''}
                     propertyId={req.property_id || req.property?.id || ''}
@@ -815,7 +815,7 @@ const OrderCard = memo(function OrderCard({ req, expanded, onToggle, onChanged, 
 
             {canDeliver && (
               <View style={[styles.uploadBox, { borderColor: 'rgba(16,185,129,0.35)' }]}>
-                <Text style={[styles.small, { color: toneText('#10B981', isDark), fontWeight: '800', marginBottom: 6 }]}>CONFIRM DELIVERY RECEIPT</Text>
+                <Text style={[styles.small, { fontFamily: 'Urbanist-Bold', color: toneText('#10B981', isDark), marginBottom: 6 }]}>CONFIRM DELIVERY RECEIPT</Text>
                 <TouchableOpacity style={[styles.fileBtn, { borderColor }]} onPress={pickDeliveryPhotos}>
                   <Ionicons name="images-outline" size={16} color={subtextColor} />
                   <Text style={[styles.small, { color: subtextColor, marginLeft: 6 }]}>

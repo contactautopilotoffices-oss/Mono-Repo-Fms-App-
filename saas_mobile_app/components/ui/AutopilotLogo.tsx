@@ -59,7 +59,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   text: {
-    fontWeight: '400',
+    fontFamily: 'Urbanist-Regular',
     letterSpacing: -0.5,
   },
 });

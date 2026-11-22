@@ -391,7 +391,7 @@ function ProcurementDashboard() {
             </View>
             {stats.pendingQuotation > 0 && (
               <TouchableOpacity onPress={() => selectTab('orders')}>
-                <Text style={{ color: toneText('#F59E0B', isDark), fontWeight: '700', marginTop: 4 }}>
+                <Text style={{ fontFamily: 'Urbanist-Bold', color: toneText('#F59E0B', isDark), marginTop: 4 }}>
                   {stats.pendingQuotation} request{stats.pendingQuotation > 1 ? 's' : ''} awaiting quotation →
                 </Text>
               </TouchableOpacity>

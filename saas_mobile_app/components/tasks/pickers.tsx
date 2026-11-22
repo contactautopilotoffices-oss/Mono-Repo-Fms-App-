@@ -211,7 +211,7 @@ export function DuePicker({ start, value, onChange, title = 'Due by' }: { start:
   return (
     <View style={{ gap: 8 }}>
       <Text style={[styles.label, { color: t.colors.textSecondary, marginBottom: 0 }]}>
-        {title} <Text style={{ textTransform: 'none', letterSpacing: 0, fontWeight: '600', color: t.colors.textTertiary }}>(optional)</Text>
+        {title} <Text style={{ fontFamily: 'Urbanist-SemiBold', textTransform: 'none', letterSpacing: 0, color: t.colors.textTertiary }}>(optional)</Text>
       </Text>
       <View style={styles.wrap}>
         <Pill label="No deadline" on={!value} onPress={() => { setPicking(false); onChange(null); }} />

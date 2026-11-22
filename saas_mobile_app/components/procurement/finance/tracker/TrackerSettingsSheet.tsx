@@ -167,7 +167,7 @@ export default function TrackerSettingsSheet({ visible, orgId, onClose }: { visi
               <Switch value={autoPreAlign} onValueChange={setAutoPreAlign} trackColor={{ true: '#059669', false: t.border }} thumbColor="#FFFFFF" accessibilityLabel="Parallel Pre-Alignment to Accounts" />
             </View>
             <Text style={{ color: t.subtext, fontFamily: 'Urbanist-Regular', fontSize: 12, lineHeight: 17, marginTop: 6 }}>
-              When enabled, submitted payment sheets immediately appear in the Accounts queue as <Text style={{ fontWeight: '800' }}>Pre-Aligned</Text>. Accounts can prepare bank batches in parallel. If an approver rejects a line item, it is auto-cancelled in the Accounts queue.
+              When enabled, submitted payment sheets immediately appear in the Accounts queue as <Text style={{ fontFamily: 'Urbanist-Bold' }}>Pre-Aligned</Text>. Accounts can prepare bank batches in parallel. If an approver rejects a line item, it is auto-cancelled in the Accounts queue.
             </Text>
           </View>
 

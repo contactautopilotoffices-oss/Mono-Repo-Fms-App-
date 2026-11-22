@@ -52,7 +52,7 @@ export default function SimulateApproval({ orgId, po, resend, onClose, onDone, c
   const toVendor = isResend && phone?.auto_mode === 'live';
   const value = cur?.po_amount == null ? '—' : Math.round(cur.po_amount).toLocaleString('en-IN');
   const date = cur?.po_date ? cur.po_date.split('-').reverse().join('-') : '—';
-  const bold = { fontWeight: '800', color: p.text };
+  const bold = { fontFamily: 'Urbanist-Bold', color: p.text };
 
   return (
     <Sheet visible={!!po} title={cur ? `${isResend ? 'Resend WhatsApp' : 'Simulate approval'} · ${cur.po_number}` : ''} onClose={onClose}>

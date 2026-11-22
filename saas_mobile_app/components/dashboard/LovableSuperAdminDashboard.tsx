@@ -495,7 +495,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     borderColor: tp.line(0.15),
     backgroundColor: tp.fill(0.05),
   },
-  accessSignOutText: { color: tp.text, fontWeight: '600' },
+  accessSignOutText: { fontFamily: 'Urbanist-SemiBold', color: tp.text },
   consoleTabs: {
     flexDirection: 'row',
     paddingHorizontal: SPACING.lg,

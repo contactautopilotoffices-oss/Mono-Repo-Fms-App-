@@ -268,7 +268,7 @@ export default function RequisitionReapprovalModal({
             {details.file.url ? (
               <TouchableOpacity onPress={() => openDocumentUrl(resolveStorageUrl(details.file.url))} style={ui.row} accessibilityRole="link">
                 <Ionicons name="document-attach-outline" size={16} color={toneText(ACCENT, palette.isDark)} />
-                <Text style={{ color: toneText(ACCENT, palette.isDark), fontWeight: '700', marginLeft: 6, flex: 1 }} numberOfLines={1}>
+                <Text style={{ fontFamily: 'Urbanist-Bold', color: toneText(ACCENT, palette.isDark), marginLeft: 6, flex: 1 }} numberOfLines={1}>
                   {details.file.name || 'View file'}
                 </Text>
               </TouchableOpacity>

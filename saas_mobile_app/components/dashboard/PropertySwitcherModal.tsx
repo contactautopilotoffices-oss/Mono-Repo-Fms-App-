@@ -290,8 +290,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     marginBottom: 4,
   },
   itemNameActive: {
-    color: tp.text,
-    fontWeight: '800',
+    fontFamily: 'Urbanist-Bold', color: tp.text,
   },
   itemSubtext: {
     color: tp.ink(0.4),

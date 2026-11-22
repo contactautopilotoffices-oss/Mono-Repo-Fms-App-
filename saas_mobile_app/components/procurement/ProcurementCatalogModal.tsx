@@ -634,7 +634,7 @@ export default function ProcurementCatalogModal({
                           <TouchableOpacity onPress={() => (inCart.quantity <= 1 ? removeFromCart(item.id) : updateCartQty(item.id, -1))} style={{ width: 30, alignItems: 'center' }} accessibilityLabel="Less">
                             <Ionicons name={inCart.quantity <= 1 ? 'trash-outline' : 'remove'} size={16} color="#fff" />
                           </TouchableOpacity>
-                          <Text style={{ color: '#fff', fontWeight: '800', minWidth: 22, textAlign: 'center' }}>{inCart.quantity}</Text>
+                          <Text style={{ fontFamily: 'Urbanist-Bold', color: '#fff', minWidth: 22, textAlign: 'center' }}>{inCart.quantity}</Text>
                           <TouchableOpacity onPress={() => updateCartQty(item.id, 1)} style={{ width: 30, alignItems: 'center' }} accessibilityLabel="More">
                             <Ionicons name="add" size={18} color="#fff" />
                           </TouchableOpacity>

@@ -1303,7 +1303,7 @@ function TicketDetailScreen() {
             <Text style={styles.backBtnText}>{isFetching ? 'Loading…' : 'Try again'}</Text>
           </TouchableOpacity>
           <TouchableOpacity onPress={() => router.back()} style={{ marginTop: 14 }}>
-            <Text style={{ color: textSecondary, fontWeight: '600' }}>Go back</Text>
+            <Text style={{ fontFamily: 'Urbanist-SemiBold', color: textSecondary }}>Go back</Text>
           </TouchableOpacity>
         </View>
       </>
@@ -2238,7 +2238,7 @@ function TicketDetailScreen() {
                       setTimeout(() => setShowMaterialModal(true), Platform.OS === 'ios' ? 300 : 0);
                     }}
                   >
-                    <Text style={{ color: '#FFF', fontWeight: '700' }}>Add Materials</Text>
+                    <Text style={{ fontFamily: 'Urbanist-Bold', color: '#FFF' }}>Add Materials</Text>
                   </TouchableOpacity>
                 </View>
               ) : (

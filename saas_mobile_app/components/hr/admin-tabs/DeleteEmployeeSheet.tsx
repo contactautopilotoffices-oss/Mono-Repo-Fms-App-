@@ -101,7 +101,7 @@ export default function DeleteEmployeeSheet({
             This removes only the HR employee record. Their app account and roles stay.
           </Text>
           <Text style={[styles.label, { color: colors.textSecondary }]}>
-            Type the employee code <Text style={{ color: colors.textPrimary, fontWeight: '800' }}>{code}</Text> (or the full name) to confirm
+            Type the employee code <Text style={{ fontFamily: 'Urbanist-Bold', color: colors.textPrimary }}>{code}</Text> (or the full name) to confirm
           </Text>
           <TextInput
             value={typed}

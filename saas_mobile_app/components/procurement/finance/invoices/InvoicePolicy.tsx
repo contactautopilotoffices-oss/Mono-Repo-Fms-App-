@@ -66,7 +66,7 @@ export default function InvoicePolicy({ orgId, canEdit, onSaved, header }: { org
       {header}
       {!st ? (error ? <ErrorLine message={error} /> : <Loading />) : (
         <View>
-          <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 13, marginBottom: 14 }}>These rules apply to every new check and decision. Each save creates a new policy version, and every decision records the version it was made under. Version now: <Text style={{ fontWeight: '800', color: p.text }}>{st.policy_version}</Text>.</Text>
+          <Text style={{ color: p.subtext, fontFamily: 'Urbanist-Regular', fontSize: 13, marginBottom: 14 }}>These rules apply to every new check and decision. Each save creates a new policy version, and every decision records the version it was made under. Version now: <Text style={{ fontFamily: 'Urbanist-Bold', color: p.text }}>{st.policy_version}</Text>.</Text>
 
           <SectionTitle>Fast-track approval</SectionTitle>
           <RoleBox k="approver_roles" title="Who can decide a request" hint="Nobody can ever decide a request they raised themselves." roles={st.approver_roles} choices={choices} canEdit={canEdit} onToggle={toggleRole} />

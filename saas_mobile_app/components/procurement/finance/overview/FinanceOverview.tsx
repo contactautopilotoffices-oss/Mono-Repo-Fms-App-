@@ -458,7 +458,7 @@ function QueueRow({ title, sub, meta, age, amount, amountLabel, color, critical,
         <Text style={[s.tiny, { color: p.muted, marginTop: 2 }]} numberOfLines={1}>
           {meta}
           {age != null ? (
-            <Text style={{ fontWeight: '800', color: stale ? toneText(ORANGE, p.isDark) : p.muted }}> · {fmtNum(age)}d</Text>
+            <Text style={{ fontFamily: 'Urbanist-Bold', color: stale ? toneText(ORANGE, p.isDark) : p.muted }}> · {fmtNum(age)}d</Text>
           ) : null}
         </Text>
       </View>

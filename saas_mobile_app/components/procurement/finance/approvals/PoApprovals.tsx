@@ -97,7 +97,7 @@ export default function PoApprovals({ orgId }: { orgId: string }) {
       {q && q.provisioned && !link?.connected ? (
         <View style={[st.banner, { borderColor: colors.border, backgroundColor: colors.surfaceElevated }]}>
           <Text style={[st.bannerText, { color: colors.textPrimary }]}>
-            Link your Zoho account once so Zoho records approvals as <Text style={{ fontWeight: '800' }}>you</Text>.
+            Link your Zoho account once so Zoho records approvals as <Text style={{ fontFamily: 'Urbanist-Bold' }}>you</Text>.
           </Text>
           {link?.last_error ? <Text style={[st.small, { color: colors.error, marginTop: 2 }]}>{link.last_error}</Text> : null}
           <View style={st.linkRow}>
@@ -286,7 +286,7 @@ function Review({ orgId, item, canAct, onDone }) {
                   <>
                     <Text>{inr(l.previous.rate)}</Text>
                     {l.change_pct != null && l.change_pct !== 0 ? (
-                      <Text style={{ fontWeight: '800', color: l.change_pct > 0 ? up : down }}>
+                      <Text style={{ fontFamily: 'Urbanist-Bold', color: l.change_pct > 0 ? up : down }}>
                         {'  '}
                         {l.change_pct > 0 ? '+' : ''}
                         {l.change_pct}%
@@ -384,8 +384,8 @@ function Review({ orgId, item, canAct, onDone }) {
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16 }}
       >
         <Text style={[st.body, { color: colors.textPrimary }]}>
-          Approve <Text style={{ fontWeight: '800' }}>{item.po_number}</Text> for{' '}
-          <Text style={{ fontWeight: '800' }}>{item.vendor_name ?? 'the vendor'}</Text>, <Text style={{ fontWeight: '800' }}>{inr(item.po_amount)}</Text>? Zoho
+          Approve <Text style={{ fontFamily: 'Urbanist-Bold' }}>{item.po_number}</Text> for{' '}
+          <Text style={{ fontFamily: 'Urbanist-Bold' }}>{item.vendor_name ?? 'the vendor'}</Text>, <Text style={{ fontFamily: 'Urbanist-Bold' }}>{inr(item.po_amount)}</Text>? Zoho
           will record this as your approval.
         </Text>
         {err ? <Text style={[st.small, { color: colors.error, marginTop: 8 }]}>{err}</Text> : null}

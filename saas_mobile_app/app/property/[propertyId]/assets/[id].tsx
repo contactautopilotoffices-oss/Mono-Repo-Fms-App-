@@ -179,7 +179,7 @@ export default function AssetDetailScreen() {
             {error instanceof Error ? error.message : 'Could not find asset'}
           </Text>
           <TouchableOpacity onPress={() => refetch()} style={styles.backButton}>
-            <Text style={{ color: '#FFFFFF', fontWeight: '600' }}>Retry</Text>
+            <Text style={{ fontFamily: 'Urbanist-SemiBold', color: '#FFFFFF' }}>Retry</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -192,7 +192,7 @@ export default function AssetDetailScreen() {
         <View style={styles.centerBox}>
           <Text style={[styles.errorText, { color: colors.textPrimary }]}>Asset not found</Text>
           <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-            <Text style={{ color: '#FFFFFF', fontWeight: '600' }}>Go Back</Text>
+            <Text style={{ fontFamily: 'Urbanist-SemiBold', color: '#FFFFFF' }}>Go Back</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>

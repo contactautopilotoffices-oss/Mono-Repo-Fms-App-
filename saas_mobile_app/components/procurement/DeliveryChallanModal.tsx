@@ -221,7 +221,7 @@ export default function DeliveryChallanModal({ visible, requisitionId, title, pa
 
             {fullyReceived ? (
               <View style={[ui.card, { borderColor: '#10B98155', backgroundColor: 'rgba(16,185,129,0.08)' }]}>
-                <Text style={{ color: toneText('#10B981', palette.isDark), fontWeight: '800' }}>Everything on this requisition has been received.</Text>
+                <Text style={{ fontFamily: 'Urbanist-Bold', color: toneText('#10B981', palette.isDark) }}>Everything on this requisition has been received.</Text>
               </View>
             ) : null}
 

@@ -63,7 +63,7 @@ export default function QRScannerModal({
         {!permission.granted ? (
           <View style={styles.permissionView}>
             <Ionicons name="camera-outline" size={48} color="#94A3B8" style={{ marginBottom: 16 }} />
-            <Text style={[styles.permissionText, { fontSize: 18, fontWeight: '700' }]}>Camera Access Required</Text>
+            <Text style={[styles.permissionText, { fontFamily: 'Urbanist-Bold', fontSize: 18 }]}>Camera Access Required</Text>
             <Text style={[styles.permissionText, { fontSize: 14, color: '#94A3B8', marginTop: 6, marginBottom: 20, textAlign: 'center', paddingHorizontal: 32 }]}>
               Camera access is needed to scan QR codes and barcodes for property assets and tickets.
             </Text>
@@ -122,7 +122,7 @@ const styles = StyleSheet.create({
   permissionView: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 40 },
   permissionText: { color: '#FFF', textAlign: 'center', marginBottom: 20, fontFamily: 'Urbanist-Regular', fontSize: 16 },
   permissionBtn: { backgroundColor: '#4F46E5', paddingHorizontal: 24, paddingVertical: 12, borderRadius: 12 },
-  permissionBtnText: { color: '#FFF', fontWeight: '800' },
+  permissionBtnText: { fontFamily: 'Urbanist-Bold', color: '#FFF' },
   cameraContainer: { flex: 1 },
   overlay: { flex: 1, backgroundColor: 'transparent' },
   unfocusedContainer: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', alignItems: 'center' },

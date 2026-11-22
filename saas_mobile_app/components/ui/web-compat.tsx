@@ -342,8 +342,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   avatarText: {
-    color: '#FFFFFF',
-    fontWeight: '700',
+    fontFamily: 'Urbanist-Bold', color: '#FFFFFF',
   },
   // Empty State - welcoming, centered
   emptyStateContainer: {
@@ -441,8 +440,7 @@ const styles = StyleSheet.create({
     color: PALETTE.textSecondary,
   },
   tabTextActive: {
-    color: PALETTE.primary,
-    fontWeight: '600',
+    fontFamily: 'Urbanist-SemiBold', color: PALETTE.primary,
   },
   // Divider
   divider: {
