@@ -35,6 +35,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { toast, undoable } from '@/lib/toast';
 import { showSuccess } from '@/components/ops/Motion';
 import { markOpened } from '@/lib/liveTickets/assigned';
+import { canEditTicketContent } from '@/services/ticketService';
 import { haptics } from '@/lib/haptics';
 import { friendlyError } from '@/lib/errors';
 import AppSheet from '@/components/ui/AppSheet';
@@ -1441,7 +1442,22 @@ function TicketDetailScreen() {
   const assigneeRole = ticket.assignee?.property_memberships?.find((m: any) => m.property_id === propertyId)?.role?.replace(/_/g, ' ')?.replace(/\b\w/g, (l: string) => l.toUpperCase());
   const skillName = ticket.skill_group ? (typeof ticket.skill_group === 'string' ? ticket.skill_group.replace(/_/g, ' ').replace(/\b\w/g, (l: string) => l.toUpperCase()) : (ticket.skill_group as any).name) : null;
   const initialsOf = (n?: string | null) => (n || '?').split(' ').filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
-  const canEditContent = authUser?.id === ticket.creator?.id || isAssignee || isMSTUser;
+  // Web PATCH rule (parity audit 2026-11-22): creator, property admin / MST / staff, org super admin, or the
+  // org Tech team (services/ticketService canEditTicketContent); the assignee keeps it as before.
+  const canEditContent =
+    authUser?.id === ticket.creator?.id ||
+    isAssignee ||
+    isMSTUser ||
+    canEditTicketContent(
+      {
+        userId: authUser?.id,
+        isMasterAdmin: authUser?.user_metadata?.is_master_admin === true,
+        orgId: membership?.org_id ?? null,
+        orgRole: membership?.org_role ?? null,
+        properties: membership?.properties ?? [],
+      },
+      ticket as any,
+    );
   const shareTicket = async () => {
     try {
       const shareUrl = `${MOBILE_API_BASE}/tickets/${id}`;

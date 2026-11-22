@@ -133,7 +133,8 @@ export default function DashboardScreen() {
       return <LovablePropertyAdminDashboard propertyId={pid} />;
     }
     if (effectiveRole === 'security') {
-      return <SecurityDashboard propertyId={pid} />;
+      // The real security screen (parity audit 2026-11-22: this rendered a placeholder).
+      return <Redirect href={`/property/${pid}/security` as any} />;
     }
     if (effectiveRole === 'soft_service') {
       return <LovableSoftServiceManagerDashboard propertyId={pid} />;

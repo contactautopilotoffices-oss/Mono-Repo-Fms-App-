@@ -107,7 +107,7 @@ export interface TicketPermissionTarget {
 /** Property roles that may edit title/description (server PATCH, same as web). */
 const EDIT_CONTENT_PROPERTY_ROLES = ['property_admin', 'mst', 'staff'];
 /** Org roles that may edit title/description (server PATCH, same as web). */
-const EDIT_CONTENT_ORG_ROLES = ['org_super_admin'];
+const EDIT_CONTENT_ORG_ROLES = ['org_super_admin', 'tech'];
 /** Roles at the ticket's property or org that may delete (server DELETE, same as web). */
 const DELETE_ROLES = [
   'property_admin', 'org_admin', 'org_super_admin', 'admin', 'manager',

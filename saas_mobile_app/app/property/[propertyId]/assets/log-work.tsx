@@ -132,13 +132,15 @@ export default function LogAssetWorkScreen() {
         // web: status is an asset field; PATCH logs "Status changed to …" on the timeline
         await assetService.update(assetId, { status: newStatus });
       } else {
+        // Upload the photo first; the event stores the public URL (not the phone's file path).
+        const photoUrl = photoUri ? await assetService.uploadEventPhoto(String(assetId), photoUri) : null;
         const res = await assetService.logEvent(assetId, {
           event_type: eventType,
           title: title.trim(),
           description: description.trim() || undefined,
           amount: eventType === 'cost' ? numAmount : undefined,
           cost_head: eventType === 'cost' ? 'rnm' : undefined,
-          photo_urls: photoUri ? [photoUri] : undefined,
+          photo_urls: photoUrl ? [photoUrl] : undefined,
         });
         if (eventType === 'cost' && res.budget_synced === false && res.budget_sync_error) {
           toast.warning('Cost saved', `Not deducted from the R&M budget: ${res.budget_sync_error}`);

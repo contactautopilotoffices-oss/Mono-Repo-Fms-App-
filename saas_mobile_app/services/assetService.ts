@@ -385,6 +385,23 @@ class AssetService {
     return res.data!;
   }
 
+  /**
+   * Upload a work photo taken on the phone and return its public URL (parity audit 2026-11-22: log-work saved
+   * the phone's local file path, which nobody else can open). Server: POST /api/upload (bucket ticket_photos).
+   */
+  async uploadEventPhoto(assetId: string, uri: string): Promise<string> {
+    const name = uri.split('/').pop() || `photo-${Date.now()}.jpg`;
+    const ext = (name.split('.').pop() || 'jpg').toLowerCase();
+    const formData = new FormData();
+    formData.append('file', { uri, name, type: ext === 'png' ? 'image/png' : 'image/jpeg' } as any);
+    formData.append('bucket', 'ticket_photos');
+    formData.append('path', `assets/${assetId}/${Date.now()}`);
+    const res = await serverApi.upload<{ success: boolean; data?: { url: string } }>('/api/upload', formData);
+    const url = (res.data as any)?.data?.url ?? (res.data as any)?.url;
+    if (res.error || !url) throw new Error(res.error?.message || 'Photo upload failed');
+    return url;
+  }
+
   async logEvent(id: string, payload: {
     event_type: LoggableAssetEventType;
     title: string;

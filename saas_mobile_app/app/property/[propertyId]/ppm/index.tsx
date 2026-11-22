@@ -428,8 +428,8 @@ type PPMTab =
   | "vendors";
 
 // Web PPMModule tabs. Read-only (tenant) roles only get the calendar on web
-// (TenantDashboard -> <PPMCalendar readOnly />); on mobile they keep the
-// existing calendar / schedules / AMC views.
+// (TenantDashboard -> <PPMCalendar readOnly />). Mobile now does the same (parity audit 2026-11-22:
+// tenants also saw schedules and AMC contracts).
 const ALL_TABS: { id: PPMTab; label: string }[] = [
   { id: "calendar", label: "Calendar" },
   { id: "schedules", label: "Schedules" },
@@ -439,7 +439,7 @@ const ALL_TABS: { id: PPMTab; label: string }[] = [
   { id: "audit", label: "Digital Audit" },
   { id: "vendors", label: "Vendors" },
 ];
-const READ_ONLY_TABS: PPMTab[] = ["calendar", "schedules", "amc"];
+const READ_ONLY_TABS: PPMTab[] = ["calendar"];
 
 // Server lib/authorization.ts canManageProperty role sets (property level, then org level).
 const PPM_MANAGE_PROPERTY_ROLES = [
