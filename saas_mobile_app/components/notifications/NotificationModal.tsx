@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { Image } from 'expo-image';
 import {
@@ -9,7 +9,20 @@ import {
   FlatList,
   Modal,
   RefreshControl,
+  Alert,
+  TextInput,
+  KeyboardAvoidingView,
+  Platform,
+  ActivityIndicator,
 } from 'react-native';
+import { Zap, CreditCard, ClipboardList, Wallet, FileText, IndianRupee, Paperclip, X } from 'lucide-react-native';
+import Tap from '@/components/ui/Tap';
+import { OC, OF, OR, TINT, TintName, shadowCard } from '@/components/ops/theme';
+import { toast } from '@/lib/toast';
+import { canSeeElectricityBills } from '@/components/electricity/billAccess';
+import { pickDocument } from '@/components/ppm/mobile/pickDocument';
+import { pendingActionsService, routeForInboxItem, type InboxItem, type InboxButton, type PendingAction } from '@/services/pendingActionsService';
+import type { UploadFile } from '@/services/electricityPipelineService';
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/utils/api/mobileApi';
@@ -78,7 +91,8 @@ export default function NotificationModal({ visible, onClose, propertyId, role }
     { enabled: visible && !!user, staleTime: 0 }
   );
   const notifications = data ?? NO_NOTIFICATIONS;
-  const { refreshing, onRefresh } = usePullToRefresh(refetch);
+  const inbox = usePendingInbox(visible);
+  const { refreshing, onRefresh } = usePullToRefresh(() => Promise.all([refetch(), inbox.refetch()]));
 
   const getIconName = (type?: string) => {
     if (isTaskType(type)) return type === 'TASK_COMPLETED' ? 'checkmark-done' : type === 'TASK_OVERDUE' ? 'alarm' : 'checkbox';
@@ -210,12 +224,17 @@ export default function NotificationModal({ visible, onClose, propertyId, role }
               contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 40 }]}
               showsVerticalScrollIndicator={false}
               refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
+              ListHeaderComponent={
+                <PendingActionsSection inbox={inbox} propertyId={propertyId} onNavigate={onClose} style={{ marginBottom: 16 }} />
+              }
               ListEmptyComponent={
-                <EmptyState
-                  icon="notifications-outline"
-                  title="No notifications yet"
-                  message="Updates about your tickets and visitors show up here."
-                />
+                inbox.items.length ? null : (
+                  <EmptyState
+                    icon="notifications-outline"
+                    title="No notifications yet"
+                    message="Updates about your tickets and visitors show up here."
+                  />
+                )
               }
             />
           )}
@@ -242,4 +261,331 @@ const styles = StyleSheet.create({
   unreadDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#3B82F6', marginLeft: 8 },
   notificationBody: { fontSize: 13, lineHeight: 18, marginBottom: 6 },
   notificationTime: { fontSize: 11 },
+});
+
+// ── Needs your action ────────────────────────────────────────────────────────────────────────────
+// Web NotificationBell Pending tab (saas_one origin/main NotificationBell.tsx:278-327 feed,
+// 541-597 actions) plus PendingActionsBell Dismiss (PendingActionsBell.tsx:133-148). Used here and on
+// app/ops/notifications. Shows nothing when the list is empty, loading or unavailable.
+
+const NO_ITEMS: InboxItem[] = [];
+
+export type PendingInbox = ReturnType<typeof usePendingInbox>;
+
+export function usePendingInbox(enabled = true) {
+  const { user, membership } = useAuth();
+  const orgId = membership?.org_id ?? null;
+  const key = ['pending-actions', user?.id ?? '', orgId ?? ''];
+  const q = useServerQuery<InboxItem[]>(key, () => pendingActionsService.listInbox(orgId), {
+    enabled: enabled && !!user,
+    staleTime: 0,
+  });
+  return { key, items: q.data ?? NO_ITEMS, refetch: q.refetch };
+}
+
+function moduleIcon(item: InboxItem): { Icon: any; tint: TintName } {
+  if (item.source === 'petty_cash') return { Icon: Wallet, tint: 'purple' };
+  switch ((item.raw as PendingAction).domain) {
+    case 'electricity_dispute': return { Icon: Zap, tint: 'amber' };
+    case 'electricity_payment': return { Icon: CreditCard, tint: 'blue' };
+    case 'po_approval': return { Icon: IndianRupee, tint: 'slate' };
+    case 'invoice_control': return { Icon: FileText, tint: 'purple' };
+    default: return { Icon: ClipboardList, tint: 'slate' };
+  }
+}
+
+const confirmAsk = (title: string, message: string, okText: string, destructive: boolean) =>
+  new Promise<boolean>((resolve) => {
+    Alert.alert(
+      title,
+      message,
+      [
+        { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+        { text: okText, style: destructive ? 'destructive' : 'default', onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) },
+    );
+  });
+
+export function PendingActionsSection({
+  inbox,
+  propertyId,
+  onNavigate,
+  style,
+}: {
+  inbox: PendingInbox;
+  propertyId?: string | null;
+  /** Called before leaving the screen (the bell popup closes itself). */
+  onNavigate?: () => void;
+  style?: any;
+}) {
+  const router = useRouter();
+  const qc = useQueryClient();
+  const { membership } = useAuth();
+  const [actingId, setActingId] = useState<string | null>(null);
+  const [responding, setResponding] = useState<InboxItem | null>(null);
+  const items = inbox.items;
+
+  if (!items.length && !responding) return null;
+
+  const routeOf = (item: InboxItem) =>
+    routeForInboxItem(item, { propertyId, canSeeElectricityBills: canSeeElectricityBills(membership) });
+
+  const drop = (id: string) =>
+    qc.setQueryData(inbox.key, (prev: InboxItem[] | undefined) => (prev ? prev.filter((x) => x.id !== id) : prev));
+
+  const open = (item: InboxItem) => {
+    const route = routeOf(item);
+    if (!route) {
+      toast.info('Not in the app yet', 'Open this one on the web app.');
+      return;
+    }
+    onNavigate?.();
+    router.push(route as never);
+  };
+
+  // Web: approve / reject close the row with that verb (PATCH status 'done'); approve then opens the link.
+  const close = async (item: InboxItem, verb: 'approve' | 'reject') => {
+    const ok = await confirmAsk(
+      verb === 'approve' ? 'Approve this?' : 'Reject this?',
+      item.title,
+      verb === 'approve' ? 'Approve' : 'Reject',
+      verb === 'reject',
+    );
+    if (!ok) return;
+    setActingId(item.id);
+    try {
+      await pendingActionsService.act((item.raw as PendingAction).id, verb);
+      drop(item.id);
+      toast.success(verb === 'approve' ? 'Approved' : 'Rejected');
+      const route = verb === 'approve' ? routeOf(item) : null;
+      if (route) {
+        onNavigate?.();
+        router.push(route as never);
+      }
+    } catch (e) {
+      toast.fromError(e, 'Could not update this action');
+      inbox.refetch();
+    } finally {
+      setActingId(null);
+    }
+  };
+
+  const dismiss = async (item: InboxItem) => {
+    const ok = await confirmAsk('Dismiss this?', 'It leaves your list. Nothing else changes.', 'Dismiss', true);
+    if (!ok) return;
+    setActingId(item.id);
+    try {
+      await pendingActionsService.dismiss((item.raw as PendingAction).id);
+      drop(item.id);
+      toast.success('Dismissed');
+    } catch (e) {
+      toast.fromError(e, 'Could not dismiss this action');
+      inbox.refetch();
+    } finally {
+      setActingId(null);
+    }
+  };
+
+  const onButton = (item: InboxItem, b: InboxButton) => {
+    if (b.kind === 'approve' || b.kind === 'reject') {
+      void close(item, b.kind);
+      return;
+    }
+    // Respond on an electricity dispute is answered here, on the same route the bill tracker uses:
+    // the dispute tracker web links to is not open to property admins in the app.
+    if (b.kind === 'respond' && item.source === 'system_action' && (item.raw as PendingAction).domain === 'electricity_dispute') {
+      setResponding(item);
+      return;
+    }
+    open(item);
+  };
+
+  return (
+    <View style={style}>
+      {items.length ? (
+        <>
+          <View style={pa.head}>
+            <Text style={pa.headTitle}>Needs your action</Text>
+            <Text style={pa.headCount}>{items.length} open</Text>
+          </View>
+          <View style={{ gap: 10 }}>
+            {items.map((item) => {
+              const { Icon, tint } = moduleIcon(item);
+              const busy = actingId === item.id;
+              return (
+                <View key={item.id} style={pa.card}>
+                  <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+                    <View style={[pa.icon, { backgroundColor: TINT[tint].bg }]}>
+                      <Icon size={18} color={TINT[tint].fg} />
+                    </View>
+                    <View style={{ flex: 1, marginLeft: 12 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <View style={pa.badge}>
+                          <Text style={pa.badgeText} numberOfLines={1}>{item.module}</Text>
+                        </View>
+                        <Text style={pa.age}>{pendingActionsService.ago(item.created_at)}</Text>
+                      </View>
+                      <Text style={pa.title} numberOfLines={2}>{item.title}</Text>
+                      {item.description ? <Text style={pa.desc} numberOfLines={2}>{item.description}</Text> : null}
+                    </View>
+                  </View>
+                  <View style={pa.actions}>
+                    {item.buttons.map((b) => (
+                      <Tap
+                        key={b.key}
+                        disabled={busy}
+                        onPress={() => onButton(item, b)}
+                        accessibilityRole="button"
+                        style={[pa.btn, b.kind === 'approve' ? pa.btnDark : b.kind === 'reject' ? pa.btnDanger : pa.btnSoft, busy && { opacity: 0.5 }]}
+                      >
+                        <Text style={[pa.btnText, { color: b.kind === 'approve' ? '#fff' : b.kind === 'reject' ? OC.errorText : OC.navy }]}>{b.label}</Text>
+                      </Tap>
+                    ))}
+                    {item.canDismiss ? (
+                      <Tap disabled={busy} onPress={() => void dismiss(item)} accessibilityRole="button" style={[pa.btn, pa.btnPlain, busy && { opacity: 0.5 }]}>
+                        <Text style={[pa.btnText, { color: OC.textMuted }]}>Dismiss</Text>
+                      </Tap>
+                    ) : null}
+                    {busy ? <ActivityIndicator size="small" color={OC.navy} style={{ marginLeft: 4 }} /> : null}
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        </>
+      ) : null}
+      <DisputeReplySheet
+        item={responding}
+        onClose={() => setResponding(null)}
+        onSent={(item) => {
+          setResponding(null);
+          drop(item.id);
+          inbox.refetch();
+        }}
+      />
+    </View>
+  );
+}
+
+/** Reply to an electricity dispute: text plus optional files, POST /api/electricity/disputes/:id/respond. */
+function DisputeReplySheet({ item, onClose, onSent }: { item: InboxItem | null; onClose: () => void; onSent: (item: InboxItem) => void }) {
+  const insets = useSafeAreaInsets();
+  const [body, setBody] = useState('');
+  const [files, setFiles] = useState<UploadFile[]>([]);
+  const [sending, setSending] = useState(false);
+  const busy = useRef(false);
+
+  const attach = async () => {
+    try {
+      const f = await pickDocument({ extensions: ['pdf', 'jpg', 'jpeg', 'png', 'doc', 'docx', 'xls', 'xlsx'] });
+      if (f) setFiles((prev) => [...prev, { uri: f.uri, name: f.name, mimeType: f.mimeType }]);
+    } catch (e) {
+      toast.fromError(e, 'Could not attach the file');
+    }
+  };
+
+  const send = async () => {
+    if (!item || busy.current) return;
+    if (!body.trim()) {
+      toast.error('Write a reply first');
+      return;
+    }
+    busy.current = true;
+    setSending(true);
+    const action = item.raw as PendingAction;
+    try {
+      await pendingActionsService.respondToDispute(action.entity_id, body.trim(), files);
+    } catch (e) {
+      toast.fromError(e, 'Could not send the reply');
+      busy.current = false;
+      setSending(false);
+      return;
+    }
+    // Reply saved; close the inbox row with the verb (web PendingActionsBell handleAction).
+    await pendingActionsService.act(action.id, 'respond').catch(() => {});
+    toast.success('Reply sent');
+    busy.current = false;
+    setSending(false);
+    setBody('');
+    setFiles([]);
+    onSent(item);
+  };
+
+  return (
+    <Modal visible={!!item} transparent animationType="slide" onRequestClose={onClose}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={pa.sheetWrap}>
+        <View style={[pa.sheet, { paddingBottom: insets.bottom + 16 }]}>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Text style={[pa.headTitle, { flex: 1 }]}>Reply to dispute</Text>
+            <Tap onPress={onClose} hitSlop={10} accessibilityLabel="Close">
+              <X size={22} color={OC.textMuted} />
+            </Tap>
+          </View>
+          {item ? <Text style={[pa.desc, { marginTop: 6 }]} numberOfLines={3}>{item.description || item.title}</Text> : null}
+          <TextInput
+            value={body}
+            onChangeText={setBody}
+            placeholder="Explain the bill or what you checked"
+            placeholderTextColor={OC.textSoft}
+            multiline
+            style={pa.input}
+            editable={!sending}
+          />
+          {files.map((f, i) => (
+            <View key={`${f.uri}-${i}`} style={pa.fileRow}>
+              <Paperclip size={14} color={OC.textMuted} />
+              <Text style={[pa.desc, { flex: 1, marginTop: 0, marginLeft: 6 }]} numberOfLines={1}>{f.name}</Text>
+              <Tap onPress={() => setFiles((prev) => prev.filter((_, j) => j !== i))} hitSlop={8} accessibilityLabel={`Remove ${f.name}`}>
+                <X size={16} color={OC.textMuted} />
+              </Tap>
+            </View>
+          ))}
+          <View style={[pa.actions, { marginTop: 14 }]}>
+            <Tap onPress={attach} disabled={sending} style={[pa.btn, pa.btnSoft, { flex: 1 }]}>
+              <Text style={[pa.btnText, { color: OC.navy }]}>Attach file</Text>
+            </Tap>
+            <Tap onPress={send} disabled={sending} style={[pa.btn, pa.btnDark, { flex: 1 }, sending && { opacity: 0.6 }]}>
+              {sending ? <ActivityIndicator size="small" color="#fff" /> : <Text style={[pa.btnText, { color: '#fff' }]}>Send reply</Text>}
+            </Tap>
+          </View>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+const pa = StyleSheet.create({
+  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  headTitle: { fontFamily: OF.display, fontSize: 16, color: OC.text },
+  headCount: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.textMuted },
+  card: { backgroundColor: OC.card, borderRadius: OR.lg, padding: 14, ...shadowCard },
+  icon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  badge: { backgroundColor: TINT.amber.bg, borderRadius: OR.pill, paddingHorizontal: 9, paddingVertical: 3, flexShrink: 1, marginRight: 8 },
+  badgeText: { fontFamily: OF.display, fontSize: 10.5, color: OC.warningText },
+  age: { fontFamily: OF.body, fontWeight: '600', fontSize: 11.5, color: OC.textMuted },
+  title: { fontFamily: OF.display, fontSize: 14, color: OC.text, marginTop: 6 },
+  desc: { fontFamily: OF.body, fontWeight: '600', fontSize: 12.5, color: OC.textMuted, marginTop: 2 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 12 },
+  btn: { height: 36, paddingHorizontal: 14, borderRadius: OR.sm, alignItems: 'center', justifyContent: 'center' },
+  btnDark: { backgroundColor: OC.navy },
+  btnDanger: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#FECACA' },
+  btnSoft: { backgroundColor: TINT.slate.bg },
+  btnPlain: { backgroundColor: 'transparent' },
+  btnText: { fontFamily: OF.display, fontSize: 13 },
+  sheetWrap: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(26,35,50,0.35)' },
+  sheet: { backgroundColor: OC.card, borderTopLeftRadius: OR.xl, borderTopRightRadius: OR.xl, padding: 20 },
+  input: {
+    minHeight: 110,
+    marginTop: 14,
+    borderWidth: 1,
+    borderColor: OC.border,
+    borderRadius: OR.md,
+    padding: 12,
+    textAlignVertical: 'top',
+    fontFamily: OF.body,
+    fontSize: 14,
+    color: OC.text,
+  },
+  fileRow: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },
 });

@@ -1,6 +1,7 @@
 /**
  * Figma 02_07 · Notifications. Same source and tap routing as components/notifications/NotificationModal
  * (GET /api/users/notifications, mark read on tap, task / HR / ticket links), in the Ops design.
+ * "Needs your action" on top is the web bell's Pending tab (GET/PATCH /api/pending-actions + petty cash).
  */
 import React, { useMemo, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, ScrollView } from 'react-native';
@@ -18,6 +19,7 @@ import { markNotificationRead, markAllNotificationsRead } from '@/services/notif
 import { taskRouteFor } from '@/components/tasks/taskLinks';
 import { hrRouteFor } from '@/components/hr/hrLinks';
 import { useOpsProperties } from '@/hooks/useOpsDashboard';
+import { PendingActionsSection, usePendingInbox } from '@/components/notifications/NotificationModal';
 
 type Filter = 'all' | 'approvals' | 'alerts' | 'updates';
 
@@ -76,6 +78,11 @@ export default function OpsNotificationsScreen() {
     { enabled: !!user, staleTime: 0 },
   );
   const all = data ?? [];
+  const inbox = usePendingInbox(!!user);
+  const refreshAll = () => {
+    refetch();
+    inbox.refetch();
+  };
   const counts = useMemo(() => {
     const c = { approvals: 0, alerts: 0, updates: 0 };
     for (const n of all) if (!n.is_read) c[kindOf(n)]++;
@@ -144,17 +151,20 @@ export default function OpsNotificationsScreen() {
       loading={isLoading}
       error={!data ? error : null}
       refreshing={isFetching && !isLoading}
-      onRefresh={refetch}
+      onRefresh={refreshAll}
       rightText="Mark all read"
       onRight={markAll}
-      empty={data && all.length === 0 ? { icon: Bell, title: "You're all caught up", sub: 'New alerts and approvals will show here.' } : null}
+      empty={data && all.length === 0 && inbox.items.length === 0 ? { icon: Bell, title: "You're all caught up", sub: 'New alerts and approvals will show here.' } : null}
     >
+      <PendingActionsSection inbox={inbox} propertyId={properties[0]?.id ?? null} />
+      {all.length > 0 ? (
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20 }}>
         <FilterChip label="All" active={filter === 'all'} onPress={() => setFilter('all')} />
         <FilterChip label={`Approvals${counts.approvals ? ` · ${counts.approvals}` : ''}`} active={filter === 'approvals'} onPress={() => setFilter('approvals')} />
         <FilterChip label={`Alerts${counts.alerts ? ` · ${counts.alerts}` : ''}`} active={filter === 'alerts'} onPress={() => setFilter('alerts')} />
         <FilterChip label="Updates" active={filter === 'updates'} onPress={() => setFilter('updates')} />
       </ScrollView>
+      ) : null}
       {today.length ? (
         <>
           <Text style={s.section}>Today</Text>
