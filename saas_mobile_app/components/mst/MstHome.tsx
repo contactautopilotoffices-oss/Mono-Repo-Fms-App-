@@ -325,6 +325,9 @@ export default function MstHome({ propertyId }: { propertyId: string }) {
         </View>
       </ScrollView>
 
+      {/* Solid strip behind the status bar, so scrolled content never runs under the clock. */}
+      <View pointerEvents="none" style={[s.statusStrip, { height: insets.top }]} />
+
       <TicketCreateModal
         isOpen={createOpen}
         onClose={() => {
@@ -516,6 +519,7 @@ function Action({ label, Icon, tint, fg, onPress }: { label: string; Icon: any; 
 }
 
 const s = StyleSheet.create({
+  statusStrip: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: HERO[0] },
   hero: { paddingHorizontal: 20, paddingBottom: 52, borderBottomLeftRadius: 30, borderBottomRightRadius: 30, overflow: 'hidden' },
   heroRing: { position: 'absolute', width: 260, height: 260, borderRadius: 130, borderWidth: 36, borderColor: 'rgba(255,255,255,0.05)', right: -90, top: -60 },
   header: { flexDirection: 'row', alignItems: 'center' },
