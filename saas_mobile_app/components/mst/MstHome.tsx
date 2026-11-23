@@ -370,8 +370,9 @@ function ShiftHero({ rostered: r }: { rostered: Shift['rostered'] }) {
   const over = !!win && now > win.end;
   const progress = win && !before ? Math.min(1, (now - win.start) / (win.end - win.start)) : null;
 
-  const label = !r ? 'Today' : !r.working ? 'Today' : `${r.name ?? 'Shift'}${r.date && win && new Date(win.start).getDate() !== new Date(now).getDate() ? ' · since yesterday' : ''}`;
-  const big = !r ? 'No shift today' : !r.working ? `${r.name ?? 'Day'} off` : timing!;
+  const startedYesterday = !!win && new Date(win.start).getDate() !== new Date(now).getDate();
+  const label = r?.working ? `${r.name ?? 'Shift'}${startedYesterday ? ' · since yesterday' : ''}` : "Today's shift";
+  const big = !r ? 'No shift' : !r.working ? `${r.name ?? 'Day'} off` : timing!;
   const status = !r
     ? 'Nothing on your roster for today'
     : !r.working
