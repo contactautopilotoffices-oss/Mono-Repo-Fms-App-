@@ -160,7 +160,8 @@ async function serverFetch(endpoint: string, body: unknown): Promise<unknown> {
     }
   }
 
-  perfMark(`POST ${endpoint}`, `${response.status} in ${Date.now() - t0}ms`, false);
+  const label = endpoint === '/api/query' && body && typeof body === 'object' ? ` ${(body as any).table}.${(body as any).action}` : '';
+  perfMark(`POST ${endpoint}${label}`, `${response.status} in ${Date.now() - t0}ms`, false);
   if (!response.ok) {
     const text = await response.text().catch(() => '');
     throw new ServerApiError(

@@ -81,13 +81,25 @@ function istParts() {
 
 const isMissing = (e: any) => e && (e.code === "42P01" || e.code === "PGRST205" || /does not exist/i.test(String(e.message)));
 
-async function safe<T>(label: string, fn: () => Promise<T>, fallback: unknown): Promise<T | unknown> {
+// Dev-only timing per section (speed audit 2026-11-23): one log line per request shows the slowest parts.
+type Timings = Record<string, number>;
+
+async function safe<T>(label: string, fn: () => Promise<T>, fallback: unknown, timings: Timings | null = null): Promise<T | unknown> {
+  const t0 = Date.now();
   try {
     return await fn();
   } catch (e) {
     console.error(`[ops-home] ${label}:`, e instanceof Error ? e.message : e);
     return fallback;
+  } finally {
+    if (timings) timings[label] = Date.now() - t0;
   }
+}
+
+function logTimings(timings: Timings, startedAt: number, what: string) {
+  if (process.env.NODE_ENV === "production") return;
+  const parts = Object.entries(timings).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`);
+  console.log(`[ops-home] ${what} ${Date.now() - startedAt}ms | ${parts.join(" · ")}`);
 }
 
 async function rows<T = any>(q: any): Promise<T[]> {
@@ -97,7 +109,10 @@ async function rows<T = any>(q: any): Promise<T[]> {
 }
 
 export async function GET(request: NextRequest) {
+  const startedAt = Date.now();
+  const timings: Timings = {};
   const auth = await getAuthenticatedUser(request);
+  timings.auth = Date.now() - startedAt;
   if (auth.response || !auth.user) {
     return auth.response ?? NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -107,18 +122,17 @@ export async function GET(request: NextRequest) {
   const period = sp.get("period") === "month" ? "month" : "today";
   if (!orgId) return NextResponse.json({ error: "orgId is required" }, { status: 400 });
 
-  let caller;
-  try {
-    caller = await loadTicketCaller(auth.user.id);
-  } catch {
-    return NextResponse.json({ error: "Could not check your access" }, { status: 500 });
-  }
+  // The caller's access and the org's properties do not depend on each other: load them together.
   const admin = createAdminClient();
-  const { data: propData, error: propErr } = await admin
-    .from("properties")
-    .select("id, name, code, is_active, city, address, capacity")
-    .eq("organization_id", orgId)
-    .order("name");
+  const tAccess = Date.now();
+  const [callerRes, propRes] = await Promise.all([
+    loadTicketCaller(auth.user.id).then((c) => ({ ok: true as const, c }), () => ({ ok: false as const, c: null })),
+    admin.from("properties").select("id, name, code, is_active, city, address, capacity").eq("organization_id", orgId).order("name"),
+  ]);
+  timings.access = Date.now() - tAccess;
+  if (!callerRes.ok) return NextResponse.json({ error: "Could not check your access" }, { status: 500 });
+  const caller = callerRes.c!;
+  const { data: propData, error: propErr } = propRes;
   if (propErr) return NextResponse.json({ error: "Could not load properties" }, { status: 500 });
   const orgProps: Prop[] = ((propData || []) as any[])
     .filter((p) => p.is_active !== false)
@@ -141,6 +155,7 @@ export async function GET(request: NextRequest) {
       .limit(1)
       .maybeSingle();
     const designation = typeof (emp as any)?.designation === "string" ? (emp as any).designation.trim() || null : null;
+    logTimings(timings, startedAt, "properties");
     return NextResponse.json({ success: true, data: { properties: allProps, me: { designation }, scope: { kind: scope.kind, role: scope.role } } });
   }
 
@@ -156,31 +171,33 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: true, data: {} });
   }
 
-  const [tickets, electricity, diesel, water, purchases, checklists, pettyCash, ppm, attendance, material, visitors] = await Promise.all([
-    safe("tickets", () => ticketsSection(admin, ids, period, !!propertyId, nameOf), undefined),
-    safe("electricity", () => electricitySection(admin, orgId, ids, t, nameOf), { available: false }),
-    safe("diesel", () => readingsSection(admin, "diesel", ids, t, nameOf), { available: false }),
-    safe("water", () => readingsSection(admin, "water", ids, t, nameOf), { available: false }),
-    safe("purchases", () => purchasesSection(admin, orgId, propertyId, t, nameOf), { available: false }),
-    safe("checklists", () => checklistsSection(admin, ids, t), { available: false }),
-    safe("pettyCash", () => pettyCashSection(admin, auth.user!.id, orgId, propertyId, t), { available: false }),
-    safe("ppm", () => ppmSection(admin, ids, t), { available: false }),
-    safe("attendance", () => attendanceSection(admin, ids), { available: false }),
-    safe("material", () => materialSection(admin, orgId, propertyId, auth.user!.id), { available: false }),
-    safe("visitors", () => visitorsSection(admin, orgId, propertyId), { available: false }),
+  // Every section runs at once. Stock needs the material numbers, so it starts as soon as material is
+  // done; vendor and rooms no longer wait for all 11 sections (they used to run after the batch).
+  const pid = propertyId;
+  const materialP = safe("material", () => materialSection(admin, orgId, propertyId, auth.user!.id), { available: false }, timings);
+  const [tickets, electricity, diesel, water, purchases, checklists, pettyCash, ppm, attendance, material, visitors, stock, vendor, rooms] = await Promise.all([
+    safe("tickets", () => ticketsSection(admin, ids, period, !!propertyId, nameOf), undefined, timings),
+    safe("electricity", () => electricitySection(admin, orgId, ids, t, nameOf), { available: false }, timings),
+    safe("diesel", () => readingsSection(admin, "diesel", ids, t, nameOf), { available: false }, timings),
+    safe("water", () => readingsSection(admin, "water", ids, t, nameOf), { available: false }, timings),
+    // Property admins see Vendor revenue in this slot (app HeroCarousel), never purchases: skip the
+    // slowest section for them (speed audit 2026-11-23: ~1.1 s of a 1.4 s home).
+    scope.kind === "property"
+      ? Promise.resolve({ available: false })
+      : safe("purchases", () => purchasesSection(admin, orgId, propertyId, t, nameOf), { available: false }, timings),
+    safe("checklists", () => checklistsSection(admin, ids, t), { available: false }, timings),
+    safe("pettyCash", () => pettyCashSection(admin, auth.user!.id, orgId, propertyId, t), { available: false }, timings),
+    safe("ppm", () => ppmSection(admin, ids, t), { available: false }, timings),
+    safe("attendance", () => attendanceSection(admin, ids), { available: false }, timings),
+    materialP,
+    safe("visitors", () => visitorsSection(admin, orgId, propertyId), { available: false }, timings),
+    // Property admin home (03_01): stock, vendor revenue and meeting rooms for the one selected property.
+    pid ? materialP.then((m) => safe("stock", () => stockSection(admin, pid, m as any), { available: false }, timings)) : Promise.resolve(undefined),
+    pid ? safe("vendor", () => vendorSection(admin, pid), { available: false }, timings) : Promise.resolve(undefined),
+    pid ? safe("rooms", () => roomsSection(admin, pid), { available: false }, timings) : Promise.resolve(undefined),
   ]);
-
-  // Property admin home (03_01): stock, vendor revenue and meeting rooms for the one selected property.
-  let extra: Record<string, unknown> = {};
-  if (propertyId) {
-    const pid = propertyId;
-    const [stock, vendor, rooms] = await Promise.all([
-      safe("stock", () => stockSection(admin, pid, material as any), { available: false }),
-      safe("vendor", () => vendorSection(admin, pid), { available: false }),
-      safe("rooms", () => roomsSection(admin, pid), { available: false }),
-    ]);
-    extra = { stock, vendor, rooms };
-  }
+  const extra: Record<string, unknown> = pid ? { stock, vendor, rooms } : {};
+  logTimings(timings, startedAt, pid ? "property" : "all");
 
   return NextResponse.json({
     success: true,
