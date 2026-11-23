@@ -77,8 +77,7 @@ export default function PropertySelectionScreen() {
         setProperties(parsed);
         if (parsed.length === 1) {
           setSelectedId(parsed[0].id);
-          const { clearCache } = useDashboardStore.getState();
-          clearCache();
+          useDashboardStore.getState().setSelectedPropertyId(parsed[0].id);
           queryClient.clear();
           router.push(`/property/${parsed[0].id}`);
         } else if (parsed.length > 0) {
@@ -99,8 +98,7 @@ export default function PropertySelectionScreen() {
             setProperties(orgProps);
             if (orgProps.length === 1) {
               setSelectedId(orgProps[0].id);
-              const { clearCache } = useDashboardStore.getState();
-              clearCache();
+              useDashboardStore.getState().setSelectedPropertyId(orgProps[0].id);
               queryClient.clear();
               router.push(`/property/${orgProps[0].id}`);
             } else if (orgProps.length > 0) {
@@ -155,10 +153,9 @@ export default function PropertySelectionScreen() {
     setLoading(true);
 
     try {
-      const prop = properties.find((p) => p.id === selectedId);
-      // Switch property in store to utilize cache
-      const { switchProperty } = useDashboardStore.getState();
-      switchProperty(selectedId);
+      // The store's switchProperty / clearCache were removed with the React Query move (2026-11-23: Continue
+      // threw "undefined is not a function" and nobody with two properties could get past this screen).
+      useDashboardStore.getState().setSelectedPropertyId(selectedId);
 
       // Redirect to property root — role-based dashboard selection happens there
       router.push(`/property/${selectedId}`);

@@ -227,7 +227,8 @@ const styles = StyleSheet.create({
   // Owner 2026-11-23: dark teal bar so it stands apart from the light page (same as components/ops/OpsBottomNav).
   bar: { flexDirection: 'row', backgroundColor: OC.navy, borderRadius: 30, paddingVertical: 8, paddingHorizontal: 6, ...shadowFloat },
   item: { flex: 1, alignItems: 'center', minHeight: 44 },
-  iconBox: { width: 46, height: 32, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  // Always a background (transparent when idle): adding one on selection dropped the rounded corners on Android.
+  iconBox: { width: 46, height: 32, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
   iconBoxOn: { backgroundColor: '#FFFFFF' },
   label: { fontFamily: OF.body, fontSize: 11, color: NAV_IDLE, marginTop: 3 },
   labelOn: { color: '#FFFFFF', fontFamily: OF.display },
