@@ -1,11 +1,12 @@
 import { useEffect } from 'react';
 import NetInfo from '@react-native-community/netinfo';
 import { offlineMediaQueue } from '@/utils/offlineMediaQueue';
+import { afterStartup } from '@/lib/startup';
 
 export function useOfflineMediaSync() {
   useEffect(() => {
-    // Attempt to process queue immediately on mount
-    offlineMediaQueue.processQueue().catch(console.error);
+    // First pass once the app is showing (+3 s), not during start-up (speed work 2026-11-23).
+    const cancelFirst = afterStartup(() => offlineMediaQueue.processQueue().catch(console.error), 3000);
 
     // Listen for network state changes
     const unsubscribe = NetInfo.addEventListener(state => {
@@ -20,6 +21,7 @@ export function useOfflineMediaSync() {
     }, 30000);
 
     return () => {
+      cancelFirst();
       unsubscribe();
       clearInterval(interval);
     };

@@ -3,6 +3,7 @@
  * The next card peeks on the right; dots and a caption line show where you are.
  */
 import React, { useEffect, useRef, useState } from 'react';
+import { useStartupDone } from '@/lib/startup';
 import { View, Text, Pressable, ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn, interpolate, interpolateColor, runOnJS, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withTiming, Extrapolation, type SharedValue } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -58,6 +59,9 @@ export default function HeroCarousel({
   const { width } = useWindowDimensions();
   const cardW = width - H_PAD - PEEK - GAP;
   const [index, setIndex] = useState(0);
+  // Speed work 2026-11-23: only the first card is drawn during start-up; the other four (off screen)
+  // keep their size and fill in just after the home appears.
+  const restDrawn = useStartupDone(150);
   const ref = useRef<any>(null);
   const captions = vendor ? PROPERTY_CAPTIONS : CAPTIONS;
   const step = cardW + GAP;
@@ -99,7 +103,7 @@ export default function HeroCarousel({
             <AllTicketsHero t={tickets} period={ticketPeriod} onPeriod={onTicketPeriod} onOpen={() => onOpen('tickets')} />
           )}
         </HeroShell>
-        <HeroShell width={cardW} loading={loading} index={1} step={step} scrollX={scrollX}>
+        <HeroShell width={cardW} loading={loading} index={1} step={step} scrollX={scrollX} drawn={restDrawn}>
           <UtilityHero
             title={t('Electricity')}
             u={electricity}
@@ -107,13 +111,13 @@ export default function HeroCarousel({
             onOpen={() => onOpen('electricity')}
           />
         </HeroShell>
-        <HeroShell width={cardW} loading={loading} index={2} step={step} scrollX={scrollX}>
+        <HeroShell width={cardW} loading={loading} index={2} step={step} scrollX={scrollX} drawn={restDrawn}>
           <UtilityHero title={t('Diesel & DG')} u={diesel} unit="diesel spend" onOpen={() => onOpen('diesel')} />
         </HeroShell>
-        <HeroShell width={cardW} loading={loading} index={3} step={step} scrollX={scrollX}>
+        <HeroShell width={cardW} loading={loading} index={3} step={step} scrollX={scrollX} drawn={restDrawn}>
           <UtilityHero title={t('Water')} u={water} unit="water spend" onOpen={() => onOpen('water')} />
         </HeroShell>
-        <HeroShell width={cardW} loading={loading} index={4} step={step} scrollX={scrollX}>
+        <HeroShell width={cardW} loading={loading} index={4} step={step} scrollX={scrollX} drawn={restDrawn}>
           {vendor ? <VendorHero name={propertyName ?? 'this property'} v={vendor} onOpen={() => onOpen('vendor')} /> : <PurchasesHero p={purchases} onOpen={() => onOpen('purchases')} />}
         </HeroShell>
       </Animated.ScrollView>
@@ -138,7 +142,7 @@ export default function HeroCarousel({
   );
 }
 
-function HeroShell({ width, children, loading, index, step, scrollX }: { width: number; children: React.ReactNode; loading?: boolean; index: number; step: number; scrollX: SharedValue<number> }) {
+function HeroShell({ width, children, loading, index, step, scrollX, drawn = true }: { width: number; children: React.ReactNode; loading?: boolean; index: number; step: number; scrollX: SharedValue<number>; drawn?: boolean }) {
   // Neighbours sit slightly smaller and dimmer, and grow in as they slide to the front.
   const anim = useAnimatedStyle(() => {
     const input = [(index - 1) * step, index * step, (index + 1) * step];
@@ -157,7 +161,7 @@ function HeroShell({ width, children, loading, index, step, scrollX }: { width: 
       <LinearGradient colors={[OC.heroFrom, OC.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.card, { width }]}>
         <View style={s.ringOuter} pointerEvents="none" />
         <View style={s.ringInner} pointerEvents="none" />
-        {loading ? (
+        {!drawn ? null : loading ? (
           <HeroSkeleton />
         ) : (
           <Animated.View entering={sawSkeleton.current ? FadeIn.duration(260) : undefined} style={{ flex: 1 }}>

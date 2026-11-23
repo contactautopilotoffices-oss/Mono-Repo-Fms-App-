@@ -3,7 +3,8 @@
  * plus header actions (02_05 Switch property, 02_06 Create new).
  */
 import { perfMark } from '@/lib/perf';
-import React, { useEffect, useMemo, useState } from 'react';
+import { isStartupDone, useStartupDone } from '@/lib/startup';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Animated, { FadeInDown, FadeOut } from 'react-native-reanimated';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { View, ScrollView, RefreshControl, StyleSheet, StatusBar, Text, Pressable } from 'react-native';
@@ -60,6 +61,8 @@ export default function OpsHome({
   const [ticketOpen, setTicketOpen] = useState(false);
 
   const { data, isLoading, isRefetching, refetch, error } = dash;
+  // Tiles below the fold are drawn just after the home appears (speed work 2026-11-23).
+  const belowFold = useStartupDone(200);
   perfMark('home first paint');
   if (!isLoading && !error) perfMark('home shows data', isRefetching ? '(from cache, refreshing)' : '');
   const propertyMode = mode === 'property';
@@ -264,6 +267,8 @@ export default function OpsHome({
               </Rise>
             </>
           )}
+          {belowFold ? (
+          <>
           <Rise i={3}>
             <VisitorsWidget v={data.visitors} onPress={() => drill('visitors')} />
           </Rise>
@@ -279,6 +284,8 @@ export default function OpsHome({
             <Rise i={5}>
               <PettyCashEmptyRow onPress={() => drill('petty-cash')} />
             </Rise>
+          ) : null}
+          </>
           ) : null}
         </View>
       </ScrollView>
@@ -308,9 +315,10 @@ export default function OpsHome({
 
 const PLUS_HINT_KEY = 'ops_home_plus_hint_v1';
 
-/** Sections rise in one after another on first load. */
+/** Sections rise in one after another on first load — not under the splash, where nobody sees it. */
 function Rise({ i, children }: { i: number; children: React.ReactNode }) {
-  return <Animated.View entering={FadeInDown.duration(240).delay(60 + i * 40)}>{children}</Animated.View>;
+  const animate = useRef(isStartupDone()).current;
+  return <Animated.View entering={animate ? FadeInDown.duration(240).delay(60 + i * 40) : undefined}>{children}</Animated.View>;
 }
 
 const s = StyleSheet.create({

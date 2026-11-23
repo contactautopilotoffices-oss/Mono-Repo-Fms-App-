@@ -4,6 +4,7 @@ import { BackHandler, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/useAuth';
+import { useStartupDone } from '@/lib/startup';
 import { getUnreadCount } from '@/services/notificationService';
 import { toast } from '@/lib/toast';
 import OpsHome from './OpsHome';
@@ -20,6 +21,7 @@ export default function OpsShell() {
   const router = useRouter();
   const params = useLocalSearchParams<{ tab?: string; at?: string; property?: string }>();
   const { user, membership } = useAuth();
+  const startupReady = useStartupDone(1000);
   const [tab, setTab] = useState<OpsTab>('home');
   const [period, setPeriod] = useState<Period>('today');
 
@@ -68,7 +70,8 @@ export default function OpsShell() {
 
   const { data: unread = 0 } = useQuery({
     queryKey: ['ops', 'unread', user?.id],
-    enabled: !!user?.id,
+    // The bell count can wait until the home is showing (speed work 2026-11-23); a cached count shows meanwhile.
+    enabled: !!user?.id && startupReady,
     staleTime: 60_000,
     queryFn: async () => (await getUnreadCount(user!.id)).count ?? 0,
   });

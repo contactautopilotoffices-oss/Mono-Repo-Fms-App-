@@ -30,7 +30,8 @@ import { perfMark } from '@/lib/perf';
 import { prefetchHome } from '@/services/prefetchService';
 
 // Ink splash (owner 2026-11-22, concept 2): the A is drawn and filled by ~1.0 s, the name and lines by ~1.5 s.
-const MIN_DISPLAY_MS = 1550;
+// Speed work 2026-11-23: the same ink sequence, about a third quicker (was 1550 ms; quote fully in at ~1.1 s).
+const MIN_DISPLAY_MS = 1050;
 const HOLD_DURATION = 80;   // Short hold time for smooth handoff
 const EXIT_DURATION = 250;  // Snappy fade-out duration
 const SCALE_INITIAL = 1.0;
@@ -185,14 +186,14 @@ export function AnimatedSplash({ onAnimationComplete, startupComplete }: Animate
     <Animated.View style={[styles.container, containerStyle]} pointerEvents="none" onLayout={onLayout}>
       <Animated.View style={[styles.logoContainer, logoStyle]}>
         <InkMark size={132} />
-        <Animated.View entering={reduceMotion ? undefined : FadeInDown.duration(380).delay(950)} style={styles.wordRow}>
+        <Animated.View entering={reduceMotion ? undefined : FadeInDown.duration(300).delay(560)} style={styles.wordRow}>
           <AMark size={22} />
           <Text style={styles.word}>UTOPILOT</Text>
         </Animated.View>
-        <Animated.Text entering={reduceMotion ? undefined : FadeIn.duration(360).delay(1180)} style={styles.tagline}>
+        <Animated.Text entering={reduceMotion ? undefined : FadeIn.duration(300).delay(700)} style={styles.tagline}>
           Every building, running
         </Animated.Text>
-        <Animated.Text entering={reduceMotion ? undefined : FadeIn.duration(360).delay(1330)} style={styles.quote}>
+        <Animated.Text entering={reduceMotion ? undefined : FadeIn.duration(300).delay(800)} style={styles.quote}>
           Facilities management, on autopilot
         </Animated.Text>
       </Animated.View>
@@ -229,8 +230,8 @@ function InkPiece({ points, len, delay }: { points: string; len: number; delay: 
   const fill = useSharedValue(reduceMotion ? 1 : 0);
   useEffect(() => {
     if (reduceMotion) return;
-    draw.value = withDelay(delay, withTiming(1, { duration: 640, easing: Easing.out(Easing.cubic) }));
-    fill.value = withDelay(700, withTiming(1, { duration: 260, easing: Easing.out(Easing.quad) }));
+    draw.value = withDelay(delay, withTiming(1, { duration: 400, easing: Easing.out(Easing.cubic) }));
+    fill.value = withDelay(440, withTiming(1, { duration: 200, easing: Easing.out(Easing.quad) }));
   }, [delay, draw, fill]);
   const props = useAnimatedProps(() => ({
     strokeDashoffset: len * (1 - draw.value),
@@ -244,7 +245,7 @@ function InkMark({ size }: { size: number }) {
   return (
     <Svg width={size * 0.83} height={size} viewBox={VIEWBOX}>
       {PIECES.map((p, i) => (
-        <InkPiece key={i} points={p.points} len={p.len} delay={i * 90} />
+        <InkPiece key={i} points={p.points} len={p.len} delay={i * 70} />
       ))}
     </Svg>
   );

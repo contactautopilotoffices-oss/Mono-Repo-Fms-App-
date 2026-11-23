@@ -13,6 +13,7 @@ import { useDashboardStore } from '@/stores/dashboardStore';
 import { router, usePathname } from 'expo-router';
 import { taskRouteFromPushData } from '@/components/tasks/taskLinks';
 import { hrRouteFromPushData } from '@/components/hr/hrLinks';
+import { useStartupDone } from '@/lib/startup';
 
 // Try to load @react-native-firebase/messaging (optional - for native builds)
 let firebaseApp: any = null;
@@ -424,8 +425,10 @@ export function usePushNotifications() {
     }
   }, [user?.id, propertyId, organizationId]);
 
-  // Register on mount / login
+  // Register on mount / login — once the app is showing (+2 s), so it does not compete with the first screen.
+  const startupReady = useStartupDone(2000);
   useEffect(() => {
+    if (!startupReady) return;
     register();
 
     // Listen to token refreshes from Firebase (only if native Firebase is ready)
@@ -464,7 +467,7 @@ export function usePushNotifications() {
     })();
 
     return () => unsubscribe();
-  }, [register, user?.id]);
+  }, [register, user?.id, startupReady]);
 
   // Re-register when app comes to foreground (handles token refresh)
   useEffect(() => {

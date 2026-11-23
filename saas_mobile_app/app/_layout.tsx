@@ -15,6 +15,7 @@ import { usePushNotifications } from '@/hooks/usePushNotifications';
 import NotificationBanner from '@/components/notifications/NotificationBanner';
 import { PersistGate } from '@/components/PersistGate';
 import { perfMark } from '@/lib/perf';
+import { markStartupDone } from '@/lib/startup';
 perfMark('layout module loaded');
 import { focusManager, onlineManager } from '@tanstack/react-query';
 import NetInfo from '@react-native-community/netinfo';
@@ -274,6 +275,7 @@ function AppContent({
       } else if (nextAppState === 'active' && hasBeenInactive.current) {
         // Warm resume from background: hide splash immediately instead of replaying it.
         markMotionReady();
+        markStartupDone();
         setSplashAnimationComplete(true);
         SplashScreen.hideAsync().catch(() => {});
       }
@@ -286,6 +288,7 @@ function AppContent({
     console.log('[RootLayout] Animated splash complete');
     perfMark('splash done');
     markMotionReady(); // count-ups animate only once the home is visible
+    markStartupDone(); // background jobs may start now (lib/startup)
     setSplashAnimationComplete(true);
   }, [setSplashAnimationComplete]);
 

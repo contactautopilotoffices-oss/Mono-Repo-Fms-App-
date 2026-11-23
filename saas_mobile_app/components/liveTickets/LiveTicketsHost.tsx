@@ -3,6 +3,7 @@
  * the ringing alert. Also handles taps on the notification buttons (View ticket, Reassign, Add photo, Complete).
  */
 import { useEffect, useRef } from 'react';
+import { useStartupDone } from '@/lib/startup';
 import { AppState, Linking, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
@@ -71,15 +72,18 @@ export default function LiveTicketsHost() {
   setLiveScope({ orgId: membership?.org_id ?? null, propertyIds, isAdmin: isAdminMembership(membership) });
 
   // Start: channels, settings, first sync, catch-up for tickets assigned while the app was closed.
+  // Waits until the app is showing (+1.5 s): the first sync and catch-up are network + Notifee work that
+  // used to compete with drawing the home (speed work 2026-11-23). Pushes still ring meanwhile (headless).
+  const startupReady = useStartupDone(1500);
   useEffect(() => {
-    if (isLoading || !userId || Platform.OS === 'web') return;
+    if (isLoading || !userId || Platform.OS === 'web' || !startupReady) return;
     void (async () => {
       await loadAlertSettings();
       await ensureChannels();
       await syncLiveTickets(userId, pidsRef.current, true);
       await catchUp(userId);
     })();
-  }, [userId, isLoading, membership?.org_id]);
+  }, [userId, isLoading, membership?.org_id, startupReady]);
 
   // App comes back to the front: refresh the cards.
   useEffect(() => {
