@@ -1,37 +1,30 @@
 // @ts-nocheck
-import React, { useState, useMemo } from 'react';
+/**
+ * Sign in / create account (audit + redesign 2026-11-23).
+ * Flow follows web app/(auth)/login: email + password, Google, Zoho, forgot password, sign-up with
+ * approval. Look: the app's teal (web tokens) with the black three-triangle mark from the splash.
+ */
+import React, { useState, useRef, useEffect, forwardRef } from 'react';
 import {
   View,
   Text,
   TextInput,
-  TouchableOpacity,
   ScrollView,
   KeyboardAvoidingView,
   Platform,
   StyleSheet,
   ActivityIndicator,
-  Dimensions,
-  Image,
+  Pressable,
+  useWindowDimensions,
 } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { LinearGradient } from 'expo-linear-gradient';
+import Constants from 'expo-constants';
+import Svg, { Path, Rect } from 'react-native-svg';
 import { useTheme } from '@/context';
-
-// ─── Lovable Dashboard Font Stack ────────────────────────────────────────────
-const FONT_FAMILY = Platform.select({
-  web: '"SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif',
-  ios: 'System',
-  android: 'sans-serif',
-  default: 'System',
-});
-
-const FONT_TRACKING = {
-  display: -0.04 * 16,  // -0.04em
-  body: -0.01 * 16,     // -0.01em
-  tight: -0.02 * 16,    // -0.02em
-};
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import * as AuthSession from 'expo-auth-session';
 import * as Linking from 'expo-linking';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -41,34 +34,25 @@ import { apiFetch } from '@/utils/api/mobileApi';
 import { authService } from '@/services/authService';
 import { fetchApprovalStatus } from '@/services/userService';
 import { isAwaitingApproval } from '@/types/membership';
-import { supabase } from '@/utils/supabase/client';
 import { Colors } from '@/constants/Colors';
-import { AutopilotLogo, AutopilotIcon } from '@/components/ui/AutopilotLogo';
+import { AutopilotLogo } from '@/components/ui/AutopilotLogo';
+import { AutopilotMark } from '@/components/brand/AutopilotMark';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { haptics } from '@/lib/haptics';
 import { friendlyError } from '@/lib/errors';
 import { isHrNavRole } from '@/utils/roleNavFilter';
-import Animated, {
-  useSharedValue,
-  useAnimatedStyle,
-  useAnimatedProps,
-  withRepeat,
-  withTiming,
-  withSequence,
-  Easing,
-  interpolateColor,
-  interpolate,
-} from 'react-native-reanimated';
+import { mmkvAsyncStorage } from '@/utils/storage';
+import Animated, { useSharedValue, useAnimatedStyle, withTiming, Easing, interpolateColor } from 'react-native-reanimated';
 
 // ─── Zod schema ───────────────────────────────────────────────────────────────
 const signInSchema = z.object({
-  email: z.string().email('Please enter a valid email address'),
+  email: z.string().trim().email('Please enter a valid email address'),
   password: z.string().min(1, 'Password is required'),
 });
 
 const signUpSchema = z.object({
-  fullName: z.string().min(2, 'Name must be at least 2 characters'),
-  email: z.string().email('Please enter a valid email address'),
+  fullName: z.string().trim().min(2, 'Name must be at least 2 characters'),
+  email: z.string().trim().email('Please enter a valid email address'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
   confirmPassword: z.string(),
 }).refine((data) => data.password === data.confirmPassword, {
@@ -78,205 +62,178 @@ const signUpSchema = z.object({
 
 type SignInForm = z.infer<typeof signInSchema>;
 type SignUpForm = z.infer<typeof signUpSchema>;
-
 type AuthMode = 'signin' | 'signup';
 
-const { width: SCREEN_W } = Dimensions.get('window');
+/** The last email that signed in on this phone, offered again next time (never the password). */
+const LAST_EMAIL_KEY = 'login:lastEmail';
 
 WebBrowser.maybeCompleteAuthSession();
 
-// ─── Background Slideshow ──────────────────────────────────────────────────────
+// ─── Photos of our buildings (JPEG, ≤1080 px: the 2–2.5 MB PNGs made this screen slow to open) ─────────
 const SLIDE_INTERVAL = 5000;
-const BACKGROUND_IMAGES = [
-  require('../../assets/images/ss_plaza.jpg'),
-  require('../../assets/images/etpl_digitide.png'),
-  require('../../assets/images/rabale.png'),
+const SLIDES = [
+  { src: require('../../assets/images/ss_plaza_login.jpg') },
+  { src: require('../../assets/images/etpl_digitide.jpg') },
+  { src: require('../../assets/images/rabale.jpg') },
 ];
 
-function BackgroundSlideshow() {
-  const [currentIndex, setCurrentIndex] = useState(0);
-  
-  const opacity0 = useSharedValue(1);
-  const opacity1 = useSharedValue(0);
-  const opacity2 = useSharedValue(0);
+function Slide({ src, active }: { src: any; active: boolean }) {
+  const o = useSharedValue(active ? 1 : 0);
+  useEffect(() => {
+    o.value = withTiming(active ? 1 : 0, { duration: 900 });
+  }, [active]);
+  const st = useAnimatedStyle(() => ({ opacity: o.value }));
+  return <Animated.Image source={src} style={[StyleSheet.absoluteFill, { width: '100%', height: '100%', resizeMode: 'cover' }, st]} />;
+}
 
-  React.useEffect(() => {
-    const timer = setInterval(() => {
-      setCurrentIndex((prev) => (prev + 1) % BACKGROUND_IMAGES.length);
-    }, SLIDE_INTERVAL);
-    return () => clearInterval(timer);
-  }, []);
-
-  React.useEffect(() => {
-    opacity0.value = withTiming(currentIndex === 0 ? 1 : 0, { duration: 1000 });
-    opacity1.value = withTiming(currentIndex === 1 ? 1 : 0, { duration: 1000 });
-    opacity2.value = withTiming(currentIndex === 2 ? 1 : 0, { duration: 1000 });
-  }, [currentIndex]);
-
-  const style0 = useAnimatedStyle(() => ({ opacity: opacity0.value }));
-  const style1 = useAnimatedStyle(() => ({ opacity: opacity1.value }));
-  const style2 = useAnimatedStyle(() => ({ opacity: opacity2.value }));
-
+/** Cross-fading photos; holds still while someone types (no work behind the keyboard). */
+function BuildingPhotos({ height, paused, topInset }: { height: number; paused: boolean; topInset: number }) {
+  const [index, setIndex] = useState(0);
+  useEffect(() => {
+    if (paused) return;
+    const t = setInterval(() => setIndex((i) => (i + 1) % SLIDES.length), SLIDE_INTERVAL);
+    return () => clearInterval(t);
+  }, [paused]);
   return (
-    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '65%' }}>
-      <Animated.Image 
-        source={BACKGROUND_IMAGES[0]} 
-        style={[{ width: '100%', height: '100%', position: 'absolute', resizeMode: 'cover' }, style0]} 
-      />
-      <Animated.Image 
-        source={BACKGROUND_IMAGES[1]} 
-        style={[{ width: '100%', height: '100%', position: 'absolute', resizeMode: 'cover' }, style1]} 
-      />
-      <Animated.Image 
-        source={BACKGROUND_IMAGES[2]} 
-        style={[{ width: '100%', height: '100%', position: 'absolute', resizeMode: 'cover' }, style2]} 
-      />
-      {/* Light overlay to preserve background image clarity */}
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.1)' }]} />
+    <View style={[styles.photos, { height }]} pointerEvents="none">
+      {SLIDES.map((s, i) => (
+        <Slide key={i} src={s.src} active={i === index} />
+      ))}
+      {/* Top shade keeps the status bar and wordmark readable on any photo; bottom shade for the caption. */}
+      <LinearGradient colors={['rgba(0,0,0,0.55)', 'rgba(0,0,0,0)']} style={[styles.shadeTop, { height: topInset + 90 }]} />
+      <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.55)']} style={styles.shadeBottom} />
+      <View style={[styles.photoTop, { paddingTop: topInset + 14 }]}>
+        <AutopilotLogo size={34} variant="light" />
+      </View>
+      <View style={styles.caption}>
+        <Text style={styles.captionTitle}>Every building, running</Text>
+        <Text style={styles.captionSub}>Facilities management, on autopilot</Text>
+      </View>
     </View>
   );
 }
 
-const AnimatedIcon = Animated.createAnimatedComponent(Ionicons);
-
-const AnimatedInput = ({ 
-  iconName, 
-  placeholder, 
-  value, 
-  onChangeText, 
-  onBlur, 
-  secureTextEntry,
-  hasError, 
-  onEyePress, 
-  showEyeIcon,
-  isEyeOff,
-  keyboardType,
-  autoCapitalize,
-  autoCorrect,
-  theme,
-  isDark
-}: any) => {
-  const [isFocused, setIsFocused] = useState(false);
-  const focusAnim = useSharedValue(0);
-
-  React.useEffect(() => {
-    focusAnim.value = withTiming(isFocused ? 1 : 0, { duration: 200, easing: Easing.inOut(Easing.ease) });
-  }, [isFocused]);
-
-  const animatedContainerStyle = useAnimatedStyle(() => {
-    const borderWidth = interpolate(focusAnim.value, [0, 1], [1, 1.5]);
-    
-    return {
-      borderColor: hasError 
-        ? theme.error 
-        : (focusAnim.value > 0.5 ? '#9FC4D0' : 'rgba(255,255,255,0.08)'),
-      borderWidth,
-      backgroundColor: isDark ? '#2A2A2A' : '#F3F4F6'
-    };
-  });
-
-  const animatedIconProps = useAnimatedProps(() => {
-    return { 
-      color: focusAnim.value > 0.5 ? '#9FC4D0' : '#A5A5A5' 
-    };
-  });
-
+// ─── Field with a label above it ───────────────────────────────────────────────
+const Field = forwardRef<TextInput, any>(function Field(
+  { label, right, iconName, hasError, error, theme, isDark, secure, onToggleSecure, onFocusChange, ...input },
+  ref,
+) {
+  const [focused, setFocused] = useState(false);
+  const borderColor = hasError ? theme.error : focused ? theme.primary : isDark ? 'rgba(255,255,255,0.10)' : '#E5E7EB';
   return (
-    <Animated.View style={[styles.inputContainer, animatedContainerStyle]}>
-      <AnimatedIcon name={iconName} size={20} animatedProps={animatedIconProps} style={styles.inputIcon} />
-      <TextInput
-        style={[styles.input, { color: isDark ? '#FFFFFF' : '#111111' }]}
-        placeholder={placeholder}
-        placeholderTextColor={isDark ? "rgba(255,255,255,0.5)" : "rgba(0,0,0,0.4)"}
-        value={value}
-        onChangeText={onChangeText}
-        onFocus={() => setIsFocused(true)}
-        onBlur={(e) => { setIsFocused(false); if (onBlur) onBlur(e); }}
-        secureTextEntry={secureTextEntry}
-        keyboardType={keyboardType}
-        autoCapitalize={autoCapitalize}
-        autoCorrect={autoCorrect}
-      />
-      {showEyeIcon && (
-        <TouchableOpacity onPress={onEyePress} style={styles.eyeButton}>
-          <Ionicons name={isEyeOff ? 'eye-off-outline' : 'eye-outline'} size={20} color="#A5A5A5" />
-        </TouchableOpacity>
-      )}
-    </Animated.View>
-  );
-};
-
-/**
- * Sign In / Sign Up segmented control with a sliding pill (UI thread).
- * Equal-width tabs so the pill can slide by exactly one tab width.
- */
-const AnimatedToggle = ({ authMode, setAuthMode, onToggle, isDark, theme, disabled }: any) => {
-  const [containerWidth, setContainerWidth] = useState(0);
-  const positionAnim = useSharedValue(authMode === 'signin' ? 0 : 1);
-
-  React.useEffect(() => {
-    positionAnim.value = withTiming(authMode === 'signin' ? 0 : 1, { duration: 250, easing: Easing.inOut(Easing.ease) });
-  }, [authMode]);
-
-  const activeBg = isDark ? 'rgba(255,255,255,0.12)' : '#FFFFFF';
-  const activeText = theme.primary;
-  const idleText = theme.textTertiary;
-
-  const animatedBgStyle = useAnimatedStyle(() => {
-    const tabWidth = (containerWidth - 8) / 2;
-    return {
-      width: tabWidth,
-      transform: [{ translateX: positionAnim.value * tabWidth }],
-    };
-  });
-
-  const signInTextStyle = useAnimatedStyle(() => ({
-    color: interpolateColor(positionAnim.value, [0, 1], [activeText, idleText]),
-  }));
-
-  const signUpTextStyle = useAnimatedStyle(() => ({
-    color: interpolateColor(positionAnim.value, [0, 1], [idleText, activeText]),
-  }));
-
-  const select = (mode: AuthMode) => {
-    if (disabled || mode === authMode) return;
-    haptics.select();
-    setAuthMode(mode);
-    onToggle?.();
-  };
-
-  return (
-    <View
-      style={[styles.tabContainer, { width: 280, backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)' }]}
-      onLayout={(e) => setContainerWidth(e.nativeEvent.layout.width)}
-      accessibilityRole="tablist"
-    >
-      {containerWidth > 0 && (
-        <Animated.View
-          style={[styles.activeTab, animatedBgStyle, { position: 'absolute', top: 4, bottom: 4, left: 4, borderRadius: 10, backgroundColor: activeBg }]}
+    <View style={{ gap: 6 }}>
+      <View style={styles.labelRow}>
+        <Text style={[styles.label, { color: theme.textSecondary }]}>{label}</Text>
+        {right}
+      </View>
+      <View style={[styles.inputBox, { borderColor, backgroundColor: isDark ? '#22262B' : '#F7F8FA' }]}>
+        <Ionicons name={iconName} size={19} color={focused ? theme.primary : '#9CA3AF'} style={{ marginRight: 10 }} />
+        <TextInput
+          ref={ref}
+          style={[styles.input, { color: isDark ? '#FFFFFF' : '#111827' }]}
+          placeholderTextColor={isDark ? 'rgba(255,255,255,0.4)' : '#9CA3AF'}
+          secureTextEntry={secure}
+          onFocus={(e) => { setFocused(true); onFocusChange?.(true); input.onFocus?.(e); }}
+          onBlur={(e) => { setFocused(false); onFocusChange?.(false); input.onBlur?.(e); }}
+          {...input}
         />
-      )}
-      <TouchableOpacity
-        style={[styles.tab, styles.toggleTab]}
-        onPress={() => select('signin')}
-        activeOpacity={0.8}
-        accessibilityRole="tab"
-        accessibilityState={{ selected: authMode === 'signin' }}
-      >
-        <Animated.Text style={[styles.tabText, signInTextStyle]}>Sign In</Animated.Text>
-      </TouchableOpacity>
-      <TouchableOpacity
-        style={[styles.tab, styles.toggleTab]}
-        onPress={() => select('signup')}
-        activeOpacity={0.8}
-        accessibilityRole="tab"
-        accessibilityState={{ selected: authMode === 'signup' }}
-      >
-        <Animated.Text style={[styles.tabText, signUpTextStyle]}>Sign Up</Animated.Text>
-      </TouchableOpacity>
+        {onToggleSecure ? (
+          <Pressable
+            onPress={onToggleSecure}
+            hitSlop={10}
+            style={styles.eye}
+            accessibilityRole="button"
+            accessibilityLabel={secure ? 'Show password' : 'Hide password'}
+          >
+            <Ionicons name={secure ? 'eye-outline' : 'eye-off-outline'} size={20} color="#9CA3AF" />
+          </Pressable>
+        ) : null}
+      </View>
+      {error ? (
+        <View style={styles.fieldError}>
+          <Ionicons name="alert-circle" size={13} color={theme.error} />
+          <Text style={[styles.fieldErrorText, { color: theme.error }]}>{error}</Text>
+        </View>
+      ) : null}
     </View>
   );
-};
+});
+
+// ─── Sign in / Create account switch (sliding pill on the UI thread) ──────────
+function ModeSwitch({ authMode, onSelect, isDark, theme, disabled }: any) {
+  const [w, setW] = useState(0);
+  const pos = useSharedValue(authMode === 'signin' ? 0 : 1);
+  useEffect(() => {
+    pos.value = withTiming(authMode === 'signin' ? 0 : 1, { duration: 240, easing: Easing.inOut(Easing.ease) });
+  }, [authMode]);
+  const pill = useAnimatedStyle(() => ({ width: (w - 8) / 2, transform: [{ translateX: pos.value * ((w - 8) / 2) }] }));
+  const a = useAnimatedStyle(() => ({ color: interpolateColor(pos.value, [0, 1], [theme.primary, theme.textTertiary]) }));
+  const b = useAnimatedStyle(() => ({ color: interpolateColor(pos.value, [0, 1], [theme.textTertiary, theme.primary]) }));
+  const pick = (m: AuthMode) => {
+    if (disabled || m === authMode) return;
+    haptics.select();
+    onSelect(m);
+  };
+  return (
+    <View
+      style={[styles.switch, { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : '#F1F3F5' }]}
+      onLayout={(e) => setW(e.nativeEvent.layout.width)}
+      accessibilityRole="tablist"
+    >
+      {w > 0 && <Animated.View style={[styles.switchPill, { backgroundColor: isDark ? 'rgba(255,255,255,0.14)' : '#FFFFFF' }, pill]} />}
+      <Pressable style={styles.switchTab} onPress={() => pick('signin')} accessibilityRole="tab" accessibilityState={{ selected: authMode === 'signin' }}>
+        <Animated.Text style={[styles.switchText, a]}>Sign in</Animated.Text>
+      </Pressable>
+      <Pressable style={styles.switchTab} onPress={() => pick('signup')} accessibilityRole="tab" accessibilityState={{ selected: authMode === 'signup' }}>
+        <Animated.Text style={[styles.switchText, b]}>Create account</Animated.Text>
+      </Pressable>
+    </View>
+  );
+}
+
+// ─── Provider logos (vector, as on web: no download, sharp at any size) ───────
+function GoogleLogo({ size = 20 }: { size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+      <Path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+      <Path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
+      <Path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
+    </Svg>
+  );
+}
+
+function ZohoLogo({ size = 20 }: { size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 40 40" fill="none">
+      <Rect x="2" y="2" width="17" height="17" rx="2.5" stroke="#E42527" strokeWidth="2.5" transform="rotate(-10 10.5 10.5)" />
+      <Rect x="21" y="2" width="17" height="17" rx="2.5" stroke="#00A651" strokeWidth="2.5" transform="rotate(10 29.5 10.5)" />
+      <Rect x="2" y="21" width="17" height="17" rx="2.5" stroke="#0079C1" strokeWidth="2.5" transform="rotate(10 10.5 29.5)" />
+      <Rect x="21" y="21" width="17" height="17" rx="2.5" stroke="#FDB924" strokeWidth="2.5" transform="rotate(-10 29.5 29.5)" />
+    </Svg>
+  );
+}
+
+function ProviderButton({ label, logo, onPress, busy, disabled, theme, isDark }: any) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={({ pressed }) => [
+        styles.provider,
+        { borderColor: isDark ? 'rgba(255,255,255,0.14)' : '#E5E7EB', backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#FFFFFF' },
+        pressed && { opacity: 0.75 },
+        disabled && !busy && { opacity: 0.5 },
+      ]}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled, busy }}
+    >
+      {busy ? <ActivityIndicator size="small" color={theme.primary} /> : logo}
+      <Text style={[styles.providerText, { color: theme.textPrimary }]}>{busy ? 'Opening…' : label}</Text>
+    </Pressable>
+  );
+}
 
 // ─── Main Component ──────────────────────────────────────────────────────────
 export default function LoginScreen() {
@@ -284,29 +241,43 @@ export default function LoginScreen() {
   const { theme: colorScheme } = useTheme();
   const theme = Colors[colorScheme];
   const isDark = colorScheme === 'dark';
+  const { height: screenH } = useWindowDimensions();
 
   const [authMode, setAuthMode] = useState<AuthMode>('signin');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [apiError, setApiError] = useState('');
   const [apiSuccess, setApiSuccess] = useState('');
+  const [typing, setTyping] = useState(false);
 
   const { signIn, signUp } = useAuth();
   const router = useRouter();
 
-  // ─── React Hook Form – Sign In ─────────────────────────────────────────────
   const signInForm = useForm<SignInForm>({
     resolver: zodResolver(signInSchema),
     defaultValues: { email: '', password: '' },
     mode: 'onSubmit',
   });
-
-  // ─── React Hook Form – Sign Up ──────────────────────────────────────────────
   const signUpForm = useForm<SignUpForm>({
     resolver: zodResolver(signUpSchema),
     defaultValues: { fullName: '', email: '', password: '', confirmPassword: '' },
     mode: 'onSubmit',
   });
+
+  // Offer the last email used on this phone.
+  useEffect(() => {
+    mmkvAsyncStorage
+      .getItem(LAST_EMAIL_KEY)
+      .then((v) => {
+        if (v && !signInForm.getValues('email')) signInForm.setValue('email', v);
+      })
+      .catch(() => {});
+  }, []);
+
+  const passwordRef = useRef<TextInput>(null);
+  const suEmailRef = useRef<TextInput>(null);
+  const suPasswordRef = useRef<TextInput>(null);
+  const suConfirmRef = useRef<TextInput>(null);
 
   const isSignInLoading = signInForm.formState.isSubmitting;
   const isSignUpLoading = signUpForm.formState.isSubmitting;
@@ -315,25 +286,8 @@ export default function LoginScreen() {
   const isBusy = isSignInLoading || isSignUpLoading || !!socialBusy;
   const insets = useSafeAreaInsets();
 
-  // ─── Floating shapes config (theme-aware) ────────────────────────────────────
-  const shapes = useMemo(
-    () => [
-      { size: 64, color: isDark ? 'rgba(112,143,150,0.12)' : 'rgba(112,143,150,0.10)', top: 60, left: -20, delay: 0, duration: 3500 },
-      { size: 40, color: isDark ? 'rgba(41,151,255,0.10)' : 'rgba(41,151,255,0.08)', top: 140, right: 20, delay: 400, duration: 4000 },
-      { size: 28, color: isDark ? 'rgba(112,143,150,0.15)' : 'rgba(112,143,150,0.12)', top: 240, left: 30, delay: 800, duration: 3200 },
-      { size: 48, color: isDark ? 'rgba(255,159,10,0.08)' : 'rgba(255,159,10,0.06)', top: 360, right: -10, delay: 200, duration: 3800 },
-      { size: 20, color: isDark ? 'rgba(52,199,89,0.10)' : 'rgba(52,199,89,0.08)', top: 480, left: '20%', delay: 600, duration: 3000 },
-    ],
-    [isDark]
-  );
-
   // ─── Redirect helper ────────────────────────────────────────────────────────
   const resolveAndRedirect = async (authUserId: string) => {
-    if (authUserId?.toLowerCase() === 'sanyog@gmail.com') {
-      router.replace('/super-admin' as any);
-      return;
-    }
-
     // Approval gate (web login handler): master admins skip it; any other user who is not
     // approved (is_approved === true || approval_status === 'approved') waits for an admin.
     const approval = await fetchApprovalStatus();
@@ -479,8 +433,11 @@ export default function LoginScreen() {
     setApiError('');
     setApiSuccess('');
     try {
-      const { data: { user: authUser }, error: signInError } = await signIn(values.email, values.password);
+      // Keyboards add a trailing space after an email suggestion ("name@co.com "): that used to fail as invalid.
+      const email = values.email.trim().toLowerCase();
+      const { data: { user: authUser }, error: signInError } = await signIn(email, values.password);
       if (signInError || !authUser) throw new Error(signInError || 'Login failed');
+      mmkvAsyncStorage.setItem(LAST_EMAIL_KEY, email).catch(() => {});
 
       await resolveAndRedirect(authUser.id);
     } catch (err: any) {
@@ -496,6 +453,7 @@ export default function LoginScreen() {
       } else {
         setApiError(friendlyError(err, 'Something went wrong. Please try again.'));
       }
+      haptics.error();
     }
   };
 
@@ -504,7 +462,7 @@ export default function LoginScreen() {
     setApiError('');
     setApiSuccess('');
     try {
-      const result = await signUp(values.email, values.password, values.fullName);
+      const result = await signUp(values.email.trim().toLowerCase(), values.password, values.fullName.trim());
       if (result?.session) {
         router.replace('/onboarding' as any);
       } else if (result?.user) {
@@ -522,6 +480,7 @@ export default function LoginScreen() {
       } else {
         setApiError(friendlyError(err, 'Something went wrong. Please try again.'));
       }
+      haptics.error();
     }
   };
 
@@ -548,293 +507,297 @@ export default function LoginScreen() {
     }
   };
 
+  const submit = authMode === 'signin' ? signInForm.handleSubmit(handleSignIn) : signUpForm.handleSubmit(handleSignUp);
+  const switchMode = (m: AuthMode) => {
+    setAuthMode(m);
+    setApiError('');
+    setApiSuccess('');
+  };
+  // The photo gives way to the form: about 40% of the screen, less while typing.
+  const photoH = Math.round(screenH * (typing ? 0.24 : 0.4));
+  // Moving from one field to the next blurs before it focuses: wait a moment so the photo does not jump.
+  const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onFocusChange = (focused: boolean) => {
+    if (blurTimer.current) clearTimeout(blurTimer.current);
+    if (focused) setTyping(true);
+    else blurTimer.current = setTimeout(() => setTyping(false), 180);
+  };
+  const fieldProps = { theme, isDark, onFocusChange };
+  const version = Constants.expoConfig?.version ?? Constants.nativeApplicationVersion ?? '';
+
   // ─── Render ─────────────────────────────────────────────────────────────────
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-    >
-      {/* 1. Background Slideshow */}
-      <BackgroundSlideshow />
+    <KeyboardAvoidingView style={[styles.container, { backgroundColor: theme.surface }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {/* Light icons on the photo (the screen behind is a dark photo, not the app's light background). */}
+      <StatusBar style="light" />
+      <BuildingPhotos height={photoH + 40} paused={typing} topInset={insets.top} />
 
-      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        
-        {/* 2. Top Section (Logo Only) */}
-        <View style={[styles.topSection, { paddingTop: insets.top + 20 }]}>
-          <View style={styles.logoWrap}>
-            <AutopilotLogo size={40} variant="light" />
+      <ScrollView
+        contentContainerStyle={[styles.scrollContent, { paddingTop: photoH }]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={[styles.sheet, { backgroundColor: theme.surface, paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
+          {/* Brand tile: the same three-triangle mark as the splash */}
+          <View style={[styles.markTile, { backgroundColor: isDark ? '#FFFFFF' : '#FFFFFF' }]}>
+            <AutopilotMark size={30} />
           </View>
-        </View>
 
-        {/* 3. Bottom Sheet / Login Card */}
-        <View style={styles.bottomSheetWrapper}>
-          <View style={[styles.bottomSheet, { backgroundColor: theme.surface }]}>
-            
-            <View style={[styles.floatingIconContainer, { backgroundColor: theme.surface }]}>
-            <Image 
-              source={require('@/assets/images/notification-icon.png')}
-              style={{ width: 32, height: 32, resizeMode: 'contain' }}
-            />
-          </View>
-            
-            {/* Heading */}
-            <Text style={[styles.title, { color: theme.textPrimary }]}>
-              {authMode === 'signup' ? 'Create ' : 'Welcome '}
-              <Text style={{ color: theme.primary }}>{authMode === 'signup' ? 'Account' : 'Back!'}</Text>
-            </Text>
-            <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-              {authMode === 'signup'
-                ? 'Get started with your facility management hub and manage everything in one place.'
-                : 'Sign in to your facility management hub and manage everything in one place.'}
-            </Text>
+          <Text style={[styles.title, { color: theme.textPrimary }]}>
+            {authMode === 'signup' ? 'Create your account' : 'Welcome back'}
+          </Text>
+          <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
+            {authMode === 'signup'
+              ? 'Your admin approves new accounts before you can start.'
+              : 'Sign in to manage your buildings, tickets and teams.'}
+          </Text>
 
-            {/* Tab Switcher */}
-            <AnimatedToggle
-              authMode={authMode}
-              setAuthMode={setAuthMode}
-              onToggle={() => { setApiError(''); setApiSuccess(''); }}
-              isDark={isDark}
-              theme={theme}
+          <ModeSwitch authMode={authMode} onSelect={switchMode} isDark={isDark} theme={theme} disabled={isBusy} />
+
+          <View style={styles.form}>
+            {authMode === 'signin' ? (
+              <>
+                <Controller
+                  key="signin-email"
+                  control={signInForm.control}
+                  name="email"
+                  render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
+                    <Field
+                      {...fieldProps}
+                      label="Work email"
+                      iconName="mail-outline"
+                      placeholder="name@company.com"
+                      value={value}
+                      onChangeText={onChange}
+                      onBlur={onBlur}
+                      keyboardType="email-address"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      autoComplete="email"
+                      textContentType="emailAddress"
+                      importantForAutofill="yes"
+                      returnKeyType="next"
+                      submitBehavior="submit"
+                      onSubmitEditing={() => passwordRef.current?.focus()}
+                      hasError={!!error}
+                      error={error?.message}
+                    />
+                  )}
+                />
+                <Controller
+                  key="signin-password"
+                  control={signInForm.control}
+                  name="password"
+                  render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
+                    <Field
+                      {...fieldProps}
+                      ref={passwordRef}
+                      label="Password"
+                      right={
+                        <Pressable onPress={() => router.push('/forgot-password')} hitSlop={10} accessibilityRole="link">
+                          <Text style={[styles.link, { color: theme.primary }]}>Forgot password?</Text>
+                        </Pressable>
+                      }
+                      iconName="lock-closed-outline"
+                      placeholder="Your password"
+                      value={value}
+                      onChangeText={onChange}
+                      onBlur={onBlur}
+                      secure={!showPassword}
+                      onToggleSecure={() => setShowPassword(!showPassword)}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      autoComplete="password"
+                      textContentType="password"
+                      importantForAutofill="yes"
+                      returnKeyType="go"
+                      onSubmitEditing={() => !isBusy && submit()}
+                      hasError={!!error}
+                      error={error?.message}
+                    />
+                  )}
+                />
+              </>
+            ) : (
+              <>
+                <Controller
+                  key="signup-fullname"
+                  control={signUpForm.control}
+                  name="fullName"
+                  render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
+                    <Field
+                      {...fieldProps}
+                      label="Full name"
+                      iconName="person-outline"
+                      placeholder="Your name"
+                      value={value}
+                      onChangeText={onChange}
+                      onBlur={onBlur}
+                      autoCapitalize="words"
+                      autoComplete="name"
+                      textContentType="name"
+                      returnKeyType="next"
+                      submitBehavior="submit"
+                      onSubmitEditing={() => suEmailRef.current?.focus()}
+                      hasError={!!error}
+                      error={error?.message}
+                    />
+                  )}
+                />
+                <Controller
+                  key="signup-email"
+                  control={signUpForm.control}
+                  name="email"
+                  render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
+                    <Field
+                      {...fieldProps}
+                      ref={suEmailRef}
+                      label="Work email"
+                      iconName="mail-outline"
+                      placeholder="name@company.com"
+                      value={value}
+                      onChangeText={onChange}
+                      onBlur={onBlur}
+                      keyboardType="email-address"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      autoComplete="email"
+                      textContentType="emailAddress"
+                      returnKeyType="next"
+                      submitBehavior="submit"
+                      onSubmitEditing={() => suPasswordRef.current?.focus()}
+                      hasError={!!error}
+                      error={error?.message}
+                    />
+                  )}
+                />
+                <Controller
+                  key="signup-password"
+                  control={signUpForm.control}
+                  name="password"
+                  render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
+                    <Field
+                      {...fieldProps}
+                      ref={suPasswordRef}
+                      label="Password"
+                      iconName="lock-closed-outline"
+                      placeholder="At least 6 characters"
+                      value={value}
+                      onChangeText={onChange}
+                      onBlur={onBlur}
+                      secure={!showPassword}
+                      onToggleSecure={() => setShowPassword(!showPassword)}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      autoComplete="new-password"
+                      textContentType="newPassword"
+                      returnKeyType="next"
+                      submitBehavior="submit"
+                      onSubmitEditing={() => suConfirmRef.current?.focus()}
+                      hasError={!!error}
+                      error={error?.message}
+                    />
+                  )}
+                />
+                <Controller
+                  key="signup-confirmpassword"
+                  control={signUpForm.control}
+                  name="confirmPassword"
+                  render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
+                    <Field
+                      {...fieldProps}
+                      ref={suConfirmRef}
+                      label="Confirm password"
+                      iconName="shield-checkmark-outline"
+                      placeholder="Type it again"
+                      value={value}
+                      onChangeText={onChange}
+                      onBlur={onBlur}
+                      secure={!showConfirmPassword}
+                      onToggleSecure={() => setShowConfirmPassword(!showConfirmPassword)}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      autoComplete="new-password"
+                      textContentType="newPassword"
+                      returnKeyType="go"
+                      onSubmitEditing={() => !isBusy && submit()}
+                      hasError={!!error}
+                      error={error?.message}
+                    />
+                  )}
+                />
+              </>
+            )}
+
+            {apiError !== '' && (
+              <View style={[styles.messageBox, { backgroundColor: theme.errorBg, borderColor: theme.errorBorder }]} accessibilityLiveRegion="polite">
+                <Ionicons name="alert-circle" size={16} color={theme.error} style={{ marginRight: 8, marginTop: 1 }} />
+                <Text style={[styles.messageText, { color: theme.error }]}>{apiError}</Text>
+              </View>
+            )}
+            {apiSuccess !== '' && (
+              <View style={[styles.messageBox, { backgroundColor: theme.successBg, borderColor: theme.successBorder }]} accessibilityLiveRegion="polite">
+                <Ionicons name="checkmark-circle" size={16} color={theme.success} style={{ marginRight: 8, marginTop: 1 }} />
+                <Text style={[styles.messageText, { color: theme.success }]}>{apiSuccess}</Text>
+              </View>
+            )}
+
+            <Pressable
+              style={({ pressed }) => [styles.primary, { backgroundColor: theme.primaryFill }, (isBusy || pressed) && { opacity: isBusy ? 0.7 : 0.88 }]}
+              onPress={submit}
               disabled={isBusy}
-            />
-
-            {/* Form */}
-            <View style={styles.form}>
-              
-              {authMode === 'signin' ? (
+              accessibilityRole="button"
+              accessibilityState={{ disabled: isBusy, busy: isSignInLoading || isSignUpLoading }}
+            >
+              {isSignInLoading || isSignUpLoading ? (
                 <>
-                  {/* Sign In Email */}
-                  <Controller
-                    key="signin-email"
-                    control={signInForm.control}
-                    name="email"
-                    render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
-                      <View style={{ gap: 4 }}>
-                        <AnimatedInput
-                          iconName="mail-outline"
-                          placeholder="name@company.com"
-                          value={value}
-                          onChangeText={onChange}
-                          onBlur={onBlur}
-                          keyboardType="email-address"
-                          autoCapitalize="none"
-                          autoCorrect={false}
-                          hasError={!!error}
-                          theme={theme}
-                          isDark={isDark}
-                        />
-                        {error && <Text style={{ color: theme.error, fontSize: 12, marginLeft: 8 }}>{error.message}</Text>}
-                      </View>
-                    )}
-                  />
-
-                  {/* Sign In Password */}
-                  <Controller
-                    key="signin-password"
-                    control={signInForm.control}
-                    name="password"
-                    render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
-                      <View style={{ gap: 4 }}>
-                        <AnimatedInput
-                          iconName="lock-closed-outline"
-                          placeholder="Password"
-                          value={value}
-                          onChangeText={onChange}
-                          onBlur={onBlur}
-                          secureTextEntry={!showPassword}
-                          hasError={!!error}
-                          theme={theme}
-                          isDark={isDark}
-                          showEyeIcon={true}
-                          isEyeOff={showPassword}
-                          onEyePress={() => setShowPassword(!showPassword)}
-                        />
-                        {error && <Text style={{ color: theme.error, fontSize: 12, marginLeft: 8 }}>{error.message}</Text>}
-                      </View>
-                    )}
-                  />
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                  <Text style={styles.primaryText}>{authMode === 'signin' ? 'Signing in…' : 'Creating account…'}</Text>
                 </>
               ) : (
                 <>
-                  {/* Sign Up Full Name */}
-                  <Controller
-                    key="signup-fullname"
-                    control={signUpForm.control}
-                    name="fullName"
-                    render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
-                      <View style={{ gap: 4 }}>
-                        <AnimatedInput
-                          iconName="person-outline"
-                          placeholder="John Doe"
-                          value={value}
-                          onChangeText={onChange}
-                          onBlur={onBlur}
-                          autoCapitalize="words"
-                          hasError={!!error}
-                          theme={theme}
-                          isDark={isDark}
-                        />
-                        {error && <Text style={{ color: theme.error, fontSize: 12, marginLeft: 8 }}>{error.message}</Text>}
-                      </View>
-                    )}
-                  />
-
-                  {/* Sign Up Email */}
-                  <Controller
-                    key="signup-email"
-                    control={signUpForm.control}
-                    name="email"
-                    render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
-                      <View style={{ gap: 4 }}>
-                        <AnimatedInput
-                          iconName="mail-outline"
-                          placeholder="name@company.com"
-                          value={value}
-                          onChangeText={onChange}
-                          onBlur={onBlur}
-                          keyboardType="email-address"
-                          autoCapitalize="none"
-                          autoCorrect={false}
-                          hasError={!!error}
-                          theme={theme}
-                          isDark={isDark}
-                        />
-                        {error && <Text style={{ color: theme.error, fontSize: 12, marginLeft: 8 }}>{error.message}</Text>}
-                      </View>
-                    )}
-                  />
-
-                  {/* Sign Up Password */}
-                  <Controller
-                    key="signup-password"
-                    control={signUpForm.control}
-                    name="password"
-                    render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
-                      <View style={{ gap: 4 }}>
-                        <AnimatedInput
-                          iconName="lock-closed-outline"
-                          placeholder="Password"
-                          value={value}
-                          onChangeText={onChange}
-                          onBlur={onBlur}
-                          secureTextEntry={!showPassword}
-                          hasError={!!error}
-                          theme={theme}
-                          isDark={isDark}
-                          showEyeIcon={true}
-                          isEyeOff={showPassword}
-                          onEyePress={() => setShowPassword(!showPassword)}
-                        />
-                        {error && <Text style={{ color: theme.error, fontSize: 12, marginLeft: 8 }}>{error.message}</Text>}
-                      </View>
-                    )}
-                  />
-
-                  {/* Sign Up Confirm Password */}
-                  <Controller
-                    key="signup-confirmpassword"
-                    control={signUpForm.control}
-                    name="confirmPassword"
-                    render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
-                      <View style={{ gap: 4 }}>
-                        <AnimatedInput
-                          iconName="shield-checkmark-outline"
-                          placeholder="Confirm password"
-                          value={value}
-                          onChangeText={onChange}
-                          onBlur={onBlur}
-                          secureTextEntry={!showConfirmPassword}
-                          hasError={!!error}
-                          theme={theme}
-                          isDark={isDark}
-                          showEyeIcon={true}
-                          isEyeOff={showConfirmPassword}
-                          onEyePress={() => setShowConfirmPassword(!showConfirmPassword)}
-                        />
-                        {error && <Text style={{ color: theme.error, fontSize: 12, marginLeft: 8 }}>{error.message}</Text>}
-                      </View>
-                    )}
-                  />
+                  <Text style={styles.primaryText}>{authMode === 'signin' ? 'Sign in' : 'Create account'}</Text>
+                  <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
                 </>
               )}
+            </Pressable>
 
-              {/* Forgot Password */}
-              {authMode === 'signin' && (
-                <TouchableOpacity onPress={() => router.push('/forgot-password')} style={styles.forgotPasswordContainer}>
-                  <Text style={[styles.forgotPasswordText, { color: theme.primary }]}>Forgot Password?</Text>
-                </TouchableOpacity>
-              )}
+            <View style={styles.dividerRow}>
+              <View style={[styles.dividerLine, { backgroundColor: theme.border }]} />
+              <Text style={[styles.dividerText, { color: theme.textTertiary }]}>or</Text>
+              <View style={[styles.dividerLine, { backgroundColor: theme.border }]} />
+            </View>
 
-              {/* API Messages */}
-              {apiError !== '' && (
-                <View style={[styles.messageBox, { backgroundColor: theme.errorBg, borderColor: theme.errorBorder }]}>
-                  <Ionicons name="alert-circle" size={16} color={theme.error} style={{ marginRight: 8 }} />
-                  <Text style={[styles.messageText, { color: theme.error }]}>{apiError}</Text>
-                </View>
-              )}
-              {apiSuccess !== '' && (
-                <View style={[styles.messageBox, { backgroundColor: theme.successBg, borderColor: theme.successBorder }]}>
-                  <Ionicons name="checkmark-circle" size={16} color={theme.success} style={{ marginRight: 8 }} />
-                  <Text style={[styles.messageText, { color: theme.success }]}>{apiSuccess}</Text>
-                </View>
-              )}
-
-              {/* Auth Buttons */}
-              <TouchableOpacity
-                style={[styles.solidButton, { backgroundColor: theme.primaryFill, opacity: isBusy ? 0.7 : 1 }]}
-                onPress={authMode === 'signin' ? signInForm.handleSubmit(handleSignIn) : signUpForm.handleSubmit(handleSignUp)}
+            <View style={{ gap: 10 }}>
+              <ProviderButton
+                label="Continue with Google"
+                logo={<GoogleLogo />}
+                onPress={handleGoogleAuth}
+                busy={socialBusy === 'google'}
                 disabled={isBusy}
-              >
-                {isSignInLoading || isSignUpLoading ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <>
-                    <Text style={styles.solidButtonText}>{authMode === 'signin' ? 'Sign In' : 'Sign Up'}</Text>
-                    <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
-                  </>
-                )}
-              </TouchableOpacity>
-
-              {/* Divider */}
-              <View style={styles.dividerRow}>
-                <View style={[styles.dividerLine, { backgroundColor: theme.border }]} />
-                <Text style={[styles.dividerText, { color: theme.textTertiary }]}>OR CONTINUE WITH</Text>
-                <View style={[styles.dividerLine, { backgroundColor: theme.border }]} />
-              </View>
-
-              {/* Social Logins */}
-              <View style={styles.socialRow}>
-                <TouchableOpacity
-                  style={[styles.socialButton, { backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.03)', borderColor: 'transparent', opacity: isBusy && socialBusy !== 'google' ? 0.5 : 1 }]}
-                  onPress={handleGoogleAuth}
-                  disabled={isBusy}
-                  accessibilityLabel="Continue with Google"
-                  accessibilityState={{ disabled: isBusy, busy: socialBusy === 'google' }}
-                >
-                  {socialBusy === 'google' ? (
-                    <ActivityIndicator size="small" color={theme.primary} />
-                  ) : (
-                    <Image source={{ uri: 'https://img.icons8.com/color/48/000000/google-logo.png' }} style={styles.socialIcon} />
-                  )}
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.socialButton, { backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.03)', borderColor: 'transparent', opacity: isBusy && socialBusy !== 'zoho' ? 0.5 : 1 }]}
-                  onPress={handleZohoSignIn}
-                  disabled={isBusy}
-                  accessibilityLabel="Continue with Zoho"
-                  accessibilityState={{ disabled: isBusy, busy: socialBusy === 'zoho' }}
-                >
-                  {socialBusy === 'zoho' ? (
-                    <ActivityIndicator size="small" color={theme.primary} />
-                  ) : (
-                    <Image source={require('../../assets/images/zoho-logo-540x540-1.png')} style={styles.socialIcon} />
-                  )}
-                </TouchableOpacity>
-              </View>
-
-
+                theme={theme}
+                isDark={isDark}
+              />
+              <ProviderButton
+                label="Continue with Zoho"
+                logo={<ZohoLogo />}
+                onPress={handleZohoSignIn}
+                busy={socialBusy === 'zoho'}
+                disabled={isBusy}
+                theme={theme}
+                isDark={isDark}
+              />
             </View>
           </View>
+
+          <Text style={[styles.legal, { color: theme.textTertiary }]}>
+            By continuing you agree to our{' '}
+            <Text style={{ color: theme.primary, fontFamily: 'Urbanist-SemiBold' }} onPress={() => router.push('/privacy-policy' as any)} accessibilityRole="link">
+              Privacy Policy
+            </Text>
+            .
+          </Text>
+          {version ? <Text style={[styles.version, { color: theme.textTertiary }]}>Autopilot {version}</Text> : null}
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -842,269 +805,77 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#1D4E56',
-  },
-  scrollContent: {
+  container: { flex: 1 },
+  photos: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: '#0F2A2E' },
+  shadeTop: { position: 'absolute', top: 0, left: 0, right: 0 },
+  shadeBottom: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '55%' },
+  photoTop: { position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center' },
+  caption: { position: 'absolute', left: 24, right: 24, bottom: 84 },
+  captionTitle: { fontFamily: 'Poppins-SemiBold', fontSize: 22, color: '#FFFFFF', letterSpacing: -0.3 },
+  captionSub: { fontFamily: 'Urbanist-Medium', fontSize: 13, color: 'rgba(255,255,255,0.82)', marginTop: 2 },
+  scrollContent: { flexGrow: 1 },
+  sheet: {
     flexGrow: 1,
-    justifyContent: 'flex-end',
-  },
-  topSection: {
-    paddingBottom: 40,
-    flex: 1,
-  },
-  logoWrap: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingHorizontal: 24,
-  },
-  horizontalLogo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  logoTextCol: {
-    justifyContent: 'center',
-  },
-  logoTitle: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    letterSpacing: 1,
-    fontFamily: 'Urbanist-Bold',
-  },
-  logoSubtitle: {
-    color: 'rgba(255,255,255,0.7)',
-    fontSize: 10,
-    letterSpacing: 0.5,
-    fontFamily: 'Urbanist-SemiBold',
-  },
-  badgesCol: {
-    gap: 16,
-    marginTop: 20,
-    alignItems: 'flex-end',
-  },
-  badgeWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: 'rgba(13, 48, 54, 0.35)',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-  },
-  badgeIcon: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  badgeText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontFamily: 'Urbanist-SemiBold',
-  },
-  bottomSheetWrapper: {
-    paddingTop: 32, // Space for the floating icon
-  },
-  bottomSheet: {
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
-    paddingHorizontal: 24,
-    paddingTop: 48,
-    paddingBottom: 40,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 22,
+    paddingTop: 40,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.08,
     shadowRadius: 12,
-    elevation: 20,
+    elevation: 12,
   },
-  floatingIconContainer: {
+  markTile: {
     position: 'absolute',
-    top: -24,
+    top: -30,
     alignSelf: 'center',
-    width: 56,
-    height: 56,
-    borderRadius: 16,
+    width: 60,
+    height: 60,
+    borderRadius: 18,
     justifyContent: 'center',
     alignItems: 'center',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
-    elevation: 10,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    elevation: 8,
   },
-  tabContainer: {
-    flexDirection: 'row',
-    borderRadius: 12,
-    padding: 4,
-    marginBottom: 24,
-    alignSelf: 'center',
-  },
-  tab: {
-    paddingHorizontal: 32,
-    paddingVertical: 12,
-    borderRadius: 10,
-  },
-  toggleTab: {
-    flex: 1,
-    paddingHorizontal: 0,
-    alignItems: 'center',
-  },
-  activeTab: {
+  title: { fontFamily: 'Poppins-SemiBold', fontSize: 24, textAlign: 'center', letterSpacing: -0.4 },
+  subtitle: { fontFamily: 'Urbanist-Regular', fontSize: 14, lineHeight: 20, textAlign: 'center', marginTop: 4, marginBottom: 18, paddingHorizontal: 12 },
+  switch: { flexDirection: 'row', borderRadius: 14, padding: 4, marginBottom: 18 },
+  switchPill: {
+    position: 'absolute',
+    top: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: 11,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 3,
     elevation: 2,
   },
-  tabText: {
-    fontSize: 14,
-    letterSpacing: FONT_TRACKING.body,
-    fontFamily: 'Urbanist-Bold',
-  },
-  title: {
-    fontSize: 26,
-    textAlign: 'center',
-    marginBottom: 8,
-    fontFamily: 'Poppins-SemiBold',
-  },
-  subtitle: {
-    fontSize: 13,
-    textAlign: 'center',
-    marginBottom: 24,
-    paddingHorizontal: 16,
-    lineHeight: 20,
-    fontFamily: 'Urbanist-Regular',
-  },
-  form: {
-    gap: 16,
-  },
-  inputContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    height: 56,
-  },
-  inputIcon: {
-    marginRight: 12,
-  },
-  input: {
-    flex: 1,
-    fontSize: 15,
-    fontFamily: 'Urbanist-Regular',
-    height: '100%',
-  },
-  eyeButton: {
-    padding: 8,
-  },
-  forgotPasswordContainer: {
-    alignSelf: 'flex-end',
-    marginTop: -8,
-    marginBottom: 8,
-  },
-  forgotPasswordText: {
-    fontSize: 13,
-    fontFamily: 'Urbanist-SemiBold',
-  },
-  solidButton: {
-    flexDirection: 'row',
-    height: 56,
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  solidButtonText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontFamily: 'Urbanist-Bold',
-  },
-  dividerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginVertical: 4,
-  },
-  dividerLine: {
-    flex: 1,
-    height: 1,
-  },
-  dividerText: {
-    fontSize: 11,
-    marginHorizontal: 12,
-    letterSpacing: 0.5,
-    fontFamily: 'Urbanist-Bold',
-  },
-  socialRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 16,
-    marginBottom: 16,
-  },
-  socialButton: {
-    width: 64,
-    height: 64,
-    borderRadius: 16,
-    borderWidth: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  socialIcon: {
-    width: 28,
-    height: 28,
-    resizeMode: 'contain',
-  },
-  trustBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 12,
-    marginTop: 8,
-    paddingTop: 24,
-    borderTopWidth: 1,
-    borderColor: 'rgba(0,0,0,0.05)',
-  },
-  trustTextCol: {
-    justifyContent: 'center',
-  },
-  trustTitle: {
-    fontSize: 12,
-    fontFamily: 'Urbanist-Bold',
-  },
-  trustSub: {
-    fontSize: 11,
-    fontFamily: 'Urbanist-Medium',
-  },
-  messageBox: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 12,
-  },
-  messageText: {
-    flex: 1,
-    fontSize: 13,
-    lineHeight: 18,
-    fontFamily: 'Urbanist-SemiBold',
-  }
+  switchTab: { flex: 1, alignItems: 'center', paddingVertical: 11 },
+  switchText: { fontFamily: 'Urbanist-Bold', fontSize: 14 },
+  form: { gap: 14 },
+  labelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  label: { fontFamily: 'Urbanist-SemiBold', fontSize: 13 },
+  link: { fontFamily: 'Urbanist-SemiBold', fontSize: 13 },
+  inputBox: { flexDirection: 'row', alignItems: 'center', borderWidth: 1.5, borderRadius: 14, paddingLeft: 14, height: 52 },
+  input: { flex: 1, height: '100%', fontFamily: 'Urbanist-Medium', fontSize: 15, paddingVertical: 0 },
+  eye: { paddingHorizontal: 14, height: '100%', justifyContent: 'center' },
+  fieldError: { flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 2 },
+  fieldErrorText: { fontFamily: 'Urbanist-Medium', fontSize: 12 },
+  messageBox: { flexDirection: 'row', alignItems: 'flex-start', borderWidth: 1, borderRadius: 12, padding: 12 },
+  messageText: { flex: 1, fontFamily: 'Urbanist-SemiBold', fontSize: 13, lineHeight: 18 },
+  primary: { flexDirection: 'row', height: 54, borderRadius: 14, justifyContent: 'center', alignItems: 'center', gap: 8, marginTop: 4 },
+  primaryText: { fontFamily: 'Urbanist-Bold', fontSize: 16, color: '#FFFFFF' },
+  dividerRow: { flexDirection: 'row', alignItems: 'center', marginVertical: 2 },
+  dividerLine: { flex: 1, height: StyleSheet.hairlineWidth },
+  dividerText: { fontFamily: 'Urbanist-SemiBold', fontSize: 12, marginHorizontal: 12 },
+  provider: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, height: 50, borderRadius: 14, borderWidth: 1 },
+  providerText: { fontFamily: 'Urbanist-SemiBold', fontSize: 15 },
+  legal: { fontFamily: 'Urbanist-Regular', fontSize: 12, lineHeight: 17, textAlign: 'center', marginTop: 20 },
+  version: { fontFamily: 'Urbanist-Regular', fontSize: 11, textAlign: 'center', marginTop: 6 },
 });

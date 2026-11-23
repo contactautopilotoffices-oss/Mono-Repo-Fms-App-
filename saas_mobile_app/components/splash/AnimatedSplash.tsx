@@ -27,6 +27,7 @@ import Animated, {
 import { useAuth } from '@/hooks/useAuth';
 import { useDashboardStore } from '@/stores/dashboardStore';
 import { perfMark } from '@/lib/perf';
+import { AutopilotMark, MARK_PIECES, MARK_VIEWBOX, MARK_INK } from '@/components/brand/AutopilotMark';
 import { prefetchHome } from '@/services/prefetchService';
 
 // Ink splash (owner 2026-11-22, concept 2): the A is drawn and filled by ~1.0 s, the name and lines by ~1.5 s.
@@ -203,26 +204,16 @@ export function AnimatedSplash({ onAnimationComplete, startupComplete }: Animate
 
 /* ---------------------------------------------------------------- the three-triangle A */
 
-// Mark geometry (assets/images/autopilot-icon-*.png, 1024 box): blade, top triangle, base trapezoid.
-const PIECES = [
-  { points: '278,228 473,228 278,688', len: 1155 },
-  { points: '519,262 640,545 404,545', len: 850 },
-  { points: '375,611 668,611 745,795 300,795', len: 1137 },
-];
-const VIEWBOX = '270 220 490 590';
-const INK = '#0B0B0B';
+// Mark geometry is shared with the sign-in screen (components/brand/AutopilotMark).
+const PIECES = MARK_PIECES;
+const VIEWBOX = MARK_VIEWBOX;
+const INK = MARK_INK;
 
 const APolygon = Animated.createAnimatedComponent(Polygon);
 
 /** Small solid mark used as the first letter of AUTOPILOT. */
 function AMark({ size }: { size: number }) {
-  return (
-    <Svg width={size * 0.83} height={size} viewBox={VIEWBOX}>
-      {PIECES.map((p, i) => (
-        <Polygon key={i} points={p.points} fill={INK} />
-      ))}
-    </Svg>
-  );
+  return <AutopilotMark size={size} />;
 }
 
 function InkPiece({ points, len, delay }: { points: string; len: number; delay: number }) {
