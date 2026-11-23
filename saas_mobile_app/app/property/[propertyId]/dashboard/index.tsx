@@ -23,6 +23,7 @@ import OmniSearchModal from '@/components/dashboard/OmniSearchModal';
 import TechDashboard from '@/components/dashboard/TechDashboard';
 import DepartmentConsole from '@/components/dashboard/DepartmentConsole';
 import { isOpsHomeRole, isPropertyAdminHome } from '@/hooks/useOpsDashboard';
+import MstHome from '@/components/mst/MstHome';
 
 // ─── Role constants ────────────────────────────────────────────────────────────
 
@@ -131,6 +132,14 @@ export default function DashboardScreen() {
   if ((effectiveRole === 'property_admin' || effectiveRole === 'org_admin') && (isOpsHomeRole(membership) || isPropertyAdminHome(membership))) {
     return <Redirect href={(pid && pid !== 'all' ? `/super-admin?property=${pid}&at=${Date.now()}` : '/super-admin') as any} />;
   }
+
+  // Figma 04 MST home for people whose property role is MST (2026-11-23). Org roles that also map to
+  // 'mst' here (master_admin / super_admin) keep the old screen.
+  const isPropertyMst =
+    effectiveRole === 'mst' &&
+    (membership.properties.find((p) => p.id === pid)?.role || '').toLowerCase() === 'mst' &&
+    !MST_ROLES.includes((membership.org_role || '').toLowerCase());
+  if (isPropertyMst) return <MstHome propertyId={pid} />;
 
   const renderDashboardContent = () => {
     if (effectiveRole === 'mst') {

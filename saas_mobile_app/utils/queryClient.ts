@@ -89,6 +89,7 @@ const PERSISTED_QUERY_ROOTS = new Set<string>([
   'ppm',                         // PPM schedules
   'procurement',                 // requests and activity
   'notifications',               // the notification list
+  'mst-home',                    // the MST home (Figma 04_01)
 ]);
 
 /** Values the ticket list uses for "no filter" (tickets/index.tsx defaults). */

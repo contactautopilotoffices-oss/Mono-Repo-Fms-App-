@@ -290,7 +290,10 @@ function TicketsScreen({ embeddedPropertyId, onBack }: { embeddedPropertyId?: st
   const isDark = theme === 'dark';
 
   // Owner 2026-11-20: the list opens on open tickets (open / assigned / in progress / waitlist / blocked).
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('open');
+  // ?filter=sla|mine|closed|… opens that tab (the MST home's Overdue / Open / Closed counts).
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>(() =>
+    FILTER_TABS.some((t) => t.key === filter) ? (filter as StatusFilter) : 'open',
+  );
   const [dateRange, setDateRange] = useState<DateRangeFilter>('all');
   const [showDateFilter, setShowDateFilter] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);

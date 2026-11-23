@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePathname, useRouter, useGlobalSearchParams, useNavigationContainerRef } from 'expo-router';
-import { LayoutGrid, Shield, Ticket, Package, ListChecks, Menu } from 'lucide-react-native';
+import { LayoutGrid, Shield, Ticket, Package, ListChecks, Menu, House, ScanLine } from 'lucide-react-native';
 import Animated, { LinearTransition } from 'react-native-reanimated';
 import { OC, OF, shadowFloat } from '@/components/ops/theme';
 import GlobalNavigationDrawer from '@/components/shared/GlobalNavigationDrawer';
@@ -77,6 +77,8 @@ export default function GlobalBottomNav() {
   const isManager = propRole.includes('manager') || propRole.includes('supervisor') || propRole.includes('admin');
   const isSoftServicesStaff = (propRole.includes('soft_service') || propRole.includes('housekeeping')) && !isManager;
   const isSecurity = propRole.includes('security');
+  // Figma 04 MST bar: Home · Tickets · Scan · (Roster: not built yet, Stock meanwhile) · More.
+  const isMst = propRole === 'mst';
   // Third slot: soft services get Checklists; others get Stock if their role may open it (utils/roleNavFilter),
   // else Checklists if allowed, else nothing — so the bar never shows a tab that bounces.
   const thirdTab: 'checklist' | 'stock' | null = isSoftServicesStaff
@@ -93,6 +95,7 @@ export default function GlobalBottomNav() {
     const p = pathname.toLowerCase();
     if (p.endsWith('/dashboard') || p.endsWith('/security') || p.endsWith('/property/' + propertyId?.toLowerCase()) || p.match(/\/property\/[^\/]+$/)) return 'dashboard';
     if (p.includes('/tickets')) return 'tickets';
+    if (p.includes('/checklist/scan')) return 'scan';
     if (p.includes('/checklist')) return 'checklist';
     if (p.includes('/stock')) return 'stock';
     return 'more';
@@ -159,8 +162,8 @@ export default function GlobalBottomNav() {
   const items: { key: string; label: string; Icon: any; onPress: () => void; role: 'tab' | 'button' }[] = [
     {
       key: 'dashboard',
-      label: isSecurity ? 'Overview' : 'Dashboard',
-      Icon: isSecurity ? Shield : LayoutGrid,
+      label: isSecurity ? 'Overview' : isMst ? 'Home' : 'Dashboard',
+      Icon: isSecurity ? Shield : isMst ? House : LayoutGrid,
       // Ops / property admins have the new home (components/ops/OpsShell at /super-admin); others keep the property dashboard.
       onPress: () => {
         if (!isSecurity && (isOpsHomeRole(membership) || isPropertyAdminHome(membership))) {
@@ -174,6 +177,9 @@ export default function GlobalBottomNav() {
       role: 'tab',
     },
     { key: 'tickets', label: 'Tickets', Icon: Ticket, onPress: () => navigate('tickets'), role: 'tab' },
+    ...(isMst
+      ? [{ key: 'scan', label: 'Scan', Icon: ScanLine, onPress: () => { haptics.select(); router.push(`/property/${propertyId && propertyId !== 'undefined' ? propertyId : membership?.properties?.[0]?.id}/checklist/scan` as any); }, role: 'tab' as const }]
+      : []),
     ...(thirdTab === 'checklist'
       ? [{ key: 'checklist', label: 'Checklists', Icon: ListChecks, onPress: () => navigate('checklist'), role: 'tab' as const }]
       : thirdTab === 'stock'
