@@ -99,7 +99,7 @@ export async function GET(request: NextRequest) {
         (RANK[String(a.priority).toLowerCase()] ?? 9) - (RANK[String(b.priority).toLowerCase()] ?? 9) ||
         String(a.sla_deadline ?? "9999").localeCompare(String(b.sla_deadline ?? "9999")),
     )
-    .slice(0, 6)
+    .slice(0, 10)
     .map((t) => ({
       id: t.id,
       title: t.title || "Untitled ticket",

@@ -1,13 +1,14 @@
 /**
  * MST home — Figma 04_01 information, mobile-app layout (owner 2026-11-23: "MST screen looks like a web
  * app, not a mobile app"). Instead of a stack of bordered boxes:
- *  - a teal header that carries the greeting and the shift (big live timer, roster line, progress,
- *    "Swipe to check in / out" — a deliberate gesture, as attendance apps do)
+ *  - a teal header that carries the greeting and today's rostered shift (name, timing, live progress).
+ *    Owner 2026-11-23: no swipe to check in / break on the home — the roster is the shift, so the
+ *    header only shows the current shift and its timing.
  *  - one floating stats strip over the header edge (Overdue · Open · Closed today)
+ *  - "Assigned to me" right under the stats (owner 2026-11-23: the MST's tickets come first)
  *  - round icon actions without boxes (wallet-app style)
- *  - plain list rows with a coloured priority bar
  * Data / actions only from what the server supports (audit 2026-11-23):
- *  - GET /api/dashboard/mst-home; duty: POST /api/users/shift-status; break: the live-alert "On break"
+ *  - GET /api/dashboard/mst-home (shift = staff_rosters + shift_configurations)
  *  - raise ticket: TicketCreateModal (web flow: describe it, AI picks the category)
  * Not built yet (owner decisions pending): SOS, reading schedule, roster tab, project work, check-in selfie.
  */
@@ -18,21 +19,16 @@ import { setStatusBarStyle } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bell, Plus, Coffee, Ticket, ScanLine, Zap, Gauge, Droplet, ListChecks, Package, Tag, ChevronRight, CircleCheck } from 'lucide-react-native';
+import { Bell, Plus, Ticket, ScanLine, Zap, Gauge, Droplet, ListChecks, Package, Tag, ChevronRight, CircleCheck } from 'lucide-react-native';
 import { OC, OF } from '@/components/ops/theme';
 import { SkeletonBar } from '@/components/ops/primitives';
 import Tap from '@/components/ui/Tap';
-import SwipeToConfirm from '@/components/ui/SwipeToConfirm';
 import { useAuth } from '@/hooks/useAuth';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { serverApi } from '@/lib/serverApi';
-import { toast } from '@/lib/toast';
-import { haptics } from '@/lib/haptics';
 import { getUnreadCount } from '@/services/notificationService';
 import { TicketCreateModal } from '@/components/tickets/TicketCreateModal';
 import NotificationModal from '@/components/notifications/NotificationModal';
-import { useAlertSettings } from '@/lib/liveTickets/settings';
-import { syncLiveTickets } from '@/lib/liveTickets/sync';
 import { markHomeReady } from '@/lib/startup';
 import { OPS_NAV_HEIGHT } from '@/components/ops/OpsBottomNav';
 
@@ -50,6 +46,7 @@ export const mstHomeKey = (propertyId: string) => ['mst-home', propertyId] as co
 
 const SKILL_LABEL: Record<string, string> = { technical: 'Technical', plumbing: 'Plumbing', vendor: 'Vendor', soft_services: 'Soft services' };
 const HERO = ['#1D4E56', '#2C6670'] as const;
+const STATUS_LABEL: Record<string, string> = { in_progress: 'In progress', work_started: 'Work started', paused: 'Paused', blocked: 'Blocked', waitlist: 'Waitlist' };
 const PRIORITY_BAR: Record<string, string> = { critical: '#DC2626', urgent: '#DC2626', high: '#F59E0B', medium: '#3B82F6', low: '#94A3B8' };
 
 function greeting(d = new Date()) {
@@ -82,8 +79,6 @@ export default function MstHome({ propertyId }: { propertyId: string }) {
   const qc = useQueryClient();
   const { user, membership } = useAuth();
   const orgId = membership?.org_id ?? '';
-  const [alerts, setAlerts] = useAlertSettings();
-  const [busy, setBusy] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
 
@@ -117,34 +112,9 @@ export default function MstHome({ propertyId }: { propertyId: string }) {
 
   const go = (path: string) => router.push(path as any);
   const pid = propertyId;
-  const onBreak = !!alerts.paused;
-  const onDuty = !!d?.shift.onDuty;
-
-  const setDuty = useCallback(
-    async (next: boolean) => {
-      if (busy) return;
-      setBusy(true);
-      qc.setQueryData(mstHomeKey(pid), (old: MstHomeData | undefined) => (old ? { ...old, shift: { ...old.shift, onDuty: next, since: next ? new Date().toISOString() : null } } : old));
-      try {
-        const res = await serverApi.post(`/api/users/shift-status?propertyId=${pid}`, { is_checked_in: next });
-        if ((res as any)?.error) throw new Error((res as any).error.message);
-        if (!next && onBreak) setAlerts({ paused: false, pausedAt: null });
-        toast.success(next ? 'You are on duty' : 'You are off duty', next ? 'New tickets can be assigned to you.' : 'You will not get new tickets.');
-      } catch (e) {
-        toast.fromError(e, 'Could not change your duty status.');
-      } finally {
-        setBusy(false);
-        qc.invalidateQueries({ queryKey: mstHomeKey(pid) });
-      }
-    },
-    [busy, pid, qc, onBreak, setAlerts],
-  );
-
-  const setBreak = (next: boolean) => {
-    haptics.select();
-    setAlerts({ paused: next, pausedAt: next ? new Date().toISOString() : null });
-    setTimeout(() => void syncLiveTickets(user?.id, [pid], true), 50);
-  };
+  // Green dot while the rostered shift is running (no check-in on the home any more).
+  const win = d?.shift.rostered?.working ? shiftWindow(d.shift.rostered, Date.now()) : null;
+  const onShift = !!win && Date.now() >= win.start && Date.now() <= win.end;
 
   const skill = d?.me.skills?.[0];
   const name = d?.me.name || user?.full_name || 'there';
@@ -190,7 +160,7 @@ export default function MstHome({ propertyId }: { propertyId: string }) {
                   <Text style={s.avatarText}>{initials}</Text>
                 </View>
               )}
-              <View style={[s.dot, { backgroundColor: onDuty ? (onBreak ? '#60A5FA' : '#34D399') : '#9CA3AF' }]} />
+              <View style={[s.dot, { backgroundColor: onShift ? '#34D399' : '#9CA3AF' }]} />
             </View>
             <View style={{ flex: 1, marginLeft: 12 }}>
               <Text style={s.hello}>{greeting()}</Text>
@@ -214,16 +184,7 @@ export default function MstHome({ propertyId }: { propertyId: string }) {
               <SkeletonBar width="65%" height={34} style={{ backgroundColor: 'rgba(255,255,255,0.2)' }} />
             </View>
           ) : (
-            <ShiftHero
-              shift={d.shift}
-              onBreak={onDuty && onBreak}
-              breakSince={alerts.pausedAt ?? null}
-              busy={busy}
-              onCheckIn={() => setDuty(true)}
-              onCheckOut={() => setDuty(false)}
-              onBreakStart={() => setBreak(true)}
-              onBreakEnd={() => setBreak(false)}
-            />
+            <ShiftHero rostered={d.shift.rostered} />
           )}
         </LinearGradient>
 
@@ -234,6 +195,58 @@ export default function MstHome({ propertyId }: { propertyId: string }) {
           <Stat label="Open" value={d?.counts.open} color="#D97706" onPress={() => go(`/property/${pid}/tickets?filter=mine`)} />
           <View style={s.statLine} />
           <Stat label="Closed today" value={d?.counts.closedToday} color="#059669" onPress={() => go(`/property/${pid}/tickets?filter=closed`)} />
+        </View>
+
+        {/* ── Assigned to me: first thing under the stats ─────────────────── */}
+        <View style={[s.section, { marginTop: 22 }]}>
+          <View style={s.sectionHead}>
+            <Text style={s.sectionTitle}>Assigned to me</Text>
+            {d && d.counts.open > 0 ? (
+              <Tap onPress={() => go(`/property/${pid}/tickets?filter=mine`)} hitSlop={8}>
+                <Text style={s.link}>See all {d.counts.open}</Text>
+              </Tap>
+            ) : null}
+          </View>
+          <View style={s.list}>
+            {!d ? (
+              <View style={{ padding: 16, gap: 12 }}>
+                <SkeletonBar />
+                <SkeletonBar width="70%" />
+              </View>
+            ) : d.assigned.length === 0 ? (
+              <View style={s.empty}>
+                <View style={s.emptyIcon}>
+                  <CircleCheck size={22} color="#059669" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.emptyTitle}>All clear</Text>
+                  <Text style={s.emptySub}>Nothing is assigned to you right now.</Text>
+                </View>
+              </View>
+            ) : (
+              d.assigned.map((t, i) => {
+                const sla = slaText(t.slaDeadline);
+                const bar = t.reopened ? '#DC2626' : PRIORITY_BAR[t.priority] ?? '#94A3B8';
+                const right = t.reopened ? 'Redo' : sla?.text ?? '';
+                return (
+                  <Tap key={t.id} onPress={() => go(`/property/${pid}/tickets/${t.id}`)} style={[s.row, i > 0 && s.rowLine]} accessibilityLabel={`${t.title}, ${t.reopened ? 'reopened' : t.priority}${right ? `, ${right}` : ''}`}>
+                    <View style={[s.rowBar, { backgroundColor: bar }]} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.rowTitle} numberOfLines={1}>{t.title}</Text>
+                      <Text style={s.rowSub} numberOfLines={1}>
+                        {[t.reopened ? 'Reopened' : t.priority === 'urgent' ? 'Critical' : t.priority.charAt(0).toUpperCase() + t.priority.slice(1), STATUS_LABEL[t.status], t.number, t.floor != null && t.floor !== '' ? `Floor ${t.floor}` : null].filter(Boolean).join(' · ')}
+                      </Text>
+                    </View>
+                    {right ? (
+                      <View style={[s.timePill, (t.reopened || sla?.late) && s.timePillLate]}>
+                        <Text style={[s.timeText, (t.reopened || sla?.late) && { color: '#DC2626' }]}>{right}</Text>
+                      </View>
+                    ) : null}
+                  </Tap>
+                );
+              })
+            )}
+          </View>
         </View>
 
         {/* ── Quick actions: round icons, no boxes ────────────────────────── */}
@@ -271,58 +284,6 @@ export default function MstHome({ propertyId }: { propertyId: string }) {
             ) : null}
           </View>
         ) : null}
-
-        {/* ── Assigned to me: plain rows with a priority bar ─────────────── */}
-        <View style={s.section}>
-          <View style={s.sectionHead}>
-            <Text style={s.sectionTitle}>Assigned to me</Text>
-            {d && d.counts.open > 0 ? (
-              <Tap onPress={() => go(`/property/${pid}/tickets?filter=mine`)} hitSlop={8}>
-                <Text style={s.link}>See all {d.counts.open}</Text>
-              </Tap>
-            ) : null}
-          </View>
-          <View style={s.list}>
-            {!d ? (
-              <View style={{ padding: 16, gap: 12 }}>
-                <SkeletonBar />
-                <SkeletonBar width="70%" />
-              </View>
-            ) : d.assigned.length === 0 ? (
-              <View style={s.empty}>
-                <View style={s.emptyIcon}>
-                  <CircleCheck size={22} color="#059669" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.emptyTitle}>All clear</Text>
-                  <Text style={s.emptySub}>Nothing is assigned to you right now.</Text>
-                </View>
-              </View>
-            ) : (
-              d.assigned.map((t, i) => {
-                const sla = slaText(t.slaDeadline);
-                const bar = t.reopened ? '#DC2626' : PRIORITY_BAR[t.priority] ?? '#94A3B8';
-                const right = t.reopened ? 'Redo' : sla?.text ?? '';
-                return (
-                  <Tap key={t.id} onPress={() => go(`/property/${pid}/tickets/${t.id}`)} style={[s.row, i > 0 && s.rowLine]} accessibilityLabel={`${t.title}, ${t.reopened ? 'reopened' : t.priority}${right ? `, ${right}` : ''}`}>
-                    <View style={[s.rowBar, { backgroundColor: bar }]} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={s.rowTitle} numberOfLines={1}>{t.title}</Text>
-                      <Text style={s.rowSub} numberOfLines={1}>
-                        {[t.reopened ? 'Reopened' : t.priority === 'urgent' ? 'Critical' : t.priority.charAt(0).toUpperCase() + t.priority.slice(1), t.number, t.floor != null && t.floor !== '' ? `Floor ${t.floor}` : null].filter(Boolean).join(' · ')}
-                      </Text>
-                    </View>
-                    {right ? (
-                      <View style={[s.timePill, (t.reopened || sla?.late) && s.timePillLate]}>
-                        <Text style={[s.timeText, (t.reopened || sla?.late) && { color: '#DC2626' }]}>{right}</Text>
-                      </View>
-                    ) : null}
-                  </Tap>
-                );
-              })
-            )}
-          </View>
-        </View>
       </ScrollView>
 
       {/* Solid strip behind the status bar, so scrolled content never runs under the clock. */}
@@ -392,12 +353,6 @@ function shiftWindow(r: Shift['rostered'], now: number): { start: number; end: n
   return { start, end };
 }
 
-const pad = (n: number) => String(n).padStart(2, '0');
-/** 4:12:05 */
-function stopwatch(ms: number) {
-  const t = Math.max(0, Math.floor(ms / 1000));
-  return `${Math.floor(t / 3600)}:${pad(Math.floor((t % 3600) / 60))}:${pad(t % 60)}`;
-}
 /** 2h 10m · 25m · 45s */
 function span(ms: number) {
   const m = Math.max(0, Math.round(ms / 60000));
@@ -406,94 +361,41 @@ function span(ms: number) {
   return `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}`;
 }
 
-function ShiftHero({
-  shift,
-  onBreak,
-  breakSince,
-  busy,
-  onCheckIn,
-  onCheckOut,
-  onBreakStart,
-  onBreakEnd,
-}: {
-  shift: Shift;
-  onBreak: boolean;
-  breakSince: string | null;
-  busy: boolean;
-  onCheckIn: () => void;
-  onCheckOut: () => void;
-  onBreakStart: () => void;
-  onBreakEnd: () => void;
-}) {
-  const now = useNow(1000);
-  const r = shift.rostered;
+/** Today's rostered shift: name, timing and how far into it we are. Read-only — no check-in here. */
+function ShiftHero({ rostered: r }: { rostered: Shift['rostered'] }) {
+  const now = useNow(30_000);
   const win = r && r.working ? shiftWindow(r, now) : null;
-  const rosterLine = r
-    ? r.working
-      ? `${r.name ?? 'Shift'} · ${rosterTime(r.start) ?? '—'} – ${rosterTime(r.end) ?? '—'}`
-      : `${r.name ?? 'Off'} today`
-    : 'No shift on your roster today';
-  const since = shift.since ? new Date(shift.since).getTime() : null;
-  const progress = win ? Math.min(1, Math.max(0, (now - win.start) / (win.end - win.start))) : null;
+  const timing = win ? `${rosterTime(r!.start) ?? '—'} – ${rosterTime(r!.end) ?? '—'}` : null;
+  const before = !!win && now < win.start;
   const over = !!win && now > win.end;
-  const leftText = win ? (over ? `Overtime ${span(now - win.end)}` : now < win.start ? `Starts in ${span(win.start - now)}` : `${span(win.end - now)} left`) : null;
+  const progress = win && !before ? Math.min(1, (now - win.start) / (win.end - win.start)) : null;
 
-  let label: string;
-  let big: string;
-  let note: string | null = null;
-  if (onBreak) {
-    const b = breakSince ? new Date(breakSince).getTime() : now;
-    label = `On break since ${clock(breakSince) ?? 'now'}`;
-    big = stopwatch(now - b);
-    note = 'New tickets wait as quiet notifications';
-  } else if (shift.onDuty) {
-    label = since ? `On duty since ${clock(shift.since)}` : 'On duty';
-    big = since ? stopwatch(now - since) : '—';
-    if (win && since && since > win.start + 60_000) note = `Checked in ${span(since - win.start)} late`;
-  } else {
-    const before = !!win && now < win.start;
-    const during = !!win && now >= win.start && now <= win.end;
-    label = before ? 'Your shift starts' : 'Shift status';
-    big = !r ? 'Off duty' : !r.working ? 'Day off' : before ? `In ${span(win!.start - now)}` : during ? 'Not checked in' : 'Shift over';
-    if (during) note = `Late by ${span(now - win!.start)}`;
-  }
+  const label = !r ? 'Today' : !r.working ? 'Today' : `${r.name ?? 'Shift'}${r.date && win && new Date(win.start).getDate() !== new Date(now).getDate() ? ' · since yesterday' : ''}`;
+  const big = !r ? 'No shift today' : !r.working ? `${r.name ?? 'Day'} off` : timing!;
+  const status = !r
+    ? 'Nothing on your roster for today'
+    : !r.working
+      ? 'Enjoy your day off'
+      : before
+        ? `Starts in ${span(win!.start - now)}`
+        : over
+          ? 'Shift over'
+          : `On shift · ${span(win!.end - now)} left`;
 
   return (
     <View style={{ marginTop: 18 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        {onBreak ? <Coffee size={14} color="rgba(255,255,255,0.85)" style={{ marginRight: 6 }} /> : null}
-        <Text style={s.heroLabel}>{label}</Text>
-      </View>
-      <Text style={[s.heroBig, big.length > 9 && { fontSize: 30 }]} accessibilityLabel={label}>{big}</Text>
-      {note ? <Text style={[s.heroNote, /late|Late/.test(note) && { color: '#FECACA' }]}>{note}</Text> : null}
-
+      <Text style={s.heroLabel}>{label}</Text>
+      <Text style={[s.heroBig, big.length > 14 && { fontSize: 32, lineHeight: 40 }]} accessibilityLabel={`${label}: ${big}`}>{big}</Text>
       <View style={s.rosterRow}>
-        <Text style={s.rosterText} numberOfLines={1}>{rosterLine}</Text>
-        {leftText ? <Text style={[s.rosterRight, over && { color: '#FDE68A' }]}>{leftText}</Text> : null}
+        <View style={[s.statusDot, { backgroundColor: win && !before && !over ? '#34D399' : 'rgba(255,255,255,0.5)' }]} />
+        <Text style={s.rosterText} numberOfLines={1}>{status}</Text>
+        {progress != null && !over ? <Text style={s.rosterRight}>{Math.round(progress * 100)}%</Text> : null}
       </View>
       {progress != null ? (
         <View style={s.track}>
-          <View style={[s.trackFill, { width: `${Math.round(progress * 100)}%`, backgroundColor: over ? '#FBBF24' : '#FFFFFF' }]} />
+          <View style={[s.trackFill, { width: `${Math.round(progress * 100)}%` }]} />
         </View>
       ) : null}
-
-      <View style={{ marginTop: 16, gap: 10 }}>
-        {onBreak ? (
-          <Tap onPress={onBreakEnd} style={s.pillLight} accessibilityRole="button">
-            <Text style={s.pillLightText}>End break</Text>
-          </Tap>
-        ) : shift.onDuty ? (
-          <>
-            <SwipeToConfirm label="Swipe to check out" onConfirm={onCheckOut} busy={busy} />
-            <Tap onPress={onBreakStart} style={s.pillGhost} accessibilityRole="button">
-              <Coffee size={16} color="#FFFFFF" />
-              <Text style={s.pillGhostText}>Take a break</Text>
-            </Tap>
-          </>
-        ) : (
-          <SwipeToConfirm label="Swipe to check in" onConfirm={onCheckIn} busy={busy} />
-        )}
-      </View>
     </View>
   );
 }
@@ -536,16 +438,12 @@ const s = StyleSheet.create({
   roleText: { fontFamily: 'Urbanist-SemiBold', fontSize: 12, color: '#FFFFFF' },
   heroLabel: { fontFamily: 'Urbanist-SemiBold', fontSize: 14, color: 'rgba(255,255,255,0.85)' },
   heroBig: { fontFamily: OF.display, fontSize: 42, lineHeight: 50, color: '#FFFFFF', marginTop: 2, letterSpacing: 0.5, fontVariant: ['tabular-nums'] },
-  heroNote: { fontFamily: 'Urbanist-SemiBold', fontSize: 13, color: 'rgba(255,255,255,0.8)', marginTop: 2 },
   rosterRow: { flexDirection: 'row', alignItems: 'center', marginTop: 14 },
   rosterText: { flex: 1, fontFamily: 'Urbanist-SemiBold', fontSize: 13, color: 'rgba(255,255,255,0.9)' },
   rosterRight: { fontFamily: 'Urbanist-Bold', fontSize: 13, color: '#FFFFFF', marginLeft: 8 },
   track: { height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.22)', marginTop: 8, overflow: 'hidden' },
-  trackFill: { height: 6, borderRadius: 3 },
-  pillLight: { height: 52, borderRadius: 26, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
-  pillLightText: { fontFamily: 'Urbanist-Bold', fontSize: 16, color: '#1D4ED8' },
-  pillGhost: { height: 46, borderRadius: 23, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.35)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  pillGhostText: { fontFamily: 'Urbanist-Bold', fontSize: 15, color: '#FFFFFF' },
+  trackFill: { height: 6, borderRadius: 3, backgroundColor: '#FFFFFF' },
+  statusDot: { width: 8, height: 8, borderRadius: 4, marginRight: 8 },
   stats: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -564,7 +462,7 @@ const s = StyleSheet.create({
   statValue: { fontFamily: OF.display, fontSize: 26, lineHeight: 32 },
   statLabel: { fontFamily: 'Urbanist-SemiBold', fontSize: 12, color: OC.textMuted, marginTop: 1 },
   statLine: { width: StyleSheet.hairlineWidth, height: 34, backgroundColor: '#E5E7EB' },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 12, marginTop: 22 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 12, marginTop: 24 },
   action: { width: '25%', alignItems: 'center', marginBottom: 18 },
   actionIcon: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
   actionText: { fontFamily: 'Urbanist-SemiBold', fontSize: 12.5, color: OC.text, marginTop: 7 },
