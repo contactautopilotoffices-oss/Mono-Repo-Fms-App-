@@ -43,7 +43,7 @@ import { haptics } from '@/lib/haptics';
 import { friendlyError } from '@/lib/errors';
 import { isHrNavRole } from '@/utils/roleNavFilter';
 import { mmkvAsyncStorage } from '@/utils/storage';
-import { requestSplash } from '@/lib/startup';
+import { requestSignInLoader } from '@/lib/startup';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming, Easing, interpolateColor, interpolate, Extrapolation } from 'react-native-reanimated';
 
 // ─── Zod schema ───────────────────────────────────────────────────────────────
@@ -437,8 +437,8 @@ export default function LoginScreen() {
       const { data: { user: authUser }, error: signInError } = await signIn(email, values.password);
       if (signInError || !authUser) throw new Error(signInError || 'Login failed');
       mmkvAsyncStorage.setItem(LAST_EMAIL_KEY, email).catch(() => {});
-      // Splash while access and the home load (owner: no blank screen after Sign in).
-      requestSplash();
+      // Sign-in loader (not the splash again — owner 2026-11-23) while access and the home load.
+      requestSignInLoader((authUser as any).full_name ?? (authUser as any).name ?? null);
 
       await resolveAndRedirect(authUser.id);
     } catch (err: any) {

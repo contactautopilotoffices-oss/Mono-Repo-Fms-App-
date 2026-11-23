@@ -15,7 +15,7 @@ import { usePushNotifications } from '@/hooks/usePushNotifications';
 import NotificationBanner from '@/components/notifications/NotificationBanner';
 import { PersistGate } from '@/components/PersistGate';
 import { perfMark } from '@/lib/perf';
-import { markStartupDone, useHomeReady, onSplashRequest } from '@/lib/startup';
+import { markStartupDone, useHomeReady, onSplashRequest, onSignInLoaderRequest, type SignInLoaderInfo } from '@/lib/startup';
 import { isOpsHomeRole, isPropertyAdminHome } from '@/hooks/useOpsDashboard';
 perfMark('layout module loaded');
 import { focusManager, onlineManager } from '@tanstack/react-query';
@@ -29,6 +29,7 @@ import LiveTicketsHost from '@/components/liveTickets/LiveTicketsHost';
 // Every Alert.alert in the app uses the app-styled dialog (audit 2026-11-20).
 installAppDialog();
 import { AnimatedSplash } from '@/components/splash/AnimatedSplash';
+import { SignInLoader } from '@/components/splash/SignInLoader';
 import { useAuth } from '@/hooks/useAuth';
 import '@/utils/fontScaling';
 import { showNetworkErrorToast } from '@/utils/networkToast';
@@ -300,6 +301,10 @@ function AppContent({
   // screen, while access and the home's numbers load.
   useEffect(() => onSplashRequest(() => setSplashAnimationComplete(false)), [setSplashAnimationComplete]);
 
+  // Email sign-in and OAuth show the sign-in loader instead (owner 2026-11-23: not the splash again).
+  const [signInLoader, setSignInLoader] = useState<SignInLoaderInfo | null>(null);
+  const hideSignInLoader = useCallback(() => setSignInLoader(null), []);
+
   // The splash also waits for the home's data (Ops home roles), at most HOME_WAIT_MS, so a slow network
   // shows the splash and then the skeletons — never an endless splash.
   const HOME_WAIT_MS = 4500;
@@ -309,12 +314,23 @@ function AppContent({
     !!membership &&
     (isOpsHomeRole(membership) || isPropertyAdminHome(membership) || (membership.properties ?? []).some((p: any) => String(p.role || '').toLowerCase() === 'mst'));
   const [homeWaitOver, setHomeWaitOver] = useState(false);
+  // Reset the time limit in the same render as the loader opens; a limit left over from start-up would
+  // otherwise count as "done" and close the loader at once.
+  useEffect(
+    () =>
+      onSignInLoaderRequest((info) => {
+        setHomeWaitOver(false);
+        setSignInLoader(info);
+      }),
+    [],
+  );
+  const waiting = showAnimatedSplash || !!signInLoader;
   useEffect(() => {
-    if (!showAnimatedSplash) return;
+    if (!waiting) return;
     setHomeWaitOver(false);
     const t = setTimeout(() => setHomeWaitOver(true), HOME_WAIT_MS);
     return () => clearTimeout(t);
-  }, [showAnimatedSplash]);
+  }, [waiting]);
   const homeGate = !waitsForHome || homeReady || homeWaitOver;
 
   // Splash stays until fonts, hydration, and auth/membership are all resolved
@@ -347,6 +363,9 @@ function AppContent({
           onAnimationComplete={handleAnimatedSplashComplete}
         />
       )}
+      {signInLoader && !showAnimatedSplash ? (
+        <SignInLoader name={signInLoader.name} done={startupComplete} onHidden={hideSignInLoader} />
+      ) : null}
     </>
   );
 }

@@ -15,7 +15,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, RefreshControl, Image, AppState } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { setStatusBarStyle } from 'expo-status-bar';
+import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
@@ -82,11 +82,13 @@ export default function MstHome({ propertyId }: { propertyId: string }) {
   const [createOpen, setCreateOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
 
-  // White status-bar icons on the teal header, only while this screen is in front.
+  // White status-bar icons on the teal header, only while this screen is in front. A <StatusBar> element
+  // (not setStatusBarStyle) so the root layout's dark StatusBar cannot override it on its next render.
+  const [focused, setFocused] = useState(false);
   useFocusEffect(
     useCallback(() => {
-      setStatusBarStyle('light');
-      return () => setStatusBarStyle('dark');
+      setFocused(true);
+      return () => setFocused(false);
     }, []),
   );
 
@@ -286,6 +288,7 @@ export default function MstHome({ propertyId }: { propertyId: string }) {
         ) : null}
       </ScrollView>
 
+      {focused ? <StatusBar style="light" /> : null}
       {/* Solid strip behind the status bar, so scrolled content never runs under the clock. */}
       <View pointerEvents="none" style={[s.statusStrip, { height: insets.top }]} />
 

@@ -19,7 +19,7 @@ import { fetchApprovalStatus } from '@/services/userService';
 import { isAwaitingApproval } from '@/types/membership';
 import { friendlyError } from '@/lib/errors';
 import { isHrNavRole } from '@/utils/roleNavFilter';
-import { requestSplash } from '@/lib/startup';
+import { requestSignInLoader } from '@/lib/startup';
 
 // Configure WebBrowser to complete the OAuth session
 WebBrowser.maybeCompleteAuthSession();
@@ -145,8 +145,8 @@ export default function OAuthCallback() {
         }
 
         console.log('[OAuth Callback] Success! User:', sessionUser.id);
-        // Brand splash while the account and the home load (lib/startup), instead of status text + a blank screen.
-        requestSplash();
+        // Sign-in loader while the account and the home load (lib/startup), instead of status text + a blank screen.
+        requestSignInLoader(sessionUser.user_metadata?.full_name ?? sessionUser.user_metadata?.name ?? null);
 
         if (isMounted) setStatus('Setting up your account...');
 

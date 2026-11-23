@@ -90,3 +90,25 @@ export function onSplashRequest(fn: () => void): () => void {
     splashListeners.delete(fn);
   };
 }
+
+/* ---------------------------------------------------------------- sign-in loader */
+// Owner 2026-11-23: after tapping Sign in, show a sign-in loader instead of replaying the brand splash.
+// Same wait as the splash: until the next home has its data (markHomeReady), or the time limit.
+
+export type SignInLoaderInfo = { name: string | null };
+const signInListeners = new Set<(info: SignInLoaderInfo) => void>();
+
+/** Show the sign-in loader (after signing in) until the next home has its data. */
+export function requestSignInLoader(name?: string | null) {
+  homeReady = false;
+  for (const l of [...homeListeners]) l();
+  const info = { name: name?.trim() ? name.trim() : null };
+  for (const l of [...signInListeners]) l(info);
+}
+
+export function onSignInLoaderRequest(fn: (info: SignInLoaderInfo) => void): () => void {
+  signInListeners.add(fn);
+  return () => {
+    signInListeners.delete(fn);
+  };
+}
