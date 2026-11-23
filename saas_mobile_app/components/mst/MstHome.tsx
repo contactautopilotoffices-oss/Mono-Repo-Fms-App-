@@ -8,7 +8,7 @@
  * ("due at 2:00 PM"), roster tab, My project work, check-in selfie / location.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, RefreshControl, Image } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, RefreshControl, Image, AppState } from 'react-native';
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -36,7 +36,7 @@ type Reading = { id: string; name: string; logged: boolean };
 type Assigned = { id: string; title: string; priority: string; status: string; number: string | null; floor: string | number | null; slaDeadline: string | null; overdue: boolean; reopened: boolean };
 type MstHomeData = {
   me: { name: string | null; photo: string | null; skills: string[] };
-  shift: { onDuty: boolean; since: string | null; rostered: { name: string | null; start: string | null; end: string | null; working: boolean } | null };
+  shift: { onDuty: boolean; since: string | null; rostered: { name: string | null; start: string | null; end: string | null; working: boolean; date?: string } | null };
   counts: { overdue: number; open: number; closedToday: number; avgHoursToday: number | null };
   assigned: Assigned[];
   readings: { electricity: Reading[]; diesel: Reading[]; water: Reading[] };
@@ -136,10 +136,6 @@ export default function MstHome({ propertyId }: { propertyId: string }) {
   const skill = d?.me.skills?.[0];
   const name = d?.me.name || user?.full_name || 'there';
   const initials = name.split(/\s+/).map((w) => w[0]).filter(Boolean).slice(0, 2).join('').toUpperCase();
-  const rostered = d?.shift.rostered;
-  const shiftLine = rostered?.name
-    ? `${rostered.name}${rosterTime(rostered.end) ? ` · ends ${rosterTime(rostered.end)}` : ''}`
-    : null;
 
   const readings = useMemo(() => {
     const r = d?.readings;
@@ -188,61 +184,21 @@ export default function MstHome({ propertyId }: { propertyId: string }) {
           </Tap>
         </View>
 
-        {/* Shift card */}
+        {/* Shift card: roster times + live counters (attendance-app style, owner 2026-11-23) */}
         <View style={{ paddingHorizontal: 20, marginTop: 16 }}>
           {!d ? (
             <View style={[s.shift, { backgroundColor: '#DCE5E8' }]}><SkeletonBar width="50%" /><SkeletonBar width="80%" height={22} style={{ marginTop: 10 }} /></View>
-          ) : onDuty && onBreak ? (
-            <LinearGradient colors={['#3B82F6', '#2563EB']} style={s.shift}>
-              <View style={s.shiftTop}>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.shiftLabel}>On break</Text>
-                  <Text style={s.shiftTitle}>Since {clock(alerts.pausedAt) ?? 'now'}</Text>
-                  <Text style={s.shiftSub}>New tickets wait as quiet notifications.</Text>
-                </View>
-                <View style={s.shiftIcon}><Coffee size={22} color="#fff" /></View>
-              </View>
-              <Tap onPress={() => setBreak(false)} style={[s.shiftBtn, s.shiftBtnLight]} accessibilityRole="button">
-                <Text style={[s.shiftBtnText, { color: '#1D4ED8' }]}>End break</Text>
-              </Tap>
-            </LinearGradient>
-          ) : onDuty ? (
-            <LinearGradient colors={['#7D9CA3', '#5E7F86']} style={s.shift}>
-              <View style={s.shiftTop}>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.shiftLabel}>Shift status</Text>
-                  <Text style={s.shiftTitle}>On duty{d.shift.since ? ` since ${clock(d.shift.since)}` : ''}</Text>
-                  {shiftLine ? <Text style={s.shiftSub}>{shiftLine}</Text> : null}
-                </View>
-                <View style={s.shiftIcon}><Clock size={22} color="#fff" /></View>
-              </View>
-              <View style={{ flexDirection: 'row', gap: 12 }}>
-                <Tap onPress={() => setBreak(true)} style={[s.shiftBtn, s.shiftBtnLight, { flex: 1 }]} accessibilityRole="button">
-                  <Text style={[s.shiftBtnText, { color: OC.text }]}>Take a break</Text>
-                </Tap>
-                <Tap onPress={() => setDuty(false)} disabled={busy} style={[s.shiftBtn, s.shiftBtnDark, { flex: 1 }]} accessibilityRole="button">
-                  <Text style={s.shiftBtnText}>{busy ? 'Saving…' : 'Check out'}</Text>
-                </Tap>
-              </View>
-            </LinearGradient>
           ) : (
-            <View style={[s.shift, { backgroundColor: '#FFFFFF' }, shadowCard]}>
-              <View style={s.shiftTop}>
-                <View style={{ flex: 1 }}>
-                  <Text style={[s.shiftLabel, { color: OC.textMuted }]}>Shift status</Text>
-                  <Text style={[s.shiftTitle, { color: OC.text }]}>You are off duty</Text>
-                  <Text style={[s.shiftSub, { color: OC.textMuted }]}>
-                    {rostered?.name
-                      ? `${rostered.name}${rosterTime(rostered.start) ? ` · ${rosterTime(rostered.start)} to ${rosterTime(rostered.end) ?? '—'}` : ''}`
-                      : 'Check in to get new tickets.'}
-                  </Text>
-                </View>
-                <View style={[s.shiftIcon, { backgroundColor: '#EEF2F4' }]}><LogIn size={22} color={OC.navy} /></View>
-              </View>
-              <Tap onPress={() => setDuty(true)} disabled={busy} style={[s.shiftBtn, { backgroundColor: OC.navy }]} accessibilityRole="button">
-                <Text style={s.shiftBtnText}>{busy ? 'Saving…' : 'Check in'}</Text>
-              </Tap>
-            </View>
+            <ShiftCard
+              shift={d.shift}
+              onBreak={onDuty && onBreak}
+              breakSince={alerts.pausedAt ?? null}
+              busy={busy}
+              onCheckIn={() => setDuty(true)}
+              onCheckOut={() => setDuty(false)}
+              onBreakStart={() => setBreak(true)}
+              onBreakEnd={() => setBreak(false)}
+            />
           )}
         </View>
 
@@ -361,6 +317,207 @@ export default function MstHome({ propertyId }: { propertyId: string }) {
   );
 }
 
+/* ------------------------------------------------------------------ shift card with live counters */
+
+type Shift = MstHomeData['shift'];
+
+/** Ticks every `ms` while the app is in front (no work in the background). */
+function useNow(ms = 1000) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    let t: ReturnType<typeof setInterval> | null = setInterval(() => setNow(Date.now()), ms);
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') {
+        setNow(Date.now());
+        if (!t) t = setInterval(() => setNow(Date.now()), ms);
+      } else if (t) {
+        clearInterval(t);
+        t = null;
+      }
+    });
+    return () => {
+      if (t) clearInterval(t);
+      sub.remove();
+    };
+  }, [ms]);
+  return now;
+}
+
+/** The rostered window on its roster date (local time); an end before the start runs past midnight. */
+function shiftWindow(r: Shift['rostered'], now: number): { start: number; end: number } | null {
+  if (!r?.start || !r?.end) return null;
+  const base = r.date ? new Date(`${r.date}T00:00:00`) : new Date(now);
+  const at = (t: string) => {
+    const [h, m] = t.split(':').map(Number);
+    const d = new Date(base);
+    d.setHours(h || 0, m || 0, 0, 0);
+    return d.getTime();
+  };
+  const start = at(r.start);
+  let end = at(r.end);
+  if (end <= start) end += 24 * 3_600_000;
+  return { start, end };
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+/** 4:12:05 */
+function stopwatch(ms: number) {
+  const t = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(t / 3600)}:${pad(Math.floor((t % 3600) / 60))}:${pad(t % 60)}`;
+}
+/** 2h 10m · 25m · 45s */
+function span(ms: number) {
+  const m = Math.max(0, Math.round(ms / 60000));
+  if (m < 1) return `${Math.max(0, Math.round(ms / 1000))}s`;
+  if (m < 60) return `${m}m`;
+  return `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}`;
+}
+
+function ShiftCard({
+  shift,
+  onBreak,
+  breakSince,
+  busy,
+  onCheckIn,
+  onCheckOut,
+  onBreakStart,
+  onBreakEnd,
+}: {
+  shift: Shift;
+  onBreak: boolean;
+  breakSince: string | null;
+  busy: boolean;
+  onCheckIn: () => void;
+  onCheckOut: () => void;
+  onBreakStart: () => void;
+  onBreakEnd: () => void;
+}) {
+  const now = useNow(1000);
+  const r = shift.rostered;
+  const win = r && r.working ? shiftWindow(r, now) : null;
+  const rosterLine = r
+    ? r.working
+      ? `${r.name ?? 'Shift'} · ${rosterTime(r.start) ?? '—'} – ${rosterTime(r.end) ?? '—'}`
+      : `${r.name ?? 'Off'} today`
+    : 'No shift on your roster today';
+  const since = shift.since ? new Date(shift.since).getTime() : null;
+
+  // Progress through the rostered shift (on duty / on break).
+  const progress = win ? Math.min(1, Math.max(0, (now - win.start) / (win.end - win.start))) : null;
+  const leftText = win
+    ? now > win.end
+      ? `Overtime ${span(now - win.end)}`
+      : now < win.start
+        ? `Starts in ${span(win.start - now)}`
+        : `${span(win.end - now)} left`
+    : null;
+  const lateIn = win && since && since > win.start + 60_000 ? span(since - win.start) : null;
+
+  if (onBreak) {
+    const b = breakSince ? new Date(breakSince).getTime() : now;
+    return (
+      <LinearGradient colors={['#3B82F6', '#2563EB']} style={s.shift}>
+        <View style={s.shiftTop}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.shiftLabel}>On break · started {clock(breakSince) ?? 'now'}</Text>
+            <Text style={s.timer}>{stopwatch(now - b)}</Text>
+            <Text style={s.shiftSub}>New tickets wait as quiet notifications.</Text>
+          </View>
+          <View style={s.shiftIcon}>
+            <Coffee size={22} color="#fff" />
+          </View>
+        </View>
+        <ShiftProgress line={rosterLine} progress={progress} right={leftText} light />
+        <Tap onPress={onBreakEnd} style={[s.shiftBtn, s.shiftBtnLight]} accessibilityRole="button">
+          <Text style={[s.shiftBtnText, { color: '#1D4ED8' }]}>End break</Text>
+        </Tap>
+      </LinearGradient>
+    );
+  }
+
+  if (shift.onDuty) {
+    return (
+      <LinearGradient colors={['#7D9CA3', '#5E7F86']} style={s.shift}>
+        <View style={s.shiftTop}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.shiftLabel}>On duty{since ? ` since ${clock(shift.since)}` : ''}</Text>
+            <Text style={s.timer} accessibilityLabel={since ? `On duty for ${span(now - since)}` : 'On duty'}>
+              {since ? stopwatch(now - since) : '—'}
+            </Text>
+            {lateIn ? <Text style={s.lateChipOnDark}>Checked in {lateIn} late</Text> : null}
+          </View>
+          <View style={s.shiftIcon}>
+            <Clock size={22} color="#fff" />
+          </View>
+        </View>
+        <ShiftProgress line={rosterLine} progress={progress} right={leftText} light warn={!!win && now > win.end} />
+        <View style={{ flexDirection: 'row', gap: 12 }}>
+          <Tap onPress={onBreakStart} style={[s.shiftBtn, s.shiftBtnLight, { flex: 1 }]} accessibilityRole="button">
+            <Text style={[s.shiftBtnText, { color: OC.text }]}>Take a break</Text>
+          </Tap>
+          <Tap onPress={onCheckOut} disabled={busy} style={[s.shiftBtn, s.shiftBtnDark, { flex: 1 }]} accessibilityRole="button">
+            <Text style={s.shiftBtnText}>{busy ? 'Saving…' : 'Check out'}</Text>
+          </Tap>
+        </View>
+      </LinearGradient>
+    );
+  }
+
+  // Off duty: count down to the shift, or count how late the check-in is.
+  const before = !!win && now < win.start;
+  const during = !!win && now >= win.start && now <= win.end;
+  const title = !r
+    ? 'You are off duty'
+    : !r.working
+      ? 'Not working today'
+      : before
+        ? `Starts in ${span(win!.start - now)}`
+        : during
+          ? 'You are off duty'
+          : 'Shift ended';
+  return (
+    <View style={[s.shift, { backgroundColor: '#FFFFFF' }, shadowCard]}>
+      <View style={s.shiftTop}>
+        <View style={{ flex: 1 }}>
+          <Text style={[s.shiftLabel, { color: OC.textMuted }]}>Shift status</Text>
+          <Text style={[s.shiftTitle, { color: OC.text }]}>{title}</Text>
+          <Text style={[s.shiftSub, { color: OC.textMuted }]}>{rosterLine}</Text>
+          {during ? (
+            <View style={s.lateChip}>
+              <Text style={s.lateChipText}>Late by {span(now - win!.start)}</Text>
+            </View>
+          ) : null}
+        </View>
+        <View style={[s.shiftIcon, { backgroundColor: '#EEF2F4' }]}>
+          <LogIn size={22} color={OC.navy} />
+        </View>
+      </View>
+      <Tap onPress={onCheckIn} disabled={busy} style={[s.shiftBtn, { backgroundColor: OC.navy }]} accessibilityRole="button">
+        <Text style={s.shiftBtnText}>{busy ? 'Saving…' : 'Check in'}</Text>
+      </Tap>
+    </View>
+  );
+}
+
+/** Roster line + a bar through the shift + time left / overtime. */
+function ShiftProgress({ line, progress, right, light, warn }: { line: string; progress: number | null; right: string | null; light?: boolean; warn?: boolean }) {
+  return (
+    <View>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <Text style={[s.progLine, light && { color: 'rgba(255,255,255,0.9)' }]} numberOfLines={1}>
+          {line}
+        </Text>
+        {right ? <Text style={[s.progRight, light && { color: warn ? '#FDE68A' : '#FFFFFF' }]}>{right}</Text> : null}
+      </View>
+      {progress != null ? (
+        <View style={[s.progTrack, light && { backgroundColor: 'rgba(255,255,255,0.25)' }]}>
+          <View style={[s.progFill, { width: `${Math.round(progress * 100)}%`, backgroundColor: warn ? '#FBBF24' : '#FFFFFF' }]} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 function Count({ label, value, color, onPress }: { label: string; value?: number; color: string; onPress: () => void }) {
   return (
     <OCard onPress={onPress} style={s.count}>
@@ -407,6 +564,14 @@ const s = StyleSheet.create({
   shiftBtnLight: { backgroundColor: '#FFFFFF' },
   shiftBtnDark: { backgroundColor: 'rgba(29,78,86,0.55)' },
   shiftBtnText: { fontFamily: 'Urbanist-Bold', fontSize: 15, color: '#FFFFFF' },
+  timer: { fontFamily: OF.display, fontSize: 34, color: '#FFFFFF', marginTop: 2, letterSpacing: 0.5, fontVariant: ['tabular-nums'] },
+  progLine: { flex: 1, fontFamily: 'Urbanist-SemiBold', fontSize: 13, color: OC.textMuted },
+  progRight: { fontFamily: 'Urbanist-Bold', fontSize: 13, color: OC.text, marginLeft: 8 },
+  progTrack: { height: 6, borderRadius: 3, backgroundColor: '#E5E7EB', marginTop: 8, overflow: 'hidden' },
+  progFill: { height: 6, borderRadius: 3 },
+  lateChip: { alignSelf: 'flex-start', backgroundColor: '#FDECEC', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, marginTop: 8 },
+  lateChipText: { fontFamily: 'Urbanist-Bold', fontSize: 12, color: '#DC2626' },
+  lateChipOnDark: { fontFamily: 'Urbanist-SemiBold', fontSize: 12, color: '#FDE68A', marginTop: 2 },
   counts: { flexDirection: 'row', gap: 10, paddingHorizontal: 20, marginTop: 14 },
   count: { flex: 1, paddingVertical: 12, paddingHorizontal: 12 },
   countLabel: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted, flex: 1 },

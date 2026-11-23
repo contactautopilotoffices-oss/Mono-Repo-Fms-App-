@@ -31,6 +31,7 @@ export async function GET(request: NextRequest) {
 
   const admin = createAdminClient();
   const today = istToday();
+  const yesterday = istToday(Date.now() - 24 * 3_600_000);
   const dayStartUtc = new Date(`${today}T00:00:00+05:30`).toISOString();
   const nowIso = new Date().toISOString();
 
@@ -46,13 +47,14 @@ export async function GET(request: NextRequest) {
       .eq("status", "active")
       .order("check_in_at", { ascending: false })
       .limit(1),
+    // Today's and yesterday's rows: a night shift that started yesterday is still today's shift.
     admin
       .from("staff_rosters")
-      .select("shift:shift_configurations(name, code, start_time, end_time, is_working_day)")
+      .select("roster_date, shift:shift_configurations(name, code, start_time, end_time, is_working_day)")
       .eq("user_id", userId)
       .eq("property_id", propertyId)
-      .eq("roster_date", today)
-      .limit(1),
+      .in("roster_date", [today, yesterday])
+      .limit(2),
     admin
       .from("tickets")
       .select("id, title, priority, status, ticket_number, floor_number, sla_deadline, sla_breached, validation_status, created_at")
@@ -115,7 +117,19 @@ export async function GET(request: NextRequest) {
     .map((t) => (t.resolved_at && t.created_at ? (new Date(t.resolved_at).getTime() - new Date(t.created_at).getTime()) / 3_600_000 : null))
     .filter((h): h is number => h != null && h >= 0);
 
-  const shift = (roster.data?.[0] as any)?.shift ?? null;
+  // Yesterday's overnight shift (end before start) that has not ended yet wins; else today's row.
+  const rows2 = (roster.data ?? []) as any[];
+  const nowIstMin = (() => {
+    const d = new Date(Date.now() + 330 * 60000);
+    return d.getUTCHours() * 60 + d.getUTCMinutes();
+  })();
+  const toMin = (t: string | null) => (t ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) : null);
+  const y = rows2.find((r) => r.roster_date === yesterday && r.shift);
+  const yEnd = toMin(y?.shift?.end_time ?? null);
+  const yStart = toMin(y?.shift?.start_time ?? null);
+  const yRunning = y && y.shift?.is_working_day !== false && yEnd != null && yStart != null && yEnd <= yStart && nowIstMin < yEnd;
+  const pick = yRunning ? y : rows2.find((r) => r.roster_date === today) ?? null;
+  const shift = pick?.shift ?? null;
   const loggedBy = (list: any[] | null | undefined, key: string) => new Set((list ?? []).map((r: any) => r[key]));
   const eSet = loggedBy(eToday.data as any[], "meter_id");
   const dSet = loggedBy(dToday.data as any[], "generator_id");
@@ -133,7 +147,7 @@ export async function GET(request: NextRequest) {
         onDuty: !!(stats.data as any[])?.[0]?.is_checked_in,
         since: (shiftLog.data as any[])?.[0]?.check_in_at ?? null,
         rostered: shift
-          ? { name: shift.name ?? shift.code ?? null, start: shift.start_time ?? null, end: shift.end_time ?? null, working: shift.is_working_day !== false }
+          ? { name: shift.name ?? shift.code ?? null, start: shift.start_time ?? null, end: shift.end_time ?? null, working: shift.is_working_day !== false, date: pick.roster_date }
           : null,
       },
       counts: {
