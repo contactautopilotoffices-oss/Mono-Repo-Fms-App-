@@ -258,11 +258,27 @@ export default function TicketsRoute() {
   );
 }
 
-function TicketsScreen() {
+/**
+ * The same list as a tab of the Figma Ops home (components/ops/OpsShell), kept alive between visits so
+ * Home <-> Tickets switches at once instead of rebuilding this screen each time (owner 2026-11-23).
+ */
+export function EmbeddedTicketsList({ propertyId, onBack }: { propertyId: string; onBack: () => void }) {
+  return (
+    <LightThemeScope>
+      <TicketsScreen embeddedPropertyId={propertyId} onBack={onBack} />
+    </LightThemeScope>
+  );
+}
+
+function TicketsScreen({ embeddedPropertyId, onBack }: { embeddedPropertyId?: string; onBack?: () => void } = {}) {
+  if (__DEV__ && (globalThis as any).__tabTapAt) console.log(`[perf] tickets render +${Date.now() - (globalThis as any).__tabTapAt}ms after tap`);
   const styles = useStyles();
-  const { propertyId, filter } = useGlobalSearchParams<{ propertyId: string; filter?: string }>();
+  const params = useGlobalSearchParams<{ propertyId: string; filter?: string }>();
+  const propertyId = embeddedPropertyId ?? params.propertyId;
+  const filter = embeddedPropertyId ? undefined : params.filter;
   const router = useRouter();
-  const moduleBack = useModuleBack();
+  const routeBack = useModuleBack({ hardwareBack: !embeddedPropertyId });
+  const moduleBack = onBack ?? routeBack;
   const isNeedsAttentionMode = filter === 'needs_attention';
   // Keep supabase for realtime subscriptions if any, else we can remove it later
   const { membership, user: authUser } = useAuth();
@@ -988,7 +1004,7 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
 
   return (
     <View style={{ flex: 1, backgroundColor: OC.bg }}>
-      <Stack.Screen options={{ headerShown: false }} />
+      {embeddedPropertyId ? null : <Stack.Screen options={{ headerShown: false }} />}
 
       <View style={[styles.container, { paddingBottom: 0, backgroundColor: OC.bg }]}>
         <View style={[tl.head, { paddingTop: insets.top + 10 }]}>
@@ -1149,6 +1165,7 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
             </Animated.View>
           )}
           <FlashList
+            onLoad={() => { if (__DEV__ && (globalThis as any).__tabTapAt) { console.log(`[perf] tickets list drawn +${Date.now() - (globalThis as any).__tabTapAt}ms after tap`); (globalThis as any).__tabTapAt = 0; } }}
             data={displayedTickets}
             style={showUpdating ? { opacity: 0.6 } : undefined}
             renderItem={renderTicket}

@@ -25,7 +25,7 @@ const HOME_ROUTES = ['index', 'dashboard/index', 'security/index'];
 const isModuleRoot = (n?: string) => !!n && (n === 'index' || n.endsWith('/index') || !n.includes('/'));
 const moduleOf = (n: string) => n.split('/')[0];
 
-export function useModuleBack() {
+export function useModuleBack({ hardwareBack = true }: { hardwareBack?: boolean } = {}) {
   const router = useRouter();
   const navigation = useNavigation<any>();
   const { membership } = useAuth();
@@ -56,14 +56,16 @@ export function useModuleBack() {
     else goHome();
   }, [navigation, router, goHome]);
 
+  // A screen embedded in another (e.g. the ticket list inside the Ops home) must not take the back button.
   useFocusEffect(
     useCallback(() => {
+      if (!hardwareBack) return undefined;
       const sub = BackHandler.addEventListener('hardwareBackPress', () => {
         back();
         return true;
       });
       return () => sub.remove();
-    }, [back]),
+    }, [back, hardwareBack]),
   );
 
   return back;

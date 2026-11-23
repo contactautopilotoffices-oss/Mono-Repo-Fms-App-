@@ -1,6 +1,6 @@
 /** Ops Super Admin app shell: Home · Tickets · Scan · Properties · More (Figma 00_05 / 02_01). */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BackHandler, StyleSheet, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/useAuth';
@@ -11,6 +11,7 @@ import OpsHome from './OpsHome';
 import OpsBottomNav, { OpsTab } from './OpsBottomNav';
 import { OpsPropertiesTab, OpsMoreTab } from './OpsTabs';
 import OpsTicketsScreen from '@/app/ops/tickets';
+import { EmbeddedTicketsList } from '@/app/property/[propertyId]/tickets';
 import { OC } from './theme';
 import { useOpsProperties, useOpsDashboard, useOpsScopeKind, isPropertyAdminHome } from '@/hooks/useOpsDashboard';
 import type { Period } from './types';
@@ -22,6 +23,8 @@ export default function OpsShell() {
   const params = useLocalSearchParams<{ tab?: string; at?: string; property?: string }>();
   const { user, membership } = useAuth();
   const startupReady = useStartupDone(1000);
+  // The property admin's ticket list is built in the background a little after start-up.
+  const ticketsWarm = useStartupDone(2500);
   const [tab, setTab] = useState<OpsTab>('home');
   const [period, setPeriod] = useState<Period>('today');
 
@@ -100,30 +103,65 @@ export default function OpsShell() {
     if (t === 'scan') return openScan();
     // Owner 2026-11-20: a property admin's Tickets tab opens the ticket list itself
     // (the analytics overview stays one tap away from the home Tickets card → View all).
-    if (t === 'tickets' && propertyMode && selectedPropertyId) return router.push(`/property/${selectedPropertyId}/tickets` as any);
+    // (2026-11-23: it is now a kept-alive tab of this shell, so Home <-> Tickets switches at once.)
+    if (t === 'tickets') (globalThis as any).__tabTapAt = Date.now(); // dev timing: tap -> tickets shown
     setTab(t);
   };
 
+  // Switching tabs must not re-render the tab pages: the same elements are reused unless their own data
+  // changes (a tab switch used to rebuild the home and the ticket list, ~0.4 s each on a dev build).
+  const openNotifications = useCallback(() => router.push('/ops/notifications' as any), [router]);
+  const backToHome = useCallback(() => setTab('home'), []);
+  const homeEl = useMemo(
+    () => (
+      <OpsHome
+        selectedPropertyId={selectedPropertyId}
+        onSelectProperty={setSelectedPropertyId}
+        onOpenNotifications={openNotifications}
+        unread={unread}
+        properties={properties}
+        dash={dash}
+        period={period}
+        setPeriod={setPeriod}
+        mode={propertyMode ? 'property' : 'org'}
+      />
+    ),
+    // dash is a new object each render; its parts are what change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [selectedPropertyId, openNotifications, unread, properties, dash.data, dash.isLoading, dash.isRefetching, dash.error, period, propertyMode],
+  );
+  const ticketsEl = useMemo(
+    () => (selectedPropertyId ? <EmbeddedTicketsList key={selectedPropertyId} propertyId={selectedPropertyId} onBack={backToHome} /> : null),
+    [selectedPropertyId, backToHome],
+  );
+
   return (
     <View style={{ flex: 1, backgroundColor: OC.bg }}>
-      {tab === 'home' && (
-        <OpsHome
-          selectedPropertyId={selectedPropertyId}
-          onSelectProperty={setSelectedPropertyId}
-          onOpenNotifications={() => router.push('/ops/notifications' as any)}
-          unread={unread}
-          properties={properties}
-          dash={dash}
-          period={period}
-          setPeriod={setPeriod}
-          mode={propertyMode ? 'property' : 'org'}
-        />
-      )}
-      {tab === 'tickets' && <OpsTicketsScreen embedded propertyIdOverride={propertyMode ? selectedPropertyId : null} />}
+      {/* Home stays alive behind the other tabs (coming back used to rebuild the whole home). */}
+      <TabLayer active={tab === 'home'}>{homeEl}</TabLayer>
+      {/* Property admins: the ticket list itself, built shortly after start-up and kept alive. */}
+      {propertyMode && selectedPropertyId && (ticketsWarm || tab === 'tickets') ? (
+        <TabLayer active={tab === 'tickets'}>{ticketsEl}</TabLayer>
+      ) : null}
+      {tab === 'tickets' && !propertyMode && <OpsTicketsScreen embedded propertyIdOverride={null} />}
       {tab === 'properties' && <OpsPropertiesTab tickets={dash.data.tickets} properties={properties} onRefresh={dash.refetch} refreshing={dash.isRefetching} onOpenProperty={openProperty} />}
       {tab === 'more' && <OpsMoreTab propertyId={targetPid} isOrgSuperAdmin={isOrgSuperAdmin} propertyMode={propertyMode} />}
 
       <OpsBottomNav active={tab} onPress={onTab} />
+    </View>
+  );
+}
+
+/** A tab page that stays mounted: hidden tabs are invisible and untouchable but keep their state and layout. */
+function TabLayer({ active, children }: { active: boolean; children: React.ReactNode }) {
+  return (
+    <View
+      style={[StyleSheet.absoluteFill, !active && { opacity: 0 }]}
+      pointerEvents={active ? 'auto' : 'none'}
+      importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}
+      accessibilityElementsHidden={!active}
+    >
+      {children}
     </View>
   );
 }
