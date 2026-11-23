@@ -5,6 +5,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/useAuth';
 import { useStartupDone } from '@/lib/startup';
+import { useOpsDetail } from '@/hooks/useOpsDetail';
 import { getUnreadCount } from '@/services/notificationService';
 import { toast } from '@/lib/toast';
 import OpsHome from './OpsHome';
@@ -43,6 +44,8 @@ export default function OpsShell() {
     if (!selectedPropertyId || !properties.some((p) => p.id === selectedPropertyId)) setSelectedPropertyId(properties[0].id);
   }, [propertyMode, properties, selectedPropertyId]);
   const dash = useOpsDashboard({ propertyId: selectedPropertyId, period, properties, waitForProperty: propertyMode });
+  // The Approvals count on the bar: same data as the Approvals page, loaded a little after start-up.
+  const approvals = useOpsDetail('approvals', { propertyId: propertyMode ? selectedPropertyId : null, enabled: ticketsWarm && (!propertyMode || !!selectedPropertyId) });
   const targetPid = selectedPropertyId ?? properties[0]?.id;
   const isOrgSuperAdmin = String(membership?.org_role || '').toLowerCase().includes('org_super_admin');
 
@@ -105,6 +108,9 @@ export default function OpsShell() {
     // (the analytics overview stays one tap away from the home Tickets card → View all).
     // (2026-11-23: it is now a kept-alive tab of this shell, so Home <-> Tickets switches at once.)
     if (t === 'tickets') (globalThis as any).__tabTapAt = Date.now(); // dev timing: tap -> tickets shown
+    // Approvals and Checklists are pages of their own (the bar shows them for the right roles).
+    if (t === 'approvals') return router.push((propertyMode && targetPid ? `/ops/approvals?propertyId=${targetPid}` : '/ops/approvals') as any);
+    if (t === 'checklists') return router.push((targetPid ? `/ops/checklists?propertyId=${targetPid}` : '/ops/checklists') as any);
     setTab(t);
   };
 
@@ -147,7 +153,7 @@ export default function OpsShell() {
       {tab === 'properties' && <OpsPropertiesTab tickets={dash.data.tickets} properties={properties} onRefresh={dash.refetch} refreshing={dash.isRefetching} onOpenProperty={openProperty} />}
       {tab === 'more' && <OpsMoreTab propertyId={targetPid} isOrgSuperAdmin={isOrgSuperAdmin} propertyMode={propertyMode} />}
 
-      <OpsBottomNav active={tab} onPress={onTab} />
+      <OpsBottomNav active={tab} onPress={onTab} approvalsCount={approvals.data?.items?.length} />
     </View>
   );
 }

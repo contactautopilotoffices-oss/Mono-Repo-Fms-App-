@@ -143,11 +143,13 @@ export default function GlobalBottomNav() {
   // (Home · Tickets · Scan · Properties · More). "More" opens the shell's More screen, never the old drawer.
   if (!isSecurity && (isOpsHomeRole(membership) || isPropertyAdminHome(membership))) {
     const pid = propertyId && propertyId !== 'undefined' && propertyId !== 'null' ? propertyId : membership?.properties?.[0]?.id;
-    const opsActive: OpsTab = activeTab === 'tickets' ? 'tickets' : /\/checklist\/scan/.test(pathname ?? '') ? 'scan' : 'more';
+    const opsActive: OpsTab = activeTab === 'tickets' ? 'tickets' : /\/checklist/.test(pathname ?? '') ? 'checklists' : 'more';
     const onOps = (t: OpsTab) => {
       haptics.select();
       if (t === 'tickets') return activeTab === 'tickets' && /\/tickets\/?$/.test(pathname ?? '') ? undefined : navigate('tickets');
       if (t === 'scan') return pid ? router.push(`/property/${pid}/checklist/scan` as any) : undefined;
+      if (t === 'approvals') return router.push((isPropertyAdminHome(membership) && pid ? `/ops/approvals?propertyId=${pid}` : '/ops/approvals') as any);
+      if (t === 'checklists') return router.push((pid ? `/ops/checklists?propertyId=${pid}` : '/ops/checklists') as any);
       opsNav(t);
     };
     return <OpsBottomNav active={opsActive} onPress={onOps} />;

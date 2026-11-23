@@ -15,14 +15,14 @@ export function useOpsScope() {
   return { propertyId, property, properties, scopeLabel: property ? property.name : 'All properties' };
 }
 
-export function useOpsDetail<S extends DetailSection>(section: S, opts: { propertyId: string | null; period?: string }) {
+export function useOpsDetail<S extends DetailSection>(section: S, opts: { propertyId: string | null; period?: string; enabled?: boolean }) {
   const { membership } = useAuth();
   const orgId = membership?.org_id ?? '';
   const qc = useQueryClient();
   const key = ['ops', 'detail', section, orgId, opts.propertyId ?? 'all', opts.period ?? ''];
   const q = useQuery({
     queryKey: key,
-    enabled: !!orgId,
+    enabled: !!orgId && opts.enabled !== false,
     staleTime: 60_000,
     placeholderData: (prev) => prev,
     queryFn: async () => {

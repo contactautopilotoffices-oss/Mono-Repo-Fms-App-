@@ -5,7 +5,9 @@
 import React from 'react';
 import { OpsSkeleton, OpsState, stateKind } from './States';
 import { View, Text, ScrollView, Pressable, StyleSheet, RefreshControl, ActivityIndicator, StatusBar } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useGlobalSearchParams, usePathname, useRouter } from 'expo-router';
+import { useAuth } from '@/hooks/useAuth';
+import { isPropertyAdminHome } from '@/hooks/useOpsDashboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ChevronLeft, CloudOff } from 'lucide-react-native';
@@ -16,10 +18,26 @@ import Tap from '@/components/ui/Tap';
 
 export function useOpsNav() {
   const router = useRouter();
+  const { membership } = useAuth();
+  const params = useGlobalSearchParams<{ propertyId?: string }>();
   return (t: OpsTab) => {
+    // Approvals / Checklists are pages: swap this page for that one (no growing stack).
+    if (t === 'approvals' || t === 'checklists') {
+      const pid = (typeof params.propertyId === 'string' && params.propertyId) || (isPropertyAdminHome(membership) ? membership?.properties?.[0]?.id : null);
+      const path = t === 'approvals' ? '/ops/approvals' : '/ops/checklists';
+      router.replace((pid ? `${path}?propertyId=${pid}` : path) as any);
+      return;
+    }
     // Scan opens the shell's scan flow; every other tab is a tab of the shell.
     router.dismissTo({ pathname: '/super-admin', params: { tab: t, at: String(Date.now()) } } as any);
   };
+}
+
+/** Which bar tab an Ops page belongs to (it used to show Home for every page). */
+function navTabFor(pathname: string | null): OpsTab {
+  if (pathname?.startsWith('/ops/approvals')) return 'approvals';
+  if (pathname?.startsWith('/ops/checklists')) return 'checklists';
+  return 'home';
 }
 
 export default function OpsPage({
@@ -57,6 +75,7 @@ export default function OpsPage({
   showBack?: boolean;
   banner?: React.ReactNode;
 }) {
+  const pathname = usePathname();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const nav = useOpsNav();
@@ -110,7 +129,7 @@ export default function OpsPage({
           <View style={{ gap: 16 }}>{children}</View>
         )}
       </ScrollView>
-      {showNav ? <OpsBottomNav active="home" onPress={nav} /> : null}
+      {showNav ? <OpsBottomNav active={navTabFor(pathname)} onPress={nav} /> : null}
     </View>
   );
 }
