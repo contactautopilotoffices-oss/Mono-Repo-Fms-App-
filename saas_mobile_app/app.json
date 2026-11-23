@@ -16,7 +16,7 @@
     "splash": {
       "image": "./assets/images/splash-blank.png",
       "resizeMode": "contain",
-      "backgroundColor": "#FFFFFF"
+      "backgroundColor": "#0B2A30"
     },
     "ios": {
       "supportsTablet": true,
@@ -62,7 +62,7 @@
           "image": "./assets/images/splash-blank.png",
           "imageWidth": 280,
           "resizeMode": "contain",
-          "backgroundColor": "#FFFFFF"
+          "backgroundColor": "#0B2A30"
         }
       ],
       [

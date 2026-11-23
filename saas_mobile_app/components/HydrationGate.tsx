@@ -124,7 +124,7 @@ export function HydrationGate({ children, onReady }: HydrationGateProps) {
 export function HydrationLoader() {
   return (
     <View style={styles.loader}>
-      <ActivityIndicator size="large" color="#0B0B0B" />
+      <ActivityIndicator size="large" color="#5EEAD4" />
       <Text style={styles.loaderText}>Loading...</Text>
     </View>
   );
@@ -135,7 +135,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#0B2A30', // teal night, as the splash
   },
   loaderText: {
     marginTop: 16,

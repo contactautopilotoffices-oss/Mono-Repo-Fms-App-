@@ -16,6 +16,7 @@ import {
   ActivityIndicator,
   Pressable,
   useWindowDimensions,
+  BackHandler,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -43,7 +44,7 @@ import { friendlyError } from '@/lib/errors';
 import { isHrNavRole } from '@/utils/roleNavFilter';
 import { mmkvAsyncStorage } from '@/utils/storage';
 import { requestSplash } from '@/lib/startup';
-import Animated, { useSharedValue, useAnimatedStyle, withTiming, Easing, interpolateColor } from 'react-native-reanimated';
+import Animated, { useSharedValue, useAnimatedStyle, withTiming, Easing, interpolateColor, interpolate, Extrapolation } from 'react-native-reanimated';
 
 // ─── Zod schema ───────────────────────────────────────────────────────────────
 const signInSchema = z.object({
@@ -70,46 +71,38 @@ const LAST_EMAIL_KEY = 'login:lastEmail';
 
 WebBrowser.maybeCompleteAuthSession();
 
-// ─── Photos of our buildings (JPEG, ≤1080 px: the 2–2.5 MB PNGs made this screen slow to open) ─────────
-const SLIDE_INTERVAL = 5000;
+// ─── Our buildings at night (owner 2026-11-23: "Teal night" direction). Graded JPEGs ≤1080×1920 made
+// from the SS Plaza / ETPL / Rabale photos: assets/images/login_night_{tower,glass,block}.jpg.
+const NIGHT = '#0B2A30';
+const MINT = '#5EEAD4';
+const SLIDE_INTERVAL = 6000;
 const SLIDES = [
-  { src: require('../../assets/images/ss_plaza_login.jpg') },
-  { src: require('../../assets/images/etpl_digitide.jpg') },
-  { src: require('../../assets/images/rabale.jpg') },
+  require('../../assets/images/login_night_tower.jpg'),
+  require('../../assets/images/login_night_glass.jpg'),
+  require('../../assets/images/login_night_block.jpg'),
 ];
 
 function Slide({ src, active }: { src: any; active: boolean }) {
   const o = useSharedValue(active ? 1 : 0);
+  const z = useSharedValue(1);
   useEffect(() => {
-    o.value = withTiming(active ? 1 : 0, { duration: 900 });
+    o.value = withTiming(active ? 1 : 0, { duration: 1200 });
+    if (active) {
+      z.value = 1;
+      z.value = withTiming(1.08, { duration: SLIDE_INTERVAL + 1200, easing: Easing.linear });
+    }
   }, [active]);
-  const st = useAnimatedStyle(() => ({ opacity: o.value }));
-  return <Animated.Image source={src} style={[StyleSheet.absoluteFill, { width: '100%', height: '100%', resizeMode: 'cover' }, st]} />;
+  const st = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ scale: z.value }] }));
+  return <Animated.Image source={src} fadeDuration={0} style={[StyleSheet.absoluteFill, { width: '100%', height: '100%', resizeMode: 'cover' }, st]} />;
 }
 
-/** Cross-fading photos; holds still while someone types (no work behind the keyboard). */
-function BuildingPhotos({ height, paused, topInset }: { height: number; paused: boolean; topInset: number }) {
-  const [index, setIndex] = useState(0);
-  useEffect(() => {
-    if (paused) return;
-    const t = setInterval(() => setIndex((i) => (i + 1) % SLIDES.length), SLIDE_INTERVAL);
-    return () => clearInterval(t);
-  }, [paused]);
+/** Full-screen cross-fading photos with a slow zoom (the index is kept by the screen for the dots). */
+function NightPhotos({ index }: { index: number }) {
   return (
-    <View style={[styles.photos, { height }]} pointerEvents="none">
-      {SLIDES.map((s, i) => (
-        <Slide key={i} src={s.src} active={i === index} />
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      {SLIDES.map((src, i) => (
+        <Slide key={i} src={src} active={i === index} />
       ))}
-      {/* Top shade keeps the status bar and wordmark readable on any photo; bottom shade for the caption. */}
-      <LinearGradient colors={['rgba(0,0,0,0.55)', 'rgba(0,0,0,0)']} style={[styles.shadeTop, { height: topInset + 90 }]} />
-      <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.55)']} style={styles.shadeBottom} />
-      <View style={[styles.photoTop, { paddingTop: topInset + 14 }]}>
-        <AutopilotLogo size={34} variant="light" />
-      </View>
-      <View style={styles.caption}>
-        <Text style={styles.captionTitle}>Every building, running</Text>
-        <Text style={styles.captionSub}>Facilities management, on autopilot</Text>
-      </View>
     </View>
   );
 }
@@ -250,6 +243,9 @@ export default function LoginScreen() {
   const [apiError, setApiError] = useState('');
   const [apiSuccess, setApiSuccess] = useState('');
   const [typing, setTyping] = useState(false);
+  // Welcome first; people whose email is remembered open straight on the form (null until known).
+  const [stage, setStage] = useState<'welcome' | 'form' | null>(null);
+  const [slide, setSlide] = useState(0);
 
   const { signIn, signUp } = useAuth();
   const router = useRouter();
@@ -271,8 +267,9 @@ export default function LoginScreen() {
       .getItem(LAST_EMAIL_KEY)
       .then((v) => {
         if (v && !signInForm.getValues('email')) signInForm.setValue('email', v);
+        setStage(v ? 'form' : 'welcome');
       })
-      .catch(() => {});
+      .catch(() => setStage('welcome'));
   }, []);
 
   const passwordRef = useRef<TextInput>(null);
@@ -517,8 +514,38 @@ export default function LoginScreen() {
     setApiError('');
     setApiSuccess('');
   };
-  // The photo gives way to the form: about 40% of the screen, less while typing.
-  const photoH = Math.round(screenH * (typing ? 0.24 : 0.4));
+  const openForm = (m: AuthMode) => {
+    haptics.select();
+    switchMode(m);
+    setStage('form');
+  };
+  // Photos keep moving on the welcome screen only.
+  useEffect(() => {
+    if (stage === 'form' || typing) return;
+    const t = setInterval(() => setSlide((i) => (i + 1) % SLIDES.length), SLIDE_INTERVAL);
+    return () => clearInterval(t);
+  }, [stage, typing]);
+  // Android back on the form returns to the welcome screen.
+  useEffect(() => {
+    if (stage !== 'form') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setStage('welcome');
+      return true;
+    });
+    return () => sub.remove();
+  }, [stage]);
+  // The form is a sheet over the photo: slides up from the bottom, and grows while typing.
+  const sheetTop = typing ? insets.top + 6 : Math.round(screenH * 0.2);
+  const sheetY = useSharedValue(screenH);
+  const sheetTopV = useSharedValue(sheetTop);
+  useEffect(() => {
+    sheetY.value = withTiming(stage === 'form' ? 0 : screenH, { duration: 340, easing: Easing.out(Easing.cubic) });
+  }, [stage, screenH]);
+  useEffect(() => {
+    sheetTopV.value = withTiming(sheetTop, { duration: 220 });
+  }, [sheetTop]);
+  const sheetStyle = useAnimatedStyle(() => ({ top: sheetTopV.value, transform: [{ translateY: sheetY.value }] }));
+  const welcomeStyle = useAnimatedStyle(() => ({ opacity: interpolate(sheetY.value, [0, screenH * 0.6], [0, 1], Extrapolation.CLAMP) }));
   // Moving from one field to the next blurs before it focuses: wait a moment so the photo does not jump.
   const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onFocusChange = (focused: boolean) => {
@@ -531,17 +558,69 @@ export default function LoginScreen() {
 
   // ─── Render ─────────────────────────────────────────────────────────────────
   return (
-    <KeyboardAvoidingView style={[styles.container, { backgroundColor: theme.surface }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      {/* Light icons on the photo (the screen behind is a dark photo, not the app's light background). */}
+    <View style={[styles.container, { backgroundColor: NIGHT }]}>
+      {/* Light icons on the night photo. */}
       <StatusBar style="light" />
-      <BuildingPhotos height={photoH + 40} paused={typing} topInset={insets.top} />
+      <NightPhotos index={slide} />
+      <LinearGradient colors={['rgba(11,42,48,0.85)', 'rgba(11,42,48,0)']} style={[styles.shadeTop, { height: insets.top + 150 }]} pointerEvents="none" />
+      <LinearGradient colors={['rgba(11,42,48,0)', 'rgba(11,42,48,0.88)', NIGHT]} locations={[0, 0.5, 1]} style={styles.shadeBottom} pointerEvents="none" />
+      <View style={[styles.photoTop, { paddingTop: insets.top + 14 }]} pointerEvents="none">
+        <AutopilotLogo size={34} variant="light" />
+      </View>
 
-      <ScrollView
-        contentContainerStyle={[styles.scrollContent, { paddingTop: photoH }]}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
+      {/* ── Welcome ── */}
+      {stage !== null ? (
+        <Animated.View style={[styles.welcome, { paddingBottom: Math.max(insets.bottom, 16) + 14 }, welcomeStyle]} pointerEvents={stage === 'welcome' ? 'box-none' : 'none'}>
+          <View style={styles.kicker}>
+            <View style={styles.kickerDot} />
+            <Text style={styles.kickerText}>Facilities management</Text>
+          </View>
+          <Text style={styles.heroTitle}>Your building,{'\n'}on autopilot</Text>
+          <Text style={styles.heroSub}>Tickets, checklists, readings and your team, in one app for every building you run.</Text>
+          <View style={styles.dots}>
+            {SLIDES.map((_, i) => (
+              <View key={i} style={[styles.dotI, i === slide && styles.dotOn]} />
+            ))}
+          </View>
+          <Pressable onPress={() => openForm('signin')} style={({ pressed }) => [styles.mint, pressed && { opacity: 0.9 }]} accessibilityRole="button">
+            <Text style={styles.mintText}>Sign in</Text>
+            <Ionicons name="arrow-forward" size={18} color={NIGHT} />
+          </Pressable>
+          <Pressable onPress={() => openForm('signup')} style={({ pressed }) => [styles.ghost, pressed && { opacity: 0.8 }]} accessibilityRole="button">
+            <Text style={styles.ghostText}>Create account</Text>
+          </Pressable>
+          <View style={styles.orRow}>
+            <View style={styles.orLine} />
+            <Text style={styles.orText}>or continue with</Text>
+            <View style={styles.orLine} />
+          </View>
+          <View style={styles.socialRow}>
+            <Pressable onPress={handleGoogleAuth} disabled={isBusy} style={({ pressed }) => [styles.socialRound, pressed && { opacity: 0.85 }]} accessibilityRole="button" accessibilityLabel="Continue with Google">
+              {socialBusy === 'google' ? <ActivityIndicator color={NIGHT} /> : <GoogleLogo size={22} />}
+            </Pressable>
+            <Pressable onPress={handleZohoSignIn} disabled={isBusy} style={({ pressed }) => [styles.socialRound, pressed && { opacity: 0.85 }]} accessibilityRole="button" accessibilityLabel="Continue with Zoho">
+              {socialBusy === 'zoho' ? <ActivityIndicator color={NIGHT} /> : <ZohoLogo size={22} />}
+            </Pressable>
+          </View>
+          {apiError !== '' && stage === 'welcome' ? <Text style={styles.welcomeError}>{apiError}</Text> : null}
+          <Text style={styles.welcomeLegal}>
+            By continuing you agree to our{' '}
+            <Text style={{ color: MINT, fontFamily: 'Urbanist-SemiBold' }} onPress={() => router.push('/privacy-policy' as any)} accessibilityRole="link">
+              Privacy Policy
+            </Text>
+            {version ? ` · v${version}` : ''}
+          </Text>
+        </Animated.View>
+      ) : null}
+
+      {/* ── Sign-in sheet ── */}
+      <Animated.View style={[styles.sheetWrap, sheetStyle]} pointerEvents={stage === 'form' ? 'auto' : 'none'}>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <View style={[styles.sheet, { backgroundColor: theme.surface, paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
+          <Pressable onPress={() => setStage('welcome')} hitSlop={10} style={styles.close} accessibilityRole="button" accessibilityLabel="Back">
+            <Ionicons name="chevron-down" size={22} color={theme.textSecondary} />
+          </Pressable>
           {/* Brand tile: the same three-triangle mark as the splash */}
           <View style={[styles.markTile, { backgroundColor: isDark ? '#FFFFFF' : '#FFFFFF' }]}>
             <AutopilotMark size={30} />
@@ -803,16 +882,40 @@ export default function LoginScreen() {
           </Text>
           {version ? <Text style={[styles.version, { color: theme.textTertiary }]}>Autopilot {version}</Text> : null}
         </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </Animated.View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  welcome: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 24 },
+  kicker: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, backgroundColor: 'rgba(94,234,212,0.14)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, marginBottom: 14 },
+  kickerDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: MINT },
+  kickerText: { fontFamily: 'Urbanist-SemiBold', fontSize: 12, color: '#99F6E4' },
+  heroTitle: { fontFamily: 'Poppins-SemiBold', fontSize: 38, lineHeight: 46, color: '#FFFFFF', letterSpacing: -0.6 },
+  heroSub: { fontFamily: 'Urbanist-Medium', fontSize: 15, lineHeight: 21, color: 'rgba(255,255,255,0.78)', marginTop: 10 },
+  dots: { flexDirection: 'row', gap: 6, marginTop: 18, marginBottom: 20 },
+  dotI: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.3)' },
+  dotOn: { width: 20, backgroundColor: '#FFFFFF' },
+  mint: { height: 56, borderRadius: 16, backgroundColor: MINT, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  mintText: { fontFamily: 'Urbanist-Bold', fontSize: 17, color: NIGHT },
+  ghost: { height: 52, borderRadius: 16, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.35)', alignItems: 'center', justifyContent: 'center', marginTop: 10 },
+  ghostText: { fontFamily: 'Urbanist-Bold', fontSize: 16, color: '#FFFFFF' },
+  orRow: { flexDirection: 'row', alignItems: 'center', marginTop: 20, marginBottom: 12 },
+  orLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.22)' },
+  orText: { fontFamily: 'Urbanist-Medium', fontSize: 12, color: 'rgba(255,255,255,0.6)', marginHorizontal: 10 },
+  socialRow: { flexDirection: 'row', justifyContent: 'center', gap: 16 },
+  socialRound: { width: 54, height: 54, borderRadius: 27, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
+  welcomeError: { fontFamily: 'Urbanist-SemiBold', fontSize: 13, color: '#FCA5A5', textAlign: 'center', marginTop: 12 },
+  welcomeLegal: { fontFamily: 'Urbanist-Regular', fontSize: 12, color: 'rgba(255,255,255,0.55)', textAlign: 'center', marginTop: 16 },
+  sheetWrap: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  close: { position: 'absolute', top: 12, left: 14, width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', zIndex: 2 },
   photos: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: '#0F2A2E' },
   shadeTop: { position: 'absolute', top: 0, left: 0, right: 0 },
-  shadeBottom: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '55%' },
+  shadeBottom: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '72%' },
   photoTop: { position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center' },
   caption: { position: 'absolute', left: 24, right: 24, bottom: 84 },
   captionTitle: { fontFamily: 'Poppins-SemiBold', fontSize: 22, color: '#FFFFFF', letterSpacing: -0.3 },

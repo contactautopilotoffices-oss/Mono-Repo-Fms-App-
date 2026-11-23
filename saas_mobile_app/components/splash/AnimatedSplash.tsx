@@ -8,10 +8,11 @@
  */
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { AccessibilityInfo, StyleSheet, Text } from 'react-native';
+import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
 import Svg, { Polygon } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import * as SplashScreen from 'expo-splash-screen';
+import { LinearGradient } from 'expo-linear-gradient';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -27,7 +28,7 @@ import Animated, {
 import { useAuth } from '@/hooks/useAuth';
 import { useDashboardStore } from '@/stores/dashboardStore';
 import { perfMark } from '@/lib/perf';
-import { AutopilotMark, MARK_PIECES, MARK_VIEWBOX, MARK_INK } from '@/components/brand/AutopilotMark';
+import { AutopilotMark, MARK_PIECES, MARK_VIEWBOX } from '@/components/brand/AutopilotMark';
 import { prefetchHome } from '@/services/prefetchService';
 
 // Ink splash (owner 2026-11-22, concept 2): the A is drawn and filled by ~1.0 s, the name and lines by ~1.5 s.
@@ -185,6 +186,7 @@ export function AnimatedSplash({ onAnimationComplete, startupComplete }: Animate
 
   return (
     <Animated.View style={[styles.container, containerStyle]} pointerEvents="none" onLayout={onLayout}>
+      <SplashPhoto />
       <Animated.View style={[styles.logoContainer, logoStyle]}>
         <InkMark size={132} />
         <Animated.View entering={reduceMotion ? undefined : FadeInDown.duration(300).delay(560)} style={styles.wordRow}>
@@ -207,13 +209,16 @@ export function AnimatedSplash({ onAnimationComplete, startupComplete }: Animate
 // Mark geometry is shared with the sign-in screen (components/brand/AutopilotMark).
 const PIECES = MARK_PIECES;
 const VIEWBOX = MARK_VIEWBOX;
-const INK = MARK_INK;
+// Teal night splash (owner 2026-11-23): white ink on the night photo of our tower.
+const INK = '#FFFFFF';
+const NIGHT = '#0B2A30';
+const SPLASH_PHOTO = require('../../assets/images/login_night_tower.jpg');
 
 const APolygon = Animated.createAnimatedComponent(Polygon);
 
 /** Small solid mark used as the first letter of AUTOPILOT. */
 function AMark({ size }: { size: number }) {
-  return <AutopilotMark size={size} />;
+  return <AutopilotMark size={size} color={INK} />;
 }
 
 function InkPiece({ points, len, delay }: { points: string; len: number; delay: number }) {
@@ -242,10 +247,25 @@ function InkMark({ size }: { size: number }) {
   );
 }
 
+/** Our tower at night behind the logo, slowly drifting closer, shaded so the white mark reads. */
+function SplashPhoto() {
+  const z = useSharedValue(1.02);
+  useEffect(() => {
+    if (!reduceMotion) z.value = withTiming(1.1, { duration: 2600, easing: Easing.out(Easing.quad) });
+  }, [z]);
+  const st = useAnimatedStyle(() => ({ transform: [{ scale: z.value }] }));
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      <Animated.Image source={SPLASH_PHOTO} fadeDuration={0} style={[StyleSheet.absoluteFill, { width: '100%', height: '100%', resizeMode: 'cover' }, st]} />
+      <LinearGradient colors={['rgba(11,42,48,0.82)', 'rgba(11,42,48,0.45)', 'rgba(11,42,48,0.92)']} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   container: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: NIGHT,
     justifyContent: 'center',
     alignItems: 'center',
     zIndex: 9999,
@@ -256,8 +276,8 @@ const styles = StyleSheet.create({
   },
   wordRow: { flexDirection: 'row', alignItems: 'flex-end', marginTop: 26, gap: 2 },
   word: { fontFamily: 'Poppins-SemiBold', fontSize: 22, lineHeight: 24, letterSpacing: 4.2, color: INK },
-  tagline: { fontFamily: 'Urbanist-SemiBold', fontSize: 15, color: '#3F3F3F', marginTop: 14, letterSpacing: 0.3 },
-  quote: { fontFamily: 'Urbanist-Regular', fontSize: 13, color: '#8A8A8A', marginTop: 6, letterSpacing: 0.3 },
+  tagline: { fontFamily: 'Urbanist-SemiBold', fontSize: 16, color: '#FFFFFF', marginTop: 16, letterSpacing: 0.3 },
+  quote: { fontFamily: 'Urbanist-Regular', fontSize: 13, color: 'rgba(255,255,255,0.72)', marginTop: 6, letterSpacing: 0.3 },
 });
 
 export default AnimatedSplash;
