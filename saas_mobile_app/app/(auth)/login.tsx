@@ -377,6 +377,16 @@ export default function LoginScreen() {
       return;
     }
 
+    // Property admins (one property or several) go straight to the Figma Ops home, like app/index.tsx.
+    // Going through /property/<id> first showed a blank screen for ~2 s (access check + redirect).
+    const isPropertyAdminOnAny = activePropMemberships.some((p) =>
+      ['property_admin', 'admin', 'manager', 'property_manager', 'facility_manager'].includes(p.role?.toLowerCase() || '')
+    );
+    if (isPropertyAdminOnAny) {
+      router.replace('/super-admin' as any);
+      return;
+    }
+
     if (activePropMemberships.length === 1) {
       const { property_id: pId } = activePropMemberships[0];
       // Route through /property/[id] which handles role-based dashboard selection
@@ -384,15 +394,6 @@ export default function LoginScreen() {
       return;
     }
 
-
-    const isPropertyAdminOnAny = activePropMemberships.some(p => 
-      ['property_admin', 'admin', 'manager', 'property_manager', 'facility_manager'].includes(p.role?.toLowerCase() || '')
-    );
-    
-    if (isPropertyAdminOnAny) {
-      router.replace('/super-admin' as any);
-      return;
-    }
 
     router.replace({
       pathname: '/property-selection',

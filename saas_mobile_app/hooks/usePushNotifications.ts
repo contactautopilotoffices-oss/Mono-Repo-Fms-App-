@@ -437,9 +437,10 @@ export function usePushNotifications() {
       try {
         if (firebaseInitialized && tryLoadFirebaseNative()) {
           const onTokenRefresh = firebaseMessaging.onTokenRefresh || firebaseMessaging.default?.onTokenRefresh;
-          if (typeof onTokenRefresh === 'function') {
-            // V22+ Modular API
-            unsubscribe = onTokenRefresh(async (newToken: string) => {
+          const getMessaging = firebaseMessaging.getMessaging || firebaseMessaging.default?.getMessaging;
+          if (typeof onTokenRefresh === 'function' && typeof getMessaging === 'function') {
+            // V22+ Modular API: the messaging instance comes first (it was missing: "Cannot read property 'call'").
+            unsubscribe = onTokenRefresh(getMessaging(), async (newToken: string) => {
               console.log('[Push] Token refreshed via Firebase:', newToken);
               if (user?.id) {
                 storePushToken(user.id, newToken, propertyId, organizationId);
