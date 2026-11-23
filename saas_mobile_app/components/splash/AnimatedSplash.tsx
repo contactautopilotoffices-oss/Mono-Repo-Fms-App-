@@ -171,7 +171,7 @@ export function AnimatedSplash({ onAnimationComplete, startupComplete }: Animate
           runOnJS(onAnimationComplete)();
         });
       }
-    }, 3200);
+    }, 6000); // outlasts the root's 4.5 s wait for the home's data
     return () => clearTimeout(maxTimer);
   }, [onAnimationComplete, opacity]);
 

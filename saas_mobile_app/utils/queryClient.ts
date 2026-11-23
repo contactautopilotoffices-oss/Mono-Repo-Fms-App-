@@ -84,6 +84,11 @@ const PERSISTED_QUERY_ROOTS = new Set<string>([
   'meetings',                    // meeting assistant notes and transcripts
   'assets',                      // fixed assets register and equipment health
   'ops',                         // Figma Ops home + property list (start-up audit 2026-11-22: home waited for the network)
+  // Low-network work 2026-11-23: these opened on a skeleton every time on a slow connection.
+  'ticket-detail',               // one ticket (details, timeline, chat)
+  'ppm',                         // PPM schedules
+  'procurement',                 // requests and activity
+  'notifications',               // the notification list
 ]);
 
 /** Values the ticket list uses for "no filter" (tickets/index.tsx defaults). */

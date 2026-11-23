@@ -197,7 +197,7 @@ export default function GlobalBottomNav() {
                 activeOpacity={0.75}
               >
                 <Animated.View layout={LinearTransition.springify().damping(18)} style={[styles.iconBox, on && styles.iconBoxOn]}>
-                  <Icon size={20} color={on ? '#fff' : OC.text} strokeWidth={on ? 2.2 : 1.9} />
+                  <Icon size={20} color={on ? OC.navy : NAV_IDLE} strokeWidth={on ? 2.3 : 1.9} />
                 </Animated.View>
                 <Text style={[styles.label, on && styles.labelOn]} numberOfLines={1}>
                   {label}
@@ -217,12 +217,16 @@ export default function GlobalBottomNav() {
   );
 }
 
+/** Icons and labels of the tabs that are not selected, on the dark bar. */
+const NAV_IDLE = 'rgba(255,255,255,0.72)';
+
 const styles = StyleSheet.create({
   container: { position: 'absolute', left: 16, right: 16, zIndex: 100 },
-  bar: { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 30, paddingVertical: 8, paddingHorizontal: 6, ...shadowFloat },
+  // Owner 2026-11-23: dark teal bar so it stands apart from the light page (same as components/ops/OpsBottomNav).
+  bar: { flexDirection: 'row', backgroundColor: OC.navy, borderRadius: 30, paddingVertical: 8, paddingHorizontal: 6, ...shadowFloat },
   item: { flex: 1, alignItems: 'center', minHeight: 44 },
   iconBox: { width: 46, height: 32, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  iconBoxOn: { backgroundColor: OC.navy },
-  label: { fontFamily: OF.body, fontSize: 11, color: OC.textMuted, marginTop: 3 },
-  labelOn: { color: OC.text, fontFamily: OF.display },
+  iconBoxOn: { backgroundColor: '#FFFFFF' },
+  label: { fontFamily: OF.body, fontSize: 11, color: NAV_IDLE, marginTop: 3 },
+  labelOn: { color: '#FFFFFF', fontFamily: OF.display },
 });

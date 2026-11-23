@@ -1,4 +1,15 @@
+import NetInfo from '@react-native-community/netinfo';
 import { showNetworkErrorToast, showSlowNetworkToast } from '@/utils/networkToast';
+
+// Low-network work 2026-11-23: an 8 s limit cut off answers on 2G/3G (they then failed again on retry).
+// The limit now follows the connection: 8 s on Wi-Fi / 4G / 5G, 20 s on 2G / 3G, 15 s when unknown.
+let connectionTimeoutMs = 8000;
+NetInfo.addEventListener((state: any) => {
+  const gen = state?.details?.cellularGeneration;
+  if (state?.type === 'cellular' && (gen === '2g' || gen === '3g')) connectionTimeoutMs = 20000;
+  else if (state?.type === 'unknown' || state?.isInternetReachable == null) connectionTimeoutMs = 15000;
+  else connectionTimeoutMs = 8000;
+});
 
 /**
  * Per-attempt timeout.
@@ -39,7 +50,9 @@ export async function fetchWithRetry(
     typeof retryOptions === 'number' ? { maxRetries: retryOptions } : retryOptions;
 
   const maxRetries = Math.max(1, opts.maxRetries ?? DEFAULT_MAX_RETRIES);
-  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  // A caller's own limit stands on a good connection; on a slow one it is raised to the connection's limit.
+  const slow = connectionTimeoutMs > DEFAULT_TIMEOUT_MS;
+  const timeoutMs = opts.timeoutMs != null ? (slow ? Math.max(opts.timeoutMs, connectionTimeoutMs) : opts.timeoutMs) : connectionTimeoutMs;
   const silent = opts.silent ?? false;
 
   let lastError: any;

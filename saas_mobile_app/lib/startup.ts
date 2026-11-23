@@ -48,3 +48,45 @@ export function useStartupDone(delayMs = 0): boolean {
   }, [ready, delayMs]);
   return ready;
 }
+
+/* ---------------------------------------------------------------- home data + splash replay */
+// Owner 2026-11-23: "show the splash properly while the backend loads". The splash waits (up to a limit)
+// until the home has numbers, at start-up and again right after signing in.
+
+let homeReady = false;
+const homeListeners = new Set<() => void>();
+const splashListeners = new Set<() => void>();
+
+/** The home screen has data to show (cached or fresh). */
+export function markHomeReady() {
+  if (homeReady) return;
+  homeReady = true;
+  for (const l of [...homeListeners]) l();
+}
+
+export function useHomeReady(): boolean {
+  const [ready, setReady] = useState(homeReady);
+  useEffect(() => {
+    const l = () => setReady(homeReady);
+    homeListeners.add(l);
+    l();
+    return () => {
+      homeListeners.delete(l);
+    };
+  }, []);
+  return ready;
+}
+
+/** Show the splash again (after signing in) until the next home has its data. */
+export function requestSplash() {
+  homeReady = false;
+  for (const l of [...homeListeners]) l();
+  for (const l of [...splashListeners]) l();
+}
+
+export function onSplashRequest(fn: () => void): () => void {
+  splashListeners.add(fn);
+  return () => {
+    splashListeners.delete(fn);
+  };
+}

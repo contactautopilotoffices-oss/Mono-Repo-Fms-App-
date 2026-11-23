@@ -15,7 +15,8 @@ import { usePushNotifications } from '@/hooks/usePushNotifications';
 import NotificationBanner from '@/components/notifications/NotificationBanner';
 import { PersistGate } from '@/components/PersistGate';
 import { perfMark } from '@/lib/perf';
-import { markStartupDone } from '@/lib/startup';
+import { markStartupDone, useHomeReady, onSplashRequest } from '@/lib/startup';
+import { isOpsHomeRole, isPropertyAdminHome } from '@/hooks/useOpsDashboard';
 perfMark('layout module loaded');
 import { focusManager, onlineManager } from '@tanstack/react-query';
 import NetInfo from '@react-native-community/netinfo';
@@ -295,10 +296,28 @@ function AppContent({
   // Show animated splash while app is initializing and until animation finishes
   const showAnimatedSplash = !splashAnimationComplete;
 
+  // Sign-in asks for the splash again (lib/startup requestSplash) so the user sees the brand, not a blank
+  // screen, while access and the home's numbers load.
+  useEffect(() => onSplashRequest(() => setSplashAnimationComplete(false)), [setSplashAnimationComplete]);
+
+  // The splash also waits for the home's data (Ops home roles), at most HOME_WAIT_MS, so a slow network
+  // shows the splash and then the skeletons — never an endless splash.
+  const HOME_WAIT_MS = 4500;
+  const homeReady = useHomeReady();
+  const waitsForHome = !!membership && (isOpsHomeRole(membership) || isPropertyAdminHome(membership));
+  const [homeWaitOver, setHomeWaitOver] = useState(false);
+  useEffect(() => {
+    if (!showAnimatedSplash) return;
+    setHomeWaitOver(false);
+    const t = setTimeout(() => setHomeWaitOver(true), HOME_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [showAnimatedSplash]);
+  const homeGate = !waitsForHome || homeReady || homeWaitOver;
+
   // Splash stays until fonts, hydration, and auth/membership are all resolved
   // A cached membership is enough to start (AuthContext refreshes it in the background); waiting for the
   // server kept the splash up ~2.5 s longer on every start (start-up audit 2026-11-22).
-  const startupComplete = appReady && isHydrated && !isAuthLoading && (!isMembershipLoading || !!membership);
+  const startupComplete = appReady && isHydrated && !isAuthLoading && (!isMembershipLoading || !!membership) && homeGate;
   if (startupComplete) perfMark('startup complete');
   else perfMark('startup waiting', `app=${appReady} hydrated=${isHydrated} auth=${!isAuthLoading} member=${!isMembershipLoading || !!membership}`);
 

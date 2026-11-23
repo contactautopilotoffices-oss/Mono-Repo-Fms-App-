@@ -88,8 +88,12 @@ export default function LiveTicketsHost() {
   // App comes back to the front: refresh the cards.
   useEffect(() => {
     if (!userId) return;
+    // At most once a minute (quick app switches used to re-query every time); pushes still sync at once.
+    let last = 0;
     const sub = AppState.addEventListener('change', (st) => {
-      if (st === 'active') void syncLiveTickets(userId, pidsRef.current);
+      if (st !== 'active' || Date.now() - last < 60_000) return;
+      last = Date.now();
+      void syncLiveTickets(userId, pidsRef.current);
     });
     return () => sub.remove();
   }, [userId]);

@@ -472,8 +472,12 @@ export function usePushNotifications() {
 
   // Re-register when app comes to foreground (handles token refresh)
   useEffect(() => {
+    // At most every 30 min: each return to the app used to re-check the duty status and the token, which
+    // competes with the screen on a weak signal. Firebase reports real token changes (onTokenRefresh).
+    let last = Date.now();
     const subscription = AppState.addEventListener('change', (nextAppState: AppStateStatus) => {
-      if (nextAppState === 'active' && user?.id) {
+      if (nextAppState === 'active' && user?.id && Date.now() - last > 30 * 60_000) {
+        last = Date.now();
         register();
       }
     });

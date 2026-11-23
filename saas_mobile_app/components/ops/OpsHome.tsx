@@ -3,7 +3,7 @@
  * plus header actions (02_05 Switch property, 02_06 Create new).
  */
 import { perfMark } from '@/lib/perf';
-import { isStartupDone, useStartupDone } from '@/lib/startup';
+import { isStartupDone, useStartupDone, markHomeReady } from '@/lib/startup';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Animated, { FadeInDown, FadeOut } from 'react-native-reanimated';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -65,6 +65,9 @@ export default function OpsHome({
   const belowFold = useStartupDone(200);
   perfMark('home first paint');
   if (!isLoading && !error) perfMark('home shows data', isRefetching ? '(from cache, refreshing)' : '');
+  useEffect(() => {
+    if (!isLoading || error) markHomeReady(); // the splash may go (an error shows its own banner)
+  }, [isLoading, error]);
   const propertyMode = mode === 'property';
 
   // Grievances tile: open grievances the viewer can see, with the HR desk's own rules (server-scoped list).

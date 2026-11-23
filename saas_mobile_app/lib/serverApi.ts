@@ -161,7 +161,8 @@ async function serverFetch(endpoint: string, body: unknown): Promise<unknown> {
   }
 
   const label = endpoint === '/api/query' && body && typeof body === 'object' ? ` ${(body as any).table}.${(body as any).action}` : '';
-  perfMark(`POST ${endpoint}${label}`, `${response.status} in ${Date.now() - t0}ms`, false);
+  const sizeKB = Math.round(Number(response.headers.get('content-length') || 0) / 1024);
+  perfMark(`POST ${endpoint}${label}`, `${response.status} in ${Date.now() - t0}ms${sizeKB ? ` ${sizeKB}KB` : ''}`, false);
   if (!response.ok) {
     const text = await response.text().catch(() => '');
     throw new ServerApiError(
@@ -205,7 +206,8 @@ async function serverGet(
     }
   }
 
-  perfMark(`GET ${endpoint}${query?.section ? `?section=${query.section}` : ''}${query?.propertyId ? ' (property)' : ''}`, `${response.status} in ${Date.now() - t0}ms`, false);
+  const sizeKB = Math.round(Number(response.headers.get('content-length') || 0) / 1024);
+  perfMark(`GET ${endpoint}${query?.section ? `?section=${query.section}` : ''}${query?.propertyId ? ' (property)' : ''}`, `${response.status} in ${Date.now() - t0}ms${sizeKB ? ` ${sizeKB}KB` : ''}`, false);
   if (!response.ok) {
     const text = await response.text().catch(() => '');
     throw new ServerApiError(
