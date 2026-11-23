@@ -615,16 +615,18 @@ export default function LoginScreen() {
 
       {/* ── Sign-in sheet ── */}
       <Animated.View style={[styles.sheetWrap, sheetStyle]} pointerEvents={stage === 'form' ? 'auto' : 'none'}>
+        {/* Brand tile over the sheet edge, outside the scroll view so it is never clipped. */}
+        <View style={styles.markTileWrap} pointerEvents="none">
+          <View style={styles.markTile}>
+            <AutopilotMark size={30} />
+          </View>
+        </View>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <View style={[styles.sheet, { backgroundColor: theme.surface, paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
           <Pressable onPress={() => setStage('welcome')} hitSlop={10} style={styles.close} accessibilityRole="button" accessibilityLabel="Back">
             <Ionicons name="chevron-down" size={22} color={theme.textSecondary} />
           </Pressable>
-          {/* Brand tile: the same three-triangle mark as the splash */}
-          <View style={[styles.markTile, { backgroundColor: isDark ? '#FFFFFF' : '#FFFFFF' }]}>
-            <AutopilotMark size={30} />
-          </View>
 
           <Text style={[styles.title, { color: theme.textPrimary }]}>
             {authMode === 'signup' ? 'Create your account' : 'Welcome back'}
@@ -933,10 +935,9 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     elevation: 12,
   },
+  markTileWrap: { position: 'absolute', top: -30, left: 0, right: 0, alignItems: 'center', zIndex: 3, elevation: 9 },
   markTile: {
-    position: 'absolute',
-    top: -30,
-    alignSelf: 'center',
+    backgroundColor: '#FFFFFF',
     width: 60,
     height: 60,
     borderRadius: 18,

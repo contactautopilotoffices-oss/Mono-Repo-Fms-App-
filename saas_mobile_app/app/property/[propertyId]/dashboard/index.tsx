@@ -93,7 +93,9 @@ export default function DashboardScreen() {
     return propRole || 'staff';
   }, [membership, propertyId]);
 
-  if (isMembershipLoading) {
+  // Only while there is no membership at all; a background refresh of a cached one must not swap the
+  // home for the old skeleton (2026-11-23: MST saw a lavender skeleton after the splash).
+  if (isMembershipLoading && !membership) {
     return (
       <View style={{ flex: 1 }}>
         <LinearGradient

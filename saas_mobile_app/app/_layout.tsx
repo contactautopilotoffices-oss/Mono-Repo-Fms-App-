@@ -304,7 +304,10 @@ function AppContent({
   // shows the splash and then the skeletons — never an endless splash.
   const HOME_WAIT_MS = 4500;
   const homeReady = useHomeReady();
-  const waitsForHome = !!membership && (isOpsHomeRole(membership) || isPropertyAdminHome(membership));
+  // Homes that report their data (markHomeReady): the Ops / property-admin home and the MST home.
+  const waitsForHome =
+    !!membership &&
+    (isOpsHomeRole(membership) || isPropertyAdminHome(membership) || (membership.properties ?? []).some((p: any) => String(p.role || '').toLowerCase() === 'mst'));
   const [homeWaitOver, setHomeWaitOver] = useState(false);
   useEffect(() => {
     if (!showAnimatedSplash) return;

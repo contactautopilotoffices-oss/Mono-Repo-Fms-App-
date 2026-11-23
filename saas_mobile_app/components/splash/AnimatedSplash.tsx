@@ -257,7 +257,7 @@ function SplashPhoto() {
   return (
     <View style={StyleSheet.absoluteFill}>
       <Animated.Image source={SPLASH_PHOTO} fadeDuration={0} style={[StyleSheet.absoluteFill, { width: '100%', height: '100%', resizeMode: 'cover' }, st]} />
-      <LinearGradient colors={['rgba(11,42,48,0.82)', 'rgba(11,42,48,0.45)', 'rgba(11,42,48,0.92)']} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={['rgba(11,42,48,0.84)', 'rgba(11,42,48,0.66)', 'rgba(11,42,48,0.94)']} locations={[0, 0.5, 1]} style={StyleSheet.absoluteFill} />
     </View>
   );
 }
