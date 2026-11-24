@@ -1274,7 +1274,11 @@ async function requisitionApprovals(c: Ctx): Promise<ApprovalItem[]> {
       propertyName: r.property_id ? c.nameOf.get(r.property_id) || null : null,
       party: (r.uploaded_by && names.get(r.uploaded_by)) || n?.vendor_quotation?.vendor_name || null,
       amount: quoted > 0 ? Math.round(quoted) : estimated > 0 ? Math.round(estimated) : null,
-      meta: n?.vendor_quotation?.vendor_name ? `Vendor ${n.vendor_quotation.vendor_name}` : null,
+      // vendor_quotation.vendor_name is often the placeholder "Vendor Quote" (the quotation's reference), not a vendor.
+      meta: (() => {
+        const v = String(n?.vendor_quotation?.vendor_name || "").trim();
+        return v && !/^vendor\s*quote$/i.test(v) ? `Vendor: ${v}` : null;
+      })(),
       createdAt: r.updated_at || r.created_at || null,
       canAct: true,
       actionId: null,
