@@ -140,7 +140,6 @@ export function MaterialWidget({ m, onPress }: { m: MaterialSummary; onPress: ()
         style={{ marginTop: 10 }}
         segments={[
           { value: m.needQuote, color: '#CBD5DC' },
-          { value: m.waiting, color: '#8B5CF6' },
           { value: toOrder, color: OC.success },
           { value: ordered, color: '#3B82F6' },
         ]}
@@ -148,10 +147,10 @@ export function MaterialWidget({ m, onPress }: { m: MaterialSummary; onPress: ()
       <View style={s.miniRow}>
         {/* Owner 2026-11-24: "Quote" read as "quotes received"; these still need a quotation. */}
         <Text style={s.mini}>Need quote <Text style={s.miniValue}>{m.needQuote}</Text></Text>
-        <Text style={s.mini}>Decide <Text style={[s.miniValue, m.waiting > 0 && { color: '#6D28D9' }]}>{m.waiting}</Text></Text>
+        {/* Owner 2026-11-24: no "Decide" on the tile. */}
+        <Text style={s.mini}>To order <Text style={s.miniValue}>{toOrder}</Text></Text>
       </View>
       <View style={[s.miniRow, { marginTop: 4 }]}>
-        <Text style={s.mini}>To order <Text style={s.miniValue}>{toOrder}</Text></Text>
         <Text style={s.mini}>Ordered <Text style={s.miniValue}>{ordered}</Text></Text>
       </View>
       <Hairline />

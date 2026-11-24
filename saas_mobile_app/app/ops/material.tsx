@@ -52,7 +52,6 @@ export default function OpsMaterialScreen() {
             <DarkBreakdown
               parts={[
                 { label: 'Need quote', value: data.needQuote, color: '#CBD5DC' },
-                { label: 'Decide', value: data.waiting, color: '#C4B5FD' },
                 { label: 'To order', value: data.approved, color: OC.heroGreen },
                 { label: 'Ordered', value: data.ordered ?? 0, color: '#93C5FD' },
               ]}
@@ -93,6 +92,11 @@ export default function OpsMaterialScreen() {
                 </View>
                 <Text style={s.title} numberOfLines={2}>
                   {m.title}
+                </Text>
+                {/* Owner 2026-11-24: who in procurement has this request. */}
+                <Text style={s.sub} numberOfLines={1}>
+                  {m.assignedTo ? `Procurement: ${m.assignedTo}` : 'Procurement: not assigned'}
+                  {m.raisedBy ? ` · Raised by ${m.raisedBy}` : ''}
                 </Text>
                 <View style={s.top}>
                   <Text style={s.sub}>

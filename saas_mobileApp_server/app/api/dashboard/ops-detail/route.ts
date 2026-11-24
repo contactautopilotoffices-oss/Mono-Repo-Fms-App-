@@ -96,6 +96,7 @@ interface AttendanceDetail {
 interface MaterialItem {
   id: string; ref: string; title: string; propertyName: string | null; status: string;
   bucket: "needs_quote" | "needs_decision" | "in_flight" | "other"; quotes: number; l1Amount: number | null; ageDays: number;
+  assignedTo?: string | null; raisedBy?: string | null;
 }
 interface MaterialDetail {
   available: boolean; waiting: number; needQuote: number; approved: number; oldestDays: number | null;
@@ -1046,7 +1047,7 @@ async function loadMaterial(c: Ctx): Promise<MaterialRow[]> {
   let q = c.admin
     .from("material_requests")
     .select(
-      "id, status, created_at, property_id, organization_id, items, total_amount, " +
+      "id, status, created_at, property_id, organization_id, items, total_amount, assignee_uid, " +
         "ticket:tickets(ticket_number, title), requester:users!material_requests_requested_by_fkey(full_name), " +
         "line_items:material_request_items(name, quantity), comparatives:material_request_comparatives(id, status, total_cost, approver_uid, created_at)",
     )
@@ -1056,6 +1057,13 @@ async function loadMaterial(c: Ctx): Promise<MaterialRow[]> {
   if (c.propertyId) q = q.eq("property_id", c.propertyId);
   const list = await rows<any>(q);
   const canSeePrices = createPriceVisibilityChecker(c.userId);
+  // Owner 2026-11-24: show who in procurement each request is assigned to (material_requests.assignee_uid).
+  const assigneeIds = [...new Set(list.map((r: any) => r.assignee_uid).filter(Boolean))] as string[];
+  const assigneeName = new Map<string, string>();
+  for (let i = 0; i < assigneeIds.length; i += 200) {
+    const part = await rows<any>(c.admin.from("users").select("id, full_name").in("id", assigneeIds.slice(i, i + 200)));
+    for (const u of part) if (u.full_name) assigneeName.set(u.id, u.full_name);
+  }
 
   return Promise.all(
     list.map(async (r): Promise<MaterialRow> => {
@@ -1092,6 +1100,7 @@ async function loadMaterial(c: Ctx): Promise<MaterialRow[]> {
         organizationId: r.organization_id ?? null,
         createdAt: r.created_at ?? null,
         party: requester?.full_name ?? null,
+        assignedTo: r.assignee_uid ? assigneeName.get(r.assignee_uid) ?? null : null,
         amount: l1 ?? (showPrices && num(r.total_amount) > 0 ? Math.round(num(r.total_amount)) : null),
         itemCount: items.length,
         pendingComparative,
@@ -1102,6 +1111,7 @@ async function loadMaterial(c: Ctx): Promise<MaterialRow[]> {
 
 const toMaterialItem = (r: MaterialRow): MaterialItem => ({
   id: r.id, ref: r.ref, title: r.title, propertyName: r.propertyName, status: r.status, bucket: r.bucket, quotes: r.quotes, l1Amount: r.l1Amount, ageDays: r.ageDays,
+  assignedTo: r.assignedTo ?? null, raisedBy: r.party ?? null,
 });
 
 /**

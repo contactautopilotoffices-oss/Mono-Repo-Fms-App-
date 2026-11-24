@@ -186,6 +186,9 @@ export interface MaterialItem {
   quotes: number;
   l1Amount: number | null;
   ageDays: number;
+  /** procurement user the request is assigned to (material_requests.assignee_uid) */
+  assignedTo?: string | null;
+  raisedBy?: string | null;
 }
 export interface MaterialDetail {
   available: boolean;
