@@ -19,6 +19,7 @@ import { RoomArt } from './RoomArt';
 import { RoomDetail, availabilityKey } from './RoomDetail';
 import { formatLocalDate, roomTodayStatus, toMins } from './slotRules';
 import { createClient } from '@/utils/supabase/client';
+import { OpsSkeleton } from '@/components/ops/States';
 
 /** Shared with AdminSlotManager, so admin slot edits refresh this list too. */
 export const SLOTS_KEY = ['meeting-rooms', 'slots'] as const;
@@ -143,9 +144,7 @@ export function RoomsBrowse({
         </ScrollView>
 
         {roomsQ.isLoading && !roomsQ.data ? (
-          <View style={{ paddingVertical: 60, alignItems: 'center' }}>
-            <ActivityIndicator color={OC.primary} />
-          </View>
+          <OpsSkeleton variant="cards" count={3} style={{ marginTop: 12 }} />
         ) : roomsQ.isError && !roomsQ.data ? (
           <Pressable onPress={() => roomsQ.refetch()}>
             <EmptyState icon={CloudOff} title="Couldn't load rooms" sub="Check your connection and tap to try again." />

@@ -8,16 +8,14 @@ import LovableSuperAdminDashboard from '@/components/dashboard/LovableSuperAdmin
 import OpsShell from '@/components/ops/OpsShell';
 import { useAuth } from '@/hooks/useAuth';
 import { isOpsHomeRole, isPropertyAdminHome } from '@/hooks/useOpsDashboard';
+import RouteLoading from '@/components/ui/RouteLoading';
 
 export default function SuperAdminRoute() {
   const { membership, isMembershipLoading } = useAuth();
-  // Access not known yet (just signed in): a spinner, never a flash of the old master-admin dashboard.
+  // Access not known yet (just signed in): a home-shaped skeleton (owner 2026-11-24: no spinners), never a
+  // flash of the old master-admin dashboard.
   if (!membership && isMembershipLoading) {
-    return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: OC.bg }}>
-        <ActivityIndicator color={OC.primaryDark} />
-      </View>
-    );
+    return <RouteLoading />;
   }
   // Org / ops super admins get the Figma Ops home (components/ops); property admins get the same shell in
   // property mode (Figma 03). Master admins keep the existing selector.

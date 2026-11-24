@@ -29,6 +29,7 @@ import GlobalNavigationDrawer from '@/components/shared/GlobalNavigationDrawer';
 import { TicketCreateModal } from '@/components/tickets/TicketCreateModal';
 import DashboardPropertySwitcher from '@/components/dashboard/DashboardPropertySwitcher';
 import Animated, { FadeInUp } from 'react-native-reanimated';
+import { LoadingState } from '@/components/ui/StateViews';
 
 interface TechDashboardProps {
   propertyId: string;
@@ -355,7 +356,7 @@ export default function TechDashboard({ propertyId }: TechDashboardProps) {
         <Animated.View entering={FadeInUp.delay(250).duration(300)} style={styles.section}>
           <Text style={[styles.sectionTitle, { color: tp.text, marginBottom: 12 }]}>Recent Active Requests</Text>
           {isTicketsLoading ? (
-            <ActivityIndicator size="small" color="#06B6D4" style={{ marginVertical: 20 }} />
+            <LoadingState variant="list" count={3} style={{ paddingHorizontal: 0 }} />
           ) : tickets.length === 0 ? (
             <View style={[styles.emptyBox, { backgroundColor: tp.fill(0.05), borderColor: tp.line(0.12) }]}>
               <Ionicons name="checkmark-circle-outline" size={32} color="#10B981" />

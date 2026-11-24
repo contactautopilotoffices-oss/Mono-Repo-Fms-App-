@@ -29,6 +29,7 @@ import { ApproveRejectButtons, StatusPill, getAdminStatusDisplay, loggedByLabel 
 import { shareVisitorsCsv } from './visitorCsv';
 import DropdownPicker from '@/components/ui/DropdownPicker';
 import { resolveStorageUrl } from '@/lib/storageUrl';
+import { LoadingState } from '@/components/ui/StateViews';
 
 /**
  * Org-wide visitor dashboard — port of web VMSOrgVisitorDashboard (108-181) on
@@ -279,7 +280,7 @@ export default function OrgVisitorDashboard({ orgId, orgName, onClose }: { orgId
 
       {/* List */}
       {isLoading ? (
-        <ActivityIndicator color={colors.primary} style={{ marginTop: 40 }} />
+        <LoadingState variant="list" count={6} />
       ) : (
         <FlatList
           style={{ flex: 1 }}

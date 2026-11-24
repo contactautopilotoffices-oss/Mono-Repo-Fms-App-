@@ -30,6 +30,7 @@ import { PageHead, RoundButton, visitorStatus } from '@/components/visitors/v2/p
 import { VisitorsHero, ApprovalBanner, StatusTabs, VisitorRow, ListCard } from '@/components/visitors/v2/VisitorList';
 import { VisitorDetail } from '@/components/visitors/v2/VisitorDetail';
 import { DateRangeSheet, DateOptionsSheet } from '@/components/visitors/v2/DateRangeSheet';
+import { OpsSkeleton } from '@/components/ops/States';
 
 type DateKey = DateFilter | 'all_time';
 type Tab = 'pending' | 'in' | 'out' | 'all';
@@ -182,9 +183,7 @@ function TenantVisitorsScreen() {
           />
 
           {isLoading && !rawVisitors ? (
-            <View style={{ paddingVertical: 80, alignItems: 'center' }}>
-              <ActivityIndicator color={OC.primary} />
-            </View>
+            <OpsSkeleton count={5} style={{ marginTop: 12 }} />
           ) : error && !rawVisitors ? (
             <Pressable onPress={() => refetch()}>
               <EmptyState icon={CloudOff} title="Couldn't load your visitors" sub="Check your connection and tap to try again." />

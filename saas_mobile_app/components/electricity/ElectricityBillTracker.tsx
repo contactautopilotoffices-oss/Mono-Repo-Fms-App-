@@ -10,6 +10,7 @@ import { friendlyError } from '@/lib/errors';
 import * as haptics from '@/lib/haptics';
 import AppSheet from '@/components/ui/AppSheet';
 import { LoadingState, ErrorState, EmptyState } from '@/components/ui/StateViews';
+import { useServerQuery } from '@/hooks/useServerQuery';
 import { CustomDatePicker } from '@/components/shared/CustomDatePicker';
 import { shareLocalFile } from '@/components/procurement/finance/tracker/TrackerUi';
 import { istToday } from '@/services/electricityService';
@@ -65,25 +66,25 @@ export default function ElectricityBillTracker({ orgId }: { orgId: string }) {
   const { membership } = useAuth();
   // Web canSetTarget: mirrors the server check in POST /api/electricity/targets.
   const canSetTarget = !!membership?.is_master_admin || ['org_super_admin', 'master_admin'].includes(String(membership?.org_role || ''));
-  const [tracker, setTracker] = useState<TrackerPayload | null>(null);
-  const [loading, setLoading] = useState(true);
+  // Through the query cache (owner 2026-11-24: a page opened once shows its data at once next time);
+  // it was a useState + useEffect fetch that started blank on every visit.
+  const trackerQ = useServerQuery<TrackerPayload>(
+    ['electricity', 'bill-tracker', orgId] as any,
+    () => electricityTrackerService.fetchTracker(orgId),
+    { enabled: !!orgId },
+  );
+  const tracker = trackerQ.data ?? null;
+  const loading = trackerQ.isLoading;
+  const error = trackerQ.error ? friendlyError(trackerQ.error, 'Could not load the electricity tracker') : null;
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
   const load = useCallback(async (quiet = false) => {
-    if (quiet) setRefreshing(true); else setLoading(true);
-    setError(null);
+    if (quiet) setRefreshing(true);
     try {
-      setTracker(await electricityTrackerService.fetchTracker(orgId));
-    } catch (e) {
-      setError(friendlyError(e, 'Could not load the electricity tracker'));
+      await trackerQ.refetch();
     } finally {
-      setLoading(false);
       setRefreshing(false);
     }
-  }, [orgId]);
-
-  useEffect(() => { void load(); }, [load]);
+  }, [trackerQ]);
 
   const flaggedMonths = tracker?.reconciliation?.rows?.filter((r) => r.flagged).length || 0;
 

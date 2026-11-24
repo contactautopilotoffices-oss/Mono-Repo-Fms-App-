@@ -21,6 +21,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { toast } from '@/lib/toast';
 import IconButton from '@/components/ui/IconButton';
 import AssetLabelsSheet from '@/components/assets/AssetLabelsSheet';
+import { LoadingState } from '@/components/ui/StateViews';
 import {
   assetService,
   assetCaps,
@@ -161,12 +162,7 @@ export default function AssetDetailScreen() {
   if (isLoading && !data) {
     return (
       <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
-        <View style={styles.centerBox}>
-          <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
-            Loading asset specs & health...
-          </Text>
-        </View>
+        <LoadingState variant="detail" />
       </SafeAreaView>
     );
   }

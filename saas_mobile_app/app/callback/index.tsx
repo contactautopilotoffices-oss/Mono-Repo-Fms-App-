@@ -20,6 +20,7 @@ import { isAwaitingApproval } from '@/types/membership';
 import { friendlyError } from '@/lib/errors';
 import { isHrNavRole } from '@/utils/roleNavFilter';
 import { requestSignInLoader } from '@/lib/startup';
+import RouteLoading from '@/components/ui/RouteLoading';
 
 // Configure WebBrowser to complete the OAuth session
 WebBrowser.maybeCompleteAuthSession();
@@ -317,12 +318,9 @@ export default function OAuthCallback() {
     );
   }
 
-  return (
-    <View style={styles.container}>
-      <ActivityIndicator size="large" color="#708F96" />
-      <Text style={styles.processingText}>{status}</Text>
-    </View>
-  );
+  // Skeleton while the account is set up (owner 2026-11-24: no spinners); the sign-in loader covers it
+  // once the session is in.
+  return <RouteLoading />;
 }
 
 const styles = StyleSheet.create({

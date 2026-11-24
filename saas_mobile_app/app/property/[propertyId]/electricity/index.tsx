@@ -21,7 +21,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useModuleBack } from '@/lib/useModuleBack';
-import { View, Text, StyleSheet, ScrollView, Pressable, RefreshControl, ActivityIndicator, Alert, StatusBar } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, RefreshControl, Alert, StatusBar } from 'react-native';
 import { useGlobalSearchParams, useRouter, Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -63,6 +63,7 @@ import {
   type MeterMultiplier,
 } from '@/services/electricityService';
 import { OC, OF, shadowCard, formatINR } from '@/components/ops/theme';
+import { OpsSkeleton } from '@/components/ops/States';
 import { FilterChip, EmptyState } from '@/components/ops/primitives';
 import { OpsSheet } from '@/components/ops/Sheets';
 import { Appear } from '@/components/ops/Filters';
@@ -354,7 +355,7 @@ function ElectricityScreen() {
         />
 
         {isLoading && !data ? (
-          <ActivityIndicator color={OC.primary} style={{ marginTop: 60 }} />
+          <OpsSkeleton variant="cards" count={3} style={{ marginTop: 12 }} />
         ) : d.meters.length === 0 ? (
           <View style={s.card}>
             <EmptyState icon={Zap} title="No meters set up yet" sub={canManage ? 'Add the first meter to start logging readings.' : 'Ask your property admin to add a meter.'} />

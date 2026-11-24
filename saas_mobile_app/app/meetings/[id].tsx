@@ -28,6 +28,7 @@ import {
   isMeetingSpace,
 } from '@/services/meetingAssistantService';
 import MeetingStatusPanel from '@/components/meetings/MeetingStatusPanel';
+import { LoadingState } from '@/components/ui/StateViews';
 
 type ActiveTab = 'summary' | 'tasks' | 'transcript';
 
@@ -256,12 +257,7 @@ export default function MeetingDetailScreen() {
   if (isLoading && !data) {
     return (
       <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
-        <View style={styles.centerBox}>
-          <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
-            Loading meeting notes...
-          </Text>
-        </View>
+        <LoadingState variant="detail" />
       </SafeAreaView>
     );
   }

@@ -36,6 +36,7 @@ import { useTheme } from '@/context';
 import { useTenantGlass, type TenantGlass } from '@/components/tenant/tenantGlass';
 import { Colors } from '@/constants/Colors';
 import SafeBlurView from '@/components/ui/SafeBlurView';
+import { LoadingState } from '@/components/ui/StateViews';
 import {
   createMeetingRoomApi,
   updateMeetingRoomApi,
@@ -228,8 +229,8 @@ export default function AddRoomScreen() {
 
   if (isFetching) {
     return (
-      <View style={[styles.container, { backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center' }]}>
-        <ActivityIndicator color="#708F96" size="large" />
+      <View style={[styles.container, { backgroundColor: colors.background }]}>
+        <LoadingState variant="detail" />
       </View>
     );
   }

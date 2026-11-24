@@ -16,6 +16,7 @@ import { queryKeys } from '@/utils/queryKeys';
 import { useServerQuery } from '@/hooks/useServerQuery';
 
 import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
+import { LoadingState } from '@/components/ui/StateViews';
 interface AnalyticsUser {
   user_id: string;
   full_name: string;
@@ -120,9 +121,8 @@ export default function AnalyticsTab() {
 
   if (isLoading) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#708F96" />
-        <Text style={styles.loadingText}>Analyzing Engagement Data...</Text>
+      <View style={{ flex: 1 }}>
+        <LoadingState variant="cards" count={4} />
       </View>
     );
   }

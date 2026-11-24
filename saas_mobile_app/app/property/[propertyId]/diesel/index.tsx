@@ -22,7 +22,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useModuleBack } from '@/lib/useModuleBack';
-import { View, Text, StyleSheet, ScrollView, Pressable, RefreshControl, ActivityIndicator, Alert, StatusBar } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, RefreshControl, Alert, StatusBar } from 'react-native';
 import { useGlobalSearchParams, useRouter, Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -68,6 +68,7 @@ import DGTariffModal from '@/components/diesel/DGTariffModal';
 import DieselHistoryModal from '@/components/diesel/DieselHistoryModal';
 import DieselLogFlow, { type DieselLogPayload } from '@/components/diesel/DieselLogFlow';
 import { OC, OF, shadowCard } from '@/components/ops/theme';
+import { OpsSkeleton } from '@/components/ops/States';
 import { FilterChip, EmptyState } from '@/components/ops/primitives';
 import { OpsSheet } from '@/components/ops/Sheets';
 import { Appear } from '@/components/ops/Filters';
@@ -226,7 +227,7 @@ function DieselScreen() {
         />
 
         {isLoading && !data ? (
-          <ActivityIndicator color={OC.primary} style={{ marginTop: 60 }} />
+          <OpsSkeleton variant="cards" count={3} style={{ marginTop: 12 }} />
         ) : gens.length === 0 ? (
           <View style={s.card}>
             <EmptyState icon={Fuel} title="No generators configured" sub={canManage ? 'Add the first DG to start the daily log.' : 'Ask your property admin to add a DG.'} />

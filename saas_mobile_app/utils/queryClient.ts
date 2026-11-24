@@ -90,11 +90,36 @@ const PERSISTED_QUERY_ROOTS = new Set<string>([
   'procurement',                 // requests and activity
   'notifications',               // the notification list
   'mst-home',                    // the MST home (Figma 04_01)
+  'mst-unread',                  // the MST home bell dot
+  // Owner 2026-11-24: "if we visit one page, next time it should show the data directly" — also after
+  // the app restarts. The field pages people open from the bar and the More drawer:
+  'stock',                       // stock items, moves
+  'checklist',                   // checklists list and today
+  'electricity',                 // meters and readings
+  'diesel',                      // generators and DG log
+  'water',                       // water sources and readings
+  'visitors',                    // property visitors
+  'org_visitors',                // org visitor dashboard
+  'tenant_visitors',             // tenant visitors
+  'tenant_tickets',              // tenant home tickets
+  'rooms',                       // meeting rooms (property)
+  'meeting-rooms',               // meeting rooms browse / my bookings
+  'tm',                          // task manager
+  'hr',                          // HR tickets
+  'settings',                    // property settings
+  'security',                    // security home
+  'vendor',                      // vendor home
+  'cafeteria',                   // cafeteria
+  'escalation',                  // escalation matrix
+  'users',                       // property users
+  'pending-actions',             // bell: approvals waiting on me (asked by the speed-pass session)
+  'po-approvals',                // PO approvals queue
 ]);
 
 /** Values the ticket list uses for "no filter" (tickets/index.tsx defaults). */
 const DEFAULT_TICKET_KEY_SEGMENTS = new Set<unknown>([
-  '', 'all', 'newest', 'false', '20', 'null', 'undefined', null, undefined,
+  // 'open': the list opens on the Opened tab, so without it the default page was never persisted.
+  '', 'all', 'open', 'newest', 'false', '20', 'null', 'undefined', null, undefined,
 ]);
 
 /**
@@ -134,6 +159,12 @@ function isInfiniteData(data: unknown): data is { pages: unknown[]; pageParams: 
 function isDefaultTicketsEntry(queryKey: readonly unknown[], data: unknown): boolean {
   // ['tickets', propertyId, ...segments]
   const segments = queryKey.slice(2);
+  // Tab counts: ['tickets', pid, 'status-counts', dateRange, customRange, userId]. Persist the default
+  // range only; the trailing user id is fine on-device (cleared on sign-out). Without this the tabs
+  // showed "Loading counts…" after every cold start.
+  if (segments[0] === 'status-counts') {
+    return segments[1] === 'all' && segments[2] === '';
+  }
   for (const seg of segments) {
     if (seg !== null && typeof seg === 'object') {
       // Infinite/filter objects: every value must be a default.
@@ -156,7 +187,7 @@ export const mmkvPersister = createSyncStoragePersister({
 });
 
 /** Bump when the persisted shape or the allowlist rules change. */
-const PERSIST_SCHEMA_VERSION = '2';
+const PERSIST_SCHEMA_VERSION = '3'; // 3: field pages added to the allowlist (2026-11-24)
 
 /**
  * Persisted caches from another app version are discarded on restore, so a

@@ -11,6 +11,7 @@
 
 import { useTheme } from '@/context';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, Modal, Alert,
   ActivityIndicator, KeyboardAvoidingView, Platform, RefreshControl,
@@ -82,17 +83,29 @@ export default function SpocMatrix({ organizationId, propertyId }: Props) {
   // Overlapping domain loads: only the latest may populate the grid (web reqId guard).
   const reqId = useRef(0);
 
+  // Last good matrix per org/property/domain in the query cache: a revisit fills the grid at once and
+  // the network result replaces it (owner 2026-11-24: pages opened once show their data directly).
+  const qc = useQueryClient();
+  const cacheKey = ['escalation', 'spoc', organizationId ?? '', propertyId ?? '', domain];
+
   const fetchAll = useCallback(async () => {
     const id = ++reqId.current;
     setError('');
+    const cached: any = qc.getQueryData(cacheKey);
+    if (cached) applyMatrix(cached);
     const res = await fetchSpocMatrix({ organizationId, domain, propertyId });
     if (id !== reqId.current) return;
     if (res.error) {
       setError(res.error);
-      setRules([]);
+      if (!cached) setRules([]);
       setLoading(false);
       return;
     }
+    qc.setQueryData(cacheKey, res);
+    applyMatrix(res);
+  }, [organizationId, propertyId, domain]);
+
+  function applyMatrix(res: any) {
     const loaded = res.rules ?? [];
     setRules(loaded);
     setCanEdit(res.canEdit !== false);
@@ -106,7 +119,7 @@ export default function SpocMatrix({ organizationId, propertyId }: Props) {
     const maxLevel = loaded.reduce((m, r) => Math.max(m, r.level), 0);
     setLevelCount(Math.min(MAX_LEVELS, Math.max(3, maxLevel)));
     setLoading(false);
-  }, [organizationId, propertyId, domain]);
+  }
 
   useEffect(() => { setLoading(true); fetchAll(); }, [fetchAll]);
 

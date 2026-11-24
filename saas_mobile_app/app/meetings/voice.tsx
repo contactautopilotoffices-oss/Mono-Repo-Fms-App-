@@ -7,6 +7,7 @@
  * Not the Cassandra voice enrollment (app/(auth)/voice-enrollment.tsx): that one is for the voice assistant.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Alert, Switch } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -75,8 +76,15 @@ interface Clip {
 export default function VoiceSetupScreen() {
   const { colors } = useTheme();
   const router = useRouter();
-  const [info, setInfo] = useState<VoiceInfo | null>(null);
-  const [loading, setLoading] = useState(true);
+  // Last voice profile from the query cache: a revisit shows it at once while it refreshes (2026-11-24).
+  const qc = useQueryClient();
+  const voiceKey = ['meetings', 'voice-profile'];
+  const [info, setInfoState] = useState<VoiceInfo | null>(() => (qc.getQueryData(voiceKey) as VoiceInfo | undefined) ?? null);
+  const setInfo = useCallback((v: VoiceInfo | null) => {
+    setInfoState(v);
+    if (v) qc.setQueryData(voiceKey, v);
+  }, [qc]);
+  const [loading, setLoading] = useState(() => !qc.getQueryData(voiceKey));
   const [loadError, setLoadError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [consent, setConsent] = useState(false);

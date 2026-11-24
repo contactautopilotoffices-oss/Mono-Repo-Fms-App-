@@ -6,6 +6,7 @@
  * Who may see or start them is decided by the server (app/api/meetings, lib/meetings/access.ts) — same roles as web.
  */
 import React, { useCallback, useState } from 'react';
+import { useServerQuery } from '@/hooks/useServerQuery';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -40,8 +41,15 @@ export default function LiveMeetingsScreen() {
   const { membership } = useAuth() as any;
   const orgId: string | null = membership?.org_id || null;
 
-  const [data, setData] = useState<LiveMeetingsPayload | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // Query cache (key root 'meetings' is persisted): a revisit shows the list at once, then refreshes
+  // (owner 2026-11-24). Was a useState + focus fetch that started empty every time.
+  const liveQ = useServerQuery<LiveMeetingsPayload>(
+    ['meetings', 'live', orgId ?? ''] as any,
+    () => liveMeetingsService.list(orgId as string),
+    { enabled: !!orgId },
+  );
+  const data = liveQ.data ?? null;
+  const error = liveQ.error ? (liveQ.error instanceof Error ? liveQ.error.message : 'Could not load meetings') : null;
   const [refreshing, setRefreshing] = useState(false);
   const [minDays, setMinDays] = useState('30');
   const [limit, setLimit] = useState('15');
@@ -51,13 +59,8 @@ export default function LiveMeetingsScreen() {
 
   const load = useCallback(async () => {
     if (!orgId) return;
-    try {
-      setData(await liveMeetingsService.list(orgId));
-      setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not load meetings');
-    }
-  }, [orgId]);
+    await liveQ.refetch();
+  }, [orgId, liveQ]);
 
   useFocusEffect(
     useCallback(() => {

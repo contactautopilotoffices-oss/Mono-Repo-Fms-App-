@@ -33,6 +33,7 @@ import { VendorExportModal } from '@/components/cafeteria/VendorExportModal';
 import { VendorPaymentModal } from '@/components/cafeteria/VendorPaymentModal';
 
 import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
+import { LoadingState } from '@/components/ui/StateViews';
 interface VendorProfile {
   id: string;
   shop_name: string;
@@ -212,8 +213,8 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
 
   if (loading) {
     return (
-      <View style={styles.centerContainer}>
-        <ActivityIndicator size="large" color={tp.text} />
+      <View style={{ flex: 1 }}>
+        <LoadingState variant="cards" count={4} />
       </View>
     );
   }
@@ -456,7 +457,7 @@ export default function FoodVendorDashboard({ propertyId }: { propertyId?: strin
             </View>
 
             {historyLoading ? (
-              <ActivityIndicator color={tp.text} style={{ marginTop: 20 }} />
+              <LoadingState variant="list" count={3} style={{ paddingHorizontal: 0 }} />
             ) : history.length > 0 ? (
               history.map(renderEntry)
             ) : (

@@ -56,6 +56,7 @@ import { LightThemeScope } from '@/context/ThemeContext';
 import { useAuth } from '@/hooks/useAuth';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { Segmented, FilterChip, EmptyState } from '@/components/ops/primitives';
+import { OpsSkeleton } from '@/components/ops/States';
 import { OpsSheet } from '@/components/ops/Sheets';
 import { OC, OF, shadowCard } from '@/components/ops/theme';
 import { stockService, type StockItem, type StockMovement } from '@/services/stockService';
@@ -534,7 +535,7 @@ function StockHome() {
 
   const empty =
     mode === 'old' && oldQ.isLoading ? (
-      <ActivityIndicator color={OC.primary} style={{ marginTop: 30 }} />
+      <OpsSkeleton count={5} style={{ marginTop: 12 }} />
     ) : list.length === 0 ? (
       <View>
         <EmptyState
@@ -591,8 +592,10 @@ function StockHome() {
       <LinearGradient colors={[OC.bgTop, OC.bg]} style={StyleSheet.absoluteFill} />
 
       {loading ? (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <ActivityIndicator color={OC.primary} />
+        // Skeleton, not a spinner (owner 2026-11-24); shown only before the first data arrives.
+        <View style={{ flex: 1, paddingHorizontal: 16, paddingTop: insets.top + 16 }}>
+          <OpsSkeleton variant="cards" count={1} />
+          <OpsSkeleton count={6} style={{ marginTop: 12 }} />
         </View>
       ) : loadError ? (
         <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 20 }}>

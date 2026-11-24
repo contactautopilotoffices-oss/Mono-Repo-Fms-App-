@@ -57,7 +57,7 @@ export default function SuperTenantPropertySelector() {
   const textPrimary = isDark ? '#F8FAFC' : '#1A2332';
   const textSecondary = isDark ? 'rgba(248,250,252,0.55)' : '#64748B';
 
-  if (isMembershipLoading) {
+  if (isMembershipLoading && !membership) { // a background membership refresh must not hide the list (2026-11-24)
     return (
       <View style={{ flex: 1, backgroundColor: bgColor, paddingTop: insets.top + 16 }}>
         <SkeletonLoader type="list" count={4} />

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, ActivityIndicator, Alert, RefreshControl,
 } from 'react-native';
@@ -8,6 +9,7 @@ import { ChevronLeft, ChevronRight, Zap, Clock, Fuel, Pencil, Save, X, Trash2, C
 import { Colors } from '@/constants/Colors';
 import { useTheme } from '@/context';
 import { dieselService, type Generator } from '@/services/dieselService';
+import { LoadingState } from '@/components/ui/StateViews';
 import {
   type ReadingWithGenerator, type EditValues, monthKey, monthRange, shiftMonth, formatMonthLabel,
   isEditableDate, startEditValues, saveReadingEdit, confirmBulkDelete,
@@ -62,16 +64,28 @@ export default function DieselRegisterView({ propertyId, generators, colors, can
   const generator = activeGenerators.find((g) => g.id === genId);
   const isCurrentMonth = month === monthKey();
 
+  // A month already seen paints from the query cache at once; the network result replaces it
+  // (owner 2026-11-24: pages opened once show their data directly; 'diesel' root is persisted).
+  const qc = useQueryClient();
   const load = useCallback(async () => {
     if (!propertyId || !genId) return;
-    setIsLoading(true);
+    const key = ['diesel', 'register', propertyId, genId, month];
+    const cached = qc.getQueryData(key) as ReadingWithGenerator[] | undefined;
+    if (cached) setReadings(cached);
+    else setIsLoading(true);
     setError(null);
     const { start, end } = monthRange(month);
     const res = await dieselService.fetchReadings(propertyId, { generatorId: genId, fromDate: start, toDate: end });
-    if (!res.success) setError(String(res.error || 'Failed to load readings'));
-    setReadings((res.data || []) as ReadingWithGenerator[]);
+    if (!res.success) {
+      setError(String(res.error || 'Failed to load readings'));
+      if (!cached) setReadings([]);
+    } else {
+      const rows = (res.data || []) as ReadingWithGenerator[];
+      qc.setQueryData(key, rows);
+      setReadings(rows);
+    }
     setIsLoading(false);
-  }, [propertyId, genId, month]);
+  }, [propertyId, genId, month, qc]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -235,7 +249,7 @@ export default function DieselRegisterView({ propertyId, generators, colors, can
       </View>
 
       {isLoading && !refreshing ? (
-        <View style={styles.center}><ActivityIndicator color={colors.primary} /></View>
+        <LoadingState variant="list" count={5} />
       ) : error ? (
         <View style={styles.center}><Text style={{ color: isDark ? '#EF4444' : '#DC2626' }}>{error}</Text></View>
       ) : readings.length === 0 ? (

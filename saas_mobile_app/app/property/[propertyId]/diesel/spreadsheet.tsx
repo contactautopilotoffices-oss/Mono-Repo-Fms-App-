@@ -193,7 +193,7 @@ export default function DieselSpreadsheetScreen() {
         {loadError ? (
           <ErrorState message={loadError} onRetry={loadMonth} />
         ) : loading ? (
-          <View style={{ paddingVertical: 40 }}><ActivityIndicator color={colors.primary} /></View>
+          <LoadingState variant="cards" count={3} style={{ paddingHorizontal: 0 }} />
         ) : generators.map((g) => {
           const r = dayRows[g.id];
           if (!r) return null;

@@ -399,7 +399,7 @@ export default function ElectricitySpreadsheetScreen() {
         {monthError ? (
           <ErrorState message={monthError} onRetry={loadMonth} />
         ) : loadingMonth ? (
-          <View style={{ paddingVertical: 40 }}><ActivityIndicator color={colors.primary} /></View>
+          <LoadingState variant="cards" count={3} style={{ paddingHorizontal: 0 }} />
         ) : (
           grouped.map((g) => (
             <View key={g.id} style={{ marginTop: 14 }}>

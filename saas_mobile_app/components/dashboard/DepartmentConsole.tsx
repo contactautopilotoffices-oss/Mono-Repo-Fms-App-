@@ -28,6 +28,7 @@ import GlobalNavigationDrawer from '@/components/shared/GlobalNavigationDrawer';
 import { TicketCreateModal } from '@/components/tickets/TicketCreateModal';
 import DashboardPropertySwitcher from '@/components/dashboard/DashboardPropertySwitcher';
 import Animated, { FadeInUp } from 'react-native-reanimated';
+import { LoadingState } from '@/components/ui/StateViews';
 
 export type ConsoleDepartment = 'it' | 'design';
 
@@ -354,7 +355,7 @@ export default function DepartmentConsole({ department, propertyId }: Department
           </View>
 
           {isTicketsLoading ? (
-            <ActivityIndicator size="small" color={dept.color} style={{ marginVertical: 20 }} />
+            <LoadingState variant="list" count={3} style={{ paddingHorizontal: 0 }} />
           ) : tickets.length === 0 ? (
             <View style={[styles.emptyBox, { backgroundColor: tp.fill(0.05), borderColor: tp.line(0.12) }]}>
               <Ionicons name="checkmark-circle-outline" size={32} color="#10B981" />

@@ -20,7 +20,6 @@ import { apiFetch } from '@/utils/api/mobileApi';
 import { Colors } from '@/constants/Colors';
 import { useDashboardStore } from '@/stores/dashboardStore';
 import { serverApi } from '@/lib/serverApi';
-import { queryClient } from '@/utils/queryClient';
 import { AutopilotLogo } from '@/components/ui/AutopilotLogo';
 import TasksEntryButton from '@/components/tasks/TasksEntryButton';
 import BookRoomEntryButton from '@/components/book-room/BookRoomEntryButton';
@@ -78,7 +77,8 @@ export default function PropertySelectionScreen() {
         if (parsed.length === 1) {
           setSelectedId(parsed[0].id);
           useDashboardStore.getState().setSelectedPropertyId(parsed[0].id);
-          queryClient.clear();
+          // Cache kept: with one property there is nothing to mix up, and wiping it threw away every
+          // cached page (2026-11-24: pages must show their last data instantly).
           router.push(`/property/${parsed[0].id}`);
         } else if (parsed.length > 0) {
           setSelectedId(parsed[0].id);
@@ -99,7 +99,6 @@ export default function PropertySelectionScreen() {
             if (orgProps.length === 1) {
               setSelectedId(orgProps[0].id);
               useDashboardStore.getState().setSelectedPropertyId(orgProps[0].id);
-              queryClient.clear();
               router.push(`/property/${orgProps[0].id}`);
             } else if (orgProps.length > 0) {
               setSelectedId(orgProps[0].id);
