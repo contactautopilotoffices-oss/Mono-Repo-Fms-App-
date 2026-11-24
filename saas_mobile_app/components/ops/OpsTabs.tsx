@@ -19,6 +19,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { OC, OF, shadowCard } from './theme';
 import { OCard, OBar, EmptyState } from './primitives';
 import { Initials, rateColor } from './DetailParts';
+import { OpsSheet } from './Sheets';
 import { OPS_NAV_HEIGHT } from './OpsBottomNav';
 import { roleLabel, useOpsMe } from '@/hooks/useOpsDashboard';
 import { useUserProfile } from '@/hooks/useUserProfile';
@@ -84,8 +85,22 @@ export function OpsPropertiesTab({ tickets, properties, onRefresh, refreshing, o
 type MoreItem = { label: string; route: string; Icon: any };
 
 /** More tab (02_08). Property modules open for the selected property, or the first one. */
-export function OpsMoreTab({ propertyId, isOrgSuperAdmin, propertyMode = false }: { propertyId?: string; isOrgSuperAdmin: boolean; propertyMode?: boolean }) {
+export function OpsMoreTab({
+  propertyId,
+  isOrgSuperAdmin,
+  propertyMode = false,
+  chooseFrom,
+  openCounts,
+}: {
+  propertyId?: string;
+  isOrgSuperAdmin: boolean;
+  propertyMode?: boolean;
+  /** "All properties" on the home: property modules first ask which property. */
+  chooseFrom?: OpsProperty[];
+  openCounts?: { propertyId: string; open: number }[];
+}) {
   const router = useRouter();
+  const [pickFor, setPickFor] = useState<{ route: string; label: string } | null>(null);
   const { user, membership, signOut } = useAuth();
   const [searching, setSearching] = useState(false);
   const [q, setQ] = useState('');
@@ -153,10 +168,22 @@ export function OpsMoreTab({ propertyId, isOrgSuperAdmin, propertyMode = false }
     .map((sec) => ({ ...sec, items: sec.items.filter((i) => !term || i.label.toLowerCase().includes(term)) }))
     .filter((sec) => sec.items.length);
 
-  const open = (route: string) => {
+  const open = (route: string, label = '') => {
     if (route.startsWith('/')) return router.push((route.startsWith('/ops/') && propertyId ? `${route}?propertyId=${propertyId}` : route) as any);
+    // Owner 2026-11-24: on "All", a property module opened the first property alphabetically (3i Cresent) without
+    // saying so, which read as "no data". Ask which property instead.
+    if (chooseFrom && chooseFrom.length > 1) return setPickFor({ route, label });
     if (propertyId) router.push(`/property/${propertyId}/${route}` as any);
   };
+  // Personal screens (profile, settings) never ask for a property.
+  const openDirect = (route: string) => {
+    if (propertyId) router.push(`/property/${propertyId}/${route}` as any);
+  };
+  // Busiest first (open tickets), then by name, so the property people usually want is at the top.
+  const pickList = useMemo(() => {
+    const openBy = new Map((openCounts ?? []).map((r) => [r.propertyId, r.open ?? 0]));
+    return [...(chooseFrom ?? [])].sort((a, b) => (openBy.get(b.id) ?? 0) - (openBy.get(a.id) ?? 0) || a.name.localeCompare(b.name)).map((p) => ({ ...p, open: openBy.get(p.id) ?? 0 }));
+  }, [chooseFrom, openCounts]);
 
   const { profile } = useUserProfile() as any;
   const opsMe = useOpsMe();
@@ -181,7 +208,7 @@ export function OpsMoreTab({ propertyId, isOrgSuperAdmin, propertyMode = false }
           <TextInput value={q} onChangeText={setQ} autoFocus placeholder="Search modules" placeholderTextColor={OC.textSoft} style={s.searchInput} />
         </View>
       ) : (
-        <OCard onPress={() => open('profile')} style={s.profile}>
+        <OCard onPress={() => openDirect('profile')} style={s.profile}>
           {profile?.user_photo_url || user?.avatar ? (
             <Image source={{ uri: profile?.user_photo_url || user?.avatar }} style={s.avatar} contentFit="cover" />
           ) : (
@@ -200,7 +227,7 @@ export function OpsMoreTab({ propertyId, isOrgSuperAdmin, propertyMode = false }
           <Text style={s.secTitle}>{sec.title}</Text>
           <View style={s.grid}>
             {sec.items.map((it) => (
-              <Tap key={it.label} onPress={() => open(it.route)} style={({ pressed }) => [s.tile, pressed && { opacity: 0.8 }]} accessibilityLabel={it.label}>
+              <Tap key={it.label} onPress={() => open(it.route, it.label)} style={({ pressed }) => [s.tile, pressed && { opacity: 0.8 }]} accessibilityLabel={it.label}>
                 <View style={s.tileIcon}>
                   <it.Icon size={19} color={OC.primaryDark} strokeWidth={1.9} />
                 </View>
@@ -213,7 +240,7 @@ export function OpsMoreTab({ propertyId, isOrgSuperAdmin, propertyMode = false }
 
       {!searching ? (
         <View style={s.sysCard}>
-          <Tap onPress={() => open('settings')} style={s.sysRow}>
+          <Tap onPress={() => openDirect('settings')} style={s.sysRow}>
             <View style={s.tileIcon}><Settings size={19} color={OC.primaryDark} /></View>
             <Text style={[s.rowTitle, { flex: 1, marginLeft: 14 }]}>Settings</Text>
             <ChevronRight size={18} color={OC.textSoft} />
@@ -225,11 +252,35 @@ export function OpsMoreTab({ propertyId, isOrgSuperAdmin, propertyMode = false }
           </Tap>
         </View>
       ) : null}
+      <OpsSheet visible={!!pickFor} onClose={() => setPickFor(null)} title={pickFor ? `${pickFor.label} · which property?` : 'Which property?'}>
+        <ScrollView style={{ maxHeight: 460 }} contentContainerStyle={{ gap: 6, paddingBottom: 4 }}>
+          {pickList.map((p) => (
+            <Tap
+              key={p.id}
+              onPress={() => {
+                const r = pickFor?.route;
+                setPickFor(null);
+                if (r) router.push(`/property/${p.id}/${r}` as any);
+              }}
+              style={({ pressed }) => [s.pickRow, pressed && { opacity: 0.75 }]}
+              accessibilityRole="button"
+              accessibilityLabel={`${p.name}${p.open ? `, ${p.open} open tickets` : ''}`}
+            >
+              <Initials name={p.name} color="#8FA6AC" />
+              <Text style={[s.rowTitle, { flex: 1, marginLeft: 12 }]} numberOfLines={1}>{p.name}</Text>
+              {p.open ? <Text style={s.pickOpen}>{p.open} open</Text> : null}
+              <ChevronRight size={18} color={OC.textSoft} />
+            </Tap>
+          ))}
+        </ScrollView>
+      </OpsSheet>
     </TabPage>
   );
 }
 
 const s = StyleSheet.create({
+  pickRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 6, borderRadius: 14 },
+  pickOpen: { fontFamily: OF.body, fontSize: 12, color: OC.warningText, marginRight: 8 },
   pageTitle: { fontFamily: OF.display, fontSize: 22, color: OC.text },
   pageSub: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted, marginTop: 2 },
   round: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', ...shadowCard },

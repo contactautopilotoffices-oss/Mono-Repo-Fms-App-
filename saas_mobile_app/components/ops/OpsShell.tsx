@@ -167,7 +167,14 @@ export default function OpsShell() {
         </TabLayer>
       ) : null}
       {seen.has('more') || tab === 'more' ? (
-        <TabLayer active={tab === 'more'}><OpsMoreTab propertyId={targetPid} isOrgSuperAdmin={isOrgSuperAdmin} propertyMode={propertyMode} /></TabLayer>
+        <TabLayer active={tab === 'more'}><OpsMoreTab
+            propertyId={targetPid}
+            isOrgSuperAdmin={isOrgSuperAdmin}
+            propertyMode={propertyMode}
+            // On "All": ask which property before a property module (it silently opened the first one, 2026-11-24).
+            chooseFrom={!propertyMode && !selectedPropertyId ? properties : undefined}
+            openCounts={dash.data?.tickets?.byProperty}
+          /></TabLayer>
       ) : null}
 
       {/* Page-coloured strip behind the phone's status bar: scrolled content no longer runs under the clock (2026-11-24). */}
