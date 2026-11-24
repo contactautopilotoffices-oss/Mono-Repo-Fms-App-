@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { checkOrganizationUserManager, checkPropertyUserManager, isMasterAdmin } from "../../users/_lib/managementRoles";
+import { checkOrganizationUserManager, checkPropertyUserManager, isMasterAdmin, isOrganizationWideUserRole } from "../../users/_lib/managementRoles";
 import { CREATE_ALLOWED_ROLES } from "../../users/_lib/roles";
 
-// Mirrors web isOrganizationWideUserRole (saas_one/backend/lib/users/managementRoles.ts).
-const ORG_WIDE_ROLES = new Set(["org_super_admin", "ops_super_admin", "procurement", "accounts", "hr", "hr_head", "super_tenant", "tech"]);
+// Org-wide roles = web isOrganizationWideUserRole (saas_one/backend/lib/users/managementRoles.ts),
+// shared so new roles (web 54fbcddd: it, design, bd_rep, bd_admin) stay in sync.
 
 export async function POST(request: NextRequest) {
   try {
@@ -22,7 +22,7 @@ export async function POST(request: NextRequest) {
     }
 
     const memberRole: string = role || "staff";
-    const isOrgWideRole = ORG_WIDE_ROLES.has(memberRole);
+    const isOrgWideRole = isOrganizationWideUserRole(memberRole);
 
     if (!(CREATE_ALLOWED_ROLES as readonly string[]).includes(memberRole)) {
       return NextResponse.json({ error: `Invalid role "${memberRole}"` }, { status: 400 });

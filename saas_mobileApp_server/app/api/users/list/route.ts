@@ -18,14 +18,32 @@ export async function GET(request: NextRequest) {
 
     const searchParams = request.nextUrl.searchParams;
     const clean = (v: string | null) => (v && v !== "undefined" && v !== "null" ? v : null);
-    const orgId = clean(searchParams.get("orgId") ?? searchParams.get("organizationId"));
-    const propertyId = clean(searchParams.get("propertyId"));
+    let orgId = clean(searchParams.get("orgId") ?? searchParams.get("organizationId"));
+    // propertyId=all means the whole organisation (web 54fbcddd, app/api/users/list/route.ts).
+    const rawPropertyId = clean(searchParams.get("propertyId"));
+    const propertyId = !rawPropertyId || rawPropertyId === "all" ? null : rawPropertyId;
 
-    if (!orgId && !propertyId) {
+    if (!orgId && !propertyId && rawPropertyId !== "all") {
       return NextResponse.json({ error: "Missing required parameter: orgId or propertyId" }, { status: 400 });
     }
 
     const adminClient = createAdminClient();
+
+    // propertyId=all without orgId: use the caller's active organisation (web 54fbcddd).
+    if (!orgId && !propertyId && rawPropertyId === "all") {
+      const { data: callerOrg } = await adminClient
+        .from("organization_memberships")
+        .select("organization_id")
+        .eq("user_id", auth.user.id)
+        .eq("is_active", true)
+        .limit(1)
+        .maybeSingle();
+      if (callerOrg?.organization_id) {
+        orgId = callerOrg.organization_id as string;
+      } else {
+        return NextResponse.json({ error: "Missing required parameter: orgId or propertyId" }, { status: 400 });
+      }
+    }
 
     // Resolve scope and check permission before any directory read.
     let resolvedOrgId: string;

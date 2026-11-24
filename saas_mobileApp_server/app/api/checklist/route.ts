@@ -81,11 +81,29 @@ export async function GET(request: NextRequest) {
       }))
       .filter((m: any) => m.id);
 
-    // Determine if this user is an admin for this property
+    // Determine if this user is an admin for this property.
+    // Mirrors web SOPDashboard fetchUserRole (saas_one 17b297f5): an elevated org-level role
+    // (org/ops super admin, master admin, org admin, owner, admin) wins over the property role;
+    // otherwise the property role, then the org role. isAdmin also counts an org-level admin role.
+    const normRole = (r: unknown) => String(r ?? "").toLowerCase().replace(/\s+/g, "_");
+    let orgRole = "";
+    if (property?.organization_id) {
+      const { data: orgMems } = await admin
+        .from("organization_memberships")
+        .select("role, is_active")
+        .eq("user_id", auth.user.id)
+        .eq("organization_id", property.organization_id);
+      const active = (orgMems ?? []).find((m: any) => m.is_active !== false);
+      orgRole = normRole(active?.role);
+    }
+    const isOrgElevated = ["org_super_admin", "ops_super_admin", "master_admin", "org_admin", "owner", "admin"].includes(orgRole);
     const userMembership = (members ?? []).find((m: any) => (m.users?.id || m.user_id) === auth.user!.id);
-    // Property role first, then the org-level role getPropertyAccess resolved (web SOPDashboard falls back the same way).
-    const userRole = (userMembership?.role ?? access.role ?? "").toLowerCase();
-    const isAdmin = ADMIN_ROLES.includes(userRole);
+    const userRole = isOrgElevated
+      ? orgRole
+      : normRole(userMembership?.role) || orgRole || normRole(access.role);
+    const isAdmin =
+      ADMIN_ROLES.includes(userRole) ||
+      ["org_admin", "org_super_admin", "master_admin", "ops_super_admin"].includes(orgRole);
 
     // Filter templates: admins see all; others only see templates where
     // assigned_to is empty (open to all) OR their user ID is included.

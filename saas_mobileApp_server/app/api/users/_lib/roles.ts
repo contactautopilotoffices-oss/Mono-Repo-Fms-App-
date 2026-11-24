@@ -9,12 +9,14 @@
 export const CREATE_ALLOWED_ROLES = [
   "master_admin", "org_super_admin", "ops_super_admin", "property_admin",
   "staff", "mst", "tenant", "procurement", "accounts", "vendor", "super_tenant",
-  "hr", "hr_head", "security", "soft_service_staff", "soft_service_supervisor", "soft_service_manager", "tech",
+  "hr", "hr_head", "security", "soft_service_staff", "soft_service_supervisor", "soft_service_manager", "tech", "it", "design",
+  // web 54fbcddd (bd_rep, bd_admin); it / design from web 30096491-era create route
+  "bd_rep", "bd_admin",
 ] as const;
 
 export const UPDATE_ORG_LEVEL_ROLES = [
   "org_super_admin", "super_tenant", "ops_super_admin", "procurement", "finance", "accounts",
-  "hr", "hr_head", "bd_admin", "bd_super_admin", "bd_rep", "sales", "sales_executive", "admin", "owner", "tech",
+  "hr", "hr_head", "bd_admin", "bd_super_admin", "bd_rep", "sales", "sales_executive", "admin", "owner", "tech", "it", "design",
 ];
 
 export const UPDATE_PROPERTY_LEVEL_ROLES = [
@@ -32,7 +34,7 @@ export const PROPERTY_ROLE_OPTIONS = [
 export const ORG_ROLE_OPTIONS = [
   "org_super_admin", "ops_super_admin", "hr_head", "hr", "property_admin", "tenant", "super_tenant",
   "staff", "mst", "security", "soft_service_manager", "soft_service_supervisor", "procurement",
-  "accounts", "tech", "sales", "bd_rep", "vendor",
+  "accounts", "tech", "it", "design", "sales", "bd_rep", "vendor",
 ];
 
 /** Roles offered by the web "Assign Property" modal. */

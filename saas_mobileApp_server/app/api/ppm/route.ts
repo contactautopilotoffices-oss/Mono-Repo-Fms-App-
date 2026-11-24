@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
 import { getPropertyOrganizationId } from "@/lib/authorization";
-import { PPM_VALID_STATUSES, checkPpmWriteAccess } from "./_lib/ppmShared";
+import { PPM_VALID_STATUSES, checkPpmWriteAccess, getPpmActor, logPpmAudit } from "./_lib/ppmShared";
 
 export async function GET(request: NextRequest) {
   try {
@@ -93,6 +93,23 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Property has no organization" }, { status: 400 });
     }
 
+    // Audit trail — port of web POST /api/ppm/schedules (d980609a): creator
+    // stamp + first activity_logs entry in attachments, maker defaults to the
+    // creator, and an audit_logs row (ppm_schedule.created).
+    const actor = await getPpmActor(auth.user.id);
+    const nowIso = new Date().toISOString();
+    const str = (v: unknown) => (typeof v === "string" ? v.trim() || null : null);
+    const detailName = str(body.detail_name);
+
+    const initialActivityLog = {
+      action: "created",
+      user_id: auth.user.id,
+      user_name: actor.name,
+      user_email: actor.email,
+      timestamp: nowIso,
+      details: `Task created for ${systemName}${detailName ? ` (${detailName})` : ""}`,
+    };
+
     const admin = createAdminClient();
     const { data, error } = await admin
       .from("ppm_schedules")
@@ -100,24 +117,52 @@ export async function POST(request: NextRequest) {
         property_id: propertyId,
         organization_id: organizationId,
         system_name: systemName,
-        detail_name: body.detail_name || null,
-        scope_of_work: body.scope_of_work || null,
+        detail_name: detailName,
+        scope_of_work: str(body.scope_of_work),
         frequency: body.frequency || "monthly",
         planned_date: plannedDate,
-        location: body.location || null,
-        vendor_name: body.vendor_name || null,
-        vendor_phone: body.vendor_phone || null,
-        vendor_contact_person: body.vendor_contact_person || null,
-        remark: body.remark || null,
+        location: str(body.location),
+        vendor_id: body.vendor_id || null,
+        vendor_name: str(body.vendor_name),
+        vendor_phone: str(body.vendor_phone),
+        vendor_contact_person: str(body.vendor_contact_person),
+        maker: str(body.maker) || actor.name,
+        checker: str(body.checker),
+        remark: str(body.remark),
         status,
+        attachments: {
+          created_by: auth.user.id,
+          created_by_name: actor.name,
+          created_at: nowIso,
+          activity_logs: [initialActivityLog],
+        },
+        created_at: nowIso,
+        updated_at: nowIso,
       })
       .select("*")
       .single();
 
-    if (error) {
+    if (error || !data) {
       console.error("[saas-mobile-server] ppm POST insert error:", error);
       return NextResponse.json({ error: "Failed to create schedule" }, { status: 500 });
     }
+
+    await logPpmAudit({
+      eventBy: auth.user.id,
+      objectId: data.id,
+      action: "ppm_schedule.created",
+      payload: {
+        schedule_id: data.id,
+        property_id: propertyId,
+        organization_id: organizationId,
+        system_name: data.system_name,
+        detail_name: data.detail_name,
+        planned_date: data.planned_date,
+        created_by_id: auth.user.id,
+        created_by_name: actor.name,
+        created_at: nowIso,
+      },
+    });
 
     return NextResponse.json({ success: true, schedule: data }, { status: 201 });
   } catch (error) {

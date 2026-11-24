@@ -12,6 +12,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPropertyAccess } from "@/lib/auth";
 import { sendPushNotification, NOTIFICATION_TYPES } from "@/lib/notificationService";
+import { canAdministerPpmProperty } from "./ppmAdmin";
 
 export const PPM_VALID_STATUSES = ["pending", "done", "postponed", "skipped"] as const;
 export type PPMStatus = (typeof PPM_VALID_STATUSES)[number];
@@ -81,7 +82,68 @@ export interface PpmUpdateInput {
   vendor_name?: unknown;
   vendor_phone?: unknown;
   vendor_contact_person?: unknown;
+  // Task-structure fields web PATCH /api/ppm/schedules/[id] accepts (d980609a).
+  // Changing any of them needs PPM admin rights (see applyPpmScheduleUpdate).
+  system_name?: unknown;
+  detail_name?: unknown;
+  scope_of_work?: unknown;
+  frequency?: unknown;
+  location?: unknown;
+  maker?: unknown;
+  checker?: unknown;
+  planned_date?: unknown;
 }
+
+/**
+ * Port of web backend/lib/audit.ts logAudit: one audit_logs row, written with
+ * the admin client. Failures are swallowed — audit logging must never break
+ * the main request flow.
+ */
+export async function logPpmAudit(params: {
+  eventBy: string;
+  objectId: string;
+  action: "ppm_schedule.created" | "ppm_schedule.updated" | "ppm_schedule.deleted";
+  payload: Record<string, unknown>;
+}): Promise<void> {
+  try {
+    const admin = createAdminClient();
+    const { error } = await admin.from("audit_logs").insert({
+      event_by: params.eventBy,
+      object_type: "ppm_schedule",
+      object_id: params.objectId,
+      action: params.action,
+      payload: params.payload,
+    });
+    if (error) console.error("[PPM] audit log insert failed:", error.message);
+  } catch (err) {
+    console.error("[PPM] audit log failed:", err);
+  }
+}
+
+/** Actor name/email for PPM audit trails (web: full_name || email || 'Team Member'). */
+export async function getPpmActor(
+  userId: string
+): Promise<{ name: string; email: string | null }> {
+  const admin = createAdminClient();
+  const { data } = await admin
+    .from("users")
+    .select("full_name, email")
+    .eq("id", userId)
+    .maybeSingle();
+  return { name: data?.full_name || data?.email || "Team Member", email: data?.email || null };
+}
+
+const PPM_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const PPM_STRUCTURE_FIELDS = [
+  "system_name",
+  "detail_name",
+  "scope_of_work",
+  "frequency",
+  "location",
+  "maker",
+  "checker",
+  "planned_date",
+] as const;
 
 export type PpmUpdateResult =
   | { ok: true; schedule: any }
@@ -107,7 +169,53 @@ export async function applyPpmScheduleUpdate(
     vendor_name,
     vendor_phone,
     vendor_contact_person,
+    system_name,
+    detail_name,
+    scope_of_work,
+    frequency,
+    location,
+    maker,
+    checker,
+    planned_date,
   } = input;
+
+  // Structure fields (web d980609a accepts them on PATCH). Validate types so a
+  // bad value can never crash the .trim() calls web makes.
+  for (const f of PPM_STRUCTURE_FIELDS) {
+    const v = input[f];
+    if (v !== undefined && v !== null && typeof v !== "string") {
+      return { ok: false, status: 400, error: `${f} must be a string` };
+    }
+  }
+  if (system_name !== undefined && !String(system_name ?? "").trim()) {
+    return { ok: false, status: 400, error: "system_name cannot be empty" };
+  }
+  if (planned_date !== undefined && !PPM_DATE_RE.test(String(planned_date ?? ""))) {
+    return { ok: false, status: 400, error: "planned_date must be YYYY-MM-DD" };
+  }
+  if (frequency !== undefined && !String(frequency ?? "").trim()) {
+    return { ok: false, status: 400, error: "frequency cannot be empty" };
+  }
+
+  // Editing the task itself (not just its status / remark / vendor) is a PPM
+  // admin action: same roles that may add / import / clear PPM on web
+  // (scheduleGuard canAdministerPpmProperty, ops_super_admin per 181e88c1).
+  // Only fields whose value actually changes count, so a client re-sending
+  // the unchanged values is not blocked.
+  const structureChanged = PPM_STRUCTURE_FIELDS.some((f) => {
+    const v = input[f];
+    if (v === undefined) return false;
+    const next = typeof v === "string" ? v.trim() || null : null;
+    const prev = existing[f] == null ? null : String(existing[f]);
+    return next !== prev;
+  });
+  if (structureChanged && !(await canAdministerPpmProperty(userId, existing.property_id))) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Only property or organization admins can edit PPM task details",
+    };
+  }
 
   if (status !== undefined && !PPM_VALID_STATUSES.includes(status as PPMStatus)) {
     return {
@@ -146,10 +254,79 @@ export async function applyPpmScheduleUpdate(
 
   const admin = createAdminClient();
 
-  const updatePayload: Record<string, unknown> = {
-    updated_at: new Date().toISOString(),
+  // Audit trail — port of web PATCH /api/ppm/schedules/[id] (d980609a):
+  // change summary, an activity_logs entry appended to attachments, and an
+  // audit_logs row (ppm_schedule.updated).
+  const actor = await getPpmActor(userId);
+  const nowIso = new Date().toISOString();
+
+  const changesSummary: string[] = [];
+  if (status !== undefined && status !== existing.status) {
+    changesSummary.push(`status: ${existing.status} → ${status}`);
+  }
+  if (planned_date !== undefined && planned_date !== existing.planned_date) {
+    changesSummary.push(`date: ${existing.planned_date} → ${planned_date}`);
+  }
+  if (system_name !== undefined && system_name !== existing.system_name) {
+    changesSummary.push(`system name: "${existing.system_name}" → "${system_name}"`);
+  }
+  if (detail_name !== undefined && detail_name !== existing.detail_name) {
+    changesSummary.push(`detail name updated`);
+  }
+  if (location !== undefined && location !== existing.location) {
+    changesSummary.push(`location: "${existing.location || "none"}" → "${location}"`);
+  }
+  if (vendor_name !== undefined && vendor_name !== existing.vendor_name) {
+    changesSummary.push(`vendor: "${existing.vendor_name || "none"}" → "${vendor_name}"`);
+  }
+  if (remark !== undefined && remark !== existing.remark) {
+    changesSummary.push(`remark updated`);
+  }
+  if (verification_status !== undefined && verification_status !== existing.verification_status) {
+    changesSummary.push(
+      `verification: ${existing.verification_status || "none"} → ${verification_status}`
+    );
+  }
+  const changeDetails = changesSummary.length > 0 ? changesSummary.join(", ") : "Task details updated";
+
+  const changes = {
+    ...(status !== undefined && status !== existing.status
+      ? { old_status: existing.status, new_status: status }
+      : {}),
+    ...(planned_date !== undefined && planned_date !== existing.planned_date
+      ? { old_date: existing.planned_date, new_date: planned_date }
+      : {}),
+    ...(remark !== undefined && remark !== existing.remark
+      ? { old_remark: existing.remark, new_remark: remark }
+      : {}),
+    ...(system_name !== undefined && system_name !== existing.system_name
+      ? { old_system: existing.system_name, new_system: system_name }
+      : {}),
   };
 
+  const updateLogEntry = {
+    action: "updated",
+    user_id: userId,
+    user_name: actor.name,
+    user_email: actor.email,
+    timestamp: nowIso,
+    details: changeDetails,
+    changes,
+  };
+
+  const updatePayload: Record<string, unknown> = {
+    updated_at: nowIso,
+  };
+
+  const trimOrNull = (v: unknown) => (typeof v === "string" ? v.trim() || null : null);
+  if (system_name !== undefined) updatePayload.system_name = String(system_name).trim();
+  if (detail_name !== undefined) updatePayload.detail_name = trimOrNull(detail_name);
+  if (scope_of_work !== undefined) updatePayload.scope_of_work = trimOrNull(scope_of_work);
+  if (frequency !== undefined) updatePayload.frequency = String(frequency).trim();
+  if (location !== undefined) updatePayload.location = trimOrNull(location);
+  if (maker !== undefined) updatePayload.maker = trimOrNull(maker);
+  if (checker !== undefined) updatePayload.checker = trimOrNull(checker);
+  if (planned_date !== undefined) updatePayload.planned_date = planned_date;
   if (status !== undefined) updatePayload.status = status;
   if (done_date !== undefined) updatePayload.done_date = done_date || null;
   if (remark !== undefined) updatePayload.remark = remark || null;
@@ -160,20 +337,18 @@ export async function applyPpmScheduleUpdate(
   if (vendor_contact_person !== undefined)
     updatePayload.vendor_contact_person = vendor_contact_person || null;
 
-  let finalAttachments: Record<string, any> = existing.attachments || {};
+  let finalAttachments: Record<string, any> = { ...(existing.attachments || {}) };
+  const existingLogs = Array.isArray(finalAttachments.activity_logs)
+    ? finalAttachments.activity_logs
+    : [];
+  finalAttachments.activity_logs = [...existingLogs, updateLogEntry];
 
   if (status === "done") {
-    const { data: completingUser } = await admin
-      .from("users")
-      .select("full_name")
-      .eq("id", userId)
-      .single();
-
     finalAttachments = {
       ...finalAttachments,
       completed_by: userId,
-      completed_by_name: completingUser?.full_name || "Team Member",
-      completed_at: new Date().toISOString(),
+      completed_by_name: actor.name,
+      completed_at: nowIso,
     };
   } else if (status !== undefined) {
     // Clear completion info if un-marking as done
@@ -194,6 +369,25 @@ export async function applyPpmScheduleUpdate(
     console.error("[saas-mobile-server] ppm update error:", updateError);
     return { ok: false, status: 500, error: updateError?.message || "Failed to update schedule" };
   }
+
+  await logPpmAudit({
+    eventBy: userId,
+    objectId: existing.id,
+    action: "ppm_schedule.updated",
+    payload: {
+      schedule_id: existing.id,
+      property_id: existing.property_id,
+      organization_id: existing.organization_id,
+      system_name: updatePayload.system_name || existing.system_name,
+      detail_name:
+        updatePayload.detail_name !== undefined ? updatePayload.detail_name : existing.detail_name,
+      updated_by_id: userId,
+      updated_by_name: actor.name,
+      updated_at: nowIso,
+      details: changeDetails,
+      changes,
+    },
+  });
 
   if (status && status !== existing.status) {
     sendPPMUpdateNotification(updated, existing.status, userId).catch((err) =>
@@ -229,13 +423,13 @@ export async function sendPPMUpdateNotification(
   const admin = createAdminClient();
   const recipientIds = new Set<string>();
 
-  // Org admins — same role list as web
+  // Org admins — same role list as web (ops_super_admin added in web 181e88c1)
   if (schedule.organization_id) {
     const { data: orgAdmins } = await admin
       .from("organization_memberships")
       .select("user_id")
       .eq("organization_id", schedule.organization_id)
-      .in("role", ["org_super_admin", "owner", "admin", "org_admin"])
+      .in("role", ["org_super_admin", "ops_super_admin", "owner", "admin", "org_admin"])
       .neq("is_active", false);
     (orgAdmins || []).forEach((m: any) => recipientIds.add(m.user_id));
   }

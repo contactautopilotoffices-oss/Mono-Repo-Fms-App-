@@ -541,12 +541,18 @@ export async function DELETE(request: NextRequest) {
       return jsonError("You can't remove your own employee record.", 400);
     }
 
-    const { error } = await admin.from("employee_profiles").delete().eq("id", id).eq("organization_id", caller.orgId);
+    // Soft delete (web 54fbcddd, app/api/hr/admin/employees/route.ts): keep the record intact for
+    // historical tickets, leave logs and audits. The list already hides is_active = false.
+    const { error } = await admin
+      .from("employee_profiles")
+      .update({ is_active: false, updated_at: new Date().toISOString() })
+      .eq("id", id)
+      .eq("organization_id", caller.orgId);
     if (error) {
-      console.error("[hr/admin/employees] delete failed:", error.message);
+      console.error("[hr/admin/employees] soft delete failed:", error.message);
       return jsonError("Could not remove the employee record", 500);
     }
-    return NextResponse.json({ success: true, message: "Employee profile deleted successfully" });
+    return NextResponse.json({ success: true, message: "Employee profile soft-deleted successfully" });
   } catch (err) {
     return serverError("hr/admin/employees DELETE", err);
   }

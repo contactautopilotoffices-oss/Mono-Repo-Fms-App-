@@ -19,21 +19,27 @@ export interface PpmReport {
   by_system: (StatusCounts & { system_name: string; compliance_pct: number })[];
   by_month: { month: string; total: number; done: number; pending: number }[];
   tasks: any[];
+  /** Distinct non-empty ppm_schedules.location values for the property (web 1774f85b). */
+  locations: string[];
 }
 
 export async function buildPpmReport(
   propertyId: string,
   fromDate: string,
-  toDate: string
+  toDate: string,
+  location?: string | null
 ): Promise<{ ok: true; report: PpmReport } | { ok: false; error: string }> {
   const admin = createAdminClient();
-  const { data: tasks, error } = await admin
+  let query = admin
     .from("ppm_schedules")
     .select("*")
     .eq("property_id", propertyId)
     .gte("planned_date", fromDate)
     .lte("planned_date", toDate)
     .order("planned_date", { ascending: true });
+  // Location (floor) filter — web 1774f85b: 'all' or empty means no filter.
+  if (location && location !== "all") query = query.eq("location", location);
+  const { data: tasks, error } = await query;
 
   if (error) return { ok: false, error: error.message };
 
@@ -86,6 +92,31 @@ export async function buildPpmReport(
       by_system,
       by_month,
       tasks: allTasks,
+      locations: await fetchPpmLocations(propertyId),
     },
   };
+}
+
+/**
+ * Available locations for the report filter — web 1774f85b (all of the
+ * property's schedules, not just the date range). Paged in 1,000-row chunks so
+ * large properties are not cut off at the PostgREST row cap.
+ */
+async function fetchPpmLocations(propertyId: string): Promise<string[]> {
+  const admin = createAdminClient();
+  const set = new Set<string>();
+  const pageSize = 1000;
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await admin
+      .from("ppm_schedules")
+      .select("location")
+      .eq("property_id", propertyId)
+      .not("location", "is", null)
+      .order("id", { ascending: true })
+      .range(from, from + pageSize - 1);
+    if (error || !data || data.length === 0) break;
+    for (const r of data as any[]) if (r.location) set.add(r.location);
+    if (data.length < pageSize) break;
+  }
+  return Array.from(set).sort();
 }

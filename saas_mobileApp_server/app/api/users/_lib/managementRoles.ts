@@ -16,7 +16,8 @@ export function canAssignProperties(role?: string | null): boolean {
 }
 
 export function isOrganizationWideUserRole(role: string): boolean {
-  return ["org_super_admin", "ops_super_admin", "procurement", "accounts", "hr", "hr_head", "super_tenant", "tech"].includes(role);
+  // web 54fbcddd: + it, design, bd_rep, bd_admin
+  return ["org_super_admin", "ops_super_admin", "procurement", "accounts", "hr", "hr_head", "super_tenant", "tech", "it", "design", "bd_rep", "bd_admin"].includes(role);
 }
 
 export async function isMasterAdmin(userId: string): Promise<boolean> {

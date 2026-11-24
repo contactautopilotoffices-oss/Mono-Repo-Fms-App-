@@ -45,17 +45,29 @@ function istNow() {
   return { today: d.slice(0, 10), time: d.slice(11, 19), yesterday: new Date(Date.now() + 330 * 60_000 - 86_400_000).toISOString().slice(0, 10) };
 }
 
-async function all(q: any): Promise<any[]> {
-  const { data, error } = await q;
-  if (error) throw Object.assign(new Error(error.message), { code: error.code });
-  return data || [];
+/**
+ * Every row of a query, paged in 1,000-row chunks (PostgREST caps a single response at 1,000 rows,
+ * so one big .range() silently stopped at 1,000). Same paging as web app/api/roster/route.ts (f6075e1f).
+ * `build` must return a fresh, stably ordered query each call.
+ */
+async function all(build: () => any): Promise<any[]> {
+  const out: any[] = [];
+  const pageSize = 1000;
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await build().range(from, from + pageSize - 1);
+    if (error) throw Object.assign(new Error(error.message), { code: error.code });
+    if (!data || data.length === 0) break;
+    out.push(...data);
+    if (data.length < pageSize) break;
+  }
+  return out;
 }
 
 export async function rosterNow(admin: Admin, propertyIds: string[]): Promise<RosterNow> {
   const { today, yesterday, time: now } = istNow();
   const [rows, shifts] = await Promise.all([
-    all(admin.from("staff_rosters").select("user_id, property_id, roster_date, shift_id").in("property_id", propertyIds).in("roster_date", [today, yesterday]).range(0, 19999)),
-    all(admin.from("shift_configurations").select("id, code, name, start_time, end_time, is_working_day").in("property_id", propertyIds).range(0, 9999)),
+    all(() => admin.from("staff_rosters").select("id, user_id, property_id, roster_date, shift_id").in("property_id", propertyIds).in("roster_date", [today, yesterday]).order("id", { ascending: true })),
+    all(() => admin.from("shift_configurations").select("id, code, name, start_time, end_time, is_working_day").in("property_id", propertyIds).order("id", { ascending: true })),
   ]);
   const shiftOf = new Map(shifts.map((s: any) => [s.id, s]));
 
