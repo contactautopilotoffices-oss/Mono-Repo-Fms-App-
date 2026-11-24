@@ -1211,8 +1211,10 @@ async function approvalsDetail(c: Ctx): Promise<ApprovalsDetail> {
       console.error(`[ops-detail] approvals ${label}:`, e instanceof Error ? e.message : e);
       return [] as T[];
     });
+  // POs only for people who approve them (web GET /api/po-approver/queue: "Org super admin only"). Owner 2026-11-24:
+  // an Ops Super Admin saw all 187 org POs waiting for approval in "Everything waiting on you" with no way to act.
   const [po, pc, mr] = await Promise.all([
-    part("po", poApprovals(c)),
+    isPoApprover(c) ? part("po", poApprovals(c)) : part("po", Promise.resolve([] as ApprovalItem[])),
     part("petty_cash", pcWaiting(c)),
     part("material", loadMaterial(c).then((list) => materialApprovals(c, list))),
   ]);
