@@ -27,7 +27,7 @@ export const AutopilotLogo: React.FC<AutopilotLogoProps> = ({
 
   return (
     <View style={[styles.container, style]}>
-      <Image
+      <Image resizeMethod="resize"
         source={require('../../assets/images/autopilot-logo-new.png')}
         style={{ width: height * 5, height: height, resizeMode: 'contain', tintColor: color }}
       />

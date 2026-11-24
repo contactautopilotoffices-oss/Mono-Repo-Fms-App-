@@ -105,7 +105,7 @@ export default function WeatherBackground({ condition }: WeatherBackgroundProps)
         />
         {isCustomUri ? (
           <>
-            <Image source={backgroundImage} style={StyleSheet.absoluteFill} resizeMode="cover" />
+            <Image resizeMethod="resize" source={backgroundImage} style={StyleSheet.absoluteFill} resizeMode="cover" />
             {/* keep dark text readable over the user's own photo */}
             <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(248,250,252,0.72)' }]} />
           </>
@@ -125,7 +125,7 @@ export default function WeatherBackground({ condition }: WeatherBackgroundProps)
           end={{ x: 1, y: 1 }}
         />
         
-        <Image
+        <Image resizeMethod="resize"
           source={backgroundImage}
           style={StyleSheet.absoluteFill}
           resizeMode="cover"

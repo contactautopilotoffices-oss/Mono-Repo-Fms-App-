@@ -149,7 +149,7 @@ const ChatBubble = ({
           </View>
           {/* FIX C0-16: Before photo thumbnail — left tile of the card */}
           {message.toolData.photoUrl && (
-            <Image source={{ uri: resolveStorageUrl(message.toolData.photoUrl) }} style={styles.toolCallPhoto} />
+            <Image resizeMethod="resize" source={{ uri: resolveStorageUrl(message.toolData.photoUrl) }} style={styles.toolCallPhoto} />
           )}
           {message.toolData.ticketNumber && (
             <Text style={styles.toolCallId}>#{message.toolData.ticketNumber}</Text>
@@ -1133,7 +1133,7 @@ export const CassandraSessionModal: React.FC<CassandraSessionModalProps> = ({
           {/* Attached image preview */}
           {attachedImage && (
             <View style={styles.attachmentPreview}>
-              <Image source={{ uri: attachedImage }} style={styles.attachmentThumb} />
+              <Image resizeMethod="resize" source={{ uri: attachedImage }} style={styles.attachmentThumb} />
               <TouchableOpacity onPress={() => setAttachedImage(null)} style={styles.attachmentRemove} activeOpacity={0.7}>
                 <Text style={styles.attachmentRemoveText}>×</Text>
               </TouchableOpacity>

@@ -57,7 +57,7 @@ export default function AppleWeatherBackground({
       {/* Layer 1: Photo OR sky gradient */}
       {photoUrl ? (
         <View style={styles.photoLayer}>
-          <Image source={{ uri: photoUrl }} style={styles.photo} resizeMode="cover" />
+          <Image resizeMethod="resize" source={{ uri: photoUrl }} style={styles.photo} resizeMode="cover" />
           <View style={[styles.photoOverlay, { opacity: photoOverlayOpacity }]} />
         </View>
       ) : (

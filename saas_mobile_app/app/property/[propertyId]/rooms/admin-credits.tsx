@@ -258,7 +258,7 @@ export default function AdminCreditsScreen() {
             onPress={() => setExpandedId(isExpanded ? null : item.id)}
           >
             {item.logo_url ? (
-              <Image source={{ uri: item.logo_url }} style={styles.companyLogo} />
+              <Image resizeMethod="resize" source={{ uri: item.logo_url }} style={styles.companyLogo} />
             ) : (
               <View style={styles.companyLogoPlaceholder}>
                 <Building2 size={24} color="#708F96" />
@@ -356,7 +356,7 @@ export default function AdminCreditsScreen() {
                   {members.map((m: any, idx: number) => (
                     <View key={m.user?.id || idx} style={styles.memberItem}>
                       {m.user?.user_photo_url ? (
-                        <Image source={{ uri: m.user.user_photo_url }} style={styles.memberAvatar} />
+                        <Image resizeMethod="resize" source={{ uri: m.user.user_photo_url }} style={styles.memberAvatar} />
                       ) : (
                         <View style={styles.memberAvatarPlaceholder}>
                           <Users size={14} color="#94A3B8" />

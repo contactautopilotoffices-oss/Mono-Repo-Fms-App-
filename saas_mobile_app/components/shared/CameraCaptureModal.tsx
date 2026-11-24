@@ -81,7 +81,7 @@ export default function CameraCaptureModal({ isOpen, onClose, onCapture, title =
         {/* Content */}
         <View style={styles.content}>
           {capturedImage ? (
-            <Image source={{ uri: capturedImage.uri }} style={styles.preview} resizeMode="contain" />
+            <Image resizeMethod="resize" source={{ uri: capturedImage.uri }} style={styles.preview} resizeMode="contain" />
           ) : (
             <View style={styles.placeholder}>
               <View style={styles.cameraIcon}>

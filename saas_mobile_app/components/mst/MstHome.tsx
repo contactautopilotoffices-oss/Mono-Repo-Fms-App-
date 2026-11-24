@@ -156,7 +156,7 @@ export default function MstHome({ propertyId }: { propertyId: string }) {
           <View style={s.header}>
             <View>
               {d?.me.photo ? (
-                <Image source={{ uri: d.me.photo }} style={s.avatar} />
+                <Image resizeMethod="resize" source={{ uri: d.me.photo }} style={s.avatar} />
               ) : (
                 <View style={[s.avatar, s.avatarEmpty]}>
                   <Text style={s.avatarText}>{initials}</Text>

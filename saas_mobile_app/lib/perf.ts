@@ -25,3 +25,24 @@ export function perfMark(name: string, extra?: string, once = true) {
   if (__DEV__) console.log(line);
   else console.warn(line);
 }
+
+/**
+ * Memory pass 2026-11-24: when perf logging is on, log the JS (Hermes) heap every 15 s, so native memory can be split
+ * into "JS data" and "everything else" (decoded images, native views). Off in normal builds.
+ */
+let heapTimer: ReturnType<typeof setInterval> | null = null;
+export function startHeapLog() {
+  if (heapTimer || (!__DEV__ && process.env.EXPO_PUBLIC_PERF_LOG !== '1')) return;
+  const stats = () => {
+    try {
+      const s = g.HermesInternal?.getInstrumentedStats?.();
+      if (!s) return;
+      const mb = (n: number) => `${Math.round((n || 0) / 1048576)}MB`;
+      perfMark('heap', `js_heap=${mb(s.js_heapSize)} js_alloc=${mb(s.js_allocatedBytes)} js_ext=${mb(s.js_externalBytes)} gcs=${s.js_numGCs}`, false);
+    } catch {
+      /* not Hermes */
+    }
+  };
+  stats();
+  heapTimer = setInterval(stats, 15_000);
+}

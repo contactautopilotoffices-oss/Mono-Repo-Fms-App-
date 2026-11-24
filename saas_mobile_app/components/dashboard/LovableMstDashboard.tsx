@@ -443,7 +443,7 @@ const TicketCard = React.memo(function TicketCard({ ticket, propertyName, onView
           {/* Thumbnail */}
           <View style={styles.tcThumbBox}>
             {ticket.photo_before_url ? (
-              <Image source={{ uri: resolveStorageUrl(ticket.photo_before_url) }} style={styles.tcThumb} resizeMode="cover" />
+              <Image resizeMethod="resize" source={{ uri: resolveStorageUrl(ticket.photo_before_url) }} style={styles.tcThumb} resizeMode="cover" />
             ) : (
               <View style={styles.tcThumbFallback}>
                 <Ionicons name="image" size={24} color={tp.icon(0.25)} />

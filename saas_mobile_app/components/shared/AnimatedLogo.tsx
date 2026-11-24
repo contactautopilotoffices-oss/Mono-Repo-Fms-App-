@@ -58,7 +58,7 @@ export default function AnimatedLogo({ size = 'md' }: AnimatedLogoProps) {
   return (
     <View style={styles.container}>
       <Animated.View style={[styles.logoWrap, containerStyle]}>
-        <Image
+        <Image resizeMethod="resize"
           source={LOGO_SOURCE}
           style={[styles.logo, { width: w, height: w * (60 / 140), tintColor: tp.text }]}
           resizeMode="contain"

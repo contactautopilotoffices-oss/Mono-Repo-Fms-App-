@@ -241,7 +241,7 @@ export default function NeedsAttentionModal({
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                         <View style={[styles.attentionIconBadge, { backgroundColor: severityColor + '15' }]}>
                           {item.photoBeforeUrl ? (
-                            <Image source={{ uri: resolveStorageUrl(item.photoBeforeUrl) }} style={styles.badgeImage} resizeMode="cover" />
+                            <Image resizeMethod="resize" source={{ uri: resolveStorageUrl(item.photoBeforeUrl) }} style={styles.badgeImage} resizeMode="cover" />
                           ) : (
                             <Ionicons name={iconName as any} size={14} color={severityColor} />
                           )}

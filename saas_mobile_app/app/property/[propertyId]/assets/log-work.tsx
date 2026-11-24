@@ -373,7 +373,7 @@ export default function LogAssetWorkScreen() {
 
           {photoUri ? (
             <View style={styles.previewContainer}>
-              <Image source={{ uri: photoUri }} style={styles.previewImage} />
+              <Image resizeMethod="resize" source={{ uri: photoUri }} style={styles.previewImage} />
               <TouchableOpacity
                 onPress={() => setPhotoUri(null)}
                 style={styles.removePhotoBtn}

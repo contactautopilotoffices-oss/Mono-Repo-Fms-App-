@@ -145,7 +145,7 @@ export default function VisionLabModal({ visible, onClose }: Props) {
       <View style={{ height: 130, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' }}>
         {uri ? (
           <>
-            <Image source={{ uri }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+            <Image resizeMethod="resize" source={{ uri }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
             <TouchableOpacity
               onPress={() => {
                 if (target === 'reference') setReferenceUri(null);

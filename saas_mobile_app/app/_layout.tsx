@@ -14,7 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import NotificationBanner from '@/components/notifications/NotificationBanner';
 import { PersistGate } from '@/components/PersistGate';
-import { perfMark } from '@/lib/perf';
+import { perfMark, startHeapLog } from '@/lib/perf';
 import { markStartupDone, useHomeReady, onSplashRequest, onSignInLoaderRequest, type SignInLoaderInfo } from '@/lib/startup';
 import { isOpsHomeRole, isPropertyAdminHome } from '@/hooks/useOpsDashboard';
 perfMark('layout module loaded');
@@ -362,7 +362,7 @@ function AppContent({
   // A cached membership is enough to start (AuthContext refreshes it in the background); waiting for the
   // server kept the splash up ~2.5 s longer on every start (start-up audit 2026-11-22).
   const startupComplete = appReady && isHydrated && !isAuthLoading && (!isMembershipLoading || !!membership) && homeGate;
-  if (startupComplete) perfMark('startup complete');
+  if (startupComplete) { perfMark('startup complete'); startHeapLog(); }
   else perfMark('startup waiting', `app=${appReady} hydrated=${isHydrated} auth=${!isAuthLoading} member=${!isMembershipLoading || !!membership}`);
 
   return (

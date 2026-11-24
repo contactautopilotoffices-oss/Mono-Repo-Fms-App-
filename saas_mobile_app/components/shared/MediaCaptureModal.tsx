@@ -197,7 +197,7 @@ export default function MediaCaptureModal({ isOpen, onClose, onCapture, title = 
         <View style={styles.content}>
           {capturedMedia ? (
             capturedMedia.type === 'image' ? (
-              <Image source={{ uri: capturedMedia.uri }} style={styles.preview} resizeMode="contain" />
+              <Image resizeMethod="resize" source={{ uri: capturedMedia.uri }} style={styles.preview} resizeMode="contain" />
             ) : (
               <Video
                 source={{ uri: capturedMedia.uri }}

@@ -310,7 +310,7 @@ export default function SecurityDashboard() {
 
             <View style={[styles.avatarCircle, user?.user_metadata?.avatar_url && { backgroundColor: 'transparent' }]}>
               {user?.user_metadata?.avatar_url ? (
-                <Image 
+                <Image resizeMethod="resize" 
                   source={{ uri: user.user_metadata.avatar_url }} 
                   style={{ width: '100%', height: '100%', borderRadius: 100 }} 
                 />

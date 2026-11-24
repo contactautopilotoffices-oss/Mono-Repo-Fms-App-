@@ -137,7 +137,7 @@ export default function EditPropertyModal({ property, isOpen, onClose, onSuccess
                   </View>
                 ) : imageUrl ? (
                   <>
-                    <Image source={{ uri: resolveStorageUrl(imageUrl) }} style={styles.photo} resizeMode="cover" />
+                    <Image resizeMethod="resize" source={{ uri: resolveStorageUrl(imageUrl) }} style={styles.photo} resizeMode="cover" />
                     <TouchableOpacity style={styles.photoRemove} onPress={() => setImageUrl('')}>
                       <Ionicons name="close" size={14} color="#FFF" />
                     </TouchableOpacity>

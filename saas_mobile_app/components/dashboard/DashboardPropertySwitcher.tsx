@@ -45,7 +45,7 @@ export default function DashboardPropertySwitcher({
         activeOpacity={0.7}
       >
         {propertyPhoto ? (
-          <Image
+          <Image resizeMethod="resize"
             source={{ uri: resolveStorageUrl(propertyPhoto) }}
             style={{ width: '100%', height: '100%', borderRadius: 18 }}
             resizeMode="cover"

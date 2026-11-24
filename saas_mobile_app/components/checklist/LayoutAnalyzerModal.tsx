@@ -148,7 +148,7 @@ export default function LayoutAnalyzerModal({ visible, propertyId, onClose, onSe
                 </Text>
                 {previewUri ? (
                   <View style={{ borderRadius: 14, borderWidth: 1, borderColor: colors.primary + '60', overflow: 'hidden', backgroundColor: colors.surface }}>
-                    <Image source={{ uri: previewUri }} style={{ width: '100%', height: 240 }} resizeMode="contain" />
+                    <Image resizeMethod="resize" source={{ uri: previewUri }} style={{ width: '100%', height: 240 }} resizeMode="contain" />
                   </View>
                 ) : (
                   <View style={{ alignItems: 'center', paddingVertical: 32, borderRadius: 14, borderWidth: 2, borderStyle: 'dashed', borderColor: colors.border }}>

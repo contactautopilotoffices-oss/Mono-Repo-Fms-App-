@@ -84,7 +84,7 @@ export default function PropertyDetailScreen({
             <TouchableOpacity style={styles.profileRow} activeOpacity={0.7}>
               <View style={styles.avatar}>
                 {user?.avatar ? (
-                  <Image source={{ uri: user.avatar }} style={styles.avatarImage} resizeMode="cover" />
+                  <Image resizeMethod="resize" source={{ uri: user.avatar }} style={styles.avatarImage} resizeMode="cover" />
                 ) : (
                   <Text style={styles.avatarText}>
                     {user?.user_metadata?.full_name ? user.user_metadata.full_name.split(' ').map((n: any) => n[0]).join('').toUpperCase().slice(0, 2) : 'SU'}
@@ -118,7 +118,7 @@ export default function PropertyDetailScreen({
           </View>
           <View style={styles.heroRight}>
             <View style={styles.tempContainer}>
-              <Image
+              <Image resizeMethod="resize"
                 source={{ uri: 'https://pngimg.com/uploads/moon/moon_PNG52.png' }}
                 style={styles.moonImage}
               />
