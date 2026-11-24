@@ -12,6 +12,7 @@ import { useTheme } from '@/context';
 import { useSessionGuard } from '@/hooks/useSessionGuard';
 import { useAuth } from '@/hooks/useAuth';
 import { haptics } from '@/lib/haptics';
+import { goToLogin } from '@/lib/goToLogin';
 
 export default function SessionExpiredModal() {
   const { colors, isDark } = useTheme();
@@ -29,7 +30,7 @@ export default function SessionExpiredModal() {
     } catch {
       // Ignore sign out failure
     }
-    router.replace('/login');
+    goToLogin();
   }
 
   return (

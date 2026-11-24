@@ -29,6 +29,7 @@ import { useOnboardingStore } from '@/store/onboardingStore';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Skeleton from '@/components/ui/Skeleton';
 import { friendlyError } from '@/lib/errors';
+import { goToLogin } from '@/lib/goToLogin';
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface Property {
   id: string;
@@ -182,7 +183,7 @@ export default function OnboardingScreen() {
   // ─── Auth guard ─────────────────────────────────────────────────────────────
   useEffect(() => {
     if (!loading && !user) {
-      router.replace('/login');
+      goToLogin();
     }
   }, [user, loading, router]);
 
@@ -343,7 +344,7 @@ export default function OnboardingScreen() {
   const goBack = () => {
     setError('');
     if (step === 0) {
-      router.replace('/login');
+      goToLogin();
       return;
     }
     // The voice step (4) is disabled, so both it and skills (5) go back to the property step.

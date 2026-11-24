@@ -73,6 +73,7 @@ import {
   type MyProfile,
 } from '@/services/settingsService';
 import { resolveStorageUrl } from '@/lib/storageUrl';
+import { goToLogin } from '@/lib/goToLogin';
 
 // ─── Permission helpers (lazy so web doesn't crash) ──────────────────────────
 let CameraModule: any = null;
@@ -393,7 +394,7 @@ function SettingsScreen() {
 
   const handleSignOut = async () => {
     await signOut();
-    router.replace('/login');
+    goToLogin();
   };
 
   const getRoleDisplay = () => {

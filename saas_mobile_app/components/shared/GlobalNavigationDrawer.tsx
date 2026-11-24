@@ -39,6 +39,7 @@ import {
   isItRole,
   isDesignRole,
 } from '@/utils/roleNavFilter';
+import { goToLogin } from '@/lib/goToLogin';
 const DRAWER_WIDTH = 288;
 
 interface GlobalNavigationDrawerProps {
@@ -669,7 +670,7 @@ export default function GlobalNavigationDrawer({ visible, onClose, propertyId, c
           try {
             await signOut();
           } finally {
-            router.replace('/login' as any);
+            goToLogin();
           }
         }}
       />

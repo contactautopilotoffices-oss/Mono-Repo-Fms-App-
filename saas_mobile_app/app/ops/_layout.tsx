@@ -7,6 +7,7 @@ import { Redirect, Stack } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
 import { OC } from '@/components/ops/theme';
 import { LightThemeScope } from '@/context/ThemeContext';
+import { LoginRedirect } from '@/lib/goToLogin';
 
 const screenOptions = {
   headerShown: false,
@@ -17,7 +18,7 @@ const screenOptions = {
 
 export default function OpsLayout() {
   const { user, isLoading } = useAuth();
-  if (!isLoading && !user) return <Redirect href="/login" />;
+  if (!isLoading && !user) return <LoginRedirect />;
   // Ops design is light-only; shared components inside (HR discussion, sheets) read useTheme().
   return (
     <LightThemeScope>

@@ -9,6 +9,7 @@ import { useTheme } from '@/context/ThemeContext';
 import TasksEntryButton from '@/components/tasks/TasksEntryButton';
 import BookRoomEntryButton from '@/components/book-room/BookRoomEntryButton';
 import { hasHrNavRole } from '@/utils/roleNavFilter';
+import { LoginRedirect } from '@/lib/goToLogin';
 
 export default function Index() {
   const { user, isLoading, membership, isMembershipLoading, signOut } = useAuth();
@@ -28,7 +29,7 @@ export default function Index() {
   }
 
   if (!user) {
-    return <Redirect href="/login" />;
+    return <LoginRedirect />;
   }
 
   // Super Admin — master admin check

@@ -6,6 +6,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/context/ThemeContext';
 
 import DashboardScreen from './dashboard/index';
+import { LoginRedirect } from '@/lib/goToLogin';
 
 // All roles now use the unified sidebar dashboard with capability-based module filtering.
 export default function PropertyIndex() {
@@ -27,7 +28,7 @@ export default function PropertyIndex() {
   }
 
   if (!user) {
-    return <Redirect href="/login" />;
+    return <LoginRedirect />;
   }
 
   // Role-based dashboard routing

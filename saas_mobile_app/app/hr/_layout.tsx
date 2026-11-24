@@ -4,6 +4,7 @@ import { useTheme } from '@/context';
 import { useAuth } from '@/hooks/useAuth';
 import OrgDrawerHost from '@/components/hr/nav/OrgDrawerHost';
 import { setActiveHrOrgId } from '@/services/hrService';
+import { LoginRedirect } from '@/lib/goToLogin';
 
 export default function HRLayout() {
   const { colors } = useTheme();
@@ -23,7 +24,7 @@ export default function HRLayout() {
     [colors.background],
   );
 
-  if (!isLoading && !user) return <Redirect href="/login" />;
+  if (!isLoading && !user) return <LoginRedirect />;
 
   // Navigation drawer + menu button on menu-level screens (components/hr/nav/OrgDrawerHost).
   return (

@@ -44,6 +44,7 @@ import { fetchApprovalStatus } from '@/services/userService';
 import { isAwaitingApproval, type ApprovalStatus } from '@/types/membership';
 
 import { useThemedPalette, createThemedStyles, type ThemedPalette } from '@/components/shared/themedPalette';
+import { goToLogin } from '@/lib/goToLogin';
 const POLL_INTERVAL_MS = 15_000;
 const ROUTE_IN_DELAY_MS = 2_000;
 
@@ -118,7 +119,7 @@ export default function WaitingApprovalScreen() {
 
   // Signed out → login (web: router.replace('/login') when there is no user).
   useEffect(() => {
-    if (!authLoading && !user) router.replace('/login');
+    if (!authLoading && !user) goToLogin();
   }, [authLoading, user, router]);
 
   // Initial check, 15s poll fallback, and a re-check whenever the app returns to the foreground.
@@ -213,7 +214,7 @@ export default function WaitingApprovalScreen() {
     try {
       await signOut();
     } finally {
-      router.replace('/login');
+      goToLogin();
     }
   };
 

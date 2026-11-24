@@ -11,6 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/context';
 import { Colors } from '@/constants/Colors';
+import { goToLogin } from '@/lib/goToLogin';
 
 interface SignOutModalProps {
   visible: boolean;
@@ -29,9 +30,7 @@ export default function SignOutModal({ visible, onClose, onSignOut }: SignOutMod
     setIsLoggingOut(true);
     try {
       await onSignOut();
-      setTimeout(() => {
-        router.replace('/login');
-      }, 800);
+      goToLogin();
     } catch (error) {
       console.error('Sign out failed:', error);
       setIsLoggingOut(false);

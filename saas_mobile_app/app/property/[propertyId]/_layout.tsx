@@ -71,6 +71,7 @@ import AnimatedLogo from '@/components/shared/AnimatedLogo';
 import SafeBlurView from '@/components/ui/SafeBlurView';
 import GlobalBottomNav from '@/components/shared/GlobalBottomNav';
 import TenantBottomNav from '@/components/tenant/TenantBottomNav';
+import { goToLogin } from '@/lib/goToLogin';
 
 // ---- Layout Constants ----
 const SIDEBAR_WIDTH = 288;
@@ -353,7 +354,7 @@ function Sidebar({
           style={styles.logoutRow}
           onPress={async () => {
             await signOut();
-            router.replace('/login');
+            goToLogin();
           }}
           activeOpacity={0.7}
         >
@@ -568,7 +569,7 @@ export default function PropertyLayout() {
   useEffect(() => {
     if (isTornState || authLoading) return;
     if (!user) {
-      router.replace('/login');
+      goToLogin();
       return;
     }
     // USER APPROVAL GATE (web property layout 1.5): a non-master-admin who is not approved
@@ -722,7 +723,7 @@ export default function PropertyLayout() {
             style={styles.deniedLinkBtn}
             onPress={async () => {
               haptics.tap();
-              try { await signOut(); } finally { router.replace('/login' as never); }
+              try { await signOut(); } finally { goToLogin(); }
             }}
             accessibilityRole="button"
             accessibilityLabel="Sign out"

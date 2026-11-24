@@ -45,6 +45,7 @@ import { isHrNavRole } from '@/utils/roleNavFilter';
 import { mmkvAsyncStorage } from '@/utils/storage';
 import { requestSignInLoader, cancelSignInLoader } from '@/lib/startup';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming, Easing, interpolateColor, interpolate, Extrapolation } from 'react-native-reanimated';
+import { setLoginScreenVisible } from '@/lib/goToLogin';
 
 // ─── Zod schema ───────────────────────────────────────────────────────────────
 const signInSchema = z.object({
@@ -245,6 +246,12 @@ export default function LoginScreen() {
   const [typing, setTyping] = useState(false);
   // Welcome first; people whose email is remembered open straight on the form (null until known).
   const [stage, setStage] = useState<'welcome' | 'form' | null>(null);
+  // While this screen is up, further "go to login" calls (sign-out paths, guards) are skipped, so the sheet
+  // slides up once instead of once per redirect (2026-11-24).
+  useEffect(() => {
+    setLoginScreenVisible(true);
+    return () => setLoginScreenVisible(false);
+  }, []);
   const [slide, setSlide] = useState(0);
 
   const { signIn, signUp } = useAuth();
