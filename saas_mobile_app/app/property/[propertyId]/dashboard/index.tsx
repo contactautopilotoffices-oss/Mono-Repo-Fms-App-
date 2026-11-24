@@ -2,11 +2,10 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { View, StyleSheet } from 'react-native';
+import RouteLoading from '@/components/ui/RouteLoading';
+import { View } from 'react-native';
 import { useGlobalSearchParams, Redirect, usePathname } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
-import { LinearGradient } from 'expo-linear-gradient';
-import WeatherBackground from '@/components/dashboard/WeatherBackground';
 import { useTheme } from '@/context/ThemeContext';
 
 // ─── Role-based Dashboard imports ─────────────────────────────────────────────
@@ -16,7 +15,6 @@ import SecurityDashboard from '@/components/dashboard/SecurityDashboard';
 import LovableSoftServiceManagerDashboard from '@/components/dashboard/LovableSoftServiceManagerDashboard';
 import LovableStaffDashboard from '@/components/dashboard/LovableStaffDashboard';
 import SuperTenantPropertySelector from '@/components/dashboard/SuperTenantPropertySelector';
-import SkeletonLoader from '@/components/dashboard/lovable/SkeletonLoader';
 import FoodVendorDashboard from '@/components/dashboard/FoodVendorDashboard';
 import QuickActionSpeedDial from '@/components/dashboard/QuickActionSpeedDial';
 import OmniSearchModal from '@/components/dashboard/OmniSearchModal';
@@ -97,14 +95,7 @@ export default function DashboardScreen() {
   // home for the old skeleton (2026-11-23: MST saw a lavender skeleton after the splash).
   if (isMembershipLoading && !membership) {
     return (
-      <View style={{ flex: 1 }}>
-        <LinearGradient
-          colors={isDark ? ['#1c2135', '#0f121e', '#07090e'] : ['#F8FAFC', '#EEF2F6', '#E2E8F0']}
-          style={StyleSheet.absoluteFill}
-        />
-        <WeatherBackground condition={undefined} />
-        <SkeletonLoader />
-      </View>
+      <RouteLoading />
     );
   }
 

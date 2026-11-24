@@ -1,12 +1,9 @@
 // @ts-nocheck
 import { Redirect } from 'expo-router';
+import RouteLoading from '@/components/ui/RouteLoading';
 import { useAuth } from '@/hooks/useAuth';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { useEffect } from 'react';
-import SkeletonLoader from '@/components/dashboard/lovable/SkeletonLoader';
-import WeatherBackground from '@/components/dashboard/WeatherBackground';
-import { LinearGradient } from 'expo-linear-gradient';
-import { StyleSheet } from 'react-native';
 import { isAwaitingApproval } from '@/types/membership';
 import { useTheme } from '@/context/ThemeContext';
 import TasksEntryButton from '@/components/tasks/TasksEntryButton';
@@ -26,14 +23,7 @@ export default function Index() {
   // Wait for both Auth and Membership to finish loading
   if (isLoading || isMembershipLoading) {
     return (
-      <View style={{ flex: 1 }}>
-        <LinearGradient
-          colors={isDark ? ['#1c2135', '#0f121e', '#07090e'] : ['#F8FAFC', '#EEF2F6', '#E2E8F0']}
-          style={StyleSheet.absoluteFill}
-        />
-        <WeatherBackground condition={undefined} />
-        <SkeletonLoader />
-      </View>
+      <RouteLoading />
     );
   }
 
@@ -51,14 +41,7 @@ export default function Index() {
   // membership cache expires or fetch is slow.
   if (!membership) {
     return (
-      <View style={{ flex: 1 }}>
-        <LinearGradient
-          colors={isDark ? ['#1c2135', '#0f121e', '#07090e'] : ['#F8FAFC', '#EEF2F6', '#E2E8F0']}
-          style={StyleSheet.absoluteFill}
-        />
-        <WeatherBackground condition={undefined} />
-        <SkeletonLoader />
-      </View>
+      <RouteLoading />
     );
   }
 

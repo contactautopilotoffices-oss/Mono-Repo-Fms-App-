@@ -1,11 +1,8 @@
 // @ts-nocheck
 import React from 'react';
-import { View, StyleSheet } from 'react-native';
+import RouteLoading from '@/components/ui/RouteLoading';
 import { Redirect, useGlobalSearchParams } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
-import { LinearGradient } from 'expo-linear-gradient';
-import DashboardSkeleton from '@/components/dashboard/lovable/SkeletonLoader';
-import WeatherBackground from '@/components/dashboard/WeatherBackground';
 import { useTheme } from '@/context/ThemeContext';
 
 import DashboardScreen from './dashboard/index';
@@ -21,14 +18,7 @@ export default function PropertyIndex() {
   // when membership cache has expired.
   if (isLoading || isMembershipLoading || (user && !membership)) {
     return (
-      <View style={{ flex: 1 }}>
-        <LinearGradient
-          colors={isDark ? ['#1c2135', '#0f121e', '#07090e'] : ['#F8FAFC', '#EEF2F6', '#E2E8F0']}
-          style={StyleSheet.absoluteFill}
-        />
-        <WeatherBackground condition={undefined} />
-        <DashboardSkeleton />
-      </View>
+      <RouteLoading />
     );
   }
 

@@ -8,7 +8,7 @@
  * the login and the home. Plain RN Animated on the native driver; no work on the JS thread while it runs.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, StyleSheet, Text, View, AccessibilityInfo } from 'react-native';
+import { Animated, Easing, StyleSheet, Text, View, AccessibilityInfo, Keyboard } from 'react-native';
 import { AutopilotMark } from '@/components/brand/AutopilotMark';
 import { OC, OF } from '@/components/ops/theme';
 
@@ -43,6 +43,7 @@ export function SignInLoader({ name, done, onHidden }: { name: string | null; do
   }, [step]);
 
   useEffect(() => {
+    Keyboard.dismiss(); // the password keyboard stayed open under the loader (2026-11-24)
     AccessibilityInfo.announceForAccessibility?.('Signing you in');
   }, []);
 

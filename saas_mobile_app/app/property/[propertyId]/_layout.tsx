@@ -1,6 +1,7 @@
 // @ts-nocheck
 'use client';
 import React, { useState, useEffect, useMemo } from 'react';
+import RouteLoading from '@/components/ui/RouteLoading';
 import { useGlobalSearchParams, usePathname, useRouter, Stack } from 'expo-router';
 import {
   View,
@@ -59,12 +60,9 @@ import {
 } from 'lucide-react-native';
 import { useShowTasksEntry } from '@/components/tasks/TasksEntryButton';
 import SkeletonLoader from '@/components/ui/SkeletonLoader';
-import DashboardSkeleton from '@/components/dashboard/lovable/SkeletonLoader';
 import ContentSkeletonLoader from '@/components/dashboard/lovable/ContentSkeletonLoader';
-import WeatherBackground from '@/components/dashboard/WeatherBackground';
 import TicketListItemSkeleton from '@/components/tickets/TicketListItemSkeleton';
 import ChecklistSkeleton from '@/components/checklist/ChecklistSkeleton';
-import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Ionicons } from '@expo/vector-icons';
 import { TicketCreateModal } from '../../../components/tickets/TicketCreateModal';
@@ -623,15 +621,9 @@ export default function PropertyLayout() {
   if (authLoading || accessState.checking || (user && !membership)) {
     if (currentRoute === 'index' || currentRoute === 'dashboard') {
       return (
-        <View style={{ flex: 1, backgroundColor: colors.background }}>
-          <LinearGradient
-            colors={theme === 'dark' ? ['#1c2135', '#0f121e', '#07090e'] : ['#F8FAFC', '#EEF2F6', '#E2E8F0']}
-            style={StyleSheet.absoluteFill}
-          />
-          <WeatherBackground condition={undefined} />
-          <DashboardSkeleton />
+        <RouteLoading>
           <GlobalBottomNav />
-        </View>
+        </RouteLoading>
       );
     }
     

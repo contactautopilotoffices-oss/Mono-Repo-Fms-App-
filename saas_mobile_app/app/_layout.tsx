@@ -308,6 +308,7 @@ function AppContent({
   // The splash also waits for the home's data (Ops home roles), at most HOME_WAIT_MS, so a slow network
   // shows the splash and then the skeletons — never an endless splash.
   const HOME_WAIT_MS = 4500;
+  const SIGN_IN_WAIT_MS = 10_000;
   const homeReady = useHomeReady();
   // Homes that report their data (markHomeReady): the Ops / property-admin home and the MST home.
   const waitsForHome =
@@ -328,7 +329,9 @@ function AppContent({
   useEffect(() => {
     if (!waiting) return;
     setHomeWaitOver(false);
-    const t = setTimeout(() => setHomeWaitOver(true), HOME_WAIT_MS);
+    // After Sign in the access check runs first (cold server: several seconds), so the sign-in loader
+    // waits longer than the start-up splash; otherwise it faded into the old placeholder (2026-11-24).
+    const t = setTimeout(() => setHomeWaitOver(true), signInLoader ? SIGN_IN_WAIT_MS : HOME_WAIT_MS);
     return () => clearTimeout(t);
   }, [waiting]);
   const homeGate = !waitsForHome || homeReady || homeWaitOver;
