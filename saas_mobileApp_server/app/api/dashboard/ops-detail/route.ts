@@ -1116,7 +1116,20 @@ async function materialApprovals(c: Ctx, list: MaterialRow[]): Promise<ApprovalI
     if (!actors.has(key)) actors.set(key, getComparativeActor(c.userId, orgId, propId));
     return actors.get(key)!;
   };
-  const decisions = list.filter((r) => r.bucket === "needs_decision");
+  const all = list.filter((r) => r.bucket === "needs_decision");
+  // "Waiting on you" (owner 2026-11-24: an Ops Super Admin should see only what they themselves approve): a
+  // request whose quote names this person as approver, or an unassigned one for an org / property admin. Requests
+  // assigned to someone else, or unassigned ones for other roles, are not in this person's inbox.
+  const mineFlags = await Promise.all(
+    all.map(async (r) => {
+      const q = r.pendingComparative;
+      if (!q) return false;
+      if (q.approver_uid) return q.approver_uid === c.userId;
+      const a = await actorFor(r.organizationId, r.propertyId);
+      return a.isOrgAdmin || a.isPropAdmin;
+    }),
+  );
+  const decisions = all.filter((_, i) => mineFlags[i]);
   const canAct = await Promise.all(
     decisions.map(async (r) => (r.pendingComparative ? canActOnComparative(c.userId, r.pendingComparative, await actorFor(r.organizationId, r.propertyId)) : false)),
   );
