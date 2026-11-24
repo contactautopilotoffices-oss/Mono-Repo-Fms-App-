@@ -30,6 +30,7 @@ import { roleLabel, useOpsMe, type OpsDashboardState } from '@/hooks/useOpsDashb
 import type { OpsProperty, Period } from './types';
 import { OPS_NAV_HEIGHT } from './OpsBottomNav';
 import Tap from '@/components/ui/Tap';
+import { OpsSkeleton } from './States';
 
 export default function OpsHome({
   selectedPropertyId,
@@ -231,6 +232,9 @@ export default function OpsHome({
         </Animated.View>
 
         <View style={{ paddingHorizontal: 20, marginTop: 18, gap: 12 }}>
+          {/* First load (nothing cached yet): tile-shaped placeholders, never empty-state words like "No wallets yet". */}
+          {isLoading ? <OpsSkeleton variant="tiles" /> : (
+          <>
           <Rise i={0}>
             <ChecklistsWidget c={data.checklists} onPress={() => drill('checklists')} />
           </Rise>
@@ -291,6 +295,8 @@ export default function OpsHome({
           ) : null}
           </>
           ) : null}
+          </>
+          )}
         </View>
       </ScrollView>
 

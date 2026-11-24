@@ -27,7 +27,7 @@ function Bar({ w = '100%', h = 12, r = 6, style }: { w?: any; h?: number; r?: nu
   return <View style={[{ width: w, height: h, borderRadius: r, backgroundColor: '#E3EAEC' }, style]} />;
 }
 
-export function OpsSkeleton({ variant = 'list', count = 4, style }: { variant?: 'list' | 'detail' | 'cards'; count?: number; style?: StyleProp<ViewStyle> }) {
+export function OpsSkeleton({ variant = 'list', count = 4, style }: { variant?: 'list' | 'detail' | 'cards' | 'tiles'; count?: number; style?: StyleProp<ViewStyle> }) {
   const pulse = usePulse();
   return (
     <Animated.View style={[{ gap: 12 }, pulse, style]} accessibilityLabel="Loading" accessibilityRole="progressbar">
@@ -51,6 +51,46 @@ export function OpsSkeleton({ variant = 'list', count = 4, style }: { variant?: 
               </View>
             </View>
           ))}
+        </>
+      ) : variant === 'tiles' ? (
+        // The Ops home's tiles while their numbers load (owner 2026-11-24: "No wallets yet" / "0 overdue" on a slow
+        // connection looked broken): one wide tile, two rows of half tiles, one wide tile.
+        <>
+          <View style={[st.card, { height: 128 }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <Bar w={48} h={48} r={16} />
+              <View style={{ flex: 1, gap: 8 }}>
+                <Bar w="45%" h={12} />
+                <Bar w="30%" h={22} />
+              </View>
+            </View>
+            <Bar w="100%" h={8} style={{ marginTop: 18 }} />
+          </View>
+          {[0, 1].map((row) => (
+            <View key={row} style={{ flexDirection: 'row', gap: 12 }}>
+              {[0, 1].map((i) => (
+                <View key={i} style={[st.card, { flex: 1, height: 176 }]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <Bar w={32} h={32} r={10} />
+                    <Bar w="55%" h={12} />
+                  </View>
+                  <Bar w="45%" h={26} style={{ marginTop: 18 }} />
+                  <Bar w="70%" h={10} style={{ marginTop: 10 }} />
+                  <Bar w="100%" h={6} style={{ marginTop: 18 }} />
+                  <Bar w="60%" h={10} style={{ marginTop: 14 }} />
+                </View>
+              ))}
+            </View>
+          ))}
+          <View style={[st.card, { height: 104 }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <Bar w={48} h={48} r={16} />
+              <View style={{ flex: 1, gap: 8 }}>
+                <Bar w="40%" h={12} />
+                <Bar w="25%" h={20} />
+              </View>
+            </View>
+          </View>
         </>
       ) : variant === 'cards' ? (
         <>
