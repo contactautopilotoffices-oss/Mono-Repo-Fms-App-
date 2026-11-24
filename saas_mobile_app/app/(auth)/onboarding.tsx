@@ -79,7 +79,7 @@ const SKILL_OPTIONS: Record<string, { code: string; label: string }[]> = {
   staff: [
     { code: 'technical', label: 'Technical' },
     { code: 'soft_services', label: 'Soft Services' },
-    { code: 'soft_service_manager', label: 'Soft Service Manager' },
+    { code: 'soft_service_manager', label: 'Soft Service Supervisor' },
   ],
   soft_service_staff: [
     { code: 'soft_services', label: 'Soft Services' },

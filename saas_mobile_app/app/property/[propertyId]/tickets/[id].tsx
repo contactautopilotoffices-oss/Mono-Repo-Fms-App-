@@ -1328,12 +1328,22 @@ function TicketDetailScreen() {
     );
   }
 
+  // Web 108dd94d (saas_one TicketDetail.tsx): a resolved ticket is judged at its resolve time; pending validation
+  // means the work is done; 'completed' counts as resolved. Web 1758ab41: a paused SLA is not breached.
   const slaDeadline = ticket.sla_deadline ? new Date(ticket.sla_deadline) : null;
-  const isResolved = ['resolved', 'closed'].includes(ticket.status ?? '');
-  const referenceTime = isResolved && ticket.resolved_at ? new Date(ticket.resolved_at) : new Date();
-  const isSLABreached = Boolean(ticket.sla_breached) ||
-    (slaDeadline !== null && slaDeadline < referenceTime);
-  const breachMs = slaDeadline && isSLABreached
+  const isResolved = ['resolved', 'closed', 'completed'].includes(ticket.status ?? '');
+  const isPendingValidation = ticket.status === 'pending_validation';
+  const slaPaused = Boolean((ticket as any).sla_paused) && !isResolved;
+  const resolvedAtDate = ticket.resolved_at ? new Date(ticket.resolved_at) : (isResolved && (ticket as any).updated_at ? new Date((ticket as any).updated_at) : null);
+  const referenceTime = isResolved && resolvedAtDate ? resolvedAtDate : isPendingValidation ? (resolvedAtDate ?? new Date()) : new Date();
+  const isSLABreached = !slaPaused && (Boolean(ticket.sla_breached) || (
+    slaDeadline !== null && (
+      isResolved && resolvedAtDate
+        ? resolvedAtDate.getTime() > slaDeadline.getTime()
+        : !isPendingValidation && !isResolved && referenceTime.getTime() > slaDeadline.getTime()
+    )
+  ));
+  const breachMs = slaDeadline && isSLABreached && referenceTime.getTime() > slaDeadline.getTime()
     ? referenceTime.getTime() - slaDeadline.getTime()
     : 0;
 
@@ -1423,6 +1433,9 @@ function TicketDetailScreen() {
   // SLA clock starts on assignment (web): no countdown while nobody has the ticket.
   const slaChip = (() => {
     if (!slaDeadline || isResolved || !ticket.assigned_to) return null;
+    // Paused (material / vendor) and waiting-for-check tickets have no running clock (web 1758ab41 / 108dd94d).
+    if (slaPaused) return { text: 'SLA paused', bg: '#FFFBEB', fg: '#92400E', urgent: false };
+    if (isPendingValidation) return null;
     const ms = slaDeadline.getTime() - Date.now();
     const abs = Math.abs(ms);
     const h = Math.floor(abs / 3_600_000);
@@ -1980,6 +1993,22 @@ function TicketDetailScreen() {
                 textPrimary={textPrimary}
                 textSecondary={textSecondary}
               />
+          {/* Web ticket page "SLA Timer Paused" banner (1758ab41): material request or vendor tag holds the clock. */}
+          {slaPaused ? (
+            <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start', backgroundColor: '#FFFBEB', borderColor: '#FDE68A', borderWidth: 1, borderRadius: 18, padding: 14, marginBottom: 12 }}>
+              <View style={{ backgroundColor: '#F59E0B', borderRadius: 12, padding: 8 }}>
+                <PauseCircle size={18} color="#fff" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontFamily: 'Urbanist-Bold', fontSize: 14, color: '#78350F' }}>
+                  SLA timer paused{(ticket as any).sla_pause_reason ? ` — ${(ticket as any).sla_pause_reason}` : ''}
+                </Text>
+                <Text style={{ fontFamily: 'Urbanist-Regular', fontSize: 13, lineHeight: 18, color: '#92400E', marginTop: 3 }}>
+                  The SLA deadline extends on its own when materials are delivered or the vendor is arranged.
+                </Text>
+              </View>
+            </View>
+          ) : null}
           {/* SLA breakdown — web SLABreachDetailsCard (target, overdue, paused time + reason, clock start) */}
           <SLABreakdownCard
             ticket={ticket as any}

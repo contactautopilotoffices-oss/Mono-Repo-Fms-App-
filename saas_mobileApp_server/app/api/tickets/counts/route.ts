@@ -87,7 +87,8 @@ export async function GET(request: NextRequest) {
       count((q) => q.eq("status", "waitlist")),
       count((q) => q.eq("status", "pending_validation")),
       count((q) =>
-        q.or(`sla_deadline.lt.${nowIso},sla_breached.eq.true`).not("status", "in", "(resolved,closed,completed)")
+        // Web 1758ab41: a paused SLA (material request / vendor tagged) is not breached.
+        q.or(`sla_deadline.lt.${nowIso},sla_breached.eq.true`).not("sla_paused", "is", true).not("status", "in", "(resolved,closed,completed)")
       ),
       count((q) => q.in("status", CLOSED_STATUSES)),
     ]);

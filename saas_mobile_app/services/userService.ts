@@ -404,7 +404,7 @@ export function formatRoleLabel(role?: string | null): string {
   if (lower === "ops_super_admin" || lower === "master_admin") return "Ops Super Admin";
   if (lower === "property_admin") return "Property Admin";
   if (lower === "mst") return "MST (Technician)";
-  if (lower === "soft_service_manager") return "Soft Service Manager";
+  if (lower === "soft_service_manager") return "Soft Service Supervisor"; // web 614b7c5e
   if (lower === "soft_service_supervisor") return "Soft Service Supervisor";
   if (lower === "soft_service_staff" || lower === "soft_services" || lower === "soft_service") return "Soft Service Staff";
   if (lower === "staff") return "Staff";

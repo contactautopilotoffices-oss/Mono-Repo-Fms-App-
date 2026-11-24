@@ -107,9 +107,10 @@ type RoleGroup =
 
 /** Group → modules on top of ALWAYS_ALLOWED_SEGMENTS. Evidence in the header comment. */
 export const ROLE_GROUP_MODULES: Record<RoleGroup, readonly string[]> = {
-  staff:        ['visitors', 'rooms', 'diesel', 'electricity', 'water', 'stock', 'checklist', 'lovable-mst', 'assets'],
+  // ppm: web 4960b80f gave MST and Staff the PPM calendar (mark done, edit, upload documents; no Excel import).
+  staff:        ['visitors', 'rooms', 'diesel', 'electricity', 'water', 'stock', 'checklist', 'ppm', 'lovable-mst', 'assets'],
   // stock: web MstDashboard's universal scanner opens /stock/scan for stock QR / barcodes (MstDashboard.tsx:1104-1107)
-  mst:          ['visitors', 'diesel', 'electricity', 'water', 'checklist', 'stock', 'lovable-mst', 'assets'],
+  mst:          ['visitors', 'diesel', 'electricity', 'water', 'checklist', 'ppm', 'stock', 'lovable-mst', 'assets'],
   security:     ['security', 'visitors', 'rooms', 'diesel', 'water', 'checklist'],
   soft_service: ['stock', 'checklist'],
   tenant:       ['tenant', 'visitors', 'rooms', 'ppm'],

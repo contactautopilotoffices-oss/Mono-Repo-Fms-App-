@@ -442,11 +442,12 @@ const ALL_TABS: { id: PPMTab; label: string }[] = [
 const READ_ONLY_TABS: PPMTab[] = ["calendar"];
 
 // Server lib/authorization.ts canManageProperty role sets (property level, then org level).
+// Web saas_one backend/lib/ppm/scheduleGuard.ts PPM_PROPERTY_ADMIN_ROLES (181e88c1 adds ops_super_admin).
+// MST and Staff use PPM but never import / clear (web MstDashboard / StaffDashboard: allowUpload={false}).
 const PPM_MANAGE_PROPERTY_ROLES = [
-  "mst", "master_admin", "super_admin", "property_admin", "admin", "manager",
-  "property_manager", "facility_manager", "spoc", "administrator",
+  "property_admin", "admin", "owner", "ops_super_admin", "org_super_admin", "org_admin", "super_admin", "master_admin",
 ];
-const PPM_MANAGE_ORG_ROLES = ["org_super_admin", "org_admin", "admin", "owner", "mst", "master_admin", "super_admin"];
+const PPM_MANAGE_ORG_ROLES = ["org_super_admin", "ops_super_admin", "org_admin", "admin", "owner", "master_admin", "super_admin"];
 
 // Owner 2026-11-20: old screens render in the light Ops look like the rest of the app.
 export default function PPMScreenRoute() {

@@ -18,6 +18,7 @@ import { OC, OF, shadowCard } from '@/components/ops/theme';
 import { RoomArt } from './RoomArt';
 import { RoomDetail, availabilityKey } from './RoomDetail';
 import { formatLocalDate, roomTodayStatus, toMins } from './slotRules';
+import { createClient } from '@/utils/supabase/client';
 
 /** Shared with AdminSlotManager, so admin slot edits refresh this list too. */
 export const SLOTS_KEY = ['meeting-rooms', 'slots'] as const;
@@ -91,6 +92,30 @@ export function RoomsBrowse({
         }
       });
     });
+  }, [propertyId, queryClient]);
+
+  // Web 059364c5: free slots update live when anyone books or cancels at this property (realtime on
+  // meeting_room_bookings). Refetches every loaded day for the property; quiet if realtime is unavailable.
+  useEffect(() => {
+    if (!propertyId) return;
+    let supabase: ReturnType<typeof createClient> | null = null;
+    let channel: any = null;
+    try {
+      supabase = createClient();
+      channel = supabase
+        .channel(`meeting_room_bookings_${propertyId}_${Date.now()}`)
+        .on(
+          'postgres_changes' as any,
+          { event: '*', schema: 'public', table: 'meeting_room_bookings', filter: `property_id=eq.${propertyId}` },
+          () => { queryClient.invalidateQueries({ queryKey: ['meeting-rooms', propertyId, 'availability'] }); },
+        )
+        .subscribe();
+    } catch {
+      channel = null;
+    }
+    return () => {
+      if (supabase && channel) supabase.removeChannel(channel);
+    };
   }, [propertyId, queryClient]);
 
   const { refreshing, onRefresh } = usePullToRefresh(async () => {

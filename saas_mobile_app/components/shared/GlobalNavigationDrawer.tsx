@@ -360,6 +360,8 @@ export default function GlobalNavigationDrawer({ visible, onClose, propertyId, c
             { label: 'Electricity Logger', route: 'electricity', icon: 'flash-outline' },
             { label: 'Water Logger', route: 'water', icon: 'water-outline' },
             { label: 'Checklists', route: 'checklist', icon: 'clipboard-outline' },
+            // Web 4960b80f: MST and Staff dashboards have a PPM Calendar tab.
+            { label: 'PPM Calendar', route: 'ppm', icon: 'calendar-outline' },
             { label: 'Asset Register', route: 'assets', icon: 'hardware-chip-outline' },
             { label: 'Gamification Info', route: 'gamification', icon: 'star-outline' },
           ],

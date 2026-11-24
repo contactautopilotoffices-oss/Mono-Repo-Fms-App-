@@ -68,7 +68,7 @@ type StatusFilter = 'all' | 'mine' | 'open' | 'waitlist' | 'pending' | 'sla' | '
 type DateRangeFilter = 'all' | 'today' | 'week' | 'month' | 'custom';
 type SortBy = 'newest' | 'oldest' | 'priority_high' | 'priority_low';
 type MaterialFilter = 'all' | 'with_material' | 'without_material';
-type TicketTypeFilter = 'all' | 'has_material' | 'internal' | 'client_raised';
+type TicketTypeFilter = 'all' | 'has_material' | 'internal' | 'client_raised' | 'vendor_tagged';
 type PriorityFilter = 'all' | 'critical' | 'urgent' | 'high' | 'medium' | 'low';
 type InternalFilter = 'all' | 'internal_only' | 'external_only';
 type FloorFilter = 'all' | 'unspecified' | string;
@@ -106,10 +106,12 @@ const FILTER_TABS: { key: StatusFilter; label: string }[] = [
 const OPEN_STATUSES = ['open', 'assigned', 'in_progress', 'waitlist', 'blocked'];
 const CLOSED_STATUSES = ['completed', 'resolved', 'closed'];
 
-/** Same rule as the web `slaBreached=true` filter: past deadline or flagged, and still active. */
+/** Same rule as the web `slaBreached=true` filter: past deadline or flagged, not paused, and still active. */
 function slaBreachedFilters(): any[] {
   return [
     { op: 'or', expression: `sla_deadline.lt.${new Date().toISOString()},sla_breached.eq.true` },
+    // Web 1758ab41: a paused SLA (material request / vendor tagged) is not breached.
+    { op: 'not', column: 'sla_paused', operator: 'is', value: true },
     { op: 'not', column: 'status', operator: 'in', value: '(resolved,closed,completed)' },
   ];
 }
@@ -178,6 +180,7 @@ const TYPE_FILTERS: { key: TicketTypeFilter; label: string }[] = [
   { key: 'has_material', label: 'Has Material' },
   { key: 'internal', label: 'Internal' },
   { key: 'client_raised', label: 'Client Raised' },
+  { key: 'vendor_tagged', label: 'Vendor tagged' },
 ];
 
 const PRIORITY_FILTERS: { key: PriorityFilter; label: string }[] = [
@@ -239,6 +242,9 @@ interface Ticket {
   resolved_at?: string | null;
   sla_deadline?: string | null;
   sla_breached?: boolean | null;
+  sla_paused?: boolean | null;
+  sla_pause_reason?: string | null;
+  needs_vendor_procurement?: boolean | null;
   floor_number?: number | string | null;
   property?: { name: string | null } | null;
   ticket_escalation_logs?: TicketEscalationLog[];
@@ -469,6 +475,9 @@ function TicketsScreen({ embeddedPropertyId, onBack }: { embeddedPropertyId?: st
     // Type filters run on the server like web, so results aren't limited to the loaded page
     if (ticketTypeFilter === 'internal') {
       queryFilters.push({ op: 'eq', column: 'internal', value: true });
+    } else if (ticketTypeFilter === 'vendor_tagged') {
+      // Web e86b8442 vendorTagged=true
+      queryFilters.push({ op: 'eq', column: 'needs_vendor_procurement', value: true });
     } else if (ticketTypeFilter === 'client_raised') {
       // Web raisedByRole: creators who are tenants of these properties. No ids → match nothing.
       queryFilters.push({ op: 'in', column: 'raised_by', values: tenantUserIds.length > 0 ? tenantUserIds : ['00000000-0000-0000-0000-000000000000'] });
@@ -489,7 +498,7 @@ function TicketsScreen({ embeddedPropertyId, onBack }: { embeddedPropertyId?: st
       action: 'select',
       select: `id, title, description, status, priority, ticket_number, created_at, updated_at,
                property_id, organization_id, photo_before_url, internal, raised_by, assigned_to,
-               resolved_at, sla_deadline, sla_breached, floor_number,
+               resolved_at, sla_deadline, sla_breached, sla_paused, sla_pause_reason, needs_vendor_procurement, floor_number,
                property:properties(name),
                skill_group:skill_groups${categoryInner}(name, code),
                assignee:users!assigned_to(id, full_name, user_photo_url),
@@ -977,16 +986,23 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
         priority={item.priority ?? 'medium'}
         ticketNumber={formatTicketNumber(item)}
         createdAt={item.created_at}
+        updatedAt={item.updated_at}
         resolvedAt={item.resolved_at}
         assignedTo={item.assignee?.full_name}
+        assignedPhoto={item.assignee?.user_photo_url}
         raisedBy={item.creator?.full_name}
+        raisedByPhoto={item.creator?.user_photo_url}
         photoUrl={item.photo_before_url ?? undefined}
         slaDeadline={item.sla_deadline}
         slaBreached={item.sla_breached}
+        slaPaused={item.sla_paused}
+        slaPauseReason={item.sla_pause_reason}
+        vendorTagged={item.needs_vendor_procurement}
         raisedByTenant={raisedByTenant}
         isInternal={isInternalTicket(item)}
         materialCount={materialCount}
         escalated={!!escalationChain && escalationChain.length > 1}
+        escalationChain={escalationChain}
         place={place}
         propertyName={propertyId === 'all' ? item.property?.name : undefined}
         onPress={() => router.push(`/property/${propertyId}/tickets/${item.id}`)}
