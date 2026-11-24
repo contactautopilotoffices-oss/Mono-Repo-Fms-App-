@@ -598,10 +598,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (error) {
           console.error('[AuthContext] getSession error:', error.message);
           if (isInvalidRefreshTokenError(error.message)) {
+            // The session was revoked on the server: sign out for real.
             supabase.auth.signOut().catch(() => {});
+            clearAuthState();
+          } else if (!optimistic) {
+            // Nothing cached to show: signed-out UI, as before.
+            clearAuthState();
           }
-          // Same end state as before: no session → signed-out UI.
-          clearAuthState();
+          // Low network 2026-11-24: a failed token refresh at start-up (no / flaky connection) signed the user out.
+          // With a cached session the user stays signed in; supabase-js retries the refresh on the next request,
+          // the same rule the background refresh below already follows.
           setIsLoading(false);
           return;
         }
@@ -609,7 +615,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } catch (err) {
         console.error('[AuthContext] getSession exception:', err);
         if (cancelled) return;
-        if (optimistic) clearAuthState();
+        // A network exception keeps a cached session (low network 2026-11-24; this used to clear exactly the
+        // signed-in users). Without a cache there is nothing to clear.
+        if (!optimistic) clearAuthState();
         setIsLoading(false);
         return;
       }
