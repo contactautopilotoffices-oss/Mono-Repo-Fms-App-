@@ -1,15 +1,16 @@
 /**
  * Small connection pill under the status bar (owner 2026-11-20: the dark "Slow Network Detected"
  * strap dropped over the header and looked broken). One light pill, one message at a time:
- *   slow    → "Slow connection · loading…"   (spinner, hides after 4 s)
+ *   slow    → a thin moving line under the status bar, no text (owner 2026-11-24: the "Slow connection ·
+ *             loading…" pill looked unprofessional); hides after 4 s or when the request finishes
  *   offline → "You're offline · showing saved data" (stays until back online)
  *   error   → "Couldn't reach the server"      (hides after 4 s)
  *   online  → "Back online"                    (hides after 2.5 s)
  * Fed by utils/networkToast (same calls as before), so every caller gets the new look.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeOutUp, SlideInUp } from 'react-native-reanimated';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import Animated, { FadeIn, FadeOut, FadeOutUp, SlideInUp, useSharedValue, useAnimatedStyle, withRepeat, withTiming, Easing, cancelAnimation } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CloudOff, Wifi, WifiOff } from 'lucide-react-native';
 import { OC, OF, OR, TINT } from '@/components/ops/theme';
@@ -60,14 +61,15 @@ export default function NetworkPill() {
   }, []);
 
   if (!msg) return null;
-  const tone = msg.kind === 'online' ? TINT.green : msg.kind === 'slow' ? TINT.amber : TINT.red;
+  if (msg.kind === 'slow') return <LoadingLine top={insets.top} key={msg.id} />;
+  const tone = msg.kind === 'online' ? TINT.green : TINT.red;
   const Icon = msg.kind === 'online' ? Wifi : msg.kind === 'offline' ? WifiOff : CloudOff;
 
   return (
     <View pointerEvents="none" style={[s.host, { top: insets.top + 6 }]}>
       <Animated.View key={msg.id} entering={SlideInUp.springify().damping(18)} exiting={FadeOutUp.duration(160)} style={s.pill}>
         <View style={[s.icon, { backgroundColor: tone.bg }]}>
-          {msg.kind === 'slow' ? <ActivityIndicator size="small" color={tone.fg} /> : <Icon size={13} color={tone.fg} strokeWidth={2.4} />}
+          <Icon size={13} color={tone.fg} strokeWidth={2.4} />
         </View>
         <Text style={s.text} numberOfLines={1}>
           {msg.text}
@@ -77,7 +79,32 @@ export default function NetworkPill() {
   );
 }
 
+/** Slow request: a slim brand-coloured segment sliding along a hairline track under the status bar. */
+function LoadingLine({ top }: { top: number }) {
+  const { width } = useWindowDimensions();
+  const x = useSharedValue(-0.35);
+  useEffect(() => {
+    x.value = withRepeat(withTiming(1, { duration: 1100, easing: Easing.inOut(Easing.cubic) }), -1, false);
+    return () => cancelAnimation(x);
+  }, [x]);
+  const seg = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * width }] }));
+  return (
+    <Animated.View
+      pointerEvents="none"
+      entering={FadeIn.duration(150)}
+      exiting={FadeOut.duration(200)}
+      style={[s.track, { top }]}
+      accessibilityLabel="Loading"
+      accessibilityRole="progressbar"
+    >
+      <Animated.View style={[s.segment, { width: width * 0.35 }, seg]} />
+    </Animated.View>
+  );
+}
+
 const s = StyleSheet.create({
+  track: { position: 'absolute', left: 0, right: 0, height: 3, overflow: 'hidden', backgroundColor: 'rgba(112,143,150,0.15)', zIndex: 9999, elevation: 30 },
+  segment: { height: 3, borderRadius: 2, backgroundColor: OC.primary },
   host: { position: 'absolute', left: 0, right: 0, alignItems: 'center', zIndex: 9999, elevation: 30 },
   pill: {
     flexDirection: 'row',
