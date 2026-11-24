@@ -112,15 +112,17 @@ export function formatINR(value: number | null | undefined, opts: { compact?: bo
   const compact = opts.compact ?? true;
   if (compact) {
     const abs = Math.abs(n);
-    if (abs >= 1e7) return `₹${trim(n / 1e7)}Cr`;
-    if (abs >= 1e5) return `₹${trim(n / 1e5)}L`;
+    // Lakh / crore with up to 2 decimals (₹1.65L, not ₹1.6L, which hid ~₹5,000 on the petty cash tile).
+    if (abs >= 1e7) return `₹${trim(n / 1e7, 2)}Cr`;
+    if (abs >= 1e5) return `₹${trim(n / 1e5, 2)}L`;
     if (abs >= 1e4) return `₹${trim(n / 1e3)}K`;
   }
   return `₹${Math.round(n).toLocaleString('en-IN')}`;
 }
 
-function trim(x: number) {
-  return (Math.round(x * 10) / 10).toFixed(1).replace(/\.0$/, '');
+function trim(x: number, decimals = 1) {
+  const f = 10 ** decimals;
+  return (Math.round(x * f) / f).toFixed(decimals).replace(/\.?0+$/, '');
 }
 
 export function pct(part: number, total: number): number {

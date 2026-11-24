@@ -9,6 +9,7 @@ import { materialFlow } from "@/lib/ops/materialFlow";
 import { loadAlertRows, computeDeadlines } from "@/lib/electricity/tracker";
 import { createPriceVisibilityChecker } from "@/lib/procurement";
 import { canActOnComparative, getComparativeActor, type ComparativeActor } from "../../procurement/_lib/comparatives";
+import { monthMoneyFlow } from "@/lib/pettyCash/wallet";
 
 /**
  * GET /api/dashboard/ops-detail?orgId=<uuid>&section=<section>[&propertyId=<uuid>][&period=today|month|all]
@@ -903,10 +904,15 @@ async function pettyCashDetail(c: Ctx): Promise<PettyCashDetail> {
     }
     if (isPending(r)) e.pending++;
     per.set(r.property_id, e);
-    // pc_report has no spend date per row; spend is attributed to the request's IST creation month.
-    const created = istStamp(r.created_at);
-    if (created && created.date >= c.t.monthStart) spentThisMonth += num(r.spent);
   }
+  // Spent this month by when it was spent (wallet ledger), not by the request's creation month
+  // (2026-11-24; same helper as the Ops home tile).
+  spentThisMonth = (
+    await monthMoneyFlow(c.admin, list, `${c.t.monthStart}T00:00:00+05:30`, (r) => {
+      const created = istStamp(r.created_at);
+      return !!created && created.date >= c.t.monthStart;
+    })
+  ).spent;
   const pending = list.filter(isPending);
   const properties = [...per.entries()]
     .map(([propertyId, e]) => ({ propertyId, name: c.nameOf.get(propertyId) || "Property", left: Math.round(e.left), of: Math.round(e.of), pending: e.pending }))

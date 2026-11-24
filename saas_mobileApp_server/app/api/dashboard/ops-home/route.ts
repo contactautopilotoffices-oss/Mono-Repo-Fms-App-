@@ -9,6 +9,7 @@ import { rosterNow } from "@/lib/ops/rosterNow";
 import { materialFlow } from "@/lib/ops/materialFlow";
 import { getPropertyStockSource, liveItems } from "@/app/api/stock/_lib/stockSource";
 import { istToday, istMonthStart } from "@/app/api/cafeteria/_shared";
+import { monthMoneyFlow } from "@/lib/pettyCash/wallet";
 
 /**
  * GET /api/dashboard/ops-home?orgId=<uuid>[&propertyId=<uuid>][&period=today|month][&section=properties]
@@ -530,12 +531,16 @@ async function pettyCashSection(admin: Admin, userId: string, orgId: string, pro
     if (num(r.paid) <= 0) continue;
     wallets.set(r.requester_id, (wallets.get(r.requester_id) || 0) + num(r.balance));
   }
-  // This month's flow. pc_report has no paid/spent dates, so it follows the request's IST
-  // creation month (same rule as ops-detail spentThisMonth).
+  // This month's flow by when the money moved: wallet ledger for wallet requests, creation month only for
+  // older requests without a ledger (lib/pettyCash/wallet monthMoneyFlow; was creation month for all,
+  // which left out a request raised last month and paid this month).
   const istMonth = (iso: string | null | undefined) => (iso ? new Date(new Date(iso).getTime() + 330 * 60_000).toISOString().slice(0, 7) : "");
-  const month = list.filter((r) => istMonth(r.created_at) === t.billingMonth);
-  const givenMonth = Math.round(month.reduce((s, r) => s + num(r.paid), 0));
-  const spentMonth = Math.round(month.reduce((s, r) => s + num(r.spent), 0));
+  const { given: givenMonth, spent: spentMonth } = await monthMoneyFlow(
+    admin,
+    list,
+    `${t.monthStart}T00:00:00+05:30`,
+    (r) => istMonth(r.created_at) === t.billingMonth,
+  );
   const pending = list.filter((r) => ["submitted", "pending_approval"].includes(String(r.status)));
   return {
     available: list.length > 0,
