@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
+import { checkAndResumeTicketSLA } from "@/lib/ticketing/slaPauseService";
 import {
   canManageOrganization,
   canManageProperty,
@@ -207,6 +208,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         p_amount: quoted_price,
       });
       if (budgetError) console.error("[saas-mobile-server] decrement_procurement_budget error:", budgetError);
+    }
+
+    // Web 5b5b14ef (saas_one app/api/procurement/requests/[id]/route.ts step 5b): SLA auto-resume on delivery
+    if (status === "delivered" && current.ticket_id) {
+      await checkAndResumeTicketSLA(admin, current.ticket_id, userId);
     }
 
     // Notifications, same branches as web. Each helper swallows its own errors.

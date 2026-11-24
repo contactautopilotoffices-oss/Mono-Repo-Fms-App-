@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { checkAndResumeTicketSLA } from "@/lib/ticketing/slaPauseService";
 import { canManageOrganization, canManageProperty, getOrganizationRole, getPropertyRole } from "@/lib/authorization";
 
 function isProcurementRole(role: string | null | undefined): boolean {
@@ -78,6 +79,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       notes: isEdit ? `Updated vendor details: "${arrangedNote}"` : `Vendor arranged by Procurement: "${arrangedNote}"`,
     });
     if (logError) console.error("[tickets/[id]/vendor-arranged] activity log error:", logError);
+
+    // Web 1758ab41 (saas_one app/api/tickets/[id]/vendor-arranged/route.ts): resume SLA if no other blockers (e.g. materials)
+    await checkAndResumeTicketSLA(admin, ticketId, userId);
 
     return NextResponse.json({
       success: true,

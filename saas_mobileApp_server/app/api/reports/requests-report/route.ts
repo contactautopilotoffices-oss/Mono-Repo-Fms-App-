@@ -113,7 +113,9 @@ export async function GET(request: NextRequest) {
       const categoryName = ticket.issue_category?.name || ticket.category || (ticket.skill_group_code ? ticket.skill_group_code.replace(/_/g, " ") : null) || "Other";
       const key = categoryName.trim();
       if (!categoryStats[key]) categoryStats[key] = { open: 0, closed: 0 };
-      if (ticket.status === "resolved" || ticket.status === "closed") categoryStats[key].closed++;
+      // Web a7551437 (saas_one app/api/reports/requests-report/route.ts): `pending_validation` is closed from our side
+      // (work done, only waiting for the tenant's sign-off), so it belongs with closed, matching the KPI tiles above.
+      if (["resolved", "closed", "pending_validation"].includes(ticket.status)) categoryStats[key].closed++;
       else categoryStats[key].open++;
     });
 

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
+import { pauseTicketSLA } from "@/lib/ticketing/slaPauseService";
 import { afterMaterialRequestCreated } from "@/app/api/procurement/_lib/notifications";
 
 export async function POST(
@@ -111,6 +112,10 @@ export async function POST(
     });
 
     afterMaterialRequestCreated(materialRequest.id).catch((err) => console.error("[saas-mobile-server] material request alert failed:", err));
+
+    // Web 5b5b14ef (saas_one app/api/tickets/[id]/materials/route.ts POST step 6): pause ticket SLA while waiting for materials
+    const itemsSummary = items.map((i: any) => i.name).filter(Boolean).slice(0, 2).join(", ");
+    await pauseTicketSLA(admin, ticketId, `Material Requested: ${itemsSummary || "Parts required"}`, auth.user.id);
 
     return NextResponse.json({ success: true, material_request: materialRequest }, { status: 201 });
   } catch (error) {

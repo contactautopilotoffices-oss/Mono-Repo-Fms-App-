@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { pauseTicketSLA } from "@/lib/ticketing/slaPauseService";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
 import { canManageOrganization, canManageProperty, getUserProfile } from "@/lib/authorization";
 import { createPriceVisibilityChecker } from "@/lib/procurement";
@@ -317,6 +318,13 @@ export async function POST(request: NextRequest) {
     // assignee, target approver(s), property admins/procurement and org procurement.
     // Awaited so it is not cut off when the response ends; it never throws.
     await afterMaterialRequestCreated(materialRequest.id);
+
+    // The app raises ticket material requests here; pause the ticket SLA while waiting for materials, as web does in
+    // its ticket material flow (web 5b5b14ef, saas_one app/api/tickets/[id]/materials/route.ts POST step 6).
+    if (ticket_id) {
+      const itemsSummary = items.map((i: any) => i.name).filter(Boolean).slice(0, 2).join(", ");
+      await pauseTicketSLA(admin, ticket_id, `Material Requested: ${itemsSummary || "Parts required"}`, userId);
+    }
 
     return NextResponse.json(materialRequest, { status: 201 });
   } catch (error) {

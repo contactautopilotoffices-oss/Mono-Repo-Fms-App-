@@ -13,8 +13,9 @@ import { getPropertyOrgId, isTicketStaff, loadTicketCaller } from "@/lib/ticketi
  *   - resolveClassification(title + description) (mobile's lib/ticketing resolver, used as-is)
  *   - category by issue code (this property's own row first, then the shared one, as mobile ticket
  *     creation does), skill group from it or by the skill_group code
- *   - writes category_id, skill_group_id, confidence, classification_source 'rules_reeval',
- *     is_vague (confidence 'low'), status 'open'
+ *   - writes category_id, skill_group_id, confidence, classification_source (the resolver's decisionSource:
+ *     'llm' or 'rule'), confidence_score + llm_reasoning when the AI gave a score, is_vague (confidence 'low'),
+ *     status 'open'
  *   - 'reclassified' activity row (old confidence_score → new confidence)
  *   - processIntelligentAssignment on the ticket; a failure there is silent, as on web
  *
@@ -89,7 +90,12 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         category_id: categoryId,
         skill_group_id: skillGroupId,
         confidence: classification.confidence,
-        classification_source: "rules_reeval",
+        // Web (saas_one app/api/tickets/[id]/reclassify/route.ts:76-78): 'llm' when the AI sorted it, 'rule' when
+        // every model failed and the keyword rules did; the AI's score and reasoning only when it gave one.
+        classification_source: classification.decisionSource,
+        ...(classification.confidenceScore !== undefined
+          ? { confidence_score: classification.confidenceScore, llm_reasoning: classification.llm_reasoning ?? null }
+          : {}),
         is_vague: isVague,
         status: "open",
         updated_at: new Date().toISOString(),

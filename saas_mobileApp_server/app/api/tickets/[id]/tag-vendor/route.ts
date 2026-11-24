@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { pauseTicketSLA, checkAndResumeTicketSLA } from "@/lib/ticketing/slaPauseService";
 
 /**
  * POST /api/tickets/[id]/tag-vendor — mirrors web: tag (or edit) a request for Procurement
@@ -59,6 +60,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       notes: isEdit ? `Updated vendor request note: "${note.trim()}"` : `Tagged Procurement for vendor: "${note.trim()}"`,
     });
 
+    // Web 1758ab41 (saas_one app/api/tickets/[id]/tag-vendor/route.ts): pause SLA while waiting for vendor procurement
+    await pauseTicketSLA(admin, ticketId, `Vendor Tagged: ${note.trim().slice(0, 50) || "Procurement Needed"}`, auth.user.id);
+
     return NextResponse.json({
       success: true,
       message: isEdit ? "Vendor request updated successfully." : "Procurement tagged for vendor arrangement successfully.",
@@ -108,6 +112,9 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
       action: "vendor_procurement_removed",
       notes: "Cancelled/removed vendor procurement request",
     });
+
+    // Web 1758ab41 (saas_one app/api/tickets/[id]/tag-vendor/route.ts DELETE): resume SLA if no other blockers (e.g. materials)
+    await checkAndResumeTicketSLA(admin, ticketId, auth.user.id);
 
     return NextResponse.json({ success: true, message: "Vendor procurement tag removed successfully." });
   } catch (error) {
