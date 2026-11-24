@@ -31,6 +31,14 @@ async function decide(orgId: string, item: ApprovalItem, decision: Decision, com
     await pettyCashService.applyAction(detail.request, decision, comment ? { remark: comment } : {});
     return;
   }
+  if (item.kind === 'requisition') {
+    // Web: one requisition at a time, PATCH /api/procurement/requisitions/[id]/approve (reject needs a reason).
+    await apiFetch(`/api/procurement/requisitions/${item.id}/approve`, {
+      method: 'PATCH',
+      body: JSON.stringify({ action: decision, remarks: comment || '' }),
+    });
+    return;
+  }
   if (!item.actionId) throw new Error('This request has no comparative to decide yet.');
   await apiFetch(`/api/procurement/requests/${item.id}/comparatives`, {
     method: 'PATCH',
@@ -118,7 +126,7 @@ function ApproveSheet({
   if (!item) return null;
   const approve = decision === 'approve';
   const rows: [string, string][] = [
-    [item.kind === 'petty_cash' ? 'Requested by' : 'Vendor', item.party ?? '—'],
+    [item.kind === 'petty_cash' ? 'Requested by' : item.kind === 'requisition' ? 'Sent by' : 'Vendor', item.party ?? '—'],
     ['Property', item.propertyName ?? '—'],
     ['Amount', item.amount != null ? `${formatINR(item.amount, { compact: false })}${item.kind === 'po' ? ' incl. GST' : ''}` : '—'],
   ];

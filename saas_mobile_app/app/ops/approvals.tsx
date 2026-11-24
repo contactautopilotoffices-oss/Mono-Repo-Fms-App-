@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { Text } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ListFilter, IndianRupee, Wallet, Package, CircleCheck } from 'lucide-react-native';
+import { ListFilter, IndianRupee, Wallet, Package, CircleCheck, ClipboardList } from 'lucide-react-native';
 import OpsPage from '@/components/ops/OpsPage';
 import { ApprovalCard, SuccessBanner } from '@/components/ops/DetailParts';
 import { Segmented } from '@/components/ops/primitives';
@@ -12,7 +12,7 @@ import { useApprovalFlow } from '@/components/ops/approvals';
 import type { ApprovalItem } from '@/components/ops/detailTypes';
 
 type Tab = 'all' | ApprovalItem['kind'];
-const ICON = { po: IndianRupee, petty_cash: Wallet, material: Package };
+const ICON = { po: IndianRupee, petty_cash: Wallet, material: Package, requisition: ClipboardList };
 
 export default function OpsApprovalsScreen() {
   const router = useRouter();
@@ -38,7 +38,7 @@ export default function OpsApprovalsScreen() {
       refreshing={isRefetching}
       onRefresh={refetch}
       banner={<SuccessBanner message={done} onDone={() => setDone(null)} />}
-      empty={data && data.items.length === 0 ? { icon: CircleCheck, title: 'Nothing waiting on you', sub: 'POs, petty cash and material requests for your decision show here.' } : null}
+      empty={data && data.items.length === 0 ? { icon: CircleCheck, title: 'Nothing waiting on you', sub: 'POs, petty cash, material requests and monthly requisitions for your decision show here.' } : null}
     >
       {data ? (
         <>
@@ -50,6 +50,7 @@ export default function OpsApprovalsScreen() {
                 { key: 'po', label: `POs · ${data.counts.po}` },
                 { key: 'petty_cash', label: `Petty cash · ${data.counts.petty_cash}` },
                 { key: 'material', label: `Materials · ${data.counts.material}` },
+                { key: 'requisition', label: `Requisitions · ${data.counts.requisition ?? 0}` },
               ]}
             />
           {items.map((it) => (

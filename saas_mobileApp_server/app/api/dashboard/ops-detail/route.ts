@@ -60,7 +60,7 @@ interface WaterDetail {
   properties: { propertyId: string; name: string; kl: number; cost: number; sources: number }[];
 }
 interface ApprovalItem {
-  kind: "po" | "petty_cash" | "material"; id: string; ref: string; title: string; propertyId: string | null; propertyName: string | null;
+  kind: "po" | "petty_cash" | "material" | "requisition"; id: string; ref: string; title: string; propertyId: string | null; propertyName: string | null;
   party: string | null; amount: number | null; meta: string | null; createdAt: string | null; canAct: boolean;
   actionId?: string | null; status?: string | null; organizationId?: string | null;
 }
@@ -107,7 +107,7 @@ interface VisitorsDetail {
   available: boolean; checkedIn: number; onSite: number; left: number; expected: number; walkIn: number;
   properties: { propertyId: string; name: string; checkedIn: number; onSite: number }[];
 }
-interface ApprovalsDetail { available: boolean; items: ApprovalItem[]; counts: { all: number; po: number; petty_cash: number; material: number } }
+interface ApprovalsDetail { available: boolean; items: ApprovalItem[]; counts: { all: number; po: number; petty_cash: number; material: number; requisition: number } }
 interface DetailMap {
   tickets: TicketsDetail; electricity: ElectricityDetail; diesel: DieselDetail; water: WaterDetail; purchases: PurchasesDetail;
   checklists: ChecklistsDetail; petty_cash: PettyCashDetail; ppm: PpmDetail; attendance: AttendanceDetail; material: MaterialDetail;
@@ -231,7 +231,7 @@ const EMPTY: { [K in DetailSection]: () => DetailMap[K] } = {
   attendance: () => ({ available: false, present: 0, total: 0, onTime: 0, late: 0, absent: 0, onLeave: null, properties: [], absentToday: [] }),
   material: () => ({ available: false, waiting: 0, needQuote: 0, approved: 0, oldestDays: null, waitingItems: [], approvedItems: [], orderedItems: [] }),
   visitors: () => ({ available: false, checkedIn: 0, onSite: 0, left: 0, expected: 0, walkIn: 0, properties: [] }),
-  approvals: () => ({ available: false, items: [], counts: { all: 0, po: 0, petty_cash: 0, material: 0 } }),
+  approvals: () => ({ available: false, items: [], counts: { all: 0, po: 0, petty_cash: 0, material: 0, requisition: 0 } }),
 };
 
 const HANDLERS: { [K in DetailSection]: (c: Ctx) => Promise<DetailMap[K]> } = {
@@ -1227,6 +1227,61 @@ async function visitorsDetail(c: Ctx): Promise<VisitorsDetail> {
 }
 
 // ── 02_20 Approvals inbox ─────────────────────────────────────────────────────
+
+const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/**
+ * Monthly requisitions waiting on this person (owner 2026-11-24: Dipti Walanj had 24 awaiting her approval and an
+ * empty inbox). Web flow: procurement sends a requisition for approval naming an approver (notes.approver_info.id,
+ * status pending_approval); the named approver decides one at a time with PATCH
+ * /api/procurement/requisitions/[id]/approve (web saas_one app/api/procurement/requisitions/[id]/approve).
+ */
+async function requisitionApprovals(c: Ctx): Promise<ApprovalItem[]> {
+  let q = c.admin
+    .from("property_monthly_requisitions")
+    .select("id, property_id, requisition_month, requisition_year, notes, status, created_at, updated_at, uploaded_by")
+    .eq("organization_id", c.orgId)
+    .eq("status", "pending_approval")
+    .order("created_at", { ascending: false })
+    .range(0, 499);
+  if (c.propertyId) q = q.eq("property_id", c.propertyId);
+  const list = await rows<any>(q);
+  const parse = (n: unknown): any => {
+    if (n && typeof n === "object") return n;
+    try { return typeof n === "string" ? JSON.parse(n) : {}; } catch { return {}; }
+  };
+  const mine = list
+    .map((r) => ({ r, n: parse(r.notes) }))
+    .filter(({ n }) => (n?.approver_info?.id || n?.approver_info?.approver_id) === c.userId);
+  if (!mine.length) return [];
+  const uploaderIds = [...new Set(mine.map(({ r }) => r.uploaded_by).filter(Boolean))] as string[];
+  const names = new Map<string, string>();
+  if (uploaderIds.length) {
+    const us = await rows<any>(c.admin.from("users").select("id, full_name").in("id", uploaderIds));
+    for (const u of us) if (u.full_name) names.set(u.id, u.full_name);
+  }
+  return mine.map(({ r, n }) => {
+    const month = MONTH_SHORT[Math.max(0, Math.min(11, Number(r.requisition_month || 1) - 1))];
+    const quoted = num(n?.vendor_quotation?.total_quoted_amount);
+    const estimated = num(n?.total_estimated_amount);
+    return {
+      kind: "requisition" as const,
+      id: r.id,
+      ref: `REQ ${month} ${r.requisition_year ?? ""}`.trim(),
+      title: `Monthly requisition · ${month} ${r.requisition_year ?? ""}`.trim(),
+      propertyId: r.property_id ?? null,
+      propertyName: r.property_id ? c.nameOf.get(r.property_id) || null : null,
+      party: (r.uploaded_by && names.get(r.uploaded_by)) || n?.vendor_quotation?.vendor_name || null,
+      amount: quoted > 0 ? Math.round(quoted) : estimated > 0 ? Math.round(estimated) : null,
+      meta: n?.vendor_quotation?.vendor_name ? `Vendor ${n.vendor_quotation.vendor_name}` : null,
+      createdAt: r.updated_at || r.created_at || null,
+      canAct: true,
+      actionId: null,
+      status: "pending_approval",
+      organizationId: c.orgId,
+    };
+  });
+}
 async function approvalsDetail(c: Ctx): Promise<ApprovalsDetail> {
   let ok = 0;
   const part = <T,>(label: string, p: Promise<T[]>) =>
@@ -1236,16 +1291,17 @@ async function approvalsDetail(c: Ctx): Promise<ApprovalsDetail> {
     });
   // POs only for people who approve them (web GET /api/po-approver/queue: "Org super admin only"). Owner 2026-11-24:
   // an Ops Super Admin saw all 187 org POs waiting for approval in "Everything waiting on you" with no way to act.
-  const [po, pc, mr] = await Promise.all([
+  const [po, pc, mr, rq] = await Promise.all([
     isPoApprover(c) ? part("po", poApprovals(c)) : part("po", Promise.resolve([] as ApprovalItem[])),
     part("petty_cash", pcWaiting(c)),
     part("material", loadMaterial(c).then((list) => materialApprovals(c, list))),
+    part("requisition", requisitionApprovals(c)),
   ]);
   if (!ok) return EMPTY.approvals();
-  const items = [...po, ...pc, ...mr].sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+  const items = [...po, ...pc, ...mr, ...rq].sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
   return {
     available: true,
     items,
-    counts: { all: items.length, po: po.length, petty_cash: pc.length, material: mr.length },
+    counts: { all: items.length, po: po.length, petty_cash: pc.length, material: mr.length, requisition: rq.length },
   };
 }

@@ -317,7 +317,7 @@ export function CallButton({ phone }: { phone: string | null }) {
 }
 
 // ── Approvals ────────────────────────────────────────────────────────────────
-const KIND_ICON: Record<ApprovalItem['kind'], TintName> = { po: 'slate', petty_cash: 'purple', material: 'orange' };
+const KIND_ICON: Record<ApprovalItem['kind'], TintName> = { po: 'slate', petty_cash: 'purple', material: 'orange', requisition: 'blue' };
 
 export function ApprovalCard({
   item,

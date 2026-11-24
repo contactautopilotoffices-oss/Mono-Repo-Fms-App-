@@ -81,7 +81,7 @@ export interface WaterDetail {
 }
 
 export interface ApprovalItem {
-  kind: 'po' | 'petty_cash' | 'material';
+  kind: 'po' | 'petty_cash' | 'material' | 'requisition';
   id: string; // po id / petty cash request id / material request id
   ref: string; // "PO-1182" / request_no / "MR-311"
   title: string;
@@ -221,7 +221,7 @@ export interface VisitorsDetail {
 export interface ApprovalsDetail {
   available: boolean;
   items: ApprovalItem[];
-  counts: { all: number; po: number; petty_cash: number; material: number };
+  counts: { all: number; po: number; petty_cash: number; material: number; requisition?: number };
 }
 
 export interface DetailMap {
