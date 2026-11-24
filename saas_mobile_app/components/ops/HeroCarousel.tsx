@@ -220,7 +220,8 @@ function HeroFooter({ left, right, onRight }: { left: string; right: string; onR
 const periodLabel = (p: Period) => (p === 'today' ? 'Today' : 'This month');
 
 function AllTicketsHero({ t, period, onPeriod, onOpen }: { t: TicketsSummary; period: Period; onPeriod: (p: Period) => void; onOpen: () => void }) {
-  const rows = t.byProperty.slice(0, 4);
+  // Owner 2026-11-24: the properties with the most open tickets first (same order as Tickets by property).
+  const rows = [...t.byProperty].sort((a: any, b: any) => (b.open ?? 0) - (a.open ?? 0) || (b.critical ?? 0) - (a.critical ?? 0) || (b.raised ?? 0) - (a.raised ?? 0)).slice(0, 4);
   const more = Math.max(0, t.byProperty.length - rows.length);
   return (
     <View style={{ flex: 1 }}>
