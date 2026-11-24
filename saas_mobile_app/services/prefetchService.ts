@@ -57,10 +57,19 @@ export async function prefetchHome(membership: UserMembership | null | undefined
   const orgId = membership?.org_id ?? '';
   if (orgId && (isOpsHomeRole(membership) || isPropertyAdminHome(membership))) {
     try {
+      // Speed pass 2026-11-24: an org-wide admin's home needs no property id, so its numbers load in parallel with
+      // the property list instead of after it (one round trip less before the home can paint).
+      const orgHome = !isPropertyAdminHome(membership)
+        ? queryClient.prefetchQuery({ queryKey: opsHomeKey(orgId, null, 'today'), queryFn: () => fetchOpsHome(orgId, null, 'today'), staleTime: 2 * 60_000 })
+        : null;
       const basics = await queryClient.fetchQuery({ queryKey: opsBasicsKey(orgId), queryFn: () => fetchOpsBasics(orgId), staleTime: 5 * 60_000 });
       const propertyMode = basics.scope?.kind ? basics.scope.kind === 'property' : isPropertyAdminHome(membership);
       const pid = propertyMode ? firstOpsPropertyId(basics.properties.length ? basics.properties : membership?.properties ?? []) : null;
       if (propertyMode && !pid) return;
+      if (!propertyMode && orgHome) {
+        await orgHome;
+        return;
+      }
       await queryClient.prefetchQuery({ queryKey: opsHomeKey(orgId, pid, 'today'), queryFn: () => fetchOpsHome(orgId, pid, 'today'), staleTime: 2 * 60_000 });
     } catch (error) {
       console.log('[prefetchService] Ops home prefetch skipped:', (error as any)?.message ?? error);

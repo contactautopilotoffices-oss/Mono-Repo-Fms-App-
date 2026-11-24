@@ -385,6 +385,9 @@ const PROPERTY_ADMIN_OR_HIGHER_ROLES = [
  * `guardPath` says whether the role path guard applies (it did not for the
  * org-wide 'all' admin fallback).
  */
+/** Org-level roles that can open every property in their organisation (web callerAccess ORG_ADMIN_ROLES). */
+const ORG_WIDE_ADMIN_ROLES = new Set(['org_super_admin', 'ops_super_admin', 'org_admin', 'super_admin', 'master_admin']);
+
 function decidePropertyAccess(
   data: { authorized: boolean; role?: string | null },
   membership: any,
@@ -552,6 +555,11 @@ export default function PropertyLayout() {
       // Keep the gate up while a cached/previous denial is being re-checked.
       checking: !accessDecision.authorized && accessQuery.isFetching,
     };
+  } else if (accessEnabled && ORG_WIDE_ADMIN_ROLES.has(String(membership?.org_role ?? '').toLowerCase())) {
+    // Speed pass 2026-11-24: an org-wide admin may open every property of the org, so the module mounts at once
+    // and the access check runs in the background (it was one full round trip before every module screen).
+    // Every API call is still checked on the server, and a denial from the check closes the gate as before.
+    accessState = { authorized: true, role: null, checking: false };
   } else {
     accessState = { authorized: null, role: null, checking: true };
   }

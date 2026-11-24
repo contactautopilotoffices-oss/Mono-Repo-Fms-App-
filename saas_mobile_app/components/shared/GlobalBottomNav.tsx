@@ -190,6 +190,9 @@ export default function GlobalBottomNav() {
 
   return (
     <>
+      {/* 2026-11-24: the phone's own button strip showed list rows scrolling behind it; a page-coloured
+          backdrop under the floating bar keeps that strip clean. */}
+      <View pointerEvents="none" style={[styles.backdrop, { height: insets.bottom + 26 }]} />
       <View pointerEvents="box-none" style={[styles.container, { bottom: Math.max(insets.bottom, 10) + 6 }]}>
         <View style={styles.bar}>
           {items.map(({ key, label, Icon, onPress, role }) => {
@@ -230,6 +233,7 @@ const NAV_IDLE = 'rgba(255,255,255,0.72)';
 
 const styles = StyleSheet.create({
   container: { position: 'absolute', left: 16, right: 16, zIndex: 100 },
+  backdrop: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 99, backgroundColor: OC.bg },
   // Owner 2026-11-23: dark teal bar so it stands apart from the light page (same as components/ops/OpsBottomNav).
   bar: { flexDirection: 'row', backgroundColor: OC.navy, borderRadius: 30, paddingVertical: 8, paddingHorizontal: 6, ...shadowFloat },
   item: { flex: 1, alignItems: 'center', minHeight: 44 },

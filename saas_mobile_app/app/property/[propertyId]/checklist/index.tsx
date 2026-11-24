@@ -28,12 +28,13 @@ import {
 import { Image as ExpoImage } from "expo-image";
 import { FlashList } from "@shopify/flash-list";
 import { useGlobalSearchParams, useRouter, Stack, useFocusEffect } from "expo-router";
+import { queryClient } from "@/utils/queryClient";
 import { useModuleBack } from '@/lib/useModuleBack';
 import ChecklistToday from "@/components/checklist/v2/ChecklistToday";
 import { ManageTopBar, ChoiceChip, ToggleChip, FormSection, FieldLabel, OInput, TimeField, StepCard, RunCard, DueCard, MissedCard, DayHeader, TemplateRow, ToolRow, SelectField, manageStyles, t12 } from "@/components/checklist/v2/ManageParts";
 import PopoverMenu from "@/components/ops/PopoverMenu";
 import { Segmented, EmptyState } from "@/components/ops/primitives";
-import { AnimatedRing, AnimatedBar, CountUpText, StaggerIn } from "@/components/ops/Motion";
+import { AnimatedRing, AnimatedBar, CountUpText } from "@/components/ops/Motion";
 import ChecklistSubmitted, { type SubmittedInfo } from "@/components/checklist/v2/ChecklistSubmitted";
 import { OpsSheet } from "@/components/ops/Sheets";
 import { OC, OF, shadowCard } from "@/components/ops/theme";
@@ -1427,7 +1428,8 @@ function ChecklistScreen() {
 
   // ── Live clock ──────────────────────────────────────────────────────────────
   useEffect(() => {
-    const id = setInterval(() => setLiveNow(new Date()), 5000);
+    // 30 s (was 5 s): the countdowns show minutes, and every tick re-renders this whole screen (speed pass 2026-11-24).
+    const id = setInterval(() => setLiveNow(new Date()), 30_000);
     return () => clearInterval(id);
   }, []);
 
@@ -1437,10 +1439,15 @@ function ChecklistScreen() {
     await refetch();
   }, [refetch]);
 
+  // On return to this screen, refresh only when the data is older than 30 s, and never cancel a fetch that is
+  // already running (the unconditional refetch cancelled the first load and hit the server on every visit).
   useFocusEffect(
     useCallback(() => {
-      fetchAll();
-    }, [fetchAll])
+      const state = queryClient.getQueryState(queryKeys.property.checklist(propertyId));
+      if (!state?.dataUpdatedAt || Date.now() - state.dataUpdatedAt > 30_000) {
+        void refetch({ cancelRefetch: false });
+      }
+    }, [refetch, propertyId])
   );
 
   const fetchTemplates = fetchAll;
@@ -4101,7 +4108,7 @@ function ChecklistScreen() {
             const ds = dueStatusMap[template.id];
             const inProgress = template.completions.find((c) => c.status === "in_progress");
             return (
-              <StaggerIn index={index} id={`ct-${template.id}`}>
+              <View>
               <TemplateRow
                 title={template.title}
                 meta={`${getFrequencyLabel(template.frequency)}${template.start_time ? ` · ${fmt12h(template.start_time)}` : ""}`}
@@ -4112,7 +4119,7 @@ function ChecklistScreen() {
                 onMenu={(r) => setTplMenu({ anchor: r, t: template })}
                 onPress={() => { setOpenStep(null); openEditTemplate(template); }}
               />
-              </StaggerIn>
+              </View>
             );
           }}
         />
@@ -4150,7 +4157,7 @@ function ChecklistScreen() {
           renderItem={({ item, index }) => {
             if (item.type === "date_header") return <DayHeader label={item.date} />;
             return (
-              <StaggerIn index={index} id={`cr-${item.type}-${(item as any).data?.id ?? index}`}>
+              <View>
               <HistoryListCard
                 item={item}
                 templates={templates}
@@ -4180,7 +4187,7 @@ function ChecklistScreen() {
                   setView("detail");
                 }}
               />
-              </StaggerIn>
+              </View>
             );
           }}
         />

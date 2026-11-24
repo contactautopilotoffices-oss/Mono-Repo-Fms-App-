@@ -59,7 +59,6 @@ import TicketActionsSheet from '@/components/tickets/list/TicketActionsSheet';
 import TicketEditModal from '@/components/tickets/list/TicketEditModal';
 import { formatTicketNumber, isInternalTicket } from '@/components/tickets/ticketAccess';
 import DateRangeSheet from '@/components/tickets/list/DateRangeSheet';
-import { StaggerIn } from '@/components/ops/Motion';
 
 
 
@@ -979,7 +978,7 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
     const floor = (item as any).floor_number;
     const place = floor != null && String(floor).trim() !== '' ? `Floor ${floor}` : (item as any).location ?? null;
     return (
-      <StaggerIn index={index} id={`t-${item.id}`}>
+      <View>
       <TicketRow
         title={item.title}
         status={item.status}
@@ -1008,7 +1007,7 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
         onPress={() => router.push(`/property/${propertyId}/tickets/${item.id}`)}
         onMorePress={hasActions ? () => setActionTicketId(item.id) : undefined}
       />
-      </StaggerIn>
+      </View>
     );
   }, [propertyId, router, permissionCtx]);
 
@@ -1170,8 +1169,8 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
           />
         ) : (
           <Animated.View key={`${statusFilter}|${dateRange}|${ticketTypeFilter}`} style={{ flex: 1, width: '100%' }}>
-          {/* No fade on this wrapper: rows have their own StaggerIn, and a nested entering animation that
-              starts in the same frame can stay invisible on Android (2026-11-22: first ticket card missing). */}
+          {/* No entering animations here or on rows: in FlashList a recycled cell can keep opacity 0 on Android
+              (2026-11-22 and 2026-11-24: blank space where the first ticket card should be). */}
           {showUpdating && (
             <Animated.View
               entering={FadeIn.duration(150)}

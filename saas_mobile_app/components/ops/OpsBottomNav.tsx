@@ -53,6 +53,9 @@ export default function OpsBottomNav({ active, onPress, approvalsCount }: { acti
   const cached = useCachedApprovalsCount();
   const waiting = approvalsCount ?? cached;
   return (
+    <>
+    {/* Same backdrop as GlobalBottomNav: keeps rows from showing in the phone's button strip. */}
+    <View pointerEvents="none" style={[s.backdrop, { height: insets.bottom + 26 }]} />
     <View pointerEvents="box-none" style={[s.wrap, { bottom: Math.max(insets.bottom, 10) + 6 }]}>
       <View style={s.bar}>
         {items.map(({ key, label, Icon }) => {
@@ -85,12 +88,14 @@ export default function OpsBottomNav({ active, onPress, approvalsCount }: { acti
         })}
       </View>
     </View>
+    </>
   );
 }
 
 const s = StyleSheet.create({
   // zIndex + elevation: on Android elevated cards in the page drew over the bar (it vanished on the ticket list).
   wrap: { position: 'absolute', left: 16, right: 16, zIndex: 100, elevation: 24 },
+  backdrop: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 99, elevation: 23, backgroundColor: OC.bg },
   bar: { flexDirection: 'row', backgroundColor: OC.navy, borderRadius: 30, paddingVertical: 8, paddingHorizontal: 6, ...shadowFloat },
   item: { flex: 1, alignItems: 'center' },
   iconBox: { width: 42, height: 32, borderRadius: 11, alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
