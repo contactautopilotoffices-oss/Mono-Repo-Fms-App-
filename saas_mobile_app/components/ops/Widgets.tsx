@@ -119,7 +119,12 @@ export function AttendanceWidget({ a, onPress }: { a: AttendanceSummary; onPress
       </Text>
       <OBar value={cov} color={OC.success} style={{ marginTop: 10 }} />
       <Hairline />
-      <FootRow left={`${a.later ?? 0} later today`} leftColor={OC.warningText} right={`${a.off ?? 0} off / leave`} />
+      <FootRow
+        // Half tile: "19 later · 41 en…" was cut next to "off / leave" (2026-11-24), so the right side is just "off".
+        left={`${a.later ?? 0} later${a.ended ? ` · ${a.ended} ended` : ''}`}
+        leftColor={OC.warningText}
+        right={`${a.off ?? 0} off`}
+      />
     </Tile>
   );
 }
