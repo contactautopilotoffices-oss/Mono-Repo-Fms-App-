@@ -102,7 +102,9 @@ export class ServerApiError extends Error {
   constructor(
     message: string,
     public statusCode: number,
-    public code?: string
+    public code?: string,
+    /** The request URL, for diagnosing a 401 (shown on the dev-build "Session Expired" pop-up). */
+    public url?: string
   ) {
     super(message);
     this.name = 'ServerApiError';
@@ -167,7 +169,9 @@ async function serverFetch(endpoint: string, body: unknown): Promise<unknown> {
     const text = await response.text().catch(() => '');
     throw new ServerApiError(
       `Server error ${response.status}: ${text || response.statusText}`,
-      response.status
+      response.status,
+      undefined,
+      response.url
     );
   }
 
@@ -212,7 +216,9 @@ async function serverGet(
     const text = await response.text().catch(() => '');
     throw new ServerApiError(
       `Server error ${response.status}: ${text || response.statusText}`,
-      response.status
+      response.status,
+      undefined,
+      response.url
     );
   }
 
@@ -255,7 +261,10 @@ function handleApiError(err: unknown): ServerApiResponse<any> {
   }
   if (err instanceof ServerApiError) {
     if (err.statusCode === 401) {
-      useSessionGuardStore.getState().triggerSessionExpired();
+      // Which request was rejected and why, for the dev-build pop-up (2026-11-24: "Session Expired"
+      // right after a restart, minutes after signing in — cause still unknown).
+      const path = (() => { try { return err.url ? new URL(err.url).pathname : ''; } catch { return err.url ?? ''; } })();
+      useSessionGuardStore.getState().triggerSessionExpired(`${path} — ${err.message}`.slice(0, 220));
     }
     return { data: null, error: { message: err.message, code: String(err.statusCode) } };
   }
@@ -370,7 +379,9 @@ export const serverApi = {
         const text = await response.text().catch(() => '');
         throw new ServerApiError(
           `Server error ${response.status}: ${text || response.statusText}`,
-          response.status
+          response.status,
+          undefined,
+          response.url
         );
       }
       const result = await response.json();
@@ -415,7 +426,9 @@ export const serverApi = {
       const text = await response.text().catch(() => '');
       throw new ServerApiError(
         `Server error ${response.status}: ${text || response.statusText}`,
-        response.status
+        response.status,
+        undefined,
+        response.url
       );
     }
     return response.json();
@@ -532,7 +545,9 @@ export const serverApi = {
         const text = await response.text().catch(() => '');
         throw new ServerApiError(
           `Server error ${response.status}: ${text || response.statusText}`,
-          response.status
+          response.status,
+          undefined,
+          response.url
         );
       }
 

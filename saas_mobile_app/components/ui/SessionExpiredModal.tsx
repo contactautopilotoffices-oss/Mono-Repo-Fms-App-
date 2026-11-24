@@ -17,7 +17,7 @@ import { goToLogin } from '@/lib/goToLogin';
 export default function SessionExpiredModal() {
   const { colors, isDark } = useTheme();
   const router = useRouter();
-  const { isSessionExpired, resetSessionExpired } = useSessionGuard();
+  const { isSessionExpired, resetSessionExpired, detail } = useSessionGuard();
   const { signOut } = useAuth();
 
   if (!isSessionExpired) return null;
@@ -57,6 +57,10 @@ export default function SessionExpiredModal() {
           </View>
 
           <Text style={[styles.title, { color: colors.textPrimary }]}>Session Expired</Text>
+          {__DEV__ && detail ? (
+            // Dev builds only: which request the server rejected (diagnosing 2026-11-24).
+            <Text selectable style={{ fontSize: 11, color: colors.textTertiary ?? colors.textSecondary, textAlign: 'center', marginTop: 6 }}>{detail}</Text>
+          ) : null}
           <Text style={[styles.description, { color: colors.textSecondary }]}>
             Your login session has ended. To protect your property data, please sign in again. Any unsaved drafts have been preserved locally on your device.
           </Text>
