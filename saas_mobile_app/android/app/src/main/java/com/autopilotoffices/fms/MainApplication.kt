@@ -23,6 +23,8 @@ class MainApplication : Application(), ReactApplication {
         PackageList(this).packages.apply {
           // Packages that cannot be autolinked yet can be added manually here, for example:
           // add(MyReactNativePackage())
+          // Live ticket notification card with our own layout (livecard/LiveCardModule.kt, 2026-11-24).
+          add(com.autopilotoffices.fms.livecard.LiveCardPackage())
         }
     )
   }

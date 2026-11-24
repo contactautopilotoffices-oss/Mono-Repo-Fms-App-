@@ -11,6 +11,7 @@
 import { Platform } from 'react-native';
 import { CH, ensureChannels, notifeeMod } from './notifee';
 import { getAlertSettings } from './settings';
+import { hasNativeLiveCard, showNativeCard, cancelNativeCard, nativeCardIds } from './liveCard';
 
 export type LiveRole = 'assignee' | 'raiser' | 'watcher';
 
@@ -114,7 +115,8 @@ export async function showTracker(t: LiveTicket, role: LiveRole) {
       : t.assigned_to
       ? `With ${tech}`
       : 'Waiting for someone';
-  const num = t.ticket_number ? `TKT-${t.ticket_number}` : '';
+  // Ticket numbers are already formatted ("AP-DMC-012"); only a bare number gets a prefix (was "TKT-AP-DMC-012").
+  const num = t.ticket_number ? (/^\d+$/.test(String(t.ticket_number)) ? `TKT-${t.ticket_number}` : String(t.ticket_number)) : '';
 
   let title = '';
   let body = '';
@@ -167,6 +169,50 @@ export async function showTracker(t: LiveTicket, role: LiveRole) {
       ? [t.work_started_at ? `Working since ${t12(t.work_started_at)}` : null, t.sla_deadline ? `Due ${t12(t.sla_deadline)}` : null].filter(Boolean).join(' · ')
       : '';
 
+  // Our own layout when this build has it (Figma 08 · 05/06/07/12; owner 2026-11-24 "too simple"):
+  // icon tile, big headline, stage track with a marker, stage labels, pill buttons.
+  if (hasNativeLiveCard()) {
+    const critical = ['critical', 'urgent'].includes(String(t.priority));
+    const short = t.status === 'in_progress' ? 'Working' : t.status === 'paused' ? 'Paused' : 'Assigned to you';
+    const headline = role === 'assignee' ? [short, left != null ? leftLabel(left) : null].filter(Boolean).join(' · ') : title;
+    // The number has its own badge on the card, so it is not repeated in this line.
+    const sub = (role === 'raiser' ? ['Your request', t.title, place] : [t.title, place]).filter(Boolean).join(' · ');
+    const timeLine =
+      role === 'assignee'
+        ? subLine
+        : [t.work_started_at ? `Started ${t12(t.work_started_at)}` : null, t.sla_deadline ? `Due by ${t12(t.sla_deadline)}` : null].filter(Boolean).join(' · ');
+    const btn = (a: any) => (a ? { label: String(a.title), action: String(a.pressAction?.id ?? 'open') } : null);
+    // Two buttons: the main step is the bright pill on the right (Figma), the other the dark one on the left.
+    const [primary, secondary] =
+      actions.length >= 2 ? (role === 'raiser' ? [btn(actions[0]), btn(actions[1])] : [btn(actions[1]), btn(actions[0])]) : [btn(actions[0]), null];
+    const shown = await showNativeCard({
+      ticketId: t.id,
+      propertyId: t.property_id,
+      channelId: CH.live,
+      title: headline,
+      sub,
+      line: timeLine || undefined,
+      number: num || undefined,
+      stage,
+      stageLabels: STAGES,
+      progress: progress.max === 100 ? progress.current : Math.round((progress.current / progress.max) * 100),
+      critical,
+      deadlineMs: role !== 'raiser' && t.sla_deadline && left != null && left > 0 ? new Date(t.sla_deadline).getTime() : null,
+      contentAction: 'open',
+      primary,
+      secondary,
+    });
+    if (shown) {
+      // Drop an older Notifee card for the same ticket so it never shows twice.
+      try {
+        await notifee.cancelNotification(notifId(t.id));
+      } catch {
+        // none
+      }
+      return;
+    }
+  }
+
   try {
     await notifee.displayNotification({
       id: notifId(t.id),
@@ -199,6 +245,7 @@ export async function showTracker(t: LiveTicket, role: LiveRole) {
 }
 
 export async function endTracker(ticketId: string) {
+  await cancelNativeCard(ticketId);
   const m = notifeeMod();
   if (!m) return;
   try {
@@ -210,12 +257,14 @@ export async function endTracker(ticketId: string) {
 
 /** Ids of the live cards currently showing (so sync can end the stale ones). */
 export async function shownTrackerIds(): Promise<string[]> {
+  const native = await nativeCardIds();
   const m = notifeeMod();
-  if (!m) return [];
+  if (!m) return native;
   try {
     const list = await m.default.getDisplayedNotifications();
-    return list.map((n: any) => n?.notification?.data?.kind === 'live' ? String(n.notification.data.ticketId) : '').filter(Boolean);
+    const fromNotifee = list.map((n: any) => (n?.notification?.data?.kind === 'live' ? String(n.notification.data.ticketId) : '')).filter(Boolean);
+    return [...new Set([...native, ...fromNotifee])];
   } catch {
-    return [];
+    return native;
   }
 }
