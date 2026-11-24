@@ -50,7 +50,7 @@ export default function OpsHeader({
     .join('');
   // A long designation ("Forward Deployment Engineer") left no room and cut the date to "Tu…" (2026-11-24): the date
   // is only added when it fits beside the title.
-  const sub = String(role || '').length > 22 ? role : [role, todayLabel()].filter(Boolean).join(' · ');
+  const sub = String(role || '').length > 18 ? role : [role, todayLabel()].filter(Boolean).join(' · ');
   const count = unread && unread > 0 ? (unread > 99 ? '99+' : String(unread)) : null;
   return (
     <View style={s.row}>
