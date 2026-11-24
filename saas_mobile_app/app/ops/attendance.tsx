@@ -2,20 +2,22 @@
  * Figma 02_17 · Attendance, as "on site now as per roster" (owner, 2026-11-19): rostered staff whose
  * shift covers the current time, by property, and who they are. No check-ins are used.
  */
-import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
-import { useRouter } from 'expo-router';
-import { UserRound } from 'lucide-react-native';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, Pressable } from 'react-native';
+import { UserRound, X } from 'lucide-react-native';
 import OpsPage from '@/components/ops/OpsPage';
 import { DarkCard, BigNumber, DarkBreakdown, SectionHead, Group, PropertyRow, Initials, CallButton } from '@/components/ops/DetailParts';
 import { OC, OF, pct } from '@/components/ops/theme';
 import { useOpsDetail, useOpsScope } from '@/hooks/useOpsDetail';
 
 export default function OpsAttendanceScreen() {
-  const router = useRouter();
   const { propertyId, scopeLabel } = useOpsScope();
   const { data, isLoading, isRefetching, error, refetch } = useOpsDetail('attendance', { propertyId });
-  const people = data?.onShiftNow ?? [];
+  // Owner 2026-11-24: tapping a site opened the old staff-management screen (old look and fonts). It now shows who is
+  // on site at that property, here; tap the chip (or the site again) to see every property.
+  const [site, setSite] = useState<string | null>(null);
+  const allPeople = data?.onShiftNow ?? [];
+  const people = site ? allPeople.filter((u) => u.propertyName === site) : allPeople;
 
   return (
     <OpsPage
@@ -54,17 +56,24 @@ export default function OpsAttendanceScreen() {
                   valueColor={OC.successText}
                   bar={rate}
                   barColor={OC.success}
-                  onPress={() => router.push(`/property/${p.propertyId}/users` as any)}
+                  onPress={() => setSite((cur) => (cur === p.name ? null : p.name))}
                 />
               );
             })}
           </Group>
 
-          {people.length ? (
+          {people.length || site ? (
             <>
-              <SectionHead title="On shift now" right={String(data.present)} />
+              <SectionHead title={site ? `On shift now · ${site}` : 'On shift now'} right={String(people.length)} />
+              {site ? (
+                <Pressable onPress={() => setSite(null)} style={s.chip} accessibilityRole="button" accessibilityLabel={`Show all properties, now showing ${site}`}>
+                  <Text style={s.chipText} numberOfLines={1}>{site}</Text>
+                  <X size={14} color={OC.primaryDark} />
+                </Pressable>
+              ) : null}
               <Group>
-                {people.slice(0, 40).map((u) => (
+                {people.length === 0 ? <Text style={[s.sub, { padding: 14 }]}>Nobody on shift at {site} right now.</Text> : null}
+                {people.slice(0, 60).map((u) => (
                   <View key={`${u.userId}-${u.propertyName}`} style={s.row}>
                     <Initials name={u.name} color="#8FA6AC" />
                     <View style={{ flex: 1, marginLeft: 12 }}>
@@ -93,4 +102,6 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 13 },
   title: { fontFamily: OF.display, fontSize: 14, color: OC.text },
   sub: { fontFamily: OF.body, fontSize: 12, color: OC.textMuted, marginTop: 2 },
+  chip: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#E3ECEE', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, marginBottom: 10, maxWidth: '90%' },
+  chipText: { fontFamily: OF.display, fontSize: 12, color: OC.primaryDark },
 });
