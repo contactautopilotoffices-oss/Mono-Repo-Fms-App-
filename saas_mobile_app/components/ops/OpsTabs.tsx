@@ -24,6 +24,7 @@ import { roleLabel, useOpsMe } from '@/hooks/useOpsDashboard';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import type { OpsProperty, TicketsSummary } from './types';
 import Tap from '@/components/ui/Tap';
+import { goToLogin } from '@/lib/goToLogin';
 
 function TabPage({ title, sub, right, children, onRefresh, refreshing }: { title: string; sub?: string; right?: React.ReactNode; children: React.ReactNode; onRefresh?: () => void; refreshing?: boolean }) {
   const insets = useSafeAreaInsets();
@@ -217,7 +218,7 @@ export function OpsMoreTab({ propertyId, isOrgSuperAdmin, propertyMode = false }
             <ChevronRight size={18} color={OC.textSoft} />
           </Tap>
           <View style={{ height: 1, backgroundColor: OC.hairline, marginHorizontal: 16 }} />
-          <Tap onPress={() => signOut()} style={s.sysRow}>
+          <Tap onPress={async () => { try { await signOut(); } finally { goToLogin(); } }} style={s.sysRow}>
             <View style={[s.tileIcon, { backgroundColor: '#FDECEC' }]}><LogOut size={19} color={OC.errorText} /></View>
             <Text style={[s.rowTitle, { flex: 1, marginLeft: 14, color: OC.errorText }]}>Log out</Text>
           </Tap>
