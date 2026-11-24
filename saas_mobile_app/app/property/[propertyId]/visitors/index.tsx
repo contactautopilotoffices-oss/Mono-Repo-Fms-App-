@@ -130,7 +130,8 @@ function VisitorsScreen() {
   );
   const { refreshing, onRefresh } = usePullToRefresh(refetch);
 
-  const visitors = data?.visitors ?? [];
+  // Stable fallback so the groups memo below is not invalidated by a fresh [] every render.
+  const visitors = useMemo(() => data?.visitors ?? [], [data?.visitors]);
   const stats = data?.stats ?? { total: 0, checked_in: 0, checked_out: 0 };
 
   const groups = useMemo(() => {

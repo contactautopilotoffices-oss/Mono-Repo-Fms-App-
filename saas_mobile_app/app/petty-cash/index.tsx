@@ -91,7 +91,11 @@ export default function PettyCashHomeScreen() {
   const queryClient = useQueryClient();
   const ctxQ = usePettyCashContext();
   const context = ctxQ.data;
-  const org = context?.organization_id || '';
+  // The context is requested for membership.org_id, and the server answers for exactly that org
+  // (or refuses), so when it is known the lists can key on it and load in parallel with the
+  // context. Without a membership org the server picks the org, so the lists still wait for it.
+  const org = ctxQ.requestedOrg || context?.organization_id || '';
+  const listsEnabled = !!ctxQ.requestedOrg || !!context;
   const caps = context?.caps;
   const [tab, setTab] = useState<TabKey>('activity');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -101,17 +105,17 @@ export default function PettyCashHomeScreen() {
   const [pickOpen, setPickOpen] = useState(false);
 
   const pendingQ = useServerQuery(['petty-cash', 'pending-actions', org], () => pettyCashService.getPendingActions(org), {
-    enabled: !!context,
-    staleTime: 30 * 1000,
+    enabled: listsEnabled,
+    staleTime: 60 * 1000,
   });
   // Same keys as RequestQueue ('mine', page 1, no search) and ExpenseHistoryTab (page 1, all modes) so the cache is shared.
   const mineQ = useServerQuery([...PC_KEYS.list(org, 'mine', 1), ''], () => pettyCashService.getRequests('mine', { orgId: org, page: 1 }), {
-    enabled: !!context,
-    staleTime: 15 * 1000,
+    enabled: listsEnabled,
+    staleTime: 60 * 1000,
   });
   const expQ = useServerQuery(['petty-cash', 'expenses', org, '1', 'all'], () => pettyCashService.getMyExpenses(org, 1), {
-    enabled: !!context,
-    staleTime: 15 * 1000,
+    enabled: listsEnabled,
+    staleTime: 60 * 1000,
   });
 
   const tabs = useMemo(

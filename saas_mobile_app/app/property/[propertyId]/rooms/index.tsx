@@ -431,7 +431,6 @@ function RoomsScreen() {
   const { membership, user } = useAuth();
 
   const { setRooms, setBookings, setCredit, setHasLoadedInitialData } = useMeetingRoomStore();
-  const [isAdmin, setIsAdmin] = useState(false);
   // Admin "Manage" tab (web AdminRoomManager): tap a room -> detail sheet -> Edit / Deactivate.
   const [selectedRoom, setSelectedRoom] = useState<MeetingRoom | null>(null);
   const [deactivating, setDeactivating] = useState(false);
@@ -491,10 +490,11 @@ function RoomsScreen() {
   // Room/credit management buttons: same property/org roles as web's credit admins
   // (property_admin, staff, org_admin; org_super_admin and org_admin inherited from the org).
   // The server re-checks every write. Who sees all bookings is decided by the server (canViewAll).
-  useEffect(() => {
-    if (!membership || !activePropertyId) return;
-    setIsAdmin(['property_admin', 'staff', 'org_admin', 'org_super_admin'].includes(activePropertyRole));
-  }, [membership, activePropertyId, activePropertyRole]);
+  // Derived during render (not in an effect) so the very first fetch already knows the role.
+  const isAdmin = useMemo(
+    () => !!membership && !!activePropertyId && ['property_admin', 'staff', 'org_admin', 'org_super_admin'].includes(activePropertyRole),
+    [membership, activePropertyId, activePropertyRole]
+  );
 
   const fetchData = useCallback(async () => {
     const empty = { rooms: [] as MeetingRoom[], bookings: [] as MeetingRoomBooking[], credit: null as MeetingRoomCredit | null, canViewAll: false };
@@ -518,11 +518,12 @@ function RoomsScreen() {
       return { rooms, bookings, credit, canViewAll: !!bookingsRes.canViewAll };
     } catch (e) {
       console.error('[Rooms] fetch error:', e);
-      return empty;
+      // Throw so react-query keeps the last good data and retries, instead of caching "no rooms".
+      throw e;
     }
   }, [activePropertyId, isAdmin, creditFree, setRooms, setBookings, setCredit, setHasLoadedInitialData]);
 
-  const { data, isLoading, isFetching, refetch } = useServerQuery(
+  const { data, isLoading, isFetching, isStale, refetch } = useServerQuery(
     queryKeys.property.rooms(activePropertyId || propertyId),
     fetchData,
     { staleTime: 1000 * 30, refetchOnMount: true }
@@ -540,14 +541,20 @@ function RoomsScreen() {
     if (!isAdmin && activeTab === 'manage') setActiveTab('rooms');
   }, [isAdmin, activeTab]);
 
-  // Coming back from add-room / edit: reload rooms (those screens don't touch this query).
+  // Coming back from add-room / edit / credits: reload rooms (those screens don't touch this query).
+  // Any other return only reloads when the cached rooms are stale.
   const skipFirstFocusRef = useRef(true);
+  const reloadOnReturnRef = useRef(false);
+  const isStaleRef = useRef(isStale);
+  isStaleRef.current = isStale;
   useFocusEffect(
     useCallback(() => {
       if (skipFirstFocusRef.current) {
         skipFirstFocusRef.current = false;
         return;
       }
+      if (!reloadOnReturnRef.current && !isStaleRef.current) return;
+      reloadOnReturnRef.current = false;
       refetch();
     }, [refetch])
   );
@@ -567,6 +574,7 @@ function RoomsScreen() {
 
   const handleEditRoom = (room: MeetingRoom) => {
     roomSheetRef.current?.dismiss();
+    reloadOnReturnRef.current = true;
     router.push(`/property/${propertyId}/rooms/${room.id}/edit` as never);
   };
 
@@ -722,10 +730,16 @@ function RoomsScreen() {
           )}
           {isAdmin && (
             <>
-              <IconButton accessibilityLabel="Add room" style={styles.adminBtn} onPress={() => router.push(`/property/${propertyId}/rooms/add-room`)}>
+              <IconButton accessibilityLabel="Add room" style={styles.adminBtn} onPress={() => {
+                  reloadOnReturnRef.current = true;
+                  router.push(`/property/${propertyId}/rooms/add-room`);
+                }}>
                 <Plus size={21} color={OC.text} />
               </IconButton>
-              <IconButton accessibilityLabel="Credits and settings" style={styles.adminBtn} onPress={() => router.push(`/property/${propertyId}/rooms/admin-credits`)}>
+              <IconButton accessibilityLabel="Credits and settings" style={styles.adminBtn} onPress={() => {
+                  reloadOnReturnRef.current = true;
+                  router.push(`/property/${propertyId}/rooms/admin-credits`);
+                }}>
                 <Settings2 size={21} color={OC.text} />
               </IconButton>
             </>

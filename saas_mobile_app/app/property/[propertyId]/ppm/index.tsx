@@ -582,7 +582,8 @@ function PPMScreen() {
       return { schedules: s, contracts: c };
     } catch (err) {
       console.error("Error fetching PPM data:", err);
-      return { schedules: [] as PPMSchedule[], contracts: [] as AMCContract[] };
+      // Throw so react-query keeps the last good data and retries, instead of caching "no data".
+      throw err;
     }
   }, [propertyId, membership?.org_id]);
 

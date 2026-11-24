@@ -98,32 +98,36 @@ export default function OpsHrDesk() {
   const viewer = data?.viewer ?? null;
   const scopes = useMemo(() => hrScopes(tickets, viewer), [tickets, viewer]);
   const scope: HrScope = scopeChoice ?? scopes.defaultScope;
-  const scoped = tickets.filter((t) => inScope(t, scope));
-  const shown = scoped.filter((t) => matches(t, type, status, q, now) && (!mineOnly || t.relation?.needs_my_action) && (!escOnly || t.status === 'escalated'));
-
-  // Hero numbers: the current scope (web KPI cards count every viewable ticket; the tiles below do that).
-  const open = scoped.filter(isPendingStatus);
-  const mine = scoped.filter((t) => t.relation?.needs_my_action);
-  const overdue = scoped.filter((t) => isListOverdue(t, now));
-  const escalated = scoped.filter((t) => t.status === 'escalated');
-  const awaiting = scoped.filter((t) => t.status === 'pending_acknowledgement');
-  const segs = [
-    { v: scoped.filter((t) => t.status === 'new' || t.status === 'reopened').length, c: '#fff' },
-    { v: scoped.filter((t) => t.status === 'in_progress').length, c: OC.heroYellow },
-    { v: escalated.length, c: '#C4B5FD' },
-    { v: awaiting.length, c: '#FCD34D' },
-    { v: scoped.filter((t) => !isPendingStatus(t)).length, c: OC.heroGreen },
-  ];
-  const segTotal = Math.max(1, segs.reduce((a, x) => a + x.v, 0));
-
-  const grievances = tickets.filter(isGrievance);
-  const queries = tickets.filter(isHrQuery);
-  const confidential = tickets.filter(isConfidentialOrAnon);
+  // Derived lists, memoised: the 30 s clock tick only re-runs the time-dependent ones (shown, overdue).
+  const { scoped, open, mine, escalated, awaiting, segs, segTotal, grievances, queries, confidential, actionList } = useMemo(() => {
+    const scoped = tickets.filter((t) => inScope(t, scope));
+    // Hero numbers: the current scope (web KPI cards count every viewable ticket; the tiles below do that).
+    const open = scoped.filter(isPendingStatus);
+    const mine = scoped.filter((t) => t.relation?.needs_my_action);
+    const escalated = scoped.filter((t) => t.status === 'escalated');
+    const awaiting = scoped.filter((t) => t.status === 'pending_acknowledgement');
+    const segs = [
+      { v: scoped.filter((t) => t.status === 'new' || t.status === 'reopened').length, c: '#fff' },
+      { v: scoped.filter((t) => t.status === 'in_progress').length, c: OC.heroYellow },
+      { v: escalated.length, c: '#C4B5FD' },
+      { v: awaiting.length, c: '#FCD34D' },
+      { v: scoped.filter((t) => !isPendingStatus(t)).length, c: OC.heroGreen },
+    ];
+    const segTotal = Math.max(1, segs.reduce((a, x) => a + x.v, 0));
+    const grievances = tickets.filter(isGrievance);
+    const queries = tickets.filter(isHrQuery);
+    const confidential = tickets.filter(isConfidentialOrAnon);
+    const actionList = tickets.filter((t) => t.relation?.needs_my_action).slice(0, 8);
+    return { scoped, open, mine, escalated, awaiting, segs, segTotal, grievances, queries, confidential, actionList };
+  }, [tickets, scope]);
+  const shown = useMemo(
+    () => scoped.filter((t) => matches(t, type, status, q, now) && (!mineOnly || t.relation?.needs_my_action) && (!escOnly || t.status === 'escalated')),
+    [scoped, type, status, q, now, mineOnly, escOnly]
+  );
+  const overdue = useMemo(() => scoped.filter((t) => isListOverdue(t, now)), [scoped, now]);
   const showQueries = !isPropertyAdmin && (isOrgSuperAdmin || Boolean(viewer?.can_view_org_wide) || queries.length > 0);
   const showConfidential = isOrgSuperAdmin || confidential.length > 0;
   const types = typeFilters(isOrgSuperAdmin, isPropertyAdmin, confidential.length);
-  const actionList = tickets.filter((t) => t.relation?.needs_my_action).slice(0, 8);
-
   type Focus = 'all' | 'mine' | 'escalated';
   const focus: Focus = mineOnly ? 'mine' : escOnly ? 'escalated' : 'all';
   const DEFAULTS: FilterValues = { focus: 'all', type: 'all', status: 'all' };

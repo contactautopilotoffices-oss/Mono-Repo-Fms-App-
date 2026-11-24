@@ -1579,7 +1579,8 @@ function UsersScreen() {
       return mapped;
     } catch (err) {
       console.error('[Users] fetchUsers error:', err);
-      return [] as UserWithMembership[];
+      // Throw so react-query keeps the last good list and retries, instead of caching "no users".
+      throw err;
     }
   }
 
@@ -1594,7 +1595,7 @@ function UsersScreen() {
   // Pull-to-refresh spinner is driven by the gesture, not by isFetching:
   // bound to isFetching, every background revalidation looked like a full reload.
   const { refreshing: pullRefreshing, onRefresh: onPullRefresh } = usePullToRefresh(refetch);
-  const users = Array.isArray(data) ? data : [];
+  const users = useMemo(() => (Array.isArray(data) ? data : []), [data]);
 
   // Role tabs from the roles present (web role filter), using the displayed role (orgRole || propertyRole).
   const availableRoles = useMemo(() => {
@@ -1704,20 +1705,44 @@ function UsersScreen() {
   }
 
   // Filter logic
-  const filteredUsers = users.filter((u) => {
-    const matchesSearch =
-      !searchQuery.trim() ||
-      u.full_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      u.email.toLowerCase().includes(searchQuery.toLowerCase());
+  const filteredUsers = useMemo(
+    () =>
+      users.filter((u) => {
+        const matchesSearch =
+          !searchQuery.trim() ||
+          u.full_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          u.email.toLowerCase().includes(searchQuery.toLowerCase());
 
-    // Web: role filter on orgRole || propertyRole, plus the status filter.
-    const matchesTab = selectedTab === 'all' || displayRole(u) === selectedTab;
-    const matchesStatus = matchesStatusFilter(u, statusFilter);
-    // Web matchesProperty (organization-wide view only; the property view is already one property).
-    const matchesProperty = scope !== 'organization' || propertyFilter === 'all' || u.propertyId === propertyFilter;
+        // Web: role filter on orgRole || propertyRole, plus the status filter.
+        const matchesTab = selectedTab === 'all' || displayRole(u) === selectedTab;
+        const matchesStatus = matchesStatusFilter(u, statusFilter);
+        // Web matchesProperty (organization-wide view only; the property view is already one property).
+        const matchesProperty = scope !== 'organization' || propertyFilter === 'all' || u.propertyId === propertyFilter;
 
-    return matchesSearch && matchesTab && matchesStatus && matchesProperty;
-  });
+        return matchesSearch && matchesTab && matchesStatus && matchesProperty;
+      }),
+    [users, searchQuery, selectedTab, statusFilter, scope, propertyFilter]
+  );
+
+  // Stable list callbacks; row handlers are read through a ref so they always see the latest state.
+  const rowHandlersRef = useRef({ handleUserPress, handleApprove });
+  rowHandlersRef.current = { handleUserPress, handleApprove };
+  const renderUserItem = useCallback(
+    ({ item }: { item: UserWithMembership }) => (
+      <UserCard
+        user={item}
+        onPress={() => rowHandlersRef.current.handleUserPress(item)}
+        colors={colors}
+        canApprove={canApprove}
+        isActing={actingUserId === item.id}
+        onApprove={() => rowHandlersRef.current.handleApprove(item)}
+        onReject={() => setRejectTarget(item)}
+        showProperty={scope === 'organization'}
+      />
+    ),
+    [colors, canApprove, actingUserId, scope]
+  );
+  const renderUserSeparator = useCallback(() => <View style={styles.separator} />, [styles.separator]);
 
   const totalCount = users.length;
   const activeCount = users.filter((u) => u.is_active).length;
@@ -1883,21 +1908,10 @@ function UsersScreen() {
         <FlatList
           data={filteredUsers}
           keyExtractor={(item) => item.id}
-          renderItem={({ item }) => (
-            <UserCard
-              user={item}
-              onPress={() => handleUserPress(item)}
-              colors={colors}
-              canApprove={canApprove}
-              isActing={actingUserId === item.id}
-              onApprove={() => handleApprove(item)}
-              onReject={() => setRejectTarget(item)}
-              showProperty={scope === 'organization'}
-            />
-          )}
+          renderItem={renderUserItem}
           style={{ flex: 1 }}
           contentContainerStyle={styles.listContent}
-          ItemSeparatorComponent={() => <View style={styles.separator} />}
+          ItemSeparatorComponent={renderUserSeparator}
           ListEmptyComponent={
             listError ? (
               <View style={styles.emptyState}>

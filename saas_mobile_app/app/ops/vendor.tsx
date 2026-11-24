@@ -63,10 +63,12 @@ export default function OpsVendorScreen() {
     staleTime: 60_000,
     queryFn: async () => {
       const out: (CommissionCycle & { vendorName: string })[] = [];
-      for (const v of vendors) {
-        const r = await cafeteriaService.fetchCycles(v.vendor_id);
+      // All vendors in parallel; results are walked in vendor order, so the list is the same as before.
+      const results = await Promise.all(vendors.map((v) => cafeteriaService.fetchCycles(v.vendor_id)));
+      results.forEach((r, i) => {
+        const v = vendors[i];
         for (const c of r.data?.cycles ?? []) if (c.status === 'payable' || c.status === 'overdue') out.push({ ...c, vendorName: v.vendor_name });
-      }
+      });
       return out.sort((a, b) => a.cycle_end.localeCompare(b.cycle_end));
     },
   });

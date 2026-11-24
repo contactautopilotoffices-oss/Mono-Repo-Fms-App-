@@ -151,7 +151,7 @@ function ProcurementDashboard() {
         ? procurementService.fetchRequests('all', orgIdForAll || undefined)
         : procurementService.fetchRequests(pidKey),
     enabled: hasPropertyId,
-    staleTime: 0,
+    staleTime: 60_000,
     // Switching scope keeps the current list on screen until the new one arrives.
     placeholderData: keepPreviousData,
   });
@@ -159,17 +159,15 @@ function ProcurementDashboard() {
     queryKey: ['procurement', pidKey, 'logs'],
     queryFn: () => procurementService.fetchLogs(pidKey),
     enabled: hasPropertyId,
-    staleTime: 0,
+    staleTime: 60_000,
   });
 
   const requests = requestsQuery.data ?? EMPTY_REQUESTS;
   const logs = logsQuery.data ?? EMPTY_LOGS;
-  // Placeholder while there is nothing to show yet (first load, or a scope switch); background
-  // refreshes of cached data (incl. the refetch after a save) stay silent.
-  const loading =
-    requestsQuery.isLoading ||
-    logsQuery.isLoading ||
-    (requestsQuery.isPlaceholderData && requestsQuery.isFetching);
+  // Placeholder only while there is no request list at all (first load). Logs never hold the
+  // list, and a scope switch keeps the last list on screen until the new one arrives;
+  // background refreshes of cached data (incl. the refetch after a save) stay silent.
+  const loading = requestsQuery.isLoading;
 
   useEffect(() => {
     if (requestsQuery.error) console.error(requestsQuery.error);

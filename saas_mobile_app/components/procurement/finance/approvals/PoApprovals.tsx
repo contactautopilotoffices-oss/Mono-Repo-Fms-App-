@@ -13,6 +13,7 @@
  * disabled exactly as on web (not provisioned or not linked).
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { View, Text, StyleSheet, ScrollView, TextInput, ActivityIndicator, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AppSheet from '@/components/ui/AppSheet';
@@ -21,6 +22,7 @@ import PressableScale from '@/components/ui/PressableScale';
 import ThemedRefreshControl from '@/components/ui/ThemedRefreshControl';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
+import { useServerQuery } from '@/hooks/useServerQuery';
 import { useTheme } from '@/context';
 import { friendlyError } from '@/lib/errors';
 import { toast } from '@/lib/toast';
@@ -31,40 +33,36 @@ const inr = (n: number | null | undefined) => (n == null ? '—' : `₹${Number(
 
 export default function PoApprovals({ orgId }: { orgId: string }) {
   const { colors, isDark } = useTheme();
-  const [q, setQ] = useState(null);
-  const [error, setError] = useState(null);
+  const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
+  // The query keys on the debounced term so typing does not fire a Zoho round trip per keystroke
+  // (same 300 ms debounce as before; clearing the box applies at once).
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(true);
   const [openId, setOpenId] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
-  const reqRef = useRef(0);
-
-  const load = useCallback(async () => {
-    if (!orgId) return;
-    const id = ++reqRef.current;
-    setLoading(true);
-    try {
-      const res = await getApproverQueue(orgId, page, search);
-      if (id !== reqRef.current) return;
-      setQ(res);
-      setError(null);
-    } catch (e) {
-      if (id !== reqRef.current) return;
-      setQ(null);
-      setError(e);
-    } finally {
-      if (id === reqRef.current) setLoading(false);
-    }
-  }, [orgId, page, search]);
 
   useEffect(() => {
-    const t = setTimeout(load, search ? 300 : 0);
+    const t = setTimeout(() => setDebouncedSearch(search), search ? 300 : 0);
     return () => clearTimeout(t);
-  }, [load, search]);
+  }, [search]);
   useEffect(() => {
     setPage(1);
   }, [search]);
+
+  const queueQuery = useServerQuery(
+    ['po-approvals', orgId, String(page), debouncedSearch],
+    () => getApproverQueue(orgId, page, debouncedSearch),
+    { enabled: !!orgId, staleTime: 60_000, placeholderData: (prev) => prev }
+  );
+  const q = queueQuery.data ?? null;
+  const error = queueQuery.error ?? null;
+  const loading = queueQuery.isFetching;
+  const load = useCallback(() => queueQuery.refetch(), [queueQuery.refetch]);
+  const reloadAll = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: ['po-approvals', orgId] }),
+    [queryClient, orgId]
+  );
 
   const pull = usePullToRefresh(load);
   const link = q?.link;
@@ -176,7 +174,7 @@ export default function PoApprovals({ orgId }: { orgId: string }) {
                       setFlash(m);
                       toast.success(m);
                       setOpenId(null);
-                      load();
+                      reloadAll();
                     }}
                   />
                 ) : null}
