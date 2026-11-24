@@ -153,6 +153,9 @@ export async function GET(request: NextRequest) {
       .from("employee_profiles")
       .select("designation")
       .eq("user_id", auth.user.id)
+      // This organisation's active profile (a person can be in two organisations; 2026-11-24).
+      .eq("organization_id", orgId)
+      .neq("is_active", false)
       .limit(1)
       .maybeSingle();
     const designation = typeof (emp as any)?.designation === "string" ? (emp as any).designation.trim() || null : null;

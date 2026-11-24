@@ -146,7 +146,8 @@ export function MaterialWidget({ m, onPress }: { m: MaterialSummary; onPress: ()
         ]}
       />
       <View style={s.miniRow}>
-        <Text style={s.mini}>Quote <Text style={s.miniValue}>{m.needQuote}</Text></Text>
+        {/* Owner 2026-11-24: "Quote" read as "quotes received"; these still need a quotation. */}
+        <Text style={s.mini}>Need quote <Text style={s.miniValue}>{m.needQuote}</Text></Text>
         <Text style={s.mini}>Decide <Text style={[s.miniValue, m.waiting > 0 && { color: '#6D28D9' }]}>{m.waiting}</Text></Text>
       </View>
       <View style={[s.miniRow, { marginTop: 4 }]}>
@@ -155,7 +156,8 @@ export function MaterialWidget({ m, onPress }: { m: MaterialSummary; onPress: ()
       </View>
       <Hairline />
       <FootRow
-        left={`${m.deliveredMonth ?? 0} delivered`}
+        // Delivered counts this month only (lib/ops/materialFlow deliveredMonth), so say which month.
+        left={`${m.deliveredMonth ?? 0} delivered · ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][new Date(Date.now() + 330 * 60_000).getUTCMonth()]}`}
         leftColor={(m.deliveredMonth ?? 0) > 0 ? OC.successText : OC.textMuted}
         right={m.oldestDays != null ? `Oldest ${old}d` : ''}
         rightColor={old > 30 ? OC.errorText : OC.textMuted}
