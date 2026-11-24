@@ -375,12 +375,17 @@ function ShiftHero({ rostered: r }: { rostered: Shift['rostered'] }) {
 
   const startedYesterday = !!win && new Date(win.start).getDate() !== new Date(now).getDate();
   const label = r?.working ? `${r.name ?? 'Shift'}${startedYesterday ? ' · since yesterday' : ''}` : "Today's shift";
-  const big = !r ? 'No shift' : !r.working ? `${r.name ?? 'Day'} off` : timing!;
+  // Roster names like "Weekly Off" already say off (2026-11-24: the card read "Weekly Off off").
+  const offName = r?.name && /\boff\b/i.test(r.name) ? r.name : `${r?.name ?? 'Day'} off`;
+  // A working shift saved without times still shows its name instead of crashing on an empty timing.
+  const big = !r ? 'No shift' : !r.working ? offName : timing ?? r.name ?? 'On the roster';
   const status = !r
     ? 'Nothing on your roster for today'
     : !r.working
       ? 'Enjoy your day off'
-      : before
+      : !win
+        ? 'Timing not set on the roster'
+        : before
         ? `Starts in ${span(win!.start - now)}`
         : over
           ? 'Shift over'
