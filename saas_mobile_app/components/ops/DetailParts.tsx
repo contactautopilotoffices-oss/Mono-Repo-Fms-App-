@@ -326,6 +326,8 @@ export function ApprovalCard({
   busy,
   onApprove,
   onReject,
+  onOpen,
+  approveLabel,
 }: {
   item: ApprovalItem;
   icon: any;
@@ -333,10 +335,19 @@ export function ApprovalCard({
   busy?: boolean;
   onApprove: () => void;
   onReject: () => void;
+  /** Tap the card to open the request itself (owner 2026-11-24: "check each request properly"). */
+  onOpen?: () => void;
+  approveLabel?: string;
 }) {
   const Icon = icon;
+  const Wrap: any = onOpen ? Tap : View;
   return (
-    <View style={[d.group, { padding: 16 }]}>
+    <Wrap
+      onPress={onOpen}
+      style={[d.group, { padding: 16 }]}
+      accessibilityRole={onOpen ? 'button' : undefined}
+      accessibilityLabel={onOpen ? `Open ${KIND_NAME[item.kind]} ${item.propertyName ?? ''} ${item.ref}` : undefined}
+    >
       {layout === 'po' ? (
         <>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -356,22 +367,46 @@ export function ApprovalCard({
           </View>
         </>
       ) : (
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          {item.kind === 'petty_cash' && layout === 'inbox' && !Icon ? null : (
-            <View style={[d.iconBox, { backgroundColor: TINT[KIND_ICON[item.kind]].bg }]}>
-              <Icon size={19} color={item.kind === 'po' ? OC.primaryDark : TINT[KIND_ICON[item.kind]].fg} />
+        <>
+          {/* Kind + age, then what it is, where, from whom; nothing squeezed onto one line. */}
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <View style={[d.iconBox, { width: 34, height: 34, borderRadius: 11, backgroundColor: TINT[KIND_ICON[item.kind]].bg }]}>
+              {Icon ? <Icon size={17} color={item.kind === 'po' ? OC.primaryDark : TINT[KIND_ICON[item.kind]].fg} /> : null}
             </View>
-          )}
-          <View style={{ flex: 1, marginLeft: 12 }}>
-            <Text style={d.rowTitle} numberOfLines={1}>
-              {[item.kind === 'petty_cash' ? null : item.ref, item.title].filter(Boolean).join(' · ')}
+            <Text style={[d.kindLabel, { color: TINT[KIND_ICON[item.kind]].fg }]} numberOfLines={1}>
+              {KIND_NAME[item.kind].toUpperCase()}
             </Text>
-            <Text style={d.rowSub} numberOfLines={1}>
-              {[item.propertyName, item.party, item.meta].filter(Boolean).join(' · ')}
-            </Text>
+            <Text style={d.rowSub}>{ageLabel(item.createdAt)}</Text>
           </View>
-          <Text style={d.amount}>{item.amount != null ? formatINR(item.amount, { compact: false }) : ''}</Text>
-        </View>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start', marginTop: 10, gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={[d.rowTitle, { fontSize: 16, lineHeight: 21 }]} numberOfLines={2}>
+                {item.kind === 'requisition' ? item.propertyName || item.title : item.title}
+              </Text>
+              <Text style={[d.rowSub, { marginTop: 3 }]} numberOfLines={1}>
+                {item.kind === 'requisition'
+                  ? [item.title, item.ref.replace(/^REQ\s*/, '')].filter(Boolean).join(' · ')
+                  : [item.kind === 'petty_cash' ? null : item.ref, item.propertyName].filter(Boolean).join(' · ')}
+              </Text>
+            </View>
+            <Text style={[d.amount, { fontSize: 17 }]}>{item.amount != null ? formatINR(item.amount, { compact: false }) : ''}</Text>
+          </View>
+          {item.party || item.meta ? (
+            <View style={{ marginTop: 8, gap: 2 }}>
+              {item.party ? (
+                <Text style={d.rowSub} numberOfLines={1}>
+                  {item.kind === 'petty_cash' ? 'Requested by ' : item.kind === 'requisition' ? 'From ' : ''}
+                  <Text style={{ color: OC.text }}>{item.party}</Text>
+                </Text>
+              ) : null}
+              {item.meta ? (
+                <Text style={d.rowSub} numberOfLines={1}>
+                  {item.meta}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
+        </>
       )}
       {item.canAct ? (
         <View style={{ flexDirection: 'row', gap: 12, marginTop: 14 }}>
@@ -379,12 +414,21 @@ export function ApprovalCard({
             <Text style={[d.btnText, { color: OC.text }]}>Reject</Text>
           </Tap>
           <Tap onPress={onApprove} disabled={busy} style={[d.btn, d.btnDark, busy && { opacity: 0.5 }]}>
-            <Text style={[d.btnText, { color: '#fff' }]}>Approve</Text>
+            <Text style={[d.btnText, { color: '#fff' }]}>{approveLabel || 'Approve'}</Text>
           </Tap>
         </View>
       ) : null}
-    </View>
+    </Wrap>
   );
+}
+
+const KIND_NAME: Record<ApprovalItem['kind'], string> = { po: 'Purchase order', petty_cash: 'Petty cash', material: 'Material request', requisition: 'Monthly requisition' };
+
+/** "Today", "1 day", "12 days" since the item started waiting. */
+function ageLabel(iso: string | null | undefined) {
+  if (!iso) return '';
+  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
+  return days <= 0 ? 'Today' : days === 1 ? '1 day' : `${days} days`;
 }
 
 /** Green success banner at the top (02_22, 00_05 toast). Hides itself after 3.5 s. */
@@ -439,6 +483,7 @@ export const lateTone = (days: number) =>
   : { bg: '#FEFCE8', fg: '#A16207', border: '#FDE68A', tint: 'orange' as TintName };
 
 const d = StyleSheet.create({
+  kindLabel: { flex: 1, marginLeft: 10, fontFamily: OF.display, fontSize: 11, letterSpacing: 0.6 },
   dark: { borderRadius: 24, padding: 18, overflow: 'hidden' },
   ringOuter: { position: 'absolute', right: -50, top: -50, width: 220, height: 220, borderRadius: 110, borderWidth: 26, borderColor: 'rgba(255,255,255,0.06)' },
   ringInner: { position: 'absolute', right: -6, top: -6, width: 132, height: 132, borderRadius: 66, backgroundColor: 'rgba(0,0,0,0.12)' },
