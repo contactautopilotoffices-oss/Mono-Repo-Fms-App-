@@ -1268,7 +1268,8 @@ async function requisitionApprovals(c: Ctx): Promise<ApprovalItem[]> {
       kind: "requisition" as const,
       id: r.id,
       ref: `REQ ${month} ${r.requisition_year ?? ""}`.trim(),
-      title: `Monthly requisition · ${month} ${r.requisition_year ?? ""}`.trim(),
+      // The ref already carries the month ("REQ Nov 2026"), so the title does not repeat it.
+      title: "Monthly requisition",
       propertyId: r.property_id ?? null,
       propertyName: r.property_id ? c.nameOf.get(r.property_id) || null : null,
       party: (r.uploaded_by && names.get(r.uploaded_by)) || n?.vendor_quotation?.vendor_name || null,
