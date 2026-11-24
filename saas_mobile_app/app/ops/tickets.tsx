@@ -23,14 +23,22 @@ export default function OpsTicketsScreen({ embedded, propertyIdOverride }: { emb
   const propertyId = propertyIdOverride ?? scopeInfo.propertyId ?? (propertyMode ? allProps[0]?.id ?? null : null);
   const scopeLabel = propertyId ? allProps.find((p) => p.id === propertyId)?.name ?? scopeInfo.scopeLabel : scopeInfo.scopeLabel;
   const [period, setPeriod] = useState<TicketPeriod>('today');
-  const [lowestFirst, setLowestFirst] = useState(true);
+  // Owner 2026-11-24: open first on the properties with the most open tickets (was "lowest resolved").
+  type SortMode = 'most_open' | 'lowest_resolved' | 'highest_resolved';
+  const [sortMode, setSortMode] = useState<SortMode>('most_open');
+  const nextSort = () => setSortMode((m) => (m === 'most_open' ? 'lowest_resolved' : m === 'lowest_resolved' ? 'highest_resolved' : 'most_open'));
+  const sortTitle = sortMode === 'most_open' ? 'Sorted by most open tickets' : sortMode === 'lowest_resolved' ? 'Sorted by lowest resolved' : 'Sorted by highest resolved';
   const { data, isLoading, isRefetching, error, refetch } = useOpsDetail('tickets', { propertyId, period });
 
   const rows = useMemo(() => {
     const list = [...(data?.properties ?? [])];
-    list.sort((a, b) => (lowestFirst ? a.resolvedPct - b.resolvedPct : b.resolvedPct - a.resolvedPct) || b.raised - a.raised);
+    list.sort((a, b) =>
+      sortMode === 'most_open'
+        ? b.open - a.open || b.critical - a.critical || b.raised - a.raised
+        : (sortMode === 'lowest_resolved' ? a.resolvedPct - b.resolvedPct : b.resolvedPct - a.resolvedPct) || b.raised - a.raised,
+    );
     return list;
-  }, [data, lowestFirst]);
+  }, [data, sortMode]);
 
   const cycle = () => setPeriod(period === 'today' ? 'month' : period === 'month' ? 'all' : 'today');
 
@@ -42,7 +50,7 @@ export default function OpsTicketsScreen({ embedded, propertyIdOverride }: { emb
       subtitle={`${scopeLabel} · ${PERIOD_LABEL[period]}`}
       right={ListFilter}
       rightLabel="Sort"
-      onRight={() => setLowestFirst((v) => !v)}
+      onRight={nextSort}
       loading={isLoading}
       error={!data ? error : null}
       refreshing={isRefetching}
@@ -82,7 +90,7 @@ export default function OpsTicketsScreen({ embedded, propertyIdOverride }: { emb
       ) : null}
 
       {propertyId ? null : (
-        <SectionHead title={lowestFirst ? 'Sorted by lowest resolved' : 'Sorted by highest resolved'} right="Sort" onRight={() => setLowestFirst((v) => !v)} />
+        <SectionHead title={sortTitle} right="Sort" onRight={nextSort} />
       )}
       {(propertyId ? [] : rows).map((p) => {
         const color = p.raised ? rateColor(p.resolvedPct) : OC.textSoft;

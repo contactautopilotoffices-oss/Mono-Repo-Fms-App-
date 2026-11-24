@@ -1,6 +1,7 @@
 /** Ops Super Admin app shell: Home · Tickets · Scan · Properties · More (Figma 00_05 / 02_01). */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/useAuth';
@@ -27,6 +28,12 @@ export default function OpsShell() {
   // The property admin's ticket list is built in the background a little after start-up.
   const ticketsWarm = useStartupDone(2500);
   const [tab, setTab] = useState<OpsTab>('home');
+  // Tabs opened at least once stay mounted (see the render below).
+  const [seen, setSeen] = useState<Set<OpsTab>>(() => new Set<OpsTab>(['home']));
+  useEffect(() => {
+    setSeen((prev) => (prev.has(tab) ? prev : new Set(prev).add(tab)));
+  }, [tab]);
+  const insets = useSafeAreaInsets();
   const [period, setPeriod] = useState<Period>('today');
 
   const properties = useOpsProperties();
@@ -149,10 +156,22 @@ export default function OpsShell() {
       {propertyMode && selectedPropertyId && (ticketsWarm || tab === 'tickets') ? (
         <TabLayer active={tab === 'tickets'}>{ticketsEl}</TabLayer>
       ) : null}
-      {tab === 'tickets' && !propertyMode && <OpsTicketsScreen embedded propertyIdOverride={null} />}
-      {tab === 'properties' && <OpsPropertiesTab tickets={dash.data.tickets} properties={properties} onRefresh={dash.refetch} refreshing={dash.isRefetching} onOpenProperty={openProperty} />}
-      {tab === 'more' && <OpsMoreTab propertyId={targetPid} isOrgSuperAdmin={isOrgSuperAdmin} propertyMode={propertyMode} />}
+      {/* Speed pass 2026-11-24: these tabs were rebuilt (and refetched) on every switch (~2 s on a busy phone). Once
+          opened they now stay alive behind the others, like Home. None of them handles the hardware back button. */}
+      {!propertyMode && (seen.has('tickets') || tab === 'tickets') ? (
+        <TabLayer active={tab === 'tickets'}><OpsTicketsScreen embedded propertyIdOverride={null} /></TabLayer>
+      ) : null}
+      {seen.has('properties') || tab === 'properties' ? (
+        <TabLayer active={tab === 'properties'}>
+          <OpsPropertiesTab tickets={dash.data.tickets} properties={properties} onRefresh={dash.refetch} refreshing={dash.isRefetching} onOpenProperty={openProperty} />
+        </TabLayer>
+      ) : null}
+      {seen.has('more') || tab === 'more' ? (
+        <TabLayer active={tab === 'more'}><OpsMoreTab propertyId={targetPid} isOrgSuperAdmin={isOrgSuperAdmin} propertyMode={propertyMode} /></TabLayer>
+      ) : null}
 
+      {/* Page-coloured strip behind the phone's status bar: scrolled content no longer runs under the clock (2026-11-24). */}
+      <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top, backgroundColor: OC.bg, zIndex: 50, elevation: 20 }} />
       <OpsBottomNav active={tab} onPress={onTab} approvalsCount={approvals.data?.items?.length} />
     </View>
   );
