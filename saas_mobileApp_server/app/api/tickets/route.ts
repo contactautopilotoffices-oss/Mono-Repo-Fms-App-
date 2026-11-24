@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAnonClient } from "@/lib/supabase/client";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser, getPropertyAccess } from "@/lib/auth";
-import { classifyTicketEnhanced, logClassification, resolveClassification } from "@/lib/ticketing";
+import { logClassification, resolveClassification } from "@/lib/ticketing";
 import { deleteCache } from "@/lib/cache";
 import { processIntelligentAssignment } from "@/lib/ticketing/assignment";
 import { generateNextTicketNumber } from "@/lib/ticketing/ticketNumber";
+import { slaHoursFor } from "@/lib/ticketing/categorySla";
 import { cannotCreateInternalTicket, isTicketStaff, loadTicketCaller } from "@/lib/ticketing/staffAccess";
 
 function extractFloorNumber(description: string): number | null {
@@ -77,6 +78,22 @@ export async function GET(request: NextRequest) {
   const dateTo = searchParams.get("dateTo");
   const search = searchParams.get("search");
   const raisedByRole = searchParams.get("raisedByRole");
+  const vendorTagged = searchParams.get("vendorTagged");
+
+  // Same as web GET /api/tickets: the caller's roles decide what may be seen. Tenants and vendors never see internal
+  // tickets; a vendor (who is not also admin / staff) only sees tickets assigned to them.
+  const admin = createAdminClient();
+  const [orgMemsRes, propMemsRes] = await Promise.all([
+    admin.from("organization_memberships").select("role, organization_id, is_active").eq("user_id", auth.user.id),
+    admin.from("property_memberships").select("role, property_id").eq("user_id", auth.user.id).eq("is_active", true)
+  ]);
+  const orgRoles = (orgMemsRes.data || []).map((m: { role: string | null }) => (m.role || "").toLowerCase().trim());
+  const propRoles = (propMemsRes.data || []).map((m: { role: string | null }) => (m.role || "").toLowerCase().trim());
+  const isOrgSuperAdmin = orgRoles.some((r) => ["org_super_admin", "master_admin", "super_admin", "ops_super_admin"].includes(r));
+  const isPropertyAdmin = propRoles.some((r) => ["property_admin", "ops_super_admin"].includes(r));
+  const isStaffOrMst = propRoles.some((r) => ["mst", "staff", "tech", "soft_service_manager", "soft_service_supervisor"].includes(r));
+  const isVendor = propRoles.some((r) => ["vendor", "maintenance_vendor"].includes(r)) || orgRoles.some((r) => ["vendor", "maintenance_vendor"].includes(r));
+  const isTenant = propRoles.some((r) => ["tenant", "super_tenant"].includes(r)) && !isOrgSuperAdmin && !isPropertyAdmin && !isStaffOrMst;
 
   let query = supabase
     .from("tickets")
@@ -84,6 +101,7 @@ export async function GET(request: NextRequest) {
       `
       id, ticket_number, title, description, status, priority, created_at, internal, raised_by, assigned_to,
       resolved_at, property_id, organization_id, photo_before_url, photo_after_url,
+      sla_paused, sla_paused_at, needs_vendor_procurement, vendor_procurement_status, vendor_tagged_at,
       category:issue_categories(id, code, name),
       skill_group:skill_groups(id, code, name),
       creator:users!raised_by(id, full_name, email, user_photo_url, property_memberships!property_memberships_user_id_fkey(role, property_id)),
@@ -102,15 +120,32 @@ export async function GET(request: NextRequest) {
   if (propertyId) query = query.eq("property_id", propertyId);
   if (organizationId) query = query.eq("organization_id", organizationId);
   if (status) query = status.includes(",") ? query.in("status", status.split(",").map((value) => value.trim())) : query.eq("status", status);
-  if (assignedTo) query = query.eq("assigned_to", assignedTo);
+  // Internal tickets isolation (web): tenants and vendors can NEVER access internal tickets
+  if (isTenant || isVendor) {
+    query = query.eq("internal", false);
+  } else {
+    if (internalOnly) query = query.eq("internal", true);
+    if (excludeInternal) query = query.neq("internal", true);
+  }
+  // Vendor scoping (web): vendors only see tickets assigned to them
+  if (isVendor && !isOrgSuperAdmin && !isPropertyAdmin && !isStaffOrMst) {
+    query = query.eq("assigned_to", auth.user.id);
+  } else if (assignedTo) {
+    query = query.eq("assigned_to", assignedTo);
+  }
   if (raisedBy) query = query.eq("raised_by", raisedBy);
   if (userId) query = query.or(`assigned_to.eq.${userId},raised_by.eq.${userId}`);
-  if (internalOnly) query = query.eq("internal", true);
-  if (excludeInternal) query = query.neq("internal", true);
-  
+  if (vendorTagged === "true") {
+    query = query.eq("needs_vendor_procurement", true);
+  } else if (vendorTagged === "false") {
+    query = query.eq("needs_vendor_procurement", false);
+  }
+
   if (slaBreached === 'true') {
+    // Past the deadline OR flagged as breached, excluding paused tickets (web 1758ab41)
     query = query
       .or(`sla_deadline.lt.${new Date().toISOString()},sla_breached.eq.true`)
+      .neq('sla_paused', true)
       .not('status', 'in', '("resolved","closed")');
   } else if (slaBreached === 'false') {
     query = query.or(`sla_deadline.gte.${new Date().toISOString()},sla_deadline.is.null,status.in.("resolved","closed")`);
@@ -210,42 +245,40 @@ export async function POST(request: NextRequest) {
     ? false
     : Boolean(isInternal);
 
-  const preClassification = classifyTicketEnhanced(title || description);
+  // 1. Owner 2026-11-15 (web c9b88976): the AI sorts every ticket (title AND description), choosing from this
+  //    property's categories; the keyword rules only decide when every model fails (lib/ticketing/resolver.ts).
   let categoryId: string | null = null;
   let skillGroupId: string | null = null;
-  let priority = explicitPriority || "medium";
+  let priority = "medium";
   let slaHours = 24;
 
-  if (preClassification.issue_code) {
-    const { data: preCategory } = await admin
-      .from("issue_categories")
-      .select("id, skill_group_id, priority, sla_hours")
-      .eq("code", preClassification.issue_code)
-      .limit(1)
-      .maybeSingle();
+  const ticketText = [title, description]
+    .map((s) => String(s ?? "").trim())
+    .filter(Boolean)
+    .filter((s, i, all) => all.indexOf(s) === i)
+    .join("\n");
+  const resolution = await resolveClassification(ticketText, { propertyId, organizationId });
 
-    if (preCategory) {
-      categoryId = preCategory.id;
-      skillGroupId = preCategory.skill_group_id;
-      priority = explicitPriority || preCategory.priority || "medium";
-      slaHours = preCategory.sla_hours || 24;
-    }
-  }
-
-  const resolution = await resolveClassification(title || description, priority);
-  if (resolution.issue_code && resolution.issue_code !== preClassification.issue_code) {
-    const { data: category } = await admin
+  // 2. The chosen category's row (this property's own first, then the shared one): its team, usual priority, SLA.
+  if (resolution.issue_code) {
+    const { data: catRows, error: catError } = await admin
       .from("issue_categories")
-      .select("id, skill_group_id, priority, sla_hours")
+      .select("id, skill_group_id, priority, sla_hours, property_id")
       .eq("code", resolution.issue_code)
-      .limit(1)
-      .maybeSingle();
+      .limit(50);
+    if (catError) {
+      console.error("[saas-mobile-server] category lookup error:", catError);
+    }
+    const rows = (catRows ?? []) as Array<{ id: string; skill_group_id: string | null; priority: string | null; sla_hours: number | null; property_id: string | null }>;
+    const category = rows.find((c) => propertyId && c.property_id === propertyId) ?? rows.find((c) => !c.property_id) ?? rows[0];
 
     if (category) {
       categoryId = category.id;
       skillGroupId = category.skill_group_id;
-      priority = explicitPriority || category.priority || priority;
+      priority = category.priority || "medium";
       slaHours = category.sla_hours || slaHours;
+    } else {
+      console.warn("[saas-mobile-server] issue code not found in issue_categories:", resolution.issue_code);
     }
   }
 
@@ -269,12 +302,10 @@ export async function POST(request: NextRequest) {
   // Read with the admin client so the property's full ticket history is visible.
   const ticketNumber = await generateNextTicketNumber(admin, propertyId, organizationId);
 
-  const slaHoursVal = slaHours || 24;
-
-  // Priority rank for comparison - both 'urgent' (from LLM) and 'critical' (from user) are valid
+  // The AI may only raise the category's usual priority ('critical' counts as the top, never lowered);
+  // a priority chosen by a person always wins.
   const priorityRank: Record<string, number> = { low: 0, medium: 1, high: 2, urgent: 3, critical: 3 };
   const groqPriority = resolution.priority?.toLowerCase() || '';
-  const explicitP = explicitPriority?.toLowerCase() || '';
   // Use explicit priority if provided, otherwise compare groq vs rule-based
   const finalPriority = explicitPriority
     ? explicitPriority
@@ -282,11 +313,15 @@ export async function POST(request: NextRequest) {
       ? groqPriority
       : priority;
 
-  // is_vague based on zone C (very low confidence)
-  const isVague = resolution.zone === 'C' || resolution.confidence === 'low';
+  // Web e340307e: a category can have a different SLA per priority (Brain → Categories & SLAs); otherwise the
+  // category's one time, as before.
+  const slaHoursVal = await slaHoursFor(admin, categoryId, finalPriority, slaHours || 24);
 
-  // Confidence score - EXACTLY matching web app: 90 if LLM used, 100 otherwise
-  const confidenceScore = resolution.llmUsed ? 90 : 100;
+  // Same as web: vague when the sorting says so (the AI's "vague", or the keyword rules' low confidence)
+  const isVague = resolution.confidence === 'low';
+
+  // The AI's own 0–100 rating (shown as "72% (Medium)"); the keyword rules keep the old fixed 100 (web c9b88976)
+  const confidenceScore = resolution.confidenceScore ?? 100;
 
   const insertPayload = {
     ticket_number: ticketNumber,

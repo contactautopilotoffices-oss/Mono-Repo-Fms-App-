@@ -1,6 +1,9 @@
 /**
  * Groq LLM Client for Hybrid Ticket Classification
- * 
+ *
+ * 2026-11-15 (web c9b88976): NO LONGER CALLED for ticket sorting. Every ticket is now sorted by
+ * lib/ticketing/aiClassifier.ts. Still used by the ticket-create preview (/api/ai/classify-ticket).
+ *
  * Purpose: Tie-breaker between ambiguous candidate buckets
  * - Never invents new buckets
  * - Strict input/output schema validation
@@ -9,6 +12,7 @@
 
 import { z } from 'zod';
 import { SkillGroup } from '../ticketing/classifyTicket';
+import { fetchWithKeys, hasProviderKey } from '@/lib/llm/providerKeys';
 
 // Input schema (what we send to Groq)
 const LLMInputSchema = z.object({
@@ -116,12 +120,12 @@ export async function classifyWithGroq(input: LLMInput): Promise<GroqResponse> {
         };
     }
 
-    const apiKey = process.env.GROQ_API_KEY;
-    if (!apiKey) {
-        console.warn('[GroqClient] GROQ_API_KEY not configured, using fallback');
+    // Owner 2026-11-15: the shared Groq keys, in turn (lib/llm/providerKeys.ts).
+    if (!hasProviderKey('groq')) {
+        console.warn('[GroqClient] no Groq key is set, using fallback');
         return {
             success: false,
-            error: 'GROQ_API_KEY not configured',
+            error: 'no Groq key is set (GROQ_API_KEY, GROQ_API_KEY_2, GROQ_API_KEY_3)',
             latencyMs: Date.now() - startTime,
             fallbackUsed: true,
         };
@@ -131,11 +135,11 @@ export async function classifyWithGroq(input: LLMInput): Promise<GroqResponse> {
     const timeoutId = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
     try {
-        const response = await fetch(GROQ_API_URL, {
+        const response = await fetchWithKeys('groq', GROQ_API_URL, key => ({
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'Authorization': `Bearer ${apiKey}`,
+                'Authorization': `Bearer ${key}`,
             },
             body: JSON.stringify({
                 model: GROQ_MODEL,
@@ -148,7 +152,7 @@ export async function classifyWithGroq(input: LLMInput): Promise<GroqResponse> {
                 response_format: { type: 'json_object' },
             }),
             signal: controller.signal,
-        });
+        }));
 
         clearTimeout(timeoutId);
 
@@ -280,6 +284,7 @@ export function skillGroupToDisplayName(sg: SkillGroup): string {
         plumbing: 'Plumbing',
         vendor: 'Vendor',
         soft_services: 'Soft Services',
+        it: 'IT',
     };
     return names[sg];
 }

@@ -5,9 +5,9 @@
  * full name ("@Rahul Ramjiyawan"); the word "IT" alone does not count. assignment.ts gives an IT team ticket straight
  * to the IT person.
  *
- * Mobile difference: web types the category helpers with aiClassifier's CategoryOption, whose team type includes 'it'.
- * Mobile's SkillGroup has no 'it' yet (and aiClassifier.ts is owned by another session), so the helpers here take any
- * category shape with a string team. Behaviour is the same.
+ * Mobile difference: web types the category helpers with aiClassifier's CategoryOption. Here they are generic over any
+ * category shape with a string team (aiClassifier's CategoryOption, whose SkillGroup now includes 'it', fits), so
+ * assignment.ts can use them too. Behaviour is the same; resolver.ts runs itRuleFor before the AI, as web does.
  */
 import { createAdminClient } from '@/lib/supabase/admin';
 

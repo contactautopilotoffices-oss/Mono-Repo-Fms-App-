@@ -66,6 +66,12 @@ export interface SnagRow {
   skill_group?: string;
   issue_code?: string | null;
   confidence?: string;
+  // Owner 2026-11-15 (web c9b88976): filled when the AI sorted the row (null when the keyword rules did)
+  priority?: string | null;
+  risk_flag?: string | null;
+  llm_reasoning?: string | null;
+  confidence_score?: number | null;
+  classification_source?: string;
   isValid?: boolean;
   validationErrors?: string[];
 }

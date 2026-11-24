@@ -3,7 +3,8 @@ import { getAuthenticatedUser } from "@/lib/auth";
 import { createAnonClient } from "@/lib/supabase/client";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { deleteCache } from "@/lib/cache";
-import { classifyTicket } from "@/lib/ticketing";
+import { resolveImportRows } from "@/lib/ticketing/resolver";
+import { slaHoursFrom } from "@/lib/ticketing/categorySla";
 import { processIntelligentAssignment } from "@/lib/ticketing/assignment";
 import { formatTicketNumber, getTicketNumberBase } from "@/lib/ticketing/ticketNumber";
 import {
@@ -24,7 +25,8 @@ import {
  *                           ticketsCreated, assignmentSummary, tickets }
  *
  * Same as web: column mapping (issue_description, issue_date; headers lower-cased,
- * spaces → "_"), DD-MM-YYYY validation, rule-based classifyTicket, category / skill
+ * spaces → "_"), DD-MM-YYYY validation, AI sorting of the valid rows (resolveImportRows; the
+ * keyword rules for a row the AI gave no usable answer for — web c9b88976), category / skill
  * group lookup, floor + location extraction, ticket fields, snag_imports status
  * (processing → completed / failed, batch optional when RLS blocks it), inserts with
  * the caller's token (RLS like web), then processIntelligentAssignment on the new
@@ -115,6 +117,24 @@ export async function POST(request: NextRequest) {
     if (rows.length > MAX_ROWS) {
       return NextResponse.json({ error: `Too many rows (max ${MAX_ROWS} per file)` }, { status: 400 });
     }
+
+    // Owner 2026-11-15 (web c9b88976): the AI sorts the rows (several per call) from this property's categories. A row
+    // it gives no usable answer for keeps the keyword rules' sorting made while reading the file. Rows with errors are
+    // not imported, so they are not sent to the AI either.
+    const sortable = rows.filter((r) => r.isValid && r.issue_description);
+    const sorted = await resolveImportRows(sortable.map((r) => r.issue_description), { propertyId, organizationId });
+    sortable.forEach((row, i) => {
+      const s = sorted[i];
+      row.skill_group = s.skill_group;
+      row.issue_code = s.issue_code;
+      row.confidence = s.confidence;
+      row.priority = s.priority;
+      row.risk_flag = s.risk_flag;
+      row.llm_reasoning = s.reasoning;
+      row.confidence_score = s.confidenceScore;
+      row.classification_source = s.source;
+    });
+
     const validRows = rows.filter((r) => r.isValid);
     const invalidRows = rows.filter((r) => !r.isValid);
 
@@ -165,20 +185,39 @@ export async function POST(request: NextRequest) {
 
     // Categories + skill groups for lookup
     const [{ data: allCategories }, { data: allSkillGroups }] = await Promise.all([
-      admin.from("issue_categories").select("id, code, skill_group_id, priority, sla_hours"),
+      admin.from("issue_categories").select("id, code, skill_group_id, priority, sla_hours, property_id"),
       admin.from("skill_groups").select("id, code"),
     ]);
-    const categoryMap = new Map<string, any>((allCategories || []).map((c: any) => [c.code, c]));
+    // One row per code: this property's own first, then the shared one, then any other (as before).
+    const categoryRank = (c: any) => (c.property_id === propertyId ? 2 : !c.property_id ? 1 : 0);
+    const categoryMap = new Map<string, any>(
+      [...(allCategories || [])].sort((a: any, b: any) => categoryRank(a) - categoryRank(b)).map((c: any) => [c.code, c])
+    );
+    const priorityRank: Record<string, number> = { low: 0, medium: 1, high: 2, urgent: 3, critical: 3 };
     const skillGroupMap = new Map<string, string>((allSkillGroups || []).map((sg: any) => [sg.code, sg.id]));
+
+    // Web e340307e: per-priority SLAs (Brain → Categories & SLAs). Read apart, so a missing column changes nothing.
+    const slaPlans = new Map<string, unknown>();
+    try {
+      const plans = await admin.from("issue_categories").select("id, sla_by_priority");
+      if (!plans.error) for (const p of (plans.data ?? []) as any[]) if (p.sla_by_priority) slaPlans.set(String(p.id), p.sla_by_priority);
+    } catch { /* as before */ }
 
     // Sequential ORG-PROP-NNN numbers, same as web bulk import (lib/ticketing/ticketNumber.ts).
     // Web's bulk import derives property initials from the bare name (fallback 'PRP').
     const { orgInit, propInit, maxSeq } = await getTicketNumberBase(admin, propertyId, organizationId, null);
 
     const ticketsToInsert = validRows.map((row, index) => {
-      const { issue_code, skill_group, confidence } = classifyTicket(row.issue_description);
+      // The sorting done above (AI, or the keyword rules for a row the AI could not answer)
+      const issue_code = row.issue_code ?? null;
+      const skill_group = row.skill_group || "technical";
+      const confidence = row.confidence || "low";
       const cat = issue_code ? categoryMap.get(issue_code) : null;
       const skillGroupId = cat?.skill_group_id || skillGroupMap.get(skill_group);
+      // The AI may only raise the category's usual priority.
+      const catPriority = cat?.priority || "medium";
+      const aiPriority = row.priority || "";
+      const finalPriority = (priorityRank[aiPriority] ?? -1) > (priorityRank[catPriority] ?? -1) ? aiPriority : catPriority;
       const floorNumber = extractFloorNumber(row.issue_description);
       const location = extractLocation(row.issue_description);
       const ticketNumber = formatTicketNumber(orgInit, propInit, maxSeq + index + 1);
@@ -192,14 +231,18 @@ export async function POST(request: NextRequest) {
         category: issue_code || "general",
         category_id: cat?.id || null,
         skill_group_id: skillGroupId || null,
-        priority: cat?.priority || "medium",
+        priority: finalPriority,
         status: "open",
         raised_by: userId,
         import_batch_id: importBatchId,
         issue_code,
         skill_group_code: skill_group,
         confidence,
-        sla_hours: cat?.sla_hours || 24,
+        risk_flag: row.risk_flag ?? null,
+        llm_reasoning: row.llm_reasoning ?? null,
+        classification_source: row.classification_source || "rule",
+        ...(row.confidence_score != null ? { confidence_score: row.confidence_score } : {}),
+        sla_hours: slaHoursFrom(cat ? slaPlans.get(String(cat.id)) : null, finalPriority, cat?.sla_hours, 24),
         floor_number: floorNumber,
         location,
         internal: false,

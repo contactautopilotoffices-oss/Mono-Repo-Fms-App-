@@ -2,8 +2,12 @@
  * Minimal port of web task-manager/brain/llm.ts: only the provider routing the "Duplicate task alert" (aiDuplicate.ts)
  * needs. Same env names as web (backend/lib/council/llm.ts resolveProvider):
  *   COUNCIL_PROVIDER (openai | groq | custom), OPENAI_API_KEY, GROQ_API_KEY, COUNCIL_BASE_URL + COUNCIL_API_KEY.
- * The WhatsApp chatbot's own models (groq:/anthropic: prefixes) are NOT ported: the bot runs on web only.
+ * The WhatsApp chatbot itself is NOT ported: the bot runs on web only.
+ * 2026-11-15 (web c9b88976): engyBrainLlm routes a model by its prefix like web (groq: → Groq, anthropic: → Claude,
+ * gemini- → Google), for the ticket sorting (lib/ticketing/aiClassifier.ts); Groq uses the shared keys
+ * GROQ_API_KEY → _2 → _3 (lib/llm/providerKeys.ts); withModelFallback takes web's `hedgeMs`.
  */
+import { groqKeys, isKeyProblem, restKey } from '@/lib/llm/providerKeys';
 
 export interface LlmRequest {
     model: string;
@@ -33,7 +37,8 @@ export function resolveProvider(env: NodeJS.ProcessEnv = process.env): { provide
     for (const p of order) {
         const spec = { ...PROVIDERS[p] };
         if (p === 'custom') spec.baseUrl = env.COUNCIL_BASE_URL || '';
-        const key = env[spec.keyVar];
+        // Owner 2026-11-15: Groq is the shared Groq keys (GROQ_API_KEY → _2 → _3), the first that is not resting.
+        const key = p === 'groq' ? groqKeys(env)[0] : env[spec.keyVar];
         if (typeof key === 'string' && key.trim() && (p !== 'custom' || spec.baseUrl)) return { provider: p, spec, apiKey: key.trim() };
     }
     const fallback = explicit && explicit in PROVIDERS ? explicit : 'openai';
@@ -48,6 +53,15 @@ export function engyBrainLlm(options: { thinking?: 'off' | 'default'; timeoutMs?
     const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
     return {
         async complete(req) {
+            if (req.model.startsWith(GROQ_PREFIX)) return groqComplete(req, timeoutMs);
+            if (req.model.startsWith(ANTHROPIC_PREFIX)) return anthropicComplete(req, timeoutMs);
+            // A Gemini model chosen in Brain → AI models goes to Google, not to Engy
+            if (req.model.startsWith(GEMINI_PREFIX)) {
+                const { geminiLlm } = await import('./geminiLlm');
+                const gemini = geminiLlm(undefined, timeoutMs);
+                if (!gemini) throw new Error('no Gemini key is configured');
+                return gemini.complete(req);
+            }
             const { provider, spec, apiKey } = resolveProvider();
             if (!apiKey) throw new Error('no AI key is configured');
             const controller = new AbortController();
@@ -81,15 +95,19 @@ export function engyBrainLlm(options: { thinking?: 'off' | 'default'; timeoutMs?
 }
 
 export const GROQ_PREFIX = 'groq:';
+export const GEMINI_PREFIX = 'gemini-';
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
-export const BOT_GROQ_KEY_NAMES = ['WHATSAPP_BOT_GROQ_API_KEY', 'GROQ_API_KEY', ...[2, 3, 4, 5].map(n => `WHATSAPP_BOT_GROQ_API_KEY_${n}`)];
-export function botGroqKeys(env: Record<string, string | undefined> = process.env): string[] {
-    return BOT_GROQ_KEY_NAMES.map(n => String(env[n] ?? '').trim()).filter(Boolean);
-}
+
+/**
+ * Groq keys (owner 2026-11-15: "i dont want anything dedicated to any job"): the shared GROQ_API_KEY → GROQ_API_KEY_2 →
+ * GROQ_API_KEY_3 (lib/llm/providerKeys.ts). A 429/401/403, a 5xx or a timeout moves on to the next key; a used-up or
+ * rejected key is rested for a while. Keys are never logged or printed.
+ */
+export { groqKeys } from '@/lib/llm/providerKeys';
 
 export async function groqComplete(req: LlmRequest, timeoutMs = TIMEOUT_MS): Promise<LlmResponse> {
-    const keys = botGroqKeys();
-    if (!keys.length) throw new Error('no Groq key is configured');
+    const keys = groqKeys();
+    if (!keys.length) throw new Error('no Groq key is configured (GROQ_API_KEY, GROQ_API_KEY_2, GROQ_API_KEY_3)');
     const model = req.model.slice(GROQ_PREFIX.length);
     const body = JSON.stringify({
         model,
@@ -112,7 +130,8 @@ export async function groqComplete(req: LlmRequest, timeoutMs = TIMEOUT_MS): Pro
             continue;
         }
         clearTimeout(timer);
-        if (res.status === 429 || res.status === 401 || res.status === 403 || res.status >= 500) { problems.push(`key ${k + 1}: HTTP ${res.status}`); continue; }
+        if (isKeyProblem(res.status)) restKey('groq', keys[k]);
+        if (isKeyProblem(res.status) || res.status >= 500) { problems.push(`key ${k + 1}: HTTP ${res.status}`); continue; }
         if (!res.ok) throw new Error(`Groq HTTP ${res.status}`);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const j: any = await res.json();
@@ -173,12 +192,48 @@ export function extractJson(text: string): unknown {
 
 export interface FallbackTrace { model: string; failures: Array<{ model: string; error: string }> }
 
+/**
+ * Try each model in order; the first that returns a usable value wins. Throws when all fail.
+ * With `hedgeMs` (web): if a model has not answered by then, the next one starts too (an ERROR starts the next one at once);
+ * whichever gives a usable value first wins. Without it: strictly one after another, exactly as before.
+ */
 export async function withModelFallback<T>(
     models: readonly string[],
     run: (model: string) => Promise<T>,
-    label = 'brain'
+    label = 'brain',
+    opts: { hedgeMs?: number } = {}
 ): Promise<{ value: T; trace: FallbackTrace }> {
     const failures: Array<{ model: string; error: string }> = [];
+    if (opts.hedgeMs && models.length > 1) {
+        return new Promise((resolve, reject) => {
+            let next = 0; let running = 0; let settled = false;
+            let timer: ReturnType<typeof setTimeout> | null = null;
+            const stopTimer = () => { if (timer) clearTimeout(timer); timer = null; };
+            const start = () => {
+                if (settled || next >= models.length) return;
+                const model = models[next++]; running++;
+                stopTimer();
+                if (next < models.length) timer = setTimeout(start, opts.hedgeMs);
+                run(model).then(value => {
+                    if (settled) return;
+                    settled = true; stopTimer();
+                    resolve({ value, trace: { model, failures } });
+                }, err => {
+                    running--;
+                    const error = err instanceof Error ? err.message : String(err);
+                    if (settled) return;
+                    failures.push({ model, error });
+                    console.warn(`[TaskBrain] ${label} failed on ${model}: ${error}`);
+                    if (next < models.length) start();
+                    else if (running === 0) {
+                        settled = true; stopTimer();
+                        reject(new Error(`${label}: every model failed (${failures.map(f => `${f.model}: ${f.error}`).join('; ')})`));
+                    }
+                });
+            };
+            start();
+        });
+    }
     for (const model of models) {
         try {
             return { value: await run(model), trace: { model, failures } };
