@@ -624,14 +624,17 @@ async function visitorsSection(admin: Admin, orgId: string, propertyId: string |
     if (propertyId) q = q.eq("property_id", propertyId);
     return q;
   };
-  const [total, inside, out] = await Promise.all([
-    base(),
+  const [inside, out] = await Promise.all([
     // A null approval_status still counts as on site (SQL neq would drop it); same rule as ops-detail.
     base().eq("status", "checked_in").or("approval_status.is.null,approval_status.not.in.(pending,rejected)"),
     base().eq("status", "checked_out"),
   ]);
-  if (total.error) throw total.error;
-  return { available: true, checkedIn: total.count || 0, onSite: inside.count || 0, checkedOut: out.count || 0 };
+  if (inside.error) throw inside.error;
+  if (out.error) throw out.error;
+  const onSite = inside.count || 0;
+  const checkedOut = out.count || 0;
+  // Reconcile: checked in total is confirmed visits today (on site + checked out)
+  return { available: true, checkedIn: onSite + checkedOut, onSite, checkedOut };
 }
 
 // ── Stock at one property (web properties/[id]/stock/items, StockDashboard) ──────────────────────

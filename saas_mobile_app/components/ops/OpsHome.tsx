@@ -158,7 +158,7 @@ export default function OpsHome({
       <StatusBar barStyle="dark-content" />
       <LinearGradient colors={[OC.bgTop, OC.bg]} style={StyleSheet.absoluteFill} />
       <ScrollView
-        contentContainerStyle={{ paddingTop: insets.top + 14, paddingBottom: insets.bottom + OPS_NAV_HEIGHT + 40 }}
+        contentContainerStyle={{ paddingTop: insets.top + 14, paddingBottom: insets.bottom + OPS_NAV_HEIGHT + 70 }}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refreshAll} tintColor={OC.primary} />}
       >
