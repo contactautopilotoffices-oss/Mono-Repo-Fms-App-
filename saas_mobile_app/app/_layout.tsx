@@ -1,7 +1,7 @@
 // @ts-nocheck
 import React, { useEffect, Component, ReactNode, useState, useCallback, useRef } from 'react';
 import { initSentry, Sentry } from '@/lib/sentry';
-import { Stack } from 'expo-router';
+import { Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as Font from 'expo-font';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -308,7 +308,6 @@ function AppContent({
   // The splash also waits for the home's data (Ops home roles), at most HOME_WAIT_MS, so a slow network
   // shows the splash and then the skeletons — never an endless splash.
   const HOME_WAIT_MS = 4500;
-  const SIGN_IN_WAIT_MS = 10_000;
   const homeReady = useHomeReady();
   // Homes that report their data (markHomeReady): the Ops / property-admin home and the MST home.
   const waitsForHome =
@@ -325,16 +324,39 @@ function AppContent({
       }),
     [],
   );
-  const waiting = showAnimatedSplash || !!signInLoader;
   useEffect(() => {
-    if (!waiting) return;
+    if (!showAnimatedSplash) return;
     setHomeWaitOver(false);
-    // After Sign in the access check runs first (cold server: several seconds), so the sign-in loader
-    // waits longer than the start-up splash; otherwise it faded into the old placeholder (2026-11-24).
-    const t = setTimeout(() => setHomeWaitOver(true), signInLoader ? SIGN_IN_WAIT_MS : HOME_WAIT_MS);
+    const t = setTimeout(() => setHomeWaitOver(true), HOME_WAIT_MS);
     return () => clearTimeout(t);
-  }, [waiting]);
+  }, [showAnimatedSplash]);
   const homeGate = !waitsForHome || homeReady || homeWaitOver;
+
+  // Sign-in loader closing rules (2026-11-24: on a slow server a fixed time limit faded it back to the
+  // login form mid-sign-in):
+  //  - still on the login / OAuth callback screen: keep it (login cancels it on an error; 30 s safety);
+  //  - arrived on a home that reports its data: close when the data is there, at most 6 s after arriving;
+  //  - arrived anywhere else (property choice, approval wait, HR…): close at once.
+  const pathname = usePathname() || '';
+  const onAuthScreen = pathname === '/login' || pathname.startsWith('/callback');
+  const onHomeRoute = pathname.startsWith('/property/') || pathname.startsWith('/super-admin');
+  const [loaderArrivalOver, setLoaderArrivalOver] = useState(false);
+  const [loaderSafetyOver, setLoaderSafetyOver] = useState(false);
+  useEffect(() => {
+    if (!signInLoader) return;
+    setLoaderSafetyOver(false);
+    const t = setTimeout(() => setLoaderSafetyOver(true), 30_000);
+    return () => clearTimeout(t);
+  }, [signInLoader]);
+  const arrived = !!signInLoader && !onAuthScreen;
+  useEffect(() => {
+    if (!arrived) return;
+    setLoaderArrivalOver(false);
+    const t = setTimeout(() => setLoaderArrivalOver(true), 6_000);
+    return () => clearTimeout(t);
+  }, [arrived]);
+  const signInLoaderDone =
+    loaderSafetyOver || (arrived && (!onHomeRoute || !waitsForHome || homeReady || loaderArrivalOver));
 
   // Splash stays until fonts, hydration, and auth/membership are all resolved
   // A cached membership is enough to start (AuthContext refreshes it in the background); waiting for the
@@ -367,7 +389,7 @@ function AppContent({
         />
       )}
       {signInLoader && !showAnimatedSplash ? (
-        <SignInLoader name={signInLoader.name} done={startupComplete} onHidden={hideSignInLoader} />
+        <SignInLoader name={signInLoader.name} done={signInLoaderDone} onHidden={hideSignInLoader} />
       ) : null}
     </>
   );

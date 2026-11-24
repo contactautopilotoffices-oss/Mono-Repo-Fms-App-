@@ -22,6 +22,7 @@ import { queryClient } from '@/utils/queryClient';
 import { prefetchCriticalOnLogin } from '@/services/prefetchService';
 import { useDashboardStore } from '@/stores/dashboardStore';
 import { fetchApprovalStatus } from '@/services/userService';
+import { useSessionGuardStore } from '@/hooks/useSessionGuard';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -660,6 +661,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (event === 'SIGNED_IN' && nextSession?.user) {
+        useSessionGuardStore.getState().markSignedIn(); // also covers Google / Zoho sign-in
         fetchMembership(nextSession.user.id);
       } else if (event === 'TOKEN_REFRESHED' && nextSession?.user) {
         // Hourly. Throttled inside fetchMembership; a token refresh does not
@@ -706,6 +708,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       const enrichedUser = enrichUser(data.session.user);
+      useSessionGuardStore.getState().markSignedIn();
       setSession(data.session);
       setUser(enrichedUser);
 
@@ -757,6 +760,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
+    // 0. A deliberate sign-out: 401s from requests still in flight must not show "Session Expired".
+    useSessionGuardStore.getState().markSignedOut();
     // 1. Instantly unmount protected components to prevent refetches
     setUser(null);
     setSession(null);

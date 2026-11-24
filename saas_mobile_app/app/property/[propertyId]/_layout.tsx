@@ -622,7 +622,8 @@ export default function PropertyLayout() {
     if (currentRoute === 'index' || currentRoute === 'dashboard') {
       return (
         <RouteLoading>
-          <GlobalBottomNav />
+          {/* No bar while signed out / membership unknown: it fell back to the wrong role's bar (2026-11-24). */}
+          {user && membership ? <GlobalBottomNav /> : null}
         </RouteLoading>
       );
     }

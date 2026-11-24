@@ -43,7 +43,7 @@ import { haptics } from '@/lib/haptics';
 import { friendlyError } from '@/lib/errors';
 import { isHrNavRole } from '@/utils/roleNavFilter';
 import { mmkvAsyncStorage } from '@/utils/storage';
-import { requestSignInLoader } from '@/lib/startup';
+import { requestSignInLoader, cancelSignInLoader } from '@/lib/startup';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming, Easing, interpolateColor, interpolate, Extrapolation } from 'react-native-reanimated';
 
 // ─── Zod schema ───────────────────────────────────────────────────────────────
@@ -442,6 +442,7 @@ export default function LoginScreen() {
 
       await resolveAndRedirect(authUser.id);
     } catch (err: any) {
+      cancelSignInLoader(); // show the error on the form, not behind the loader
       const msg = (err.message || '').toLowerCase();
       if (msg.includes('invalid login credentials')) {
         setApiError('Invalid email or password. Please check your credentials and try again.');

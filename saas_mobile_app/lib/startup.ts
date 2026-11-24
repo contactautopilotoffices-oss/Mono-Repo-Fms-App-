@@ -96,7 +96,7 @@ export function onSplashRequest(fn: () => void): () => void {
 // Same wait as the splash: until the next home has its data (markHomeReady), or the time limit.
 
 export type SignInLoaderInfo = { name: string | null };
-const signInListeners = new Set<(info: SignInLoaderInfo) => void>();
+const signInListeners = new Set<(info: SignInLoaderInfo | null) => void>();
 
 /** Show the sign-in loader (after signing in) until the next home has its data. */
 export function requestSignInLoader(name?: string | null) {
@@ -106,7 +106,12 @@ export function requestSignInLoader(name?: string | null) {
   for (const l of [...signInListeners]) l(info);
 }
 
-export function onSignInLoaderRequest(fn: (info: SignInLoaderInfo) => void): () => void {
+/** Sign-in failed after the loader opened: close it at once so the error on the login form shows. */
+export function cancelSignInLoader() {
+  for (const l of [...signInListeners]) l(null);
+}
+
+export function onSignInLoaderRequest(fn: (info: SignInLoaderInfo | null) => void): () => void {
   signInListeners.add(fn);
   return () => {
     signInListeners.delete(fn);
