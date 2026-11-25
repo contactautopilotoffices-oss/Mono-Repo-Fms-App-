@@ -169,7 +169,10 @@ export function OpsMoreTab({
     .filter((sec) => sec.items.length);
 
   const open = (route: string, label = '') => {
-    if (route.startsWith('/')) return router.push((route.startsWith('/ops/') && propertyId ? `${route}?propertyId=${propertyId}` : route) as any);
+    // On "All" the org-wide screens (electricity, diesel, water, purchases…) stay org-wide; they showed the first property
+    // ("3i Cresent · This month") because the fallback property was passed along (2026-11-24).
+    const scoped = !chooseFrom && propertyId;
+    if (route.startsWith('/')) return router.push((route.startsWith('/ops/') && scoped ? `${route}?propertyId=${propertyId}` : route) as any);
     // Owner 2026-11-24: on "All", a property module opened the first property alphabetically (3i Cresent) without
     // saying so, which read as "no data". Ask which property instead.
     if (chooseFrom && chooseFrom.length > 1) return setPickFor({ route, label });
