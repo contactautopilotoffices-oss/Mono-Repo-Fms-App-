@@ -44,6 +44,8 @@ interface Props {
   propertyId: string;
   organizationId?: string;
   allowCustomItems?: boolean;
+  /** Which tab opens first. From a ticket the owner wants the custom item form straight away (2026-12-01). */
+  initialMode?: 'catalog' | 'custom';
   onSuccess?: () => void;
 }
 
@@ -78,6 +80,7 @@ export default function ProcurementCatalogModal({
   propertyId,
   organizationId,
   onSuccess,
+  initialMode = 'catalog',
 }: Props) {
   const insets = useSafeAreaInsets();
   const { isDark } = useTheme();
@@ -130,7 +133,7 @@ export default function ProcurementCatalogModal({
         // Retired / inactive items are not offered.
         const list = (catalogRes.value || []).filter((i: any) => i.is_active !== false && i.lifecycle !== 'retired');
         setCatalog(list);
-        if (list.length === 0) setMode('custom');
+        if (list.length === 0 && initialMode === 'catalog') setMode('custom');
       } else {
         setMode('custom');
       }
@@ -152,11 +155,11 @@ export default function ProcurementCatalogModal({
       setCart([]);
       setSearch('');
       setCategory('All');
-      setMode('catalog');
+      setMode(initialMode);
       setStep('pick');
       setSent(null);
     }
-  }, [isOpen]);
+  }, [isOpen, initialMode]);
 
   const categories = React.useMemo(
     () => ['All', ...Array.from(new Set(catalog.map((i: any) => i.category || 'General')))],

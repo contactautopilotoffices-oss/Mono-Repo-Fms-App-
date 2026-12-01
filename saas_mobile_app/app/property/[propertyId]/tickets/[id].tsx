@@ -2215,6 +2215,8 @@ function TicketDetailScreen() {
         propertyId={propertyId as string}
         organizationId={ticket?.organization_id}
         allowCustomItems={false}
+        // Owner 2026-12-01: from a ticket, open on the custom item form; the catalog stays one tap away.
+        initialMode="custom"
         onSuccess={() => { refetch(); }}
       />
 
