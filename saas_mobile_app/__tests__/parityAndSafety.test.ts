@@ -20,11 +20,63 @@ jest.mock('../utils/supabase/client', () => ({
 
 jest.mock('../utils/api/mobileApi', () => ({
   getCurrentUserId: jest.fn(async () => 'user-123'),
+  uploadTicketMedia: jest.fn(),
+}));
+
+jest.mock('../utils/mediaUtils', () => ({
+  compressImage: jest.fn(async () => 'file:///compressed.webp'),
 }));
 
 import { formatTicketNumber } from '../services/ticketService';
+import { uploadTicketMedia } from '../utils/api/mobileApi';
+import { uploadBeforeMedia } from '../utils/ticketing/beforeMedia';
+import { getTicketProgress } from '../utils/ticketing/ticketProgress';
 
 describe('Parity & Safety Test Suite', () => {
+  describe('Before attachments', () => {
+    const photo = { uri: 'file:///photo.jpg', type: 'image' } as const;
+    const video = { uri: 'file:///video.mp4', type: 'video' } as const;
+    const upload = jest.mocked(uploadTicketMedia);
+
+    beforeEach(() => upload.mockReset());
+
+    it('saves a photo and a video to the same ticket in their before slots', async () => {
+      upload.mockResolvedValue({ success: true });
+      await expect(uploadBeforeMedia('ticket-1', [photo, video])).resolves.toEqual([]);
+      expect(upload).toHaveBeenCalledWith('ticket-1', 'file:///compressed.webp', 'before', 'image');
+      expect(upload).toHaveBeenCalledWith('ticket-1', 'file:///video.mp4', 'before', 'video');
+      expect(upload).toHaveBeenCalledTimes(2);
+    });
+
+    it('retries only the failed attachment on the same ticket', async () => {
+      upload.mockImplementation(async (_id, _uri, _slot, type) => ({ success: type === 'image' }));
+      const failed = await uploadBeforeMedia('ticket-1', [photo, video]);
+      expect(failed).toEqual([video]);
+
+      upload.mockReset().mockResolvedValue({ success: true });
+      await expect(uploadBeforeMedia('ticket-1', failed)).resolves.toEqual([]);
+      expect(upload).toHaveBeenCalledTimes(1);
+      expect(upload).toHaveBeenCalledWith('ticket-1', 'file:///video.mp4', 'before', 'video');
+    });
+  });
+
+  describe('Ticket progress shared by the list and detail', () => {
+    it.each([
+      [{ status: 'assigned', validationEnabled: true, isInternal: true }, 4, 'Assigned'],
+      [{ status: 'assigned', validationEnabled: false }, 4, 'Assigned'],
+      [{ status: 'assigned', validationEnabled: true }, 5, 'Assigned'],
+      [{ status: 'open', validationEnabled: false, assigned: true }, 4, 'Assigned'],
+      [{ status: 'paused', validationEnabled: false }, 4, 'Working'],
+      [{ status: 'blocked', validationEnabled: true, workStartedAt: '2026-11-27T06:00:00Z' }, 5, 'Working'],
+      [{ status: 'pending_validation', validationEnabled: false }, 5, 'Check'],
+      [{ status: 'completed', validationEnabled: false }, 4, 'Done'],
+    ] as const)('maps %j to %i stages at %s', (ticket, length, stage) => {
+      const { stages, index } = getTicketProgress(ticket);
+      expect(stages).toHaveLength(length);
+      expect(stages[index]).toBe(stage);
+    });
+  });
+
   describe('Ticket Sequential Numbering Parity', () => {
     it('prefers explicit ticket_number (e.g. AP-SS-001) if present', () => {
       const formatted = formatTicketNumber({

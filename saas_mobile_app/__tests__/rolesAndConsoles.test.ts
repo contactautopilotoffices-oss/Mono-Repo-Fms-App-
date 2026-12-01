@@ -103,7 +103,7 @@ describe('Role Parity: Tech, IT, and Design Roles', () => {
       expect(allowed).toContain('assets');
       expect(allowed).toContain('visitors');
       expect(allowed).toContain('checklist');
-      expect(allowed).toContain('flow-map');
+      expect(allowed).not.toContain('flow-map');
     });
 
     it('allows relative routes for tech', () => {
