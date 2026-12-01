@@ -19,7 +19,8 @@ import { OC, OF, OR } from './theme';
 
 export const UNIT_OPTIONS = ['Nos', 'Pcs', 'Box', 'Pack', 'Set', 'Pair', 'Roll', 'Kg', 'g', 'Litre', 'ml', 'Metre', 'Ft', 'Sq ft', 'Bottle', 'Can', 'Bag', 'Dozen', 'Sheet', 'Ream'];
 export const unitOptions = (extra?: string | null) =>
-  Array.from(new Set([...(extra && extra.trim() ? [extra.trim()] : []), ...UNIT_OPTIONS])).map((u) => ({ value: u, label: u }));
+  // Case-insensitive: a saved "pcs" must not show next to "Pcs" (2026-12-01).
+  [...(extra && extra.trim() && !UNIT_OPTIONS.some((u) => u.toLowerCase() === extra.trim().toLowerCase()) ? [extra.trim()] : []), ...UNIT_OPTIONS].map((u) => ({ value: u, label: u }));
 
 /* ------------------------------------------------------------------ dropdown (select sheet) */
 
@@ -40,6 +41,8 @@ export function SelectField({
   placeholder = 'Choose',
   emptyLabel,
   allowCustom,
+  searchPlaceholder,
+  customSub,
   title,
   style,
 }: {
@@ -53,6 +56,10 @@ export function SelectField({
   /** Multi-select: what an empty selection means, e.g. "Everyone". Shown as the first row. */
   emptyLabel?: string;
   allowCustom?: boolean;
+  /** Placeholder of the search box, e.g. "Type any unit…" so people see they can type their own. */
+  searchPlaceholder?: string;
+  /** Second line of the "Use “…”" row. */
+  customSub?: string;
   title?: string;
   style?: StyleProp<ViewStyle>;
 }) {
@@ -116,7 +123,9 @@ export function SelectField({
 
       <Modal visible={open} transparent animationType="fade" statusBarTranslucent onRequestClose={close}>
         <Pressable style={m.sheetBackdrop} onPress={close} />
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={m.sheetWrap} pointerEvents="box-none">
+        {/* 'padding' on Android too (2026-12-01): edge-to-edge windows do not resize for the keyboard, so typing a new
+            value (e.g. a unit) hid the whole sheet behind it. Same rule as components/ops/Sheets OpsSheet. */}
+        <KeyboardAvoidingView behavior="padding" style={m.sheetWrap} pointerEvents="box-none">
           <Animated.View entering={SlideInDown.duration(240)} style={[m.sheet, { paddingBottom: Math.max(insets.bottom, 12) + 8 }]}>
             <View style={m.sheetHandle} />
             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10 }}>
@@ -133,7 +142,7 @@ export function SelectField({
                 <TextInput
                   value={q}
                   onChangeText={setQ}
-                  placeholder={allowCustom ? 'Search or type a new one' : 'Search'}
+                  placeholder={searchPlaceholder || (allowCustom ? 'Search or type a new one' : 'Search')}
                   placeholderTextColor={OC.textSoft}
                   style={{ flex: 1, fontFamily: OF.body, fontSize: 15, color: OC.text, paddingVertical: 0 }}
                   autoCorrect={false}
@@ -157,7 +166,7 @@ export function SelectField({
               ListHeaderComponent={
                 <>
                   {multi && emptyLabel && !query ? <SelectRow label={emptyLabel} sub="Nobody picked" on={draft.length === 0} multi onPress={() => setDraft([])} /> : null}
-                  {canAdd ? <SelectRow label={`Use “${q.trim()}”`} sub="Add as a new one" on={false} onPress={() => pick(q.trim())} add /> : null}
+                  {canAdd ? <SelectRow label={`Use “${q.trim()}”`} sub={customSub || 'Add as a new one'} on={false} onPress={() => pick(q.trim())} add /> : null}
                 </>
               }
               ListEmptyComponent={!canAdd ? <Text style={[m.cardMeta, { textAlign: 'center', paddingVertical: 18 }]}>Nothing matches “{q.trim()}”</Text> : null}

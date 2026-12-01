@@ -104,7 +104,7 @@ export default function ProcurementCatalogModal({
 
   // Multiple items state
   const [items, setItems] = useState<MaterialItem[]>([
-    { id: '1', name: '', unit: 'pcs', quantity: '1', description: '', links: '', photo: null }
+    { id: '1', name: '', unit: 'Pcs', quantity: '1', description: '', links: '', photo: null }
   ]);
   const [compressingItemId, setCompressingItemId] = useState<string | null>(null);
 
@@ -158,7 +158,7 @@ export default function ProcurementCatalogModal({
       setSelectedProcurementId(null);
       // Web ProcurementCatalogModal defaults the budget to R&M.
       setBudgetType('rnm');
-      setItems([{ id: '1', name: '', unit: 'pcs', quantity: '1', description: '', links: '', photo: null }]);
+      setItems([{ id: '1', name: '', unit: 'Pcs', quantity: '1', description: '', links: '', photo: null }]);
       setCart([]);
       setSearch('');
       setCategory('All');
@@ -209,7 +209,7 @@ export default function ProcurementCatalogModal({
 
   const addNewItem = () => {
     const newId = Date.now().toString();
-    setItems(prev => [...prev, { id: newId, name: '', unit: 'pcs', quantity: '1', description: '', links: '', photo: null }]);
+    setItems(prev => [...prev, { id: newId, name: '', unit: 'Pcs', quantity: '1', description: '', links: '', photo: null }]);
   };
 
   const removeItem = (id: string) => {
@@ -698,6 +698,8 @@ export default function ProcurementCatalogModal({
                         value={item.unit}
                         onChange={(v) => updateItem(item.id, 'unit', v)}
                         allowCustom
+                        searchPlaceholder="Type any unit, e.g. Ltr, Kg, Bundle"
+                        customSub="Use this unit"
                         options={unitOptions(item.unit)}
                         style={{ marginBottom: 0, minHeight: 46 }}
                       />
