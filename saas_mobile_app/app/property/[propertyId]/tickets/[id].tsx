@@ -2215,8 +2215,9 @@ function TicketDetailScreen() {
         propertyId={propertyId as string}
         organizationId={ticket?.organization_id}
         allowCustomItems={false}
-        // Owner 2026-12-01: from a ticket, open on the custom item form; the catalog stays one tap away.
+        // Owner 2026-12-01: from a ticket, custom items only (the catalog tab made the sheet slow to open).
         initialMode="custom"
+        showCatalog={false}
         onSuccess={() => { refetch(); }}
       />
 

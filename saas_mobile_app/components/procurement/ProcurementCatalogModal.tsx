@@ -46,6 +46,11 @@ interface Props {
   allowCustomItems?: boolean;
   /** Which tab opens first. From a ticket the owner wants the custom item form straight away (2026-12-01). */
   initialMode?: 'catalog' | 'custom';
+  /**
+   * false = custom items only (owner 2026-12-01, from a ticket): no catalog tab and the catalog is not fetched,
+   * so the sheet opens at once instead of waiting on the catalog.
+   */
+  showCatalog?: boolean;
   onSuccess?: () => void;
 }
 
@@ -81,6 +86,7 @@ export default function ProcurementCatalogModal({
   organizationId,
   onSuccess,
   initialMode = 'catalog',
+  showCatalog = true,
 }: Props) {
   const insets = useSafeAreaInsets();
   const { isDark } = useTheme();
@@ -116,12 +122,13 @@ export default function ProcurementCatalogModal({
 
   const fetchData = useCallback(async () => {
     if (!isOpen) return;
-    setIsLoading(true);
+    // Custom-only: the form needs nothing from the server to start; staff and budgets load in the background.
+    if (showCatalog) setIsLoading(true);
     try {
       // One failing source must not blank the others.
       const [usersRes, catalogRes, budgetsRes] = await Promise.allSettled([
         getProcurementUsers({ propertyId, organizationId }),
-        organizationId ? getProcurementCatalogItems({ organizationId, propertyId }) : Promise.resolve([]),
+        organizationId && showCatalog ? getProcurementCatalogItems({ organizationId, propertyId }) : Promise.resolve([]),
         getProcurementBudgets(propertyId),
       ]);
       if (usersRes.status === 'fulfilled') {
@@ -134,7 +141,7 @@ export default function ProcurementCatalogModal({
         const list = (catalogRes.value || []).filter((i: any) => i.is_active !== false && i.lifecycle !== 'retired');
         setCatalog(list);
         if (list.length === 0 && initialMode === 'catalog') setMode('custom');
-      } else {
+      } else if (showCatalog) {
         setMode('custom');
       }
       if (budgetsRes.status === 'fulfilled') setBudgets(budgetsRes.value);
@@ -143,7 +150,7 @@ export default function ProcurementCatalogModal({
     } finally {
       setIsLoading(false);
     }
-  }, [isOpen, propertyId, organizationId]);
+  }, [isOpen, propertyId, organizationId, showCatalog]);
 
   useEffect(() => {
     if (isOpen) {
@@ -155,11 +162,11 @@ export default function ProcurementCatalogModal({
       setCart([]);
       setSearch('');
       setCategory('All');
-      setMode(initialMode);
+      setMode(showCatalog ? initialMode : 'custom');
       setStep('pick');
       setSent(null);
     }
-  }, [isOpen, initialMode]);
+  }, [isOpen, initialMode, showCatalog]);
 
   const categories = React.useMemo(
     () => ['All', ...Array.from(new Set(catalog.map((i: any) => i.category || 'General')))],
@@ -448,7 +455,7 @@ export default function ProcurementCatalogModal({
             keyboardShouldPersistTaps="handled"
           >
             {/* Catalog / custom toggle (web keeps both catalog picking and free-text items) */}
-            {step === 'pick' && (
+            {step === 'pick' && showCatalog && (
             <View style={[styles.section, { flexDirection: 'row', gap: 10 }]}>
               {(['catalog', 'custom'] as const).map(m => (
                 <TouchableOpacity
@@ -766,8 +773,10 @@ export default function ProcurementCatalogModal({
                 onPress={() => { reviewOpenedAt.current = Date.now(); setStep('review'); }}
                 disabled={!hasValidItems}
               >
-                <Text style={styles.submitBtnText}>
-                  {hasValidItems ? `Review order · ${cart.length + customCount} item${cart.length + customCount === 1 ? '' : 's'}${showPrices && cartTotal ? ` · ${money(cartTotal)}` : ''}` : 'Pick items to continue'}
+                <Text style={[styles.submitBtnText, !hasValidItems && styles.submitBtnTextDisabled]}>
+                  {hasValidItems
+                    ? `Review order · ${cart.length + customCount} item${cart.length + customCount === 1 ? '' : 's'}${showPrices && cartTotal ? ` · ${money(cartTotal)}` : ''}`
+                    : mode === 'custom' ? 'Enter an item name to continue' : 'Pick items to continue'}
                 </Text>
                 {hasValidItems ? <Ionicons name="arrow-forward" size={18} color="#FFF" /> : null}
               </TouchableOpacity>
@@ -781,7 +790,7 @@ export default function ProcurementCatalogModal({
                   <ActivityIndicator color="#FFF" />
                 ) : (
                   <>
-                    <Text style={styles.submitBtnText}>{selectedProcurementId ? 'Send request' : 'Pick procurement staff'}</Text>
+                    <Text style={[styles.submitBtnText, (!hasValidItems || !selectedProcurementId) && styles.submitBtnTextDisabled]}>{selectedProcurementId ? 'Send request' : 'Pick procurement staff'}</Text>
                     <Ionicons name="paper-plane-outline" size={18} color="#FFF" />
                   </>
                 )}
@@ -1011,8 +1020,12 @@ const makeStyles = (isDark: boolean) => StyleSheet.create({
     paddingVertical: 17,
     borderRadius: 18,
   },
+  // Readable while disabled (white at 50% on teal read as broken, 2026-12-01): a solid muted button with dark text.
   submitBtnDisabled: {
-    opacity: 0.5,
+    backgroundColor: isDark ? '#2A3438' : '#DCE5E7',
+  },
+  submitBtnTextDisabled: {
+    color: isDark ? '#9AA9AD' : '#5A6B70',
   },
   submitBtnText: {
     fontFamily: 'Urbanist-Bold', fontSize: 16,
