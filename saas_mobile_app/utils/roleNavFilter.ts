@@ -22,10 +22,10 @@ import { isRouteEnabled } from './moduleFilter';
  *    (layout.tsx:232-233, dashboard/page.tsx:39), so they keep full access.
  *  staff (+employee; mobile STAFF_ROLES maintenance_staff/technician/helper/cleaner)
  *    UnifiedDashboard.tsx:294 → StaffDashboard.tsx:70 tabs requests, visitors, rooms, diesel,
- *    electricity, water, stock, checklist, flow-map (handleTabChange :548-660).
+ *    electricity, water, stock, checklist (handleTabChange :548-660).
  *  mst (+maintenance)
  *    UnifiedDashboard.tsx:295 → MstDashboard.tsx:66 tabs requests, visitors, diesel, electricity,
- *    water, checklist, flow-map (handleTabChange :713-804). No rooms, no stock.
+ *    water, checklist (handleTabChange :713-804). No rooms, no stock.
  *  security (+security_guard, guard)
  *    UnifiedDashboard.tsx:296 → SecurityDashboard.tsx:30 tabs requests, checkinout, visitors, diesel,
  *    checklist, meeting_rooms (handleTabChange :318-433). `water` is NOT on web: kept because the

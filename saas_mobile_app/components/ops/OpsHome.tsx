@@ -26,7 +26,7 @@ import { useHrOrg, isGrievance, isPendingStatus } from './hrDesk';
 import { EMPTY_STOCK, EMPTY_ROOMS, EMPTY_VENDOR } from '@/hooks/useOpsDashboard';
 import { SwitchPropertySheet, CreateSheet, CreateAction } from './Sheets';
 import RaiseRequest from './RaiseRequest';
-import { roleLabel, useOpsMe, type OpsDashboardState } from '@/hooks/useOpsDashboard';
+import { roleLabel, useOpsMe, useOpsScopeRole, type OpsDashboardState } from '@/hooks/useOpsDashboard';
 import type { OpsProperty, Period } from './types';
 import { OPS_NAV_HEIGHT } from './OpsBottomNav';
 import Tap from '@/components/ui/Tap';
@@ -83,6 +83,8 @@ export default function OpsHome({
   // users.full_name / user_photo_url; designation = employee_profiles.designation via ops-home, auth metadata as fallback.
   const { profile } = useUserProfile() as any;
   const opsMe = useOpsMe();
+  const scopeRole = useOpsScopeRole();
+  const isOrgSuperAdmin = scopeRole === 'org_super_admin' || String(membership?.org_role || '').toLowerCase() === 'org_super_admin';
   const name = profile?.full_name || user?.full_name || user?.name || user?.email?.split('@')[0] || 'there';
   const photo = profile?.user_photo_url || user?.avatar || null;
   // Owner 2026-11-24: show the person's designation from their employee profile (employee_profiles.designation,
@@ -228,6 +230,7 @@ export default function OpsHome({
           onOpen={openHero}
           loading={isLoading}
           vendor={propertyMode ? data.vendor ?? EMPTY_VENDOR : undefined}
+          showPurchases={isOrgSuperAdmin}
         />
         </Animated.View>
 
@@ -315,7 +318,7 @@ export default function OpsHome({
         visible={ticketOpen}
         onClose={() => setTicketOpen(false)}
         organizationId={membership?.org_id ?? ''}
-        properties={properties.map((p) => ({ id: p.id, name: p.name }))}
+        properties={properties}
         initialPropertyId={selectedPropertyId}
         onCreated={() => refetch()}
       />

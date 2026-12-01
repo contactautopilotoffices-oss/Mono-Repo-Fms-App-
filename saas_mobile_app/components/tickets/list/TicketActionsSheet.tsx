@@ -45,8 +45,8 @@ export default function TicketActionsSheet({
       {!!title && <Text style={[styles.title, { color: textPrimary }]} numberOfLines={2}>{title}</Text>}
 
       <View style={{ marginTop: 12 }}>
-        <Row icon="open-outline" label="View details" color="#7CB9A8" onPress={onView} />
-        {canEdit && <Row icon="create-outline" label="Edit request" color="#3B82F6" onPress={onEdit} />}
+        <Row icon="open-outline" label="View details" color="#5A737A" onPress={onView} />
+        {canEdit && <Row icon="create-outline" label="Edit request" color="#708F96" onPress={onEdit} />}
         {canDelete && <Row icon="trash-outline" label="Delete request" color="#EF4444" onPress={onDelete} />}
       </View>
 

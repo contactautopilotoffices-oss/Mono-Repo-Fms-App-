@@ -56,6 +56,8 @@ export function PettyCashWidget({ p, onPress }: { p: PettyCashSummary; onPress: 
   const given = p.givenMonth ?? 0;
   const spent = p.spentMonth ?? 0;
   const used = p.utilisedPct ?? pct(spent, given);
+  const orgPending = p.orgToApprove ?? p.toApprove;
+  const orgAmt = p.orgToApproveAmount ?? p.toApproveAmount;
   return (
     <Tile onPress={onPress} icon={Wallet} tint="slate" title={p.limit ? 'Petty Cash Wallet' : 'Petty Cash Wallets'} testID="ops-widget-petty-cash">
       <CountUpText style={s.tileNum} text={p.available ? formatINR(p.balance) : NA} />
@@ -78,19 +80,27 @@ export function PettyCashWidget({ p, onPress }: { p: PettyCashSummary; onPress: 
       ) : null}
       <Hairline />
       <FootRow
-        left={`${p.toApprove} to approve`}
+        left={p.toApprove > 0 ? `${p.toApprove} on you` : '0 on you'}
         leftColor={p.toApprove > 0 ? OC.approveText : OC.textMuted}
-        right={p.toApprove > 0 ? formatINR(p.toApproveAmount, { compact: false }) : ''}
+        right={p.toApprove > 0 ? formatINR(p.toApproveAmount, { compact: false }) : orgPending > 0 ? `${orgPending} org (${formatINR(orgAmt)})` : ''}
+        rightColor={p.toApprove > 0 ? OC.textMuted : OC.approveText}
       />
     </Tile>
   );
 }
 
-/** PPM, half tile: this month's schedules done out of planned, then the overdue backlog. */
+/** PPM, half tile: this month's schedules done out of planned, then this month's overdue + due today. */
 export function PpmWidget({ p, onPress }: { p: PpmSummary; onPress: () => void }) {
   const planned = p.monthPlanned ?? 0;
   const done = p.monthDone ?? 0;
   const monthPct = p.monthPct ?? pct(done, planned);
+  // 2026-12-01: on the first days of a month "0 overdue (mo) · 0 today" hid a backlog of hundreds of overdue
+  // schedules from earlier months. This month's overdue when there is any, else the older backlog; and the next
+  // 7 days when nothing is due today.
+  const monthOver = p.monthOverdue ?? 0;
+  const overdueShown = monthOver > 0 ? monthOver : p.overdue;
+  const overdueLabel = monthOver > 0 ? `${monthOver} overdue (mo)` : p.overdue > 0 ? `${p.overdue} overdue` : '0 overdue';
+  const rightLabel = p.dueToday > 0 ? `${p.dueToday} today` : `${p.next7 ?? 0} next 7d`;
   return (
     <Tile onPress={onPress} icon={Wrench} tint="orange" title="PPM · this month" testID="ops-widget-ppm">
       <View style={s.numRow}>
@@ -100,7 +110,7 @@ export function PpmWidget({ p, onPress }: { p: PpmSummary; onPress: () => void }
       <Text style={s.sub}>{p.available ? `done · ${monthPct}%` : 'No schedule'}</Text>
       <OBar value={monthPct} color={OC.ppm} style={{ marginTop: 10 }} />
       <Hairline />
-      <FootRow left={`${p.overdue} overdue`} leftColor={p.overdue > 0 ? OC.errorText : OC.successText} right={`${p.dueToday} today`} />
+      <FootRow left={overdueLabel} leftColor={overdueShown > 0 ? OC.errorText : OC.successText} right={rightLabel} />
     </Tile>
   );
 }
@@ -108,6 +118,9 @@ export function PpmWidget({ p, onPress }: { p: PpmSummary; onPress: () => void }
 /** Attendance, half tile: who is on site right now as per the roster (not check-ins). */
 export function AttendanceWidget({ a, onPress }: { a: AttendanceSummary; onPress: () => void }) {
   const cov = pct(a.present, a.total);
+  const ended = a.ended ?? 0;
+  const rest = Math.max(0, a.total - a.present - (a.later ?? 0));
+  const extraLabel = ended > 0 ? ` · ${ended} ended` : rest > 0 ? ` · ${rest} flex` : '';
   return (
     <Tile onPress={onPress} icon={UserRound} tint="green" title="On site now" testID="ops-widget-attendance">
       <View style={s.numRow}>
@@ -115,15 +128,14 @@ export function AttendanceWidget({ a, onPress }: { a: AttendanceSummary; onPress
         {a.available ? <Text style={s.numSub}> / {a.total}</Text> : null}
       </View>
       <Text style={s.sub} numberOfLines={1}>
-        {a.available ? `on shift as per roster${a.nowTime ? ` · ${a.nowTime}` : ''}` : 'No roster today'}
+        {a.available ? `on shift as per roster${a.nowTime ? ` · ${a.nowTime}` : ''}` : 'Roster not entered for today'}
       </Text>
       <OBar value={cov} color={OC.success} style={{ marginTop: 10 }} />
       <Hairline />
       <FootRow
-        // Half tile: "19 later · 41 en…" was cut next to "off / leave" (2026-11-24), so the right side is just "off".
-        left={`${a.later ?? 0} later${a.ended ? ` · ${a.ended} ended` : ''}`}
+        left={`${a.later ?? 0} later${extraLabel}`}
         leftColor={OC.warningText}
-        right={`${a.off ?? 0} off`}
+        right={`${a.off ?? 0} off / leave`}
       />
     </Tile>
   );
@@ -133,7 +145,8 @@ export function AttendanceWidget({ a, onPress }: { a: AttendanceSummary; onPress
 export function MaterialWidget({ m, onPress }: { m: MaterialSummary; onPress: () => void }) {
   const toOrder = m.approved ?? 0;
   const ordered = m.ordered ?? 0;
-  const open = m.open ?? m.needQuote + m.waiting + toOrder + ordered;
+  const decide = m.waiting ?? 0;
+  const open = m.open ?? m.needQuote + decide + toOrder + ordered;
   const old = m.oldestDays ?? 0;
   return (
     <Tile onPress={onPress} icon={Package} tint="purple" title="Material requests" testID="ops-widget-material">
@@ -150,12 +163,11 @@ export function MaterialWidget({ m, onPress }: { m: MaterialSummary; onPress: ()
         ]}
       />
       <View style={s.miniRow}>
-        {/* Owner 2026-11-24: "Quote" read as "quotes received"; these still need a quotation. */}
         <Text style={s.mini}>Need quote <Text style={s.miniValue}>{m.needQuote}</Text></Text>
-        {/* Owner 2026-11-24: no "Decide" on the tile. */}
         <Text style={s.mini}>To order <Text style={s.miniValue}>{toOrder}</Text></Text>
       </View>
       <View style={[s.miniRow, { marginTop: 4 }]}>
+        {/* Owner 2026-11-24: no "Decide" on the tile (still counted in the total). */}
         <Text style={s.mini}>Ordered <Text style={s.miniValue}>{ordered}</Text></Text>
       </View>
       <Hairline />
@@ -265,11 +277,11 @@ function Split({ label, value, color }: { label: string; value: number | string;
 
 function FootRow({ left, right, leftColor = OC.textMuted, rightColor = OC.textMuted }: { left: string; right: string; leftColor?: string; rightColor?: string }) {
   return (
-    <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-      <Text style={[s.foot, { color: leftColor, flexShrink: 1 }]} numberOfLines={1}>
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+      <Text style={[s.foot, { color: leftColor, flexShrink: 1 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
         {left}
       </Text>
-      <Text style={[s.foot, { color: rightColor }]} numberOfLines={1}>
+      <Text style={[s.foot, { color: rightColor, flexShrink: 0 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
         {right}
       </Text>
     </View>

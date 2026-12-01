@@ -62,7 +62,7 @@ export default function TicketEditModal({
                 <Text style={{ color: '#64748B', fontFamily: 'Urbanist-Bold', fontSize: 14 }}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.btn, { flex: 1.5, backgroundColor: '#7CB9A8', opacity: canSave ? 1 : 0.5 }]}
+                style={[styles.btn, { flex: 1.5, backgroundColor: '#5A737A', opacity: canSave ? 1 : 0.5 }]}
                 onPress={() => canSave && onSave(title.trim(), description.trim())}
                 disabled={!canSave}
               >

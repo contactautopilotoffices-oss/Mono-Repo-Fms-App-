@@ -5,6 +5,7 @@ export type Period = 'today' | 'month';
 export interface OpsProperty {
   id: string;
   name: string;
+  imageUrl?: string | null;
   code?: string | null;
   shortName: string; // chip label, e.g. "Tower A"
   initials: string; // "TA"
@@ -56,6 +57,7 @@ export interface MoneyRow {
   amount: number; // ₹
   qty: number; // kWh / litres / KL / POs
   qtyLabel: string; // "52.1K kWh", "14 POs"
+  valueLabel?: string | null; // "No tariff" / "Check tariff" when ₹ cannot be trusted
   highlight?: 'warn' | 'good' | null;
 }
 
@@ -69,10 +71,11 @@ export interface UtilitySummary {
   footnote?: string | null; // "Top consumer: BKC One · 31%"
   /** Electricity: money spent on readings so far this month (the bill is projected from it). */
   spentSoFar?: number | null;
-  /** Diesel / water: quantity used this month; diesel also litres added (refills). */
+  /** Diesel / water / electricity: quantity used this month; diesel also litres added (refills). */
   usedQty?: number | null;
   addedQty?: number | null;
   unit?: string | null;
+  unitLabel?: string | null;
 }
 
 export interface PurchasesSummary {
@@ -108,6 +111,9 @@ export interface PettyCashSummary {
   utilisedPct?: number;
   /** Bills / receipts uploaded and not yet checked. */
   billsToCheck?: number;
+  /** Org-wide pending petty cash requests (when different from what is assigned to the signed-in user). */
+  orgToApprove?: number;
+  orgToApproveAmount?: number;
   /** Single-property view (02_04): wallet limit, shown as "Left of ₹25,000" with a bar. */
   limit?: number | null;
 }
@@ -117,6 +123,8 @@ export interface PpmSummary {
   dueToday: number;
   compliancePct: number;
   overdue: number;
+  /** Overdue schedules planned in the current month (pending only, excludes postponed/skipped/cancelled). */
+  monthOverdue?: number;
   next7: number;
   /** This month: schedules planned, done, and done / planned. */
   monthPlanned?: number;

@@ -102,7 +102,7 @@ const FILTER_TABS: { key: StatusFilter; label: string }[] = [
 
 // Status buckets shared by the list filter and the tab counts. Values match the
 // web app (`waitlist`, not `wait_list`). Pending validation is its own tab, as on web.
-const OPEN_STATUSES = ['open', 'assigned', 'in_progress', 'waitlist', 'blocked'];
+const OPEN_STATUSES = ['open', 'assigned', 'in_progress', 'waitlist', 'blocked', 'paused', 'work_started'];
 const CLOSED_STATUSES = ['completed', 'resolved', 'closed'];
 
 /** Same rule as the web `slaBreached=true` filter: past deadline or flagged, not paused, and still active. */
@@ -238,6 +238,8 @@ interface Ticket {
   photo_before_url?: string | null;
   internal?: boolean | null;
   raised_by?: string | null;
+  assigned_to?: string | null;
+  work_started_at?: string | null;
   resolved_at?: string | null;
   sla_deadline?: string | null;
   sla_breached?: boolean | null;
@@ -245,9 +247,14 @@ interface Ticket {
   sla_pause_reason?: string | null;
   needs_vendor_procurement?: boolean | null;
   floor_number?: number | string | null;
-  property?: { name: string | null } | null;
+  property?: { name: string | null; ticketValidation?: { is_enabled: boolean | null }[] } | null;
   ticket_escalation_logs?: TicketEscalationLog[];
   material_requests?: { id: string; status: string }[];
+}
+
+function isTicketValidationEnabled(ticket: Ticket) {
+  const features = ticket.property?.ticketValidation;
+  return features?.length === 1 ? features[0].is_enabled === true : true;
 }
 
 const PAGE_SIZE = 20;
@@ -334,6 +341,12 @@ function TicketsScreen({ embeddedPropertyId, onBack }: { embeddedPropertyId?: st
   const hasActiveFilters = categoryFilter !== 'all' || searchQuery.trim() !== '' || sortBy !== 'newest' || raisedByFilter !== 'all' || assignedToFilter !== 'all' || floorFilter !== 'all';
 
   const isValidProperty = Boolean(propertyId && propertyId !== 'undefined' && propertyId !== 'null');
+  const propertyLabel = useMemo(() => {
+    if (!isValidProperty) return '';
+    if (propertyId === 'all') return 'All properties';
+    const raw = (membership?.properties ?? []).find((p: any) => p.id === propertyId)?.name ?? '';
+    return String(raw).replace(/[\s,]+$/, '');
+  }, [isValidProperty, propertyId, membership?.properties]);
 
   // Client-side hint for which card actions to offer; the server re-checks both.
   const permissionCtx = useMemo<TicketPermissionContext>(() => ({
@@ -492,13 +505,15 @@ function TicketsScreen({ embeddedPropertyId, onBack }: { embeddedPropertyId?: st
       queryFilters.push({ op: 'or', expression: `title.ilike.*${q}*,ticket_number.ilike.*${q}*,description.ilike.*${q}*` });
     }
 
+    // Filter only the embedded settings so tickets without a setting still use the default.
+    queryFilters.push({ op: 'eq', column: 'property.ticketValidation.feature_key', value: 'ticket_validation' });
     return {
       table: 'tickets',
       action: 'select',
       select: `id, title, description, status, priority, ticket_number, created_at, updated_at,
                property_id, organization_id, photo_before_url, internal, raised_by, assigned_to,
-               resolved_at, sla_deadline, sla_breached, sla_paused, sla_pause_reason, needs_vendor_procurement, floor_number,
-               property:properties(name),
+               work_started_at, resolved_at, sla_deadline, sla_breached, sla_paused, sla_pause_reason, needs_vendor_procurement, floor_number,
+               property:properties(name, ticketValidation:property_features(is_enabled)),
                skill_group:skill_groups${categoryInner}(name, code),
                assignee:users!assigned_to(id, full_name, user_photo_url),
                creator:users!raised_by(id, full_name, user_photo_url, property_memberships!property_memberships_user_id_fkey(role, property_id)),
@@ -628,6 +643,7 @@ const listKey = [
     String(floorFilter),
     ticketTypeFilter,
     ticketTypeFilter === 'client_raised' ? tenantUserIds.join(',') : '',
+    'progress',
   ];
 const { data, isLoading, isFetching, isError, error, isPlaceholderData, refetch } = useServerQuery(
   listKey,
@@ -741,9 +757,12 @@ const displayedTickets = useMemo(() => {
       if (!t?.id) continue;
       const key = queryKeys.property.ticketDetail(t.id);
       const existing: any = queryClient.getQueryData(key);
+      const validationEnabled = isTicketValidationEnabled(t);
 
       if (existing?.ticket && !existing.__seed) {
-        if (t.updated_at && existing.ticket.updated_at && t.updated_at !== existing.ticket.updated_at) {
+        const ticketChanged = t.updated_at && existing.ticket.updated_at && t.updated_at !== existing.ticket.updated_at;
+        const validationChanged = t.property?.ticketValidation != null && existing.validationEnabled !== validationEnabled;
+        if (ticketChanged || validationChanged) {
           const state = queryClient.getQueryState(key);
           if (state && !state.isInvalidated) {
             queryClient.invalidateQueries({ queryKey: key, exact: true, refetchType: 'none' });
@@ -754,6 +773,8 @@ const displayedTickets = useMemo(() => {
       // Refresh an existing seed only when the row actually changed.
       if (
         existing?.__seed &&
+        existing.validationEnabled === validationEnabled &&
+        existing.ticket?.work_started_at === t.work_started_at &&
         (existing.ticket === t || (t.updated_at && existing.ticket?.updated_at === t.updated_at && existing.ticket?.status === t.status))
       ) continue;
 
@@ -766,7 +787,7 @@ const displayedTickets = useMemo(() => {
           comments: [],
           activities: [],
           escalationLogs: [],
-          validationEnabled: false,
+          validationEnabled,
           userNameMap: {},
           availableMSTs: [],
           procurementRequests: [],
@@ -982,6 +1003,9 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
       <TicketRow
         title={item.title}
         status={item.status}
+        validationEnabled={isTicketValidationEnabled(item)}
+        assigned={!!(item.assigned_to || item.assignee)}
+        workStartedAt={item.work_started_at}
         priority={item.priority ?? 'medium'}
         ticketNumber={formatTicketNumber(item)}
         createdAt={item.created_at}
@@ -1033,7 +1057,11 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
             <View style={{ flex: 1, marginLeft: 12 }}>
               <Text style={tl.title}>{isNeedsAttentionMode ? 'Needs attention' : 'Tickets'}</Text>
               <Text style={tl.sub} numberOfLines={1}>
-                {isNeedsAttentionMode ? 'Critical, tenant & stale tickets' : countsReady ? `${statusCounts[statusFilter] ?? 0} ${statusFilter === 'all' ? 'requests' : (FILTER_TABS.find((t) => t.key === statusFilter)?.label ?? '').toLowerCase()}${statusCounts.sla ? ` · ${statusCounts.sla} past SLA` : ''}` : 'Loading counts…'}
+                {isNeedsAttentionMode
+                  ? `${propertyLabel ? `${propertyLabel} · ` : ''}Critical, tenant & stale tickets`
+                  : countsReady
+                    ? `${propertyLabel ? `${propertyLabel} · ` : ''}${statusCounts[statusFilter] ?? 0} ${statusFilter === 'all' ? 'requests' : (FILTER_TABS.find((t) => t.key === statusFilter)?.label ?? '').toLowerCase()}${statusCounts.sla ? ` · ${statusCounts.sla} past SLA` : ''}`
+                    : `${propertyLabel ? `${propertyLabel} · ` : ''}Loading counts…`}
               </Text>
             </View>
             <Pressable onPress={() => setShowCreateModal(true)} style={[tl.round, { backgroundColor: OC.navy }]} accessibilityLabel="Raise a request">
@@ -1178,7 +1206,7 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
               pointerEvents="none"
               style={[styles.updatingPill, { backgroundColor: cardBg, borderColor }]}
             >
-              <ActivityIndicator size="small" color="#7CB9A8" />
+              <ActivityIndicator size="small" color={OC.primaryDark} />
               <Text style={[styles.updatingText, { color: textSecondary }]}>Updating…</Text>
             </Animated.View>
           )}
@@ -1198,8 +1226,8 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                 // already on it.
                 refreshing={isRefreshing}
                 onRefresh={onRefresh}
-                tintColor="#7CB9A8"
-                colors={['#7CB9A8']}
+                tintColor={OC.primary}
+                colors={[OC.primaryDark]}
                 progressBackgroundColor={isDark ? '#1E2633' : '#FFFFFF'}
               />
             }
@@ -1208,7 +1236,7 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
             ListFooterComponent={
               loadingMore ? (
                 <View style={styles.loadingMore}>
-                  <ActivityIndicator size="small" color="#7CB9A8" />
+                  <ActivityIndicator size="small" color={OC.primaryDark} />
                 </View>
               ) : hasMore ? (
                 <TouchableOpacity style={styles.loadMoreBtn} onPress={loadMore}>
@@ -1318,16 +1346,16 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                           style={{
                             paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20,
                             backgroundColor: categoryFilter === cat.value
-                              ? (isDark ? 'rgba(124,185,168,0.2)' : '#1D4E56')
+                              ? (isDark ? 'rgba(112,143,150,0.2)' : OC.primaryDark)
                               : (isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9'),
                             borderWidth: 1,
-                            borderColor: categoryFilter === cat.value ? '#1D4E56' : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
+                            borderColor: categoryFilter === cat.value ? OC.primaryDark : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
                           }}
                           onPress={() => setCategoryFilter(cat.value)}
                         >
                           <Text style={{
                             fontFamily: categoryFilter === cat.value ? 'Urbanist-Bold' : 'Urbanist-Medium', fontSize: 12,
-                            color: categoryFilter === cat.value ? (isDark ? '#7CB9A8' : '#FFFFFF') : textSecondary
+                            color: categoryFilter === cat.value ? (isDark ? OC.primaryLight : '#FFFFFF') : textSecondary
                           }}>
                             {cat.label}
                           </Text>
@@ -1346,16 +1374,16 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                           style={{
                             paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20,
                             backgroundColor: sortBy === opt.value
-                              ? (isDark ? 'rgba(59,130,246,0.2)' : '#1D4E56')
+                              ? (isDark ? 'rgba(112,143,150,0.2)' : OC.primaryDark)
                               : (isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9'),
                             borderWidth: 1,
-                            borderColor: sortBy === opt.value ? '#1D4E56' : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
+                            borderColor: sortBy === opt.value ? OC.primaryDark : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
                           }}
                           onPress={() => setSortBy(opt.value)}
                         >
                           <Text style={{
                             fontFamily: sortBy === opt.value ? 'Urbanist-Bold' : 'Urbanist-Medium', fontSize: 12,
-                            color: sortBy === opt.value ? (isDark ? '#3B82F6' : '#FFFFFF') : textSecondary
+                            color: sortBy === opt.value ? (isDark ? OC.primaryLight : '#FFFFFF') : textSecondary
                           }}>
                             {opt.label}
                           </Text>
@@ -1374,16 +1402,16 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                           style={{
                             paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20,
                             backgroundColor: materialFilter === opt.key
-                              ? (isDark ? 'rgba(139,92,246,0.2)' : '#1D4E56')
+                              ? (isDark ? 'rgba(112,143,150,0.2)' : OC.primaryDark)
                               : (isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9'),
                             borderWidth: 1,
-                            borderColor: materialFilter === opt.key ? '#1D4E56' : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
+                            borderColor: materialFilter === opt.key ? OC.primaryDark : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
                           }}
                           onPress={() => setMaterialFilter(opt.key)}
                         >
                           <Text style={{
                             fontFamily: materialFilter === opt.key ? 'Urbanist-Bold' : 'Urbanist-Medium', fontSize: 12,
-                            color: materialFilter === opt.key ? (isDark ? '#8B5CF6' : '#FFFFFF') : textSecondary
+                            color: materialFilter === opt.key ? (isDark ? OC.primaryLight : '#FFFFFF') : textSecondary
                           }}>
                             {opt.label}
                           </Text>
@@ -1406,19 +1434,19 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                                 flexDirection: 'row', alignItems: 'center', gap: 4,
                                 paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20,
                                 backgroundColor: active
-                                  ? (isDark ? 'rgba(124,185,168,0.2)' : '#1D4E56')
+                                  ? (isDark ? 'rgba(112,143,150,0.2)' : OC.primaryDark)
                                   : (isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9'),
                                 borderWidth: 1,
-                                borderColor: active ? '#1D4E56' : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
+                                borderColor: active ? OC.primaryDark : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
                               }}
                               onPress={() => setFloorFilter(opt.key)}
                             >
                               {opt.key !== 'all' && (
-                                <Ionicons name="business-outline" size={12} color={active ? (isDark ? '#7CB9A8' : '#FFFFFF') : textSecondary} />
+                                <Ionicons name="business-outline" size={12} color={active ? (isDark ? OC.primaryLight : '#FFFFFF') : textSecondary} />
                               )}
                               <Text style={{
                                 fontFamily: active ? 'Urbanist-Bold' : 'Urbanist-Medium', fontSize: 12,
-                                color: active ? (isDark ? '#7CB9A8' : '#FFFFFF') : textSecondary
+                                color: active ? (isDark ? OC.primaryLight : '#FFFFFF') : textSecondary
                               }}>
                                 {opt.label}
                               </Text>
@@ -1438,16 +1466,16 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                           style={{
                             paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20,
                             backgroundColor: raisedByFilter === 'all'
-                              ? (isDark ? 'rgba(124,185,168,0.2)' : '#1D4E56')
+                              ? (isDark ? 'rgba(112,143,150,0.2)' : OC.primaryDark)
                               : (isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9'),
                             borderWidth: 1,
-                            borderColor: raisedByFilter === 'all' ? '#1D4E56' : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
+                            borderColor: raisedByFilter === 'all' ? OC.primaryDark : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
                           }}
                           onPress={() => setRaisedByFilter('all')}
                         >
                           <Text style={{
                             fontFamily: raisedByFilter === 'all' ? 'Urbanist-Bold' : 'Urbanist-Medium', fontSize: 12,
-                            color: raisedByFilter === 'all' ? (isDark ? '#7CB9A8' : '#FFFFFF') : textSecondary
+                            color: raisedByFilter === 'all' ? (isDark ? OC.primaryLight : '#FFFFFF') : textSecondary
                           }}>All</Text>
                         </TouchableOpacity>
                         {allUsers.map(u => (
@@ -1456,16 +1484,16 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                             style={{
                               paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20,
                               backgroundColor: raisedByFilter === u.id
-                                ? (isDark ? 'rgba(124,185,168,0.2)' : '#1D4E56')
+                                ? (isDark ? 'rgba(112,143,150,0.2)' : OC.primaryDark)
                                 : (isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9'),
                               borderWidth: 1,
-                              borderColor: raisedByFilter === u.id ? '#1D4E56' : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
+                              borderColor: raisedByFilter === u.id ? OC.primaryDark : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
                             }}
                             onPress={() => setRaisedByFilter(u.id)}
                           >
                             <Text style={{
                               fontFamily: raisedByFilter === u.id ? 'Urbanist-Bold' : 'Urbanist-Medium', fontSize: 12,
-                              color: raisedByFilter === u.id ? (isDark ? '#7CB9A8' : '#FFFFFF') : textSecondary
+                              color: raisedByFilter === u.id ? (isDark ? OC.primaryLight : '#FFFFFF') : textSecondary
                             }}>{u.full_name}</Text>
                           </TouchableOpacity>
                         ))}
@@ -1482,16 +1510,16 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                           style={{
                             paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20,
                             backgroundColor: assignedToFilter === 'all'
-                              ? (isDark ? 'rgba(124,185,168,0.2)' : '#1D4E56')
+                              ? (isDark ? 'rgba(112,143,150,0.2)' : OC.primaryDark)
                               : (isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9'),
                             borderWidth: 1,
-                            borderColor: assignedToFilter === 'all' ? '#1D4E56' : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
+                            borderColor: assignedToFilter === 'all' ? OC.primaryDark : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
                           }}
                           onPress={() => setAssignedToFilter('all')}
                         >
                           <Text style={{
                             fontFamily: assignedToFilter === 'all' ? 'Urbanist-Bold' : 'Urbanist-Medium', fontSize: 12,
-                            color: assignedToFilter === 'all' ? (isDark ? '#7CB9A8' : '#FFFFFF') : textSecondary
+                            color: assignedToFilter === 'all' ? (isDark ? OC.primaryLight : '#FFFFFF') : textSecondary
                           }}>All</Text>
                         </TouchableOpacity>
                         {allUsers.map(u => (
@@ -1500,16 +1528,16 @@ const showUpdating = !!isPlaceholderData && isFetching && !isRefreshing && !load
                             style={{
                               paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20,
                               backgroundColor: assignedToFilter === u.id
-                                ? (isDark ? 'rgba(124,185,168,0.2)' : '#1D4E56')
+                                ? (isDark ? 'rgba(112,143,150,0.2)' : OC.primaryDark)
                                 : (isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9'),
                               borderWidth: 1,
-                              borderColor: assignedToFilter === u.id ? '#1D4E56' : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
+                              borderColor: assignedToFilter === u.id ? OC.primaryDark : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
                             }}
                             onPress={() => setAssignedToFilter(u.id)}
                           >
                             <Text style={{
                               fontFamily: assignedToFilter === u.id ? 'Urbanist-Bold' : 'Urbanist-Medium', fontSize: 12,
-                              color: assignedToFilter === u.id ? (isDark ? '#7CB9A8' : '#FFFFFF') : textSecondary
+                              color: assignedToFilter === u.id ? (isDark ? OC.primaryLight : '#FFFFFF') : textSecondary
                             }}>{u.full_name}</Text>
                           </TouchableOpacity>
                         ))}
@@ -1724,7 +1752,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     alignSelf: 'center',
     paddingHorizontal: 24,
     paddingVertical: 10,
-    backgroundColor: '#7CB9A8',
+    backgroundColor: OC.primaryDark,
     borderRadius: 20,
   },
   loadMoreBtnText: {
@@ -1750,7 +1778,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   emptyCreateBtn: {
     paddingHorizontal: 24,
     paddingVertical: 12,
-    backgroundColor: '#7CB9A8',
+    backgroundColor: OC.primaryDark,
     borderRadius: 12,
   },
   emptyCreateBtnText: {
@@ -1764,7 +1792,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: '#7CB9A8',
+    backgroundColor: OC.primaryDark,
     justifyContent: 'center',
     alignItems: 'center',
     shadowColor: '#000',

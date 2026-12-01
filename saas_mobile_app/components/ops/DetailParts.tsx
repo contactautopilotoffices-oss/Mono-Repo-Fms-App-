@@ -187,7 +187,7 @@ export function SectionHead({ title, right, onRight }: { title: string; right?: 
   );
 }
 
-export function Initials({ name, size = 40, color = '#8FA6AC' }: { name: string; size?: number; color?: string }) {
+export function Initials({ name, size = 40, color = OC.primaryDark }: { name: string; size?: number; color?: string }) {
   const ini = name
     .split(/[\s,]+/)
     .filter((w) => /[A-Za-z0-9]/.test(w[0] ?? ''))
@@ -484,12 +484,12 @@ export const lateTone = (days: number) =>
 
 const d = StyleSheet.create({
   kindLabel: { flex: 1, marginLeft: 10, fontFamily: OF.display, fontSize: 11, letterSpacing: 0.6 },
-  dark: { borderRadius: 24, padding: 18, overflow: 'hidden' },
+  dark: { borderRadius: 28, padding: 18, overflow: 'hidden' },
   ringOuter: { position: 'absolute', right: -50, top: -50, width: 220, height: 220, borderRadius: 110, borderWidth: 26, borderColor: 'rgba(255,255,255,0.06)' },
-  ringInner: { position: 'absolute', right: -6, top: -6, width: 132, height: 132, borderRadius: 66, backgroundColor: 'rgba(0,0,0,0.12)' },
+  ringInner: { position: 'absolute', right: -6, top: -6, width: 132, height: 132, borderRadius: 66, backgroundColor: 'rgba(0,0,0,0.18)' },
   darkTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   darkLabel: { fontFamily: OF.body, fontSize: 13, color: OC.heroMuted },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: OR.pill, paddingHorizontal: 11, paddingVertical: 5 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(255,255,255,0.18)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)', borderRadius: OR.pill, paddingHorizontal: 11, paddingVertical: 5 },
   chipText: { fontFamily: OF.displayMedium, fontSize: 12, color: '#fff' },
   bigRow: { flexDirection: 'row', alignItems: 'flex-end', marginTop: 12 },
   big: { fontFamily: OF.display, fontSize: 34, lineHeight: 40, color: '#fff' },
@@ -499,7 +499,7 @@ const d = StyleSheet.create({
   colValue: { fontFamily: OF.display, fontSize: 20, marginTop: 2 },
   box: { flex: 1, backgroundColor: 'rgba(255,255,255,0.07)', borderRadius: 14, padding: 12 },
   axis: { fontFamily: OF.body, fontSize: 11, color: OC.heroMuted },
-  group: { backgroundColor: '#fff', borderRadius: 22, ...shadowCard },
+  group: { backgroundColor: '#fff', borderRadius: 22, borderWidth: 1, borderColor: '#DCE5E9', ...shadowCard },
   sep: { borderTopWidth: 1, borderTopColor: OC.hairline, marginHorizontal: 14 },
   secRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: -4 },
   secTitle: { fontFamily: OF.display, fontSize: 16, color: OC.text },

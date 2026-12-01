@@ -48,17 +48,15 @@ export default function OpsHeader({
     .slice(0, 2)
     .map((w) => w[0]?.toUpperCase())
     .join('');
-  // A long designation ("Forward Deployment Engineer") left no room and cut the date to "Tu…" (2026-11-24): the date
-  // is only added when it fits beside the title.
-  const sub = String(role || '').length > 18 ? role : [role, todayLabel()].filter(Boolean).join(' · ');
   const count = unread && unread > 0 ? (unread > 99 ? '99+' : String(unread)) : null;
+  const dateStr = todayLabel();
   return (
     <View style={s.row}>
       <Tap onPress={onAvatar} style={s.avatarWrap} accessibilityLabel="Profile" hitSlop={6}>
         {photoUrl ? (
           <Image source={{ uri: photoUrl }} style={s.avatar} contentFit="cover" />
         ) : (
-          <View style={[s.avatar, { backgroundColor: OC.primary, alignItems: 'center', justifyContent: 'center' }]}>
+          <View style={[s.avatar, { backgroundColor: OC.primaryDark, alignItems: 'center', justifyContent: 'center' }]}>
             <Text style={{ fontFamily: OF.display, color: '#fff', fontSize: 16 }}>{initials}</Text>
           </View>
         )}
@@ -68,9 +66,18 @@ export default function OpsHeader({
         <Text style={s.hey} numberOfLines={1} accessibilityRole="header">
           Hey, {firstName(name)}
         </Text>
-        <Text style={s.sub} numberOfLines={1}>
-          {sub}
-        </Text>
+        <View style={s.metaRow}>
+          {role ? (
+            <View style={s.rolePill}>
+              <Text style={s.roleText} numberOfLines={1}>
+                {role}
+              </Text>
+            </View>
+          ) : null}
+          <Text style={s.dateText} numberOfLines={1}>
+            {role ? `· ${dateStr}` : dateStr}
+          </Text>
+        </View>
       </View>
       <Tap onPress={onBell} style={[s.round, s.bell]} accessibilityLabel={count ? `Notifications, ${count} unread` : 'Notifications'} hitSlop={4}>
         <Bell size={20} color={OC.text} strokeWidth={2} />
@@ -93,7 +100,10 @@ const s = StyleSheet.create({
   avatar: { width: 46, height: 46, borderRadius: 23, borderWidth: 2, borderColor: '#fff' },
   online: { position: 'absolute', right: 0, bottom: 1, width: 12, height: 12, borderRadius: 6, backgroundColor: OC.success, borderWidth: 2, borderColor: '#fff' },
   hey: { fontFamily: OF.display, fontSize: 22, color: OC.text, lineHeight: 27 },
-  sub: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted, marginTop: 1 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', marginTop: 3, gap: 6 },
+  rolePill: { flexShrink: 1, backgroundColor: '#DCE6EA', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
+  roleText: { fontFamily: OF.body, fontSize: 11, color: OC.navy, lineHeight: 14 },
+  dateText: { fontFamily: OF.body, fontSize: 12, color: OC.textMuted, lineHeight: 15 },
   round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', marginLeft: 10 },
   bell: { backgroundColor: '#fff', ...shadowCard },
   plus: { backgroundColor: OC.navy },

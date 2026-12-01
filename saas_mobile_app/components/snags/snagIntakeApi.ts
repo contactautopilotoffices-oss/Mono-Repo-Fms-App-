@@ -6,7 +6,7 @@
  *   POST /api/tickets/bulk-import  (multipart)   → preview / import
  *   PATCH /api/tickets/:id/override              → move to another department
  *   POST /api/tickets/bulk-assign                → intelligent auto-assignment
- * Manual assignment to one MST uses the existing Flow Map routes (flowMapService).
+ *   POST /api/tickets/batch-assign               → manual assignment
  *
  * The phone can't parse .xlsx, so the file goes to the server for the preview and
  * again for the import (same as web, which re-uploads the File on confirm).
@@ -252,11 +252,35 @@ export async function overrideSkillGroup(ticketId: string, skillGroupCode: Skill
   }
 }
 
-/**
- * Assign the tickets to one MST / staff member through the existing Flow Map route
- * (port of web POST /api/tickets/batch-assign: same assignee checks, activity log and
- * notifications; the ticket takes the assignee's skill group). 100 per request.
- */
+export interface SnagAssignee {
+  id: string;
+  full_name: string | null;
+  team?: string | null;
+  is_checked_in?: boolean;
+  skill_group_id?: string | null;
+  skill_group_name?: string | null;
+}
+
+export async function getAssignmentCandidates(propertyId: string) {
+  const { data, error } = await serverApi.get<{
+    mstGroups?: { mst: SnagAssignee }[];
+    viewer?: { canAssign?: boolean };
+  }>('/api/tickets/flow', { property_id: propertyId });
+  if (error || !data) {
+    const message = error?.message.replace(/^Server error \d+:\s*/, '') ?? '';
+    throw new IntakeError(errorFromBody(message, "Couldn't load the team."));
+  }
+  // The route also returns existing assignees outside the active team without a skill_group_name field.
+  const candidates = (data.mstGroups ?? []).map(({ mst }) => mst)
+    .filter((member) => !!member?.id && 'skill_group_name' in member)
+    .sort((a, b) =>
+      Number(!!b.is_checked_in) - Number(!!a.is_checked_in) ||
+      (a.full_name ?? '').localeCompare(b.full_name ?? '')
+    );
+  return { candidates, canAssign: data.viewer?.canAssign === true };
+}
+
+/** Assign up to 100 tickets per request using the assignee's skill group. */
 export async function assignToMember(
   ticketIds: string[],
   memberId: string,

@@ -54,9 +54,9 @@ export default function TechDashboard({ propertyId }: TechDashboardProps) {
   const canSwitchProperty = (membership?.properties?.length ?? 0) > 1;
 
   // Fetch tickets for summary
-  const { data: ticketsData, isLoading: isTicketsLoading, refetch: refetchTickets } = useServerQuery({
-    queryKey: ['tech-dashboard-tickets', propertyId],
-    queryFn: async () => {
+  const { data: ticketsData, isLoading: isTicketsLoading, refetch: refetchTickets } = useServerQuery(
+    ['tech-dashboard-tickets', propertyId],
+    async () => {
       try {
         const res = await serverApi.get<{ tickets: any[] }>(`/api/tickets?propertyId=${encodeURIComponent(propertyId)}&limit=10`);
         return res.data?.tickets || [];
@@ -64,8 +64,8 @@ export default function TechDashboard({ propertyId }: TechDashboardProps) {
         return [];
       }
     },
-    staleTime: 60000,
-  });
+    { staleTime: 60000 },
+  );
 
   const tickets = ticketsData || [];
   const openCount = tickets.filter((t: any) => t.status === 'open' || t.status === 'pending').length;
@@ -366,6 +366,9 @@ export default function TechDashboard({ propertyId }: TechDashboardProps) {
             <View style={styles.ticketsList}>
               {tickets.slice(0, 4).map((ticket: any) => {
                 const isDone = ticket.status === 'resolved' || ticket.status === 'closed';
+                const categoryLabel = ticket.category && typeof ticket.category === 'object'
+                  ? ticket.category.name || ticket.category.code || ticket.category.id
+                  : ticket.category;
                 return (
                   <TouchableOpacity
                     key={ticket.id}
@@ -387,9 +390,9 @@ export default function TechDashboard({ propertyId }: TechDashboardProps) {
                       <Text style={[styles.ticketTitle, { color: tp.text }]} numberOfLines={1}>
                         {ticket.title || ticket.issue_description || 'Maintenance Request'}
                       </Text>
-                      {ticket.category && (
+                      {categoryLabel && (
                         <Text style={[styles.ticketMeta, { color: tp.subtext }]}>
-                          Category: {ticket.category}
+                          Category: {categoryLabel}
                         </Text>
                       )}
                     </View>

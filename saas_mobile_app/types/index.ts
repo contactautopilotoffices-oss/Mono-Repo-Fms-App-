@@ -180,21 +180,6 @@ export interface Attachment {
   createdAt: string;
 }
 
-// ===== KANBAN / FLOW MAP TYPES =====
-export interface KanbanColumn {
-  id: string;
-  title: string;
-  status: TicketStatus;
-  tickets: Ticket[];
-  order: number;
-  wipLimit?: number;
-}
-
-export interface FlowMapData {
-  columns: KanbanColumn[];
-  lastUpdated: string;
-}
-
 // ===== VISITOR / VMS TYPES =====
 export interface Visitor {
   id: string;

@@ -8,31 +8,36 @@
  *     (a live preview comes from utils/ticketing/classifyTicket while typing);
  *   - property chooser when the caller can raise for several properties;
  *   - @mention of property staff tags (assigns) that person;
- *   - one "before" photo or video, uploaded after the ticket exists;
+ *   - one before photo and one before video, uploaded after the ticket exists;
  *   - Internal switch unless the caller cannot create internal tickets (ticketAccess);
  *   - Mark Critical only for ops / org super admins (canMarkTicketCritical);
- *   - Enhance rewrites the text with AI; Voice dictates (hidden while expo-av is not in the build).
+ *   - Fix grammar corrects wording; Voice is available on builds with expo-av.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, TextInput, Pressable, ScrollView, Modal, StyleSheet, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
+import type { AudioPlayer } from 'expo-audio';
 import { requireOptionalNativeModule } from 'expo-modules-core';
-import { X, ImagePlus, Sparkles, Mic, Square, EyeOff, TriangleAlert, AtSign, Brain, Check, Video, Building2 } from 'lucide-react-native';
+import { X, ImagePlus, Sparkles, Mic, Square, EyeOff, TriangleAlert, AtSign, Brain, Check, Video, Building2, Search, ChevronDown } from 'lucide-react-native';
+import Animated, { interpolateColor, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useAuth } from '@/context';
 import { useRouter } from 'expo-router';
-import { createTicket, uploadTicketMedia, fetchUsersList } from '@/utils/api/mobileApi';
+import { createTicket, fetchUsersList } from '@/utils/api/mobileApi';
 import MediaCaptureModal, { MediaFile } from '@/components/shared/MediaCaptureModal';
 import { cannotCreateInternalTicket, canMarkTicketCritical } from '@/components/tickets/ticketAccess';
 import { enhancePrompt } from '@/utils/ai/promptEnhancer';
 import { startRecording, stopRecording, transcribeAudio } from '@/utils/ai/voiceTranscription';
-import { compressImage } from '@/utils/mediaUtils';
+import { uploadBeforeMedia } from '@/utils/ticketing/beforeMedia';
 import { classifyTicket, getSkillGroupDisplayName, getIssueCodeDisplayName, ClassificationResult } from '@/utils/ticketing/classifyTicket';
-import { toast } from '@/lib/toast';
 import { friendlyError } from '@/lib/errors';
+import { resolveStorageUrl } from '@/lib/storageUrl';
+import { queryClient } from '@/utils/queryClient';
+import { queryKeys } from '@/utils/queryKeys';
 import { OC, OF, OR, TINT, shadowCard } from './theme';
 import { FilterChip } from './primitives';
+import type { OpsProperty } from './types';
 import Tap from '@/components/ui/Tap';
 
 // Same staff the mobile/web form lets you tag.
@@ -52,6 +57,23 @@ function suggestionsFor(text: string): string[] {
 
 // Voice uses expo-av; its native module is left out of this build (package.json expo.autolinking.exclude).
 const VOICE_AVAILABLE = !!requireOptionalNativeModule('ExponentAV');
+const INTERNAL_SWITCH_SOUND = require('../../assets/sounds/request-internal.wav');
+const CRITICAL_SWITCH_SOUND = require('../../assets/sounds/request-critical.wav');
+const SWITCH_OFF_COLOR = '#DCE3E8';
+
+const MEDIA_LABEL = { image: 'photo', video: 'video' } as const;
+type BeforeMedia = Partial<Record<MediaFile['type'], MediaFile>>;
+type CreatedRequest = {
+  id: string;
+  number: string | null;
+  propertyId: string;
+  ticket: any;
+  ai: ClassificationResult | null;
+  priority: string | null;
+  attachmentCount: number;
+  failedMedia: MediaFile[];
+  uploadingMedia: boolean;
+};
 
 export default function RaiseRequest({
   visible,
@@ -64,7 +86,7 @@ export default function RaiseRequest({
   visible: boolean;
   onClose: () => void;
   organizationId: string;
-  properties: { id: string; name: string }[];
+  properties: Pick<OpsProperty, 'id' | 'name' | 'imageUrl'>[];
   initialPropertyId?: string | null;
   onCreated?: (ticket: any) => void;
 }) {
@@ -75,13 +97,16 @@ export default function RaiseRequest({
   const [description, setDescription] = useState('');
   const [isInternal, setIsInternal] = useState(false);
   const [isCritical, setIsCritical] = useState(false);
-  const [media, setMedia] = useState<MediaFile | null>(null);
-  const [showMedia, setShowMedia] = useState(false);
+  const [beforeMedia, setBeforeMedia] = useState<BeforeMedia>({});
+  const [mediaPicker, setMediaPicker] = useState<MediaFile['type'] | null>(null);
+  const [showPropPicker, setShowPropPicker] = useState(false);
+  const [propQuery, setPropQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const [submissionPhase, setSubmissionPhase] = useState<'request' | 'media' | null>(null);
+  const submitting = submissionPhase !== null;
   const submittingRef = useRef(false);
   /** Figma 07: after a successful submit, show what was created (number + the AI's sorting) before closing. */
-  const [created, setCreated] = useState<{ id: string; number: string | null; propertyId: string; ai: ClassificationResult | null; priority: string | null } | null>(null);
+  const [created, setCreated] = useState<CreatedRequest | null>(null);
 
   const [classification, setClassification] = useState<ClassificationResult | null>(null);
   const [classifying, setClassifying] = useState(false);
@@ -92,6 +117,9 @@ export default function RaiseRequest({
   const [tagged, setTagged] = useState<{ id: string; full_name: string } | null>(null);
 
   const [enhancing, setEnhancing] = useState(false);
+  const [grammarNotice, setGrammarNotice] = useState<string | null>(null);
+  const [wordingUndo, setWordingUndo] = useState<string | null>(null);
+  const descriptionRevision = useRef(0);
   const [recording, setRecording] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
   const [seconds, setSeconds] = useState(0);
@@ -151,8 +179,15 @@ export default function RaiseRequest({
     [users, mentionQuery],
   );
 
-  const onText = (text: string) => {
+  const updateDescription = (text: React.SetStateAction<string>) => {
+    descriptionRevision.current += 1;
     setDescription(text);
+    setWordingUndo(null);
+    setGrammarNotice(null);
+  };
+
+  const onText = (text: string) => {
+    updateDescription(text);
     const at = text.lastIndexOf('@');
     const q = at >= 0 ? text.slice(at + 1) : null;
     setMentionQuery(!internalBlocked && q != null && !/[\s\n]/.test(q) ? q : null);
@@ -160,16 +195,17 @@ export default function RaiseRequest({
 
   const pickMention = (u: { id: string; full_name: string }) => {
     const at = description.lastIndexOf('@');
-    setDescription(`${description.slice(0, at)}@${u.full_name} `);
+    updateDescription(`${description.slice(0, at)}@${u.full_name} `);
     setTagged(u);
     setMentionQuery(null);
   };
 
   const reset = () => {
-    setDescription('');
+    updateDescription('');
     setIsInternal(false);
     setIsCritical(false);
-    setMedia(null);
+    setBeforeMedia({});
+    setMediaPicker(null);
     setClassification(null);
     setTagged(null);
     setMentionQuery(null);
@@ -188,18 +224,40 @@ export default function RaiseRequest({
   };
   const track = () => {
     const c = created;
+    if (!c?.id) return;
+
+    // Seed the detail cache before navigating. The ticket detail route can paint the
+    // new ticket immediately, then refresh the complete timeline in the background.
+    queryClient.setQueryData(queryKeys.property.ticketDetail(c.id), c.ticket ?? {
+      id: c.id,
+      ticket_number: c.number ?? '',
+      property_id: c.propertyId,
+    });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.property.ticketDetail(c.id), refetchType: 'none' });
+    void queryClient.invalidateQueries({ queryKey: ['tickets'], refetchType: 'none' });
     setCreated(null);
+    // Navigate first so closing the modal never exposes the dashboard for a frame.
+    router.push(`/property/${c.propertyId}/tickets/${c.id}` as any);
     onClose();
-    if (c?.id) router.push(`/property/${c.propertyId}/tickets/${c.id}` as any);
   };
 
   const enhance = async () => {
-    if (description.trim().length < 3) return;
+    if (enhancing || description.trim().length < 3) return;
+    const original = description;
+    const revision = descriptionRevision.current;
+    setGrammarNotice(null);
     setEnhancing(true);
     try {
-      const better = await enhancePrompt(description);
-      if (better) setDescription(better);
-      else setError('Enhance is not available right now.');
+      const better = await enhancePrompt(original);
+      if (descriptionRevision.current !== revision) return;
+      if (!better?.trim()) {
+        setGrammarNotice('Grammar correction is currently unavailable.');
+      } else if (better.trim() === original.trim()) {
+        setGrammarNotice('Wording already looks clear.');
+      } else {
+        updateDescription(better);
+        setWordingUndo(original);
+      }
     } finally {
       setEnhancing(false);
     }
@@ -214,7 +272,7 @@ export default function RaiseRequest({
       setSeconds(0);
       const text = uri ? await transcribeAudio(uri) : null;
       setTranscribing(false);
-      if (text) setDescription((d) => (d ? `${d} ${text}` : text));
+      if (text) updateDescription((d) => (d ? `${d} ${text}` : text));
       else setError('Could not understand the recording.');
       return;
     }
@@ -230,7 +288,7 @@ export default function RaiseRequest({
     if (!description.trim()) return setError('Describe the issue first.');
     if (!organizationId || !propertyId) return setError('Choose the property this is for.');
     submittingRef.current = true;
-    setSubmitting(true);
+    setSubmissionPhase('request');
     setError(null);
     try {
       const result = await createTicket({
@@ -242,42 +300,65 @@ export default function RaiseRequest({
         // Only an explicit "critical" is sent; otherwise the server uses the AI/category priority (as web).
         priority: showCritical && isCritical ? 'critical' : undefined,
         assignedTo: tagged?.id,
-      } as any);
-      if ((result as any).error) throw new Error((result as any).error);
-      const ticket = (result as any).ticket;
-      onCreated?.(ticket);
-      setCreated({ id: ticket?.id, number: ticket?.ticket_number ?? null, propertyId, ai: classification, priority: ticket?.priority ?? null });
-
-      // Before photo / video uploads in the background once the ticket exists (same as the existing form).
-      if (media && ticket?.id) {
-        const m = media;
-        (async () => {
-          try {
-            const uri = m.type === 'image' ? await compressImage(m.uri) : m.uri;
-            const up: any = await uploadTicketMedia(ticket.id, uri, 'before', m.type);
-            if (!up?.success) throw new Error(up?.error || 'Upload failed');
-          } catch {
-            toast.warning('Attachment not uploaded', `The request was raised, but the ${m.type === 'video' ? 'video' : 'photo'} could not be uploaded. Add it from the request's details.`);
-          }
-        })();
-      }
+      });
+      if (result.error || !result.ticket) throw new Error(result.error || "Couldn't confirm the request.");
+      const ticket = result.ticket;
+      const attachments = [beforeMedia.image, beforeMedia.video].filter((file): file is MediaFile => !!file);
+      setCreated({
+        id: ticket.id,
+        number: ticket.ticket_number ?? null,
+        propertyId,
+        ticket,
+        ai: classification,
+        priority: ticket.priority ?? null,
+        attachmentCount: attachments.length,
+        failedMedia: [],
+        uploadingMedia: attachments.length > 0,
+      });
       reset();
+      onCreated?.(ticket);
+
+      // Ticket creation is the critical action. Attachments continue in the
+      // background so the success card and Track request are instant.
+      if (attachments.length) {
+        void uploadBeforeMedia(ticket.id, attachments).then((failedMedia) => {
+          void queryClient.invalidateQueries({ queryKey: queryKeys.property.ticketDetail(ticket.id) });
+          // Only the ticket these files belong to (the user may have raised another one meanwhile).
+          setCreated((current) => current && current.id === ticket.id ? { ...current, failedMedia, uploadingMedia: false } : current);
+        });
+      }
     } catch (e) {
       setError(friendlyError(e, "Couldn't raise the request. Please try again."));
     } finally {
       submittingRef.current = false;
-      setSubmitting(false);
+      setSubmissionPhase(null);
     }
   };
 
-  const canSubmit = !!description.trim() && !!propertyId && !submitting;
+  const retryAttachments = async () => {
+    if (!created?.failedMedia.length || submittingRef.current) return;
+    submittingRef.current = true;
+    setSubmissionPhase('media');
+    setCreated({ ...created, uploadingMedia: true });
+    try {
+      const failedMedia = await uploadBeforeMedia(created.id, created.failedMedia);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.property.ticketDetail(created.id) });
+      const retriedId = created.id;
+      setCreated((current) => current && current.id === retriedId ? { ...current, failedMedia, uploadingMedia: false } : current);
+    } finally {
+      submittingRef.current = false;
+      setSubmissionPhase(null);
+    }
+  };
+
+  const canSubmit = !!description.trim() && !!propertyId && !submitting && !enhancing;
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={close} statusBarTranslucent>
       <View style={{ flex: 1, backgroundColor: OC.bg }}>
         <LinearGradient colors={[OC.bgTop, OC.bg]} style={StyleSheet.absoluteFill} />
         {created ? (
-          <View style={[ok.wrap, { paddingTop: insets.top + 60, paddingBottom: insets.bottom + 20 }]}>
+          <ScrollView contentContainerStyle={[ok.wrap, { paddingTop: insets.top + 40, paddingBottom: insets.bottom + 20 }]} showsVerticalScrollIndicator={false}>
             <View style={ok.ring1}>
               <View style={ok.ring2}>
                 <View style={ok.dot}>
@@ -287,6 +368,26 @@ export default function RaiseRequest({
             </View>
             <Text style={ok.title}>Request submitted!</Text>
             <Text style={ok.sub}>{created.number ? `${created.number} · the team has been notified` : 'The team has been notified'}</Text>
+            {created.uploadingMedia ? (
+              <View style={[s.error, ok.mediaStatus]}>
+                <ActivityIndicator size="small" color={OC.primary} />
+                <Text style={s.errorText}>Attaching before {created.attachmentCount === 2 ? 'photo and video' : 'media'}…</Text>
+              </View>
+            ) : created.failedMedia.length ? (
+              <View style={[s.error, ok.mediaStatus]}>
+                <TriangleAlert size={16} color={OC.errorText} />
+                <Text style={s.errorText}>
+                  {submitting ? 'Uploading attachments…' : `Couldn’t attach the before ${created.failedMedia.map((file) => MEDIA_LABEL[file.type]).join(' and ')}.`}
+                </Text>
+                {submitting ? <ActivityIndicator size="small" color={OC.errorText} /> : (
+                  <Tap onPress={retryAttachments} style={s.undo} accessibilityRole="button" accessibilityLabel="Retry before attachments">
+                    <Text style={s.undoText}>Retry</Text>
+                  </Tap>
+                )}
+              </View>
+            ) : created.attachmentCount > 0 ? (
+              <Text style={[ok.sub, ok.mediaStatus]}>{created.attachmentCount === 2 ? 'Before photo and video attached' : 'Before attachment added'}</Text>
+            ) : null}
             {created.ai ? (
               <LinearGradient colors={[OC.heroFrom, OC.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={ok.card}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -315,17 +416,18 @@ export default function RaiseRequest({
             ) : null}
             <View style={{ flex: 1 }} />
             <View style={ok.btns}>
-              <Tap onPress={() => setCreated(null)} style={[ok.btn, ok.btnGhost]}>
+              <Tap onPress={() => setCreated(null)} disabled={submitting} style={[ok.btn, ok.btnGhost]}>
                 <Text style={[ok.btnText, { color: OC.text }]}>Raise another</Text>
               </Tap>
-              <Tap onPress={track} style={ok.btn}>
+              <Tap onPress={track} disabled={submitting} style={ok.btn}>
                 <Text style={ok.btnText}>Track request</Text>
               </Tap>
             </View>
-          </View>
+          </ScrollView>
         ) : (
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
           <ScrollView
+            pointerEvents={submitting ? 'none' : 'auto'}
             contentContainerStyle={{ paddingTop: insets.top + 12, paddingHorizontal: 20, paddingBottom: 24, gap: 16 }}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
@@ -344,11 +446,28 @@ export default function RaiseRequest({
             {/* Property */}
             {properties.length > 1 ? (
               <View>
-                <Text style={s.label}>Property</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+                  <Text style={[s.label, { marginBottom: 0 }]}>Property</Text>
+                  {properties.length > 4 ? (
+                    <Tap onPress={() => { setPropQuery(''); setShowPropPicker(true); }} style={s.propAllBtn}>
+                      <Search size={13} color={OC.primaryDark} />
+                      <Text style={s.propAllText}>Choose from {properties.length}</Text>
+                      <ChevronDown size={13} color={OC.primaryDark} />
+                    </Tap>
+                  ) : null}
+                </View>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20 }}>
-                  {properties.map((p) => (
-                    <FilterChip key={p.id} label={p.name} icon={propertyId === p.id ? Building2 : undefined} active={propertyId === p.id} onPress={() => setPropertyId(p.id)} />
-                  ))}
+                  {[...properties]
+                    .sort((a, b) => (a.id === propertyId ? -1 : b.id === propertyId ? 1 : 0))
+                    .map((p) => (
+                      <FilterChip
+                        key={p.id}
+                        label={p.name}
+                        leading={<PropertyThumbnail imageUrl={p.imageUrl} compact />}
+                        active={propertyId === p.id}
+                        onPress={() => setPropertyId(p.id)}
+                      />
+                    ))}
                 </ScrollView>
               </View>
             ) : null}
@@ -365,12 +484,13 @@ export default function RaiseRequest({
                   multiline
                   textAlignVertical="top"
                   style={s.input}
+                  accessibilityLabel="Issue description"
                 />
 
                 {suggestions.length ? (
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={{ gap: 8 }}>
                     {suggestions.map((x) => (
-                      <Tap key={x} onPress={() => setDescription((d) => `${d.trimEnd()} ${x} `)} style={s.suggest}>
+                      <Tap key={x} onPress={() => updateDescription((d) => `${d.trimEnd()} ${x} `)} style={s.suggest}>
                         <Text style={s.suggestText}>{x}</Text>
                       </Tap>
                     ))}
@@ -400,30 +520,11 @@ export default function RaiseRequest({
                     <Tap
                       hitSlop={8}
                       onPress={() => {
-                        setDescription((d) => d.replace(`@${tagged.full_name} `, '').replace(`@${tagged.full_name}`, ''));
+                        updateDescription((d) => d.replace(`@${tagged.full_name} `, '').replace(`@${tagged.full_name}`, ''));
                         setTagged(null);
                       }}
                     >
                       <X size={14} color={OC.primaryDark} />
-                    </Tap>
-                  </View>
-                ) : null}
-
-                {media ? (
-                  <View style={s.mediaRow}>
-                    {media.type === 'image' ? (
-                      <Image source={{ uri: media.uri }} style={s.thumb} contentFit="cover" />
-                    ) : (
-                      <View style={[s.thumb, { alignItems: 'center', justifyContent: 'center', backgroundColor: TINT.blue.bg }]}>
-                        <Video size={20} color={TINT.blue.fg} />
-                      </View>
-                    )}
-                    <View style={{ flex: 1, marginLeft: 10 }}>
-                      <Text style={s.mentionName}>Before {media.type === 'video' ? 'video' : 'photo'} added</Text>
-                      <Text style={s.mentionRole}>Uploads after the request is raised</Text>
-                    </View>
-                    <Tap hitSlop={8} onPress={() => setMedia(null)} accessibilityLabel="Remove attachment">
-                      <X size={16} color={OC.textMuted} />
                     </Tap>
                   </View>
                 ) : null}
@@ -438,12 +539,35 @@ export default function RaiseRequest({
                 ) : null}
 
                 <View style={s.tools}>
-                  <ToolPill icon={ImagePlus} label="Photo" onPress={() => setShowMedia(true)} />
-                  <ToolPill icon={Sparkles} label="Enhance" busy={enhancing} disabled={description.trim().length < 3} onPress={enhance} />
+                  <ToolPill icon={Sparkles} label={enhancing ? 'Fixing grammar…' : 'Fix grammar'} busy={enhancing} disabled={description.trim().length < 3} onPress={enhance} />
+                  {wordingUndo !== null ? (
+                    <Tap onPress={() => updateDescription(wordingUndo)} style={s.undo} accessibilityRole="button" accessibilityLabel="Undo grammar edit">
+                      <Text style={s.undoText}>Undo edit</Text>
+                    </Tap>
+                  ) : null}
                   {VOICE_AVAILABLE ? (
                     <ToolPill icon={recording ? Square : Mic} label={recording ? `${seconds}s` : 'Voice'} active={recording} busy={transcribing} onPress={toggleVoice} />
                   ) : null}
                 </View>
+                {grammarNotice ? <Text style={s.rowSub} accessibilityLiveRegion="polite">{grammarNotice}</Text> : null}
+              </View>
+            </View>
+
+            <View>
+              <View style={s.attachmentHeading}>
+                <Text style={s.attachmentTitle}>Before attachments</Text>
+                <Text style={s.rowSub}>Optional</Text>
+              </View>
+              <View style={s.attachmentChoices}>
+                {(['image', 'video'] as const).map((type) => (
+                  <BeforeAttachment
+                    key={type}
+                    type={type}
+                    file={beforeMedia[type]}
+                    onPick={() => setMediaPicker(type)}
+                    onRemove={() => setBeforeMedia((current) => ({ ...current, [type]: undefined }))}
+                  />
+                ))}
               </View>
             </View>
 
@@ -477,11 +601,11 @@ export default function RaiseRequest({
             {!internalBlocked || showCritical ? (
               <View style={[s.card, { padding: 0 }]}>
                 {!internalBlocked ? (
-                  <SwitchRow icon={EyeOff} tint="amber" title="Internal ticket" sub="Not visible to tenants" value={isInternal} onChange={setIsInternal} color={OC.warning} />
+                  <SwitchRow icon={EyeOff} tint="amber" title="Internal ticket" sub="Not visible to tenants" value={isInternal} onChange={setIsInternal} color={OC.warning} sound={INTERNAL_SWITCH_SOUND} />
                 ) : null}
                 {!internalBlocked && showCritical ? <View style={s.sep} /> : null}
                 {showCritical ? (
-                  <SwitchRow icon={TriangleAlert} tint="red" title="Mark as critical" sub="Needs immediate action · alerts the response team" value={isCritical} onChange={setIsCritical} color={OC.error} />
+                  <SwitchRow icon={TriangleAlert} tint="red" title="Mark as critical" sub="Needs immediate action · alerts the response team" value={isCritical} onChange={setIsCritical} color={OC.error} sound={CRITICAL_SWITCH_SOUND} />
                 ) : null}
               </View>
             ) : null}
@@ -497,21 +621,135 @@ export default function RaiseRequest({
           {/* Primary action */}
           <View style={[s.footer, { paddingBottom: Math.max(insets.bottom, 12) + 8 }]}>
             <Tap onPress={submit} disabled={!canSubmit} style={[s.primary, !canSubmit && { opacity: 0.45 }]} accessibilityRole="button">
-              {submitting ? <ActivityIndicator color="#fff" /> : <Text style={s.primaryText}>{isCritical ? 'Raise critical request' : 'Raise request'}</Text>}
+              {submitting ? <ActivityIndicator color="#fff" /> : null}
+              <Text style={s.primaryText}>{submissionPhase === 'media' ? 'Uploading attachments…' : submitting ? 'Raising request…' : isCritical ? 'Raise critical request' : 'Raise request'}</Text>
             </Tap>
           </View>
         </KeyboardAvoidingView>
         )}
 
-        <MediaCaptureModal isOpen={showMedia} onClose={() => setShowMedia(false)} onCapture={setMedia} title="Add a before photo or video" />
+        <MediaCaptureModal
+          isOpen={mediaPicker !== null}
+          mediaType={mediaPicker ?? undefined}
+          onClose={() => setMediaPicker(null)}
+          onCapture={(file) => {
+            if (file.type === mediaPicker) setBeforeMedia((current) => ({ ...current, [file.type]: file }));
+          }}
+          title={mediaPicker === 'video' ? 'Before video' : 'Before photo'}
+        />
+
+        <Modal visible={showPropPicker} animationType="slide" transparent onRequestClose={() => setShowPropPicker(false)}>
+          <View style={s.pickerBackdrop}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowPropPicker(false)} />
+            <View style={[s.pickerSheet, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
+              <View style={s.pickerHead}>
+                <Text style={s.title}>Select property</Text>
+                <Tap onPress={() => setShowPropPicker(false)} style={s.pickerClose} accessibilityLabel="Close property picker">
+                  <X size={18} color={OC.text} />
+                </Tap>
+              </View>
+              <View style={s.pickerSearch}>
+                <Search size={16} color={OC.textSoft} />
+                <TextInput
+                  value={propQuery}
+                  onChangeText={setPropQuery}
+                  placeholder={`Search ${properties.length} properties…`}
+                  placeholderTextColor={OC.textSoft}
+                  style={s.pickerInput}
+                />
+              </View>
+              <ScrollView style={{ maxHeight: 360 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+                {properties
+                  .filter((p) => !propQuery.trim() || p.name.toLowerCase().includes(propQuery.trim().toLowerCase()))
+                  .map((p) => {
+                    const active = p.id === propertyId;
+                    return (
+                      <Tap
+                        key={p.id}
+                        onPress={() => {
+                          setPropertyId(p.id);
+                          setShowPropPicker(false);
+                        }}
+                        style={[s.pickerRow, active && s.pickerRowOn]}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                      >
+                        <PropertyThumbnail imageUrl={p.imageUrl} />
+                        <Text style={[s.pickerRowText, active && { color: OC.primaryDark, fontFamily: OF.display }]} numberOfLines={1}>
+                          {p.name}
+                        </Text>
+                        {active ? <Check size={16} color={OC.primaryDark} /> : null}
+                      </Tap>
+                    );
+                  })}
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
       </View>
     </Modal>
   );
 }
 
+function BeforeAttachment({ type, file, onPick, onRemove }: {
+  type: MediaFile['type'];
+  file?: MediaFile;
+  onPick: () => void;
+  onRemove: () => void;
+}) {
+  const label = MEDIA_LABEL[type];
+  const Icon = type === 'image' ? ImagePlus : Video;
+  const tint = type === 'image' ? TINT.slate : TINT.blue;
+  const preview = file?.type === 'image' ? file.uri : file?.previewUri;
+  return (
+    <View style={[s.attachmentTile, file && s.attachmentTileFilled]}>
+      <Tap
+        onPress={onPick}
+        style={s.attachmentAction}
+        accessibilityRole="button"
+        accessibilityLabel={`${file ? 'Replace' : 'Add'} before ${label}`}
+      >
+        <View style={[s.attachmentThumb, { backgroundColor: tint.bg }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {preview ? <Image source={{ uri: preview }} style={StyleSheet.absoluteFill} contentFit="cover" /> : <Icon size={19} color={tint.fg} />}
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={s.attachmentLabel}>{file ? `${type === 'image' ? 'Photo' : 'Video'} added` : `Add ${label}`}</Text>
+          {file ? <Text style={s.attachmentReplace}>Replace</Text> : null}
+        </View>
+      </Tap>
+      {file ? (
+        <Tap onPress={onRemove} style={s.attachmentRemove} accessibilityRole="button" accessibilityLabel={`Remove before ${label}`}>
+          <X size={15} color={OC.textMuted} />
+        </Tap>
+      ) : null}
+    </View>
+  );
+}
+
+function PropertyThumbnail({ imageUrl, compact = false }: { imageUrl?: string | null; compact?: boolean }) {
+  const uri = resolveStorageUrl(imageUrl?.trim());
+  const [failedUri, setFailedUri] = useState<string>();
+
+  return (
+    <View style={[s.propertyThumb, compact && s.propertyThumbCompact]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Building2 size={compact ? 14 : 20} color={OC.primaryDark} />
+      {uri && uri !== failedUri ? (
+        <Image
+          source={{ uri }}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          transition={120}
+          onError={() => setFailedUri(uri)}
+        />
+      ) : null}
+    </View>
+  );
+}
+
 function ToolPill({ icon: Icon, label, onPress, busy, disabled, active }: { icon: any; label: string; onPress: () => void; busy?: boolean; disabled?: boolean; active?: boolean }) {
   return (
-    <Tap onPress={onPress} disabled={disabled || busy} style={[s.pill, active && { backgroundColor: '#FDECEC', borderColor: '#FECACA' }, (disabled || busy) && { opacity: 0.5 }]}>
+    <Tap onPress={onPress} disabled={disabled || busy} accessibilityRole="button" accessibilityState={{ busy: !!busy, disabled: !!(disabled || busy) }} style={[s.pill, active && { backgroundColor: '#FDECEC', borderColor: '#FECACA' }, (disabled || busy) && { opacity: 0.5 }]}>
       {busy ? <ActivityIndicator size="small" color={OC.primaryDark} /> : <Icon size={15} color={active ? OC.errorText : OC.primaryDark} />}
       <Text style={[s.pillText, active && { color: OC.errorText }]}>{label}</Text>
     </Tap>
@@ -526,9 +764,60 @@ function Pill({ text, bg, fg }: { text: string; bg: string; fg: string }) {
   );
 }
 
-function SwitchRow({ icon: Icon, tint, title, sub, value, onChange, color }: { icon: any; tint: keyof typeof TINT; title: string; sub: string; value: boolean; onChange: (v: boolean) => void; color: string }) {
+function SwitchRow({ icon: Icon, tint, title, sub, value, onChange, color, sound }: {
+  icon: typeof EyeOff;
+  tint: keyof typeof TINT;
+  title: string;
+  sub: string;
+  value: boolean;
+  onChange: (v: boolean) => void;
+  color: string;
+  sound: number;
+}) {
+  const progress = useSharedValue(value ? 1 : 0);
+  const playerRef = useRef<AudioPlayer | null>(null);
+
+  useEffect(() => {
+    progress.value = withSpring(value ? 1 : 0, {
+      damping: 19,
+      stiffness: 280,
+      overshootClamping: true,
+      reduceMotion: ReduceMotion.System,
+    });
+  }, [progress, value]);
+
+  useEffect(() => {
+    if (Platform.OS === 'web' || !requireOptionalNativeModule('ExpoAudio')) return;
+    let disposed = false;
+    import('expo-audio').then(({ createAudioPlayer }) => {
+      if (!disposed) playerRef.current = createAudioPlayer(sound);
+    }).catch(() => {});
+    return () => {
+      disposed = true;
+      playerRef.current?.remove();
+      playerRef.current = null;
+    };
+  }, [sound]);
+
+  const trackStyle = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(progress.value, [0, 1], [SWITCH_OFF_COLOR, color]),
+  }));
+  const knobStyle = useAnimatedStyle(() => ({ transform: [{ translateX: progress.value * 18 }] }));
+  const checkStyle = useAnimatedStyle(() => ({ opacity: progress.value }));
+
+  const toggle = () => {
+    const next = !value;
+    onChange(next);
+    const player = playerRef.current;
+    if (!player) return;
+    player.volume = next ? 0.65 : 0.48;
+    player.seekTo(0).then(() => {
+      if (playerRef.current === player) player.play();
+    }).catch(() => {});
+  };
+
   return (
-    <Tap onPress={() => onChange(!value)} style={s.switchRow} accessibilityRole="switch" accessibilityState={{ checked: value }}>
+    <Tap onPress={toggle} scaleTo={0.99} style={s.switchRow} accessibilityRole="switch" accessibilityState={{ checked: value }}>
       <View style={[s.iconBox, { backgroundColor: TINT[tint].bg }]}>
         <Icon size={18} color={TINT[tint].fg} />
       </View>
@@ -536,9 +825,11 @@ function SwitchRow({ icon: Icon, tint, title, sub, value, onChange, color }: { i
         <Text style={s.rowTitle}>{title}</Text>
         <Text style={s.rowSub}>{sub}</Text>
       </View>
-      <View style={[s.track, value && { backgroundColor: color }]}>
-        <View style={[s.knob, value && { transform: [{ translateX: 18 }] }]}>{value ? <Check size={11} color={color} /> : null}</View>
-      </View>
+      <Animated.View style={[s.track, trackStyle]}>
+        <Animated.View style={[s.knob, knobStyle]}>
+          <Animated.View style={checkStyle}><Check size={11} color={color} /></Animated.View>
+        </Animated.View>
+      </Animated.View>
     </Tap>
   );
 }
@@ -550,7 +841,7 @@ const s = StyleSheet.create({
   subtitle: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted },
   label: { fontFamily: OF.display, fontSize: 14, color: OC.text, marginBottom: 10 },
   card: { backgroundColor: '#fff', borderRadius: 22, padding: 14, gap: 12, ...shadowCard },
-  input: { minHeight: 130, fontFamily: OF.body, fontSize: 15, color: OC.text, lineHeight: 21, padding: 0 },
+  input: { minHeight: 106, fontFamily: OF.body, fontSize: 15, color: OC.text, lineHeight: 21, padding: 0 },
   suggest: { backgroundColor: '#EEF2F4', borderRadius: OR.pill, paddingHorizontal: 12, paddingVertical: 6 },
   suggestText: { fontFamily: OF.body, fontSize: 13, color: OC.primaryDark },
   mentions: { borderWidth: 1, borderColor: OC.hairline, borderRadius: 16, overflow: 'hidden' },
@@ -561,34 +852,58 @@ const s = StyleSheet.create({
   mentionRole: { fontFamily: OF.body, fontSize: 12, color: OC.textMuted, textTransform: 'capitalize' },
   tagged: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', backgroundColor: TINT.slate.bg, borderRadius: OR.pill, paddingHorizontal: 10, paddingVertical: 5 },
   taggedText: { fontFamily: OF.display, fontSize: 12, color: OC.primaryDark },
-  mediaRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F7F9FA', borderRadius: 14, padding: 8 },
-  thumb: { width: 46, height: 46, borderRadius: 10 },
+  attachmentHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 10 },
+  attachmentTitle: { fontFamily: OF.display, fontSize: 14, color: OC.text },
+  attachmentChoices: { flexDirection: 'row', gap: 10 },
+  attachmentTile: { flex: 1, minWidth: 0, minHeight: 64, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: OC.border, borderRadius: 17, backgroundColor: '#fff' },
+  attachmentTileFilled: { borderColor: OC.primaryLight },
+  attachmentAction: { flex: 1, minWidth: 0, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 9, paddingVertical: 9 },
+  attachmentThumb: { width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  attachmentLabel: { fontFamily: OF.display, fontSize: 13, color: OC.text },
+  attachmentReplace: { fontFamily: OF.body, fontSize: 12, color: OC.primaryDark, marginTop: 2 },
+  attachmentRemove: { width: 36, minHeight: 44, alignItems: 'center', justifyContent: 'center', marginRight: 3 },
   listening: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  tools: { flexDirection: 'row', gap: 8, borderTopWidth: 1, borderTopColor: OC.hairline, paddingTop: 12 },
+  tools: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, borderTopWidth: 1, borderTopColor: OC.hairline, paddingTop: 10 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 13, borderRadius: OR.pill, borderWidth: 1, borderColor: OC.border, backgroundColor: '#fff' },
   pillText: { fontFamily: OF.body, fontSize: 13, color: OC.primaryDark },
+  undo: { justifyContent: 'center', minHeight: 36, paddingHorizontal: 8 },
+  undoText: { fontFamily: OF.display, fontSize: 13, color: OC.primaryDark },
   iconBox: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   rowTitle: { fontFamily: OF.display, fontSize: 14, color: OC.text },
   rowSub: { fontFamily: OF.body, fontSize: 12, color: OC.textMuted, marginTop: 2 },
   switchRow: { flexDirection: 'row', alignItems: 'center', padding: 14 },
   sep: { height: 1, backgroundColor: OC.hairline, marginHorizontal: 14 },
-  track: { width: 44, height: 26, borderRadius: 13, backgroundColor: '#DCE3E8', padding: 3 },
+  track: { width: 44, height: 26, borderRadius: 13, backgroundColor: SWITCH_OFF_COLOR, padding: 3 },
   knob: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   error: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FDECEC', borderRadius: 14, padding: 12 },
   errorText: { flex: 1, fontFamily: OF.body, fontSize: 13, color: OC.errorText },
   footer: { paddingHorizontal: 20, paddingTop: 10, backgroundColor: 'rgba(243,246,247,0.96)', borderTopWidth: 1, borderTopColor: OC.hairline },
-  primary: { height: 54, borderRadius: 18, backgroundColor: OC.navy, alignItems: 'center', justifyContent: 'center' },
+  primary: { minHeight: 54, borderRadius: 18, backgroundColor: OC.navy, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 10 },
   primaryText: { fontFamily: OF.display, fontSize: 15, color: '#fff' },
+  propAllBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#EEF3F4', borderRadius: OR.pill, paddingHorizontal: 10, paddingVertical: 5 },
+  propAllText: { fontFamily: OF.display, fontSize: 12, color: OC.primaryDark },
+  pickerBackdrop: { flex: 1, backgroundColor: 'rgba(15,23,32,0.45)', justifyContent: 'flex-end' },
+  pickerSheet: { backgroundColor: '#fff', borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 20, gap: 12 },
+  pickerHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  pickerClose: { width: 38, height: 38, borderRadius: 19, backgroundColor: OC.bg, alignItems: 'center', justifyContent: 'center' },
+  pickerSearch: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, borderRadius: 14, borderWidth: 1, borderColor: OC.border, backgroundColor: OC.bg, paddingHorizontal: 12 },
+  pickerInput: { flex: 1, fontFamily: OF.body, fontSize: 14, color: OC.text, paddingVertical: 0 },
+  propertyThumb: { width: 44, height: 44, borderRadius: 11, backgroundColor: TINT.slate.bg, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  propertyThumbCompact: { width: 26, height: 26, borderRadius: 13 },
+  pickerRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 8, paddingVertical: 7, borderRadius: 14 },
+  pickerRowOn: { backgroundColor: '#EEF3F4' },
+  pickerRowText: { flex: 1, fontFamily: OF.body, fontSize: 14, color: OC.text },
 });
 
 /** Figma 07 · Request submitted. */
 const ok = StyleSheet.create({
-  wrap: { flex: 1, alignItems: 'center', paddingHorizontal: 20 },
+  wrap: { flexGrow: 1, alignItems: 'center', paddingHorizontal: 20 },
   ring1: { width: 210, height: 210, borderRadius: 105, backgroundColor: '#E7F8F1', alignItems: 'center', justifyContent: 'center' },
   ring2: { width: 166, height: 166, borderRadius: 83, backgroundColor: '#C9F2DF', alignItems: 'center', justifyContent: 'center' },
   dot: { width: 110, height: 110, borderRadius: 55, backgroundColor: OC.success, alignItems: 'center', justifyContent: 'center' },
   title: { fontFamily: OF.display, fontSize: 26, color: OC.text, marginTop: 28 },
   sub: { fontFamily: OF.body, fontSize: 14, color: OC.textMuted, marginTop: 6, textAlign: 'center' },
+  mediaStatus: { alignSelf: 'stretch', marginTop: 12 },
   card: { alignSelf: 'stretch', borderRadius: 26, padding: 20, marginTop: 28 },
   cardLabel: { fontFamily: OF.body, fontSize: 13, color: 'rgba(255,255,255,0.72)' },
   conf: { backgroundColor: 'rgba(110,231,183,0.18)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },

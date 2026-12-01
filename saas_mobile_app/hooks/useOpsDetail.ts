@@ -26,12 +26,16 @@ export function useOpsDetail<S extends DetailSection>(section: S, opts: { proper
     staleTime: 60_000,
     placeholderData: (prev) => prev,
     queryFn: async () => {
-      const res = await serverApi.get<DetailMap[S]>('/api/dashboard/ops-detail', {
-        orgId,
-        section,
-        propertyId: opts.propertyId ?? undefined,
-        period: opts.period,
-      });
+      const res = await serverApi.get<DetailMap[S]>(
+        '/api/dashboard/ops-detail',
+        {
+          orgId,
+          section,
+          propertyId: opts.propertyId ?? undefined,
+          period: opts.period,
+        },
+        { timeoutMs: 20_000 }
+      );
       if (res.error) throw new Error(res.error.message);
       return res.data as DetailMap[S];
     },
@@ -39,7 +43,9 @@ export function useOpsDetail<S extends DetailSection>(section: S, opts: { proper
   return {
     data: q.data,
     isLoading: q.isLoading,
-    isRefetching: q.isRefetching && !q.isLoading,
+    isFetching: q.isFetching,
+    isPlaceholderData: q.isPlaceholderData,
+    isRefetching: q.isRefetching && !q.isLoading && !q.isPlaceholderData,
     error: q.error,
     refetch: () => void q.refetch(),
     /** After an approve/reject: refresh this screen, the home numbers and the approvals inbox. */

@@ -15,7 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { CameraView, useCameraPermissions, useMicrophonePermissions, FlashMode } from 'expo-camera';
 import { Video, ResizeMode } from 'expo-av';
-import * as FileSystem from 'expo-file-system';
+import { requireOptionalNativeModule } from 'expo-modules-core';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export type MediaFile = {
@@ -24,6 +24,7 @@ export type MediaFile = {
   width?: number;
   height?: number;
   duration?: number;
+  previewUri?: string;
 };
 
 interface MediaCaptureModalProps {
@@ -32,18 +33,23 @@ interface MediaCaptureModalProps {
   onCapture: (media: MediaFile) => void;
   title?: string;
   initialMode?: 'photo' | 'video';
+  mediaType?: MediaFile['type'];
 }
 
 type Mode = 'picture' | 'video';
+const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+const VIDEO_PLAYBACK_AVAILABLE = !!requireOptionalNativeModule('ExpoVideoView');
 
-export default function MediaCaptureModal({ isOpen, onClose, onCapture, title = 'Add Media', initialMode = 'photo' }: MediaCaptureModalProps) {
-  const [mode, setMode] = useState<Mode>(initialMode === 'photo' ? 'picture' : 'video');
+export default function MediaCaptureModal({ isOpen, onClose, onCapture, title = 'Add Media', initialMode = 'photo', mediaType }: MediaCaptureModalProps) {
+  const startingMode = (mediaType ? mediaType === 'video' : initialMode === 'video') ? 'video' : 'picture';
+  const [mode, setMode] = useState<Mode>(startingMode);
   const [capturedMedia, setCapturedMedia] = useState<MediaFile | null>(null);
   const [isLaunching, setIsLaunching] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [facing, setFacing] = useState<'front' | 'back'>('back');
   const [flash, setFlash] = useState<FlashMode>('off');
   const [isCameraReady, setIsCameraReady] = useState(false);
+  const [captureError, setCaptureError] = useState<string | null>(null);
   
   const cameraRef = React.useRef<CameraView>(null);
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
@@ -52,9 +58,12 @@ export default function MediaCaptureModal({ isOpen, onClose, onCapture, title = 
 
   React.useEffect(() => {
     if (isOpen) {
-      setMode(initialMode === 'photo' ? 'picture' : 'video');
-      requestCameraPermission();
-      requestMicPermission();
+      setMode(startingMode);
+      setCaptureError(null);
+      // Photo-only capture never needs microphone access.
+      requestCameraPermission().then((permission) => {
+        if (permission.granted && mediaType !== 'image') return requestMicPermission();
+      }).catch(() => {});
       // Delay camera mount to allow modal slide animation to finish without stuttering
       const t = setTimeout(() => setIsCameraReady(true), 350);
       return () => clearTimeout(t);
@@ -62,10 +71,24 @@ export default function MediaCaptureModal({ isOpen, onClose, onCapture, title = 
       setIsCameraReady(false);
       setCapturedMedia(null);
     }
-  }, [isOpen, initialMode]);
+  }, [isOpen, startingMode, mediaType]);
+
+  const videoUri = capturedMedia?.type === 'video' ? capturedMedia.uri : null;
+  React.useEffect(() => {
+    if (!isOpen || !videoUri || !mediaType) return;
+    let cancelled = false;
+    import('react-native-compressor')
+      .then(({ createVideoThumbnail }) => createVideoThumbnail(videoUri))
+      .then(({ path }) => {
+        if (!cancelled) setCapturedMedia((current) => current?.uri === videoUri ? { ...current, previewUri: path } : current);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [isOpen, videoUri, mediaType]);
 
   const takePicture = async () => {
     if (!cameraRef.current) return;
+    setCaptureError(null);
     setIsLaunching(true);
     try {
       const photo = await cameraRef.current.takePictureAsync({
@@ -82,6 +105,7 @@ export default function MediaCaptureModal({ isOpen, onClose, onCapture, title = 
       }
     } catch (err) {
       console.error('Failed to take picture:', err);
+      setCaptureError("Couldn't take the photo. Try again or choose one from the gallery.");
     } finally {
       setIsLaunching(false);
     }
@@ -89,10 +113,12 @@ export default function MediaCaptureModal({ isOpen, onClose, onCapture, title = 
 
   const startRecording = async () => {
     if (!cameraRef.current) return;
+    setCaptureError(null);
     try {
       setIsRecording(true);
       const video = await cameraRef.current.recordAsync({
         maxDuration: 60,
+        ...(mediaType === 'video' ? { maxFileSize: MAX_VIDEO_BYTES } : {}),
       });
       if (video) {
         setCapturedMedia({
@@ -102,6 +128,7 @@ export default function MediaCaptureModal({ isOpen, onClose, onCapture, title = 
       }
     } catch (err) {
       console.error('Failed to record video:', err);
+      setCaptureError("Couldn't record the video. Try again or choose one from the gallery.");
     } finally {
       setIsRecording(false);
     }
@@ -113,19 +140,25 @@ export default function MediaCaptureModal({ isOpen, onClose, onCapture, title = 
   };
 
   const launchGallery = async () => {
+    setCaptureError(null);
     setIsLaunching(true);
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images', 'videos'],
+        mediaTypes: mediaType === 'image' ? ['images'] : mediaType === 'video' ? ['videos'] : ['images', 'videos'],
         quality: 0.85,
         allowsEditing: false,
       });
 
       if (!result.canceled && result.assets?.[0]) {
         const asset = result.assets[0];
+        const type = mediaType ?? (asset.type === 'video' ? 'video' : 'image');
+        if (mediaType === 'video' && (asset.fileSize ?? 0) > MAX_VIDEO_BYTES) {
+          setCaptureError('Choose a video under 50 MB.');
+          return;
+        }
         setCapturedMedia({
           uri: asset.uri,
-          type: asset.type === 'video' ? 'video' : 'image',
+          type,
           width: asset.width,
           height: asset.height,
           duration: asset.duration || undefined,
@@ -133,6 +166,7 @@ export default function MediaCaptureModal({ isOpen, onClose, onCapture, title = 
       }
     } catch (err) {
       console.error('Gallery launch failed:', err);
+      setCaptureError("Couldn't open the gallery. Try again.");
     } finally {
       setIsLaunching(false);
     }
@@ -161,7 +195,7 @@ export default function MediaCaptureModal({ isOpen, onClose, onCapture, title = 
       <View style={styles.container}>
         {/* Header */}
         <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) }]}>
-          <TouchableOpacity onPress={handleClose} style={styles.closeBtn}>
+          <TouchableOpacity onPress={handleClose} style={styles.closeBtn} accessibilityRole="button" accessibilityLabel="Close capture">
             <Ionicons name="close" size={22} color="#FFF" />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>{title}</Text>
@@ -174,7 +208,7 @@ export default function MediaCaptureModal({ isOpen, onClose, onCapture, title = 
         </View>
 
         {/* Mode Tabs */}
-        {!capturedMedia && !isRecording && (
+        {!mediaType && !capturedMedia && !isRecording && (
           <View style={styles.modeRow}>
             <TouchableOpacity
               style={[styles.modeTab, mode === 'picture' && styles.modeTabActive]}
@@ -198,7 +232,7 @@ export default function MediaCaptureModal({ isOpen, onClose, onCapture, title = 
           {capturedMedia ? (
             capturedMedia.type === 'image' ? (
               <Image resizeMethod="resize" source={{ uri: capturedMedia.uri }} style={styles.preview} resizeMode="contain" />
-            ) : (
+            ) : VIDEO_PLAYBACK_AVAILABLE ? (
               <Video
                 source={{ uri: capturedMedia.uri }}
                 style={styles.preview}
@@ -207,6 +241,13 @@ export default function MediaCaptureModal({ isOpen, onClose, onCapture, title = 
                 shouldPlay
                 isLooping
               />
+            ) : capturedMedia.previewUri ? (
+              <Image resizeMethod="resize" source={{ uri: capturedMedia.previewUri }} style={styles.preview} resizeMode="contain" />
+            ) : (
+              <View style={styles.videoReady}>
+                <Ionicons name="videocam-outline" size={36} color="#CBD5E1" />
+                <Text style={styles.galleryText}>Video ready to attach</Text>
+              </View>
             )
           ) : (
             <View style={styles.cameraContainer}>
@@ -241,6 +282,7 @@ export default function MediaCaptureModal({ isOpen, onClose, onCapture, title = 
                   facing={facing}
                   flash={flash}
                   mode={mode}
+                  mute={!micPermission?.granted}
                 />
               ) : (
                 <View style={[styles.camera, { backgroundColor: '#000', justifyContent: 'center', alignItems: 'center' }]}>
@@ -253,6 +295,7 @@ export default function MediaCaptureModal({ isOpen, onClose, onCapture, title = 
 
         {/* Controls */}
         <View style={[styles.controls, { paddingBottom: Math.max(insets.bottom, 24) }]}>
+          {captureError ? <Text style={styles.captureError} accessibilityLiveRegion="polite">{captureError}</Text> : null}
           {capturedMedia ? (
             <View style={styles.reviewRow}>
               <TouchableOpacity onPress={retake} style={styles.retakeBtn}>
@@ -274,13 +317,15 @@ export default function MediaCaptureModal({ isOpen, onClose, onCapture, title = 
 
               {/* Shutter */}
               {mode === 'picture' ? (
-                <TouchableOpacity onPress={takePicture} style={styles.shutterOuter} disabled={isLaunching}>
+                <TouchableOpacity onPress={takePicture} style={styles.shutterOuter} disabled={isLaunching} accessibilityRole="button" accessibilityLabel="Take photo">
                   <View style={styles.shutterInner} />
                 </TouchableOpacity>
               ) : (
                 <TouchableOpacity 
                   onPress={isRecording ? stopRecording : startRecording} 
                   style={[styles.shutterOuter, isRecording && { borderColor: '#EF4444' }]}
+                  accessibilityRole="button"
+                  accessibilityLabel={isRecording ? 'Stop recording' : 'Record video'}
                 >
                   <View style={[styles.shutterInner, { backgroundColor: '#EF4444', borderRadius: isRecording ? 4 : 28 }]} />
                 </TouchableOpacity>
@@ -320,6 +365,8 @@ const styles = StyleSheet.create({
   modeTabTextActive: { color: '#000' },
   content: { flex: 1 },
   preview: { width: '100%', height: '100%' },
+  videoReady: { flex: 1, gap: 12, alignItems: 'center', justifyContent: 'center' },
+  captureError: { color: '#FCA5A5', marginBottom: 12, textAlign: 'center', fontFamily: 'Urbanist-Medium' },
   cameraContainer: { flex: 1, backgroundColor: '#000' },
   camera: { flex: 1 },
   permissionBtn: { flex: 1, justifyContent: 'center', alignItems: 'center' },

@@ -2,16 +2,25 @@
 import React, { useMemo, useState } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ListFilter, ChevronRight, Ticket } from 'lucide-react-native';
+import { SlidersHorizontal, ChevronRight, Ticket, Check } from 'lucide-react-native';
 import OpsPage from '@/components/ops/OpsPage';
 import { DarkCard, BigNumber, DarkStats, DarkBreakdown, SectionHead, Initials, rateColor } from '@/components/ops/DetailParts';
 import { Segmented, OBar, OCard } from '@/components/ops/primitives';
-import { OC, OF } from '@/components/ops/theme';
+import { OpsSheet } from '@/components/ops/Sheets';
+import { OC, OF, OR } from '@/components/ops/theme';
 import { useOpsDetail, useOpsScope } from '@/hooks/useOpsDetail';
 import { useOpsScopeKind, useOpsProperties } from '@/hooks/useOpsDashboard';
+import { haptics } from '@/lib/haptics';
+import Tap from '@/components/ui/Tap';
 import type { TicketPeriod } from '@/components/ops/detailTypes';
 
 const PERIOD_LABEL: Record<TicketPeriod, string> = { today: 'Today', month: 'This month', all: 'All time' };
+type SortMode = 'most_open' | 'lowest_resolved' | 'highest_resolved';
+const SORT_LABELS: Record<SortMode, string> = {
+  most_open: 'Most open tickets',
+  lowest_resolved: 'Lowest resolved %',
+  highest_resolved: 'Highest resolved %',
+};
 
 /** `embedded`: shown as the Tickets tab of the Ops shell (no back button, the shell draws the nav). */
 export default function OpsTicketsScreen({ embedded, propertyIdOverride }: { embedded?: boolean; propertyIdOverride?: string | null } = {}) {
@@ -23,24 +32,28 @@ export default function OpsTicketsScreen({ embedded, propertyIdOverride }: { emb
   const propertyId = propertyIdOverride ?? scopeInfo.propertyId ?? (propertyMode ? allProps[0]?.id ?? null : null);
   const scopeLabel = propertyId ? allProps.find((p) => p.id === propertyId)?.name ?? scopeInfo.scopeLabel : scopeInfo.scopeLabel;
   const [period, setPeriod] = useState<TicketPeriod>('today');
-  // Owner 2026-11-24: open first on the properties with the most open tickets (was "lowest resolved").
-  type SortMode = 'most_open' | 'lowest_resolved' | 'highest_resolved';
   const [sortMode, setSortMode] = useState<SortMode>('most_open');
-  const nextSort = () => setSortMode((m) => (m === 'most_open' ? 'lowest_resolved' : m === 'lowest_resolved' ? 'highest_resolved' : 'most_open'));
-  const sortTitle = sortMode === 'most_open' ? 'Sorted by most open tickets' : sortMode === 'lowest_resolved' ? 'Sorted by lowest resolved' : 'Sorted by highest resolved';
-  const { data, isLoading, isRefetching, error, refetch } = useOpsDetail('tickets', { propertyId, period });
+  const [onlyOpen, setOnlyOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const { data, isLoading, isFetching, isPlaceholderData, isRefetching, error, refetch } = useOpsDetail('tickets', { propertyId, period });
+  const isPeriodSwitching = isPlaceholderData && isFetching;
+  const sortTitle = `Sorted by ${SORT_LABELS[sortMode].toLowerCase()}${onlyOpen ? ' · open only' : ''}`;
 
   const rows = useMemo(() => {
-    const list = [...(data?.properties ?? [])];
+    let list = [...(data?.properties ?? [])];
+    if (onlyOpen) list = list.filter((p) => p.open > 0);
     list.sort((a, b) =>
       sortMode === 'most_open'
         ? b.open - a.open || b.critical - a.critical || b.raised - a.raised
         : (sortMode === 'lowest_resolved' ? a.resolvedPct - b.resolvedPct : b.resolvedPct - a.resolvedPct) || b.raised - a.raised,
     );
     return list;
-  }, [data, sortMode]);
+  }, [data, sortMode, onlyOpen]);
 
   const cycle = () => setPeriod(period === 'today' ? 'month' : period === 'month' ? 'all' : 'today');
+  const periodWord = period === 'today' ? 'today' : period === 'month' ? 'this month' : 'all time';
+  const totalOpen = data?.liveOpen ?? (data ? data.open + data.working : 0);
+  const totalCritical = data?.liveCritical ?? data?.critical ?? 0;
 
   return (
     <OpsPage
@@ -48,34 +61,45 @@ export default function OpsTicketsScreen({ embedded, propertyIdOverride }: { emb
       showNav={!embedded}
       showBack={!embedded}
       subtitle={`${scopeLabel} · ${PERIOD_LABEL[period]}`}
-      right={ListFilter}
-      rightLabel="Sort"
-      onRight={nextSort}
-      loading={isLoading}
-      error={!data ? error : null}
+      right={propertyId ? undefined : SlidersHorizontal}
+      rightLabel="Sort and filter"
+      onRight={propertyId ? undefined : () => setSheetOpen(true)}
+      loading={isLoading || isPeriodSwitching}
+      error={!data || isPlaceholderData ? error : null}
       refreshing={isRefetching}
       onRefresh={refetch}
+      controls={
+        <Segmented<TicketPeriod>
+          value={period}
+          onChange={setPeriod}
+          options={[
+            { key: 'today', label: 'Today' },
+            { key: 'month', label: 'This month' },
+            { key: 'all', label: 'All time' },
+          ]}
+        />
+      }
       empty={data && !data.available ? { icon: Ticket, title: 'No tickets yet', sub: 'Tickets raised at your properties show here.' } : null}
     >
-      <Segmented<TicketPeriod>
-        value={period}
-        onChange={setPeriod}
-        options={[
-          { key: 'today', label: 'Today' },
-          { key: 'month', label: 'This month' },
-          { key: 'all', label: 'All time' },
-        ]}
-      />
       {data && propertyId ? (
         <SingleProperty data={data} name={scopeLabel} period={period} onCycle={cycle} onOpenList={() => router.push(`/property/${propertyId}/tickets` as any)} />
       ) : data ? (
-        <DarkCard label={propertyId ? scopeLabel : 'Portfolio'} chip={PERIOD_LABEL[period]} onChip={cycle}>
-          <BigNumber value={String(data.raised)} unit={`raised · ${data.resolved} resolved`} />
+        <DarkCard label={propertyId ? scopeLabel : 'Portfolio'}>
+          <BigNumber value={String(data.raised)} unit={`raised ${periodWord} · ${data.resolved} resolved`} />
+          <View style={s.backlogRow}>
+            <View style={[s.backlogPill, { backgroundColor: 'rgba(15,28,32,0.34)', borderColor: 'rgba(250,204,21,0.35)' }]}>
+              <Text style={[s.backlogText, { color: OC.heroYellow }]}>{totalOpen} active backlog</Text>
+            </View>
+            {totalCritical > 0 ? (
+              <View style={[s.backlogPill, { backgroundColor: 'rgba(15,28,32,0.34)', borderColor: 'rgba(254,205,211,0.40)' }]}>
+                <Text style={[s.backlogText, { color: OC.heroPink }]}>{totalCritical} critical</Text>
+              </View>
+            ) : null}
+          </View>
           <DarkStats
             items={[
-              { value: String(data.open + data.working), label: 'open', color: OC.heroYellow },
+              { value: String(data.open + data.working), label: period === 'all' ? 'open' : `open from ${periodWord}`, color: '#FFFFFF' },
               { value: `${data.resolvedPct}%`, label: 'resolved', color: OC.heroGreen },
-              { value: String(data.critical), label: 'critical', color: OC.heroPink },
             ]}
           />
           <DarkBreakdown
@@ -90,7 +114,7 @@ export default function OpsTicketsScreen({ embedded, propertyIdOverride }: { emb
       ) : null}
 
       {propertyId ? null : (
-        <SectionHead title={sortTitle} right="Sort" onRight={nextSort} />
+        <SectionHead title={sortTitle} right="Filter" onRight={() => setSheetOpen(true)} />
       )}
       {(propertyId ? [] : rows).map((p) => {
         const color = p.raised ? rateColor(p.resolvedPct) : OC.textSoft;
@@ -118,7 +142,45 @@ export default function OpsTicketsScreen({ embedded, propertyIdOverride }: { emb
           </OCard>
         );
       })}
-      {data && !propertyId && rows.length === 0 ? <Text style={[s.sub, { textAlign: 'center' }]}>No tickets {period === 'today' ? 'today' : period === 'month' ? 'this month' : 'yet'}.</Text> : null}
+      {data && !propertyId && rows.length === 0 ? (
+        <Text style={[s.sub, { textAlign: 'center' }]}>
+          {onlyOpen ? 'No properties have open tickets.' : `No tickets ${periodWord}.`}
+        </Text>
+      ) : null}
+
+      <OpsSheet visible={sheetOpen} onClose={() => setSheetOpen(false)} title="Sort & filter properties">
+        <Text style={s.sheetLabel}>Sort order</Text>
+        <View style={{ gap: 8, marginTop: 8 }}>
+          {(Object.keys(SORT_LABELS) as SortMode[]).map((mode) => {
+            const on = sortMode === mode;
+            return (
+              <Tap
+                key={mode}
+                onPress={() => {
+                  haptics.select();
+                  setSortMode(mode);
+                  setSheetOpen(false);
+                }}
+                style={[s.sheetRow, on && s.sheetRowOn]}
+              >
+                <Text style={[s.sheetRowText, on && { color: OC.primaryDark, fontFamily: OF.display }]}>{SORT_LABELS[mode]}</Text>
+                {on ? <Check size={16} color={OC.primaryDark} /> : null}
+              </Tap>
+            );
+          })}
+        </View>
+        <Text style={[s.sheetLabel, { marginTop: 18 }]}>Visibility</Text>
+        <Tap
+          onPress={() => {
+            haptics.select();
+            setOnlyOpen((v) => !v);
+          }}
+          style={[s.sheetRow, { marginTop: 8 }, onlyOpen && s.sheetRowOn]}
+        >
+          <Text style={[s.sheetRowText, onlyOpen && { color: OC.primaryDark, fontFamily: OF.display }]}>Only show properties with open tickets</Text>
+          {onlyOpen ? <Check size={16} color={OC.primaryDark} /> : null}
+        </Tap>
+      </OpsSheet>
     </OpsPage>
   );
 }
@@ -217,4 +279,11 @@ const s = StyleSheet.create({
   pct: { fontFamily: OF.display, fontSize: 20 },
   foot: { flexDirection: 'row', gap: 18, marginTop: 10 },
   footText: { fontFamily: OF.body, fontSize: 12, color: OC.textMuted },
+  backlogRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
+  backlogPill: { borderRadius: OR.pill, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 3 },
+  backlogText: { fontFamily: OF.displayMedium, fontSize: 11 },
+  sheetLabel: { fontFamily: OF.display, fontSize: 12, color: OC.textMuted, textTransform: 'uppercase', letterSpacing: 0.6 },
+  sheetRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 13, borderRadius: 16, backgroundColor: OC.bg, borderWidth: 1, borderColor: OC.hairline },
+  sheetRowOn: { backgroundColor: '#EEF3F4', borderColor: OC.primary },
+  sheetRowText: { fontFamily: OF.body, fontSize: 14, color: OC.text },
 });

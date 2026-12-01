@@ -180,7 +180,8 @@ async function serverFetch(endpoint: string, body: unknown): Promise<unknown> {
 
 async function serverGet(
   endpoint: string,
-  query?: Record<string, string | number | boolean | null | undefined>
+  query?: Record<string, string | number | boolean | null | undefined>,
+  retryPolicy?: FetchRetryOptions
 ): Promise<unknown> {
   // Build the URL once, outside the attempt closure.
   const url = new URL(`${MOBILE_SERVER_URL}${endpoint}`);
@@ -192,10 +193,14 @@ async function serverGet(
   const href = url.toString();
 
   const doFetch = async (tokens: AuthTokens | null) =>
-    fetchWithRetry(href, {
-      method: 'GET',
-      headers: buildAuthHeaders(tokens),
-    });
+    fetchWithRetry(
+      href,
+      {
+        method: 'GET',
+        headers: buildAuthHeaders(tokens),
+      },
+      retryPolicy
+    );
 
   const t0 = Date.now();
   let tokens = await getAuthTokens();
@@ -302,10 +307,11 @@ export const serverApi = {
   // ── RPC (8 callers) ───────────────────────────────────────────────────────
   async get<T = unknown>(
     endpoint: string,
-    query?: Record<string, string | number | boolean | null | undefined>
+    query?: Record<string, string | number | boolean | null | undefined>,
+    retryPolicy?: FetchRetryOptions
   ): Promise<ServerApiResponse<T>> {
     try {
-      const result = (await serverGet(endpoint, query)) as { success?: boolean; data?: T } | T;
+      const result = (await serverGet(endpoint, query, retryPolicy)) as { success?: boolean; data?: T } | T;
       if (result && typeof result === 'object' && 'data' in result) {
         return { data: (result as { data: T }).data ?? null, error: null };
       }

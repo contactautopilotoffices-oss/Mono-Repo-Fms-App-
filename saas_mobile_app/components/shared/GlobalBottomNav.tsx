@@ -139,8 +139,9 @@ export default function GlobalBottomNav() {
   };
 
   // Full-screen forms (assets/new, rooms/add-room, rooms/:id/edit…) own the bottom of the screen for
-  // their Save button; the tab bar covered it (found 2026-11-21 on Register Equipment).
+  // their Save button, and ticket detail routes own their bottom bar / chat composer.
   if (/\/(new|create|edit|add-[a-z-]+)\/?$/.test(pathname ?? '')) return null;
+  if (/\/tickets\/(?!index\/?$)[^/]+\/?$/.test(pathname ?? '')) return null;
 
   // Owner 2026-11-20: ops / property-admin users see the SAME bar on every page as on their home
   // (Home · Tickets · Scan · Properties · More). "More" opens the shell's More screen, never the old drawer.
@@ -229,7 +230,7 @@ export default function GlobalBottomNav() {
 }
 
 /** Icons and labels of the tabs that are not selected, on the dark bar. */
-const NAV_IDLE = 'rgba(255,255,255,0.72)';
+const NAV_IDLE = 'rgba(255,255,255,0.82)';
 
 const styles = StyleSheet.create({
   container: { position: 'absolute', left: 16, right: 16, zIndex: 100 },

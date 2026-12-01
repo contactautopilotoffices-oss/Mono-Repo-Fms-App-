@@ -11,8 +11,7 @@
  *  - tap a ticket → "Move to" sheet (instead of drag); a move resets the assignment
  *    like web
  *  - long-press (or "Select") → multi-select; Assign opens a sheet with smart
- *    auto-assign (web's bulk-assign) or one MST / staff member from the property's
- *    Flow Map list (existing batch-assign route, same candidates as web Flow Map)
+ *    auto-assign or manual assignment to one active MST / staff member at the property
  */
 import React, { useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, FlatList, ScrollView, ActivityIndicator, Alert } from 'react-native';
@@ -24,9 +23,9 @@ import * as haptics from '@/lib/haptics';
 import PressableScale from '@/components/ui/PressableScale';
 import AppSheet from '@/components/ui/AppSheet';
 import { EmptyState, ErrorState } from '@/components/ui/StateViews';
-import { flowMapService, istToday, type FlowMst } from '@/services/flowMapService';
 import {
-  IntakeTicket, SKILL_COLUMNS, SkillGroupCode, assignToMember, bulkAutoAssign, overrideSkillGroup, skillColor, skillTitle,
+  IntakeTicket, SKILL_COLUMNS, SkillGroupCode, SnagAssignee, assignToMember, bulkAutoAssign,
+  getAssignmentCandidates, overrideSkillGroup, skillColor, skillTitle,
 } from './snagIntakeApi';
 
 interface Props {
@@ -132,18 +131,13 @@ export default function SnagIntakeDashboard({ propertyId, tickets, onTicketsChan
   };
 
   // ── Assign ───────────────────────────────────────────────────────────────
-  const flow = useQuery({
-    queryKey: ['snag-intake-candidates', propertyId],
-    queryFn: () => flowMapService.fetchFlow(propertyId, istToday()),
+  const assignment = useQuery({
+    queryKey: ['snag-intake-assignment-candidates', propertyId],
+    queryFn: () => getAssignmentCandidates(propertyId),
     enabled: assignOpen && !!propertyId,
     staleTime: 60 * 1000,
   });
-  const candidates: FlowMst[] = useMemo(() => {
-    // Only the property's active MST / staff lanes; the flow route's fallback lanes (an
-    // assignee outside that list) carry no skill_group_name key.
-    const list = (flow.data?.mstGroups || []).map((g) => g.mst).filter((m) => !!m?.id && 'skill_group_name' in m);
-    return list.sort((a, b) => Number(!!b.is_checked_in) - Number(!!a.is_checked_in) || String(a.full_name || '').localeCompare(String(b.full_name || '')));
-  }, [flow.data]);
+  const candidates = assignment.data?.candidates ?? [];
 
   const runAuto = async () => {
     if (assigningRef.current || targetIds.length === 0) return;
@@ -171,7 +165,7 @@ export default function SnagIntakeDashboard({ propertyId, tickets, onTicketsChan
     }
   };
 
-  const runManual = (m: FlowMst) => {
+  const runManual = (m: SnagAssignee) => {
     if (assigningRef.current || targetIds.length === 0) return;
     const n = targetIds.length;
     Alert.alert(
@@ -384,11 +378,11 @@ export default function SnagIntakeDashboard({ propertyId, tickets, onTicketsChan
         </PressableScale>
 
         <Text style={[styles.section, { color: mutedText }]}>OR ASSIGN TO ONE PERSON</Text>
-        {flow.isLoading ? (
+        {assignment.isLoading ? (
           <View style={styles.center}><ActivityIndicator color={colors.primary} /></View>
-        ) : flow.error && !flow.data ? (
-          <ErrorState compact error={flow.error} fallback="We couldn't load the team." onRetry={() => flow.refetch()} retrying={flow.isFetching} />
-        ) : !flow.data?.viewer?.canAssign ? (
+        ) : assignment.error && !assignment.data ? (
+          <ErrorState compact error={assignment.error} fallback="We couldn't load the team." onRetry={() => assignment.refetch()} retrying={assignment.isFetching} />
+        ) : !assignment.data?.canAssign ? (
           <Text style={[styles.optionSub, { color: colors.textSecondary }]}>You can't assign tickets to a person at this property.</Text>
         ) : candidates.length === 0 ? (
           <EmptyState compact icon="people-outline" title="No MST or staff" message="No active MST or staff members at this property." />

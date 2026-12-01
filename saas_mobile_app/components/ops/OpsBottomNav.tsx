@@ -28,7 +28,7 @@ const MORE: Item = { key: 'more', label: 'More', Icon: Menu };
 
 export const OPS_NAV_HEIGHT = 74;
 /** Icons and labels of the tabs that are not selected, on the dark bar. */
-const NAV_IDLE = 'rgba(255,255,255,0.72)';
+const NAV_IDLE = 'rgba(255,255,255,0.82)';
 
 /** The bar's items for the signed-in person. */
 export function useOpsNavItems(): Item[] {
@@ -70,19 +70,22 @@ export default function OpsBottomNav({ active, onPress, approvalsCount }: { acti
               accessibilityState={{ selected: on }}
               accessibilityLabel={badge ? `${label}, ${waiting} waiting` : label}
             >
-              {/* The box always has a background (transparent when idle): adding one later dropped the
-                  rounded corners on Android, so the active tab turned into a sharp square. */}
-              <View style={[s.iconBox, { backgroundColor: on ? '#FFFFFF' : 'transparent' }]}>
-                <Icon size={20} color={on ? OC.navy : NAV_IDLE} strokeWidth={on ? 2.3 : 1.9} />
-                {badge ? (
-                  <View style={s.badge}>
-                    <Text style={s.badgeText}>{badge}</Text>
-                  </View>
-                ) : null}
+              {/* Mount a fresh white pill when active rather than toggling backgroundColor transparent -> #FFFFFF,
+                  which drops borderRadius on Android Fabric and turns switched tabs into sharp squares. */}
+              <View style={s.pill}>
+                {on ? <View pointerEvents="none" style={s.activePill} /> : null}
+                <View style={s.iconWrap}>
+                  <Icon size={20} color={on ? OC.navy : NAV_IDLE} strokeWidth={on ? 2.3 : 1.9} />
+                  {badge ? (
+                    <View style={[s.badge, on && { borderColor: '#FFFFFF' }]}>
+                      <Text style={s.badgeText}>{badge}</Text>
+                    </View>
+                  ) : null}
+                </View>
+                <Text style={[s.label, on ? s.labelOn : null]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+                  {label}
+                </Text>
               </View>
-              <Text style={[s.label, on ? s.labelOn : null]} numberOfLines={1}>
-                {label}
-              </Text>
             </Tap>
           );
         })}
@@ -94,15 +97,17 @@ export default function OpsBottomNav({ active, onPress, approvalsCount }: { acti
 
 const s = StyleSheet.create({
   // zIndex + elevation: on Android elevated cards in the page drew over the bar (it vanished on the ticket list).
-  wrap: { position: 'absolute', left: 16, right: 16, zIndex: 100, elevation: 24 },
+  wrap: { position: 'absolute', left: 14, right: 14, zIndex: 100, elevation: 24 },
   backdrop: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 99, elevation: 23, backgroundColor: OC.bg },
-  bar: { flexDirection: 'row', backgroundColor: OC.navy, borderRadius: 30, paddingVertical: 8, paddingHorizontal: 6, ...shadowFloat },
-  item: { flex: 1, alignItems: 'center' },
-  iconBox: { width: 42, height: 32, borderRadius: 11, alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
+  bar: { flexDirection: 'row', backgroundColor: OC.navy, borderRadius: 32, paddingVertical: 6, paddingHorizontal: 6, ...shadowFloat },
+  item: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  pill: { width: '100%', paddingVertical: 6, paddingHorizontal: 2, alignItems: 'center', justifyContent: 'center' },
+  activePill: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: '#FFFFFF', borderRadius: 26 },
+  iconWrap: { width: 28, height: 24, alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
   badge: {
     position: 'absolute',
     top: -5,
-    right: -4,
+    right: -10,
     minWidth: 18,
     height: 18,
     borderRadius: 9,
@@ -114,6 +119,6 @@ const s = StyleSheet.create({
     justifyContent: 'center',
   },
   badgeText: { fontFamily: 'Urbanist-Bold', fontSize: 10, color: '#FFFFFF' },
-  label: { fontFamily: OF.body, fontSize: 11, color: NAV_IDLE, marginTop: 3 },
-  labelOn: { color: '#FFFFFF', fontFamily: OF.display },
+  label: { fontFamily: OF.body, fontSize: 11, color: NAV_IDLE, marginTop: 2 },
+  labelOn: { color: OC.navy, fontFamily: OF.display },
 });

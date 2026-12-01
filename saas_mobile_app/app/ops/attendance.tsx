@@ -73,9 +73,9 @@ export default function OpsAttendanceScreen() {
               ) : null}
               <Group>
                 {people.length === 0 ? <Text style={[s.sub, { padding: 14 }]}>Nobody on shift at {site} right now.</Text> : null}
-                {people.slice(0, 60).map((u) => (
-                  <View key={`${u.userId}-${u.propertyName}`} style={s.row}>
-                    <Initials name={u.name} color="#8FA6AC" />
+                {people.map((u, index) => (
+                  <View key={`${u.userId}-${u.propertyName}`} style={s.row} testID={`roster-row-${index + 1}`}>
+                    <Initials name={u.name} color={OC.primaryDark} />
                     <View style={{ flex: 1, marginLeft: 12 }}>
                       <Text style={s.title} numberOfLines={1}>
                         {u.name}

@@ -76,7 +76,7 @@ function initials(name: string) {
 }
 
 export type OpsScopeKind = 'org' | 'property';
-type BasicProperty = { id: string; name: string; code?: string | null; city?: string | null; address?: string | null; capacity?: number | null };
+type BasicProperty = { id: string; name: string; code?: string | null; city?: string | null; address?: string | null; capacity?: number | null; image_url?: string | null };
 type OpsBasics = { properties: BasicProperty[]; me: { designation: string | null }; scope: { kind: OpsScopeKind; role: string } | null };
 
 /** Org properties + the caller's designation: one call, shared by useOpsProperties and useOpsMe. */
@@ -121,6 +121,11 @@ export function useOpsScopeKind(): OpsScopeKind | null {
   return useOpsBasics().data?.scope?.kind ?? null;
 }
 
+/** Server-resolved scope role (e.g. 'org_super_admin' | 'ops_super_admin' | 'master_admin'). */
+export function useOpsScopeRole(): string | null {
+  return useOpsBasics().data?.scope?.role ?? null;
+}
+
 /** The signed-in person's job title (employee_profiles.designation), or null. */
 export function useOpsMe() {
   return { designation: useOpsBasics().data?.me?.designation ?? null };
@@ -132,13 +137,24 @@ export function useOpsProperties(): OpsProperty[] {
   const { data: basics } = useOpsBasics();
   const data = Array.isArray(basics?.properties) ? basics!.properties : undefined;
   return useMemo(() => {
-    const src = data ?? (membership?.properties ?? []).map((p) => ({ id: p.id, name: p.name, code: p.code }));
+    const memberProperties = membership?.properties ?? [];
+    const memberImages = new Map(memberProperties.map((p) => [p.id, p.image_url]));
+    const src = data ?? memberProperties;
     return [...src]
       .sort((a, b) => cleanName(a.name).localeCompare(cleanName(b.name)))
       .map((p: BasicProperty) => {
         // Some names carry a trailing " ," from data entry ("C Mafatlal Chambers ,").
         const name = String(p.name || '').replace(/[\s,]+$/, '') || 'Property';
-        return { id: p.id, name, code: p.code ?? null, shortName: shortName(name), initials: initials(name) || '•', details: details(p) };
+        return {
+          id: p.id,
+          name,
+          code: p.code ?? null,
+          // Older cached lists omit image_url while a fresh null means there is no photo.
+          imageUrl: p.image_url === undefined ? memberImages.get(p.id) ?? null : p.image_url,
+          shortName: shortName(name),
+          initials: initials(name) || '•',
+          details: details(p),
+        };
       });
   }, [data, membership?.properties]);
 }

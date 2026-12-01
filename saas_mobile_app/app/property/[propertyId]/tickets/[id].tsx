@@ -71,6 +71,7 @@ import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import * as MediaLibrary from 'expo-media-library';
 import { useServerQuery } from '@/hooks/useServerQuery';
+import { getTicketProgress } from '@/utils/ticketing/ticketProgress';
 import { queryKeys } from '@/utils/queryKeys';
 import { queryClient } from '@/utils/queryClient';
 import {
@@ -1279,7 +1280,7 @@ function TicketDetailScreen() {
       meId={authUser?.id}
       isTenant={isTenant}
       renderText={(text, mine) => (
-        <MentionText text={text} style={[tv.chatText, mine && { color: '#fff' }]} mentionColor={mine ? '#9CD3FF' : '#027EB5'} />
+        <MentionText text={text} style={[tv.chatText, mine && { color: '#fff' }]} mentionColor={mine ? '#E0F2FE' : OC.primaryDark} />
       )}
       onSuggest={(t) => handleCommentChange(t)}
     />
@@ -1408,21 +1409,19 @@ function TicketDetailScreen() {
   // ── Figma 01 Tickets (12–24) layout ─────────────────────────────────────────────────────────
   // Look from the owner's Figma; every action, gate and label rule below comes from the web
   // ticket page / server (see mobile-studio/engineering/figma-services-flow-check-2026-11-20.md).
-  const needsCheck = validationEnabled && !(ticket.internal || ticket.is_internal);
-  const STEP_LABELS = needsCheck ? ['Raised', 'Assigned', 'Working', 'Check', 'Done'] : ['Raised', 'Assigned', 'Working', 'Done'];
   const st = String(ticket.status ?? 'open');
-  const stepIndex = (() => {
-    if (['resolved', 'closed'].includes(st)) return STEP_LABELS.length - 1;
-    if (st === 'pending_validation') return needsCheck ? 3 : STEP_LABELS.length - 1;
-    if (['in_progress', 'paused', 'work_started'].includes(st) || ticket.work_started_at) return 2;
-    if (ticket.assigned_to || st === 'assigned') return 1;
-    return 0;
-  })();
+  const { stages, index: stepIndex, needsCheck } = getTicketProgress({
+    status: st,
+    validationEnabled,
+    isInternal: isInternalTicket(ticket),
+    assigned: !!(ticket.assigned_to || ticket.assignee),
+    workStartedAt: ticket.work_started_at,
+  });
   const STATUS_LOOK: Record<string, { label: string; bg: string; fg: string }> = {
     open: { label: 'OPEN', bg: '#FFFFFF', fg: '#1A2332' },
     waitlist: { label: 'WAITLIST', bg: '#FFFFFF', fg: '#1A2332' },
     blocked: { label: 'BLOCKED', bg: '#FDECEC', fg: '#B91C1C' },
-    assigned: { label: 'ASSIGNED', bg: '#DBEAFE', fg: '#1D4ED8' },
+    assigned: { label: 'ASSIGNED', bg: '#E6EEF0', fg: OC.primaryDark },
     in_progress: { label: 'IN PROGRESS', bg: '#FEF3C7', fg: '#92400E' },
     paused: { label: 'PAUSED', bg: '#E2E8F0', fg: '#334155' },
     pending_validation: { label: 'WAITING FOR CHECK', bg: '#EDE9FE', fg: '#6D28D9' },
@@ -1547,7 +1546,11 @@ function TicketDetailScreen() {
     setShowMore(false);
     setTimeout(fn, 250);
   };
-  const barBottom = keyboardUp ? 8 : Math.max(insets.bottom, 10) + 96; // clears the floating bottom nav (components/shared/GlobalBottomNav)
+  // GlobalBottomNav is hidden on ticket detail routes, so bottom bars dock directly above the safe area.
+  const barBottom = keyboardUp ? 8 : Math.max(insets.bottom, 10) + 12;
+  const hasDetailAction = canClaim || canStart || canComplete || canResume || tenantCheck || canLogAssetWork;
+  const shortPhotoStamp = (iso?: string | null) =>
+    iso ? new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
 
   return (
     <View style={{ flex: 1, backgroundColor: OC.bg }}>
@@ -1558,7 +1561,7 @@ function TicketDetailScreen() {
         <ScrollView
           ref={scrollRef}
           style={{ flex: 1 }}
-          contentContainerStyle={{ paddingBottom: activeTab === 'chat' ? 12 : 190 }}
+          contentContainerStyle={{ paddingBottom: activeTab === 'chat' ? 14 : Math.max(insets.bottom, 14) + (hasDetailAction ? 96 : 28) }}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           onContentSizeChange={() => {
@@ -1574,39 +1577,12 @@ function TicketDetailScreen() {
                 <ExpoImage source={{ uri: heroPhoto }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={150} />
               </Pressable>
             ) : null}
-            <LinearGradient colors={heroPhoto ? ['rgba(13,48,54,0.15)', 'rgba(13,48,54,0.35)', 'rgba(13,48,54,0.92)'] : [OC.heroFrom, OC.heroTo]} style={StyleSheet.absoluteFill} pointerEvents="none" />
+            <LinearGradient colors={heroPhoto ? ['rgba(35,56,62,0.22)', 'rgba(35,56,62,0.45)', 'rgba(35,56,62,0.92)'] : [OC.heroFrom, OC.heroTo]} style={StyleSheet.absoluteFill} pointerEvents="none" />
             <View style={tv.heroTop}>
               <Pressable onPress={() => router.back()} style={tv.glassBtn} accessibilityLabel="Back">
                 <ChevronLeft size={22} color="#fff" />
               </Pressable>
               <View style={{ flexDirection: 'row', gap: 8 }}>
-                {/* Web: Material Request + Tag Procurement for everyone but tenants; Reassign for MST / staff / admins */}
-                {canRequestMaterial ? (
-                  <Pressable
-                    onPress={() => { haptics.tap(); (procurementRequests?.length ?? 0) > 0 ? setShowMaterialRequestsModal(true) : setShowMaterialModal(true); }}
-                    onLongPress={() => toast.info('Material request')}
-                    style={tv.glassBtn}
-                    accessibilityLabel={(procurementRequests?.length ?? 0) > 0 ? `Material requests, ${procurementRequests.length}` : 'Material request'}
-                  >
-                    <PackagePlus size={18} color="#fff" />
-                    {(procurementRequests?.length ?? 0) > 0 ? (
-                      <View style={tv.btnBadge}><Text style={tv.btnBadgeText}>{procurementRequests.length}</Text></View>
-                    ) : null}
-                  </Pressable>
-                ) : null}
-                {canRequestMaterial ? (
-                  <Pressable
-                    onPress={() => { haptics.tap(); setShowVendorSheet(true); }}
-                    onLongPress={() => toast.info((ticket as any).needs_vendor_procurement ? ((ticket as any).vendor_procurement_status === 'vendor_arranged' ? 'Vendor arranged' : 'Vendor requested') : 'Tag procurement (vendor needed)')}
-                    style={tv.glassBtn}
-                    accessibilityLabel={(ticket as any).needs_vendor_procurement ? 'Edit vendor request' : 'Tag procurement for vendor'}
-                  >
-                    <Store size={18} color="#fff" />
-                    {(ticket as any).needs_vendor_procurement ? (
-                      <View style={[tv.btnDot, { backgroundColor: (ticket as any).vendor_procurement_status === 'vendor_arranged' ? OC.success : OC.warning }]} />
-                    ) : null}
-                  </Pressable>
-                ) : null}
                 {canReassign ? (
                   <Pressable
                     onPress={() => { haptics.tap(); setShowAssigneePicker(true); }}
@@ -1623,6 +1599,9 @@ function TicketDetailScreen() {
                 {moreItems.length ? (
                   <Pressable ref={topMenu.ref} onPress={topMenu.open} style={tv.glassBtn} accessibilityLabel="More actions">
                     <MoreHorizontal size={20} color="#fff" />
+                    {((procurementRequests?.length ?? 0) > 0 || (ticket as any).needs_vendor_procurement) ? (
+                      <View style={[tv.btnDot, { backgroundColor: (ticket as any).vendor_procurement_status === 'vendor_arranged' ? OC.success : OC.warning }]} />
+                    ) : null}
                   </Pressable>
                 ) : null}
               </View>
@@ -1664,8 +1643,8 @@ function TicketDetailScreen() {
                 Hidden while chatting so the conversation gets the screen. */}
             <View style={[tv.card, activeTab === 'chat' && { display: 'none' }]}>
               <View style={tv.stepRow}>
-                {STEP_LABELS.map((label, i) => {
-                  const done = i < stepIndex || (i === stepIndex && i === STEP_LABELS.length - 1);
+                {stages.map((label, i) => {
+                  const done = i < stepIndex || (i === stepIndex && i === stages.length - 1);
                   const current = i === stepIndex && !done;
                   return (
                     <React.Fragment key={label}>
@@ -1785,7 +1764,11 @@ function TicketDetailScreen() {
                       <Text style={[tv.cardTitle, { color: OC.warningText }]}>Awaiting assignment</Text>
                     )}
                   </View>
-                  {canReassign ? <Text style={tv.link}>{ticket.assignee ? 'Reassign' : 'Assign'}</Text> : null}
+                  {canReassign ? (
+                    <View style={tv.reassignPill}>
+                      <Text style={tv.reassignPillText}>{ticket.assignee ? 'Reassign' : 'Assign'}</Text>
+                    </View>
+                  ) : null}
                 </Pressable>
               </View>
 
@@ -1824,9 +1807,9 @@ function TicketDetailScreen() {
                   ) : ticket.photo_before_url ? (
                     <View style={{ position: 'relative', width: '100%', height: '100%' }}>
                       <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: resolveStorageUrl(ticket.photo_before_url) }} style={[styles.mediaImage, { width: '100%', height: '100%' }]} />
-                      <View style={{ position: 'absolute', bottom: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
-                        <Text style={{ color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 10 }}>
-                          {ticket.created_at ? new Date(ticket.created_at).toLocaleString() : ''}
+                      <View style={{ position: 'absolute', bottom: 4, right: 4, maxWidth: '92%', backgroundColor: 'rgba(0,0,0,0.68)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
+                        <Text style={{ color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 10 }} numberOfLines={1}>
+                          {shortPhotoStamp(ticket.created_at)}
                         </Text>
                       </View>
                     </View>
@@ -1844,9 +1827,9 @@ function TicketDetailScreen() {
                         <Ionicons name="videocam" size={10} color="#FFF" />
                         <Text style={{ color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 10 }}>VIDEO</Text>
                       </View>
-                      <View style={{ position: 'absolute', bottom: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
-                        <Text style={{ color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 10 }}>
-                          {ticket.created_at ? new Date(ticket.created_at).toLocaleString() : ''}
+                      <View style={{ position: 'absolute', bottom: 4, right: 4, maxWidth: '92%', backgroundColor: 'rgba(0,0,0,0.68)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
+                        <Text style={{ color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 10 }} numberOfLines={1}>
+                          {shortPhotoStamp(ticket.created_at)}
                         </Text>
                       </View>
                     </View>
@@ -1894,9 +1877,9 @@ function TicketDetailScreen() {
                   ) : ticket.photo_after_url ? (
                     <View style={{ position: 'relative', width: '100%', height: '100%' }}>
                       <ExpoImage cachePolicy="memory-disk" transition={150} source={{ uri: resolveStorageUrl(ticket.photo_after_url) }} style={[styles.mediaImage, { width: '100%', height: '100%' }]} />
-                      <View style={{ position: 'absolute', bottom: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
-                        <Text style={{ color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 10 }}>
-                          {(ticket.resolved_at || ticket.updated_at) ? new Date(ticket.resolved_at || ticket.updated_at).toLocaleString() : ''}
+                      <View style={{ position: 'absolute', bottom: 4, right: 4, maxWidth: '92%', backgroundColor: 'rgba(0,0,0,0.68)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
+                        <Text style={{ color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 10 }} numberOfLines={1}>
+                          {shortPhotoStamp(ticket.resolved_at || ticket.updated_at)}
                         </Text>
                       </View>
                     </View>
@@ -1914,9 +1897,9 @@ function TicketDetailScreen() {
                         <Ionicons name="videocam" size={10} color="#FFF" />
                         <Text style={{ color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 10 }}>VIDEO</Text>
                       </View>
-                      <View style={{ position: 'absolute', bottom: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
-                        <Text style={{ color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 10 }}>
-                          {(ticket.resolved_at || ticket.updated_at) ? new Date(ticket.resolved_at || ticket.updated_at).toLocaleString() : ''}
+                      <View style={{ position: 'absolute', bottom: 4, right: 4, maxWidth: '92%', backgroundColor: 'rgba(0,0,0,0.68)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
+                        <Text style={{ color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 10 }} numberOfLines={1}>
+                          {shortPhotoStamp(ticket.resolved_at || ticket.updated_at)}
                         </Text>
                       </View>
                     </View>
@@ -2056,10 +2039,9 @@ function TicketDetailScreen() {
         {activeTab === 'chat' && (
           <View style={[
             styles.whatsappInputBar,
-            // +70 clears the bottom nav; while the keyboard is up the nav is covered,
-            // so the composer sits right on the keyboard instead of 70 px above it.
+            // GlobalBottomNav is hidden on ticket detail routes, so dock cleanly above safe area / keyboard.
             tv.composer,
-            { marginBottom: keyboardUp ? 8 : Math.max(insets.bottom, 10) + 96 },
+            { marginBottom: keyboardUp ? 8 : Math.max(insets.bottom, 10) + 10 },
           ]}>
             <Pressable ref={chatMenu.ref} onPress={chatMenu.open} style={tv.composerBtn} accessibilityLabel="Add to message">
               <Plus size={20} color={OC.text} />
@@ -2478,20 +2460,40 @@ function TicketDetailScreen() {
                   }
                   savingContentRef.current = true;
                   setIsUpdatingContent(true);
+                   const originalTicket = ticket;
+                   const nextTitle = editTitle.trim();
+                   const nextDescription = editDescription.trim();
+                   const optimisticTicket = {
+                     ...ticket,
+                     title: nextTitle,
+                     description: nextDescription,
+                     updated_at: new Date().toISOString(),
+                   };
+                   const cacheSnapshot = patchTicketEverywhere(propertyId, id, {
+                     title: nextTitle,
+                     description: nextDescription,
+                     updated_at: optimisticTicket.updated_at,
+                   });
+                   setTicket(optimisticTicket);
+                   // Close and paint the edited values immediately. The server write
+                   // and detail refresh continue without blocking the sheet.
+                   setIsEditing(false);
+                   setIsUpdatingContent(false);
                   try {
                     // Server PATCH checks edit permission and logs 'ticket_edited', like web
-                    const updateRes = await serverApi.patch(`/api/tickets/${id}`, {
-                      title: editTitle.trim(),
-                      description: editDescription.trim(),
+                     const updateRes = await serverApi.patch(`/api/tickets/${id}`, {
+                       title: nextTitle,
+                       description: nextDescription,
                     });
                     if (updateRes.error) {
                       throw new Error(updateRes.error.message ?? 'Update failed');
                     }
-                    setIsEditing(false);
-                    await refetch();
+                     void refetch();
                     toast.success('Request updated');
                   } catch (err: any) {
                     console.error('Edit error:', err);
+                     setTicket(originalTicket);
+                     rollbackTicketPatch(cacheSnapshot);
                     toast.fromError(err, "Couldn't update this request.");
                   } finally {
                     savingContentRef.current = false;
@@ -3586,6 +3588,8 @@ const tv = StyleSheet.create({
   roundBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#fff', borderWidth: 1, borderColor: OC.hairline, alignItems: 'center', justifyContent: 'center', marginLeft: 8, ...shadowCard },
   divider: { height: 1, backgroundColor: OC.hairline, marginVertical: 12 },
   link: { fontFamily: OF.display, fontSize: 13, color: OC.primaryDark },
+  reassignPill: { backgroundColor: '#E6EEF0', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  reassignPillText: { fontFamily: OF.display, fontSize: 12, color: OC.primaryDark },
   desc: { fontFamily: OF.body, fontSize: 15, lineHeight: 22, color: OC.text, marginTop: 6 },
   bar: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: 'rgba(255,255,255,0.97)', borderRadius: 26, padding: 8, ...shadowCard },
   barBtn: { flex: 1, height: 54, borderRadius: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },

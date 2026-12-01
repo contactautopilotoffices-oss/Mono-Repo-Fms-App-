@@ -42,9 +42,12 @@ export default function HeroCarousel({
   onOpen,
   loading,
   vendor,
+  showPurchases = false,
 }: {
   /** Set in property-admin mode: replaces the purchases card. */
   vendor?: VendorRevenueSummary;
+  /** Purchases & bills only renders for org_super_admin (PO approver); hidden for ops_super_admin. */
+  showPurchases?: boolean;
   propertyName: string | null; // null = all properties
   tickets: TicketsSummary;
   electricity: UtilitySummary;
@@ -63,7 +66,7 @@ export default function HeroCarousel({
   // keep their size and fill in just after the home appears.
   const restDrawn = useStartupDone(150);
   const ref = useRef<any>(null);
-  const captions = vendor ? PROPERTY_CAPTIONS : CAPTIONS;
+  const captions = vendor ? PROPERTY_CAPTIONS : showPurchases ? CAPTIONS : CAPTIONS.slice(0, 4);
   const step = cardW + GAP;
   const scrollX = useSharedValue(0);
   const lastIndex = useSharedValue(0);
@@ -117,9 +120,11 @@ export default function HeroCarousel({
         <HeroShell width={cardW} loading={loading} index={3} step={step} scrollX={scrollX} drawn={restDrawn}>
           <UtilityHero title={t('Water')} u={water} unit="water spend" onOpen={() => onOpen('water')} />
         </HeroShell>
-        <HeroShell width={cardW} loading={loading} index={4} step={step} scrollX={scrollX} drawn={restDrawn}>
-          {vendor ? <VendorHero name={propertyName ?? 'this property'} v={vendor} onOpen={() => onOpen('vendor')} /> : <PurchasesHero p={purchases} onOpen={() => onOpen('purchases')} />}
-        </HeroShell>
+        {vendor || showPurchases ? (
+          <HeroShell width={cardW} loading={loading} index={4} step={step} scrollX={scrollX} drawn={restDrawn}>
+            {vendor ? <VendorHero name={propertyName ?? 'this property'} v={vendor} onOpen={() => onOpen('vendor')} /> : <PurchasesHero p={purchases} onOpen={() => onOpen('purchases')} />}
+          </HeroShell>
+        ) : null}
       </Animated.ScrollView>
 
       {/* Owner 2026-11-20: keep the dots + caption line (the icon pill tabs were reverted). */}
@@ -223,27 +228,46 @@ function AllTicketsHero({ t, period, onPeriod, onOpen }: { t: TicketsSummary; pe
   // Owner 2026-11-24: the properties with the most open tickets first (same order as Tickets by property).
   const rows = [...t.byProperty].sort((a: any, b: any) => (b.open ?? 0) - (a.open ?? 0) || (b.critical ?? 0) - (a.critical ?? 0) || (b.raised ?? 0) - (a.raised ?? 0)).slice(0, 4);
   const more = Math.max(0, t.byProperty.length - rows.length);
+  const periodWord = period === 'today' ? 'today' : 'this month';
   return (
     <View style={{ flex: 1 }}>
       <HeroTop title="Tickets by property" chip={periodLabel(period)} onChip={() => onPeriod(period === 'today' ? 'month' : 'today')} />
       <View style={s.bigRow}>
         <CountUpText style={s.big} text={t.raised} />
-        <Text style={s.bigSub}>raised · {t.resolved} resolved</Text>
+        <Text style={s.bigSub}>
+          raised {periodWord} · {t.resolved} resolved ({t.resolvedPct}%)
+        </Text>
       </View>
-      <Text style={s.stats}>
-        <Text style={{ color: OC.heroYellow }}>{t.open} open</Text>
-        {'    '}
-        <Text style={{ color: OC.heroGreen }}>{t.resolvedPct}% resolved</Text>
-        {'    '}
-        <Text style={{ color: OC.heroPink }}>{t.critical} critical</Text>
-      </Text>
-      <View style={{ marginTop: 10, flex: 1 }}>
+      <View style={s.backlogPills}>
+        <View style={[s.statPill, { backgroundColor: 'rgba(15,28,32,0.34)', borderColor: 'rgba(250,204,21,0.35)' }]}>
+          <Text style={[s.statPillText, { color: OC.heroYellow }]}>{t.open} active backlog</Text>
+        </View>
+        {t.critical > 0 ? (
+          <View style={[s.statPill, { backgroundColor: 'rgba(15,28,32,0.34)', borderColor: 'rgba(254,205,211,0.40)' }]}>
+            <Text style={[s.statPillText, { color: OC.heroPink }]}>{t.critical} critical</Text>
+          </View>
+        ) : null}
+      </View>
+      <View style={{ marginTop: 8, flex: 1 }}>
         {rows.length === 0 ? (
-          <Text style={[s.rowName, { color: OC.heroMuted, marginTop: 8 }]}>No tickets {period === 'today' ? 'today' : 'this month'}</Text>
+          <Text style={[s.rowName, { color: OC.heroMuted, marginTop: 8 }]}>No tickets {periodWord}</Text>
         ) : (
-          rows.map((r, i) => (
-            <TableRow key={r.propertyId} first={i === 0} name={r.name} mid={`${r.open} open`} bar={r.resolvedPct} barColor={heroRateColor(r.resolvedPct)} right={`${r.resolvedPct}%`} rightColor={heroRateColor(r.resolvedPct)} />
-          ))
+          rows.map((r, i) => {
+            const hasPeriodData = r.raised > 0;
+            const rateColor = hasPeriodData ? heroRateColor(r.resolvedPct) : OC.heroMuted;
+            return (
+              <TableRow
+                key={r.propertyId}
+                first={i === 0}
+                name={r.name}
+                mid={`${r.open} open`}
+                bar={hasPeriodData ? r.resolvedPct : 0}
+                barColor={hasPeriodData ? heroRateColor(r.resolvedPct) : OC.heroFaint}
+                right={hasPeriodData ? `${r.resolvedPct}%` : '—'}
+                rightColor={rateColor}
+              />
+            );
+          })
         )}
       </View>
       <HeroFooter left={more > 0 ? `+${more} more ${more === 1 ? 'property' : 'properties'}` : `${t.byProperty.length} properties`} right="View all" onRight={onOpen} />
@@ -326,12 +350,17 @@ function PropertyTicketsHero({ name, t, period, onPeriod, onOpen }: { name: stri
 }
 
 function UtilityHero({ title, u, unit, onOpen }: { title: string; u: UtilitySummary; unit: string; onOpen: () => void }) {
-  const max = Math.max(1, ...u.rows.map((r) => r.amount));
   const rows = u.rows.slice(0, 4);
+  const useQtyBar = rows.some((r) => r.valueLabel != null) || u.rows.every((r) => r.amount === 0);
+  const max = Math.max(1, ...u.rows.map((r) => (useQtyBar ? r.qty : r.amount)));
+  const showQtyBig = u.total === 0 && (u.usedQty ?? 0) > 0 && !!u.unit;
+  const noMonthData = !u.available || (u.total === 0 && (u.usedQty ?? 0) === 0 && rows.length === 0);
+  const bigValue = showQtyBig ? `${qty(u.usedQty!)} ${u.unit}` : formatINR(u.total);
+  const bigUnit = u.unitLabel ?? unit;
   return (
     <View style={{ flex: 1 }}>
       <HeroTop title={title} chip="This month" />
-      {!u.available ? (
+      {noMonthData ? (
         <View style={{ flex: 1, justifyContent: 'center' }}>
           <View style={s.empty}>
             <View style={[s.emptyIcon, { backgroundColor: 'rgba(250,204,21,0.16)' }]}>
@@ -339,7 +368,9 @@ function UtilityHero({ title, u, unit, onOpen }: { title: string; u: UtilitySumm
             </View>
             <View style={{ flex: 1 }}>
               <Text style={s.emptyTitle}>No readings yet</Text>
-              <Text style={s.emptySub} numberOfLines={1}>Nothing logged this month</Text>
+              <Text style={s.emptySub} numberOfLines={1}>
+                {u.lastMonth != null ? `Last month: ${formatINR(u.lastMonth)}` : 'Nothing logged this month'}
+              </Text>
             </View>
             <Tap onPress={onOpen} style={({ pressed }) => [s.emptyBtn, pressed && { opacity: 0.7 }]} hitSlop={6} accessibilityRole="button">
               <Text style={s.emptyBtnText}>Open</Text>
@@ -350,22 +381,22 @@ function UtilityHero({ title, u, unit, onOpen }: { title: string; u: UtilitySumm
       ) : (
         <>
           <View style={s.bigRow}>
-            <CountUpText style={s.big} text={formatINR(u.total)} />
-            <Text style={s.bigSub}>{unit}</Text>
+            <CountUpText style={s.big} text={bigValue} />
+            <Text style={s.bigSub}>{bigUnit}</Text>
           </View>
           <StatLine
             items={[
               u.spentSoFar != null && { v: formatINR(u.spentSoFar), l: 'spent so far', c: OC.heroYellow },
               u.addedQty != null && { v: `${qty(u.addedQty)} ${u.unit ?? ''}`.trim(), l: 'added', c: OC.heroGreen },
-              u.usedQty != null && u.spentSoFar == null && { v: `${qty(u.usedQty)} ${u.unit ?? ''}`.trim(), l: 'used', c: OC.heroYellow },
+              !showQtyBig && u.usedQty != null && { v: `${qty(u.usedQty)} ${u.unit ?? ''}`.trim(), l: 'used', c: OC.heroYellow },
               u.lastMonth != null && { v: formatINR(u.lastMonth), l: 'last month' },
               u.saving != null && u.saving > 0 && { v: formatINR(u.saving), l: 'saving', c: OC.heroGreen },
-              u.alerts > 0 && { v: String(u.alerts), l: u.alerts === 1 ? 'spike' : 'spikes', c: OC.heroPink },
+              u.alerts > 0 && { v: String(u.alerts), l: u.alerts === 1 ? 'alert' : 'alerts', c: OC.heroPink },
             ]}
           />
           <View style={{ marginTop: 10, flex: 1 }}>
             {rows.map((r, i) => (
-              <MoneyTableRow key={r.propertyId} r={r} first={i === 0} max={max} />
+              <MoneyTableRow key={r.propertyId} r={r} first={i === 0} max={max} useQtyBar={useQtyBar} />
             ))}
           </View>
         </>
@@ -455,12 +486,16 @@ function StatLine({ items }: { items: ({ v: string; l: string; c?: string } | nu
 
 const qty = (n: number) => (n >= 1000 ? `${Math.round(n / 100) / 10}K` : String(Math.round(n)));
 
-function MoneyTableRow({ r, first, max }: { r: MoneyRow; first: boolean; max: number }) {
-  const color = r.highlight === 'warn' ? OC.heroYellow : r.highlight === 'good' ? OC.heroGreen : OC.heroWhiteBar;
-  return <TableRow first={first} name={r.name} mid={r.qtyLabel} bar={(r.amount / max) * 100} barColor={color} right={formatINR(r.amount)} rightColor={r.highlight ? color : '#fff'} />;
+function MoneyTableRow({ r, first, max, useQtyBar }: { r: MoneyRow; first: boolean; max: number; useQtyBar?: boolean }) {
+  const hasLabel = !!r.valueLabel;
+  const color = r.highlight === 'warn' ? OC.heroPink : r.highlight === 'good' ? OC.heroGreen : OC.heroWhiteBar;
+  const metric = useQtyBar ? r.qty : r.amount;
+  const rightText = hasLabel ? r.valueLabel! : formatINR(r.amount);
+  const rightColor = hasLabel ? (r.highlight === 'warn' ? OC.heroPink : OC.heroMuted) : r.highlight ? color : '#fff';
+  return <TableRow first={first} name={r.name} mid={r.qtyLabel} bar={(metric / max) * 100} barColor={hasLabel && r.highlight !== 'warn' ? OC.heroWhiteBar : color} right={rightText} rightColor={rightColor} rightSmall={hasLabel} />;
 }
 
-function TableRow({ name, mid, bar, barColor, right, rightColor, first }: { name: string; mid: string; bar: number; barColor: string; right: string; rightColor: string; first?: boolean }) {
+function TableRow({ name, mid, bar, barColor, right, rightColor, first, rightSmall }: { name: string; mid: string; bar: number; barColor: string; right: string; rightColor: string; first?: boolean; rightSmall?: boolean }) {
   return (
     <View style={[s.tRow, !first && s.tRowBorder]}>
       <Text style={s.rowName} numberOfLines={1}>
@@ -472,7 +507,7 @@ function TableRow({ name, mid, bar, barColor, right, rightColor, first }: { name
       <View style={s.track}>
         <View style={{ width: `${Math.max(4, Math.min(100, bar))}%`, height: '100%', backgroundColor: barColor, borderRadius: 3 }} />
       </View>
-      <Text style={[s.rowRight, { color: rightColor }]} numberOfLines={1}>
+      <Text style={[s.rowRight, rightSmall && s.rowRightSmall, { color: rightColor }]} numberOfLines={1}>
         {right}
       </Text>
     </View>
@@ -487,22 +522,26 @@ function formatHours(h: number) {
 
 const s = StyleSheet.create({
   card: { height: CARD_HEIGHT, borderRadius: 30, padding: 18, overflow: 'hidden' },
-  ringOuter: { position: 'absolute', right: -40, top: -40, width: 190, height: 190, borderRadius: 95, borderWidth: 22, borderColor: 'rgba(255,255,255,0.05)' },
-  ringInner: { position: 'absolute', right: 2, top: 2, width: 106, height: 106, borderRadius: 53, backgroundColor: 'rgba(0,0,0,0.12)' },
+  ringOuter: { position: 'absolute', right: -40, top: -40, width: 190, height: 190, borderRadius: 95, borderWidth: 22, borderColor: 'rgba(255,255,255,0.06)' },
+  ringInner: { position: 'absolute', right: 2, top: 2, width: 106, height: 106, borderRadius: 53, backgroundColor: 'rgba(0,0,0,0.18)' },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   topTitle: { flex: 1, fontFamily: OF.body, fontSize: 13, color: OC.heroMuted },
-  periodChip: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: OR.pill, paddingHorizontal: 10, paddingVertical: 4 },
+  periodChip: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(255,255,255,0.18)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)', borderRadius: OR.pill, paddingHorizontal: 10, paddingVertical: 4 },
   periodText: { fontFamily: OF.displayMedium, fontSize: 12, color: '#fff' },
   bigRow: { flexDirection: 'row', alignItems: 'flex-end', marginTop: 10 },
   big: { fontFamily: OF.display, fontSize: 28, lineHeight: 34, color: '#fff' },
   bigSub: { fontFamily: OF.body, fontSize: 13, color: OC.heroMuted, marginLeft: 8, marginBottom: 6 },
   stats: { fontFamily: OF.body, fontSize: 12, marginTop: 4, color: OC.heroMuted },
-  tRow: { flexDirection: 'row', alignItems: 'center', height: 33 },
+  backlogPills: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
+  statPill: { borderRadius: OR.pill, borderWidth: 1, paddingHorizontal: 9, paddingVertical: 2 },
+  statPillText: { fontFamily: OF.displayMedium, fontSize: 11 },
+  tRow: { flexDirection: 'row', alignItems: 'center', height: 32 },
   tRowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.12)' },
   rowName: { flex: 1.25, fontFamily: OF.body, fontSize: 13, color: '#fff' },
-  rowMid: { width: 70, textAlign: 'right', fontFamily: OF.body, fontSize: 11, color: OC.heroMuted, marginRight: 10 },
+  rowMid: { width: 64, textAlign: 'right', fontFamily: OF.body, fontSize: 11, color: OC.heroMuted, marginRight: 8 },
   track: { flex: 1, height: 5, borderRadius: 3, backgroundColor: OC.heroFaint, overflow: 'hidden' },
-  rowRight: { width: 52, textAlign: 'right', fontFamily: OF.display, fontSize: 13 },
+  rowRight: { width: 62, textAlign: 'right', fontFamily: OF.display, fontSize: 13 },
+  rowRightSmall: { fontFamily: OF.body, fontSize: 11 },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6 },
   footLeft: { flex: 1, fontFamily: OF.body, fontSize: 12, color: OC.heroMuted },
   footRight: { fontFamily: OF.displayMedium, fontSize: 12, color: '#fff' },
@@ -516,7 +555,7 @@ const s = StyleSheet.create({
   tab: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 12, borderRadius: OR.pill, borderWidth: 1 },
   tabText: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted },
   tabTextOn: { color: '#fff', fontFamily: OF.display },
-  viewAll: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 12, paddingRight: 8, height: 30, borderRadius: OR.pill, backgroundColor: 'rgba(255,255,255,0.14)' },
+  viewAll: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 12, paddingRight: 8, height: 30, borderRadius: OR.pill, backgroundColor: 'rgba(255,255,255,0.18)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' },
   empty: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.07)' },
   emptyIcon: { width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(110,231,183,0.16)', alignItems: 'center', justifyContent: 'center' },
   emptyTitle: { fontFamily: OF.display, fontSize: 14, color: '#fff' },

@@ -11,16 +11,16 @@ export const OC = {
   primaryLight: '#8AA5AC',
   primaryDark: '#5A737A',
   // Surface and text
-  // Owner 2026-11-20: no black fills; the dark accent is a deep teal from the brand teal (#708F96).
-  navy: '#1D4E56',
-  bg: '#F3F6F7',
-  bgTop: '#E8EFF1',
+  // Rich deep slate-teal (#2E474F / #23383E -> #3A565F) anchored in web hue (#708F96 / #5A737A) for high contrast.
+  navy: '#2E474F',
+  bg: '#ECF1F3',
+  bgTop: '#DFE8EB',
   card: '#FFFFFF',
-  border: '#E2E8F0',
-  hairline: '#EEF2F5',
+  border: '#D5E0E5',
+  hairline: '#DDE5EA',
   text: '#1A2332',
-  textMuted: '#64748B',
-  textSoft: '#94A3B8',
+  textMuted: '#4B5969',
+  textSoft: '#64748B',
   // Status
   success: '#10B981',
   warning: '#F59E0B',
@@ -31,14 +31,14 @@ export const OC = {
   errorText: '#DC2626',
   approveText: '#BE123C',
   ppm: '#EA580C',
-  // Hero (dark) card
-  heroFrom: '#1D4E56',
-  heroTo: '#2F6B73',
-  heroMuted: 'rgba(255,255,255,0.62)',
-  heroFaint: 'rgba(255,255,255,0.14)',
+  // Hero (dark) card — deep slate-teal gradient (>7:1 contrast for crisp white/amber/coral text)
+  heroFrom: '#23383E',
+  heroTo: '#3A565F',
+  heroMuted: 'rgba(255,255,255,0.88)',
+  heroFaint: 'rgba(255,255,255,0.18)',
   heroYellow: '#FACC15',
   heroGreen: '#6EE7B7',
-  heroPink: '#FCA5A5',
+  heroPink: '#FECDD3',
   heroWhiteBar: '#E2E8F0',
 } as const;
 
@@ -95,9 +95,9 @@ export const OS = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 } as const;
 export const OR = { sm: 10, md: 14, lg: 18, xl: 26, pill: 999 } as const;
 
 export const shadowCard = Platform.select({
-  ios: { shadowColor: '#1A2332', shadowOpacity: 0.06, shadowRadius: 14, shadowOffset: { width: 0, height: 4 } },
-  android: { elevation: 2 },
-  default: { boxShadow: '0 4px 14px rgba(26,35,50,0.06)' } as any,
+  ios: { shadowColor: '#1A2332', shadowOpacity: 0.08, shadowRadius: 14, shadowOffset: { width: 0, height: 4 } },
+  android: { elevation: 3 },
+  default: { boxShadow: '0 4px 14px rgba(26,35,50,0.08)' } as any,
 });
 
 export const shadowFloat = Platform.select({

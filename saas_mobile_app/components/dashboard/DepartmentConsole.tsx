@@ -74,9 +74,9 @@ export default function DepartmentConsole({ department, propertyId }: Department
   const canSwitchProperty = (membership?.properties?.length ?? 0) > 1;
 
   // Fetch tickets for summary
-  const { data: ticketsData, isLoading: isTicketsLoading, refetch: refetchTickets } = useServerQuery({
-    queryKey: ['dept-console-tickets', department, propertyId],
-    queryFn: async () => {
+  const { data: ticketsData, isLoading: isTicketsLoading, refetch: refetchTickets } = useServerQuery(
+    ['dept-console-tickets', department, propertyId],
+    async () => {
       try {
         const res = await serverApi.get<{ tickets: any[] }>(`/api/tickets?propertyId=${encodeURIComponent(propertyId)}&limit=10`);
         return res.data?.tickets || [];
@@ -84,8 +84,8 @@ export default function DepartmentConsole({ department, propertyId }: Department
         return [];
       }
     },
-    staleTime: 60000,
-  });
+    { staleTime: 60000 },
+  );
 
   const tickets = ticketsData || [];
   const openCount = tickets.filter((t: any) => t.status === 'open' || t.status === 'pending').length;

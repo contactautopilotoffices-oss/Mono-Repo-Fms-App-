@@ -56,6 +56,7 @@ export default function OpsPage({
   showNav = true,
   showBack = true,
   banner,
+  controls,
 }: {
   title: string;
   subtitle?: string;
@@ -74,6 +75,8 @@ export default function OpsPage({
   /** false when the page is a tab of the Ops shell (no back button). */
   showBack?: boolean;
   banner?: React.ReactNode;
+  /** Always shown above loading / error / empty states (e.g., period segmented control). */
+  controls?: React.ReactNode;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -118,6 +121,8 @@ export default function OpsPage({
             </Tap>
           ) : null}
         </View>
+
+        {controls ? <View style={{ marginBottom: 16 }}>{controls}</View> : null}
 
         {loading ? (
           <OpsSkeleton variant="cards" />

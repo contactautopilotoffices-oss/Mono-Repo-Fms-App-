@@ -25,6 +25,8 @@ export interface TicketsDetail {
   working: number; // assigned / in progress statuses
   open: number; // open / waitlist / blocked
   critical: number; // urgent|high|critical priority, not resolved
+  liveOpen?: number; // live open + working across all dates
+  liveCritical?: number; // live critical across all dates
   resolvedPct: number;
   properties: {
     propertyId: string;
@@ -47,12 +49,15 @@ export interface SeriesPoint {
 export interface ElectricityDetail {
   available: boolean;
   projected: number; // ₹ projected month bill
+  totalKwh?: number;
+  costLabel?: string;
+  dataNote?: string | null;
   lastMonth: number | null;
   saving: number | null;
   spikes: number;
   daily: SeriesPoint[]; // ₹ per day of this month, label = day number
-  spike: { propertyName: string; meterName: string | null; pctAbove: number | null; date: string } | null;
-  properties: { propertyId: string; name: string; amount: number; kwh: number; sharePct: number; deltaPct: number | null }[];
+  spike: { propertyName: string; meterName: string | null; pctAbove: number | null; date: string; summary?: string } | null;
+  properties: { propertyId: string; name: string; amount: number; valueLabel?: string | null; kwh: number; sharePct: number; deltaPct: number | null }[];
 }
 
 /** 02_11 Diesel & DG (this month). */
@@ -64,6 +69,8 @@ export interface DieselDetail {
   litres: number;
   cost: number;
   week: SeriesPoint[]; // litres per day, last 7 days, label = Mon…Sun
+  lastReadingDate?: string | null;
+  dataNote?: string | null;
   lowTank: { propertyName: string; generatorName: string; pctLeft: number; daysLeft: number | null } | null;
   sets: { generatorId: string; propertyId: string; propertyName: string; name: string; status: string | null; runHours: number | null; litres: number }[];
 }

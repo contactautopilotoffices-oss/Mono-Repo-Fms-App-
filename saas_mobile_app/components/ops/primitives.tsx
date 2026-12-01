@@ -100,15 +100,17 @@ export function FilterChip({
   active,
   onPress,
   icon: Icon,
+  leading,
 }: {
   label: string;
   active?: boolean;
   onPress?: () => void;
   icon?: IconType;
+  leading?: React.ReactNode;
 }) {
   return (
     <Tap onPress={onPress} style={[s.chip, active ? s.chipActive : s.chipIdle]} accessibilityRole="button" accessibilityState={{ selected: !!active }}>
-      {Icon ? <Icon size={14} color={active ? '#fff' : OC.text} strokeWidth={2} /> : null}
+      {leading ?? (Icon ? <Icon size={14} color={active ? '#fff' : OC.text} strokeWidth={2} /> : null)}
       <Text style={[s.chipText, { color: active ? '#fff' : OC.text }]} numberOfLines={1}>
         {label}
       </Text>
@@ -243,7 +245,7 @@ export function Muted({ children, style, numberOfLines }: { children: React.Reac
 
 /** Dashed-style hairline used inside KPI tiles above the action row. */
 export function Hairline({ style }: { style?: StyleProp<ViewStyle> }) {
-  return <View style={[{ height: 0, borderTopWidth: 1, borderStyle: 'dashed', borderColor: '#DDE4E9', marginVertical: 10 }, style]} />;
+  return <View style={[{ height: 0, borderTopWidth: 1, borderStyle: 'dashed', borderColor: '#D5DEE4', marginVertical: 10 }, style]} />;
 }
 
 /** Skeleton block (00_05). */
@@ -262,12 +264,12 @@ export function EmptyState({ icon: Icon, title, sub }: { icon: IconType; title: 
 }
 
 const s = StyleSheet.create({
-  card: { backgroundColor: OC.card, borderRadius: OR.xl, ...shadowCard },
+  card: { backgroundColor: OC.card, borderRadius: OR.xl, borderWidth: 1, borderColor: '#DCE5E9', ...shadowCard },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 15, borderRadius: OR.pill, marginRight: 8 },
   chipActive: { backgroundColor: OC.navy },
   chipIdle: { backgroundColor: OC.card, borderWidth: 1, borderColor: OC.border },
   chipText: { fontFamily: OF.body, fontSize: 14 },
-  seg: { flexDirection: 'row', backgroundColor: '#E9EEF1', borderRadius: 20, padding: 4 },
+  seg: { flexDirection: 'row', backgroundColor: '#E3EAEE', borderRadius: 20, padding: 4 },
   segItem: { flex: 1, alignItems: 'center', justifyContent: 'center', height: 38, borderRadius: 16, paddingHorizontal: 4 },
   segItemActive: { backgroundColor: OC.card, ...shadowCard },
   segThumb: { position: 'absolute', top: 4, left: 4, bottom: 4, borderRadius: 16, backgroundColor: OC.card, ...shadowCard },

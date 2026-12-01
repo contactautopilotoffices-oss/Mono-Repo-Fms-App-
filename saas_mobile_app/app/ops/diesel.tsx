@@ -49,6 +49,15 @@ export default function OpsDieselScreen() {
             <AreaChart points={data.week} color="#8AA5AC" />
           </DarkCard>
 
+          {data.dataNote ? (
+            <AlertCard
+              icon={Gauge}
+              tint="amber"
+              title="Diesel log coverage"
+              sub={data.dataNote}
+            />
+          ) : null}
+
           {data.lowTank ? (
             <AlertCard
               icon={Gauge}

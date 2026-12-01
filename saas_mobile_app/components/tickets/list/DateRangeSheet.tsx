@@ -57,7 +57,7 @@ export default function DateRangeSheet({
     return (
       <TouchableOpacity
         style={[styles.field, {
-          borderColor: active || value ? '#7CB9A8' : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
+          borderColor: active || value ? '#708F96' : (isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0'),
           backgroundColor: isDark ? '#2D3748' : '#F8FAFC',
         }]}
         onPress={() => setPicking(active ? null : which)}
@@ -65,7 +65,7 @@ export default function DateRangeSheet({
       >
         <Text style={[styles.fieldLabel, { color: textSecondary }]}>{label}</Text>
         <View style={styles.fieldValueRow}>
-          <Ionicons name="calendar-outline" size={14} color={value ? '#7CB9A8' : textSecondary} />
+          <Ionicons name="calendar-outline" size={14} color={value ? '#5A737A' : textSecondary} />
           <Text style={[styles.fieldValue, { color: value ? textPrimary : textSecondary }]}>{prettyDate(value)}</Text>
           {!!value && (
             <TouchableOpacity
@@ -94,7 +94,7 @@ export default function DateRangeSheet({
               <Text style={{ color: '#64748B', fontFamily: 'Urbanist-Bold', fontSize: 14 }}>Clear</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.btn, { flex: 1.5, backgroundColor: '#7CB9A8' }]}
+              style={[styles.btn, { flex: 1.5, backgroundColor: '#5A737A' }]}
               onPress={() => onApply(from, to)}
             >
               <Text style={{ color: '#FFF', fontFamily: 'Urbanist-Bold', fontSize: 14 }}>Apply</Text>

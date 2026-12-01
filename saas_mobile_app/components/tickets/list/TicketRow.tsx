@@ -1,6 +1,6 @@
 /**
  * Ticket card — follows the web ticket card (saas_one frontend/components/shared/TicketCard.tsx, 2026-11 redesign
- * 4ef3d623 / 56602a98 / e86b8442): a five-step progress strip with a live "Open" timer, photo with a priority road
+ * 4ef3d623 / 56602a98 / e86b8442): a progress strip with a live "Open" timer, photo with a priority road
  * sign, title (3 lines), status and flag chips (Internal, Within SLA, Vendor tagged, Materials), SLA paused / breached
  * notes, who raised it and who is serving, the escalation chain, then number · date and "View".
  * Owner 2026-11-24: "for ticket list take inspiration from web app UI".
@@ -11,9 +11,17 @@ import Svg, { Circle, Path, Polygon, Text as SvgText, Defs, Pattern, Rect } from
 import Animated, { useSharedValue, useAnimatedStyle, withRepeat, withTiming, interpolateColor, Easing, cancelAnimation } from 'react-native-reanimated';
 import { Lock, Package, MoreHorizontal, ImageOff, Tag, Pause, AlertCircle, ChevronRight, ArrowRight } from 'lucide-react-native';
 import SafeImage from '@/components/ui/SafeImage';
-import { OF } from '@/components/ops/theme';
+import { OC, OF } from '@/components/ops/theme';
 import { resolveStorageUrl } from '@/lib/storageUrl';
 import Tap from '@/components/ui/Tap';
+import { getTicketProgress } from '@/utils/ticketing/ticketProgress';
+
+/** Fix jammed @mentions in raw titles ("leakge@SANJAY") without hiding info. */
+function cleanTitleText(raw?: string | null) {
+  const s = String(raw || '').trim();
+  if (!s) return 'Untitled ticket';
+  return s.replace(/([A-Za-z0-9.])@/g, '$1 @').replace(/\s{2,}/g, ' ');
+}
 
 /* ------------------------------------------------------------------ shared one-second tick */
 
@@ -37,22 +45,21 @@ function useSecondTick(active: boolean) {
 /* ------------------------------------------------------------------ web rules */
 
 const CLOSED = ['resolved', 'closed', 'completed'];
-const STEPS = ['Reported', 'Assigned', 'In progress', 'Validation', 'Resolved'];
-const STEP_FG = ['#374151', '#1D4ED8', '#92400E', '#6D28D9', '#047857'];
+const STEP_FG = { Raised: '#374151', Assigned: OC.primaryDark, Working: '#92400E', Check: '#6D28D9', Done: '#047857' };
 
 /** Web TicketsView status mapping: closed → Completed; in progress / validation / waitlist as they are; else Assigned or Open. */
 type CardStatus = 'OPEN' | 'ASSIGNED' | 'IN_PROGRESS' | 'COMPLETED' | 'PENDING_VALIDATION' | 'WAITLIST';
 function cardStatus(status: string, assigned: boolean): CardStatus {
   const s = String(status || '').toLowerCase();
   if (CLOSED.includes(s)) return 'COMPLETED';
-  if (s === 'in_progress') return 'IN_PROGRESS';
+  if (['in_progress', 'paused', 'work_started'].includes(s)) return 'IN_PROGRESS';
   if (s === 'pending_validation') return 'PENDING_VALIDATION';
   if (s === 'waitlist') return 'WAITLIST';
-  return assigned ? 'ASSIGNED' : 'OPEN';
+  return assigned || s === 'assigned' ? 'ASSIGNED' : 'OPEN';
 }
 const CHIP: Record<CardStatus, { label: string; bg: string; fg: string }> = {
   OPEN: { label: 'Open', bg: '#F3F4F6', fg: '#374151' },
-  ASSIGNED: { label: 'Assigned', bg: '#DBEAFE', fg: '#1D4ED8' },
+  ASSIGNED: { label: 'Assigned', bg: '#E6EEF0', fg: OC.primaryDark },
   IN_PROGRESS: { label: 'In progress', bg: '#FEF3C7', fg: '#B45309' },
   COMPLETED: { label: 'Completed', bg: '#D1FAE5', fg: '#047857' },
   PENDING_VALIDATION: { label: 'Pending validation', bg: '#EDE9FE', fg: '#6D28D9' },
@@ -104,16 +111,15 @@ function PrioritySign({ priority, size = 22 }: { priority: string; size?: number
 
 /* ------------------------------------------------------------------ progress strip */
 
-function Strip({ step, paused }: { step: number; paused: boolean }) {
+function Strip({ stages, index, paused }: { stages: readonly string[]; index: number; paused: boolean }) {
   return (
     <View style={s.strip} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      {STEPS.map((_, i) => {
-        const n = i + 1;
-        const done = n < step || step === 5;
-        const current = n === step && step !== 5;
+      {stages.map((stage, i) => {
+        const done = i < index || index === stages.length - 1;
+        const current = i === index && !done;
         if (current && paused) {
           return (
-            <View key={i} style={[s.bar, { overflow: 'hidden' }]}>
+            <View key={stage} style={[s.bar, { overflow: 'hidden' }]}>
               <Svg width="100%" height="4">
                 <Defs>
                   <Pattern id="stripes" patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="rotate(45)">
@@ -126,7 +132,7 @@ function Strip({ step, paused }: { step: number; paused: boolean }) {
             </View>
           );
         }
-        return <View key={i} style={[s.bar, { backgroundColor: done ? '#059669' : current ? '#F59E0B' : '#E5E7EB' }]} />;
+        return <View key={stage} style={[s.bar, { backgroundColor: done ? '#059669' : current ? '#F59E0B' : '#E5E7EB' }]} />;
       })}
     </View>
   );
@@ -138,6 +144,9 @@ export interface EscalationPerson { name: string; avatar?: string | null }
 export interface TicketRowProps {
   title: string;
   status: string;
+  validationEnabled: boolean;
+  assigned: boolean;
+  workStartedAt?: string | null;
   priority: string;
   ticketNumber: string;
   createdAt?: string | null;
@@ -178,11 +187,17 @@ function Avatar({ name, photo, bg, border, fg }: { name?: string | null; photo?:
 
 function TicketRowImpl(p: TicketRowProps) {
   const raw = String(p.status || '').toLowerCase();
-  const cs = cardStatus(raw, !!p.assignedTo);
+  const cs = cardStatus(raw, p.assigned);
   const chip = CHIP[cs];
   const closed = cs === 'COMPLETED';
   const validating = cs === 'PENDING_VALIDATION';
-  const step = closed ? 5 : validating ? 4 : cs === 'IN_PROGRESS' ? 3 : cs === 'ASSIGNED' ? 2 : 1;
+  const { stages, index } = getTicketProgress({
+    status: raw,
+    validationEnabled: p.validationEnabled,
+    isInternal: p.isInternal,
+    assigned: p.assigned,
+    workStartedAt: p.workStartedAt,
+  });
   const paused = !closed && !validating && (!!p.slaPaused || raw === 'paused' || raw === 'blocked');
   const critical = ['critical', 'urgent'].includes(String(p.priority || '').toLowerCase()) && !closed;
 
@@ -194,8 +209,9 @@ function TicketRowImpl(p: TicketRowProps) {
   const withinSla = deadline != null && !breached && !closedBreached && !paused;
 
   // Strip text: left = step, right = live timer (web W:402-419).
-  const left = closed ? (closedBreached ? 'Resolved · SLA breached' : 'Resolved') : `Step ${step} of 5 · ${STEPS[step - 1]}${paused ? ' (paused)' : ''}`;
-  const leftFg = closedBreached || breached ? '#B91C1C' : closed ? '#047857' : paused ? '#92400E' : STEP_FG[step - 1];
+  const stage = stages[index];
+  const left = closed ? (closedBreached ? 'Done · SLA breached' : 'Done') : `Step ${index + 1} of ${stages.length} · ${stage}${paused ? ' (paused)' : ''}`;
+  const leftFg = closedBreached || breached ? '#B91C1C' : paused ? '#92400E' : STEP_FG[stage];
   const endAt = p.resolvedAt || p.updatedAt;
   const doneMs = (endAt ? new Date(endAt).getTime() : now) - created;
   const right = closed ? `Done in ${elapsed(doneMs)}` : validating ? 'Awaiting validation' : `Open ${elapsed(now - created)}`;
@@ -221,7 +237,7 @@ function TicketRowImpl(p: TicketRowProps) {
   return (
     <Animated.View style={[s.card, p.raisedByTenant ? s.cardClient : null, critical ? s.cardCritical : null, pulseStyle]}>
       <Tap scaleTo={0.99} onPress={p.onPress} accessibilityRole="button" accessibilityLabel={`${p.title}. ${chip.label}. ${left}. ${right}`}>
-        <Strip step={step} paused={paused} />
+        <Strip stages={stages} index={index} paused={paused} />
         <View style={s.stripText}>
           <Text style={[s.stripLeft, { color: leftFg }]} numberOfLines={1}>{left}</Text>
           <Text style={[s.stripRight, { color: rightFg }]} numberOfLines={1}>{right}</Text>
@@ -241,7 +257,7 @@ function TicketRowImpl(p: TicketRowProps) {
             </View>
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={s.title} numberOfLines={3}>{p.title || 'Untitled ticket'}</Text>
+            <Text style={s.title} numberOfLines={3}>{cleanTitleText(p.title)}</Text>
             {sub ? <Text style={s.sub} numberOfLines={1}>{sub}</Text> : null}
           </View>
           {p.onMorePress ? (
@@ -301,8 +317,8 @@ function TicketRowImpl(p: TicketRowProps) {
         <View style={s.people}>
           <View style={s.personRow}>
             <Text style={s.personLabel}>Raised by</Text>
-            <Avatar name={p.raisedBy} photo={p.raisedByPhoto} bg="#EEF2FF" border="#C7D2FE" fg="#3730A3" />
-            <Text style={[s.personName, { color: '#3730A3' }]} numberOfLines={1}>
+            <Avatar name={p.raisedBy} photo={p.raisedByPhoto} bg="#F1F5F9" border="#CBD5E1" fg={OC.text} />
+            <Text style={[s.personName, { color: OC.text }]} numberOfLines={1}>
               {p.raisedBy || 'Unknown'}
               {p.raisedByTenant ? <Text style={s.clientTag}>  · Client</Text> : null}
             </Text>
@@ -310,7 +326,7 @@ function TicketRowImpl(p: TicketRowProps) {
           {cs !== 'OPEN' && p.assignedTo ? (
             <View style={s.personRow}>
               <Text style={s.personLabel}>Serving</Text>
-              <Avatar name={p.assignedTo} photo={p.assignedPhoto} bg="#DBEAFE" border="#BFDBFE" fg="#1E40AF" />
+              <Avatar name={p.assignedTo} photo={p.assignedPhoto} bg="#E6EEF0" border="#B9CBD0" fg={OC.primaryDark} />
               <Text style={[s.personName, { color: '#111827' }]} numberOfLines={1}>{p.assignedTo}</Text>
             </View>
           ) : null}
@@ -337,7 +353,7 @@ function TicketRowImpl(p: TicketRowProps) {
           </Text>
           <View style={s.view}>
             <Text style={s.viewText}>View</Text>
-            <ChevronRight size={16} color="#1D4ED8" strokeWidth={2.6} />
+            <ChevronRight size={16} color={OC.primaryDark} strokeWidth={2.6} />
           </View>
         </View>
       </Tap>
@@ -388,5 +404,5 @@ const s = StyleSheet.create({
   footMeta: { flexShrink: 1, fontFamily: OF.bodyRegular, fontSize: 12, color: '#4B5563' },
   mono: { fontFamily: 'monospace', fontSize: 12, color: '#374151' },
   view: { flexDirection: 'row', alignItems: 'center', gap: 2, height: 44, paddingHorizontal: 6 },
-  viewText: { fontFamily: 'Urbanist-Bold', fontSize: 15, color: '#1D4ED8' },
+  viewText: { fontFamily: 'Urbanist-Bold', fontSize: 15, color: OC.primaryDark },
 });
