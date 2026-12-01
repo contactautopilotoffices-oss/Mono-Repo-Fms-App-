@@ -5,7 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Same buckets as the mobile ticket list (values match the web app).
-const OPEN_STATUSES = ["open", "assigned", "in_progress", "waitlist", "blocked"];
+const OPEN_STATUSES = ["open", "assigned", "in_progress", "waitlist", "blocked", "paused", "work_started"];
 const CLOSED_STATUSES = ["completed", "resolved", "closed"];
 
 /** created_at bound: an ISO timestamp (the app sends IST day boundaries). */

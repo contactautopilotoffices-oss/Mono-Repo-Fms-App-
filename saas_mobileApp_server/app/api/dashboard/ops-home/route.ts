@@ -10,6 +10,15 @@ import { materialFlow } from "@/lib/ops/materialFlow";
 import { getPropertyStockSource, liveItems } from "@/app/api/stock/_lib/stockSource";
 import { istToday, istMonthStart } from "@/app/api/cafeteria/_shared";
 import { monthMoneyFlow } from "@/lib/pettyCash/wallet";
+import {
+  classifySuspectElectricityReading,
+  daysBetweenIso,
+  isSuspectDieselSpike,
+  isSuspectElectricityCost,
+  readingUnits,
+  shortDateLabel,
+  STALE_LOG_DAYS,
+} from "@/lib/ops/utilitySanity";
 
 /**
  * GET /api/dashboard/ops-home?orgId=<uuid>[&propertyId=<uuid>][&period=today|month][&section=properties]
@@ -58,7 +67,7 @@ const IN_FLIGHT = ["approved", "ordered"];
 const ROW_CAP = 20000;
 
 type Admin = ReturnType<typeof createAdminClient>;
-type Prop = { id: string; name: string; code: string | null; city?: string | null; address?: string | null; capacity?: number | null };
+type Prop = { id: string; name: string; code: string | null; city?: string | null; address?: string | null; capacity?: number | null; image_url?: string | null };
 
 const num = (v: unknown) => Number(v ?? 0) || 0;
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
@@ -109,6 +118,20 @@ async function rows<T = any>(q: any): Promise<T[]> {
   return (data || []) as T[];
 }
 
+/** Page through PostgREST's 1,000-row response cap so large tables (electricity, PPM) never drop recent rows. */
+async function allRows<T = any>(build: () => any, maxRows = ROW_CAP): Promise<T[]> {
+  const out: T[] = [];
+  const pageSize = 1000;
+  for (let from = 0; from < maxRows; from += pageSize) {
+    const { data, error } = await build().range(from, Math.min(maxRows - 1, from + pageSize - 1));
+    if (error) throw Object.assign(new Error(error.message), { code: error.code });
+    if (!data || data.length === 0) break;
+    out.push(...(data as T[]));
+    if (data.length < pageSize) break;
+  }
+  return out;
+}
+
 export async function GET(request: NextRequest) {
   const startedAt = Date.now();
   const timings: Timings = {};
@@ -128,7 +151,7 @@ export async function GET(request: NextRequest) {
   const tAccess = Date.now();
   const [callerRes, propRes] = await Promise.all([
     loadTicketCaller(auth.user.id).then((c) => ({ ok: true as const, c }), () => ({ ok: false as const, c: null })),
-    admin.from("properties").select("id, name, code, is_active, city, address, capacity").eq("organization_id", orgId).order("name"),
+    admin.from("properties").select("id, name, code, is_active, city, address, capacity, image_url").eq("organization_id", orgId).order("name"),
   ]);
   timings.access = Date.now() - tAccess;
   if (!callerRes.ok) return NextResponse.json({ error: "Could not check your access" }, { status: 500 });
@@ -137,7 +160,7 @@ export async function GET(request: NextRequest) {
   if (propErr) return NextResponse.json({ error: "Could not load properties" }, { status: 500 });
   const orgProps: Prop[] = ((propData || []) as any[])
     .filter((p) => p.is_active !== false)
-    .map((p) => ({ id: p.id, name: String(p.name || "").replace(/[\s,]+$/, "") || "Property", code: p.code ?? null, city: p.city ?? null, address: p.address ?? null, capacity: p.capacity ?? null }));
+    .map((p) => ({ id: p.id, name: String(p.name || "").replace(/[\s,]+$/, "") || "Property", code: p.code ?? null, city: p.city ?? null, address: p.address ?? null, capacity: p.capacity ?? null, image_url: p.image_url ?? null }));
   // Org Ops roles see every property; property admins only their own (lib/ops/access).
   const scope = resolveOpsScope(caller, orgId, orgProps.map((p) => p.id));
   if (!scope) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -180,13 +203,12 @@ export async function GET(request: NextRequest) {
   const pid = propertyId;
   const materialP = safe("material", () => materialSection(admin, orgId, propertyId, auth.user!.id), { available: false }, timings);
   const [tickets, electricity, diesel, water, purchases, checklists, pettyCash, ppm, attendance, material, visitors, stock, vendor, rooms] = await Promise.all([
-    safe("tickets", () => ticketsSection(admin, ids, period, !!propertyId, nameOf), undefined, timings),
+    safe("tickets", () => ticketsSection(admin, ids, period, !!propertyId, nameOf, t), undefined, timings),
     safe("electricity", () => electricitySection(admin, orgId, ids, t, nameOf), { available: false }, timings),
     safe("diesel", () => readingsSection(admin, "diesel", ids, t, nameOf), { available: false }, timings),
     safe("water", () => readingsSection(admin, "water", ids, t, nameOf), { available: false }, timings),
-    // Property admins see Vendor revenue in this slot (app HeroCarousel), never purchases: skip the
-    // slowest section for them (speed audit 2026-11-23: ~1.1 s of a 1.4 s home).
-    scope.kind === "property"
+    // Purchases & bills belongs only to org_super_admin (PO approver role; ops_super_admin and property_admin do not approve POs).
+    scope.role !== "org_super_admin"
       ? Promise.resolve({ available: false })
       : safe("purchases", () => purchasesSection(admin, orgId, propertyId, t, nameOf), { available: false }, timings),
     safe("checklists", () => checklistsSection(admin, ids, t), { available: false }, timings),
@@ -210,16 +232,17 @@ export async function GET(request: NextRequest) {
 }
 
 // ── Tickets ────────────────────────────────────────────────────────────────────
-async function ticketsSection(admin: Admin, ids: string[], period: "today" | "month", single: boolean, nameOf: Map<string, string>) {
-  const { start } = getISTDateBounds(period);
-  const list = await rows<any>(
+async function ticketsSection(admin: Admin, ids: string[], period: "today" | "month", single: boolean, nameOf: Map<string, string>, t: ReturnType<typeof istParts>) {
+  // "This month" matches every other month card (1st of current IST month), not rolling 30 days.
+  const start = period === "month" ? `${t.monthStart}T00:00:00+05:30` : getISTDateBounds("today").start;
+  const list = await allRows<any>(() =>
     admin
       .from("tickets")
       .select("id, title, status, priority, property_id, created_at, resolved_at, assigned_to")
       .in("property_id", ids)
       .gte("created_at", start)
       .order("created_at", { ascending: false })
-      .range(0, ROW_CAP - 1),
+      .order("id", { ascending: true }),
   );
   const isResolved = (s: string) => RESOLVED.includes(s);
   const isUrgentOpen = (r: any) => URGENT.includes(String(r.priority || "").toLowerCase()) && !isResolved(r.status) && r.status !== "pending_validation";
@@ -249,14 +272,14 @@ async function ticketsSection(admin: Admin, ids: string[], period: "today" | "mo
 
   // Live backlog (owner 2026-11-22: "All clear" showed while 10 tickets were open). Everything still
   // waiting right now, whatever day it was raised; the period numbers above stay for raised / resolved.
-  const backlogRows = await rows<any>(
+  const backlogRows = await allRows<any>(() =>
     admin
       .from("tickets")
       .select("id, title, status, priority, property_id, created_at, assigned_to, sla_deadline, sla_breached")
       .in("property_id", ids)
       .not("status", "in", `(${RESOLVED.join(",")})`)
       .order("created_at", { ascending: true })
-      .range(0, ROW_CAP - 1),
+      .order("id", { ascending: true }),
   );
   const nowIso = new Date().toISOString();
   const now = { open: 0, inProgress: 0, review: 0, urgent: 0, pastSla: 0 };
@@ -322,120 +345,196 @@ async function ticketsSection(admin: Admin, ids: string[], period: "today" | "mo
 
 // ── Electricity ───────────────────────────────────────────────────────────────
 async function electricitySection(admin: Admin, orgId: string, ids: string[], t: ReturnType<typeof istParts>, nameOf: Map<string, string>) {
-  const readings = await rows<any>(
+  const readings = await allRows<any>(() =>
     admin
       .from("electricity_readings")
-      .select("id, property_id, reading_date, final_units, computed_units, computed_cost")
+      .select("id, property_id, reading_date, opening_reading, closing_reading, final_units, computed_units, multiplier_value_used, tariff_rate_used, computed_cost")
       .in("property_id", ids)
       .gte("reading_date", t.prevStart)
       .lte("reading_date", t.today)
-      .range(0, ROW_CAP - 1),
+      .order("reading_date", { ascending: false })
+      .order("id", { ascending: true }),
   );
   const anomalies = await rows<any>(
     admin.from("electricity_reading_anomalies").select("id, property_id, reading_date").in("property_id", ids).gte("reading_date", t.monthStart).range(0, 999),
   ).catch(() => [] as any[]);
   const excluded = new Set(anomalies.map((a) => a.id));
-  const clean = readings.filter((r) => !excluded.has(r.id));
+  let inlineCurAnomalies = 0;
+  const clean: any[] = [];
+  for (const r of readings) {
+    const kind = classifySuspectElectricityReading(r, excluded);
+    if (kind) {
+      if (kind !== "anomaly" && r.reading_date >= t.monthStart) inlineCurAnomalies++;
+      continue;
+    }
+    clean.push(r);
+  }
   const cur = clean.filter((r) => r.reading_date >= t.monthStart);
   const prev = clean.filter((r) => r.reading_date >= t.prevStart && r.reading_date <= t.prevEnd);
   if (!cur.length && !prev.length) return { available: false };
 
-  const units = (r: any) => num(r.final_units ?? r.computed_units);
-  const per = new Map<string, { cost: number; units: number; prevCost: number }>();
+  const per = new Map<string, { cost: number; units: number; prevCost: number; prevSameDaysCost: number; suspectTariff: boolean; maxDate: string }>();
+  let curMaxDate = "";
   for (const r of cur) {
-    const e = per.get(r.property_id) || { cost: 0, units: 0, prevCost: 0 };
-    e.cost += num(r.computed_cost);
-    e.units += units(r);
+    const e = per.get(r.property_id) || { cost: 0, units: 0, prevCost: 0, prevSameDaysCost: 0, suspectTariff: false, maxDate: "" };
+    if (isSuspectElectricityCost(r)) {
+      e.suspectTariff = true;
+    } else {
+      e.cost += num(r.computed_cost);
+    }
+    e.units += readingUnits(r);
+    if (r.reading_date > e.maxDate) e.maxDate = r.reading_date;
+    if (r.reading_date > curMaxDate) curMaxDate = r.reading_date;
     per.set(r.property_id, e);
   }
+  const costedDates = [...per.values()].filter((e) => e.cost > 0 && e.maxDate).map((e) => e.maxDate);
+  const latestCostedDate = costedDates.sort().at(-1) || curMaxDate;
+  const compareDay = latestCostedDate ? Math.max(1, Number(latestCostedDate.slice(8, 10)) || t.dayOfMonth) : t.dayOfMonth;
   for (const r of prev) {
-    const e = per.get(r.property_id) || { cost: 0, units: 0, prevCost: 0 };
-    e.prevCost += num(r.computed_cost);
+    const e = per.get(r.property_id) || { cost: 0, units: 0, prevCost: 0, prevSameDaysCost: 0, suspectTariff: false, maxDate: "" };
+    if (!isSuspectElectricityCost(r)) {
+      const c = num(r.computed_cost);
+      e.prevCost += c;
+      if (Number(String(r.reading_date).slice(8, 10)) <= compareDay) e.prevSameDaysCost += c;
+    }
     per.set(r.property_id, e);
   }
-  const project = (cost: number) => Math.round((cost / Math.max(1, t.dayOfMonth)) * t.daysInMonth);
+
+  // Only extrapolate into a full-month projected bill when logs from costed sites are recent and span >= 3 days.
+  const costedProps = [...per.values()].filter((e) => e.cost > 0);
+  const costedStale = costedProps.length > 0 && costedProps.every((e) => !e.maxDate || daysBetweenIso(e.maxDate, t.today) >= STALE_LOG_DAYS);
+  const canProject = costedProps.length > 0 && !costedStale && t.dayOfMonth >= 3;
+  const project = (cost: number) => (canProject ? Math.round((cost / Math.max(1, t.dayOfMonth)) * t.daysInMonth) : Math.round(cost));
 
   const rowsOut = [...per.entries()]
     .map(([propertyId, e]) => {
-      const projected = project(e.cost);
-      const delta = e.prevCost > 0 ? ((projected - e.prevCost) / e.prevCost) * 100 : 0;
+      const shownAmount = project(e.cost);
+      const delta = e.prevCost > 0 && !costedStale ? ((shownAmount - e.prevCost) / e.prevCost) * 100 : 0;
+      const valueLabel = e.cost <= 0 && e.units > 0 ? (e.suspectTariff ? "Check rate" : "No tariff") : null;
       return {
         propertyId,
         name: nameOf.get(propertyId) || "Property",
-        amount: projected,
+        amount: shownAmount,
         qty: Math.round(e.units),
         qtyLabel: `${compact(e.units)} kWh`,
-        highlight: delta >= 12 ? "warn" : delta <= -12 ? "good" : null,
+        valueLabel,
+        highlight: e.suspectTariff ? ("warn" as const) : delta >= 12 ? ("warn" as const) : delta <= -12 ? ("good" as const) : null,
       };
     })
     .filter((r) => r.amount > 0 || r.qty > 0)
-    .sort((a, b) => b.amount - a.amount);
+    // When some reporting properties lack valid tariffs, sort by real kWh consumption so big users (e.g. Rabale) are visible.
+    .sort((a, b) => (rowsHaveUncosted(per) ? b.qty - a.qty || b.amount - a.amount : b.amount - a.amount || b.qty - a.qty));
 
   const total = rowsOut.reduce((s, r) => s + r.amount, 0);
-  const lastMonth = Math.round(prev.reduce((s, r) => s + num(r.computed_cost), 0));
-  const spentSoFar = Math.round(cur.reduce((s, r) => s + num(r.computed_cost), 0));
-  const top = rowsOut[0];
+  const totalKwh = Math.round([...per.values()].reduce((s, e) => s + e.units, 0));
+  const spentSoFar = Math.round(costedProps.reduce((s, e) => s + e.cost, 0));
+  const lastMonth = Math.round([...per.values()].reduce((s, e) => s + e.prevCost, 0));
+  const sameDaysPrev = Math.round([...per.values()].reduce((s, e) => s + e.prevSameDaysCost, 0));
+  const badTariffProps = [...per.values()].filter((e) => e.suspectTariff).length;
+  const noTariffProps = [...per.values()].filter((e) => e.units > 0 && e.cost <= 0 && !e.suspectTariff).length;
+  const totalAlerts = anomalies.length + inlineCurAnomalies + badTariffProps;
+  const topByKwh = [...rowsOut].sort((a, b) => b.qty - a.qty)[0];
+  const notes: string[] = [];
+  if (costedStale && latestCostedDate) notes.push(`Billed till ${shortDateLabel(latestCostedDate)}`);
+  else if (topByKwh && totalKwh > 0 && rowsOut.length > 1) notes.push(`Top kWh: ${topByKwh.name} (${pct(topByKwh.qty, totalKwh)}%)`);
+  if (noTariffProps > 0) notes.push(`${noTariffProps} no tariff`);
+  if (badTariffProps > 0 && notes.length < 2) notes.push(`${badTariffProps} bad rate`);
+
   return {
     available: true,
     total,
-    spentSoFar,
-    lastMonth: prev.length ? lastMonth : null,
-    saving: prev.length && lastMonth > total ? lastMonth - total : null,
-    alerts: anomalies.length,
+    spentSoFar: canProject ? spentSoFar : null,
+    lastMonth: lastMonth > 0 ? lastMonth : null,
+    // Never claim a month-on-month saving from stale/incomplete cost logs or uncomparable periods.
+    saving: canProject && sameDaysPrev > 0 && lastMonth > total ? lastMonth - total : null,
+    alerts: totalAlerts,
+    usedQty: totalKwh,
+    unit: "kWh",
+    unitLabel: total === 0 ? "used this month" : canProject ? "projected bill" : "logged spend",
     rows: rowsOut,
-    footnote: top && total > 0 && rowsOut.length > 1 ? `Top consumer: ${top.name} · ${pct(top.amount, total)}%` : null,
+    footnote: notes.length ? notes.join(" · ") : null,
   };
+}
+
+function rowsHaveUncosted(per: Map<string, { cost: number; units: number }>): boolean {
+  for (const e of per.values()) {
+    if (e.units > 0 && e.cost <= 0) return true;
+  }
+  return false;
 }
 
 // ── Diesel / Water (month to date vs last month, by property) ─────────────────
 async function readingsSection(admin: Admin, kind: "diesel" | "water", ids: string[], t: ReturnType<typeof istParts>, nameOf: Map<string, string>) {
   const list =
     kind === "diesel"
-      ? (await rows<any>(
-          admin.from("diesel_readings").select("property_id, reading_date, computed_consumed_litres, diesel_added_litres, computed_cost").in("property_id", ids).gte("reading_date", t.prevStart).lte("reading_date", t.today).range(0, ROW_CAP - 1),
-        )).map((r) => ({ property_id: r.property_id, date: r.reading_date, qty: Math.max(0, num(r.computed_consumed_litres)), added: Math.max(0, num(r.diesel_added_litres)), cost: Math.max(0, num(r.computed_cost)) }))
-      : (await rows<any>(
-          admin.from("water_readings").select("reading_date, quantity, computed_cost, source:water_sources!inner(property_id)").in("water_sources.property_id", ids).gte("reading_date", t.prevStart).lte("reading_date", t.today).range(0, ROW_CAP - 1),
-        )).map((r) => ({ property_id: (Array.isArray(r.source) ? r.source[0] : r.source)?.property_id, date: r.reading_date, qty: Math.max(0, num(r.quantity)), added: 0, cost: Math.max(0, num(r.computed_cost)) }));
+      ? (await allRows<any>(() =>
+          admin.from("diesel_readings").select("id, property_id, reading_date, computed_run_hours, computed_consumed_litres, diesel_added_litres, computed_cost").in("property_id", ids).gte("reading_date", t.prevStart).lte("reading_date", t.today).order("id", { ascending: true }),
+        )).map((r) => ({
+          property_id: r.property_id,
+          date: r.reading_date,
+          qty: Math.max(0, num(r.computed_consumed_litres)),
+          added: Math.max(0, num(r.diesel_added_litres)),
+          cost: Math.max(0, num(r.computed_cost)),
+          spike: isSuspectDieselSpike(r),
+        }))
+      : (await allRows<any>(() =>
+          admin.from("water_readings").select("id, reading_date, quantity, computed_cost, source:water_sources!inner(property_id, capacity_litres)").in("water_sources.property_id", ids).gte("reading_date", t.prevStart).lte("reading_date", t.today).order("id", { ascending: true }),
+        )).map((r) => {
+          const src = Array.isArray(r.source) ? r.source[0] : r.source;
+          const cap = num(src?.capacity_litres);
+          const rawQty = Math.max(0, num(r.quantity));
+          // quantity is jar/tanker count; multiply by capacity_litres / 1000 for true kilolitres (same rule as ops-detail).
+          const kl = cap > 0 ? (rawQty * cap) / 1000 : rawQty;
+          return { property_id: src?.property_id, date: r.reading_date, qty: kl, added: 0, cost: Math.max(0, num(r.computed_cost)), spike: false };
+        });
 
   const cur = list.filter((r) => r.date >= t.monthStart && r.property_id);
   const prev = list.filter((r) => r.date >= t.prevStart && r.date <= t.prevEnd);
   if (!cur.length) return { available: false };
 
   const per = new Map<string, { cost: number; qty: number }>();
+  let latestDate = "";
+  let spikes = 0;
   for (const r of cur) {
     const e = per.get(r.property_id) || { cost: 0, qty: 0 };
     e.cost += r.cost;
     e.qty += r.qty;
+    if (r.date > latestDate) latestDate = r.date;
+    if (r.spike) spikes++;
     per.set(r.property_id, e);
   }
   const unit = kind === "diesel" ? "L" : "KL";
+  const fmtQty = (q: number) => (q < 1000 && kind === "water" ? String(Math.round(q * 10) / 10) : compact(q));
   const rowsOut = [...per.entries()]
     .map(([propertyId, e]) => ({
       propertyId,
       name: nameOf.get(propertyId) || "Property",
       amount: Math.round(e.cost),
-      qty: Math.round(e.qty),
-      qtyLabel: `${compact(e.qty)} ${unit}`,
+      qty: Math.round(e.qty * 10) / 10,
+      qtyLabel: `${fmtQty(e.qty)} ${unit}`,
+      valueLabel: e.cost <= 0 && e.qty > 0 ? "No tariff" : null,
       highlight: null,
     }))
     .sort((a, b) => b.amount - a.amount || b.qty - a.qty);
   const total = rowsOut.reduce((s, r) => s + r.amount, 0);
-  const totalQty = rowsOut.reduce((s, r) => s + r.qty, 0);
+  const totalQty = Math.round(cur.reduce((s, r) => s + r.qty, 0) * 10) / 10;
   const lastMonth = Math.round(prev.reduce((s, r) => s + r.cost, 0));
   const added = Math.round(cur.reduce((s, r) => s + r.added, 0));
+  const isStale = !!latestDate && daysBetweenIso(latestDate, t.today) >= STALE_LOG_DAYS;
+  const dieselNotes = [isStale ? `Last log ${shortDateLabel(latestDate)}` : null, `${compact(added)} L added · ${compact(totalQty)} L used`].filter(Boolean);
   return {
     available: true,
     total,
     lastMonth: prev.length ? lastMonth : null,
     saving: null,
-    alerts: 0,
+    alerts: spikes,
     rows: rowsOut,
     // Quantity flow this month: diesel added (refills) vs used; water used.
     usedQty: totalQty,
     addedQty: kind === "diesel" ? added : null,
     unit,
-    footnote: kind === "diesel" ? `${compact(added)} L added · ${compact(totalQty)} L used` : `${compact(totalQty)} KL used this month`,
+    unitLabel: kind === "diesel" && isStale ? `diesel · till ${shortDateLabel(latestDate)}` : undefined,
+    footnote: kind === "diesel" ? dieselNotes.join(" · ") : `${fmtQty(totalQty)} KL used this month`,
   };
 }
 
@@ -450,7 +549,7 @@ async function purchasesSection(admin: Admin, orgId: string, propertyId: string 
     .range(0, ROW_CAP - 1);
   if (propertyId) q = q.eq("property_id", propertyId);
   const list = await rows<any>(q);
-  const live = list.filter((r) => r.po_approval_state !== "cancelled");
+  const live = list.filter((r) => !["cancelled", "draft"].includes(String(r.po_approval_state || "").toLowerCase()));
 
   const per = new Map<string, { name: string; amount: number; count: number }>();
   for (const r of live) {
@@ -493,8 +592,8 @@ async function purchasesSection(admin: Admin, orgId: string, propertyId: string 
 // ── Checklists today ──────────────────────────────────────────────────────────
 async function checklistsSection(admin: Admin, ids: string[], t: ReturnType<typeof istParts>) {
   const { start, end } = getISTDateBounds("today");
-  const list = await rows<any>(
-    admin.from("sop_completions").select("id, status, template_id").in("property_id", ids).gte("due_at", start).lte("due_at", end).range(0, ROW_CAP - 1),
+  const list = await allRows<any>(() =>
+    admin.from("sop_completions").select("id, status, template_id").in("property_id", ids).gte("due_at", start).lte("due_at", end).order("id", { ascending: true }),
   );
   const templateIds = [...new Set(list.map((r) => r.template_id).filter(Boolean))];
   const category = new Map<string, string>();
@@ -544,7 +643,12 @@ async function pettyCashSection(admin: Admin, userId: string, orgId: string, pro
     `${t.monthStart}T00:00:00+05:30`,
     (r) => istMonth(r.created_at) === t.billingMonth,
   );
-  const pending = list.filter((r) => ["submitted", "pending_approval"].includes(String(r.status)));
+  const orgPending = list.filter((r) => ["submitted", "pending_approval"].includes(String(r.status)));
+  const minePending = list.filter(
+    (r) =>
+      (r.assigned_approver_id === userId && Number(r.workflow_version) === 2 && r.status === "pending_approval") ||
+      (r.assigned_allocator_id === userId && r.status === "submitted"),
+  );
   return {
     available: list.length > 0,
     balance: Math.round([...wallets.values()].reduce((s, v) => s + v, 0)),
@@ -553,8 +657,10 @@ async function pettyCashSection(admin: Admin, userId: string, orgId: string, pro
     spentMonth,
     utilisedPct: pct(spentMonth, givenMonth),
     billsToCheck: list.reduce((s, r) => s + num(r.unresolved_proofs), 0),
-    toApprove: pending.length,
-    toApproveAmount: Math.round(pending.reduce((s, r) => s + num(r.requested), 0)),
+    toApprove: minePending.length,
+    toApproveAmount: Math.round(minePending.reduce((s, r) => s + (r.status === "pending_approval" && num(r.allocated) > 0 ? num(r.allocated) : num(r.requested)), 0)),
+    orgToApprove: orgPending.length,
+    orgToApproveAmount: Math.round(orgPending.reduce((s, r) => s + num(r.requested), 0)),
     // One property (Figma 02_04 "Left of Rs 25,000"): the money issued to it is the wallet size.
     limit: propertyId ? Math.round(list.reduce((s, r) => s + num(r.paid), 0)) || null : null,
   };
@@ -562,23 +668,30 @@ async function pettyCashSection(admin: Admin, userId: string, orgId: string, pro
 
 // ── PPM (web ppm-summary) ─────────────────────────────────────────────────────
 async function ppmSection(admin: Admin, ids: string[], t: ReturnType<typeof istParts>) {
-  const list = await rows<any>(admin.from("ppm_schedules").select("id, planned_date, done_date").in("property_id", ids).range(0, ROW_CAP - 1));
+  const list = await allRows<any>(() =>
+    admin.from("ppm_schedules").select("id, planned_date, done_date, status").in("property_id", ids).order("id", { ascending: true }),
+  );
   if (!list.length) return { available: false };
-  let completed = 0, dueToday = 0, overdue = 0, next7 = 0, monthPlanned = 0, monthDone = 0;
+  let completed = 0, dueToday = 0, overdue = 0, monthOverdue = 0, next7 = 0, monthPlanned = 0, monthDone = 0;
   for (const r of list) {
     const pd = r.planned_date ? String(r.planned_date).slice(0, 10) : "";
+    const st = String(r.status || "").toLowerCase();
+    const isDone = !!r.done_date || st === "done" || st === "completed";
     if (pd.slice(0, 7) === t.billingMonth) {
       monthPlanned++;
-      if (r.done_date) monthDone++;
+      if (isDone) monthDone++;
     }
-    if (r.done_date) { completed++; continue; }
+    if (isDone) { completed++; continue; }
+    if (["postponed", "skipped", "cancelled"].includes(st)) continue;
     if (!r.planned_date) continue;
     const d = String(r.planned_date).slice(0, 10);
     if (d === t.today) dueToday++;
-    else if (d < t.today) overdue++;
-    else if (d <= t.plus7) next7++;
+    else if (d < t.today) {
+      overdue++;
+      if (d.slice(0, 7) === t.billingMonth) monthOverdue++;
+    } else if (d <= t.plus7) next7++;
   }
-  return { available: true, dueToday, compliancePct: pct(completed, list.length), overdue, next7, monthPlanned, monthDone, monthPct: pct(monthDone, monthPlanned) };
+  return { available: true, dueToday, compliancePct: pct(completed, list.length), overdue, monthOverdue, next7, monthPlanned, monthDone, monthPct: pct(monthDone, monthPlanned) };
 }
 
 // ── Attendance: on site now as per roster (lib/ops/rosterNow) ─────────────────

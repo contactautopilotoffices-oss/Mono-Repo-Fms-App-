@@ -10,6 +10,15 @@ import { loadAlertRows, computeDeadlines } from "@/lib/electricity/tracker";
 import { createPriceVisibilityChecker } from "@/lib/procurement";
 import { canActOnComparative, getComparativeActor, type ComparativeActor } from "../../procurement/_lib/comparatives";
 import { monthMoneyFlow } from "@/lib/pettyCash/wallet";
+import {
+  classifySuspectElectricityReading,
+  daysBetweenIso,
+  isSuspectDieselSpike,
+  isSuspectElectricityCost,
+  readingUnits,
+  shortDateLabel,
+  STALE_LOG_DAYS,
+} from "@/lib/ops/utilitySanity";
 
 /**
  * GET /api/dashboard/ops-detail?orgId=<uuid>&section=<section>[&propertyId=<uuid>][&period=today|month|all]
@@ -36,6 +45,7 @@ type TicketPeriod = "today" | "month" | "all";
 
 interface TicketsDetail {
   available: boolean; raised: number; resolved: number; working: number; open: number; critical: number; resolvedPct: number;
+  liveOpen?: number; liveCritical?: number;
   properties: { propertyId: string; name: string; raised: number; resolved: number; open: number; critical: number; resolvedPct: number; avgResolveHours: number | null }[];
   /** Single property only (Figma 03_08): awaiting tenant sign-off, average hours to resolve, by skill group, by assignee. */
   review?: number;
@@ -45,12 +55,13 @@ interface TicketsDetail {
 }
 interface SeriesPoint { label: string; value: number }
 interface ElectricityDetail {
-  available: boolean; projected: number; lastMonth: number | null; saving: number | null; spikes: number; daily: SeriesPoint[];
-  spike: { propertyName: string; meterName: string | null; pctAbove: number | null; date: string } | null;
-  properties: { propertyId: string; name: string; amount: number; kwh: number; sharePct: number; deltaPct: number | null }[];
+  available: boolean; projected: number; totalKwh?: number; costLabel?: string; dataNote?: string | null; lastMonth: number | null; saving: number | null; spikes: number; daily: SeriesPoint[];
+  spike: { propertyName: string; meterName: string | null; pctAbove: number | null; date: string; summary?: string } | null;
+  properties: { propertyId: string; name: string; amount: number; valueLabel?: string | null; kwh: number; sharePct: number; deltaPct: number | null }[];
 }
 interface DieselDetail {
   available: boolean; running: number | null; standby: number | null; fault: number | null; litres: number; cost: number; week: SeriesPoint[];
+  lastReadingDate?: string | null; dataNote?: string | null;
   lowTank: { propertyName: string; generatorName: string; pctLeft: number; daysLeft: number | null } | null;
   sets: { generatorId: string; propertyId: string; propertyName: string; name: string; status: string | null; runHours: number | null; litres: number }[];
 }
@@ -213,6 +224,37 @@ async function rows<T = any>(q: any): Promise<T[]> {
   return (data || []) as T[];
 }
 
+/** Page through PostgREST's 1,000-row response cap so drill-downs (electricity, PPM) match ops-home. */
+async function allRows<T = any>(build: () => any, maxRows = ROW_CAP): Promise<T[]> {
+  const pageSize = 1000;
+  const fetchPage = async (from: number) => {
+    const to = Math.min(maxRows - 1, from + pageSize - 1);
+    const { data, error } = await build().range(from, to);
+    if (error) throw Object.assign(new Error(error.message), { code: error.code });
+    return (data || []) as T[];
+  };
+  const first = await fetchPage(0);
+  if (first.length < pageSize) return first;
+  const out: T[] = [...first];
+  // Fetch remaining 1,000-row pages in parallel batches so multi-thousand row queries don't stall sequentially.
+  const CONCURRENCY = 4;
+  for (let from = pageSize; from < maxRows; from += pageSize * CONCURRENCY) {
+    const offsets: number[] = [];
+    for (let k = 0; k < CONCURRENCY && from + k * pageSize < maxRows; k++) offsets.push(from + k * pageSize);
+    const pages = await Promise.all(offsets.map(fetchPage));
+    let done = false;
+    for (const page of pages) {
+      out.push(...page);
+      if (page.length < pageSize) {
+        done = true;
+        break;
+      }
+    }
+    if (done) break;
+  }
+  return out;
+}
+
 function titleCase(s: string) {
   return s.replace(/[_-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
@@ -325,9 +367,31 @@ export async function GET(request: NextRequest) {
 
 // ── 02_09 Tickets (ops-home ticketsSection buckets) ───────────────────────────
 async function ticketsDetail(c: Ctx): Promise<TicketsDetail> {
-  let q = c.admin.from("tickets").select("id, status, priority, property_id, created_at, resolved_at, skill_group_id, assigned_to").in("property_id", c.ids);
-  if (c.period !== "all") q = q.gte("created_at", getISTDateBounds(c.period).start);
-  const list = await rows<any>(q.order("created_at", { ascending: false }).range(0, ROW_CAP - 1));
+  const ACTIVE_BACKLOG = [...OPEN, ...IN_PROGRESS];
+  const selectCols = c.propertyId
+    ? "id, status, priority, property_id, created_at, resolved_at, skill_group_id, assigned_to"
+    : "id, status, priority, property_id, created_at, resolved_at";
+
+  const [list, backlogRows] = await Promise.all([
+    allRows<any>(() => {
+      let q = c.admin.from("tickets").select(selectCols).in("property_id", c.ids);
+      if (c.period === "month") q = q.gte("created_at", `${c.t.monthStart}T00:00:00+05:30`);
+      else if (c.period === "today") q = q.gte("created_at", getISTDateBounds("today").start);
+      return q.order("created_at", { ascending: false }).order("id", { ascending: true });
+    }),
+    // Live active backlog across all dates (matches ops-home so Today never hides unresolved backlog like SS Plaza).
+    c.period === "all"
+      ? Promise.resolve<any[] | null>(null)
+      : allRows<any>(() =>
+          c.admin
+            .from("tickets")
+            .select("status, priority, property_id")
+            .in("property_id", c.ids)
+            .in("status", ACTIVE_BACKLOG)
+            .order("created_at", { ascending: false })
+            .order("id", { ascending: true }),
+        ),
+  ]);
 
   const isResolved = (s: string) => RESOLVED.includes(s);
   const per = new Map<string, { raised: number; resolved: number; open: number; critical: number; hours: number; hoursN: number }>();
@@ -337,16 +401,28 @@ async function ticketsDetail(c: Ctx): Promise<TicketsDetail> {
     const p = per.get(r.property_id);
     const st = String(r.status || "");
     if (p) p.raised++;
-    if (OPEN.includes(st)) { open++; if (p) p.open++; }
-    else if (IN_PROGRESS.includes(st)) { working++; if (p) p.open++; }
+    if (OPEN.includes(st)) open++;
+    else if (IN_PROGRESS.includes(st)) working++;
     else if (isResolved(st)) { resolved++; if (p) p.resolved++; }
     if (URGENT.includes(String(r.priority || "").toLowerCase()) && !isResolved(st) && st !== "pending_validation") {
       critical++;
-      if (p) p.critical++;
     }
     if (p && isResolved(st) && r.resolved_at && r.created_at) {
       const h = (new Date(r.resolved_at).getTime() - new Date(r.created_at).getTime()) / 3_600_000;
       if (h >= 0) { p.hours += h; p.hoursN++; }
+    }
+  }
+  // Merge live all-dates active backlog & critical counts so every property shows real open tickets across all dates.
+  let liveOpen = 0, liveCritical = 0;
+  for (const r of backlogRows ?? list) {
+    const st = String(r.status || "");
+    if (!OPEN.includes(st) && !IN_PROGRESS.includes(st)) continue;
+    liveOpen++;
+    const p = per.get(r.property_id);
+    if (p) p.open++;
+    if (URGENT.includes(String(r.priority || "").toLowerCase())) {
+      liveCritical++;
+      if (p) p.critical++;
     }
   }
   // Single property (property admin, Figma 03_08): same buckets split by skill group and by assignee.
@@ -401,6 +477,8 @@ async function ticketsDetail(c: Ctx): Promise<TicketsDetail> {
     working,
     open,
     critical,
+    liveOpen,
+    liveCritical,
     resolvedPct: pct(resolved, list.length),
     properties: [...per.entries()]
       .map(([propertyId, v]) => ({
@@ -421,14 +499,15 @@ async function ticketsDetail(c: Ctx): Promise<TicketsDetail> {
 async function electricityDetail(c: Ctx): Promise<ElectricityDetail> {
   const { admin, ids, t } = c;
   const [readings, anomalies] = await Promise.all([
-    rows<any>(
+    allRows<any>(() =>
       admin
         .from("electricity_readings")
-        .select("id, property_id, reading_date, final_units, computed_units, computed_cost")
+        .select("id, property_id, reading_date, opening_reading, closing_reading, final_units, computed_units, multiplier_value_used, tariff_rate_used, computed_cost")
         .in("property_id", ids)
         .gte("reading_date", t.prevStart)
         .lte("reading_date", t.today)
-        .range(0, ROW_CAP - 1),
+        .order("reading_date", { ascending: false })
+        .order("id", { ascending: true }),
     ),
     rows<any>(
       admin
@@ -440,45 +519,89 @@ async function electricityDetail(c: Ctx): Promise<ElectricityDetail> {
         .range(0, 999),
     ).catch(() => [] as any[]),
   ]);
-  // Anomalous readings of the month are excluded from every total, exactly as ops-home does.
   const excluded = new Set(anomalies.map((a) => a.id));
-  const clean = readings.filter((r) => !excluded.has(r.id));
+  const clean: any[] = [];
+  let inlineCurSpikes = 0;
+  let inlineTop: { propertyName: string; meterName: string | null; pctAbove: number | null; date: string; summary: string } | null = null;
+  for (const r of readings) {
+    const kind = classifySuspectElectricityReading(r, excluded);
+    if (kind) {
+      if (kind !== "anomaly" && r.reading_date >= t.monthStart) {
+        inlineCurSpikes++;
+        if (!inlineTop) {
+          inlineTop = {
+            propertyName: c.nameOf.get(r.property_id) || "Property",
+            meterName: null,
+            pctAbove: null,
+            date: String(r.reading_date),
+            summary: `${kind === "multiplier" ? "Suspect multiplier" : kind === "init" ? "Meter init spike" : "Negative delta"} excluded (${Math.round(readingUnits(r)).toLocaleString("en-IN")} kWh on ${shortDateLabel(String(r.reading_date))})`,
+          };
+        }
+      }
+      continue;
+    }
+    clean.push(r);
+  }
   const cur = clean.filter((r) => r.reading_date >= t.monthStart);
   const prev = clean.filter((r) => r.reading_date >= t.prevStart && r.reading_date <= t.prevEnd);
   if (!cur.length && !prev.length) return EMPTY.electricity();
 
-  const units = (r: any) => num(r.final_units ?? r.computed_units);
   const dayOf = (iso: string) => Number(String(iso).slice(8, 10));
-  const per = new Map<string, { cost: number; units: number; prevSameDays: number }>();
+  const per = new Map<string, { cost: number; units: number; prevSameDays: number; prevCost: number; suspectTariff: boolean; maxDate: string }>();
   const daily = new Array<number>(t.dayOfMonth).fill(0);
+  let curMaxDate = "";
   for (const r of cur) {
-    const e = per.get(r.property_id) || { cost: 0, units: 0, prevSameDays: 0 };
-    e.cost += num(r.computed_cost);
-    e.units += units(r);
+    const e = per.get(r.property_id) || { cost: 0, units: 0, prevSameDays: 0, prevCost: 0, suspectTariff: false, maxDate: "" };
+    const u = readingUnits(r);
+    const badCost = isSuspectElectricityCost(r);
+    if (badCost) e.suspectTariff = true;
+    else e.cost += num(r.computed_cost);
+    e.units += u;
+    if (r.reading_date > e.maxDate) e.maxDate = r.reading_date;
+    if (r.reading_date > curMaxDate) curMaxDate = r.reading_date;
     per.set(r.property_id, e);
     const d = dayOf(r.reading_date);
-    if (d >= 1 && d <= t.dayOfMonth) daily[d - 1] += num(r.computed_cost);
+    if (!badCost && d >= 1 && d <= t.dayOfMonth) daily[d - 1] += num(r.computed_cost);
   }
+  const costedDates = [...per.values()].filter((e) => e.cost > 0 && e.maxDate).map((e) => e.maxDate);
+  const latestCostedDate = costedDates.sort().at(-1) || curMaxDate;
+  const compareDay = latestCostedDate ? Math.max(1, dayOf(latestCostedDate) || t.dayOfMonth) : t.dayOfMonth;
   for (const r of prev) {
-    if (dayOf(r.reading_date) > t.dayOfMonth) continue; // same days of last month
-    const e = per.get(r.property_id) || { cost: 0, units: 0, prevSameDays: 0 };
-    e.prevSameDays += num(r.computed_cost);
+    if (isSuspectElectricityCost(r)) continue;
+    const e = per.get(r.property_id) || { cost: 0, units: 0, prevSameDays: 0, prevCost: 0, suspectTariff: false, maxDate: "" };
+    const rc = num(r.computed_cost);
+    e.prevCost += rc;
+    if (dayOf(r.reading_date) <= compareDay) e.prevSameDays += rc;
     per.set(r.property_id, e);
   }
 
-  const project = (cost: number) => Math.round((cost / Math.max(1, t.dayOfMonth)) * t.daysInMonth);
-  // Same total as the ops-home tile: the sum of each property's projection.
+  const costedProps = [...per.values()].filter((e) => e.cost > 0);
+  const costedStale = costedProps.length > 0 && costedProps.every((e) => !e.maxDate || daysBetweenIso(e.maxDate, t.today) >= STALE_LOG_DAYS);
+  const canProject = costedProps.length > 0 && !costedStale && t.dayOfMonth >= 3;
+  const project = (cost: number) => (canProject ? Math.round((cost / Math.max(1, t.dayOfMonth)) * t.daysInMonth) : Math.round(cost));
+
   const projected = [...per.values()].reduce((s, e) => s + project(e.cost), 0);
-  const monthToDate = [...per.values()].reduce((s, e) => s + e.cost, 0);
-  const lastMonth = Math.round(prev.reduce((s, r) => s + num(r.computed_cost), 0));
+  const totalKwh = Math.round([...per.values()].reduce((s, e) => s + e.units, 0));
+  const lastMonth = Math.round([...per.values()].reduce((s, e) => s + e.prevCost, 0));
+  const sameDaysPrev = Math.round([...per.values()].reduce((s, e) => s + e.prevSameDays, 0));
+  const badTariffProps = [...per.values()].filter((e) => e.suspectTariff).length;
+  const noTariffProps = [...per.values()].filter((e) => e.units > 0 && e.cost <= 0 && !e.suspectTariff).length;
+  const hasUncosted = noTariffProps > 0 || badTariffProps > 0;
   const top = anomalies[0];
+  const noteParts: string[] = [];
+  if (costedStale && latestCostedDate) noteParts.push(`Tariffed logs end ${shortDateLabel(latestCostedDate)}`);
+  if (noTariffProps > 0) noteParts.push(`${noTariffProps} ${noTariffProps === 1 ? "property has" : "properties have"} no tariff configured`);
+  if (badTariffProps > 0) noteParts.push(`${badTariffProps} ${badTariffProps === 1 ? "property has" : "properties have"} >₹100/kWh rate excluded`);
 
   return {
     available: true,
     projected,
-    lastMonth: prev.length ? lastMonth : null,
-    saving: prev.length && lastMonth > projected ? lastMonth - projected : null,
-    spikes: anomalies.length,
+    totalKwh,
+    costLabel: projected === 0 ? "Monthly usage" : canProject ? "Projected bill" : "Billed spend",
+    dataNote: noteParts.length ? noteParts.join(" · ") : null,
+    lastMonth: lastMonth > 0 ? lastMonth : null,
+    saving: canProject && sameDaysPrev > 0 && lastMonth > projected ? lastMonth - projected : null,
+    spikes: anomalies.length + inlineCurSpikes + badTariffProps,
     daily: daily.map((v, i) => ({ label: String(i + 1), value: Math.round(v) })),
     spike: top
       ? {
@@ -487,18 +610,19 @@ async function electricityDetail(c: Ctx): Promise<ElectricityDetail> {
           pctAbove: top.times_typical != null ? Math.round((num(top.times_typical) - 1) * 100) : null,
           date: String(top.reading_date),
         }
-      : null,
+      : inlineTop,
     properties: [...per.entries()]
       .filter(([, e]) => e.cost > 0 || e.units > 0)
       .map(([propertyId, e]) => ({
         propertyId,
         name: c.nameOf.get(propertyId) || "Property",
         amount: Math.round(e.cost),
+        valueLabel: e.cost <= 0 && e.units > 0 ? (e.suspectTariff ? "Check tariff" : "No tariff") : null,
         kwh: Math.round(e.units),
-        sharePct: pct(e.cost, monthToDate),
-        deltaPct: e.prevSameDays > 0 ? Math.round(((e.cost - e.prevSameDays) / e.prevSameDays) * 100) : null,
+        sharePct: totalKwh > 0 ? pct(e.units, totalKwh) : 0,
+        deltaPct: !costedStale && e.prevSameDays > 0 && e.cost > 0 ? Math.round(((e.cost - e.prevSameDays) / e.prevSameDays) * 100) : null,
       }))
-      .sort((a, b) => b.amount - a.amount),
+      .sort((a, b) => (hasUncosted ? b.kwh - a.kwh || b.amount - a.amount : b.amount - a.amount || b.kwh - a.kwh)),
   };
 }
 
@@ -521,9 +645,31 @@ async function dieselDetail(c: Ctx): Promise<DieselDetail> {
   ]);
   if (!gens.length && !readings.length) return EMPTY.diesel();
 
+  const genNameOf = new Map<string, string>(gens.map((g) => [g.id, g.name || "Generator"]));
   const litresOf = (r: any) => Math.max(0, num(r.computed_consumed_litres));
   const weekStart = addDays(t.today, -6);
   const month = readings.filter((r) => r.reading_date >= t.monthStart);
+  let lastReadingDate: string | null = null;
+  let maxSpike: { litres: number; hours: number; date: string; gen: string } | null = null;
+  for (const r of month) {
+    if (!lastReadingDate || r.reading_date > lastReadingDate) lastReadingDate = String(r.reading_date);
+    if (isSuspectDieselSpike(r)) {
+      const l = litresOf(r);
+      if (!maxSpike || l > maxSpike.litres) {
+        maxSpike = { litres: Math.round(l), hours: num(r.computed_run_hours), date: String(r.reading_date), gen: genNameOf.get(r.generator_id) || "DG" };
+      }
+    }
+  }
+  const dieselNotes: string[] = [];
+  if (lastReadingDate && daysBetweenIso(lastReadingDate, t.today) >= STALE_LOG_DAYS) {
+    dieselNotes.push(`Last logged ${shortDateLabel(lastReadingDate)}`);
+  } else if (!month.length && readings[0]?.reading_date) {
+    const monthName = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(String(t.monthStart).slice(5, 7)) - 1] || "this month's";
+    dieselNotes.push(`No ${monthName} logs (last: ${shortDateLabel(String(readings[0].reading_date))})`);
+  }
+  if (maxSpike) {
+    dieselNotes.push(`Includes ${maxSpike.litres} L entry on ${shortDateLabel(maxSpike.date)} (${maxSpike.gen}, ${maxSpike.hours}h)`);
+  }
 
   const perGen = new Map<string, { runHours: number; hasRun: boolean; litres: number; last7: number; level: number | null }>();
   const genEntry = (id: string) => {
@@ -581,6 +727,8 @@ async function dieselDetail(c: Ctx): Promise<DieselDetail> {
       const d = addDays(t.today, i - 6);
       return { label: DAY_NAMES[weekdayIdx(d)], value: Math.round(byDay.get(d) || 0) };
     }),
+    lastReadingDate,
+    dataNote: dieselNotes.length ? dieselNotes.join(" · ") : null,
     lowTank,
     sets: gens.map((g) => {
       const e = perGen.get(g.id);
@@ -717,7 +865,7 @@ async function purchasesDetail(c: Ctx): Promise<PurchasesDetail> {
     }),
     loadAlertRows(orgId).catch(() => ({ provisioned: false }) as const),
   ]);
-  const live = list.filter((r) => r.po_approval_state !== "cancelled");
+  const live = list.filter((r) => !["cancelled", "draft"].includes(String(r.po_approval_state || "").toLowerCase()));
   const utr = live.filter((r) => r.awaiting_utr === true);
 
   let atRiskValue = 0;
@@ -934,12 +1082,12 @@ async function pettyCashDetail(c: Ctx): Promise<PettyCashDetail> {
 // ── 02_16 PPM (ops-home ppmSection / web ppm-summary) ─────────────────────────
 async function ppmDetail(c: Ctx): Promise<PpmDetail> {
   const { t } = c;
-  const list = await rows<any>(
+  const list = await allRows<any>(() =>
     c.admin
       .from("ppm_schedules")
-      .select("id, property_id, system_name, detail_name, frequency, planned_date, done_date, vendor_name, vendor:maintenance_vendors(company_name)")
+      .select("id, property_id, system_name, detail_name, frequency, planned_date, done_date, status, vendor_name, vendor:maintenance_vendors(company_name)")
       .in("property_id", c.ids)
-      .range(0, ROW_CAP - 1),
+      .order("id", { ascending: true }),
   );
   if (!list.length) return EMPTY.ppm();
 
@@ -960,7 +1108,10 @@ async function ppmDetail(c: Ctx): Promise<PpmDetail> {
   const dueToday: PpmTask[] = [], overdue: PpmTask[] = [], thisWeek: PpmTask[] = [];
   const systems = new Map<string, { tasks: number; props: Set<string> }>();
   for (const r of list) {
-    if (r.done_date) { completed++; continue; }
+    const st = String(r.status || "").toLowerCase();
+    const isDone = !!r.done_date || st === "done" || st === "completed";
+    if (isDone) { completed++; continue; }
+    if (["postponed", "skipped", "cancelled"].includes(st)) continue;
     if (!r.planned_date) continue;
     const d = String(r.planned_date).slice(0, 10);
     if (d === t.today) dueToday.push(task(r, d));
@@ -991,18 +1142,29 @@ async function attendanceDetail(c: Ctx): Promise<AttendanceDetail> {
   const r = await rosterNow(admin, ids);
   if (!r.available) return EMPTY.attendance();
 
-  const people = r.onShift.slice(0, LIST_CAP);
+  const people = r.onShift;
   const userIds = [...new Set(people.map((x) => x.userId))];
-  const users = new Map<string, { name: string; phone: string | null }>();
+  const users = new Map<string, { name: string | null; phone: string | null }>();
   const roles = new Map<string, string>();
+  const offlineStaff = new Map<string, { full_name: string; custom_designation: string | null }>();
   for (let i = 0; i < userIds.length; i += 200) {
     const part = userIds.slice(i, i + 200);
     const [u, pm] = await Promise.all([
       rows<any>(admin.from("users").select("id, full_name, phone").in("id", part)),
       rows<any>(admin.from("property_memberships").select("user_id, property_id, role").in("user_id", part).in("property_id", ids)),
     ]);
-    for (const x of u) users.set(x.id, { name: x.full_name || "Staff", phone: x.phone ?? null });
+    for (const x of u) users.set(x.id, { name: x.full_name?.trim() || null, phone: x.phone ?? null });
     for (const m of pm) if (m.role) roles.set(`${m.user_id}:${m.property_id}`, titleCase(String(m.role)));
+
+    // Roster entries use the same ID field for app users and offline employees.
+    const missingNames = part.filter((id) => !users.get(id)?.name);
+    if (missingNames.length) {
+      const offline = await rows<{ id: string; property_id: string; full_name: string; custom_designation: string | null }>(
+        admin.from("offline_roster_staff").select("id, property_id, full_name, custom_designation")
+          .in("id", missingNames).in("property_id", ids),
+      );
+      for (const person of offline) offlineStaff.set(`${person.id}:${person.property_id}`, person);
+    }
   }
 
   return {
@@ -1020,14 +1182,19 @@ async function attendanceDetail(c: Ctx): Promise<AttendanceDetail> {
       .map(([propertyId, e]) => ({ propertyId, name: c.nameOf.get(propertyId) || "Property", present: e.onShift, total: e.rostered, absent: 0, later: e.later }))
       .sort((x, y) => y.present - x.present || y.total - x.total),
     absentToday: [],
-    onShiftNow: people.map((x) => ({
-      userId: x.userId,
-      name: users.get(x.userId)?.name || "Staff",
-      role: roles.get(`${x.userId}:${x.propertyId}`) ?? null,
-      propertyName: c.nameOf.get(x.propertyId) || "Property",
-      phone: users.get(x.userId)?.phone ?? null,
-      shift: [x.shiftName, x.start && x.end ? `${x.start}–${x.end}` : null].filter(Boolean).join(" · ") || null,
-    })),
+    onShiftNow: people.map((x) => {
+      const user = users.get(x.userId);
+      const key = `${x.userId}:${x.propertyId}`;
+      const offline = offlineStaff.get(key);
+      return {
+        userId: x.userId,
+        name: user?.name || offline?.full_name?.trim() || "Staff",
+        role: offline ? offline.custom_designation?.trim() || "Offline staff" : roles.get(key) ?? null,
+        propertyName: c.nameOf.get(x.propertyId) || "Property",
+        phone: user?.phone ?? null,
+        shift: [x.shiftName, x.start && x.end ? `${x.start}–${x.end}` : null].filter(Boolean).join(" · ") || null,
+      };
+    }),
   };
 }
 

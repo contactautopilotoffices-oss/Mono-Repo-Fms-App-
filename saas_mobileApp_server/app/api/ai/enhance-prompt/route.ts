@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { fetchWithKeys, hasProviderKey } from '@/lib/llm/providerKeys';
 
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const GROQ_MODEL = 'llama-3.3-70b-versatile';
@@ -11,16 +12,15 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Text too short' }, { status: 400 });
     }
 
-    const apiKey = process.env.GROQ_API_KEY;
-    if (!apiKey) {
+    if (!hasProviderKey('groq')) {
       return NextResponse.json({ error: 'GROQ_API_KEY not configured' }, { status: 500 });
     }
 
-    const res = await fetch(GROQ_API_URL, {
+    const res = await fetchWithKeys('groq', GROQ_API_URL, (key) => ({
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
+        Authorization: `Bearer ${key}`,
       },
       body: JSON.stringify({
         model: GROQ_MODEL,
@@ -28,14 +28,14 @@ export async function POST(request: Request) {
           {
             role: 'system',
             content:
-              'You are a concise grammar and writing assistant. Take the user\'s ticket description and fix only grammar, spelling, and sentence structure. Keep the original meaning, facts, and length. Do NOT add new details, do NOT expand the description, do NOT rewrite it as a full ticket, and do NOT add bullet points or facility context. Return ONLY the corrected text with no preamble or quotes.',
+              'You are a concise grammar and writing assistant. Take the user\'s ticket description and fix only grammar, spelling, and sentence structure. Keep the original meaning, facts, and length. Preserve @mentions, names, locations, and numbers exactly. Do NOT add new details, expand the description, rewrite it as a full ticket, or add bullet points or facility context. Return ONLY the corrected text with no preamble or quotes.',
           },
           { role: 'user', content: text },
         ],
         temperature: 0.1,
         max_tokens: 800,
       }),
-    });
+    }));
 
     if (!res.ok) {
       const errText = await res.text();
