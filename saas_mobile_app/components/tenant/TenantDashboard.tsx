@@ -1,993 +1,610 @@
-import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  StatusBar,
-  RefreshControl,
-  ScrollView,
-  Platform,
-  Modal,
-  Pressable,
-  LayoutChangeEvent,
-} from 'react-native';
-import { Image } from 'expo-image';
-import IconButton from '@/components/ui/IconButton';
-import PageTransition from '@/components/ui/PageTransition';
-import * as haptics from '@/lib/haptics';
-import { usePullToRefresh } from '@/hooks/usePullToRefresh';
+/**
+ * Tenant / client home (owner 2026-12-07: "make new"), in the Ops card kit (components/ops theme).
+ *
+ * Content and rules follow web TenantDashboard (saas_one frontend/components/dashboard/TenantDashboard.tsx):
+ *  - requests are every non-internal ticket of the property; open = not resolved/closed/pending_validation,
+ *    closed = resolved/closed/pending_validation (web OverviewTab counts);
+ *  - "Is it fixed?" = pending_validation tickets the user raised; the check itself happens on the existing
+ *    ticket detail (validate route, tenant only);
+ *  - meeting room credits = meeting_room_credits remaining / monthly hours (company or user);
+ *  - visitors = today's visitors hosted by this user (same query as tenant/visitors).
+ * Raise request = the existing TicketCreateModal (description only, AI picks the category).
+ * Meeting rooms = the existing rooms screen.
+ */
+import React, { useMemo, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, RefreshControl, StatusBar, Modal, Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import Animated, { FadeInUp, useAnimatedStyle, useSharedValue, withTiming, Easing } from 'react-native-reanimated';
 import { useRouter } from 'expo-router';
-import { useAuth } from '@/hooks/useAuth';
-import { useWeather } from '@/hooks/useWeather';
-import { useTenantTickets } from '@/hooks/tenant/useTenantTickets';
-import { useSuperTenantProperties } from '@/hooks/tenant/useSuperTenantProperties';
-import SignOutModal from '@/components/ui/SignOutModal';
-import CassandraSessionModal from '@/components/cassandra/CassandraSessionModal';
-import NotificationModal from '@/components/notifications/NotificationModal';
-import WeatherBackground from '@/components/dashboard/WeatherBackground';
-import SafeBlurView from '@/components/ui/SafeBlurView';
-import { TicketCreateModal } from '../tickets/TicketCreateModal';
-import { AutopilotLogo } from '@/components/ui/AutopilotLogo';
-import DropdownPicker from '@/components/ui/DropdownPicker';
-import { getMeetingRoomCredits } from '@/services/meetingRoomService';
-import { GlassModuleCard } from './GlassModuleCard';
-import SkeletonLoader from '../dashboard/lovable/SkeletonLoader';
-import { useTenantGlass, type TenantGlass } from './tenantGlass';
+import { useQuery } from '@tanstack/react-query';
+import { formatDistanceToNowStrict } from 'date-fns';
+import { Image } from 'expo-image';
 import {
-  Building2,
-  TrendingUp,
-  AlertCircle,
-  CheckCircle2,
-  Users,
-  Calendar,
+  Plus,
+  Bell,
+  Menu,
   ChevronRight,
-  LayoutGrid,
-  Ticket,
+  CalendarDays,
+  Users,
+  CheckCircle2,
+  Wrench,
+  CalendarClock,
+  MessagesSquare,
+  Sparkles,
+  UserRound,
   Settings,
+  LogOut,
+  Ticket as TicketIcon,
+  LayoutGrid,
+  X,
+  ShieldCheck,
 } from 'lucide-react-native';
-
-type DashboardTab = 'overview' | 'requests' | 'visitors' | 'rooms' | 'profile';
-
-const FONT_DISPLAY = Platform.select({
-  web: 'Poppins, -apple-system, BlinkMacSystemFont, sans-serif',
-  ios: 'Poppins',
-  android: 'Poppins',
-  default: 'Poppins',
-});
-const FONT_BODY = Platform.select({
-  web: 'Urbanist, -apple-system, BlinkMacSystemFont, sans-serif',
-  ios: 'Urbanist',
-  android: 'Urbanist',
-  default: 'Urbanist',
-});
-
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
-
-type TabDef = { key: DashboardTab; label: string; Icon: any };
-const SUPER_TENANT_TABS: TabDef[] = [
-  { key: 'overview', label: 'Overview', Icon: LayoutGrid },
-  { key: 'requests', label: 'Requests', Icon: Ticket },
-  { key: 'visitors', label: 'Visitors', Icon: Users },
-  { key: 'rooms', label: 'Rooms', Icon: Calendar },
-];
-
-/** Segmented tab row with a highlight that slides to the active tab (UI thread). */
-function SuperTenantTabBar({ active, onChange }: { active: DashboardTab; onChange: (t: DashboardTab) => void }) {
-  const layouts = useRef<Record<string, { x: number; width: number }>>({});
-  const x = useSharedValue(0);
-  const w = useSharedValue(0);
-  const [ready, setReady] = useState(false);
-  const g = useTenantGlass();
-  const styles = useMemo(() => makeStyles(g), [g]);
-
-  const moveTo = useCallback((key: string, animate: boolean) => {
-    const l = layouts.current[key];
-    if (!l) return;
-    const cfg = { duration: 240, easing: Easing.out(Easing.cubic) };
-    x.value = animate ? withTiming(l.x, cfg) : l.x;
-    w.value = animate ? withTiming(l.width, cfg) : l.width;
-  }, [x, w]);
-
-  useEffect(() => {
-    moveTo(active, true);
-  }, [active, moveTo]);
-
-  const onTabLayout = (key: string) => (e: LayoutChangeEvent) => {
-    const { x: lx, width } = e.nativeEvent.layout;
-    layouts.current[key] = { x: lx, width };
-    if (key === active) {
-      moveTo(key, false);
-      setReady(true);
-    }
-  };
-
-  const indicatorStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: x.value }],
-    width: w.value,
-  }));
-
-  return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabBarContent}>
-      <Animated.View pointerEvents="none" style={[styles.tabIndicator, { opacity: ready ? 1 : 0 }, indicatorStyle]} />
-      {SUPER_TENANT_TABS.map(({ key, label, Icon }) => {
-        const isActive = active === key;
-        return (
-          <TouchableOpacity
-            key={key}
-            onLayout={onTabLayout(key)}
-            style={styles.tabItem}
-            onPress={() => {
-              if (key !== active) haptics.select();
-              onChange(key);
-            }}
-            activeOpacity={0.8}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: isActive }}
-          >
-            <Icon size={16} color={isActive ? g.pick('#5A8A8F', '#4A7378') : g.ink(0.5)} />
-            <Text style={[styles.tabLabel, isActive && styles.tabLabelActive]}>{label}</Text>
-          </TouchableOpacity>
-        );
-      })}
-    </ScrollView>
-  );
-}
-
-function formatDashboardRemainingHours(hours: number): string {
-  const num = typeof hours === 'string' ? parseFloat(hours) : hours;
-  const h = Math.floor(num);
-  const m = Math.round((num - h) * 60);
-  
-  if (h === 0) return `${m} MINS LEFT`;
-  if (m === 0) return `${h} HR${h !== 1 ? 'S' : ''} LEFT`;
-  return `${h} HR${h !== 1 ? 'S' : ''} ${m} MINS LEFT`;
-}
+import { useAuth } from '@/hooks/useAuth';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
+import { useSuperTenantProperties } from '@/hooks/tenant/useSuperTenantProperties';
+import { serverApi } from '@/lib/serverApi';
+import { getMeetingRoomCredits, getMeetingRoomBookings } from '@/services/meetingRoomService';
+import { vmsService } from '@/services/vmsService';
+import { TicketCreateModal } from '../tickets/TicketCreateModal';
+import NotificationModal from '@/components/notifications/NotificationModal';
+import SignOutModal from '@/components/ui/SignOutModal';
+import { AutopilotLogo } from '@/components/ui/AutopilotLogo';
+import Tap from '@/components/ui/Tap';
+import { haptics } from '@/lib/haptics';
+import { OCard, IconChip, OBar, FilterChip, SectionTitle, SkeletonBar, Badge } from '@/components/ops/primitives';
+import { OC, OF, OR, OT, shadowCard } from '@/components/ops/theme';
 
 interface TenantDashboardProps {
   propertyId: string;
   isSuperTenant?: boolean;
 }
 
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  if (parts.length >= 2) {
-    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+type HomeTicket = {
+  id: string;
+  ticket_number?: string | null;
+  title?: string | null;
+  status: string;
+  priority?: string | null;
+  created_at: string;
+  raised_by?: string | null;
+  assignee?: { full_name?: string | null } | null;
+};
+
+type HomeData = {
+  open: number;
+  closed: number;
+  active: HomeTicket[];
+  toCheck: HomeTicket[];
+  credit: { remaining: number; monthly: number } | null;
+  nextBooking: { when: string; room: string } | null;
+  visitorsToday: number;
+  visitorsWaiting: number;
+};
+
+const CLOSED_STATES = ['resolved', 'closed', 'pending_validation'];
+
+const STATUS_LABEL: Record<string, string> = {
+  open: 'Open',
+  assigned: 'Assigned',
+  in_progress: 'In progress',
+  paused: 'Paused',
+  waitlist: 'Waitlist',
+  blocked: 'On hold',
+  pending_validation: 'Check it',
+  resolved: 'Resolved',
+  closed: 'Closed',
+};
+const statusLabel = (s: string) => STATUS_LABEL[s] ?? s.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+
+function initialsOf(name: string) {
+  return (
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase())
+      .join('') || 'U'
+  );
+}
+
+function ago(iso: string) {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  return `${formatDistanceToNowStrict(d)} ago`;
+}
+
+function ymd(d: Date) {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+function time12(hhmm?: string | null) {
+  if (!hhmm) return '';
+  const [h, m] = hhmm.split(':').map(Number);
+  if (isNaN(h)) return '';
+  const ap = h >= 12 ? 'PM' : 'AM';
+  return `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, '0')} ${ap}`;
+}
+
+function hoursText(n: number) {
+  const r = Math.round(n * 10) / 10;
+  return `${r}h`;
+}
+
+async function loadHome(propertyId: string, userId: string, hostName: string): Promise<HomeData> {
+  const base = [
+    { op: 'eq' as const, column: 'property_id', value: propertyId },
+    { op: 'eq' as const, column: 'internal', value: false },
+  ];
+  const ticketSelect = 'id, ticket_number, title, status, priority, created_at, raised_by, assignee:users!assigned_to(full_name)';
+  const today = ymd(new Date());
+
+  const [openRes, closedRes, activeRes, checkRes, creditRes, bookingRes, visitorRes] = await Promise.allSettled([
+    serverApi.query<any>({
+      table: 'tickets',
+      action: 'select',
+      select: 'id',
+      selectOptions: { count: 'exact', head: true },
+      filters: [...base, { op: 'not', column: 'status', operator: 'in', value: `(${CLOSED_STATES.join(',')})` }],
+    }),
+    serverApi.query<any>({
+      table: 'tickets',
+      action: 'select',
+      select: 'id',
+      selectOptions: { count: 'exact', head: true },
+      filters: [...base, { op: 'in', column: 'status', values: CLOSED_STATES }],
+    }),
+    serverApi.query<HomeTicket[]>({
+      table: 'tickets',
+      action: 'select',
+      select: ticketSelect,
+      filters: [...base, { op: 'not', column: 'status', operator: 'in', value: `(${CLOSED_STATES.join(',')})` }],
+      orders: [{ column: 'created_at', ascending: false }],
+      limit: 3,
+    }),
+    serverApi.query<HomeTicket[]>({
+      table: 'tickets',
+      action: 'select',
+      select: ticketSelect,
+      filters: [...base, { op: 'eq', column: 'status', value: 'pending_validation' }, { op: 'eq', column: 'raised_by', value: userId }],
+      orders: [{ column: 'created_at', ascending: false }],
+      limit: 5,
+    }),
+    getMeetingRoomCredits(propertyId),
+    getMeetingRoomBookings(propertyId),
+    vmsService.fetchVisitors(propertyId, { dateFilter: 'today', hostId: userId, hostName: hostName || undefined }),
+  ]);
+
+  const val = <T,>(r: PromiseSettledResult<T>) => (r.status === 'fulfilled' ? r.value : null);
+
+  const credit = val(creditRes)?.credit;
+  const bookings = (val(bookingRes)?.bookings ?? [])
+    .filter((b) => b.user_id === userId && !['cancelled', 'rejected'].includes(String(b.status)) && b.booking_date >= today)
+    .sort((a, b) => `${a.booking_date} ${a.start_time}`.localeCompare(`${b.booking_date} ${b.start_time}`));
+  const nb = bookings[0];
+  let nextBooking: HomeData['nextBooking'] = null;
+  if (nb) {
+    const day = nb.booking_date === today ? 'Today' : new Date(`${nb.booking_date}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+    nextBooking = { when: `${day} · ${time12(nb.start_time)}`, room: nb.meeting_room?.name || 'Meeting room' };
   }
-  return name.slice(0, 2).toUpperCase();
+
+  const v = val(visitorRes) as any;
+  const visitors: any[] = v?.success ? v.data?.visitors ?? [] : [];
+
+  return {
+    open: Number(val(openRes)?.count ?? 0),
+    closed: Number(val(closedRes)?.count ?? 0),
+    active: (val(activeRes)?.data as HomeTicket[]) ?? [],
+    toCheck: (val(checkRes)?.data as HomeTicket[]) ?? [],
+    credit: credit ? { remaining: Number(credit.remaining_hours) || 0, monthly: Number(credit.monthly_hours) || 0 } : null,
+    nextBooking,
+    visitorsToday: visitors.length,
+    visitorsWaiting: visitors.filter((x) => (x.approval_status || 'pending') === 'pending' && x.status !== 'checked_out').length,
+  };
 }
 
 export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDashboardProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { user, signOut, membership } = useAuth();
-  const { weather } = useWeather();
-  const g = useTenantGlass();
-  const styles = useMemo(() => makeStyles(g), [g]);
+  const { user, membership, signOut } = useAuth();
 
-  const [showChat, setShowChat] = useState(false);
-  const [showSignOut, setShowSignOut] = useState(false);
-  const [showDrawer, setShowDrawer] = useState(false);
+  const [selectedPropertyId, setSelectedPropertyId] = useState(propertyId);
   const [showTicketModal, setShowTicketModal] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
-  const [activeTab, setActiveTab] = useState<DashboardTab>('overview');
-  const [selectedPropertyId, setSelectedPropertyId] = useState(propertyId);
-  const [propertyName, setPropertyName] = useState('Property');
-  const [remainingHours, setRemainingHours] = useState<number | null>(null);
+  const [showDrawer, setShowDrawer] = useState(false);
+  const [showSignOut, setShowSignOut] = useState(false);
 
-  const { tickets, loading: ticketsLoading, refetch: refetchTickets } = useTenantTickets(selectedPropertyId, user?.id);
   const { properties: superTenantProperties } = useSuperTenantProperties(isSuperTenant ? user?.id : undefined);
 
-
-  useEffect(() => {
-    if (!selectedPropertyId) return;
-
-    // Use membership instead of direct Supabase call for property name
-    if (membership?.properties) {
-      const prop = membership.properties.find(p => p.id === selectedPropertyId);
-      if (prop) setPropertyName(prop.name || 'Property');
-    }
-
-    getMeetingRoomCredits(selectedPropertyId).then((res) => {
-      if (res.credit && res.credit.remaining_hours !== undefined) {
-        setRemainingHours(res.credit.remaining_hours);
-      } else {
-        setRemainingHours(null);
-      }
-    }).catch((err) => {
-      console.log('Failed to fetch meeting room credits', err);
-    });
-  }, [selectedPropertyId, membership]);
-
-  const ticketStats = useMemo(() => {
-    const open = tickets.filter((t: any) => !['resolved', 'closed'].includes(t.status)).length;
-    const completed = tickets.filter((t: any) => ['resolved', 'closed'].includes(t.status)).length;
-    return { open, completed, total: tickets.length };
-  }, [tickets]);
-
-  // Spinner only for a user pull, not for background refetches.
-  const { refreshing, onRefresh } = usePullToRefresh(refetchTickets);
-
-  const fullName = user?.user_metadata?.full_name || 'Client';
+  const fullName: string = user?.user_metadata?.full_name || 'Member';
   const firstName = fullName.split(' ')[0];
-  const initials = getInitials(fullName);
+  const avatarUrl: string | undefined = user?.user_metadata?.avatar_url || user?.user_metadata?.user_photo_url;
+  const propertyName =
+    membership?.properties?.find((p: any) => p.id === selectedPropertyId)?.name ||
+    superTenantProperties?.find((p: any) => p.property_id === selectedPropertyId)?.name ||
+    'Your workplace';
 
-  const handleTicketCreated = () => {
-    setShowTicketModal(false);
-    refetchTickets();
-  };
+  const { data, isLoading, refetch } = useQuery({
+    queryKey: ['tenant_home', selectedPropertyId, user?.id],
+    queryFn: () => loadHome(selectedPropertyId, user!.id, fullName),
+    enabled: !!selectedPropertyId && !!user?.id,
+    staleTime: 30_000,
+  });
+  const { refreshing, onRefresh } = usePullToRefresh(refetch);
 
-  // Show skeleton on first load only (cached tickets stay on screen while refetching)
-  if (ticketsLoading && tickets.length === 0) {
-    return (
-      <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-        <StatusBar barStyle={g.statusBar} />
-        <SkeletonLoader />
-      </View>
-    );
-  }
+  const go = (route: string) => router.push(`/property/${selectedPropertyId}/${route}` as any);
+  const openTicket = (id: string) => router.push(`/property/${selectedPropertyId}/tickets/${id}` as any);
+
+  const dateLine = useMemo(
+    () => new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' }),
+    [],
+  );
 
   const drawerItems = [
-    { label: 'Dashboard', route: 'tenant', icon: 'grid-outline' as const },
-    { label: 'My Tickets', route: 'tenant/requests', icon: 'ticket-outline' as const },
-    { label: 'Meeting Rooms', route: 'rooms', icon: 'calendar-outline' as const },
-    // Web TenantDashboard "PPM Calendar" (<PPMCalendar readOnly />): the PPM screen
-    // opens read-only for tenant roles (calendar / schedules / AMC, no writes).
-    { label: 'PPM Calendar', route: 'ppm', icon: 'calendar-clear-outline' as const },
-    { label: 'Visitors', route: 'tenant/visitors', icon: 'people-outline' as const },
-    { label: 'Communities', route: 'tenant/communities', icon: 'chatbubbles-outline' as const },
-    { label: 'Cassandra AI', route: 'cassandra', icon: 'sparkles-outline' as const },
-    { label: 'Profile', route: 'profile', icon: 'person-outline' as const },
-    { label: 'Settings', route: 'settings', icon: 'settings-outline' as const },
+    { label: 'Home', route: 'tenant', icon: LayoutGrid },
+    { label: 'Requests', route: 'tenant/requests', icon: TicketIcon },
+    { label: 'Meeting rooms', route: 'rooms', icon: CalendarDays },
+    // Web TenantDashboard "PPM Calendar" (<PPMCalendar readOnly />): read-only for tenant roles.
+    { label: 'PPM calendar', route: 'ppm', icon: CalendarClock },
+    { label: 'Visitors', route: 'tenant/visitors', icon: Users },
+    { label: 'Community', route: 'tenant/communities', icon: MessagesSquare },
+    { label: 'Cassandra AI', route: 'cassandra', icon: Sparkles },
+    { label: 'Profile', route: 'profile', icon: UserRound },
+    { label: 'Settings', route: 'settings', icon: Settings },
   ];
 
+  const credit = data?.credit;
+  const creditPct = credit && credit.monthly > 0 ? Math.max(0, Math.min(100, (credit.remaining / credit.monthly) * 100)) : 0;
+  const loadingFirst = isLoading && !data;
+
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle={g.statusBar} />
-      {/* The weather backdrop is a dark gradient; light mode gets a soft light gradient instead. */}
-      {g.isDark
-        ? weather && <WeatherBackground condition={weather.condition} />
-        : <LinearGradient colors={['#EAF0F2', '#F8FAFC', '#F1F5F9']} style={StyleSheet.absoluteFill} />}
+    <View style={s.screen}>
+      <StatusBar barStyle="dark-content" />
+      <LinearGradient colors={[OC.bgTop, OC.bg]} style={[StyleSheet.absoluteFill, { height: 260 }]} />
 
-      <Animated.View entering={FadeInUp.duration(500)} style={[styles.header, { paddingTop: insets.top + 16 }]}>
-          <View style={styles.headerLeft}>
-            <TouchableOpacity style={styles.iconPill} onPress={() => setShowDrawer(true)} activeOpacity={0.8}>
-              <Ionicons name="menu" size={22} color={g.ink()} />
-            </TouchableOpacity>
-
-            <View style={[styles.avatarCircle, user?.user_metadata?.avatar_url && { backgroundColor: 'transparent' }]}>
-              {user?.user_metadata?.avatar_url ? (
-                <Image
-                  source={{ uri: user.user_metadata.avatar_url }}
-                  style={{ width: '100%', height: '100%', borderRadius: 100 }}
-                  contentFit="cover"
-                  cachePolicy="memory-disk"
-                  transition={150}
-                />
-              ) : (
-                <Text style={styles.avatarText}>{initials}</Text>
-              )}
-            </View>
-
-            <View style={{ flexShrink: 1 }}>
-              <Text style={styles.headerGreeting} numberOfLines={1}>
-                Hey, {firstName}
-              </Text>
-              <Text style={styles.headerProperty} numberOfLines={1}>
-                {propertyName}
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.headerRight}>
-            <TouchableOpacity style={styles.iconPill} onPress={() => setShowTicketModal(true)} activeOpacity={0.8}>
-              <Ionicons name="add" size={22} color={g.ink()} />
-            </TouchableOpacity>
-            <TouchableOpacity 
-              style={styles.iconPill} 
-              activeOpacity={0.8}
-              onPress={() => setShowNotifications(true)}
-            >
-              <Ionicons name="notifications-outline" size={22} color={g.ink()} />
-              {ticketStats.open > 0 && <View style={styles.notificationDot} />}
-            </TouchableOpacity>
-          </View>
-        </Animated.View>
+      {/* Header */}
+      <View style={[s.header, { paddingTop: insets.top + 10 }]}>
+        <Tap onPress={() => setShowDrawer(true)} style={s.roundBtn} accessibilityLabel="Open menu">
+          <Menu size={20} color={OC.text} />
+        </Tap>
+        <View style={s.avatar}>
+          {avatarUrl ? (
+            <Image source={{ uri: avatarUrl }} style={{ width: '100%', height: '100%', borderRadius: 20 }} contentFit="cover" cachePolicy="memory-disk" />
+          ) : (
+            <Text style={s.avatarText}>{initialsOf(fullName)}</Text>
+          )}
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={s.hey} numberOfLines={1}>
+            Hey, {firstName}
+          </Text>
+          <Text style={s.sub} numberOfLines={1}>
+            {propertyName}
+          </Text>
+        </View>
+        <Tap onPress={() => setShowNotifications(true)} style={s.roundBtn} accessibilityLabel="Notifications">
+          <Bell size={20} color={OC.text} />
+          {(data?.toCheck.length ?? 0) + (data?.visitorsWaiting ?? 0) > 0 ? <View style={s.dot} /> : null}
+        </Tap>
+      </View>
 
       <ScrollView
-        style={styles.scroll}
+        style={{ flex: 1 }}
         showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={g.ink(0.6)} />
-        }
-        contentContainerStyle={{ paddingBottom: insets.bottom + 140 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={OC.primaryDark} />}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 120 }}
       >
-        {/* Super Tenant Property Picker */}
-        {isSuperTenant && superTenantProperties && superTenantProperties.length > 1 && (
-          <Animated.View entering={FadeInUp.delay(100).duration(500)} style={{ marginHorizontal: 20, marginBottom: 12 }}>
-            <DropdownPicker
-              label="Selected Location"
-              value={selectedPropertyId || ''}
-              options={superTenantProperties.map((prop) => ({
-                id: prop.property_id,
-                name: prop.name,
-                icon: 'business-outline' as const,
-              }))}
-              onSelect={(pid) => {
-                haptics.select();
-                setSelectedPropertyId(pid);
-              }}
-              placeholder="Select Location..."
-              modalTitle="Switch Client Location"
-              accentColor="#0EA5E9"
-            />
-          </Animated.View>
-        )}
+        {/* Super tenant: switch location (web super tenant picks a property). */}
+        {isSuperTenant && superTenantProperties && superTenantProperties.length > 1 ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }} contentContainerStyle={{ paddingRight: 8 }}>
+            {superTenantProperties.map((p: any) => (
+              <FilterChip
+                key={p.property_id}
+                label={p.name}
+                active={p.property_id === selectedPropertyId}
+                onPress={() => {
+                  haptics.select();
+                  setSelectedPropertyId(p.property_id);
+                }}
+              />
+            ))}
+          </ScrollView>
+        ) : null}
 
-        {/* Super Tenant Tab Bar */}
-        {isSuperTenant && (
-          <Animated.View entering={FadeInUp.delay(130).duration(400)} style={styles.tabBarContainer}>
-            <SuperTenantTabBar active={activeTab} onChange={setActiveTab} />
-          </Animated.View>
-        )}
+        <Text style={s.date}>{dateLine}</Text>
 
-        <PageTransition key={isSuperTenant ? activeTab : 'overview'} disabled={!isSuperTenant}>
-        {/* Super Tenant Quick Stats */}
-        {isSuperTenant && activeTab === 'overview' && (
-          <Animated.View entering={FadeInUp.delay(150).duration(500)} style={styles.superTenantStats}>
-            <View style={styles.statsRow}>
-              <TouchableOpacity style={styles.statCard} activeOpacity={0.8} onPress={() => { setActiveTab('requests'); }}>
-                <View style={[styles.statIcon, { backgroundColor: 'rgba(59,130,246,0.2)' }]}>
-                  <CheckCircle2 size={20} color="#3B82F6" />
-                </View>
-                <Text style={styles.statValue}>{ticketStats.open}</Text>
-                <Text style={styles.statLabel}>Active</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.statCard} activeOpacity={0.8} onPress={() => setSelectedPropertyId(propertyId)}>
-                <View style={[styles.statIcon, { backgroundColor: 'rgba(10,185,129,0.2)' }]}>
-                  <Users size={20} color="#10B981" />
-                </View>
-                <Text style={styles.statValue}>{superTenantProperties.length}</Text>
-                <Text style={styles.statLabel}>Properties</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.statCard} activeOpacity={0.8} onPress={() => { setActiveTab('rooms'); }}>
-                <View style={[styles.statIcon, { backgroundColor: 'rgba(139,92,246,0.2)' }]}>
-                  <Calendar size={20} color="#8B5CF6" />
-                </View>
-                <Text style={styles.statValue}>{remainingHours !== null ? remainingHours : '--'}</Text>
-                <Text style={styles.statLabel}>Hrs Left</Text>
-              </TouchableOpacity>
+        {/* Hero: raise a request + the site's request numbers */}
+        <LinearGradient colors={[OC.heroFrom, OC.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.hero}>
+          <Text style={s.heroTitle}>Something not working?</Text>
+          <Text style={s.heroSub}>Describe it in a line. We sort it and send the right team.</Text>
+          <Tap
+            onPress={() => {
+              haptics.tap();
+              setShowTicketModal(true);
+            }}
+            style={s.heroBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Raise request"
+          >
+            <Plus size={18} color={OC.navy} strokeWidth={2.4} />
+            <Text style={s.heroBtnText}>Raise request</Text>
+          </Tap>
+          <View style={s.heroStats}>
+            <Tap style={s.heroStat} onPress={() => go('tenant/requests')} accessibilityLabel="Open requests">
+              <Text style={s.heroNum}>{loadingFirst ? '–' : data?.open ?? 0}</Text>
+              <Text style={s.heroLabel}>Open</Text>
+            </Tap>
+            <View style={s.heroDivider} />
+            <Tap style={s.heroStat} onPress={() => go('tenant/requests')} accessibilityLabel="Closed requests">
+              <Text style={s.heroNum}>{loadingFirst ? '–' : data?.closed ?? 0}</Text>
+              <Text style={s.heroLabel}>Closed</Text>
+            </Tap>
+            <View style={s.heroDivider} />
+            <View style={s.heroStat}>
+              <Text style={[s.heroNum, (data?.toCheck.length ?? 0) > 0 && { color: OC.heroYellow }]}>
+                {loadingFirst ? '–' : data?.toCheck.length ?? 0}
+              </Text>
+              <Text style={s.heroLabel}>To check</Text>
             </View>
-          </Animated.View>
-        )}
+          </View>
+        </LinearGradient>
 
-        {/* Super Tenant Tab Content */}
-        {isSuperTenant && activeTab === 'requests' && (
-          <View style={styles.tabContent}>
-            <TouchableOpacity style={styles.createTicketBtn} onPress={() => setShowTicketModal(true)}>
-              <Ionicons name="add" size={20} color="#FFFFFF" />
-              <Text style={styles.createTicketText}>Create New Request</Text>
-            </TouchableOpacity>
-            <Text style={styles.tabSectionTitle}>Active Requests</Text>
-            {tickets.filter(t => !['resolved', 'closed'].includes(t.status as string)).length === 0 ? (
-              <View style={styles.emptyTab}>
-                <CheckCircle2 size={48} color={g.ink(0.15)} />
-                <Text style={styles.emptyTabText}>No active requests</Text>
-              </View>
-            ) : (
-              tickets.filter(t => !['resolved', 'closed'].includes(t.status as string)).map((ticket: any, index: number) => (
-                <TouchableOpacity key={ticket.id} style={styles.ticketCard} onPress={() => router.push(`/property/${propertyId}/tenant/requests` as any)}>
-                  <View style={styles.ticketLeft}>
-                    <Text style={styles.ticketTitle} numberOfLines={1}>{ticket.title || 'Request'}</Text>
-                    <Text style={styles.ticketMeta}>#{ticket.ticket_number || ticket.id.slice(0, 8)}</Text>
-                  </View>
-                  <View style={styles.ticketRight}>
-                    <Text style={[styles.ticketStatus, { color: ticket.status === 'open' ? g.pick('#3B82F6', '#2563EB') : g.pick('#F59E0B', '#B45309') }]}>
-                      {(ticket.status as string).replace('_', ' ').toUpperCase()}
+        {/* Needs you: fixed jobs waiting for the raiser's check, visitors waiting for approval */}
+        {data && (data.toCheck.length > 0 || data.visitorsWaiting > 0) ? (
+          <View style={{ marginTop: 18 }}>
+            <SectionTitle title="Needs you" />
+            {data.toCheck.map((t) => (
+              <OCard key={t.id} onPress={() => openTicket(t.id)} style={[s.row, s.needCard]}>
+                <IconChip icon={ShieldCheck} tint="purple" size={38} />
+                <View style={{ flex: 1, marginLeft: 12, minWidth: 0 }}>
+                  <Text style={s.rowTitle} numberOfLines={1}>
+                    Is it fixed? {t.title || 'Your request'}
+                  </Text>
+                  <Text style={s.rowSub} numberOfLines={1}>
+                    {t.assignee?.full_name ? `${t.assignee.full_name} finished the job · ` : ''}tap to confirm
+                  </Text>
+                </View>
+                <ChevronRight size={18} color={OC.textSoft} />
+              </OCard>
+            ))}
+            {data.visitorsWaiting > 0 ? (
+              <OCard onPress={() => go('tenant/visitors')} style={[s.row, s.needCard]}>
+                <IconChip icon={Users} tint="amber" size={38} />
+                <View style={{ flex: 1, marginLeft: 12 }}>
+                  <Text style={s.rowTitle} numberOfLines={1}>
+                    {data.visitorsWaiting} visitor{data.visitorsWaiting === 1 ? '' : 's'} at the gate
+                  </Text>
+                  <Text style={s.rowSub}>Waiting for your approval</Text>
+                </View>
+                <ChevronRight size={18} color={OC.textSoft} />
+              </OCard>
+            ) : null}
+          </View>
+        ) : null}
+
+        {/* Requests at this site (web Requests tab = all non-internal tickets of the property) */}
+        <View style={{ marginTop: 18 }}>
+          <SectionTitle title="Open requests" action="See all" onAction={() => go('tenant/requests')} />
+          {loadingFirst ? (
+            <OCard style={{ padding: 16, gap: 10 }}>
+              <SkeletonBar width="70%" height={12} />
+              <SkeletonBar width="45%" />
+              <SkeletonBar width="85%" height={12} style={{ marginTop: 8 }} />
+              <SkeletonBar width="40%" />
+            </OCard>
+          ) : data && data.active.length > 0 ? (
+            <OCard style={{ paddingVertical: 4 }}>
+              {data.active.map((t, i) => (
+                <Tap key={t.id} onPress={() => openTicket(t.id)} style={[s.ticketRow, i > 0 && s.ticketRowLine]} accessibilityRole="button">
+                  <IconChip icon={Wrench} tint={t.priority === 'critical' || t.priority === 'high' ? 'red' : 'slate'} size={36} />
+                  <View style={{ flex: 1, marginLeft: 12, minWidth: 0 }}>
+                    <Text style={s.rowTitle} numberOfLines={1}>
+                      {t.title || 'Request'}
                     </Text>
-                    <ChevronRight size={16} color={g.ink(0.3)} />
+                    <Text style={s.rowSub} numberOfLines={1}>
+                      {[t.ticket_number, ago(t.created_at), t.assignee?.full_name].filter(Boolean).join(' · ')}
+                    </Text>
                   </View>
-                </TouchableOpacity>
-              ))
-            )}
-          </View>
-        )}
-
-        {isSuperTenant && activeTab === 'visitors' && (
-          <View style={styles.tabContent}>
-            <TouchableOpacity style={styles.createTicketBtn} onPress={() => router.push(`/property/${propertyId}/tenant/visitors` as any)}>
-              <Ionicons name="add" size={20} color="#FFFFFF" />
-              <Text style={styles.createTicketText}>Add Visitor</Text>
-            </TouchableOpacity>
-            <Text style={styles.tabSectionTitle}>Recent Visitors</Text>
-            <View style={styles.emptyTab}>
-              <Users size={48} color={g.ink(0.15)} />
-              <Text style={styles.emptyTabText}>View visitor logs in the Visitors tab</Text>
-              <TouchableOpacity style={styles.viewAllBtn} onPress={() => router.push(`/property/${propertyId}/tenant/visitors` as any)}>
-                <Text style={styles.viewAllText}>View All Visitors</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
-
-        {isSuperTenant && activeTab === 'rooms' && (
-          <View style={styles.tabContent}>
-            <TouchableOpacity style={styles.createTicketBtn} onPress={() => router.push(`/property/${propertyId}/rooms` as any)}>
-              <Ionicons name="add" size={20} color="#FFFFFF" />
-              <Text style={styles.createTicketText}>Book a Room</Text>
-            </TouchableOpacity>
-            <Text style={styles.tabSectionTitle}>Meeting Room Credits</Text>
-            <View style={styles.creditsCard}>
-              <View style={styles.creditsMain}>
-                <Text style={styles.creditsValue}>{remainingHours !== null ? remainingHours : '--'}</Text>
-                <Text style={styles.creditsUnit}>HOURS</Text>
+                  <Badge label={statusLabel(t.status)} kind={t.status} style={{ marginLeft: 8 }} />
+                </Tap>
+              ))}
+            </OCard>
+          ) : (
+            <OCard style={[s.row, { padding: 16 }]}>
+              <IconChip icon={CheckCircle2} tint="green" size={38} />
+              <View style={{ flex: 1, marginLeft: 12 }}>
+                <Text style={s.rowTitle}>All clear</Text>
+                <Text style={s.rowSub}>No open requests at this site.</Text>
               </View>
-              <Text style={styles.creditsLabel}>Available Credits</Text>
+            </OCard>
+          )}
+        </View>
+
+        {/* Meeting rooms + visitors */}
+        <View style={s.tiles}>
+          <OCard onPress={() => go('rooms')} style={s.tile}>
+            <View style={s.tileHead}>
+              <IconChip icon={CalendarDays} tint="blue" size={30} />
+              <Text style={s.tileLabel}>ROOM CREDITS</Text>
             </View>
-            <TouchableOpacity style={styles.viewAllBtn} onPress={() => router.push(`/property/${propertyId}/rooms` as any)}>
-              <Text style={styles.viewAllText}>View All Rooms</Text>
-              <ChevronRight size={16} color={g.pick('#5A8A8F', '#4A7378')} />
-            </TouchableOpacity>
-          </View>
-        )}
+            {loadingFirst ? (
+              <SkeletonBar width="60%" height={22} style={{ marginTop: 14 }} />
+            ) : credit ? (
+              <>
+                <Text style={s.tileNum}>
+                  {hoursText(credit.remaining)}
+                  <Text style={s.tileUnit}> left</Text>
+                </Text>
+                <OBar value={creditPct} color={creditPct < 20 ? OC.warning : OC.primary} style={{ marginTop: 8 }} />
+                <Text style={s.tileSub} numberOfLines={2}>
+                  {data?.nextBooking ? `Next: ${data.nextBooking.when}` : `of ${hoursText(credit.monthly)} this month`}
+                </Text>
+              </>
+            ) : (
+              <>
+                <Text style={[s.tileNum, { fontSize: 18 }]}>No credits</Text>
+                <Text style={s.tileSub} numberOfLines={2}>
+                  {data?.nextBooking ? `Next: ${data.nextBooking.when}` : 'Ask your admin to allot hours'}
+                </Text>
+              </>
+            )}
+            <Text style={s.tileAction}>Book a room</Text>
+          </OCard>
 
-        {/* Module Cards — Glass Style (for non-Super Tenant or Super Tenant Overview) */}
-        {(!isSuperTenant || activeTab === 'overview') && (
-          <View style={styles.cardsContainer}>
-            <GlassModuleCard
-              icon="chatbubble-ellipses-outline"
-              title="Helpdesk & Ticketing"
-              description="Report issues, track requests & get support instantly."
-              badge={ticketStats.open > 0 ? ticketStats.open : undefined}
-              statusLine={`${ticketStats.open} ACTIVE • ${ticketStats.completed} COMPLETED`}
-              delay={120}
-              onPress={() => router.push(`/property/${propertyId}/tenant/requests` as any)}
-            />
+          <OCard onPress={() => go('tenant/visitors')} style={s.tile}>
+            <View style={s.tileHead}>
+              <IconChip icon={Users} tint="green" size={30} />
+              <Text style={s.tileLabel}>VISITORS TODAY</Text>
+            </View>
+            {loadingFirst ? (
+              <SkeletonBar width="40%" height={22} style={{ marginTop: 14 }} />
+            ) : (
+              <>
+                <Text style={s.tileNum}>{data?.visitorsToday ?? 0}</Text>
+                <Text style={s.tileSub} numberOfLines={2}>
+                  {data && data.visitorsWaiting > 0
+                    ? `${data.visitorsWaiting} waiting for you`
+                    : data && data.visitorsToday > 0
+                      ? 'All approved'
+                      : 'No one for you yet'}
+                </Text>
+              </>
+            )}
+            <Text style={s.tileAction}>View visitors</Text>
+          </OCard>
+        </View>
 
-            <GlassModuleCard
-              icon="people-outline"
-              title="Visitor Management"
-              description="Secure building access & visitor check-in system."
-              statusLine="ACCESS CONTROL"
-              delay={200}
-              onPress={() => router.push(`/property/${propertyId}/tenant/visitors` as any)}
-            />
-
-            <GlassModuleCard
-              icon="calendar-outline"
-              title="Meeting Rooms"
-              description="Reserve meeting spaces & conference rooms with ease."
-              statusLine="ROOM BOOKING"
-              rightStatusText={remainingHours !== null ? formatDashboardRemainingHours(remainingHours) : undefined}
-              delay={280}
-              onPress={() => router.push(`/property/${propertyId}/rooms` as any)}
-            />
-          </View>
-        )}
-        </PageTransition>
+        {/* More for the tenant (web sidebar items) */}
+        <View style={{ marginTop: 18 }}>
+          <SectionTitle title="More" />
+          <OCard style={{ paddingVertical: 4 }}>
+            {[
+              { label: 'PPM calendar', sub: 'Planned maintenance at your site', icon: CalendarClock, tint: 'orange' as const, route: 'ppm' },
+              { label: 'Community', sub: 'Groups and notices', icon: MessagesSquare, tint: 'purple' as const, route: 'tenant/communities' },
+              { label: 'Ask Cassandra', sub: 'AI help for your workplace', icon: Sparkles, tint: 'blue' as const, route: 'cassandra' },
+            ].map((m, i) => (
+              <Tap
+                key={m.label}
+                onPress={() => (m.route === 'cassandra' ? router.push(`/cassandra?propertyId=${selectedPropertyId}` as any) : go(m.route))}
+                style={[s.ticketRow, i > 0 && s.ticketRowLine]}
+                accessibilityRole="button"
+              >
+                <IconChip icon={m.icon} tint={m.tint} size={36} />
+                <View style={{ flex: 1, marginLeft: 12 }}>
+                  <Text style={s.rowTitle}>{m.label}</Text>
+                  <Text style={s.rowSub}>{m.sub}</Text>
+                </View>
+                <ChevronRight size={18} color={OC.textSoft} />
+              </Tap>
+            ))}
+          </OCard>
+        </View>
       </ScrollView>
 
-      {/* Modals */}
-      <SignOutModal visible={showSignOut} onClose={() => setShowSignOut(false)} onSignOut={signOut} />
-      <CassandraSessionModal visible={showChat} onClose={() => setShowChat(false)} orgId={membership?.org_id || ''} propertyId={selectedPropertyId} />
-
+      {/* Existing flows */}
       <TicketCreateModal
         isOpen={showTicketModal}
         onClose={() => setShowTicketModal(false)}
         propertyId={selectedPropertyId}
         organizationId={membership?.org_id ?? ''}
         role="tenant"
-        onSuccess={handleTicketCreated}
+        onSuccess={() => {
+          setShowTicketModal(false);
+          refetch();
+        }}
       />
+      <NotificationModal visible={showNotifications} onClose={() => setShowNotifications(false)} propertyId={selectedPropertyId} role="tenant" />
+      <SignOutModal visible={showSignOut} onClose={() => setShowSignOut(false)} onSignOut={signOut} />
 
-      <NotificationModal 
-        visible={showNotifications} 
-        onClose={() => setShowNotifications(false)} 
-        propertyId={selectedPropertyId} 
-        role="tenant"
-      />
-
-      {/* Drawer */}
-      <Modal visible={showDrawer} transparent animationType="fade" onRequestClose={() => setShowDrawer(false)}>
+      {/* Menu */}
+      <Modal visible={showDrawer} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setShowDrawer(false)}>
         <View style={{ flex: 1, flexDirection: 'row' }}>
-          <View style={[styles.drawerPanel, { paddingTop: insets.top + 16, backgroundColor: g.pick('#0a0a0a', '#FFFFFF') }]}>
-            <View style={styles.drawerHeader}>
-              <View style={styles.drawerLogoContainer}>
-                <AutopilotLogo size={54} variant={g.isDark ? 'light' : 'dark'} />
-              </View>
-              <IconButton accessibilityLabel="Close menu" onPress={() => setShowDrawer(false)} size={24} color={g.ink()} style={styles.drawerCloseBtn} />
+          <View style={[s.drawer, { paddingTop: insets.top + 14 }]}>
+            <View style={s.drawerHead}>
+              <AutopilotLogo size={46} variant="dark" />
+              <Tap onPress={() => setShowDrawer(false)} style={s.roundBtnSm} accessibilityLabel="Close menu">
+                <X size={18} color={OC.text} />
+              </Tap>
             </View>
-            <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1 }}>
-              <Text style={styles.drawerSectionLabel}>MENU</Text>
-              {drawerItems.map((item) => (
-                <TouchableOpacity
-                  key={item.label}
-                  style={styles.drawerItem}
-                  onPress={() => {
-                    setShowDrawer(false);
-                    if (item.route === 'cassandra') {
-                      router.push(`/cassandra?propertyId=${selectedPropertyId}` as any);
-                    } else {
-                      router.push(`/property/${propertyId}/${item.route}` as any);
-                    }
-                  }}
-                >
-                  <Ionicons name={item.icon} size={20} color={g.ink(0.6)} />
-                  <Text style={styles.drawerItemLabel}>{item.label}</Text>
-                </TouchableOpacity>
-              ))}
+            <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
+              {drawerItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <Tap
+                    key={item.label}
+                    style={s.drawerItem}
+                    onPress={() => {
+                      setShowDrawer(false);
+                      if (item.route === 'cassandra') router.push(`/cassandra?propertyId=${selectedPropertyId}` as any);
+                      else if (item.route !== 'tenant') go(item.route);
+                    }}
+                  >
+                    <Icon size={19} color={OC.textMuted} />
+                    <Text style={s.drawerLabel}>{item.label}</Text>
+                  </Tap>
+                );
+              })}
             </ScrollView>
-            <View style={[styles.drawerFooter, { paddingBottom: Math.max(insets.bottom, 16) }]}>
-              <TouchableOpacity
-                style={styles.signOutBtn}
-                onPress={() => {
-                  setShowDrawer(false);
-                  setShowSignOut(true);
-                }}
-              >
-                <Ionicons name="log-out-outline" size={20} color="#EF4444" />
-                <Text style={styles.signOutText}>Sign Out</Text>
-              </TouchableOpacity>
-            </View>
+            <Tap
+              style={[s.drawerItem, { marginBottom: Math.max(insets.bottom, 16) }]}
+              onPress={() => {
+                setShowDrawer(false);
+                setShowSignOut(true);
+              }}
+            >
+              <LogOut size={19} color={OC.errorText} />
+              <Text style={[s.drawerLabel, { color: OC.errorText }]}>Sign out</Text>
+            </Tap>
           </View>
-          <TouchableOpacity style={styles.drawerBackdrop} onPress={() => setShowDrawer(false)} />
+          <Pressable style={s.backdrop} onPress={() => setShowDrawer(false)} accessibilityLabel="Close menu" />
         </View>
       </Modal>
     </View>
   );
 }
 
+const s = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: OC.bg },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingBottom: 12 },
+  roundBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: OC.card, alignItems: 'center', justifyContent: 'center', ...shadowCard },
+  roundBtnSm: { width: 36, height: 36, borderRadius: 18, backgroundColor: OC.bg, alignItems: 'center', justifyContent: 'center' },
+  dot: { position: 'absolute', top: 9, right: 10, width: 8, height: 8, borderRadius: 4, backgroundColor: OC.error, borderWidth: 1.5, borderColor: '#fff' },
+  avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#DCE6EA', alignItems: 'center', justifyContent: 'center' },
+  avatarText: { fontFamily: OF.display, fontSize: 14, color: OC.navy },
+  hey: { fontFamily: OF.display, fontSize: 17, color: OC.text },
+  sub: { fontFamily: OF.body, fontSize: 12, color: OC.textMuted, marginTop: 1 },
+  date: { fontFamily: OF.body, fontSize: 12, color: OC.textSoft, marginBottom: 8, marginLeft: 2 },
 
-const makeStyles = (g: TenantGlass) => StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: g.pick('#0a0a0a', '#F4F7F8'),
-  },
-  scroll: {
-    flex: 1,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    marginBottom: 20,
-  },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    flex: 1,
-    minWidth: 0,
-  },
-  headerRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  iconPill: {
-    ...g.shadow,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: g.glass(0.12),
-    borderWidth: 1,
-    borderColor: g.line(0.08),
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  avatarCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: g.glass(0.18),
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  avatarText: {
-    fontFamily: 'Urbanist-Bold',
-    fontSize: 14,
-    color: g.ink(),
-  },
-  headerGreeting: {
-    fontFamily: 'Poppins-SemiBold',
-    fontSize: 17,
-    color: g.ink(),
-    letterSpacing: -0.2,
-  },
-  headerProperty: {
-    fontFamily: 'Urbanist-Regular',
-    fontSize: 13,
-    color: g.ink(0.55),
-    marginTop: 1,
-  },
-  notificationDot: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#FF3B30',
-    borderWidth: 1.5,
-    borderColor: g.line(0.12),
-  },
-  propertyPicker: {
-    marginBottom: 16,
-  },
-  superTenantStats: {
-    marginBottom: 16,
-  },
-  statsRow: {
-    flexDirection: 'row',
-    paddingHorizontal: 16,
-    gap: 10,
-  },
-  statCard: {
-    ...g.shadow,
-    flex: 1,
-    backgroundColor: g.glass(0.06),
-    borderRadius: 16,
-    padding: 14,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: g.line(0.08),
-  },
-  statIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  statValue: {
-    fontFamily: 'Poppins-SemiBold',
-    fontSize: 22,
-    color: g.ink(),
-  },
-  statLabel: {
-    fontFamily: 'Urbanist-Regular',
-    fontSize: 11,
-    color: g.ink(0.5),
-    marginTop: 2,
-  },
-  propertyChips: {
-    paddingHorizontal: 16,
-    gap: 8,
-  },
-  propertyChip: {
-    ...g.shadow,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: g.glass(0.08),
-    borderWidth: 1,
-    borderColor: g.line(0.12),
-  },
-  propertyChipActive: {
-    backgroundColor: '#5A8A8F',
-    borderColor: '#5A8A8F',
-  },
-  propertyChipText: {
-    fontFamily: 'Urbanist-SemiBold',
-    fontSize: 13,
-    color: g.ink(0.7),
-  },
-  propertyChipTextActive: {
-    color: '#FFFFFF',
-  },
-  tabBarContainer: {
-    marginBottom: 16,
-  },
-  tabBarContent: {
-    paddingHorizontal: 16,
-    gap: 8,
-  },
-  tabItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: g.glass(0.06),
-    borderWidth: 1,
-    borderColor: g.line(0.08),
-  },
-  tabItemActive: {
-    backgroundColor: 'rgba(90,138,143,0.2)',
-    borderColor: '#5A8A8F',
-  },
-  tabIndicator: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 0,
-    borderRadius: 12,
-    backgroundColor: 'rgba(90,138,143,0.2)',
-    borderWidth: 1,
-    borderColor: '#5A8A8F',
-  },
-  tabIcon: {
-    width: 24,
-    height: 24,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  tabLabel: {
-    fontFamily: 'Urbanist-SemiBold',
-    fontSize: 13,
-    color: g.ink(0.5),
-  },
-  tabLabelActive: {
-    color: g.pick('#5A8A8F', '#4A7378'),
-  },
-  tabContent: {
-    paddingHorizontal: 16,
-    paddingBottom: 20,
-  },
-  tabSectionTitle: {
-    fontFamily: 'Poppins-SemiBold',
-    fontSize: 16,
-    color: g.ink(),
-    marginBottom: 12,
-    marginTop: 8,
-  },
-  createTicketBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: '#5A8A8F',
-    paddingVertical: 14,
-    borderRadius: 14,
-    marginBottom: 16,
-  },
-  createTicketText: {
-    fontFamily: 'Urbanist-SemiBold',
-    fontSize: 15,
-    color: '#FFFFFF',
-  },
-  emptyTab: {
-    alignItems: 'center',
-    paddingVertical: 40,
-    gap: 8,
-  },
-  emptyTabText: {
-    fontFamily: 'Urbanist-Regular',
-    fontSize: 14,
-    color: g.ink(0.4),
-  },
-  ticketCard: {
-    ...g.shadow,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: g.glass(0.06),
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 8,
-    borderWidth: 1,
-    borderColor: g.line(0.08),
-  },
-  ticketLeft: {
-    flex: 1,
-  },
-  ticketTitle: {
-    fontFamily: 'Poppins-SemiBold',
-    fontSize: 14,
-    color: g.ink(),
-  },
-  ticketMeta: {
-    fontFamily: 'Urbanist-Regular',
-    fontSize: 11,
-    color: g.ink(0.4),
-    marginTop: 2,
-  },
-  ticketRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  ticketStatus: {
-    fontFamily: 'Urbanist-SemiBold',
-    fontSize: 11,
-  },
-  viewAllBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 12,
-    marginTop: 16,
-  },
-  viewAllText: {
-    fontFamily: 'Urbanist-SemiBold',
-    fontSize: 13,
-    color: g.pick('#5A8A8F', '#4A7378'),
-  },
-  creditsCard: {
-    ...g.shadow,
-    backgroundColor: g.glass(0.06),
-    borderRadius: 16,
-    padding: 20,
-    alignItems: 'center',
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: g.line(0.08),
-  },
-  creditsMain: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 4,
-  },
-  creditsValue: {
-    fontFamily: 'Poppins-Bold',
-    fontSize: 48,
-    color: g.ink(),
-  },
-  creditsUnit: {
-    fontFamily: 'Urbanist-SemiBold',
-    fontSize: 14,
-    color: g.ink(0.5),
-  },
-  creditsLabel: {
-    fontFamily: 'Urbanist-Regular',
-    fontSize: 13,
-    color: g.ink(0.4),
-    marginTop: 4,
-  },
-  cardsContainer: {
-    paddingHorizontal: 16,
-    gap: 12,
-  },
-  cardTouchable: {
-    width: '100%',
-  },
-  card: {
-    borderRadius: 22,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: g.line(0.12),
-  },
-  cardContent: {
-    padding: 20,
-  },
-  cardTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 16,
-  },
-  iconCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: 16,
-    backgroundColor: g.glass(0.08),
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  badge: {
-    minWidth: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: 'rgba(239,68,68,0.9)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 6,
-  },
-  badgeText: {
-    fontFamily: 'Urbanist-Bold',
-    fontSize: 12,
-    color: '#FFFFFF',
-  },
-  cardTitle: {
-    fontFamily: 'Poppins-SemiBold',
-    fontSize: 18,
-    color: g.ink(),
-    letterSpacing: -0.3,
-    lineHeight: 24,
-  },
-  cardDescription: {
-    fontFamily: 'Urbanist-Regular',
-    fontSize: 14,
-    color: g.ink(0.55),
-    lineHeight: 20,
-    marginTop: 4,
-  },
-  statusRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 12,
-  },
-  cardStatus: {
-    fontFamily: 'Urbanist-Bold',
-    fontSize: 11,
-    color: g.pick('#B8956A', '#8A6A3F'),
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
-  },
-  cardStatusRight: {
-    fontFamily: 'Urbanist-Bold',
-    fontSize: 11,
-    color: g.pick('#4ade80', '#15803D'),
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
-  },
-  drawerPanel: {
-    width: 280,
-    height: '100%',
-    paddingHorizontal: 20,
-    borderRightWidth: 1,
-    borderRightColor: g.line(0.08),
-  },
-  drawerBackdrop: {
-    flex: 1,
-    backgroundColor: g.overlay(0.5),
-  },
-  drawerHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 30,
-  },
-  drawerLogoContainer: {
-    flexDirection: 'column',
-  },
-  drawerSubtitle: {
-    fontFamily: 'Urbanist-Bold',
-    fontSize: 10,
-    color: g.ink(0.5),
-    letterSpacing: 1.5,
-    marginTop: 6,
-  },
-  drawerCloseBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: g.glass(0.10),
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  drawerSectionLabel: {
-    fontFamily: 'Urbanist-Bold',
-    fontSize: 10,
-    color: g.ink(0.4),
-    letterSpacing: 2,
-    textTransform: 'uppercase',
-    marginBottom: 12,
-  },
-  drawerItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 15,
-    paddingVertical: 14,
-  },
-  drawerItemLabel: {
-    fontFamily: 'Urbanist-Medium',
-    fontSize: 15,
-    color: g.ink(),
-  },
-  drawerFooter: {
-    borderTopWidth: 1,
-    borderTopColor: g.line(0.08),
-    paddingVertical: 16,
-  },
-  signOutBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 10,
-  },
-  signOutText: {
-    fontFamily: 'Urbanist-SemiBold',
-    fontSize: 15,
-    color: g.pick('#EF4444', '#DC2626'),
-  },
+  hero: { borderRadius: OR.xl, padding: 18, ...shadowCard },
+  heroTitle: { fontFamily: OF.display, fontSize: 20, lineHeight: 26, color: '#fff' },
+  heroSub: { fontFamily: OF.body, fontSize: 13, lineHeight: 18, color: OC.heroMuted, marginTop: 4 },
+  heroBtn: { marginTop: 14, height: 48, borderRadius: OR.pill, backgroundColor: '#fff', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  heroBtnText: { fontFamily: OF.display, fontSize: 15, color: OC.navy },
+  heroStats: { flexDirection: 'row', alignItems: 'center', marginTop: 16, paddingTop: 14, borderTopWidth: 1, borderTopColor: OC.heroFaint },
+  heroStat: { flex: 1, alignItems: 'center' },
+  heroNum: { fontFamily: OF.display, fontSize: 22, lineHeight: 28, color: '#fff' },
+  heroLabel: { fontFamily: OF.body, fontSize: 12, color: OC.heroMuted, marginTop: 1 },
+  heroDivider: { width: 1, height: 30, backgroundColor: OC.heroFaint },
+
+  row: { flexDirection: 'row', alignItems: 'center' },
+  needCard: { padding: 14, marginBottom: 10 },
+  rowTitle: { ...OT.cardTitle, fontSize: 14, color: OC.text },
+  rowSub: { ...OT.meta, color: OC.textMuted, marginTop: 2 },
+  ticketRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 12 },
+  ticketRowLine: { borderTopWidth: 1, borderTopColor: OC.hairline },
+
+  tiles: { flexDirection: 'row', gap: 12, marginTop: 18 },
+  tile: { flex: 1, padding: 14 },
+  tileHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  tileLabel: { fontFamily: OF.display, fontSize: 10, letterSpacing: 0.8, color: OC.textMuted, flexShrink: 1 },
+  tileNum: { fontFamily: OF.display, fontSize: 26, lineHeight: 32, color: OC.text, marginTop: 12 },
+  tileUnit: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted },
+  tileSub: { ...OT.meta, color: OC.textMuted, marginTop: 6, minHeight: 30 },
+  tileAction: { fontFamily: OF.display, fontSize: 13, color: OC.primaryDark, marginTop: 8 },
+
+  drawer: { width: '78%', maxWidth: 320, backgroundColor: OC.card, paddingHorizontal: 16 },
+  drawerHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 },
+  drawerItem: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 13, paddingHorizontal: 6, borderRadius: OR.md },
+  drawerLabel: { fontFamily: OF.body, fontSize: 15, color: OC.text },
+  backdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.35)' },
 });

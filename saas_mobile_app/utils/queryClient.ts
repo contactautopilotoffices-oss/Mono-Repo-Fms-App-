@@ -102,6 +102,7 @@ const PERSISTED_QUERY_ROOTS = new Set<string>([
   'org_visitors',                // org visitor dashboard
   'tenant_visitors',             // tenant visitors
   'tenant_tickets',              // tenant home tickets
+  'tenant_home',                 // tenant home dashboard (counts, needs-you, credits, visitors)
   'rooms',                       // meeting rooms (property)
   'meeting-rooms',               // meeting rooms browse / my bookings
   'tm',                          // task manager
