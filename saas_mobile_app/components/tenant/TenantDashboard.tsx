@@ -1,35 +1,43 @@
 /**
- * Tenant / client home (owner 2026-12-07: "make new"), in the Ops card kit (components/ops theme).
+ * Tenant / client home, v2 design (owner 2026-12-08: tickets and meeting rooms up front;
+ * "if there is no ticket then show meeting rooms on top"). Ops card kit (components/ops theme).
+ * Design PNGs: mobile-studio/design-workspace/screens/tenant-new/v2-0*.png
  *
  * Content and rules follow web TenantDashboard (saas_one frontend/components/dashboard/TenantDashboard.tsx):
- *  - requests are every non-internal ticket of the property; open = not resolved/closed/pending_validation,
+ *  - tickets are every non-internal ticket of the property; active = not resolved/closed/pending_validation,
  *    closed = resolved/closed/pending_validation (web OverviewTab counts);
- *  - "Is it fixed?" = pending_validation tickets the user raised; the check itself happens on the existing
- *    ticket detail (validate route, tenant only);
+ *  - SLA chip = sla_deadline / sla_breached / sla_paused, same rule as the tickets list "SLA Breached" filter;
+ *  - "Is it fixed?" = pending_validation tickets the user raised; Looks good posts to the same
+ *    /api/tickets/:id/validate route as ticket detail, Not fixed opens ticket detail (reason required there);
  *  - meeting room credits = meeting_room_credits remaining / monthly hours (company or user);
+ *  - room availability = active rooms + today's confirmed bookings + admin slots, via the rooms screen's slotRules;
  *  - visitors = today's visitors hosted by this user (same query as tenant/visitors).
- * Raise request = the existing TicketCreateModal (description only, AI picks the category).
- * Meeting rooms = the existing rooms screen.
+ * Ordering: with no active ticket and nothing to check, Meeting rooms move above My tickets.
+ * Raise request = the existing TicketCreateModal. Booking = the existing rooms screen.
  */
 import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, RefreshControl, StatusBar, Modal, Pressable } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, RefreshControl, StatusBar, Modal, Pressable, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { Image } from 'expo-image';
+import Svg, { Circle } from 'react-native-svg';
 import {
   Plus,
   Bell,
   Menu,
   ChevronRight,
+  ChevronDown,
+  MapPin,
+  Camera,
   CalendarDays,
   Users,
-  CheckCircle2,
-  Wrench,
+  CircleCheck,
   CalendarClock,
   MessagesSquare,
+  MessageCircle,
   Sparkles,
   UserRound,
   Settings,
@@ -38,12 +46,28 @@ import {
   LayoutGrid,
   X,
   ShieldCheck,
+  Check,
+  Clock,
+  TriangleAlert,
+  Pause,
+  ImageOff,
 } from 'lucide-react-native';
 import { useAuth } from '@/hooks/useAuth';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { useSuperTenantProperties } from '@/hooks/tenant/useSuperTenantProperties';
 import { serverApi } from '@/lib/serverApi';
-import { getMeetingRoomCredits, getMeetingRoomBookings } from '@/services/meetingRoomService';
+import { toast } from '@/lib/toast';
+import {
+  getMeetingRoomCredits,
+  getMeetingRoomBookings,
+  getMeetingRooms,
+  getMeetingRoomBookingsByDate,
+  getMeetingRoomSlotsApi,
+  MeetingRoom,
+  MeetingRoomSlot,
+} from '@/services/meetingRoomService';
+import { slotAvailability, roomTodayStatus, toMins, time12 as slotTime12 } from '@/components/meeting-rooms/v2/slotRules';
+import { RoomArt } from '@/components/meeting-rooms/v2/RoomArt';
 import { vmsService } from '@/services/vmsService';
 import { TicketCreateModal } from '../tickets/TicketCreateModal';
 import NotificationModal from '@/components/notifications/NotificationModal';
@@ -51,7 +75,7 @@ import SignOutModal from '@/components/ui/SignOutModal';
 import { AutopilotLogo } from '@/components/ui/AutopilotLogo';
 import Tap from '@/components/ui/Tap';
 import { haptics } from '@/lib/haptics';
-import { OCard, IconChip, OBar, FilterChip, SectionTitle, SkeletonBar, Badge } from '@/components/ops/primitives';
+import { OCard, IconChip, FilterChip, SkeletonBar, Badge } from '@/components/ops/primitives';
 import { OC, OF, OR, OT, shadowCard } from '@/components/ops/theme';
 
 interface TenantDashboardProps {
@@ -67,7 +91,20 @@ type HomeTicket = {
   priority?: string | null;
   created_at: string;
   raised_by?: string | null;
+  assigned_to?: string | null;
+  sla_deadline?: string | null;
+  sla_breached?: boolean | null;
+  sla_paused?: boolean | null;
+  photo_before_url?: string | null;
+  photo_after_url?: string | null;
+  resolved_at?: string | null;
   assignee?: { full_name?: string | null } | null;
+};
+
+type RoomToday = {
+  room: MeetingRoom;
+  status: { label: string; tone: 'free' | 'partial' | 'busy' | 'full' };
+  slots: { label: string; booked: boolean }[];
 };
 
 type HomeData = {
@@ -75,8 +112,11 @@ type HomeData = {
   closed: number;
   active: HomeTicket[];
   toCheck: HomeTicket[];
-  credit: { remaining: number; monthly: number } | null;
-  nextBooking: { when: string; room: string } | null;
+  credit: { remaining: number; monthly: number; resetsAt?: string | null } | null;
+  upcomingBookings: number;
+  nextBooking: { date: string; start: string; end: string; room: string; location?: string } | null;
+  rooms: RoomToday[];
+  roomsFreeNow: number;
   visitorsToday: number;
   visitorsWaiting: number;
 };
@@ -90,11 +130,20 @@ const STATUS_LABEL: Record<string, string> = {
   paused: 'Paused',
   waitlist: 'Waitlist',
   blocked: 'On hold',
+  reopened: 'Reopened',
   pending_validation: 'Check it',
   resolved: 'Resolved',
   closed: 'Closed',
 };
 const statusLabel = (s: string) => STATUS_LABEL[s] ?? s.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+
+const STEPS = ['Raised', 'Assigned', 'Working', 'Done'];
+function stepOf(t: HomeTicket) {
+  if (['pending_validation', 'resolved', 'closed'].includes(t.status)) return 3;
+  if (['in_progress', 'paused', 'waitlist', 'blocked'].includes(t.status)) return 2;
+  if (t.status === 'assigned' || t.assigned_to) return 1;
+  return 0;
+}
 
 function initialsOf(name: string) {
   return (
@@ -107,7 +156,8 @@ function initialsOf(name: string) {
   );
 }
 
-function ago(iso: string) {
+function ago(iso?: string | null) {
+  if (!iso) return '';
   const d = new Date(iso);
   if (isNaN(d.getTime())) return '';
   return `${formatDistanceToNowStrict(d)} ago`;
@@ -118,35 +168,57 @@ function ymd(d: Date) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-function time12(hhmm?: string | null) {
-  if (!hhmm) return '';
-  const [h, m] = hhmm.split(':').map(Number);
-  if (isNaN(h)) return '';
-  const ap = h >= 12 ? 'PM' : 'AM';
-  return `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, '0')} ${ap}`;
+function hoursText(n: number) {
+  return `${Math.round(n * 10) / 10}h`;
 }
 
-function hoursText(n: number) {
-  const r = Math.round(n * 10) / 10;
-  return `${r}h`;
+function spanText(ms: number) {
+  const mins = Math.max(1, Math.round(ms / 60000));
+  if (mins < 60) return `${mins}m`;
+  const h = Math.floor(mins / 60);
+  if (h < 24) return mins % 60 ? `${h}h ${mins % 60}m` : `${h}h`;
+  const d = Math.floor(h / 24);
+  return h % 24 ? `${d}d ${h % 24}h` : `${d}d`;
 }
+
+/** Same rule as the tickets list SLA filter: past deadline or flagged, and not paused. */
+function slaChip(t: HomeTicket): { text: string; tone: 'ok' | 'soon' | 'bad' | 'paused' } | null {
+  if (t.sla_paused) return { text: 'SLA paused', tone: 'paused' };
+  const dl = t.sla_deadline ? new Date(t.sla_deadline).getTime() : NaN;
+  const now = Date.now();
+  if (t.sla_breached || (!isNaN(dl) && dl < now)) return { text: isNaN(dl) || dl >= now ? 'SLA breached' : `Breached ${spanText(now - dl)}`, tone: 'bad' };
+  if (isNaN(dl)) return null;
+  const left = dl - now;
+  return { text: `${spanText(left)} left`, tone: left < 60 * 60000 ? 'soon' : 'ok' };
+}
+const SLA_TONE = {
+  ok: { bg: '#E7F8F1', fg: '#047857', icon: Clock },
+  soon: { bg: '#FEF6E4', fg: '#B45309', icon: Clock },
+  bad: { bg: '#FDECEC', fg: '#DC2626', icon: TriangleAlert },
+  paused: { bg: '#EEF2F4', fg: '#4B5969', icon: Pause },
+} as const;
+
+const ROOM_TONE: Record<string, { fg: string; dot: string }> = {
+  free: { fg: '#047857', dot: '#10B981' },
+  partial: { fg: '#B45309', dot: '#F59E0B' },
+  busy: { fg: '#BE123C', dot: '#F43F5E' },
+  full: { fg: '#4B5969', dot: '#94A3B8' },
+};
 
 async function loadHome(propertyId: string, userId: string, hostName: string): Promise<HomeData> {
   const base = [
     { op: 'eq' as const, column: 'property_id', value: propertyId },
     { op: 'eq' as const, column: 'internal', value: false },
   ];
-  const ticketSelect = 'id, ticket_number, title, status, priority, created_at, raised_by, assignee:users!assigned_to(full_name)';
-  const today = ymd(new Date());
+  const ticketSelect =
+    'id, ticket_number, title, status, priority, created_at, raised_by, assigned_to, sla_deadline, sla_breached, sla_paused, photo_before_url, photo_after_url, resolved_at, assignee:users!assigned_to(full_name)';
+  const now = new Date();
+  const today = ymd(now);
+  const nowMins = now.getHours() * 60 + now.getMinutes();
+  const notClosed = { op: 'not' as const, column: 'status', operator: 'in', value: `(${CLOSED_STATES.join(',')})` };
 
-  const [openRes, closedRes, activeRes, checkRes, creditRes, bookingRes, visitorRes] = await Promise.allSettled([
-    serverApi.query<any>({
-      table: 'tickets',
-      action: 'select',
-      select: 'id',
-      selectOptions: { count: 'exact', head: true },
-      filters: [...base, { op: 'not', column: 'status', operator: 'in', value: `(${CLOSED_STATES.join(',')})` }],
-    }),
+  const [openRes, closedRes, activeRes, checkRes, creditRes, bookingRes, visitorRes, roomsRes, todayRes, slotsRes] = await Promise.allSettled([
+    serverApi.query<any>({ table: 'tickets', action: 'select', select: 'id', selectOptions: { count: 'exact', head: true }, filters: [...base, notClosed] }),
     serverApi.query<any>({
       table: 'tickets',
       action: 'select',
@@ -158,9 +230,9 @@ async function loadHome(propertyId: string, userId: string, hostName: string): P
       table: 'tickets',
       action: 'select',
       select: ticketSelect,
-      filters: [...base, { op: 'not', column: 'status', operator: 'in', value: `(${CLOSED_STATES.join(',')})` }],
+      filters: [...base, notClosed],
       orders: [{ column: 'created_at', ascending: false }],
-      limit: 3,
+      limit: 6,
     }),
     serverApi.query<HomeTicket[]>({
       table: 'tickets',
@@ -168,25 +240,39 @@ async function loadHome(propertyId: string, userId: string, hostName: string): P
       select: ticketSelect,
       filters: [...base, { op: 'eq', column: 'status', value: 'pending_validation' }, { op: 'eq', column: 'raised_by', value: userId }],
       orders: [{ column: 'created_at', ascending: false }],
-      limit: 5,
+      limit: 6,
     }),
     getMeetingRoomCredits(propertyId),
     getMeetingRoomBookings(propertyId),
     vmsService.fetchVisitors(propertyId, { dateFilter: 'today', hostId: userId, hostName: hostName || undefined }),
+    getMeetingRooms(propertyId, 'active'),
+    getMeetingRoomBookingsByDate(propertyId, today),
+    getMeetingRoomSlotsApi(),
   ]);
 
   const val = <T,>(r: PromiseSettledResult<T>) => (r.status === 'fulfilled' ? r.value : null);
 
   const credit = val(creditRes)?.credit;
-  const bookings = (val(bookingRes)?.bookings ?? [])
-    .filter((b) => b.user_id === userId && !['cancelled', 'rejected'].includes(String(b.status)) && b.booking_date >= today)
+  const mine = (val(bookingRes)?.bookings ?? [])
+    .filter((b) => b.user_id === userId && !['cancelled', 'rejected'].includes(String(b.status)))
+    .filter((b) => b.booking_date > today || (b.booking_date === today && toMins(b.end_time) > nowMins))
     .sort((a, b) => `${a.booking_date} ${a.start_time}`.localeCompare(`${b.booking_date} ${b.start_time}`));
-  const nb = bookings[0];
-  let nextBooking: HomeData['nextBooking'] = null;
-  if (nb) {
-    const day = nb.booking_date === today ? 'Today' : new Date(`${nb.booking_date}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
-    nextBooking = { when: `${day} · ${time12(nb.start_time)}`, room: nb.meeting_room?.name || 'Meeting room' };
-  }
+  const nb = mine[0];
+
+  // Room availability today, same rules as the rooms screen (slotRules).
+  const slots: MeetingRoomSlot[] = [...(val(slotsRes)?.slots ?? [])].sort((a, b) => toMins(a.start_time) - toMins(b.start_time));
+  const todays: any[] = val(todayRes)?.bookings ?? [];
+  const rooms: RoomToday[] = (val(roomsRes)?.rooms ?? []).map((room) => {
+    const rb = todays.filter((b) => b.meeting_room_id === room.id);
+    const upcoming = slots
+      .map((sl) => ({ sl, st: slotAvailability(sl, rb, true, nowMins) }))
+      .filter((x) => x.st.type !== 'PAST')
+      .slice(0, 4)
+      .map((x) => ({ label: slotTime12(x.sl.start_time).replace(':00', ''), booked: x.st.type === 'BOOKED' }));
+    return { room, status: roomTodayStatus(rb, slots, nowMins), slots: upcoming };
+  });
+  const rank = { free: 0, partial: 1, busy: 2, full: 3 } as const;
+  rooms.sort((a, b) => rank[a.status.tone] - rank[b.status.tone]);
 
   const v = val(visitorRes) as any;
   const visitors: any[] = v?.success ? v.data?.visitors ?? [] : [];
@@ -196,16 +282,57 @@ async function loadHome(propertyId: string, userId: string, hostName: string): P
     closed: Number(val(closedRes)?.count ?? 0),
     active: (val(activeRes)?.data as HomeTicket[]) ?? [],
     toCheck: (val(checkRes)?.data as HomeTicket[]) ?? [],
-    credit: credit ? { remaining: Number(credit.remaining_hours) || 0, monthly: Number(credit.monthly_hours) || 0 } : null,
-    nextBooking,
+    credit: credit
+      ? { remaining: Number(credit.remaining_hours) || 0, monthly: Number(credit.monthly_hours) || 0, resetsAt: credit.next_reset_at }
+      : null,
+    upcomingBookings: mine.length,
+    nextBooking: nb
+      ? { date: nb.booking_date, start: nb.start_time, end: nb.end_time, room: nb.meeting_room?.name || 'Meeting room', location: nb.meeting_room?.location }
+      : null,
+    rooms: rooms.slice(0, 8),
+    roomsFreeNow: rooms.filter((r) => r.status.tone === 'free' || r.status.tone === 'partial').length,
     visitorsToday: visitors.length,
     visitorsWaiting: visitors.filter((x) => (x.approval_status || 'pending') === 'pending' && x.status !== 'checked_out').length,
   };
 }
 
+function nextBookingWhen(nb: NonNullable<HomeData['nextBooking']>) {
+  const start = new Date(`${nb.date}T${nb.start.slice(0, 5)}:00`);
+  const diff = start.getTime() - Date.now();
+  if (diff <= 0) return 'on now';
+  if (nb.date === ymd(new Date())) return `in ${spanText(diff)}`;
+  return start.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
+function Ring({ pct, size = 76 }: { pct: number; size?: number }) {
+  const stroke = 8;
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  return (
+    <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
+      <Circle cx={size / 2} cy={size / 2} r={r} stroke="#E2E8F0" strokeWidth={stroke} fill="none" />
+      {pct > 0 ? (
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          stroke={pct < 20 ? OC.warning : OC.primary}
+          strokeWidth={stroke}
+          fill="none"
+          strokeDasharray={`${(c * pct) / 100} ${c}`}
+          strokeLinecap="round"
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+        />
+      ) : null}
+    </Svg>
+  );
+}
+
 export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDashboardProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const queryClient = useQueryClient();
   const { user, membership, signOut } = useAuth();
 
   const [selectedPropertyId, setSelectedPropertyId] = useState(propertyId);
@@ -213,6 +340,8 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
   const [showNotifications, setShowNotifications] = useState(false);
   const [showDrawer, setShowDrawer] = useState(false);
   const [showSignOut, setShowSignOut] = useState(false);
+  const [tab, setTab] = useState<'active' | 'check'>('active');
+  const [validating, setValidating] = useState<string | null>(null);
 
   const { properties: superTenantProperties } = useSuperTenantProperties(isSuperTenant ? user?.id : undefined);
 
@@ -223,6 +352,7 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
     membership?.properties?.find((p: any) => p.id === selectedPropertyId)?.name ||
     superTenantProperties?.find((p: any) => p.property_id === selectedPropertyId)?.name ||
     'Your workplace';
+  const canSwitch = !!isSuperTenant && (superTenantProperties?.length ?? 0) > 1;
 
   const { data, isLoading, refetch } = useQuery({
     queryKey: ['tenant_home', selectedPropertyId, user?.id],
@@ -235,10 +365,36 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
   const go = (route: string) => router.push(`/property/${selectedPropertyId}/${route}` as any);
   const openTicket = (id: string) => router.push(`/property/${selectedPropertyId}/tickets/${id}` as any);
 
-  const dateLine = useMemo(
-    () => new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' }),
-    [],
-  );
+  const greeting = useMemo(() => {
+    const h = new Date().getHours();
+    return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  }, []);
+
+  const loadingFirst = isLoading && !data;
+  const hasTickets = !!data && (data.open > 0 || data.toCheck.length > 0);
+  const roomsFirst = !!data && !hasTickets;
+  const credit = data?.credit;
+  const creditPct = credit && credit.monthly > 0 ? Math.max(0, Math.min(100, (credit.remaining / credit.monthly) * 100)) : 0;
+  const ticketW = Math.min(300, width - 64);
+  const fixTicket = data?.toCheck[0];
+
+  async function confirmFixed(t: HomeTicket) {
+    if (validating) return;
+    haptics.select();
+    setValidating(t.id);
+    try {
+      const res = await serverApi.post<{ ticket?: any }>(`/api/tickets/${t.id}/validate`, { approved: true });
+      if (res.error) throw new Error(res.error.message);
+      toast.success('Thanks, marked as fixed', t.title || undefined);
+      queryClient.invalidateQueries({ queryKey: ['tickets'] });
+      queryClient.invalidateQueries({ queryKey: ['tenant_tickets'] });
+      await refetch();
+    } catch (err) {
+      toast.fromError(err, "Couldn't confirm the fix.");
+    } finally {
+      setValidating(null);
+    }
+  }
 
   const drawerItems = [
     { label: 'Home', route: 'tenant', icon: LayoutGrid },
@@ -253,51 +409,303 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
     { label: 'Settings', route: 'settings', icon: Settings },
   ];
 
-  const credit = data?.credit;
-  const creditPct = credit && credit.monthly > 0 ? Math.max(0, Math.min(100, (credit.remaining / credit.monthly) * 100)) : 0;
-  const loadingFirst = isLoading && !data;
+  // KPI strip: ticket numbers lead when there is ticket work, room numbers lead when there is none.
+  const kpis: { n: string; l: string; warn?: boolean; on: () => void }[] = roomsFirst
+    ? [
+        { n: credit ? hoursText(credit.remaining) : '0h', l: 'Room credits', on: () => go('rooms') },
+        { n: String(data?.roomsFreeNow ?? 0), l: 'Rooms free now', on: () => go('rooms') },
+        { n: '0', l: 'Open tickets', on: () => go('tenant/requests') },
+      ]
+    : [
+        { n: loadingFirst ? '–' : String(data?.open ?? 0), l: 'Active tickets', on: () => go('tenant/requests') },
+        { n: loadingFirst ? '–' : String(data?.toCheck.length ?? 0), l: 'To check', warn: (data?.toCheck.length ?? 0) > 0, on: () => setTab('check') },
+        { n: loadingFirst ? '–' : credit ? hoursText(credit.remaining) : '0h', l: 'Room credits', on: () => go('rooms') },
+      ];
 
-  return (
-    <View style={s.screen}>
-      <StatusBar barStyle="dark-content" />
-      <LinearGradient colors={[OC.bgTop, OC.bg]} style={[StyleSheet.absoluteFill, { height: 260 }]} />
+  // ── Sections ────────────────────────────────────────────────────────────
+  const ticketList = tab === 'check' ? data?.toCheck ?? [] : data?.active ?? [];
 
-      {/* Header */}
-      <View style={[s.header, { paddingTop: insets.top + 10 }]}>
-        <Tap onPress={() => setShowDrawer(true)} style={s.roundBtn} accessibilityLabel="Open menu">
-          <Menu size={20} color={OC.text} />
-        </Tap>
-        <View style={s.avatar}>
-          {avatarUrl ? (
-            <Image source={{ uri: avatarUrl }} style={{ width: '100%', height: '100%', borderRadius: 20 }} contentFit="cover" cachePolicy="memory-disk" />
-          ) : (
-            <Text style={s.avatarText}>{initialsOf(fullName)}</Text>
-          )}
-        </View>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={s.hey} numberOfLines={1}>
-            Hey, {firstName}
-          </Text>
-          <Text style={s.sub} numberOfLines={1}>
-            {propertyName}
-          </Text>
-        </View>
-        <Tap onPress={() => setShowNotifications(true)} style={s.roundBtn} accessibilityLabel="Notifications">
-          <Bell size={20} color={OC.text} />
-          {(data?.toCheck.length ?? 0) + (data?.visitorsWaiting ?? 0) > 0 ? <View style={s.dot} /> : null}
+  const ticketsSection = (
+    <View key="tickets">
+      <View style={s.secHead}>
+        <Text style={s.secTitle}>My tickets</Text>
+        <Tap onPress={() => go('tenant/requests')} hitSlop={8}>
+          <Text style={s.secLink}>See all</Text>
         </Tap>
       </View>
 
+      {loadingFirst ? (
+        <OCard style={{ marginHorizontal: 16, padding: 16, gap: 10 }}>
+          <SkeletonBar width="40%" height={12} />
+          <SkeletonBar width="85%" height={14} />
+          <SkeletonBar width="55%" />
+          <SkeletonBar width="100%" height={6} style={{ marginTop: 8 }} />
+        </OCard>
+      ) : hasTickets ? (
+        <>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabs}>
+            <TabPill label="Active" count={data!.open} on={tab === 'active'} onPress={() => setTab('active')} />
+            <TabPill label="To check" count={data!.toCheck.length} on={tab === 'check'} onPress={() => setTab('check')} />
+            <TabPill label="Closed" count={data!.closed} on={false} onPress={() => go('tenant/requests')} />
+          </ScrollView>
+          {ticketList.length > 0 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              snapToInterval={ticketW + 12}
+              decelerationRate="fast"
+              contentContainerStyle={{ paddingHorizontal: 16, gap: 12, paddingBottom: 4 }}
+            >
+              {ticketList.map((t) => (
+                <TicketCard key={t.id} t={t} width={ticketW} onPress={() => openTicket(t.id)} />
+              ))}
+            </ScrollView>
+          ) : (
+            <OCard style={[s.row, { marginHorizontal: 16, padding: 14 }]}>
+              <IconChip icon={CircleCheck} tint="green" size={38} />
+              <Text style={[s.rowTitle, { marginLeft: 12, flex: 1 }]}>{tab === 'check' ? 'Nothing to check' : 'No active tickets'}</Text>
+            </OCard>
+          )}
+
+          {fixTicket ? (
+            <OCard style={s.fix}>
+              <View style={s.row}>
+                <IconChip icon={ShieldCheck} tint="purple" size={36} />
+                <View style={{ flex: 1, marginLeft: 10, minWidth: 0 }}>
+                  <Text style={s.rowTitle}>Is it fixed?</Text>
+                  <Text style={s.rowSub} numberOfLines={2}>
+                    {fixTicket.title || 'Your request'}
+                    {fixTicket.assignee?.full_name ? ` · ${fixTicket.assignee.full_name} finished` : ''}
+                    {fixTicket.resolved_at ? ` ${ago(fixTicket.resolved_at)}` : ''}
+                  </Text>
+                </View>
+              </View>
+              {fixTicket.photo_before_url || fixTicket.photo_after_url ? (
+                <View style={s.ba}>
+                  {(
+                    [
+                      ['BEFORE', fixTicket.photo_before_url],
+                      ['AFTER', fixTicket.photo_after_url],
+                    ] as const
+                  ).map(([label, uri], i) => (
+                    <View key={label} style={[s.baHalf, i === 1 && { borderLeftWidth: 2, borderLeftColor: '#fff' }]}>
+                      {uri ? (
+                        <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" />
+                      ) : (
+                        <View style={[StyleSheet.absoluteFill, s.center]}>
+                          <ImageOff size={22} color={OC.textSoft} />
+                        </View>
+                      )}
+                      <Text style={[s.baTag, i === 0 ? { left: 8 } : { right: 8 }]}>{label}</Text>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+              <View style={s.btns}>
+                <Tap style={[s.btn, s.btnGhost]} onPress={() => openTicket(fixTicket.id)} accessibilityRole="button" accessibilityLabel="Not fixed">
+                  <Text style={[s.btnText, { color: OC.approveText }]}>Not fixed</Text>
+                </Tap>
+                <Tap
+                  style={[s.btn, { backgroundColor: OC.success, opacity: validating ? 0.7 : 1 }]}
+                  onPress={() => confirmFixed(fixTicket)}
+                  disabled={!!validating}
+                  accessibilityRole="button"
+                  accessibilityLabel="Looks good"
+                >
+                  <Check size={17} color="#fff" strokeWidth={2.6} />
+                  <Text style={[s.btnText, { color: '#fff' }]}>{validating === fixTicket.id ? 'Saving…' : 'Looks good'}</Text>
+                </Tap>
+              </View>
+            </OCard>
+          ) : null}
+        </>
+      ) : (
+        <OCard style={[s.row, { marginHorizontal: 16, padding: 14 }]} onPress={() => go('tenant/requests')}>
+          <IconChip icon={CircleCheck} tint="green" size={40} />
+          <View style={{ flex: 1, marginLeft: 12 }}>
+            <Text style={s.rowTitle}>No open tickets</Text>
+            <Text style={s.rowSub}>{data && data.closed > 0 ? `All ${data.closed} requests closed` : 'Raise one any time from the bar above'}</Text>
+          </View>
+          <View style={[s.smallBtn, s.btnGhostGrey]}>
+            <Text style={[s.smallBtnText, { color: OC.text }]}>History</Text>
+          </View>
+        </OCard>
+      )}
+    </View>
+  );
+
+  const roomsSection = (
+    <View key="rooms">
+      <View style={s.secHead}>
+        <Text style={s.secTitle}>Meeting rooms</Text>
+        <Tap onPress={() => go('rooms')} hitSlop={8}>
+          <Text style={s.secLink}>Book a room</Text>
+        </Tap>
+      </View>
+
+      <OCard style={s.credit} onPress={() => go('rooms')}>
+        <View style={s.ringWrap}>
+          <Ring pct={creditPct} />
+          {loadingFirst ? (
+            <SkeletonBar width={36} height={14} />
+          ) : (
+            <>
+              <Text style={s.ringNum}>{credit ? hoursText(credit.remaining) : '0h'}</Text>
+              <Text style={s.ringSub}>{credit ? `of ${hoursText(credit.monthly)}` : 'no credits'}</Text>
+            </>
+          )}
+        </View>
+        <View style={{ flex: 1, marginLeft: 14, minWidth: 0 }}>
+          <Text style={s.rowTitle}>{credit || loadingFirst ? 'Room credits left' : 'No room credits'}</Text>
+          <Text style={s.rowSub} numberOfLines={2}>
+            {credit
+              ? `${hoursText(Math.max(0, credit.monthly - credit.remaining))} used this month${
+                  credit.resetsAt ? ` · resets ${new Date(credit.resetsAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''
+                }`
+              : loadingFirst
+                ? ' '
+                : 'Ask your admin to allot hours'}
+          </Text>
+          {data ? (
+            <View style={{ flexDirection: 'row', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
+              <Text style={s.miniTag}>
+                {data.upcomingBookings} booking{data.upcomingBookings === 1 ? '' : 's'}
+              </Text>
+              <Text style={[s.miniTag, data.roomsFreeNow > 0 && { backgroundColor: '#E7F8F1', color: OC.successText }]}>
+                {data.roomsFreeNow} room{data.roomsFreeNow === 1 ? '' : 's'} free now
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      </OCard>
+
+      {data?.nextBooking ? (
+        <Tap onPress={() => go('rooms')} accessibilityRole="button" style={{ marginHorizontal: 16, marginTop: 10 }}>
+          <LinearGradient colors={['#EAF1FE', '#F1ECFE']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.next}>
+            <View style={s.cal}>
+              <Text style={s.calMon}>
+                {new Date(`${data.nextBooking.date}T00:00:00`).toLocaleDateString('en-IN', { month: 'short' }).toUpperCase()}
+              </Text>
+              <Text style={s.calDay}>{Number(data.nextBooking.date.slice(8, 10))}</Text>
+            </View>
+            <View style={{ flex: 1, marginLeft: 12, minWidth: 0 }}>
+              <Text style={[s.rowTitle, { fontSize: 14 }]} numberOfLines={1}>
+                Your next booking · {nextBookingWhen(data.nextBooking)}
+              </Text>
+              <Text style={s.rowSub} numberOfLines={1}>
+                {slotTime12(data.nextBooking.start)} – {slotTime12(data.nextBooking.end)} · {data.nextBooking.room}
+                {data.nextBooking.location ? `, ${data.nextBooking.location}` : ''}
+              </Text>
+            </View>
+            <ChevronRight size={18} color={OC.textSoft} />
+          </LinearGradient>
+        </Tap>
+      ) : null}
+
+      {data && data.rooms.length > 0 ? (
+        <>
+          <View style={[s.secHead, { marginTop: 16 }]}>
+            <Text style={[s.secTitle, { fontSize: 14 }]}>Today's availability</Text>
+            <Tap onPress={() => go('rooms')} hitSlop={8}>
+              <Text style={s.secLink}>All rooms</Text>
+            </Tap>
+          </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            snapToInterval={248}
+            decelerationRate="fast"
+            contentContainerStyle={{ paddingHorizontal: 16, gap: 12, paddingBottom: 4 }}
+          >
+            {data.rooms.map((r) => (
+              <RoomCard key={r.room.id} r={r} onPress={() => go('rooms')} />
+            ))}
+          </ScrollView>
+        </>
+      ) : null}
+    </View>
+  );
+
+  return (
+    <View style={s.screen}>
+      <StatusBar barStyle="light-content" />
       <ScrollView
         style={{ flex: 1 }}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={OC.primaryDark} />}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 120 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#fff" progressViewOffset={insets.top} />}
+        contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}
       >
+        {/* Dark top: header, raise bar, KPI strip */}
+        <LinearGradient colors={[OC.heroFrom, OC.navy, OC.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.top, { paddingTop: insets.top + 8 }]}>
+          <View style={s.header}>
+            <Tap onPress={() => setShowDrawer(true)} style={s.glassBtn} accessibilityLabel="Open menu">
+              <Menu size={20} color="#fff" />
+            </Tap>
+            <View style={s.avatar}>
+              {avatarUrl ? (
+                <Image source={{ uri: avatarUrl }} style={{ width: '100%', height: '100%', borderRadius: 22 }} contentFit="cover" cachePolicy="memory-disk" />
+              ) : (
+                <Text style={s.avatarText}>{initialsOf(fullName)}</Text>
+              )}
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={s.hi} numberOfLines={1}>
+                {greeting}, {firstName}
+              </Text>
+              <View style={s.siteRow}>
+                <MapPin size={12} color={OC.heroMuted} />
+                <Text style={s.site} numberOfLines={1}>
+                  {propertyName}
+                </Text>
+                {canSwitch ? <ChevronDown size={13} color={OC.heroMuted} /> : null}
+              </View>
+            </View>
+            <Tap onPress={() => setShowNotifications(true)} style={s.glassBtn} accessibilityLabel="Notifications">
+              <Bell size={20} color="#fff" />
+              {(data?.toCheck.length ?? 0) + (data?.visitorsWaiting ?? 0) > 0 ? <View style={s.dot} /> : null}
+            </Tap>
+          </View>
+
+          <Tap
+            style={s.raise}
+            onPress={() => {
+              haptics.tap();
+              setShowTicketModal(true);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Raise a request"
+          >
+            <View style={s.plus}>
+              <Plus size={22} color="#fff" strokeWidth={2.6} />
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={s.raiseTitle}>Raise a request</Text>
+              <Text style={s.raiseSub} numberOfLines={1}>
+                Leak, AC, cleaning, IT… say it in a line
+              </Text>
+            </View>
+            <View style={s.cam}>
+              <Camera size={19} color={OC.primaryDark} />
+            </View>
+          </Tap>
+
+          <View style={s.kpis}>
+            {kpis.map((k, i) => (
+              <React.Fragment key={k.l}>
+                {i > 0 ? <View style={s.kpiDiv} /> : null}
+                <Tap style={s.kpi} onPress={k.on} accessibilityLabel={`${k.n} ${k.l}`}>
+                  <Text style={[s.kpiNum, k.warn && { color: OC.heroYellow }]}>{k.n}</Text>
+                  <Text style={s.kpiLabel}>{k.l}</Text>
+                </Tap>
+              </React.Fragment>
+            ))}
+          </View>
+        </LinearGradient>
+
         {/* Super tenant: switch location (web super tenant picks a property). */}
-        {isSuperTenant && superTenantProperties && superTenantProperties.length > 1 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }} contentContainerStyle={{ paddingRight: 8 }}>
-            {superTenantProperties.map((p: any) => (
+        {canSwitch ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 14 }} contentContainerStyle={{ paddingHorizontal: 16 }}>
+            {superTenantProperties!.map((p: any) => (
               <FilterChip
                 key={p.property_id}
                 label={p.name}
@@ -311,194 +719,29 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
           </ScrollView>
         ) : null}
 
-        <Text style={s.date}>{dateLine}</Text>
+        {roomsFirst ? [roomsSection, ticketsSection] : [ticketsSection, roomsSection]}
 
-        {/* Hero: raise a request + the site's request numbers */}
-        <LinearGradient colors={[OC.heroFrom, OC.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.hero}>
-          <Text style={s.heroTitle}>Something not working?</Text>
-          <Text style={s.heroSub}>Describe it in a line. We sort it and send the right team.</Text>
-          <Tap
-            onPress={() => {
-              haptics.tap();
-              setShowTicketModal(true);
-            }}
-            style={s.heroBtn}
-            accessibilityRole="button"
-            accessibilityLabel="Raise request"
-          >
-            <Plus size={18} color={OC.navy} strokeWidth={2.4} />
-            <Text style={s.heroBtnText}>Raise request</Text>
-          </Tap>
-          <View style={s.heroStats}>
-            <Tap style={s.heroStat} onPress={() => go('tenant/requests')} accessibilityLabel="Open requests">
-              <Text style={s.heroNum}>{loadingFirst ? '–' : data?.open ?? 0}</Text>
-              <Text style={s.heroLabel}>Open</Text>
-            </Tap>
-            <View style={s.heroDivider} />
-            <Tap style={s.heroStat} onPress={() => go('tenant/requests')} accessibilityLabel="Closed requests">
-              <Text style={s.heroNum}>{loadingFirst ? '–' : data?.closed ?? 0}</Text>
-              <Text style={s.heroLabel}>Closed</Text>
-            </Tap>
-            <View style={s.heroDivider} />
-            <View style={s.heroStat}>
-              <Text style={[s.heroNum, (data?.toCheck.length ?? 0) > 0 && { color: OC.heroYellow }]}>
-                {loadingFirst ? '–' : data?.toCheck.length ?? 0}
+        {/* Visitors */}
+        {data ? (
+          <OCard style={s.vis} onPress={() => go('tenant/visitors')}>
+            <IconChip icon={Users} tint={data.visitorsWaiting > 0 ? 'amber' : 'green'} size={40} />
+            <View style={{ flex: 1, marginLeft: 12, minWidth: 0 }}>
+              <Text style={s.rowTitle} numberOfLines={1}>
+                {data.visitorsWaiting > 0
+                  ? `${data.visitorsWaiting} visitor${data.visitorsWaiting === 1 ? '' : 's'} at the gate`
+                  : data.visitorsToday > 0
+                    ? `${data.visitorsToday} visitor${data.visitorsToday === 1 ? '' : 's'} today`
+                    : 'No visitors for you today'}
               </Text>
-              <Text style={s.heroLabel}>To check</Text>
+              <Text style={s.rowSub} numberOfLines={1}>
+                {data.visitorsWaiting > 0 ? `Waiting for your approval · ${data.visitorsToday} today` : data.visitorsToday > 0 ? 'All approved' : 'Pre-register a guest'}
+              </Text>
             </View>
-          </View>
-        </LinearGradient>
-
-        {/* Needs you: fixed jobs waiting for the raiser's check, visitors waiting for approval */}
-        {data && (data.toCheck.length > 0 || data.visitorsWaiting > 0) ? (
-          <View style={{ marginTop: 18 }}>
-            <SectionTitle title="Needs you" />
-            {data.toCheck.map((t) => (
-              <OCard key={t.id} onPress={() => openTicket(t.id)} style={[s.row, s.needCard]}>
-                <IconChip icon={ShieldCheck} tint="purple" size={38} />
-                <View style={{ flex: 1, marginLeft: 12, minWidth: 0 }}>
-                  <Text style={s.rowTitle} numberOfLines={1}>
-                    Is it fixed? {t.title || 'Your request'}
-                  </Text>
-                  <Text style={s.rowSub} numberOfLines={1}>
-                    {t.assignee?.full_name ? `${t.assignee.full_name} finished the job · ` : ''}tap to confirm
-                  </Text>
-                </View>
-                <ChevronRight size={18} color={OC.textSoft} />
-              </OCard>
-            ))}
-            {data.visitorsWaiting > 0 ? (
-              <OCard onPress={() => go('tenant/visitors')} style={[s.row, s.needCard]}>
-                <IconChip icon={Users} tint="amber" size={38} />
-                <View style={{ flex: 1, marginLeft: 12 }}>
-                  <Text style={s.rowTitle} numberOfLines={1}>
-                    {data.visitorsWaiting} visitor{data.visitorsWaiting === 1 ? '' : 's'} at the gate
-                  </Text>
-                  <Text style={s.rowSub}>Waiting for your approval</Text>
-                </View>
-                <ChevronRight size={18} color={OC.textSoft} />
-              </OCard>
-            ) : null}
-          </View>
+            <View style={[s.smallBtn, data.visitorsWaiting > 0 ? { backgroundColor: OC.navy } : s.btnGhostGrey]}>
+              <Text style={[s.smallBtnText, { color: data.visitorsWaiting > 0 ? '#fff' : OC.text }]}>{data.visitorsWaiting > 0 ? 'Review' : 'View'}</Text>
+            </View>
+          </OCard>
         ) : null}
-
-        {/* Requests at this site (web Requests tab = all non-internal tickets of the property) */}
-        <View style={{ marginTop: 18 }}>
-          <SectionTitle title="Open requests" action="See all" onAction={() => go('tenant/requests')} />
-          {loadingFirst ? (
-            <OCard style={{ padding: 16, gap: 10 }}>
-              <SkeletonBar width="70%" height={12} />
-              <SkeletonBar width="45%" />
-              <SkeletonBar width="85%" height={12} style={{ marginTop: 8 }} />
-              <SkeletonBar width="40%" />
-            </OCard>
-          ) : data && data.active.length > 0 ? (
-            <OCard style={{ paddingVertical: 4 }}>
-              {data.active.map((t, i) => (
-                <Tap key={t.id} onPress={() => openTicket(t.id)} style={[s.ticketRow, i > 0 && s.ticketRowLine]} accessibilityRole="button">
-                  <IconChip icon={Wrench} tint={t.priority === 'critical' || t.priority === 'high' ? 'red' : 'slate'} size={36} />
-                  <View style={{ flex: 1, marginLeft: 12, minWidth: 0 }}>
-                    <Text style={s.rowTitle} numberOfLines={1}>
-                      {t.title || 'Request'}
-                    </Text>
-                    <Text style={s.rowSub} numberOfLines={1}>
-                      {[t.ticket_number, ago(t.created_at), t.assignee?.full_name].filter(Boolean).join(' · ')}
-                    </Text>
-                  </View>
-                  <Badge label={statusLabel(t.status)} kind={t.status} style={{ marginLeft: 8 }} />
-                </Tap>
-              ))}
-            </OCard>
-          ) : (
-            <OCard style={[s.row, { padding: 16 }]}>
-              <IconChip icon={CheckCircle2} tint="green" size={38} />
-              <View style={{ flex: 1, marginLeft: 12 }}>
-                <Text style={s.rowTitle}>All clear</Text>
-                <Text style={s.rowSub}>No open requests at this site.</Text>
-              </View>
-            </OCard>
-          )}
-        </View>
-
-        {/* Meeting rooms + visitors */}
-        <View style={s.tiles}>
-          <OCard onPress={() => go('rooms')} style={s.tile}>
-            <View style={s.tileHead}>
-              <IconChip icon={CalendarDays} tint="blue" size={30} />
-              <Text style={s.tileLabel}>ROOM CREDITS</Text>
-            </View>
-            {loadingFirst ? (
-              <SkeletonBar width="60%" height={22} style={{ marginTop: 14 }} />
-            ) : credit ? (
-              <>
-                <Text style={s.tileNum}>
-                  {hoursText(credit.remaining)}
-                  <Text style={s.tileUnit}> left</Text>
-                </Text>
-                <OBar value={creditPct} color={creditPct < 20 ? OC.warning : OC.primary} style={{ marginTop: 8 }} />
-                <Text style={s.tileSub} numberOfLines={2}>
-                  {data?.nextBooking ? `Next: ${data.nextBooking.when}` : `of ${hoursText(credit.monthly)} this month`}
-                </Text>
-              </>
-            ) : (
-              <>
-                <Text style={[s.tileNum, { fontSize: 18 }]}>No credits</Text>
-                <Text style={s.tileSub} numberOfLines={2}>
-                  {data?.nextBooking ? `Next: ${data.nextBooking.when}` : 'Ask your admin to allot hours'}
-                </Text>
-              </>
-            )}
-            <Text style={s.tileAction}>Book a room</Text>
-          </OCard>
-
-          <OCard onPress={() => go('tenant/visitors')} style={s.tile}>
-            <View style={s.tileHead}>
-              <IconChip icon={Users} tint="green" size={30} />
-              <Text style={s.tileLabel}>VISITORS TODAY</Text>
-            </View>
-            {loadingFirst ? (
-              <SkeletonBar width="40%" height={22} style={{ marginTop: 14 }} />
-            ) : (
-              <>
-                <Text style={s.tileNum}>{data?.visitorsToday ?? 0}</Text>
-                <Text style={s.tileSub} numberOfLines={2}>
-                  {data && data.visitorsWaiting > 0
-                    ? `${data.visitorsWaiting} waiting for you`
-                    : data && data.visitorsToday > 0
-                      ? 'All approved'
-                      : 'No one for you yet'}
-                </Text>
-              </>
-            )}
-            <Text style={s.tileAction}>View visitors</Text>
-          </OCard>
-        </View>
-
-        {/* More for the tenant (web sidebar items) */}
-        <View style={{ marginTop: 18 }}>
-          <SectionTitle title="More" />
-          <OCard style={{ paddingVertical: 4 }}>
-            {[
-              { label: 'PPM calendar', sub: 'Planned maintenance at your site', icon: CalendarClock, tint: 'orange' as const, route: 'ppm' },
-              { label: 'Community', sub: 'Groups and notices', icon: MessagesSquare, tint: 'purple' as const, route: 'tenant/communities' },
-              { label: 'Ask Cassandra', sub: 'AI help for your workplace', icon: Sparkles, tint: 'blue' as const, route: 'cassandra' },
-            ].map((m, i) => (
-              <Tap
-                key={m.label}
-                onPress={() => (m.route === 'cassandra' ? router.push(`/cassandra?propertyId=${selectedPropertyId}` as any) : go(m.route))}
-                style={[s.ticketRow, i > 0 && s.ticketRowLine]}
-                accessibilityRole="button"
-              >
-                <IconChip icon={m.icon} tint={m.tint} size={36} />
-                <View style={{ flex: 1, marginLeft: 12 }}>
-                  <Text style={s.rowTitle}>{m.label}</Text>
-                  <Text style={s.rowSub}>{m.sub}</Text>
-                </View>
-                <ChevronRight size={18} color={OC.textSoft} />
-              </Tap>
-            ))}
-          </OCard>
-        </View>
       </ScrollView>
 
       {/* Existing flows */}
@@ -563,45 +806,319 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
   );
 }
 
+function TabPill({ label, count, on, onPress }: { label: string; count: number; on: boolean; onPress: () => void }) {
+  return (
+    <Tap
+      onPress={() => {
+        haptics.select();
+        onPress();
+      }}
+      style={[s.tab, on && s.tabOn]}
+      accessibilityRole="button"
+      accessibilityState={{ selected: on }}
+    >
+      <Text style={[s.tabText, on && { color: '#fff' }]}>{label}</Text>
+      <View style={[s.tabCount, on && { backgroundColor: 'rgba(255,255,255,0.2)' }]}>
+        <Text style={[s.tabCountText, on && { color: '#fff' }]}>{count}</Text>
+      </View>
+    </Tap>
+  );
+}
+
+function TicketCard({ t, width, onPress }: { t: HomeTicket; width: number; onPress: () => void }) {
+  const at = stepOf(t);
+  const sla = t.status === 'pending_validation' ? null : slaChip(t);
+  const tone = sla ? SLA_TONE[sla.tone] : null;
+  const SlaIcon = tone?.icon;
+  const who = t.assignee?.full_name;
+  return (
+    <OCard onPress={onPress} style={[s.tk, { width }]}>
+      <View style={[s.row, { gap: 6, flexWrap: 'wrap' }]}>
+        <Badge label={statusLabel(t.status)} kind={t.status} />
+        {sla && tone && SlaIcon ? (
+          <View style={[s.sla, { backgroundColor: tone.bg }]}>
+            <SlaIcon size={12} color={tone.fg} strokeWidth={2.4} />
+            <Text style={[s.slaText, { color: tone.fg }]}>{sla.text}</Text>
+          </View>
+        ) : null}
+      </View>
+      <Text style={s.tkTitle} numberOfLines={2}>
+        {t.title || 'Request'}
+      </Text>
+      <Text style={s.rowSub} numberOfLines={1}>
+        {[t.ticket_number, t.created_at ? `raised ${ago(t.created_at)}` : ''].filter(Boolean).join(' · ')}
+      </Text>
+
+      <View style={s.steps}>
+        {STEPS.map((_, i) => (
+          <React.Fragment key={i}>
+            <View style={[s.st, i < at ? s.stDone : i === at ? s.stCur : s.stNext]}>
+              {i < at ? <Check size={12} color="#fff" strokeWidth={3} /> : i === at ? <View style={s.stCurDot} /> : null}
+            </View>
+            {i < STEPS.length - 1 ? <View style={[s.ln, i < at && { backgroundColor: OC.success }]} /> : null}
+          </React.Fragment>
+        ))}
+      </View>
+      <View style={s.stepLabels}>
+        {STEPS.map((n, i) => (
+          <Text key={n} style={[s.stepLabel, i === at && { color: OC.text, fontFamily: OF.display }]}>
+            {n}
+          </Text>
+        ))}
+      </View>
+
+      <View style={s.who}>
+        <View style={[s.whoAv, { backgroundColor: who ? OC.primary : '#CBD5E1' }]}>
+          <Text style={s.whoAvText}>{who ? initialsOf(who) : '?'}</Text>
+        </View>
+        <View style={{ flex: 1, marginLeft: 9, minWidth: 0 }}>
+          <Text style={s.whoName} numberOfLines={1}>
+            {who || 'Not assigned yet'}
+          </Text>
+          <Text style={s.whoRole} numberOfLines={1}>
+            {who ? (at === 2 ? 'On the job' : at === 3 ? 'Finished · check it' : 'Assigned') : 'The team will pick it up soon'}
+          </Text>
+        </View>
+        <MessageCircle size={18} color={OC.primaryDark} />
+      </View>
+    </OCard>
+  );
+}
+
+function RoomCard({ r, onPress }: { r: RoomToday; onPress: () => void }) {
+  const tone = ROOM_TONE[r.status.tone];
+  const am = (r.room.amenities ?? []).slice(0, 2);
+  return (
+    <OCard onPress={onPress} style={s.room}>
+      <View style={s.ph}>
+        <RoomArt photoUrl={r.room.photo_url} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.38)']} style={StyleSheet.absoluteFill} start={{ x: 0, y: 0.45 }} end={{ x: 0, y: 1 }} />
+        <View style={s.roomStat}>
+          <View style={[s.roomDot, { backgroundColor: tone.dot }]} />
+          <Text style={[s.roomStatText, { color: tone.fg }]}>{r.status.label}</Text>
+        </View>
+        <View style={s.seats}>
+          <Users size={13} color="#fff" strokeWidth={2.4} />
+          <Text style={s.seatsText}>{r.room.capacity} seats</Text>
+        </View>
+      </View>
+      <View style={{ padding: 12, paddingTop: 10 }}>
+        <Text style={s.roomName} numberOfLines={1}>
+          {r.room.name}
+        </Text>
+        <View style={[s.row, { gap: 6, marginTop: 2 }]}>
+          {r.room.location ? (
+            <Text style={[s.rowSub, { marginTop: 0, flexShrink: 1 }]} numberOfLines={1}>
+              {r.room.location}
+            </Text>
+          ) : null}
+          {am.map((a) => (
+            <Text key={a} style={s.am} numberOfLines={1}>
+              {a}
+            </Text>
+          ))}
+        </View>
+        {r.slots.length > 0 ? (
+          <View style={s.slots}>
+            {r.slots.map((sl) => (
+              <View key={sl.label} style={[s.slot, sl.booked && s.slotX]}>
+                <Text style={[s.slotText, sl.booked && s.slotTextX]} numberOfLines={1}>
+                  {sl.label}
+                </Text>
+              </View>
+            ))}
+          </View>
+        ) : (
+          <Text style={[s.rowSub, { marginTop: 10 }]}>No more slots today</Text>
+        )}
+      </View>
+    </OCard>
+  );
+}
+
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: OC.bg },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingBottom: 12 },
-  roundBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: OC.card, alignItems: 'center', justifyContent: 'center', ...shadowCard },
-  roundBtnSm: { width: 36, height: 36, borderRadius: 18, backgroundColor: OC.bg, alignItems: 'center', justifyContent: 'center' },
-  dot: { position: 'absolute', top: 9, right: 10, width: 8, height: 8, borderRadius: 4, backgroundColor: OC.error, borderWidth: 1.5, borderColor: '#fff' },
-  avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#DCE6EA', alignItems: 'center', justifyContent: 'center' },
-  avatarText: { fontFamily: OF.display, fontSize: 14, color: OC.navy },
-  hey: { fontFamily: OF.display, fontSize: 17, color: OC.text },
-  sub: { fontFamily: OF.body, fontSize: 12, color: OC.textMuted, marginTop: 1 },
-  date: { fontFamily: OF.body, fontSize: 12, color: OC.textSoft, marginBottom: 8, marginLeft: 2 },
-
-  hero: { borderRadius: OR.xl, padding: 18, ...shadowCard },
-  heroTitle: { fontFamily: OF.display, fontSize: 20, lineHeight: 26, color: '#fff' },
-  heroSub: { fontFamily: OF.body, fontSize: 13, lineHeight: 18, color: OC.heroMuted, marginTop: 4 },
-  heroBtn: { marginTop: 14, height: 48, borderRadius: OR.pill, backgroundColor: '#fff', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  heroBtnText: { fontFamily: OF.display, fontSize: 15, color: OC.navy },
-  heroStats: { flexDirection: 'row', alignItems: 'center', marginTop: 16, paddingTop: 14, borderTopWidth: 1, borderTopColor: OC.heroFaint },
-  heroStat: { flex: 1, alignItems: 'center' },
-  heroNum: { fontFamily: OF.display, fontSize: 22, lineHeight: 28, color: '#fff' },
-  heroLabel: { fontFamily: OF.body, fontSize: 12, color: OC.heroMuted, marginTop: 1 },
-  heroDivider: { width: 1, height: 30, backgroundColor: OC.heroFaint },
-
+  center: { alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center' },
-  needCard: { padding: 14, marginBottom: 10 },
-  rowTitle: { ...OT.cardTitle, fontSize: 14, color: OC.text },
-  rowSub: { ...OT.meta, color: OC.textMuted, marginTop: 2 },
-  ticketRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 12 },
-  ticketRowLine: { borderTopWidth: 1, borderTopColor: OC.hairline },
 
-  tiles: { flexDirection: 'row', gap: 12, marginTop: 18 },
-  tile: { flex: 1, padding: 14 },
-  tileHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  tileLabel: { fontFamily: OF.display, fontSize: 10, letterSpacing: 0.8, color: OC.textMuted, flexShrink: 1 },
-  tileNum: { fontFamily: OF.display, fontSize: 26, lineHeight: 32, color: OC.text, marginTop: 12 },
-  tileUnit: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted },
-  tileSub: { ...OT.meta, color: OC.textMuted, marginTop: 6, minHeight: 30 },
-  tileAction: { fontFamily: OF.display, fontSize: 13, color: OC.primaryDark, marginTop: 8 },
+  top: { borderBottomLeftRadius: 34, borderBottomRightRadius: 34, paddingBottom: 20 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 16 },
+  glassBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dot: { position: 'absolute', top: 9, right: 10, width: 8, height: 8, borderRadius: 4, backgroundColor: '#F87171', borderWidth: 1.5, borderColor: OC.navy },
+  avatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: OC.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.35)',
+  },
+  avatarText: { fontFamily: OF.display, fontSize: 15, color: '#fff' },
+  hi: { fontFamily: OF.display, fontSize: 18, lineHeight: 23, color: '#fff' },
+  siteRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 },
+  site: { fontFamily: OF.body, fontSize: 12.5, color: OC.heroMuted, flexShrink: 1 },
 
+  raise: {
+    marginTop: 18,
+    marginHorizontal: 16,
+    backgroundColor: '#fff',
+    borderRadius: 22,
+    padding: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    shadowColor: '#0A1419',
+    shadowOpacity: 0.25,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 6,
+  },
+  plus: { width: 46, height: 46, borderRadius: 16, backgroundColor: OC.navy, alignItems: 'center', justifyContent: 'center' },
+  raiseTitle: { fontFamily: OF.display, fontSize: 15.5, lineHeight: 20, color: OC.text },
+  raiseSub: { fontFamily: OF.body, fontSize: 12, color: OC.textSoft, marginTop: 1 },
+  cam: { width: 40, height: 40, borderRadius: 14, backgroundColor: '#EEF2F4', alignItems: 'center', justifyContent: 'center' },
+
+  kpis: { flexDirection: 'row', alignItems: 'center', marginTop: 16, marginHorizontal: 16 },
+  kpi: { flex: 1, alignItems: 'center' },
+  kpiNum: { fontFamily: OF.display, fontSize: 21, lineHeight: 26, color: '#fff' },
+  kpiLabel: { fontFamily: OF.body, fontSize: 11.5, color: OC.heroMuted, marginTop: 1 },
+  kpiDiv: { width: 1, height: 30, backgroundColor: OC.heroFaint },
+
+  secHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 22, marginBottom: 12, marginHorizontal: 18 },
+  secTitle: { fontFamily: OF.display, fontSize: 17, color: OC.text },
+  secLink: { fontFamily: OF.display, fontSize: 13, color: OC.primaryDark },
+
+  tabs: { gap: 8, paddingHorizontal: 16, paddingBottom: 12 },
+  tab: {
+    height: 34,
+    paddingHorizontal: 14,
+    borderRadius: OR.pill,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: OC.border,
+  },
+  tabOn: { backgroundColor: OC.navy, borderColor: OC.navy },
+  tabText: { fontFamily: OF.body, fontSize: 13, color: OC.text },
+  tabCount: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 6, backgroundColor: '#EEF2F4', alignItems: 'center', justifyContent: 'center' },
+  tabCountText: { fontFamily: OF.display, fontSize: 11, color: OC.text },
+
+  tk: { padding: 16 },
+  sla: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: OR.pill, paddingHorizontal: 9, paddingVertical: 3 },
+  slaText: { fontFamily: OF.display, fontSize: 11 },
+  tkTitle: { fontFamily: OF.display, fontSize: 15.5, lineHeight: 21, color: OC.text, marginTop: 10, minHeight: 42 },
+  steps: { flexDirection: 'row', alignItems: 'center', marginTop: 14, marginHorizontal: 2 },
+  st: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  stDone: { backgroundColor: OC.success },
+  stCur: { backgroundColor: OC.text, borderWidth: 4, borderColor: '#E2E8F0', width: 26, height: 26, borderRadius: 13 },
+  stCurDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#fff' },
+  stNext: { borderWidth: 2, borderColor: OC.border, backgroundColor: '#fff' },
+  ln: { flex: 1, height: 3, borderRadius: 2, backgroundColor: '#E2E8F0', marginHorizontal: 4 },
+  stepLabels: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4, marginHorizontal: -8 },
+  stepLabel: { width: 56, textAlign: 'center', fontFamily: OF.body, fontSize: 10.5, color: OC.textSoft },
+  who: { flexDirection: 'row', alignItems: 'center', marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: OC.hairline },
+  whoAv: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  whoAvText: { fontFamily: OF.display, fontSize: 11, color: '#fff' },
+  whoName: { fontFamily: OF.display, fontSize: 12.5, color: OC.text },
+  whoRole: { fontFamily: OF.body, fontSize: 11, color: OC.textSoft },
+
+  fix: { marginHorizontal: 16, marginTop: 14, padding: 16 },
+  ba: { flexDirection: 'row', height: 104, borderRadius: 16, overflow: 'hidden', marginTop: 12 },
+  baHalf: { flex: 1, backgroundColor: '#DCE4E7' },
+  baTag: {
+    position: 'absolute',
+    bottom: 8,
+    fontFamily: OF.display,
+    fontSize: 9.5,
+    letterSpacing: 0.6,
+    color: '#fff',
+    backgroundColor: 'rgba(26,35,50,0.72)',
+    borderRadius: 999,
+    overflow: 'hidden',
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+  },
+  btns: { flexDirection: 'row', gap: 10, marginTop: 12 },
+  btn: { flex: 1, height: 44, borderRadius: OR.pill, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  btnGhost: { borderWidth: 1.5, borderColor: '#FBCFD6' },
+  btnText: { fontFamily: OF.display, fontSize: 14 },
+  smallBtn: { height: 36, paddingHorizontal: 14, borderRadius: OR.pill, alignItems: 'center', justifyContent: 'center', marginLeft: 8 },
+  btnGhostGrey: { borderWidth: 1.5, borderColor: OC.border },
+  smallBtnText: { fontFamily: OF.display, fontSize: 13 },
+
+  rowTitle: { ...OT.cardTitle, fontSize: 15, color: OC.text },
+  rowSub: { ...OT.meta, color: OC.textSoft, marginTop: 2 },
+
+  credit: { marginHorizontal: 16, padding: 16, flexDirection: 'row', alignItems: 'center' },
+  ringWrap: { width: 76, height: 76, alignItems: 'center', justifyContent: 'center' },
+  ringNum: { fontFamily: OF.display, fontSize: 16, lineHeight: 19, color: OC.text },
+  ringSub: { fontFamily: OF.body, fontSize: 9.5, color: OC.textSoft },
+  miniTag: {
+    fontFamily: OF.display,
+    fontSize: 11,
+    color: OC.primaryDark,
+    backgroundColor: '#EEF2F4',
+    borderRadius: 6,
+    overflow: 'hidden',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  next: { flexDirection: 'row', alignItems: 'center', padding: 12, paddingHorizontal: 14, borderRadius: OR.xl, borderWidth: 1, borderColor: '#DDE6F7' },
+  cal: { width: 44, height: 48, borderRadius: 12, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', ...shadowCard },
+  calMon: { fontFamily: OF.display, fontSize: 9, letterSpacing: 0.6, color: OC.error },
+  calDay: { fontFamily: OF.display, fontSize: 18, lineHeight: 21, color: OC.text },
+
+  room: { width: 236, overflow: 'hidden', padding: 0 },
+  ph: { height: 120, backgroundColor: '#DCE4E7', overflow: 'hidden' },
+  roomStat: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#fff',
+    borderRadius: OR.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  roomDot: { width: 7, height: 7, borderRadius: 4 },
+  roomStatText: { fontFamily: OF.display, fontSize: 11 },
+  seats: { position: 'absolute', bottom: 9, right: 10, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  seatsText: { fontFamily: OF.display, fontSize: 11, color: '#fff' },
+  roomName: { fontFamily: OF.display, fontSize: 14.5, lineHeight: 19, color: OC.text },
+  am: {
+    fontFamily: OF.display,
+    fontSize: 10,
+    color: OC.primaryDark,
+    backgroundColor: '#EEF2F4',
+    borderRadius: 6,
+    overflow: 'hidden',
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+  },
+  slots: { flexDirection: 'row', gap: 6, marginTop: 10 },
+  slot: { flex: 1, height: 30, borderRadius: 10, borderWidth: 1, borderColor: OC.border, alignItems: 'center', justifyContent: 'center' },
+  slotX: { backgroundColor: '#F1F5F9', borderColor: '#F1F5F9' },
+  slotText: { fontFamily: OF.display, fontSize: 11, color: OC.text },
+  slotTextX: { color: '#A3B0BD', textDecorationLine: 'line-through' },
+
+  vis: { marginHorizontal: 16, marginTop: 18, padding: 14, flexDirection: 'row', alignItems: 'center' },
+
+  roundBtnSm: { width: 36, height: 36, borderRadius: 18, backgroundColor: OC.bg, alignItems: 'center', justifyContent: 'center' },
   drawer: { width: '78%', maxWidth: 320, backgroundColor: OC.card, paddingHorizontal: 16 },
   drawerHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 },
   drawerItem: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 13, paddingHorizontal: 6, borderRadius: OR.md },
