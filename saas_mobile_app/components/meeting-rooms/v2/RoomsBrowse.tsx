@@ -41,6 +41,8 @@ export function RoomsBrowse({
   header,
   onBooked,
   bottomPad = 160,
+  openRoomId,
+  onOpenRoomHandled,
 }: {
   propertyId: string;
   credit?: MeetingRoomCredit | null;
@@ -48,6 +50,9 @@ export function RoomsBrowse({
   header?: React.ReactNode;
   onBooked?: () => void;
   bottomPad?: number;
+  /** Open this room's booking page straight away (dashboard room card tap). */
+  openRoomId?: string;
+  onOpenRoomHandled?: () => void;
 }) {
   const queryClient = useQueryClient();
   const [capacity, setCapacity] = useState(0);
@@ -69,6 +74,15 @@ export function RoomsBrowse({
     },
     { enabled: !!propertyId, staleTime: 60 * 1000 },
   );
+
+  // Dashboard "Today's availability" card → straight to that room's booking page (owner 2026-12-08).
+  useEffect(() => {
+    if (!openRoomId || !roomsQ.data) return;
+    const room = roomsQ.data.find((r) => r.id === openRoomId);
+    if (room) setOpen(room);
+    onOpenRoomHandled?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openRoomId, roomsQ.data]);
 
   // No keepPreviousData: another day's bookings must never make a booked slot look free.
   const todayQ = useServerQuery<{ bookings: any[] }>(

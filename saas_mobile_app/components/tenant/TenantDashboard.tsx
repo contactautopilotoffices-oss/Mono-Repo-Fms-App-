@@ -49,6 +49,7 @@ import {
   Clock,
   TriangleAlert,
   Pause,
+  Building2,
 } from 'lucide-react-native';
 import { useAuth } from '@/hooks/useAuth';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
@@ -409,6 +410,7 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
     { label: 'PPM calendar', route: 'ppm', icon: CalendarClock },
     { label: 'Visitors', route: 'tenant/visitors', icon: Users },
     { label: 'Community', route: 'tenant/communities', icon: MessagesSquare },
+    { label: 'My company', route: 'tenant/company', icon: Building2 },
     { label: 'Profile', route: 'profile', icon: UserRound },
     { label: 'Settings', route: 'settings', icon: Settings },
   ];
@@ -570,7 +572,7 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
             contentContainerStyle={{ paddingHorizontal: 16, gap: 12, paddingBottom: 4 }}
           >
             {data.rooms.map((r) => (
-              <RoomCard key={r.room.id} r={r} onPress={() => go('rooms')} />
+              <RoomCard key={r.room.id} r={r} onPress={() => go(`rooms?roomId=${r.room.id}`)} />
             ))}
           </ScrollView>
         </>

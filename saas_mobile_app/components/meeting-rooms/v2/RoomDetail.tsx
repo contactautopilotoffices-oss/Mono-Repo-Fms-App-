@@ -14,7 +14,7 @@
  *    warns before sending when the picked time needs more hours than are left;
  *  - tap the photo to see it full screen (web RoomCard showPhoto); all amenities are listed.
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, ScrollView, Modal, StatusBar, ActivityIndicator, TextInput, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -61,6 +61,7 @@ const amenityLabel = (a: string) => a.replace(/_/g, ' ').replace(/\b\w/g, (l) =>
 type Mode = 'slots' | 'custom';
 type Pick = { slotId: string; start: string; end: string; partial: boolean };
 
+const PAST_DAYS = 7;
 const DURATIONS = [30, 60, 90, 120, 180];
 const DAY_END = 23 * 60 + 59;
 const durLabel = (m: number) => hoursLabel(m / 60);
@@ -135,8 +136,11 @@ export function RoomDetail({
 }) {
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
-  const days = useMemo(() => Array.from({ length: 14 }, (_, i) => new Date(Date.now() + i * 86400000)), []);
-  const [dayIndex, setDayIndex] = useState(0);
+  // Owner 2026-12-08: past days can be looked at (what was booked), never booked. 7 days back, today, 13 ahead.
+  const days = useMemo(() => Array.from({ length: PAST_DAYS + 14 }, (_, i) => new Date(Date.now() + (i - PAST_DAYS) * 86400000)), []);
+  const [dayIndex, setDayIndex] = useState(PAST_DAYS);
+  const dayStripRef = useRef<{ scrollTo: (o: { x: number; animated?: boolean }) => void } | null>(null);
+  const todayX = useRef(0);
   const [mode, setMode] = useState<Mode>(slots.length ? 'slots' : 'custom');
   const [slotPick, setSlotPick] = useState<Pick | null>(null);
   const [cStart, setCStart] = useState(9 * 60);
@@ -153,7 +157,8 @@ export function RoomDetail({
 
   const date = days[dayIndex];
   const dateStr = formatLocalDate(date);
-  const isToday = dayIndex === 0;
+  const isToday = dayIndex === PAST_DAYS;
+  const isPastDay = dayIndex < PAST_DAYS;
   const now = new Date();
   const nowMins = now.getHours() * 60 + now.getMinutes();
 
@@ -206,11 +211,22 @@ export function RoomDetail({
   );
   const companies = (companiesQ.data as { id: string; name: string }[] | undefined) ?? [];
 
-  const states = useMemo(() => slots.map((sl) => [sl, slotAvailability(sl, roomBookings, isToday, nowMins)] as [MeetingRoomSlot, SlotState]), [slots, roomBookings, isToday, nowMins]);
+  const states = useMemo(
+    () =>
+      slots.map(
+        (sl) => [sl, isPastDay ? ({ type: 'PAST' } as SlotState) : slotAvailability(sl, roomBookings, isToday, nowMins)] as [MeetingRoomSlot, SlotState],
+      ),
+    [slots, roomBookings, isToday, isPastDay, nowMins],
+  );
 
-  const customErr = customTimeError(cStart, cEnd, roomBookings, isToday, nowMins);
-  const pick: Pick | null =
-    mode === 'custom' ? (customErr ? null : { slotId: 'custom', start: toTime(cStart), end: toTime(cEnd), partial: false }) : slotPick;
+  const customErr = isPastDay ? 'This day has passed.' : customTimeError(cStart, cEnd, roomBookings, isToday, nowMins);
+  const pick: Pick | null = isPastDay
+    ? null
+    : mode === 'custom'
+      ? customErr
+        ? null
+        : { slotId: 'custom', start: toTime(cStart), end: toTime(cEnd), partial: false }
+      : slotPick;
 
   // Web live conflict detection: someone else booked the picked slot while this screen was open.
   const pickClash = !!pick && !booking && clashes(pick.start, pick.end, roomBookings);
@@ -237,7 +253,7 @@ export function RoomDetail({
     setConfirmOpen(false);
     setPhotoOpen(false);
     resetForm();
-    setDayIndex(0);
+    setDayIndex(PAST_DAYS);
     onClose();
   };
 
@@ -272,7 +288,7 @@ export function RoomDetail({
       toast.success('Booking confirmed', `${room.name}, ${dayWord}, ${range}`);
       setConfirmOpen(false);
       resetForm();
-      setDayIndex(0);
+      setDayIndex(PAST_DAYS);
       onClose();
     } catch (e: any) {
       setError(e?.message || 'Could not book this room.');
@@ -320,7 +336,7 @@ export function RoomDetail({
             </View>
             <View style={{ flex: 1 }} />
             <View style={st.chip}>
-              <Text style={st.chipText}>{todayLabel}</Text>
+              <Text style={st.chipText}>{isToday ? todayLabel : isPastDay ? `${dayWord} · past` : dayWord}</Text>
             </View>
             <Text style={st.title} numberOfLines={2}>
               {room.name}
@@ -340,24 +356,42 @@ export function RoomDetail({
             </ScrollView>
           ) : null}
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingVertical: 14, gap: 8 }}>
+          <ScrollView
+            ref={dayStripRef as any}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ paddingHorizontal: 20, paddingVertical: 14, gap: 8 }}
+          >
             {days.map((d, i) => {
               const on = i === dayIndex;
+              const past = i < PAST_DAYS;
               return (
                 <Pressable
                   key={i}
+                  onLayout={
+                    i === PAST_DAYS
+                      ? (e) => {
+                          // Open on today, with yesterday just peeking in on the left so past days are discoverable.
+                          if (todayX.current) return;
+                          todayX.current = e.nativeEvent.layout.x;
+                          dayStripRef.current?.scrollTo({ x: Math.max(0, e.nativeEvent.layout.x - 70), animated: false });
+                        }
+                      : undefined
+                  }
                   onPress={() => {
                     if (!on) haptics.select();
                     setDayIndex(i);
                     setSlotPick(null);
                     setNotice('');
                   }}
-                  style={[st.day, on && st.dayOn]}
+                  style={[st.day, past && st.dayPast, on && st.dayOn]}
                   accessibilityRole="button"
                   accessibilityState={{ selected: on }}
+                  accessibilityLabel={`${d.toDateString()}${past ? ', past, view only' : ''}`}
                 >
-                  <Text style={[st.dayText, on && { color: '#fff' }]}>
-                    {i === 0 ? 'Today' : d.toLocaleDateString('en-US', { weekday: 'short' })} {d.getDate()}
+                  <Text style={[st.dayText, past && { color: OC.textSoft }, on && { color: '#fff' }]}>
+                    {i === PAST_DAYS ? 'Today' : i === PAST_DAYS - 1 ? 'Yesterday' : d.toLocaleDateString('en-US', { weekday: 'short' })}{' '}
+                    {i === PAST_DAYS - 1 ? '' : d.getDate()}
                   </Text>
                 </Pressable>
               );
@@ -366,9 +400,15 @@ export function RoomDetail({
 
           <View style={{ paddingHorizontal: 20 }}>
             <View style={st.sectionRow}>
-              <Text style={st.section}>PICK A TIME</Text>
+              <Text style={st.section}>{isPastDay ? 'THIS DAY HAS PASSED' : 'PICK A TIME'}</Text>
             </View>
-            {slots.length ? (
+            {isPastDay ? (
+              <View style={st.pastBanner}>
+                <Clock size={16} color={OC.textMuted} />
+                <Text style={st.pastBannerText}>You can see what was booked on {dayWord}, but past days can't be booked.</Text>
+              </View>
+            ) : null}
+            {slots.length && !isPastDay ? (
               <View style={{ marginBottom: 14 }}>
                 <Segmented
                   options={[
@@ -388,12 +428,26 @@ export function RoomDetail({
               <View style={{ paddingVertical: 40, alignItems: 'center' }}>
                 <ActivityIndicator color={OC.primary} />
               </View>
-            ) : mode === 'slots' ? (
+            ) : isPastDay ? null : mode === 'slots' ? (
               <View style={st.grid}>
                 {states.map(([sl, a]) => {
-                  const disabled = a.type === 'BOOKED' || a.type === 'PAST';
+                  const passed = a.type === 'PAST';
+                  const disabled = a.type === 'BOOKED' || passed;
                   const on = slotPick?.slotId === sl.id;
                   const partial = a.type === 'PARTIAL';
+                  if (passed) {
+                    // Owner 2026-12-08: a time that has gone by shows blank and can't be picked.
+                    return (
+                      <View
+                        key={sl.id}
+                        style={[st.slot, st.slotPassed]}
+                        accessibilityLabel={`${time12(sl.start_time)}, time has passed`}
+                        accessible
+                      >
+                        <Text style={st.slotPassedText}>{time12(sl.start_time, false)}</Text>
+                      </View>
+                    );
+                  }
                   return (
                     <Pressable
                       key={sl.id}
@@ -411,7 +465,7 @@ export function RoomDetail({
                     >
                       <Text style={[st.slotTime, disabled && st.slotTimeOff, on && { color: '#fff' }]}>{time12(sl.start_time, false)}</Text>
                       <Text style={[st.slotAmPm, disabled && st.slotTimeOff, on && { color: 'rgba(255,255,255,0.75)' }]}>
-                        {partial ? 'partly free' : toMins(sl.start_time) >= 720 ? 'PM' : 'AM'}
+                        {partial ? 'partly free' : a.type === 'BOOKED' ? 'booked' : toMins(sl.start_time) >= 720 ? 'PM' : 'AM'}
                       </Text>
                       {partial && !on ? <View style={st.partialDot} /> : null}
                     </Pressable>
@@ -464,7 +518,7 @@ export function RoomDetail({
               </View>
             )}
 
-            {!loadingDay && mode === 'slots' && slots.length === 0 ? (
+            {!loadingDay && !isPastDay && mode === 'slots' && slots.length === 0 ? (
               <EmptyState icon={CalendarClock} title="No time slots yet" sub="Use Custom time to book." />
             ) : null}
 
@@ -482,7 +536,7 @@ export function RoomDetail({
                     ))}
                   </View>
                 ) : (
-                  <Text style={st.bookedNone}>Nothing booked yet. Every time is free.</Text>
+                  <Text style={st.bookedNone}>{isPastDay ? 'Nothing was booked that day.' : 'Nothing booked yet. Every time is free.'}</Text>
                 )}
               </View>
             ) : null}
@@ -491,7 +545,7 @@ export function RoomDetail({
             {mode === 'slots' && slotPick?.partial ? (
               <Text style={st.hint}>Only {time12(slotPick.start, false)} to {time12(slotPick.end)} is free in this slot. That is what will be booked.</Text>
             ) : null}
-            {credit ? (
+            {credit && !isPastDay ? (
               <Text style={[st.hint, short && { color: OC.errorText }]}>
                 {short
                   ? `This needs ${hoursLabel(hours)} but only ${hoursLabel(remaining ?? 0)} of credits are left. Pick a shorter time or request a refill.`
@@ -513,7 +567,13 @@ export function RoomDetail({
             accessibilityRole="button"
           >
             <Text style={st.barText} numberOfLines={1}>
-              {pick ? `Book ${range}${credit ? ` · ${hoursLabel(hours)} credit` : ''}` : mode === 'custom' ? 'Pick a free time' : 'Pick a time'}
+              {isPastDay
+                ? 'Past days can\'t be booked'
+                : pick
+                  ? `Book ${range}${credit ? ` · ${hoursLabel(hours)} credit` : ''}`
+                  : mode === 'custom'
+                    ? 'Pick a free time'
+                    : 'Pick a time'}
             </Text>
           </Pressable>
         </View>
@@ -617,12 +677,17 @@ const st = StyleSheet.create({
   amenityText: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted },
   day: { height: 40, paddingHorizontal: 16, borderRadius: 999, backgroundColor: '#fff', borderWidth: 1, borderColor: OC.border, justifyContent: 'center' },
   dayOn: { backgroundColor: OC.navy, borderColor: OC.navy },
+  dayPast: { backgroundColor: '#F3F6F7', borderStyle: 'dashed' },
+  pastBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#fff', borderRadius: 16, padding: 14, borderWidth: 1, borderColor: OC.border },
+  pastBannerText: { flex: 1, fontFamily: OF.body, fontSize: 13, color: OC.textMuted, lineHeight: 18 },
   dayText: { fontFamily: OF.display, fontSize: 14, color: OC.text },
   sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   section: { fontFamily: OF.display, fontSize: 13, letterSpacing: 1.4, color: OC.textSoft, marginBottom: 12, marginLeft: 4 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   slot: { width: '23.5%', height: 58, borderRadius: 16, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', ...shadowCard },
   slotOff: { backgroundColor: '#EEF1F3', shadowOpacity: 0, elevation: 0 },
+  slotPassed: { backgroundColor: 'transparent', shadowOpacity: 0, elevation: 0, borderWidth: 1, borderStyle: 'dashed', borderColor: '#D5DEE3' },
+  slotPassedText: { fontFamily: OF.body, fontSize: 13, color: '#C4CED5' },
   slotOn: { backgroundColor: OC.navy },
   slotTime: { fontFamily: OF.display, fontSize: 16, color: OC.text },
   slotTimeOff: { color: '#B6C2CC', textDecorationLine: 'line-through' },

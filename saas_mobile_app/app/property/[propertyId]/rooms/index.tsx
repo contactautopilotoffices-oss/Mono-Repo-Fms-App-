@@ -93,9 +93,10 @@ import { format, addDays } from 'date-fns';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { queryKeys } from '@/utils/queryKeys';
 import { LightThemeScope } from '@/context/ThemeContext';
-import { FilterChip } from '@/components/ops/primitives';
+import { FilterChip, Segmented } from '@/components/ops/primitives';
 import { OC, OF, shadowCard } from '@/components/ops/theme';
 import { RoomsBrowse } from '@/components/meeting-rooms/v2/RoomsBrowse';
+import { MyBookingCard, RefillCard } from '@/components/meeting-rooms/v2/BookingCards';
 import { CreditsCard } from '@/components/meeting-rooms/v2/CreditsCard';
 import { time12, hoursBetween, hoursLabel } from '@/components/meeting-rooms/v2/slotRules';
 import { createClient } from '@/utils/supabase/client';
@@ -429,7 +430,7 @@ export default function RoomsRoute() {
 }
 
 function RoomsScreen() {
-  const { propertyId } = useGlobalSearchParams<{ propertyId: string }>();
+  const { propertyId, roomId: openRoomId } = useGlobalSearchParams<{ propertyId: string; roomId?: string }>();
   const router = useRouter();
   const moduleBack = useModuleBack();
   const { theme } = useTheme();
@@ -447,6 +448,8 @@ function RoomsScreen() {
   const [activeTab, setActiveTab] = useState<'rooms' | 'manage' | 'bookings' | 'refills' | 'all-bookings' | 'revenue'>('rooms');
   // My Bookings search (web TenantRoomBooking bookingSearchQuery)
   const [bookingSearch, setBookingSearch] = useState('');
+  // My bookings: Upcoming first (soonest on top), History = done or cancelled (latest on top).
+  const [bookingWhen, setBookingWhen] = useState<'upcoming' | 'history'>('upcoming');
   // Manage tab (web AdminRoomManager): search by name / location, filter by status.
   const [manageSearch, setManageSearch] = useState('');
   const [manageStatus, setManageStatus] = useState<'all' | 'active' | 'inactive'>('all');
@@ -487,6 +490,11 @@ function RoomsScreen() {
       cancelled = true;
     };
   }, [membership?.org_id, membership?.org_role, propertyId]);
+
+  // A room tapped on the dashboard opens on the Rooms tab, straight into that room's booking page.
+  useEffect(() => {
+    if (openRoomId) setActiveTab('rooms');
+  }, [openRoomId]);
 
   const selectBookingProperty = (id: string) => {
     setBookingPropertyId(id);
@@ -648,8 +656,18 @@ function RoomsScreen() {
 
   // ── Refill requests (web TenantRoomBooking): tenants ask for more hours and see their requests ──
   const showRefills = !isAdmin && !creditFree;
-  const [myRequests, setMyRequests] = useState<RefillRequest[]>([]);
-  const [isLoadingRequests, setIsLoadingRequests] = useState(false);
+  // Cache-first (persisted 'meeting-rooms' root): reopening the tab paints the last list at once.
+  const refillsQ = useServerQuery<RefillRequest[]>(
+    ['meeting-rooms', String(activePropertyId), 'refills'],
+    async () => {
+      const res = await getRefillRequestsApi(activePropertyId as string);
+      if (res.error) throw new Error(res.error);
+      return res.requests ?? [];
+    },
+    { enabled: !!activePropertyId && showRefills && activeTab === 'refills', staleTime: 30 * 1000 },
+  );
+  const myRequests = refillsQ.data ?? [];
+  const [refillsPulling, setRefillsPulling] = useState(false);
   const [refillOpen, setRefillOpen] = useState(false);
   const [refillReason, setRefillReason] = useState('');
   const [refillSending, setRefillSending] = useState(false);
@@ -658,20 +676,16 @@ function RoomsScreen() {
 
   const fetchMyRequests = useCallback(async () => {
     if (!activePropertyId) return;
-    setIsLoadingRequests(true);
+    await refillsQ.refetch();
+  }, [activePropertyId, refillsQ]);
+  const pullRefills = async () => {
+    setRefillsPulling(true);
     try {
-      const res = await getRefillRequestsApi(activePropertyId);
-      setMyRequests(res.requests ?? []);
-    } catch (e) {
-      console.error('[Rooms] refill requests error:', e);
+      await refillsQ.refetch();
     } finally {
-      setIsLoadingRequests(false);
+      setRefillsPulling(false);
     }
-  }, [activePropertyId]);
-
-  useEffect(() => {
-    if (activeTab === 'refills') fetchMyRequests();
-  }, [activeTab, fetchMyRequests]);
+  };
 
   useEffect(() => {
     if (!showRefills && activeTab === 'refills') setActiveTab('rooms');
@@ -720,14 +734,19 @@ function RoomsScreen() {
   const displayedBookings = useMemo(() => {
     const list = data?.bookings ?? [];
     if (activeTab === 'all-bookings' && canViewAll) return list;
-    const mine = list.filter((b) => b.user_id === user?.id);
+    const isHistory = (b: any) => b.status === 'cancelled' || b.status === 'rejected' || isBookingPast(b.booking_date, b.end_time || b.start_time);
+    const key = (b: any) => `${String(b.booking_date).split('T')[0]} ${b.start_time}`;
+    const mine = list
+      .filter((b) => b.user_id === user?.id)
+      .filter((b) => (bookingWhen === 'history' ? isHistory(b) : !isHistory(b)))
+      .sort((a, b) => (bookingWhen === 'history' ? key(b).localeCompare(key(a)) : key(a).localeCompare(key(b))));
     const q = bookingSearch.trim().toLowerCase();
     if (!q) return mine;
     return mine.filter((b) =>
       [b.meeting_room?.name, b.meeting_room?.location, b.booking_date, b.start_time, b.end_time, b.status, b.attendee_email, b.comment, b.title]
         .some((v) => v != null && String(v).toLowerCase().includes(q))
     );
-  }, [data?.bookings, activeTab, user?.id, canViewAll, bookingSearch]);
+  }, [data?.bookings, activeTab, user?.id, canViewAll, bookingSearch, bookingWhen]);
 
   async function handleCancelBooking(bookingId: string) {
     try {
@@ -849,6 +868,8 @@ function RoomsScreen() {
             credit={!isAdmin && !creditFree ? credit : null}
             canViewAll={canViewAll}
             onBooked={refetch}
+            openRoomId={openRoomId ? String(openRoomId) : undefined}
+            onOpenRoomHandled={() => router.setParams({ roomId: undefined } as any)}
             bottomPad={Math.max(insets.bottom, 12) + 160}
             header={!isAdmin && !creditFree && credit ? <CreditsCard credit={credit} onRefill={openRefill} /> : null}
           />
@@ -952,8 +973,8 @@ function RoomsScreen() {
           keyExtractor={(r) => r.id}
           style={{ flex: 1 }}
           contentContainerStyle={[styles.listContent, { paddingBottom: Math.max(insets.bottom, 12) + 160 }]}
-          refreshing={isLoadingRequests}
-          onRefresh={fetchMyRequests}
+          refreshing={refillsPulling}
+          onRefresh={pullRefills}
           ListHeaderComponent={
             credit && Number(credit.remaining_hours) < Number(credit.monthly_hours) * 0.5 ? (
               <TouchableOpacity style={styles.newRefillBtn} onPress={openRefill}>
@@ -962,34 +983,11 @@ function RoomsScreen() {
               </TouchableOpacity>
             ) : null
           }
-          renderItem={({ item: req }) => {
-            const tone = REFILL_STATUS_COLORS[req.status] || '#94A3B8';
-            return (
-              <View style={styles.bookingCard}>
-                <View style={styles.cardContent}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.cardMetaText}>
-                        {new Date(req.created_at).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
-                      </Text>
-                      {req.reason ? <Text style={[styles.cardMetaText, { color: colors.text, marginTop: 4, fontStyle: 'italic' }]}>"{req.reason}"</Text> : null}
-                    </View>
-                    <View style={[styles.amenityChip, { backgroundColor: `${tone}26`, borderColor: `${tone}4D`, margin: 0 }]}>
-                      <Text style={[styles.amenityText, { color: readableTone(tone, isDark), textTransform: 'uppercase' }]}>{req.status}</Text>
-                    </View>
-                  </View>
-                  {req.admin_note ? <Text style={[styles.cardMetaText, { marginTop: 6 }]}>Admin: "{req.admin_note}"</Text> : null}
-                  {req.reviewed_at ? (
-                    <Text style={[styles.cardMetaText, { marginTop: 4, fontSize: 10 }]}>
-                      Reviewed {new Date(req.reviewed_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-                    </Text>
-                  ) : null}
-                </View>
-              </View>
-            );
-          }}
+          renderItem={({ item: req }) => <RefillCard req={req} />}
           ListEmptyComponent={
-            isLoadingRequests ? null : (
+            refillsQ.isLoading && !refillsQ.data ? (
+              <SkeletonLoader type="list" count={3} />
+            ) : (
               <View style={styles.emptyState}>
                 <Zap size={48} color={colors.textTertiary} />
                 <Text style={styles.emptyTitle}>No refill requests yet</Text>
@@ -1008,6 +1006,17 @@ function RoomsScreen() {
           refreshControl={<RefreshControl refreshing={bookingsRefreshing} onRefresh={onBookingsRefresh} tintColor={colors.primary} />}
           keyboardShouldPersistTaps="handled"
           ListHeaderComponent={
+            <View>
+            <View style={{ marginBottom: 12 }}>
+              <Segmented
+                options={[
+                  { key: 'upcoming', label: 'Upcoming' },
+                  { key: 'history', label: 'History' },
+                ]}
+                value={bookingWhen}
+                onChange={(v) => setBookingWhen(v as 'upcoming' | 'history')}
+              />
+            </View>
             <View style={styles.searchBox}>
               <Search size={16} color={colors.textSecondary} />
               <TextInput
@@ -1026,84 +1035,36 @@ function RoomsScreen() {
                 </TouchableOpacity>
               ) : null}
             </View>
-          }
-          renderItem={({ item }) => (
-            <View style={styles.bookingCard}>
-              <View style={styles.cardContent}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.cardName}>{item.meeting_room?.name || 'Room'}</Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
-                      <CalendarDays size={12} color="#708F96" />
-                      <Text style={[styles.cardMetaText, { flexShrink: 1 }]}>
-                        {bookingDay(item.booking_date)} · {time12(item.start_time, false)} to {time12(item.end_time)}
-                        {item.start_time && item.end_time ? ` · ${hoursLabel(hoursBetween(item.start_time, item.end_time))}` : ''}
-                      </Text>
-                    </View>
-                    {item.meeting_room?.location ? (
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
-                        <MapPin size={12} color="#708F96" />
-                        <Text style={[styles.cardMetaText, { flexShrink: 1 }]} numberOfLines={1}>{item.meeting_room.location}</Text>
-                      </View>
-                    ) : null}
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
-                      <Users size={12} color="#708F96" />
-                      <Text style={styles.cardMetaText}>{item.tenant?.full_name || 'Tenant'}</Text>
-                    </View>
-                    {item.attendee_email ? (
-                      <Text style={[styles.cardMetaText, { marginTop: 4 }]} numberOfLines={1}>
-                        Invited: {item.attendee_email}
-                      </Text>
-                    ) : null}
-                    {item.comment ? (
-                      <Text style={[styles.cardMetaText, { marginTop: 4, color: colors.textSecondary }]} numberOfLines={2}>
-                        Comment: {item.comment}
-                      </Text>
-                    ) : null}
-                    {item.created_at ? (
-                      <Text style={[styles.cardMetaText, { marginTop: 6, fontSize: 11, color: OC.textSoft }]}>
-                        Booked {new Date(item.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}
-                      </Text>
-                    ) : null}
-                  </View>
-                  {(() => {
-                    const isPast = isBookingPast(item.booking_date, item.start_time);
-                    const isCancelled = item.status === 'cancelled';
-                    const tone = isCancelled ? '#EF4444' : isPast ? '#94A3B8' : item.status === 'confirmed' ? '#10B981' : '#FF9F0A';
-                    return (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <View style={[styles.amenityChip, {
-                      backgroundColor: `${tone}26`,
-                      borderColor: `${tone}4D`,
-                      margin: 0,
-                    }]}>
-                      <Text style={[styles.amenityText, { color: readableTone(tone, isDark) }]}>
-                        {isCancelled ? 'Cancelled' : isPast ? 'Past' : item.status || 'Confirmed'}
-                      </Text>
-                    </View>
-                    {(canViewAll || item.user_id === user?.id) && item.status === 'confirmed' && !isPast && (
-                      <TouchableOpacity onPress={() => Alert.alert(
-                        'Cancel booking',
-                        `${item.meeting_room?.name || 'Room'}, ${bookingDay(item.booking_date)}, ${time12(item.start_time, false)} to ${time12(item.end_time)}.${creditFree ? '' : ' The credit hours are refunded.'}`,
-                        [
-                        { text: 'Keep it', style: 'cancel' },
-                        { text: 'Cancel booking', style: 'destructive', onPress: () => handleCancelBooking(item.id) },
-                      ])} style={{ padding: 8 }} hitSlop={8} accessibilityLabel="Cancel booking">
-                        <Trash2 size={16} color="#EF4444" />
-                      </TouchableOpacity>
-                    )}
-                  </View>
-                    );
-                  })()}
-                </View>
-              </View>
             </View>
-          )}
+          }
+          renderItem={({ item }) => {
+            const started = isBookingPast(item.booking_date, item.start_time);
+            const canCancel = (canViewAll || item.user_id === user?.id) && item.status === 'confirmed' && !started;
+            return (
+              <MyBookingCard
+                item={item}
+                isPast={isBookingPast(item.booking_date, item.end_time || item.start_time)}
+                canCancel={canCancel}
+                onCancel={() =>
+                  Alert.alert(
+                    'Cancel this booking?',
+                    `${item.meeting_room?.name || 'Room'}, ${bookingDay(item.booking_date)}, ${time12(item.start_time, false)} to ${time12(item.end_time)}.${creditFree ? '' : ' The credit hours are refunded.'}`,
+                    [
+                      { text: 'Keep it', style: 'cancel' },
+                      { text: 'Cancel booking', style: 'destructive', onPress: () => handleCancelBooking(item.id) },
+                    ],
+                  )
+                }
+              />
+            );
+          }}
           ListEmptyComponent={
             <View style={styles.emptyState}>
               <Armchair size={48} color={colors.textTertiary} />
-              <Text style={styles.emptyTitle}>No Bookings</Text>
-              <Text style={styles.emptySubtitle}>{bookingSearch.trim() ? 'No bookings match your search.' : 'No bookings found.'}</Text>
+              <Text style={styles.emptyTitle}>{bookingWhen === 'upcoming' ? 'No upcoming bookings' : 'No past bookings'}</Text>
+              <Text style={styles.emptySubtitle}>
+                {bookingSearch.trim() ? 'No bookings match your search.' : bookingWhen === 'upcoming' ? 'Book a room from the Rooms tab.' : 'Bookings you had will show here.'}
+              </Text>
             </View>
           }
         />
