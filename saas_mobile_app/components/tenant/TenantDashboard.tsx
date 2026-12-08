@@ -30,6 +30,7 @@ import {
   Menu,
   ChevronRight,
   ChevronDown,
+  CloudOff,
   MapPin,
   Camera,
   CalendarDays,
@@ -116,6 +117,8 @@ type HomeData = {
   roomsFreeNow: number;
   visitorsToday: number;
   visitorsWaiting: number;
+  /** False until one load has the ticket numbers; the layout never switches to rooms-first on a guess. */
+  ticketsKnown: boolean;
 };
 
 const CLOSED_STATES = ['resolved', 'closed', 'pending_validation'];
@@ -254,9 +257,17 @@ async function loadHome(propertyId: string, userId: string, hostName: string, pr
   ]);
 
   const val = <T,>(r: PromiseSettledResult<T>) => (r.status === 'fulfilled' ? r.value : null);
+  // A call "worked" only if it resolved without an error. A failed call must never read as "nothing":
+  // on the phone a dropped request showed "No open tickets" and flipped the page to rooms-first.
+  const ok = (r: PromiseSettledResult<any>) => r.status === 'fulfilled' && !r.value?.error && r.value?.success !== false;
 
-  // A failed credits call keeps the last good numbers instead of showing a different row or "no credits".
-  const creditFailed = creditRes.status === 'rejected' || !!val(creditRes)?.error;
+  const ticketsOk = ok(openRes) && ok(activeRes) && ok(checkRes);
+  const roomsOk = ok(roomsRes) && ok(todayRes) && ok(slotsRes);
+  const bookingsOk = ok(bookingRes);
+  const creditOk = ok(creditRes);
+  const visitorsOk = ok(visitorRes) && (val(visitorRes) as any)?.success === true;
+  if (!prev && !ticketsOk && !roomsOk) throw new Error("Couldn't load your home. Check the connection and pull to refresh.");
+
   const credit = val(creditRes)?.credit;
   const mine = (val(bookingRes)?.bookings ?? [])
     .filter((b) => b.user_id === userId && !['cancelled', 'rejected'].includes(String(b.status)))
@@ -279,27 +290,32 @@ async function loadHome(propertyId: string, userId: string, hostName: string, pr
   const rank = { free: 0, partial: 1, busy: 2, full: 3 } as const;
   rooms.sort((a, b) => rank[a.status.tone] - rank[b.status.tone]);
 
-  const v = val(visitorRes) as any;
-  const visitors: any[] = v?.success ? v.data?.visitors ?? [] : [];
+  const visitors: any[] = visitorsOk ? (val(visitorRes) as any).data?.visitors ?? [] : [];
 
   return {
-    open: Number(val(openRes)?.count ?? 0),
-    closed: Number(val(closedRes)?.count ?? 0),
-    active: (val(activeRes)?.data as HomeTicket[]) ?? [],
-    toCheck: (val(checkRes)?.data as HomeTicket[]) ?? [],
-    credit: creditFailed
+    // Ticket numbers move together, so the page layout (tickets-first vs rooms-first) never comes from half a load.
+    open: ticketsOk ? Number(val(openRes)?.count ?? 0) : prev?.open ?? 0,
+    active: ticketsOk ? ((val(activeRes)?.data as HomeTicket[]) ?? []) : prev?.active ?? [],
+    toCheck: ticketsOk ? ((val(checkRes)?.data as HomeTicket[]) ?? []) : prev?.toCheck ?? [],
+    closed: ok(closedRes) ? Number(val(closedRes)?.count ?? 0) : prev?.closed ?? 0,
+    credit: !creditOk
       ? prev?.credit ?? null
       : credit
         ? { remaining: Number(credit.remaining_hours) || 0, monthly: Number(credit.monthly_hours) || 0, resetsAt: credit.next_reset_at }
         : null,
-    upcomingBookings: mine.length,
-    nextBooking: nb
-      ? { date: nb.booking_date, start: nb.start_time, end: nb.end_time, room: nb.meeting_room?.name || 'Meeting room', location: nb.meeting_room?.location }
-      : null,
-    rooms: rooms.slice(0, 8),
-    roomsFreeNow: rooms.filter((r) => r.status.tone === 'free' || r.status.tone === 'partial').length,
-    visitorsToday: visitors.length,
-    visitorsWaiting: visitors.filter((x) => (x.approval_status || 'pending') === 'pending' && x.status !== 'checked_out').length,
+    upcomingBookings: bookingsOk ? mine.length : prev?.upcomingBookings ?? 0,
+    nextBooking: !bookingsOk
+      ? prev?.nextBooking ?? null
+      : nb
+        ? { date: nb.booking_date, start: nb.start_time, end: nb.end_time, room: nb.meeting_room?.name || 'Meeting room', location: nb.meeting_room?.location }
+        : null,
+    rooms: roomsOk ? rooms.slice(0, 8) : prev?.rooms ?? [],
+    roomsFreeNow: roomsOk ? rooms.filter((r) => r.status.tone === 'free' || r.status.tone === 'partial').length : prev?.roomsFreeNow ?? 0,
+    visitorsToday: visitorsOk ? visitors.length : prev?.visitorsToday ?? 0,
+    visitorsWaiting: visitorsOk
+      ? visitors.filter((x) => (x.approval_status || 'pending') === 'pending' && x.status !== 'checked_out').length
+      : prev?.visitorsWaiting ?? 0,
+    ticketsKnown: ticketsOk || !!prev?.ticketsKnown,
   };
 }
 
@@ -361,7 +377,7 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
   ).replace(/[\s,]+$/, '');
   const canSwitch = !!isSuperTenant && (superTenantProperties?.length ?? 0) > 1;
 
-  const { data, isLoading, refetch } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['tenant_home', selectedPropertyId, user?.id],
     queryFn: () =>
       loadHome(selectedPropertyId, user!.id, fullName, queryClient.getQueryData(['tenant_home', selectedPropertyId, user?.id]) as HomeData | undefined),
@@ -381,7 +397,7 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
   const loadingFirst = isLoading && !data;
   const ticketList = tab === 'check' ? data?.toCheck ?? [] : data?.active ?? [];
   const hasTickets = !!data && (data.open > 0 || data.toCheck.length > 0);
-  const roomsFirst = !!data && !hasTickets;
+  const roomsFirst = !!data && data.ticketsKnown && !hasTickets;
   const credit = data?.credit;
   const creditPct = credit && credit.monthly > 0 ? Math.max(0, Math.min(100, (credit.remaining / credit.monthly) * 100)) : 0;
   const ticketW = ticketList.length === 1 ? width - 32 : Math.min(300, width - 64);
@@ -657,7 +673,19 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
           </ScrollView>
         ) : null}
 
-        {roomsFirst ? [roomsSection, ticketsSection] : [ticketsSection, roomsSection]}
+        {!data && isError ? (
+          <OCard style={[s.row, { margin: 16, marginTop: 22, padding: 16 }]} onPress={() => refetch()}>
+            <IconChip icon={CloudOff} tint="amber" size={40} />
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={s.rowTitle}>Couldn't load your home</Text>
+              <Text style={s.rowSub}>{(error as Error)?.message || 'Check the connection.'} Tap to try again.</Text>
+            </View>
+          </OCard>
+        ) : roomsFirst ? (
+          [roomsSection, ticketsSection]
+        ) : (
+          [ticketsSection, roomsSection]
+        )}
 
         {/* Visitors */}
         {data ? (
