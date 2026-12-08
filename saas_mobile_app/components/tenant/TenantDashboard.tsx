@@ -66,6 +66,9 @@ import {
 } from '@/services/meetingRoomService';
 import { slotAvailability, roomTodayStatus, toMins, time12 as slotTime12 } from '@/components/meeting-rooms/v2/slotRules';
 import { RoomArt } from '@/components/meeting-rooms/v2/RoomArt';
+import { RoomDetail } from '@/components/meeting-rooms/v2/RoomDetail';
+import { SLOTS_KEY } from '@/components/meeting-rooms/v2/RoomsBrowse';
+import { useServerQuery } from '@/hooks/useServerQuery';
 import { vmsService } from '@/services/vmsService';
 import { TicketCreateModal } from '../tickets/TicketCreateModal';
 import NotificationModal from '@/components/notifications/NotificationModal';
@@ -364,6 +367,9 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
   const [showDrawer, setShowDrawer] = useState(false);
   const [showSignOut, setShowSignOut] = useState(false);
   const [tab, setTab] = useState<'active' | 'check'>('active');
+  // Owner 2026-12-08: a room tapped on the dashboard opens its booking page right here (no Rooms page in between);
+  // closing it comes back to the dashboard.
+  const [openRoom, setOpenRoom] = useState<RoomToday | null>(null);
 
   const { properties: superTenantProperties } = useSuperTenantProperties(isSuperTenant ? user?.id : undefined);
 
@@ -387,6 +393,12 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
   const { refreshing, onRefresh } = usePullToRefresh(refetch);
 
   const go = (route: string) => router.push(`/property/${selectedPropertyId}/${route}` as any);
+  // Same cache entry as the rooms screen (persisted), so the booking page has its slots at once.
+  const { data: roomSlots = [] } = useServerQuery<MeetingRoomSlot[]>(SLOTS_KEY as unknown as string[], async () => {
+    const res = await getMeetingRoomSlotsApi();
+    if (res.error) throw new Error(res.error);
+    return res.slots ?? [];
+  });
   const openTicket = (id: string) => router.push(`/property/${selectedPropertyId}/tickets/${id}` as any);
 
   const greeting = useMemo(() => {
@@ -572,7 +584,7 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
             contentContainerStyle={{ paddingHorizontal: 16, gap: 12, paddingBottom: 4 }}
           >
             {data.rooms.map((r) => (
-              <RoomCard key={r.room.id} r={r} onPress={() => go(`rooms?roomId=${r.room.id}`)} />
+              <RoomCard key={r.room.id} r={r} onPress={() => setOpenRoom(r)} />
             ))}
           </ScrollView>
         </>
@@ -721,6 +733,17 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
           setShowTicketModal(false);
           refetch();
         }}
+      />
+      <RoomDetail
+        room={openRoom?.room ?? null}
+        visible={!!openRoom}
+        onClose={() => setOpenRoom(null)}
+        propertyId={selectedPropertyId}
+        slots={roomSlots}
+        credit={credit ? ({ remaining_hours: credit.remaining, monthly_hours: credit.monthly } as any) : null}
+        canViewAll={false}
+        todayLabel={openRoom?.status.label ?? 'Available now'}
+        onBooked={() => refetch()}
       />
       <NotificationModal visible={showNotifications} onClose={() => setShowNotifications(false)} propertyId={selectedPropertyId} role="tenant" />
       <SignOutModal visible={showSignOut} onClose={() => setShowSignOut(false)} onSignOut={signOut} />

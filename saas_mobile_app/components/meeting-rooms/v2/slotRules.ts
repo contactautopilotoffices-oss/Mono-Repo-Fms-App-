@@ -68,7 +68,10 @@ export function slotAvailability(
   const s = toMins(slot.start_time);
   const e = toMins(slot.end_time);
   const cut = isToday ? nowCut(nowMins) : 0;
-  if (isToday && e - Math.max(s, cut) < 30) return { type: 'PAST' };
+  // Owner 2026-12-08: once a slot's start time has gone by it is blank and can't be booked, even if part of it is
+  // still ahead (a 10:30 slot showed "partly free" at 3:45 PM). The rest of the day is booked with Custom time.
+  // Stricter than web RoomCard, which only blocks a slot after its end time.
+  if (isToday && (s < nowMins || e - Math.max(s, cut) < 30)) return { type: 'PAST' };
 
   let free = [{ start: Math.max(s, cut), end: e }];
   for (const b of bookings) {

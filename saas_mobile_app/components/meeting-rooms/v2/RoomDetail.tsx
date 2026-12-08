@@ -465,7 +465,15 @@ export function RoomDetail({
                     >
                       <Text style={[st.slotTime, disabled && st.slotTimeOff, on && { color: '#fff' }]}>{time12(sl.start_time, false)}</Text>
                       <Text style={[st.slotAmPm, disabled && st.slotTimeOff, on && { color: 'rgba(255,255,255,0.75)' }]}>
-                        {partial ? 'partly free' : a.type === 'BOOKED' ? 'booked' : toMins(sl.start_time) >= 720 ? 'PM' : 'AM'}
+                        {partial
+                          ? toMins(a.start) !== toMins(sl.start_time)
+                            ? `from ${time12(a.start, false)}`
+                            : `till ${time12(a.end, false)}`
+                          : a.type === 'BOOKED'
+                            ? 'booked'
+                            : toMins(sl.start_time) >= 720
+                              ? 'PM'
+                              : 'AM'}
                       </Text>
                       {partial && !on ? <View style={st.partialDot} /> : null}
                     </Pressable>
