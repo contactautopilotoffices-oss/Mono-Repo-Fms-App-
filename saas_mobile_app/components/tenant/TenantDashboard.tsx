@@ -39,7 +39,6 @@ import {
   CalendarClock,
   MessagesSquare,
   MessageCircle,
-  Sparkles,
   UserRound,
   Settings,
   LogOut,
@@ -102,7 +101,7 @@ type HomeTicket = {
 type RoomToday = {
   room: MeetingRoom;
   status: { label: string; tone: 'free' | 'partial' | 'busy' | 'full' };
-  slots: { label: string; booked: boolean }[];
+  slots: { label: string; booked: boolean; partial: boolean }[];
 };
 
 type HomeData = {
@@ -284,7 +283,7 @@ async function loadHome(propertyId: string, userId: string, hostName: string, pr
       .map((sl) => ({ sl, st: slotAvailability(sl, rb, true, nowMins) }))
       .filter((x) => x.st.type !== 'PAST')
       .slice(0, 4)
-      .map((x) => ({ label: slotLabel(x.sl.start_time), booked: x.st.type === 'BOOKED' }));
+      .map((x) => ({ label: slotLabel(x.sl.start_time), booked: x.st.type === 'BOOKED', partial: x.st.type === 'PARTIAL' }));
     return { room, status: roomTodayStatus(rb, slots, nowMins), slots: upcoming };
   });
   const rank = { free: 0, partial: 1, busy: 2, full: 3 } as const;
@@ -410,7 +409,6 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
     { label: 'PPM calendar', route: 'ppm', icon: CalendarClock },
     { label: 'Visitors', route: 'tenant/visitors', icon: Users },
     { label: 'Community', route: 'tenant/communities', icon: MessagesSquare },
-    { label: 'Cassandra AI', route: 'cassandra', icon: Sparkles },
     { label: 'Profile', route: 'profile', icon: UserRound },
     { label: 'Settings', route: 'settings', icon: Settings },
   ];
@@ -744,8 +742,7 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
                     style={s.drawerItem}
                     onPress={() => {
                       setShowDrawer(false);
-                      if (item.route === 'cassandra') router.push(`/cassandra?propertyId=${selectedPropertyId}` as any);
-                      else if (item.route !== 'tenant') go(item.route);
+                      if (item.route !== 'tenant') go(item.route);
                     }}
                   >
                     <Icon size={19} color={OC.textMuted} />
@@ -887,10 +884,11 @@ function RoomCard({ r, onPress }: { r: RoomToday; onPress: () => void }) {
         {r.slots.length > 0 ? (
           <View style={s.slots}>
             {r.slots.map((sl) => (
-              <View key={sl.label} style={[s.slot, sl.booked && s.slotX]}>
+              <View key={sl.label} style={[s.slot, sl.booked && s.slotX, sl.partial && s.slotPartial]}>
                 <Text style={[s.slotText, sl.booked && s.slotTextX]} numberOfLines={1}>
                   {sl.label}
                 </Text>
+                {sl.partial ? <View style={s.slotDot} /> : null}
               </View>
             ))}
           </View>
@@ -1059,6 +1057,8 @@ const s = StyleSheet.create({
   slots: { flexDirection: 'row', gap: 6, marginTop: 10 },
   slot: { flex: 1, height: 30, borderRadius: 10, borderWidth: 1, borderColor: OC.border, alignItems: 'center', justifyContent: 'center' },
   slotX: { backgroundColor: '#F1F5F9', borderColor: '#F1F5F9' },
+  slotPartial: { borderColor: '#FCD9A8', backgroundColor: '#FFFBF3' },
+  slotDot: { position: 'absolute', top: 4, right: 5, width: 5, height: 5, borderRadius: 3, backgroundColor: OC.warning },
   slotText: { fontFamily: OF.display, fontSize: 11, color: OC.text },
   slotTextX: { color: '#A3B0BD', textDecorationLine: 'line-through' },
 
