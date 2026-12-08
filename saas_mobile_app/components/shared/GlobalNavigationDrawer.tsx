@@ -16,6 +16,7 @@ import { usePathname, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/hooks/useAuth';
 import SignOutModal from '../ui/SignOutModal';
+import FeedbackSheet from '@/components/feedback/FeedbackSheet';
 import AnimatedLogo from '@/components/shared/AnimatedLogo';
 import Animated, {
   useSharedValue,
@@ -80,6 +81,7 @@ export default function GlobalNavigationDrawer({ visible, onClose, propertyId, c
   const insets = useSafeAreaInsets();
   const { signOut, membership } = useAuth();
   const [showSignOut, setShowSignOut] = useState(false);
+  const [showFeedback, setShowFeedback] = useState(false);
 
   // Animation
   const translateX = useSharedValue(-DRAWER_WIDTH);
@@ -169,6 +171,13 @@ export default function GlobalNavigationDrawer({ visible, onClose, propertyId, c
       // Property screens / other modules (Properties, Petty Cash) keep history so Back returns here.
       router.push(href as any);
     }, 250);
+  };
+
+  // Web FeedbackModal ("Send Feedback & Issue"), offered to every role: close the drawer, then open the sheet
+  // once the drawer modal has gone (two modals at once misbehave on iOS).
+  const openFeedback = () => {
+    closeDrawer();
+    setTimeout(() => setShowFeedback(true), 320);
   };
 
   // Sign Out: unsaved-changes guard first (OrgDrawerHost), then the usual confirm modal.
@@ -580,7 +589,12 @@ export default function GlobalNavigationDrawer({ visible, onClose, propertyId, c
       .filter((s) => s.items.length > 0);
   }, [withTasks, showBookRoom, userRole, targetPropertyId]);
 
-  if (!visible) return null;
+  // Lives outside the drawer so it stays mounted after the drawer closes.
+  const feedbackSheet = (
+    <FeedbackSheet visible={showFeedback} onClose={() => setShowFeedback(false)} propertyId={targetPropertyId} />
+  );
+
+  if (!visible) return feedbackSheet;
 
   return (
     <>
@@ -645,6 +659,15 @@ export default function GlobalNavigationDrawer({ visible, onClose, propertyId, c
                     </View>
                   ))}
 
+                  {/* Report a bug (every role) */}
+                  <TouchableOpacity style={[styles.menuItem, styles.feedbackItem]} onPress={openFeedback}>
+                    <View style={styles.menuItemContent}>
+                      <Ionicons name="bug-outline" size={20} color={tp.icon(0.6)} />
+                      <Text style={styles.menuItemLabel}>Report a bug</Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={16} color={tp.icon(0.3)} />
+                  </TouchableOpacity>
+
                   {/* Sign Out */}
                   <TouchableOpacity
                     style={styles.signOutBtn}
@@ -659,6 +682,8 @@ export default function GlobalNavigationDrawer({ visible, onClose, propertyId, c
           </View>
         </GestureHandlerRootView>
       </Modal>
+
+      {feedbackSheet}
 
       <SignOutModal
         visible={showSignOut}
@@ -750,6 +775,7 @@ const makeStyles = (tp: ThemedPalette) => StyleSheet.create({
   },
   menuItemContent: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   menuItemLabel: { fontFamily: 'Urbanist-Medium', fontSize: 15, color: tp.text },
+  feedbackItem: { marginTop: 24 },
   signOutBtn: {
     flexDirection: 'row',
     alignItems: 'center',

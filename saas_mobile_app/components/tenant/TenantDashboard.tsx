@@ -50,6 +50,7 @@ import {
   TriangleAlert,
   Pause,
   Building2,
+  Bug,
 } from 'lucide-react-native';
 import { useAuth } from '@/hooks/useAuth';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
@@ -76,6 +77,7 @@ import { TicketCreateModal } from '../tickets/TicketCreateModal';
 import NotificationModal, { fetchNotifications, notificationsQueryKey } from '@/components/notifications/NotificationModal';
 import { mmkvAsyncStorage } from '@/utils/storage';
 import SignOutModal from '@/components/ui/SignOutModal';
+import FeedbackSheet from '@/components/feedback/FeedbackSheet';
 import { AutopilotLogo } from '@/components/ui/AutopilotLogo';
 import Tap from '@/components/ui/Tap';
 import { haptics } from '@/lib/haptics';
@@ -424,6 +426,7 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
   const [showNotifications, setShowNotifications] = useState(false);
   const [showDrawer, setShowDrawer] = useState(false);
   const [showSignOut, setShowSignOut] = useState(false);
+  const [showFeedback, setShowFeedback] = useState(false);
   const [tab, setTab] = useState<'active' | 'check'>('active');
   // Owner 2026-12-08: a room tapped on the dashboard opens its booking page right here (no Rooms page in between);
   // closing it comes back to the dashboard.
@@ -489,6 +492,8 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
     { label: 'My company', route: 'tenant/company', icon: Building2 },
     { label: 'Profile', route: 'profile', icon: UserRound },
     { label: 'Settings', route: 'settings', icon: Settings },
+    // Web FeedbackModal ("Send Feedback & Issue"): opens the bug report sheet, not a screen.
+    { label: 'Report a bug', route: '#feedback', icon: Bug },
   ];
 
   // KPI strip: ticket numbers lead when there is ticket work, room numbers lead when there is none.
@@ -982,6 +987,7 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
       />
       <NotificationModal visible={showNotifications} onClose={() => setShowNotifications(false)} propertyId={selectedPropertyId} role="tenant" />
       <SignOutModal visible={showSignOut} onClose={() => setShowSignOut(false)} onSignOut={signOut} />
+      <FeedbackSheet visible={showFeedback} onClose={() => setShowFeedback(false)} propertyId={selectedPropertyId} />
 
       {/* Menu */}
       <Modal visible={showDrawer} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setShowDrawer(false)}>
@@ -1002,7 +1008,9 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
                     style={s.drawerItem}
                     onPress={() => {
                       setShowDrawer(false);
-                      if (item.route !== 'tenant') go(item.route);
+                      // Let the drawer modal finish closing before the sheet (a second modal) opens.
+                      if (item.route === '#feedback') setTimeout(() => setShowFeedback(true), 320);
+                      else if (item.route !== 'tenant') go(item.route);
                     }}
                   >
                     <Icon size={19} color={OC.textMuted} />

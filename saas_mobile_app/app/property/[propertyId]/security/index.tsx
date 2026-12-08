@@ -33,6 +33,7 @@ import { vmsService } from '@/services/vmsService';
 import { ticketService } from '@/services/ticketService';
 import SafeBlurView from '@/components/ui/SafeBlurView';
 import SignOutModal from '@/components/ui/SignOutModal';
+import FeedbackSheet from '@/components/feedback/FeedbackSheet';
 import NotificationModal from '@/components/notifications/NotificationModal';
 import CassandraSessionModal from '@/components/cassandra/CassandraSessionModal';
 import { AutopilotLogo } from '@/components/ui/AutopilotLogo';
@@ -185,6 +186,7 @@ export default function SecurityDashboard() {
 
   const [showDrawer, setShowDrawer] = useState(false);
   const [showSignOut, setShowSignOut] = useState(false);
+  const [showFeedback, setShowFeedback] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showChat, setShowChat] = useState(false);
 
@@ -469,6 +471,7 @@ export default function SecurityDashboard() {
 
       {/* Modals */}
       <SignOutModal visible={showSignOut} onClose={() => setShowSignOut(false)} onSignOut={signOut} />
+      <FeedbackSheet visible={showFeedback} onClose={() => setShowFeedback(false)} propertyId={propertyId} />
       <CassandraSessionModal visible={showChat} onClose={() => setShowChat(false)} orgId={membership?.org_id || ''} propertyId={propertyId!} />
       
       <NotificationModal 
@@ -517,6 +520,17 @@ export default function SecurityDashboard() {
               ))}
             </ScrollView>
             <View style={[styles.drawerFooter, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+              {/* Web FeedbackModal: bug report sheet, opened once the drawer modal has closed. */}
+              <TouchableOpacity
+                style={[styles.signOutBtn, { marginBottom: 18 }]}
+                onPress={() => {
+                  setShowDrawer(false);
+                  setTimeout(() => setShowFeedback(true), 320);
+                }}
+              >
+                <Ionicons name="bug-outline" size={20} color={isDark ? 'rgba(255,255,255,0.6)' : colors.textSecondary} />
+                <Text style={styles.drawerItemLabel}>Report a bug</Text>
+              </TouchableOpacity>
               <TouchableOpacity
                 style={styles.signOutBtn}
                 onPress={() => {
