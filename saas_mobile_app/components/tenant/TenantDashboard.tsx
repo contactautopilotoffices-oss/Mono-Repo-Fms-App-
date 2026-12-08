@@ -621,8 +621,9 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
       key: 'updates',
       icon: Bell,
       tint: 'slate',
-      title: `${unread.length} new update${unread.length === 1 ? '' : 's'}`,
-      sub: String(unread[0]?.title || unread[0]?.message || 'On your requests and visitors'),
+      title: `${unread.length} unread update${unread.length === 1 ? '' : 's'}`,
+      // Rows can be months old, so say when the latest came in rather than calling them new.
+      sub: [String(unread[0]?.title || unread[0]?.message || 'On your requests and visitors'), ago(unread[0]?.created_at)].filter(Boolean).join(' · '),
       cta: 'Open',
       onPress: () => setShowNotifications(true),
     });

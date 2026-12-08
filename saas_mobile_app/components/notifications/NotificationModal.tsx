@@ -30,7 +30,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/context';
-import { markNotificationRead } from '@/services/notificationService';
+import { markNotificationRead, markAllNotificationsRead } from '@/services/notificationService';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import IconButton from '@/components/ui/IconButton';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews';
@@ -97,6 +97,22 @@ export default function NotificationModal({ visible, onClose, propertyId, role }
     { enabled: visible && !!user, staleTime: 0 }
   );
   const notifications = data ?? NO_NOTIFICATIONS;
+  const unreadCount = notifications.filter((n) => !n.is_read).length;
+  const [markingAll, setMarkingAll] = useState(false);
+  const markAllRead = async () => {
+    if (!user?.id || markingAll) return;
+    setMarkingAll(true);
+    const prev = queryClient.getQueryData(notificationsKey) as any[] | undefined;
+    queryClient.setQueryData(notificationsKey, (rows: any[] | undefined) => (rows ? rows.map((n) => ({ ...n, is_read: true })) : rows));
+    const res = await markAllNotificationsRead(user.id);
+    setMarkingAll(false);
+    if (res.error) {
+      queryClient.setQueryData(notificationsKey, prev);
+      toast.error("Couldn't mark them read. Try again.");
+      return;
+    }
+    queryClient.invalidateQueries({ queryKey: ['notifications', 'unread-count'] });
+  };
   const inbox = usePendingInbox(visible);
   const { refreshing, onRefresh } = usePullToRefresh(() => Promise.all([refetch(), inbox.refetch()]));
 
@@ -209,7 +225,13 @@ export default function NotificationModal({ visible, onClose, propertyId, role }
       <View style={[styles.container, { backgroundColor: colors.background }]}>
         <View style={[styles.modalContent, { paddingTop: insets.top + 10 }]}>
           <View style={styles.header}>
-            <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>Notifications</Text>
+            <Text style={[styles.headerTitle, { color: colors.textPrimary, flex: 1 }]}>Notifications</Text>
+            {/* Web NotificationBell "Mark all as read". */}
+            {unreadCount > 0 ? (
+              <Tap onPress={markAllRead} disabled={markingAll} hitSlop={8} style={styles.markAll} accessibilityRole="button" accessibilityLabel="Mark all notifications as read">
+                <Text style={styles.markAllText}>{markingAll ? 'Marking…' : 'Mark all read'}</Text>
+              </Tap>
+            ) : null}
             <IconButton accessibilityLabel="Close notifications" onPress={onClose} size={24} />
           </View>
 
@@ -255,6 +277,8 @@ const styles = StyleSheet.create({
   modalContent: { flex: 1, padding: 20, paddingBottom: 0 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, marginRight: -10 },
   headerTitle: { fontFamily: 'Poppins-SemiBold', fontSize: 24 },
+  markAll: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: '#EEF2F4', marginRight: 6 },
+  markAllText: { fontFamily: 'Urbanist-SemiBold', fontSize: 13, color: '#1F3B44' },
   closeButton: { padding: 8 },
   loader: { flex: 1, justifyContent: 'center' },
   listContent: { paddingBottom: 100 },
