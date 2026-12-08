@@ -67,6 +67,48 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
+    // scope=company (owner 2026-12-08, mobile only; web has no tenant view of this): the bookings of the caller's own
+    // company at this property, so colleagues can see who has a room and what the shared credits went on. Read-only and
+    // narrow: only the caller's own company, booking times and booker names, never other companies' bookings or
+    // colleagues' guest emails and notes.
+    if (searchParams.get("scope") === "company") {
+      const admin = createAdminClient();
+      const { data: memberships, error: memberError } = await admin
+        .from("company_members")
+        .select("company_id, company:companies(id, name, property_id)")
+        .eq("user_id", auth.user.id);
+      if (memberError) {
+        return NextResponse.json({ error: "Failed to fetch bookings" }, { status: 500 });
+      }
+      const mine: any = (memberships ?? []).find((m: any) => m.company?.property_id === propertyId);
+      if (!mine) return NextResponse.json({ bookings: [], company: null });
+
+      const { data: members } = await admin.from("company_members").select("user_id").eq("company_id", mine.company_id);
+      const ids = Array.from(new Set((members ?? []).map((m: any) => String(m.user_id)).filter(Boolean)));
+      const uuid = /^[0-9a-f-]{36}$/i;
+      const safeIds = ids.filter((id) => uuid.test(id));
+      const orFilter = [`company_id.eq.${mine.company_id}`, safeIds.length ? `user_id.in.(${safeIds.join(",")})` : ""]
+        .filter(Boolean)
+        .join(",");
+
+      const { data, error } = await admin
+        .from("meeting_room_bookings")
+        .select(
+          "id, meeting_room_id, user_id, company_id, booking_date, start_time, end_time, status, created_at, meeting_room:meeting_rooms(name, photo_url, location), tenant:users!user_id(full_name)"
+        )
+        .eq("property_id", propertyId)
+        .or(orFilter)
+        .order("booking_date", { ascending: false })
+        .limit(300);
+      if (error) {
+        return NextResponse.json({ error: "Failed to fetch bookings" }, { status: 500 });
+      }
+      return NextResponse.json({
+        bookings: (data ?? []).map((b: any) => ({ ...b, tenant: b.tenant || { full_name: "Colleague" } })),
+        company: { id: mine.company.id, name: mine.company.name },
+      });
+    }
+
     // Same rule as web: only property admins, ops super admins, org super admins and master admins
     // see every booking. Everyone else gets their own bookings, whatever tenantId they ask for.
     const canViewAll = await canViewAllBookings(auth.user.id, propertyId);

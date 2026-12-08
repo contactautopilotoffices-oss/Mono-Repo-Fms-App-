@@ -66,7 +66,8 @@ import {
 } from '@/services/meetingRoomService';
 import { slotAvailability, roomTodayStatus, toMins, time12 as slotTime12 } from '@/components/meeting-rooms/v2/slotRules';
 import { RoomArt } from '@/components/meeting-rooms/v2/RoomArt';
-import { RoomDetail } from '@/components/meeting-rooms/v2/RoomDetail';
+import { RoomDetail, availabilityKey } from '@/components/meeting-rooms/v2/RoomDetail';
+import { queryKeys } from '@/utils/queryKeys';
 import { SLOTS_KEY } from '@/components/meeting-rooms/v2/RoomsBrowse';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { vmsService } from '@/services/vmsService';
@@ -214,7 +215,15 @@ function slotLabel(t: string) {
   return m ? slotTime12(t, false) : `${h % 12 || 12} ${h >= 12 ? 'PM' : 'AM'}`;
 }
 
-async function loadHome(propertyId: string, userId: string, hostName: string, prev?: HomeData): Promise<HomeData> {
+type RoomsRaw = { rooms: MeetingRoom[]; bookings: any[]; canViewAll: boolean; credit: any; today: string; todays: any[]; slots: MeetingRoomSlot[] };
+
+async function loadHome(
+  propertyId: string,
+  userId: string,
+  hostName: string,
+  prev?: HomeData,
+  onRooms?: (raw: Partial<RoomsRaw>) => void,
+): Promise<HomeData> {
   const base = [
     { op: 'eq' as const, column: 'property_id', value: propertyId },
     { op: 'eq' as const, column: 'internal', value: false },
@@ -269,6 +278,20 @@ async function loadHome(propertyId: string, userId: string, hostName: string, pr
   const bookingsOk = ok(bookingRes);
   const creditOk = ok(creditRes);
   const visitorsOk = ok(visitorRes) && (val(visitorRes) as any)?.success === true;
+  // Hand the room data to the Rooms screen's caches, so its first open paints at once instead of loading again.
+  try {
+    onRooms?.({
+      rooms: ok(roomsRes) ? (val(roomsRes) as any)?.rooms ?? [] : undefined,
+      bookings: ok(bookingRes) ? (val(bookingRes) as any)?.bookings ?? [] : undefined,
+      canViewAll: !!(val(bookingRes) as any)?.canViewAll,
+      credit: ok(creditRes) ? (val(creditRes) as any)?.credit ?? null : undefined,
+      today,
+      todays: ok(todayRes) ? (val(todayRes) as any)?.bookings ?? [] : undefined,
+      slots: ok(slotsRes) ? (val(slotsRes) as any)?.slots ?? [] : undefined,
+    });
+  } catch {
+    // seeding is best effort
+  }
   if (!prev && !ticketsOk && !roomsOk) throw new Error("Couldn't load your home. Check the connection and pull to refresh.");
 
   const credit = val(creditRes)?.credit;
@@ -320,6 +343,23 @@ async function loadHome(propertyId: string, userId: string, hostName: string, pr
       : prev?.visitorsWaiting ?? 0,
     ticketsKnown: ticketsOk || !!prev?.ticketsKnown,
   };
+}
+
+/**
+ * Same data the Rooms screen asks for, under its own query keys (RoomsBrowse rooms / today / slots and the screen's
+ * main query). Only fills what is missing, so a fresher list already in the cache is never replaced.
+ */
+function seedRoomCaches(qc: ReturnType<typeof useQueryClient>, propertyId: string, raw: Partial<RoomsRaw>) {
+  const fill = (key: readonly unknown[], value: unknown) => {
+    if (value === undefined || qc.getQueryData(key as unknown[]) !== undefined) return;
+    qc.setQueryData(key as unknown[], value);
+  };
+  fill(['meeting-rooms', propertyId, 'rooms', 'active'], raw.rooms);
+  if (raw.todays !== undefined && raw.today) fill(availabilityKey(propertyId, raw.today), { bookings: raw.todays });
+  fill(SLOTS_KEY, raw.slots);
+  if (raw.rooms !== undefined && raw.bookings !== undefined && raw.credit !== undefined) {
+    fill(queryKeys.property.rooms(propertyId), { rooms: raw.rooms, bookings: raw.bookings, credit: raw.credit, canViewAll: !!raw.canViewAll });
+  }
 }
 
 function nextBookingWhen(nb: NonNullable<HomeData['nextBooking']>) {
@@ -386,7 +426,13 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['tenant_home', selectedPropertyId, user?.id],
     queryFn: () =>
-      loadHome(selectedPropertyId, user!.id, fullName, queryClient.getQueryData(['tenant_home', selectedPropertyId, user?.id]) as HomeData | undefined),
+      loadHome(
+        selectedPropertyId,
+        user!.id,
+        fullName,
+        queryClient.getQueryData(['tenant_home', selectedPropertyId, user?.id]) as HomeData | undefined,
+        (raw) => seedRoomCaches(queryClient, selectedPropertyId, raw),
+      ),
     enabled: !!selectedPropertyId && !!user?.id,
     staleTime: 30_000,
   });

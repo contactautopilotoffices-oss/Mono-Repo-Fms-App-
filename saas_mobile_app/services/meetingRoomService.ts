@@ -112,6 +112,22 @@ export async function getMeetingRoomBookings(propertyId: string, status?: string
   }
 }
 
+/** The caller's own company's bookings at this property (mobile server scope=company). company null = not in a company. */
+export async function getCompanyRoomBookingsApi(
+  propertyId: string
+): Promise<{ bookings?: MeetingRoomBooking[]; company?: { id: string; name: string } | null; error?: string }> {
+  try {
+    const params = new URLSearchParams({ propertyId, scope: 'company' });
+    const { data, error } = await serverApi.get<{ bookings?: MeetingRoomBooking[]; company?: { id: string; name: string } | null }>(
+      `/api/meeting-room-bookings?${params.toString()}`
+    );
+    if (error) throw new Error(routeErrorMessage(error));
+    return { bookings: (data?.bookings ?? []) as MeetingRoomBooking[], company: data?.company ?? null };
+  } catch (err: any) {
+    return { error: err.message };
+  }
+}
+
 export async function getMeetingRoomBookingsByDate(propertyId: string, date: string): Promise<{ bookings?: MeetingRoomBooking[]; error?: string }> {
   try {
     // Availability only: the route returns each active room with its confirmed bookings' times (no booker data), like web.

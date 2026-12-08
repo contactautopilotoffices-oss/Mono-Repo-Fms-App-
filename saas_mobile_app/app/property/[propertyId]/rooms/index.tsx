@@ -50,6 +50,7 @@ import {
   createMeetingRoomBooking,
   cancelMeetingRoomBookingApi,
   getRefillRequestsApi,
+  getCompanyRoomBookingsApi,
   createRefillRequestApi,
   getBookablePropertiesApi,
   deleteMeetingRoomApi,
@@ -96,7 +97,7 @@ import { LightThemeScope } from '@/context/ThemeContext';
 import { FilterChip, Segmented } from '@/components/ops/primitives';
 import { OC, OF, shadowCard } from '@/components/ops/theme';
 import { RoomsBrowse } from '@/components/meeting-rooms/v2/RoomsBrowse';
-import { MyBookingCard, RefillCard } from '@/components/meeting-rooms/v2/BookingCards';
+import { MyBookingCard, RefillCard, GroupHeader, bookingGroup, groupTone } from '@/components/meeting-rooms/v2/BookingCards';
 import { CreditsCard } from '@/components/meeting-rooms/v2/CreditsCard';
 import { time12, hoursBetween, hoursLabel } from '@/components/meeting-rooms/v2/slotRules';
 import { createClient } from '@/utils/supabase/client';
@@ -450,6 +451,8 @@ function RoomsScreen() {
   const [bookingSearch, setBookingSearch] = useState('');
   // My bookings: Upcoming first (soonest on top), History = done or cancelled (latest on top).
   const [bookingWhen, setBookingWhen] = useState<'upcoming' | 'history'>('upcoming');
+  // Owner 2026-12-08: a client can also see their company's bookings (colleagues share the company credits).
+  const [bookingScope, setBookingScope] = useState<'mine' | 'company'>('mine');
   // Manage tab (web AdminRoomManager): search by name / location, filter by status.
   const [manageSearch, setManageSearch] = useState('');
   const [manageStatus, setManageStatus] = useState<'all' | 'active' | 'inactive'>('all');
@@ -724,7 +727,24 @@ function RoomsScreen() {
   }
 
   // Spinner only for a user pull, not for background refetches
-  const { refreshing: bookingsRefreshing, onRefresh: onBookingsRefresh } = usePullToRefresh(refetch);
+  // The caller's own company's bookings (mobile server scope=company); cache-first like the rest of the screen.
+  const companyBookingsQ = useServerQuery(
+    ['meeting-rooms', String(activePropertyId), 'company-bookings'],
+    async () => {
+      const res = await getCompanyRoomBookingsApi(activePropertyId as string);
+      if (res.error) throw new Error(res.error);
+      return { bookings: res.bookings ?? [], company: res.company ?? null };
+    },
+    {
+      enabled: !!activePropertyId && !canViewAll && !creditFree && activeTab === 'bookings' && bookingScope === 'company',
+      staleTime: 15 * 1000,
+      refetchInterval: activeTab === 'bookings' && bookingScope === 'company' ? 15 * 1000 : false,
+    },
+  );
+  const showCompanyScope = !canViewAll && !creditFree;
+  const { refreshing: bookingsRefreshing, onRefresh: onBookingsRefresh } = usePullToRefresh(async () => {
+    await Promise.all([refetch(), bookingScope === 'company' ? companyBookingsQ.refetch() : Promise.resolve()]);
+  });
 
   const switchTab = (tab: typeof activeTab) => {
     if (tab !== activeTab) haptics.select();
@@ -736,17 +756,39 @@ function RoomsScreen() {
     if (activeTab === 'all-bookings' && canViewAll) return list;
     const isHistory = (b: any) => b.status === 'cancelled' || b.status === 'rejected' || isBookingPast(b.booking_date, b.end_time || b.start_time);
     const key = (b: any) => `${String(b.booking_date).split('T')[0]} ${b.start_time}`;
-    const mine = list
-      .filter((b) => b.user_id === user?.id)
+    const source: any[] = bookingScope === 'company' && showCompanyScope ? ((companyBookingsQ.data as any)?.bookings ?? []) : list.filter((b) => b.user_id === user?.id);
+    const mine = source
       .filter((b) => (bookingWhen === 'history' ? isHistory(b) : !isHistory(b)))
       .sort((a, b) => (bookingWhen === 'history' ? key(b).localeCompare(key(a)) : key(a).localeCompare(key(b))));
     const q = bookingSearch.trim().toLowerCase();
     if (!q) return mine;
     return mine.filter((b) =>
-      [b.meeting_room?.name, b.meeting_room?.location, b.booking_date, b.start_time, b.end_time, b.status, b.attendee_email, b.comment, b.title]
+      [b.meeting_room?.name, b.meeting_room?.location, b.booking_date, b.start_time, b.end_time, b.status, b.attendee_email, b.comment, b.title, b.tenant?.full_name]
         .some((v) => v != null && String(v).toLowerCase().includes(q))
     );
-  }, [data?.bookings, activeTab, user?.id, canViewAll, bookingSearch, bookingWhen]);
+  }, [data?.bookings, activeTab, user?.id, canViewAll, bookingSearch, bookingWhen, bookingScope, showCompanyScope, companyBookingsQ.data]);
+
+  // Today / Tomorrow / This week / Later (upcoming) or month (history) headers between the cards.
+  const bookingRows = useMemo(() => {
+    const rows: ({ kind: 'head'; key: string; title: string; count: number } | { kind: 'item'; key: string; item: any })[] = [];
+    const counts = new Map<string, number>();
+    displayedBookings.forEach((b) => {
+      const g = bookingGroup(b, bookingWhen === 'history');
+      counts.set(g, (counts.get(g) ?? 0) + 1);
+    });
+    let last = '';
+    displayedBookings.forEach((b) => {
+      const g = bookingGroup(b, bookingWhen === 'history');
+      if (g !== last) {
+        rows.push({ kind: 'head', key: `h-${g}`, title: g, count: counts.get(g) ?? 0 });
+        last = g;
+      }
+      rows.push({ kind: 'item', key: b.id, item: b });
+    });
+    return rows;
+  }, [displayedBookings, bookingWhen]);
+  const companyName = (companyBookingsQ.data as any)?.company?.name as string | undefined;
+  const companyMissing = bookingScope === 'company' && companyBookingsQ.data && !(companyBookingsQ.data as any).company;
 
   async function handleCancelBooking(bookingId: string) {
     try {
@@ -998,8 +1040,8 @@ function RoomsScreen() {
         />
       ) : (
         <FlatList
-          data={displayedBookings}
-          keyExtractor={(item) => item.id}
+          data={bookingRows}
+          keyExtractor={(row) => row.key}
           style={{ flex: 1 }}
           contentContainerStyle={[styles.listContent, { paddingBottom: Math.max(insets.bottom, 12) + 160 }]}
           showsVerticalScrollIndicator={false}
@@ -1007,6 +1049,12 @@ function RoomsScreen() {
           keyboardShouldPersistTaps="handled"
           ListHeaderComponent={
             <View>
+            {showCompanyScope ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20, marginBottom: 10 }} contentContainerStyle={{ paddingHorizontal: 20 }}>
+                <FilterChip label="Just me" active={bookingScope === 'mine'} onPress={() => setBookingScope('mine')} />
+                <FilterChip label={companyName ? `${companyName}` : 'My company'} active={bookingScope === 'company'} onPress={() => setBookingScope('company')} />
+              </ScrollView>
+            ) : null}
             <View style={{ marginBottom: 12 }}>
               <Segmented
                 options={[
@@ -1037,13 +1085,18 @@ function RoomsScreen() {
             </View>
             </View>
           }
-          renderItem={({ item }) => {
+          renderItem={({ item: row }) => {
+            if (row.kind === 'head') return <GroupHeader title={row.title} count={row.count} tone={bookingWhen === 'history' ? 'done' : groupTone(row.title)} />;
+            const item = row.item;
             const started = isBookingPast(item.booking_date, item.start_time);
-            const canCancel = (canViewAll || item.user_id === user?.id) && item.status === 'confirmed' && !started;
+            const isMine = item.user_id === user?.id;
+            const canCancel = (canViewAll || isMine) && item.status === 'confirmed' && !started;
             return (
               <MyBookingCard
                 item={item}
                 isPast={isBookingPast(item.booking_date, item.end_time || item.start_time)}
+                showBooker={bookingScope === 'company' && showCompanyScope}
+                isMine={isMine}
                 canCancel={canCancel}
                 onCancel={() =>
                   Alert.alert(
@@ -1059,13 +1112,31 @@ function RoomsScreen() {
             );
           }}
           ListEmptyComponent={
+            bookingScope === 'company' && companyBookingsQ.isLoading && !companyBookingsQ.data ? (
+              <SkeletonLoader type="list" count={3} />
+            ) : companyMissing ? (
+              <View style={styles.emptyState}>
+                <Building2 size={48} color={colors.textTertiary} />
+                <Text style={styles.emptyTitle}>You're not linked to a company here</Text>
+                <Text style={styles.emptySubtitle}>Ask your property admin to add you to your company.</Text>
+              </View>
+            ) : (
             <View style={styles.emptyState}>
               <Armchair size={48} color={colors.textTertiary} />
               <Text style={styles.emptyTitle}>{bookingWhen === 'upcoming' ? 'No upcoming bookings' : 'No past bookings'}</Text>
               <Text style={styles.emptySubtitle}>
-                {bookingSearch.trim() ? 'No bookings match your search.' : bookingWhen === 'upcoming' ? 'Book a room from the Rooms tab.' : 'Bookings you had will show here.'}
+                {bookingSearch.trim()
+                  ? 'No bookings match your search.'
+                  : bookingScope === 'company'
+                    ? bookingWhen === 'upcoming'
+                      ? 'No one in your company has a room booked.'
+                      : 'Your company has no past bookings.'
+                    : bookingWhen === 'upcoming'
+                      ? 'Book a room from the Rooms tab.'
+                      : 'Bookings you had will show here.'}
               </Text>
             </View>
+            )
           }
         />
       )}
