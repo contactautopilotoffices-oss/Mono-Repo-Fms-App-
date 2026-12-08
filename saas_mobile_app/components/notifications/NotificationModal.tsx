@@ -49,6 +49,35 @@ type TabKey = 'notifications' | 'pending';
 
 const NO_NOTIFICATIONS: any[] = [];
 
+// Shared with the tenant home "Needs you" strip, which reads the same cache entry so the
+// unread rows it counts are the ones this modal shows (and marks read).
+const isChecklistNotif = (n: any) => {
+  const typeStr = String(n.type || n.notification_type || n.entity_type || '').toLowerCase();
+  const titleStr = String(n.title || '').toLowerCase();
+  const bodyStr = String(n.body || n.message || '').toLowerCase();
+  return (
+    typeStr.includes('checklist') ||
+    typeStr.includes('sop') ||
+    titleStr.includes('checklist') ||
+    titleStr.includes('sop') ||
+    bodyStr.includes('checklist') ||
+    bodyStr.includes('sop')
+  );
+};
+
+
+export const notificationsQueryKey = (userId?: string | null, role?: string) => ['notifications', userId ?? '', role ?? 'all'];
+
+export async function fetchNotifications(role?: string): Promise<any[]> {
+  const url = role ? `/api/users/notifications?role=${encodeURIComponent(role)}` : '/api/users/notifications';
+  const response = await apiFetch<{ success: boolean; data: any[] }>(url);
+  if (!response.success || !response.data) {
+    throw new Error('Failed to load notifications');
+  }
+  const rawData = response.data || [];
+  return role === 'tenant' ? rawData.filter((n) => !isChecklistNotif(n)) : rawData;
+}
+
 export default function NotificationModal({ visible, onClose, propertyId, role }: Props) {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<TabKey>('notifications');
@@ -57,35 +86,12 @@ export default function NotificationModal({ visible, onClose, propertyId, role }
   const { colors, isDark } = useTheme();
   const queryClient = useQueryClient();
 
-  const isChecklistNotif = (n: any) => {
-    const typeStr = String(n.type || n.notification_type || n.entity_type || '').toLowerCase();
-    const titleStr = String(n.title || '').toLowerCase();
-    const bodyStr = String(n.body || n.message || '').toLowerCase();
-    return (
-      typeStr.includes('checklist') ||
-      typeStr.includes('sop') ||
-      titleStr.includes('checklist') ||
-      titleStr.includes('sop') ||
-      bodyStr.includes('checklist') ||
-      bodyStr.includes('sop')
-    );
-  };
-
   // The endpoint scopes by the signed-in user and the optional role; propertyId
   // is only used for navigation, so it stays out of the key.
-  const notificationsKey = ['notifications', user?.id ?? '', role ?? 'all'];
+  const notificationsKey = notificationsQueryKey(user?.id, role);
   const { data, isLoading, isFetching, error, refetch } = useServerQuery<any[]>(
     notificationsKey,
-    async () => {
-      const url = role ? `/api/users/notifications?role=${encodeURIComponent(role)}` : '/api/users/notifications';
-      const response = await apiFetch<{ success: boolean; data: any[] }>(url);
-      if (!response.success || !response.data) {
-        throw new Error('Failed to load notifications');
-      }
-      const rawData = response.data || [];
-      const isTenant = role === 'tenant';
-      return isTenant ? rawData.filter((n) => !isChecklistNotif(n)) : rawData;
-    },
+    () => fetchNotifications(role),
     // Only fetch while the modal is open. staleTime 0 keeps the old behaviour of
     // revalidating on every open, but cached rows now paint immediately.
     { enabled: visible && !!user, staleTime: 0 }

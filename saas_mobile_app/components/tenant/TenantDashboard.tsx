@@ -15,7 +15,7 @@
  * Ordering: with no active ticket and nothing to check, Meeting rooms move above My tickets.
  * Raise request = the existing TicketCreateModal. Booking = the existing rooms screen.
  */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl, StatusBar, Modal, Pressable, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -61,6 +61,7 @@ import {
   getMeetingRooms,
   getMeetingRoomBookingsByDate,
   getMeetingRoomSlotsApi,
+  getRefillRequestsApi,
   MeetingRoom,
   MeetingRoomSlot,
 } from '@/services/meetingRoomService';
@@ -72,13 +73,14 @@ import { SLOTS_KEY } from '@/components/meeting-rooms/v2/RoomsBrowse';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { vmsService } from '@/services/vmsService';
 import { TicketCreateModal } from '../tickets/TicketCreateModal';
-import NotificationModal from '@/components/notifications/NotificationModal';
+import NotificationModal, { fetchNotifications, notificationsQueryKey } from '@/components/notifications/NotificationModal';
+import { mmkvAsyncStorage } from '@/utils/storage';
 import SignOutModal from '@/components/ui/SignOutModal';
 import { AutopilotLogo } from '@/components/ui/AutopilotLogo';
 import Tap from '@/components/ui/Tap';
 import { haptics } from '@/lib/haptics';
 import { OCard, IconChip, FilterChip, SkeletonBar, Badge } from '@/components/ops/primitives';
-import { OC, OF, OR, OT, shadowCard } from '@/components/ops/theme';
+import { OC, OF, OR, OT, TINT, TintName, shadowCard } from '@/components/ops/theme';
 
 interface TenantDashboardProps {
   propertyId: string;
@@ -123,6 +125,9 @@ type HomeData = {
   visitorsWaiting: number;
   /** False until one load has the ticket numbers; the layout never switches to rooms-first on a guess. */
   ticketsKnown: boolean;
+  /** Own credit refill requests: one waiting, and those an admin decided in the last 14 days. */
+  refillPending?: boolean;
+  refillsDecided?: { id: string; status: 'approved' | 'rejected'; hours?: number; note?: string | null; at: string }[];
 };
 
 const CLOSED_STATES = ['resolved', 'closed', 'pending_validation'];
@@ -235,7 +240,7 @@ async function loadHome(
   const nowMins = now.getHours() * 60 + now.getMinutes();
   const notClosed = { op: 'not' as const, column: 'status', operator: 'in', value: `(${CLOSED_STATES.join(',')})` };
 
-  const [openRes, closedRes, activeRes, checkRes, creditRes, bookingRes, visitorRes, roomsRes, todayRes, slotsRes] = await Promise.allSettled([
+  const [openRes, closedRes, activeRes, checkRes, creditRes, bookingRes, visitorRes, roomsRes, todayRes, slotsRes, refillRes] = await Promise.allSettled([
     serverApi.query<any>({ table: 'tickets', action: 'select', select: 'id', selectOptions: { count: 'exact', head: true }, filters: [...base, notClosed] }),
     serverApi.query<any>({
       table: 'tickets',
@@ -266,6 +271,7 @@ async function loadHome(
     getMeetingRooms(propertyId, 'active'),
     getMeetingRoomBookingsByDate(propertyId, today),
     getMeetingRoomSlotsApi(),
+    getRefillRequestsApi(propertyId),
   ]);
 
   const val = <T,>(r: PromiseSettledResult<T>) => (r.status === 'fulfilled' ? r.value : null);
@@ -318,6 +324,16 @@ async function loadHome(
 
   const visitors: any[] = visitorsOk ? (val(visitorRes) as any).data?.visitors ?? [] : [];
 
+  // Web sends no alert when an admin decides a refill (only the History tab shows it), so home surfaces it.
+  const refillsOk = ok(refillRes);
+  const refills: any[] = (val(refillRes) as any)?.requests ?? [];
+  const since = Date.now() - 14 * 86400000;
+  const refillsDecided = refills
+    .filter((r) => (r.status === 'approved' || r.status === 'rejected') && r.reviewed_at && new Date(r.reviewed_at).getTime() > since)
+    .sort((a, b) => String(b.reviewed_at).localeCompare(String(a.reviewed_at)))
+    .slice(0, 3)
+    .map((r) => ({ id: r.id, status: r.status, hours: r.requested_hours ?? undefined, note: r.admin_note, at: r.reviewed_at }));
+
   return {
     // Ticket numbers move together, so the page layout (tickets-first vs rooms-first) never comes from half a load.
     open: ticketsOk ? Number(val(openRes)?.count ?? 0) : prev?.open ?? 0,
@@ -342,6 +358,8 @@ async function loadHome(
       ? visitors.filter((x) => (x.approval_status || 'pending') === 'pending' && x.status !== 'checked_out').length
       : prev?.visitorsWaiting ?? 0,
     ticketsKnown: ticketsOk || !!prev?.ticketsKnown,
+    refillPending: refillsOk ? refills.some((r) => r.status === 'pending') : prev?.refillPending,
+    refillsDecided: refillsOk ? refillsDecided : prev?.refillsDecided ?? [],
   };
 }
 
@@ -485,6 +503,173 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
         { n: loadingFirst ? '–' : String(data?.toCheck.length ?? 0), l: 'To check', warn: (data?.toCheck.length ?? 0) > 0, on: () => setTab('check') },
         { n: loadingFirst ? '–' : credit ? hoursText(credit.remaining) : '0h', l: 'Room credits', on: () => go('rooms') },
       ];
+
+  // ── Needs you ──────────────────────────────────────────────────────────
+  // Owner 2026-12-08: on opening the app the client sees at once what waits on them and what changed.
+  // Actions = web's "needs client action" signals (visitor approvals, pending_validation tickets) plus a
+  // booking about to start, refill decisions (web sends no alert for these) and low credits. Updates =
+  // unread rows of the notifications table, read from the bell modal's own cache entry.
+  const { data: notifs } = useServerQuery<any[]>(notificationsQueryKey(user?.id, 'tenant'), () => fetchNotifications('tenant'), {
+    enabled: !!user?.id,
+    staleTime: 30_000,
+  });
+  const unread = (notifs ?? []).filter((n) => !n.is_read);
+  const seenKey = `tenant_home_seen:${user?.id ?? ''}`;
+  const [seen, setSeen] = useState<string[]>([]);
+  useEffect(() => {
+    let live = true;
+    mmkvAsyncStorage
+      .getItem(seenKey)
+      .then((raw) => {
+        if (live && raw) setSeen(JSON.parse(raw));
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [seenKey]);
+  const markSeen = (id: string) =>
+    setSeen((prev) => {
+      const next = [...prev.filter((x) => x !== id), id].slice(-40);
+      mmkvAsyncStorage.setItem(seenKey, JSON.stringify(next)).catch(() => {});
+      return next;
+    });
+
+  type Need = { key: string; icon: any; tint: TintName; title: string; sub: string; cta: string; act?: boolean; onPress: () => void };
+  const needs: Need[] = [];
+  if (data) {
+    if (data.visitorsWaiting > 0) {
+      const n = data.visitorsWaiting;
+      needs.push({
+        key: 'visitors',
+        icon: Users,
+        tint: 'amber',
+        title: `${n} visitor${n === 1 ? '' : 's'} waiting for you`,
+        sub: 'Let them in or turn them away',
+        cta: 'Review',
+        act: true,
+        onPress: () => go('tenant/visitors'),
+      });
+    }
+    if (data.toCheck.length > 0) {
+      const one = data.toCheck.length === 1 ? data.toCheck[0] : null;
+      needs.push({
+        key: 'check',
+        icon: CircleCheck,
+        tint: 'purple',
+        title: one ? `Is it fixed? ${one.title || one.ticket_number || 'your request'}` : `${data.toCheck.length} fixes to check`,
+        sub: one ? 'The work is done. Confirm it or reopen it' : 'Confirm each one or reopen it',
+        cta: 'Check',
+        act: true,
+        onPress: () => (one ? openTicket(one.id) : go('tenant/requests?filter=pending')),
+      });
+    }
+    const nb = data.nextBooking;
+    if (nb && nb.date === ymd(new Date())) {
+      const startMs = new Date(`${nb.date}T${nb.start.slice(0, 5)}:00`).getTime() - Date.now();
+      const endMs = new Date(`${nb.date}T${nb.end.slice(0, 5)}:00`).getTime() - Date.now();
+      if (startMs <= 60 * 60000 && endMs > 0) {
+        needs.push({
+          key: 'booking',
+          icon: CalendarDays,
+          tint: 'blue',
+          title: startMs <= 0 ? `${nb.room} · on now` : `${nb.room} in ${spanText(startMs)}`,
+          sub: `Your booking · ${slotTime12(nb.start)} – ${slotTime12(nb.end)}`,
+          cta: 'View',
+          onPress: () => go('rooms?tab=bookings'),
+        });
+      }
+    }
+    for (const r of data.refillsDecided ?? []) {
+      if (seen.includes(r.id)) continue;
+      const okd = r.status === 'approved';
+      needs.push({
+        key: `refill-${r.id}`,
+        icon: okd ? CircleCheck : X,
+        tint: okd ? 'green' : 'red',
+        title: okd ? `Refill approved${r.hours ? ` · ${hoursText(r.hours)} added` : ''}` : 'Refill request declined',
+        sub: r.note?.trim() || (okd ? 'Your room credits were topped up' : 'Ask your admin for details'),
+        cta: 'See',
+        onPress: () => {
+          markSeen(r.id);
+          go('rooms?tab=refills');
+        },
+      });
+    }
+    if (credit && credit.monthly > 0 && credit.remaining < 1 && !data.refillPending) {
+      needs.push({
+        key: 'credits',
+        icon: Clock,
+        tint: 'orange',
+        title: credit.remaining <= 0 ? 'No room credits left' : `Only ${hoursText(credit.remaining)} of room credits left`,
+        sub: credit.resetsAt
+          ? `Resets ${new Date(credit.resetsAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} · ask for a refill`
+          : 'Ask your admin for a refill',
+        cta: 'Refill',
+        onPress: () => go('rooms'),
+      });
+    }
+  }
+  const actionCount = needs.filter((n) => n.act).length;
+  if (unread.length > 0) {
+    needs.push({
+      key: 'updates',
+      icon: Bell,
+      tint: 'slate',
+      title: `${unread.length} new update${unread.length === 1 ? '' : 's'}`,
+      sub: String(unread[0]?.title || unread[0]?.message || 'On your requests and visitors'),
+      cta: 'Open',
+      onPress: () => setShowNotifications(true),
+    });
+  }
+  const bellCount = actionCount + unread.length;
+
+  const needsSection =
+    needs.length > 0 ? (
+      <View key="needs">
+        <View style={s.secHead}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text style={s.secTitle}>{actionCount > 0 ? 'Needs you' : 'New for you'}</Text>
+            {actionCount > 0 ? (
+              <View style={s.needCount}>
+                <Text style={s.needCountText}>{actionCount}</Text>
+              </View>
+            ) : null}
+          </View>
+        </View>
+        <View style={{ marginHorizontal: 16, gap: 10 }}>
+          {needs.map((n) => {
+            const Icon = n.icon;
+            const tone = TINT[n.tint];
+            return (
+              <OCard
+                key={n.key}
+                style={[s.need, { borderLeftColor: tone.fg }]}
+                onPress={() => {
+                  haptics.tap();
+                  n.onPress();
+                }}
+              >
+                <View style={[s.needIcon, { backgroundColor: tone.bg }]}>
+                  <Icon size={19} color={tone.fg} />
+                </View>
+                <View style={{ flex: 1, marginLeft: 12, minWidth: 0 }}>
+                  <Text style={s.rowTitle} numberOfLines={1}>
+                    {n.title}
+                  </Text>
+                  <Text style={s.rowSub} numberOfLines={1}>
+                    {n.sub}
+                  </Text>
+                </View>
+                <View style={[s.smallBtn, n.act ? { backgroundColor: OC.navy } : s.btnGhostGrey]}>
+                  <Text style={[s.smallBtnText, { color: n.act ? '#fff' : OC.text }]}>{n.cta}</Text>
+                </View>
+              </OCard>
+            );
+          })}
+        </View>
+      </View>
+    ) : null;
 
   // ── Sections ────────────────────────────────────────────────────────────
 
@@ -674,7 +859,11 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
             </View>
             <Tap onPress={() => setShowNotifications(true)} style={s.glassBtn} accessibilityLabel="Notifications">
               <Bell size={20} color="#fff" />
-              {(data?.toCheck.length ?? 0) + (data?.visitorsWaiting ?? 0) > 0 ? <View style={s.dot} /> : null}
+              {bellCount > 0 ? (
+                <View style={s.badge}>
+                  <Text style={s.badgeText}>{bellCount > 9 ? '9+' : bellCount}</Text>
+                </View>
+              ) : null}
             </Tap>
           </View>
 
@@ -740,9 +929,9 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
             </View>
           </OCard>
         ) : roomsFirst ? (
-          [roomsSection, ticketsSection]
+          [needsSection, roomsSection, ticketsSection]
         ) : (
-          [ticketsSection, roomsSection]
+          [needsSection, ticketsSection, roomsSection]
         )}
 
         {/* Visitors */}
@@ -989,6 +1178,25 @@ const s = StyleSheet.create({
     justifyContent: 'center',
   },
   dot: { position: 'absolute', top: 9, right: 10, width: 8, height: 8, borderRadius: 4, backgroundColor: '#F87171', borderWidth: 1.5, borderColor: OC.navy },
+  badge: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    backgroundColor: '#EF4444',
+    borderWidth: 1.5,
+    borderColor: OC.navy,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: { fontFamily: OF.display, fontSize: 10, lineHeight: 12, color: '#fff' },
+  need: { flexDirection: 'row', alignItems: 'center', padding: 12, paddingLeft: 12, borderLeftWidth: 4 },
+  needIcon: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  needCount: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: '#EF4444', alignItems: 'center', justifyContent: 'center' },
+  needCountText: { fontFamily: OF.display, fontSize: 12, color: '#fff' },
   avatar: {
     width: 44,
     height: 44,

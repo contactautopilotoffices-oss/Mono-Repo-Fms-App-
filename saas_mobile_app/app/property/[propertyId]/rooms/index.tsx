@@ -432,7 +432,7 @@ export default function RoomsRoute() {
 }
 
 function RoomsScreen() {
-  const { propertyId, roomId: openRoomId } = useGlobalSearchParams<{ propertyId: string; roomId?: string }>();
+  const { propertyId, roomId: openRoomId, tab: openTab } = useGlobalSearchParams<{ propertyId: string; roomId?: string; tab?: string }>();
   const router = useRouter();
   const moduleBack = useModuleBack();
   const { theme } = useTheme();
@@ -447,7 +447,14 @@ function RoomsScreen() {
   const [selectedRoom, setSelectedRoom] = useState<MeetingRoom | null>(null);
   const [deactivating, setDeactivating] = useState(false);
   const deactivatingRef = useRef(false);
-  const [activeTab, setActiveTab] = useState<'rooms' | 'manage' | 'bookings' | 'refills' | 'all-bookings' | 'revenue'>('rooms');
+  // ?tab=bookings|refills opens that tab (tenant home "Needs you" cards).
+  const [activeTab, setActiveTab] = useState<'rooms' | 'manage' | 'bookings' | 'refills' | 'all-bookings' | 'revenue'>(() =>
+    openTab === 'bookings' || openTab === 'refills' ? openTab : 'rooms',
+  );
+  // The screen can already be mounted (bottom nav); a later ?tab= still switches to it.
+  useEffect(() => {
+    if (openTab === 'bookings' || openTab === 'refills') setActiveTab(openTab);
+  }, [openTab]);
   // My Bookings search (web TenantRoomBooking bookingSearchQuery)
   const [bookingSearch, setBookingSearch] = useState('');
   // My bookings: Upcoming first (soonest on top), History = done or cancelled (latest on top).
