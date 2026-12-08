@@ -97,6 +97,15 @@ import { FilterChip } from '@/components/ops/primitives';
 import { OC, OF, shadowCard } from '@/components/ops/theme';
 import { RoomsBrowse } from '@/components/meeting-rooms/v2/RoomsBrowse';
 import { CreditsCard } from '@/components/meeting-rooms/v2/CreditsCard';
+import { time12, hoursBetween, hoursLabel } from '@/components/meeting-rooms/v2/slotRules';
+import { createClient } from '@/utils/supabase/client';
+
+/** "2026-12-08" → "Tue, 8 Dec 2026" (web shows en-GB dates). */
+function bookingDay(dateStr: string): string {
+  const [y, m, d] = String(dateStr || '').split('T')[0].split('-').map(Number);
+  const dt = new Date(y, (m || 1) - 1, d || 1);
+  return isNaN(dt.getTime()) ? String(dateStr) : dt.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+}
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -438,6 +447,9 @@ function RoomsScreen() {
   const [activeTab, setActiveTab] = useState<'rooms' | 'manage' | 'bookings' | 'refills' | 'all-bookings' | 'revenue'>('rooms');
   // My Bookings search (web TenantRoomBooking bookingSearchQuery)
   const [bookingSearch, setBookingSearch] = useState('');
+  // Manage tab (web AdminRoomManager): search by name / location, filter by status.
+  const [manageSearch, setManageSearch] = useState('');
+  const [manageStatus, setManageStatus] = useState<'all' | 'active' | 'inactive'>('all');
 
   const roomSheetRef = useRef<BottomSheetModal>(null);
 
@@ -526,8 +538,36 @@ function RoomsScreen() {
   const { data, isLoading, isFetching, isStale, refetch } = useServerQuery(
     queryKeys.property.rooms(activePropertyId || propertyId),
     fetchData,
-    { staleTime: 1000 * 30, refetchOnMount: true }
+    {
+      staleTime: 1000 * 30,
+      refetchOnMount: true,
+      // Web AdminBookingList / TenantRoomBooking keep the booking lists live (8 s poll + realtime); poll while a list is open.
+      refetchInterval: activeTab === 'all-bookings' || activeTab === 'bookings' ? 15 * 1000 : false,
+    }
   );
+
+  // Realtime: any booking or cancellation at this property refreshes the lists straight away.
+  useEffect(() => {
+    if (!activePropertyId) return;
+    let supabase: ReturnType<typeof createClient> | null = null;
+    let channel: any = null;
+    try {
+      supabase = createClient();
+      channel = supabase
+        .channel(`rooms_screen_bookings_${activePropertyId}_${Date.now()}`)
+        .on(
+          'postgres_changes' as any,
+          { event: '*', schema: 'public', table: 'meeting_room_bookings', filter: `property_id=eq.${activePropertyId}` },
+          () => { refetch(); },
+        )
+        .subscribe();
+    } catch {
+      channel = null;
+    }
+    return () => {
+      if (supabase && channel) supabase.removeChannel(channel);
+    };
+  }, [activePropertyId, refetch]);
 
   const rooms = data?.rooms ?? [];
   const credit = data?.credit ?? null;
@@ -815,12 +855,48 @@ function RoomsScreen() {
         </View>
       ) : activeTab === 'manage' && isAdmin ? (
         <FlatList
-          data={rooms}
+          data={rooms.filter((r) => {
+            if (manageStatus !== 'all' && (r.status === 'inactive' ? 'inactive' : 'active') !== manageStatus) return false;
+            const q = manageSearch.trim().toLowerCase();
+            return !q || [r.name, r.location].some((v) => v && String(v).toLowerCase().includes(q));
+          })}
+          keyboardShouldPersistTaps="handled"
           keyExtractor={(r) => r.id}
           style={{ flex: 1 }}
           contentContainerStyle={[styles.listContent, { paddingBottom: Math.max(insets.bottom, 12) + 160 }]}
           refreshControl={<RefreshControl refreshing={bookingsRefreshing} onRefresh={onBookingsRefresh} tintColor={colors.primary} />}
-          ListHeaderComponent={<Text style={[styles.cardMetaText, { marginBottom: 12 }]}>Tap a room to edit or deactivate it.</Text>}
+          ListHeaderComponent={
+            <View>
+              <View style={styles.searchBox}>
+                <Search size={16} color={colors.textSecondary} />
+                <TextInput
+                  value={manageSearch}
+                  onChangeText={setManageSearch}
+                  placeholder="Search rooms by name or location"
+                  placeholderTextColor={colors.textTertiary}
+                  style={styles.searchInput}
+                  autoCorrect={false}
+                  returnKeyType="search"
+                  accessibilityLabel="Search rooms"
+                />
+                {manageSearch ? (
+                  <TouchableOpacity onPress={() => setManageSearch('')} hitSlop={8} accessibilityLabel="Clear search">
+                    <X size={16} color={colors.textSecondary} />
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20, marginBottom: 12 }} contentContainerStyle={{ paddingHorizontal: 20 }}>
+                {([
+                  ['all', `All ${rooms.length}`],
+                  ['active', `Active ${rooms.filter((r) => r.status !== 'inactive').length}`],
+                  ['inactive', `Inactive ${rooms.filter((r) => r.status === 'inactive').length}`],
+                ] as const).map(([k, label]) => (
+                  <FilterChip key={k} label={label} active={manageStatus === k} onPress={() => setManageStatus(k)} />
+                ))}
+              </ScrollView>
+              <Text style={[styles.cardMetaText, { marginBottom: 12 }]}>Tap a room to edit or deactivate it.</Text>
+            </View>
+          }
           renderItem={({ item: room }) => (
             <TouchableOpacity
               style={[styles.propertyCard, room.status === 'inactive' && { opacity: 0.6 }]}
@@ -850,8 +926,8 @@ function RoomsScreen() {
           ListEmptyComponent={
             <View style={styles.emptyState}>
               <DoorOpen size={48} color={colors.textTertiary} />
-              <Text style={styles.emptyTitle}>No meeting rooms yet</Text>
-              <Text style={styles.emptySubtitle}>Add one with the + button.</Text>
+              <Text style={styles.emptyTitle}>{rooms.length ? 'No rooms match' : 'No meeting rooms yet'}</Text>
+              <Text style={styles.emptySubtitle}>{rooms.length ? 'Try another search or filter.' : 'Add one with the + button.'}</Text>
             </View>
           }
         />
@@ -959,11 +1035,17 @@ function RoomsScreen() {
                     <Text style={styles.cardName}>{item.meeting_room?.name || 'Room'}</Text>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
                       <CalendarDays size={12} color="#708F96" />
-                      <Text style={styles.cardMetaText}>
-                        {item.booking_date} · {item.start_time} - {item.end_time}
-                        {item.start_time && item.end_time ? ` (${(new Date(`1970-01-01T${item.end_time}`).getTime() - new Date(`1970-01-01T${item.start_time}`).getTime()) / (1000 * 60 * 60)} hrs)` : ''}
+                      <Text style={[styles.cardMetaText, { flexShrink: 1 }]}>
+                        {bookingDay(item.booking_date)} · {time12(item.start_time, false)} to {time12(item.end_time)}
+                        {item.start_time && item.end_time ? ` · ${hoursLabel(hoursBetween(item.start_time, item.end_time))}` : ''}
                       </Text>
                     </View>
+                    {item.meeting_room?.location ? (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
+                        <MapPin size={12} color="#708F96" />
+                        <Text style={[styles.cardMetaText, { flexShrink: 1 }]} numberOfLines={1}>{item.meeting_room.location}</Text>
+                      </View>
+                    ) : null}
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
                       <Users size={12} color="#708F96" />
                       <Text style={styles.cardMetaText}>{item.tenant?.full_name || 'Tenant'}</Text>
@@ -976,6 +1058,11 @@ function RoomsScreen() {
                     {item.comment ? (
                       <Text style={[styles.cardMetaText, { marginTop: 4, color: colors.textSecondary }]} numberOfLines={2}>
                         Comment: {item.comment}
+                      </Text>
+                    ) : null}
+                    {item.created_at ? (
+                      <Text style={[styles.cardMetaText, { marginTop: 6, fontSize: 11, color: OC.textSoft }]}>
+                        Booked {new Date(item.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}
                       </Text>
                     ) : null}
                   </View>
@@ -995,9 +1082,12 @@ function RoomsScreen() {
                       </Text>
                     </View>
                     {(canViewAll || item.user_id === user?.id) && item.status === 'confirmed' && !isPast && (
-                      <TouchableOpacity onPress={() => Alert.alert('Cancel Booking', 'Are you sure?', [
-                        { text: 'No', style: 'cancel' },
-                        { text: 'Yes', style: 'destructive', onPress: () => handleCancelBooking(item.id) },
+                      <TouchableOpacity onPress={() => Alert.alert(
+                        'Cancel booking',
+                        `${item.meeting_room?.name || 'Room'}, ${bookingDay(item.booking_date)}, ${time12(item.start_time, false)} to ${time12(item.end_time)}.${creditFree ? '' : ' The credit hours are refunded.'}`,
+                        [
+                        { text: 'Keep it', style: 'cancel' },
+                        { text: 'Cancel booking', style: 'destructive', onPress: () => handleCancelBooking(item.id) },
                       ])} style={{ padding: 8 }} hitSlop={8} accessibilityLabel="Cancel booking">
                         <Trash2 size={16} color="#EF4444" />
                       </TouchableOpacity>

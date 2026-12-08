@@ -28,6 +28,7 @@ import {
   cancelMeetingRoomBookingApi,
   type MeetingRoomBooking,
 } from '@/services/meetingRoomService';
+import { time12 } from '@/components/meeting-rooms/v2/slotRules';
 
 export const myRoomBookingsKey = (propertyId: string) => ['book-room', 'my-bookings', propertyId] as const;
 
@@ -47,7 +48,8 @@ function formatDate(dateStr: string): string {
   return dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-const hhmm = (t: string) => String(t || '').slice(0, 5);
+/** "15:00:00" → "3:00 PM" (web shows 12-hour times). */
+const hhmm = (t: string) => time12(String(t || ''));
 
 export default function MyRoomBookings({ propertyId, userId }: { propertyId: string; userId: string }) {
   const { colors, isDark } = useTheme();

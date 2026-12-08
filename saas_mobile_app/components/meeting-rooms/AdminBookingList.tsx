@@ -28,6 +28,8 @@ import { toast } from '@/lib/toast';
 import IconButton from '@/components/ui/IconButton';
 import { AppToast } from '@/components/ui/AppToast';
 import { useTenantGlass, readableTone, type TenantGlass } from '@/components/tenant/tenantGlass';
+import { serverApi } from '@/lib/serverApi';
+import { useServerQuery } from '@/hooks/useServerQuery';
 
 // Web AdminBookingList (property admin "Bookings" view): day timeline with free gaps you can quick-book
 // (with a guest email), a list view with CONFIRMED / PAST / CANCELLED labels, and a booking detail sheet.
@@ -50,6 +52,7 @@ const DAY_END_HOUR = 20;
 const STRIP_START = 9 * 60;
 const STRIP_END = 18 * 60;
 const CANCEL_ROLES = ['property_admin', 'org_super_admin', 'org_admin'];
+const TECH_ROLES = ['staff', 'mst'];
 const STATUS_OPTIONS = ['all', 'confirmed', 'cancelled', 'completed'] as const;
 
 type Interval = { type: 'free' | 'booked'; startMins: number; endMins: number; start: string; end: string; booking?: MeetingRoomBooking };
@@ -106,6 +109,26 @@ export default function AdminBookingList({ propertyId, rooms, bookings, currentU
   const [qbCompanyId, setQbCompanyId] = useState<string | null>(null);
   const [companies, setCompanies] = useState<{ id: string; name: string }[] | null>(null);
 
+  const techRole = TECH_ROLES.includes(String(propertyRole || '').toLowerCase());
+  const { data: isTechnical = false } = useServerQuery<boolean>(
+    ['meeting-rooms', 'technical-skill', currentUserId || ''],
+    async () => {
+      const res = await serverApi.query<any>({
+        table: 'mst_skills',
+        action: 'select',
+        select: 'id',
+        filters: [
+          { op: 'eq', column: 'user_id', value: currentUserId },
+          { op: 'eq', column: 'skill_code', value: 'technical' },
+        ],
+        limit: 1,
+        maybeSingle: true,
+      });
+      return !!(res as any)?.data;
+    },
+    { enabled: techRole && !!currentUserId, staleTime: 10 * 60 * 1000 },
+  );
+
   const shiftDay = (delta: number) => {
     const d = new Date(`${selectedDate}T00:00:00`);
     d.setDate(d.getDate() + delta);
@@ -123,7 +146,9 @@ export default function AdminBookingList({ propertyId, rooms, bookings, currentU
     if (isBookingPast(b.booking_date, b.start_time)) return false;
     if (isMasterAdmin) return true;
     if (currentUserId && b.user_id === currentUserId) return true;
-    return CANCEL_ROLES.includes(String(propertyRole || '').toLowerCase());
+    if (CANCEL_ROLES.includes(String(propertyRole || '').toLowerCase())) return true;
+    // Web canCancel: staff / MST with the technical skill may cancel too (the server checks the same).
+    return TECH_ROLES.includes(String(propertyRole || '').toLowerCase()) && isTechnical;
   };
 
   const matchesSearch = (b: MeetingRoomBooking) => {

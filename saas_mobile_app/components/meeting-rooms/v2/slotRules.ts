@@ -1,8 +1,10 @@
 /**
  * Slot availability for the meeting-room booking screens. Same rules as web RoomCard
  * (saas_one frontend/components/meeting-rooms/RoomCard.tsx) and the previous mobile MeetingRoomCard:
- *  - a booking is one admin-defined slot (meeting_room_slots); no multi-slot, no custom time (owner, 2026-11-20);
- *  - on today, slots that have ended are PAST;
+ *  - a booking is one admin-defined slot (meeting_room_slots) or a custom start/end time (web "Custom Time",
+ *    owner 2026-12-08: bring it to mobile) — see customTimeError;
+ *  - on today, time before now (rounded up to 5 minutes) can't be booked: the server refuses a past start, so a slot
+ *    already running only offers what is left of it, and one with under 30 minutes left is PAST;
  *  - a slot partly overlapped by bookings offers its largest free segment of at least 30 minutes (PARTIAL).
  */
 import type { MeetingRoomSlot } from '@/services/meetingRoomService';
@@ -16,7 +18,35 @@ export const toMins = (t: string) => {
   return h * 60 + (m || 0);
 };
 
-const toTime = (mins: number) => `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}:00`;
+export const toTime = (mins: number) => `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}:00`;
+
+/** Earliest bookable minute today: now rounded up to the next 5 minutes. */
+export const nowCut = (nowMins: number) => Math.ceil(nowMins / 5) * 5;
+
+const overlaps = (s: number, e: number, bookings: { start_time: string; end_time: string }[]) =>
+  bookings.some((b) => toMins(b.start_time) < e && toMins(b.end_time) > s);
+
+/**
+ * Web RoomCard handleCustomBook, plus the server's past-start rule: end after start, at least 30 minutes, not before
+ * now on today, no overlap with a booking. Returns '' when the time can be booked.
+ */
+export function customTimeError(
+  startMins: number,
+  endMins: number,
+  bookings: { start_time: string; end_time: string }[],
+  isToday: boolean,
+  nowMins: number,
+): string {
+  if (endMins <= startMins) return 'End time must be after the start time.';
+  if (endMins - startMins < 30) return 'Book at least 30 minutes.';
+  if (isToday && startMins < nowCut(nowMins)) return 'That start time has already passed.';
+  if (overlaps(startMins, endMins, bookings)) return 'This time overlaps a booking. Pick a free time.';
+  return '';
+}
+
+/** True when a picked range now clashes with a booking (someone else booked it while it was open). */
+export const clashes = (start: string, end: string, bookings: { start_time: string; end_time: string }[]) =>
+  overlaps(toMins(start), toMins(end), bookings);
 
 export const formatLocalDate = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -37,9 +67,10 @@ export function slotAvailability(
 ): SlotState {
   const s = toMins(slot.start_time);
   const e = toMins(slot.end_time);
-  if (isToday && e <= nowMins) return { type: 'PAST' };
+  const cut = isToday ? nowCut(nowMins) : 0;
+  if (isToday && e - Math.max(s, cut) < 30) return { type: 'PAST' };
 
-  let free = [{ start: s, end: e }];
+  let free = [{ start: Math.max(s, cut), end: e }];
   for (const b of bookings) {
     const bs = toMins(b.start_time);
     const be = toMins(b.end_time);

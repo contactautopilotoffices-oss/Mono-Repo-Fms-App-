@@ -1,35 +1,32 @@
-'use client';
-
+/**
+ * Client (tenant) bottom nav: Dashboard · Requests · Rooms · Community.
+ * Owner 2026-12-08: same look as the ops super admin bar (components/ops/OpsBottomNav), UI only, so the tabs and
+ * routes are unchanged: dark navy floating bar, light icons, a white pill behind the active tab, and the page-coloured
+ * backdrop under it so rows never show through the phone's button strip.
+ */
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { OC, OF, shadowFloat } from '@/components/ops/theme';
+import { View, Text, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams, usePathname } from 'expo-router';
-import SafeBlurView from '@/components/ui/SafeBlurView';
-import { useTenantGlass, type TenantGlass } from './tenantGlass';
+import { LayoutGrid, Ticket, DoorOpen, MessagesSquare } from 'lucide-react-native';
+import { OC, OF, shadowFloat } from '@/components/ops/theme';
+import Tap from '@/components/ui/Tap';
 
 type NavId = 'home' | 'tickets' | 'rooms' | 'communities';
 
-interface NavItemDef {
-  id: NavId;
-  icon: keyof typeof Ionicons.glyphMap;
-  activeIcon: keyof typeof Ionicons.glyphMap;
-  label: string;
-}
-
-const navItems: NavItemDef[] = [
-  { id: 'home', icon: 'grid-outline', activeIcon: 'grid', label: 'Dashboard' },
-  { id: 'tickets', icon: 'ticket-outline', activeIcon: 'ticket', label: 'Requests' },
-  { id: 'rooms', icon: 'business-outline', activeIcon: 'business', label: 'Rooms' },
-  { id: 'communities', icon: 'chatbubbles-outline', activeIcon: 'chatbubbles', label: 'Community' },
+const navItems: { id: NavId; label: string; Icon: any }[] = [
+  { id: 'home', label: 'Dashboard', Icon: LayoutGrid },
+  { id: 'tickets', label: 'Requests', Icon: Ticket },
+  { id: 'rooms', label: 'Rooms', Icon: DoorOpen },
+  { id: 'communities', label: 'Community', Icon: MessagesSquare },
 ];
+
+/** Icons and labels of the tabs that are not selected, on the dark bar (same as OpsBottomNav). */
+const NAV_IDLE = 'rgba(255,255,255,0.82)';
 
 export default function TenantBottomNav() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const g = useTenantGlass();
-  const styles = React.useMemo(() => makeStyles(g), [g]);
   const pathname = usePathname();
   const { propertyId } = useLocalSearchParams<{ propertyId: string }>();
 
@@ -37,12 +34,9 @@ export default function TenantBottomNav() {
     if (!pathname) return 'home';
     const parts = pathname.split('/').filter(Boolean);
     const last = parts[parts.length - 1] ?? '';
-    const secondLast = parts[parts.length - 2] ?? '';
-
     if (last === 'requests') return 'tickets';
     if (last === 'rooms') return 'rooms';
     if (last === 'communities') return 'communities';
-    if (last === 'tenant' || (secondLast === 'tenant' && last === propertyId)) return 'home';
     return 'home';
   })();
 
@@ -64,87 +58,49 @@ export default function TenantBottomNav() {
     }
   };
 
-  // Figma 00_05 floating bar (same look as the Ops / property bar): white pill, active tab in a navy box.
   return (
-    <View pointerEvents="box-none" style={[fb.container, { bottom: Math.max(insets.bottom, 10) + 6 }]}>
-      <View style={fb.bar}>
-        {navItems.map((item) => {
-          const isActive = activeId === item.id;
-          return (
-            <TouchableOpacity
-              key={item.id}
-              style={fb.item}
-              onPress={() => handlePress(item.id)}
-              activeOpacity={0.75}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: isActive }}
-              accessibilityLabel={item.label}
-            >
-              <View style={[fb.iconBox, isActive && fb.iconBoxOn]}>
-                <Ionicons name={isActive ? item.activeIcon : item.icon} size={20} color={isActive ? '#FFFFFF' : OC.text} />
-              </View>
-              <Text style={[fb.label, isActive && fb.labelOn]} numberOfLines={1}>
-                {item.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
+    <>
+      <View pointerEvents="none" style={[s.backdrop, { height: insets.bottom + 26 }]} />
+      <View pointerEvents="box-none" style={[s.wrap, { bottom: Math.max(insets.bottom, 10) + 6 }]}>
+        <View style={s.bar}>
+          {navItems.map(({ id, label, Icon }) => {
+            const on = activeId === id;
+            return (
+              <Tap
+                key={id}
+                onPress={() => handlePress(id)}
+                style={s.item}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={label}
+              >
+                {/* A fresh white pill is mounted for the active tab (toggling backgroundColor drops borderRadius on Android Fabric). */}
+                <View style={s.pill}>
+                  {on ? <View pointerEvents="none" style={s.activePill} /> : null}
+                  <View style={s.iconWrap}>
+                    <Icon size={20} color={on ? OC.navy : NAV_IDLE} strokeWidth={on ? 2.3 : 1.9} />
+                  </View>
+                  <Text style={[s.label, on ? s.labelOn : null]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+                    {label}
+                  </Text>
+                </View>
+              </Tap>
+            );
+          })}
+        </View>
       </View>
-    </View>
+    </>
   );
 }
 
-const fb = StyleSheet.create({
-  container: { position: 'absolute', left: 16, right: 16, zIndex: 1000 },
-  bar: { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 30, paddingVertical: 8, paddingHorizontal: 6, ...shadowFloat },
-  item: { flex: 1, alignItems: 'center', minHeight: 44 },
-  iconBox: { width: 46, height: 32, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  iconBoxOn: { backgroundColor: OC.navy },
-  label: { fontFamily: OF.body, fontSize: 11, color: OC.textMuted, marginTop: 3 },
-  labelOn: { color: OC.text, fontFamily: OF.display },
-});
-
-const makeStyles = (g: TenantGlass) => StyleSheet.create({
-  container: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    zIndex: 1000,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    overflow: 'hidden',
-    borderTopWidth: 1,
-    borderTopColor: g.line(0.08),
-    backgroundColor: g.pick('rgba(14, 14, 22, 0.94)', 'rgba(255,255,255,0.96)'),
-    ...(g.isDark ? {} : { shadowColor: '#0F172A', shadowOpacity: 0.08, shadowRadius: 12, shadowOffset: { width: 0, height: -2 }, elevation: 8 }),
-  },
-  navBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    paddingTop: 10,
-    paddingBottom: 6,
-    paddingHorizontal: 16,
-  },
-  navItem: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    gap: 3,
-    paddingVertical: 6,
-    paddingHorizontal: 4,
-  },
-  navItemActive: {
-    opacity: 1,
-  },
-  navLabel: {
-    color: g.ink(0.45),
-    fontFamily: 'Urbanist-SemiBold', fontSize: 10,
-    marginTop: 2,
-    letterSpacing: -0.1,
-  },
-  navLabelActive: {
-    fontFamily: 'Urbanist-Bold', color: g.pick('#FFFFFF', '#5A737A'),
-  },
+const s = StyleSheet.create({
+  wrap: { position: 'absolute', left: 14, right: 14, zIndex: 1000, elevation: 24 },
+  backdrop: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 999, elevation: 23, backgroundColor: OC.bg },
+  bar: { flexDirection: 'row', backgroundColor: OC.navy, borderRadius: 32, paddingVertical: 6, paddingHorizontal: 6, ...shadowFloat },
+  item: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  pill: { width: '100%', paddingVertical: 6, paddingHorizontal: 2, alignItems: 'center', justifyContent: 'center' },
+  activePill: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: '#FFFFFF', borderRadius: 26 },
+  iconWrap: { width: 28, height: 24, alignItems: 'center', justifyContent: 'center' },
+  label: { fontFamily: OF.body, fontSize: 11, color: NAV_IDLE, marginTop: 2 },
+  labelOn: { color: OC.navy, fontFamily: OF.display },
 });

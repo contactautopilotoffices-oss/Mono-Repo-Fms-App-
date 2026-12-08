@@ -1,18 +1,27 @@
 /**
  * Figma 03 Meeting rooms · 02 "Room pick time" and 03 "Sheet Confirm booking".
  * Web rules (saas_one frontend/components/meeting-rooms/TenantRoomBooking.tsx + RoomCard.tsx, POST /api/meeting-room-bookings):
- *  - next 14 days; ONE admin-defined slot per booking (owner 2026-11-20: no multi-slot, no custom time);
- *    a partly booked slot books its largest free ≥30 min segment; past slots on today are disabled;
+ *  - next 14 days; book one admin-defined slot ("Slots") or any start/end ("Custom time", web RoomCard isCustomTime;
+ *    owner 2026-12-08 brought it back after the 2026-11-20 slot-only swap). Custom time: end after start, at least
+ *    30 minutes, not in the past, no overlap (slotRules.customTimeError). A partly booked slot books its largest free
+ *    ≥30 min segment; on today a running slot only offers what is left of it;
+ *  - the room's booked times for the day are listed, so a custom time can be chosen around them;
+ *  - web live conflict check: availability refreshes every 15 s while open (web polls 8 s + realtime); if someone
+ *    books the picked time meanwhile, the pick is dropped and the confirm sheet says so instead of failing on submit;
  *  - confirm: Company (optional) only when the server says canViewAll (admin books for a client; credits come from
  *    that company), guest email (optional), notes/comment (optional);
- *  - credits: the route deducts the booked hours and refuses when credits are short (message shown as is).
+ *  - credits: the route deducts the booked hours and refuses when credits are short (message shown as is). The bar
+ *    warns before sending when the picked time needs more hours than are left;
+ *  - tap the photo to see it full screen (web RoomCard showPhoto); all amenities are listed.
  */
-import React, { useMemo, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, ScrollView, Modal, StatusBar, ActivityIndicator, TextInput } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { View, Text, Pressable, StyleSheet, ScrollView, Modal, StatusBar, ActivityIndicator, TextInput, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Image } from 'expo-image';
 import { useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, Check, ChevronDown } from 'lucide-react-native';
+import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
+import { ChevronLeft, Check, ChevronDown, Clock, X, Maximize2 } from 'lucide-react-native';
 import {
   createMeetingRoomBooking,
   getMeetingRoomBookingsByDate,
@@ -26,15 +35,82 @@ import { toast } from '@/lib/toast';
 import * as haptics from '@/lib/haptics';
 import { AppToast } from '@/components/ui/AppToast';
 import { OpsSheet } from '@/components/ops/Sheets';
-import { EmptyState } from '@/components/ops/primitives';
+import { EmptyState, Segmented } from '@/components/ops/primitives';
 import { OC, OF, shadowCard } from '@/components/ops/theme';
 import { CalendarClock } from 'lucide-react-native';
 import { RoomArt } from './RoomArt';
-import { slotAvailability, formatLocalDate, time12, hoursBetween, hoursLabel, cleanBookingError, toMins, SlotState } from './slotRules';
+import {
+  slotAvailability,
+  formatLocalDate,
+  time12,
+  hoursBetween,
+  hoursLabel,
+  cleanBookingError,
+  toMins,
+  toTime,
+  nowCut,
+  customTimeError,
+  clashes,
+  SlotState,
+} from './slotRules';
 
 export const availabilityKey = (propertyId: string, dateStr: string) => ['meeting-rooms', propertyId, 'availability', dateStr] as const;
 
 const amenityLabel = (a: string) => a.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase()).replace('Tv', 'TV');
+
+type Mode = 'slots' | 'custom';
+type Pick = { slotId: string; start: string; end: string; partial: boolean };
+
+const DURATIONS = [30, 60, 90, 120, 180];
+const DAY_END = 23 * 60 + 59;
+const durLabel = (m: number) => hoursLabel(m / 60);
+
+/** Default custom start: the next half hour on today, 9 AM on other days. */
+function defaultStart(isToday: boolean, nowMins: number) {
+  if (!isToday) return 9 * 60;
+  return Math.min(Math.ceil(nowCut(nowMins) / 30) * 30, 23 * 60);
+}
+
+function minsToDate(mins: number) {
+  const d = new Date();
+  d.setHours(Math.floor(mins / 60), mins % 60, 0, 0);
+  return d;
+}
+
+function TimeField({ label, mins, onChange }: { label: string; mins: number; onChange: (m: number) => void }) {
+  const [open, setOpen] = useState(false);
+  const handle = (event: DateTimePickerEvent, date?: Date) => {
+    if (Platform.OS === 'android') setOpen(false);
+    if (event.type === 'set' && date) onChange(date.getHours() * 60 + date.getMinutes());
+  };
+  return (
+    <View style={{ flex: 1 }}>
+      <Text style={st.fieldLabel}>{label}</Text>
+      <Pressable
+        onPress={() => {
+          haptics.select();
+          setOpen((o) => !o);
+        }}
+        style={st.timeBtn}
+        accessibilityRole="button"
+        accessibilityLabel={`${label}, ${time12(toTime(mins))}. Change`}
+      >
+        <Clock size={16} color={OC.textMuted} />
+        <Text style={st.timeText}>{time12(toTime(mins))}</Text>
+      </Pressable>
+      {open ? (
+        <DateTimePicker
+          value={minsToDate(mins)}
+          mode="time"
+          minuteInterval={Platform.OS === 'ios' ? 5 : undefined}
+          display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+          themeVariant="light"
+          onChange={handle}
+        />
+      ) : null}
+    </View>
+  );
+}
 
 export function RoomDetail({
   room,
@@ -61,14 +137,19 @@ export function RoomDetail({
   const queryClient = useQueryClient();
   const days = useMemo(() => Array.from({ length: 14 }, (_, i) => new Date(Date.now() + i * 86400000)), []);
   const [dayIndex, setDayIndex] = useState(0);
-  const [pick, setPick] = useState<{ slotId: string; start: string; end: string; partial: boolean } | null>(null);
+  const [mode, setMode] = useState<Mode>(slots.length ? 'slots' : 'custom');
+  const [slotPick, setSlotPick] = useState<Pick | null>(null);
+  const [cStart, setCStart] = useState(9 * 60);
+  const [cEnd, setCEnd] = useState(10 * 60);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [photoOpen, setPhotoOpen] = useState(false);
   const [companyId, setCompanyId] = useState('');
   const [companyOpen, setCompanyOpen] = useState(false);
   const [guestEmail, setGuestEmail] = useState('');
   const [notes, setNotes] = useState('');
   const [booking, setBooking] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
   const date = days[dayIndex];
   const dateStr = formatLocalDate(date);
@@ -76,7 +157,27 @@ export function RoomDetail({
   const now = new Date();
   const nowMins = now.getHours() * 60 + now.getMinutes();
 
-  // Same cache entry as the list, so booked slots never show free.
+  // Opens on Slots (web "Quick Picks" first); with no admin slots custom time is the only way to book
+  // (web: "No predefined slots available. Use Custom Time."). Re-checked on open: this stays mounted while closed,
+  // so the slot list may only have loaded after the first render.
+  useEffect(() => {
+    if (visible) setMode(slots.length ? 'slots' : 'custom');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, room?.id]);
+  useEffect(() => {
+    if (!slots.length) setMode('custom');
+  }, [slots.length]);
+
+  // Fresh custom defaults for each day (and each room opened).
+  useEffect(() => {
+    if (!visible) return;
+    const s = defaultStart(isToday, nowMins);
+    setCStart(s);
+    setCEnd(Math.min(s + 60, DAY_END));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, dayIndex, room?.id]);
+
+  // Same cache entry as the list, so booked slots never show free. Polled while open (web live slot sync).
   const avail = useServerQuery(
     availabilityKey(propertyId, dateStr),
     async () => {
@@ -84,9 +185,15 @@ export function RoomDetail({
       if (res.error) throw new Error(res.error);
       return { bookings: res.bookings ?? [] };
     },
-    { enabled: visible && !!propertyId && !!room, staleTime: 30 * 1000 },
+    { enabled: visible && !!propertyId && !!room, staleTime: 15 * 1000, refetchInterval: visible ? 15 * 1000 : false },
   );
-  const roomBookings = useMemo(() => ((avail.data as any)?.bookings ?? []).filter((b: any) => b.meeting_room_id === room?.id), [avail.data, room?.id]);
+  const roomBookings = useMemo(
+    () =>
+      ((avail.data as any)?.bookings ?? [])
+        .filter((b: any) => b.meeting_room_id === room?.id && b.status !== 'cancelled')
+        .sort((a: any, b: any) => toMins(a.start_time) - toMins(b.start_time)),
+    [avail.data, room?.id],
+  );
 
   const companiesQ = useServerQuery(
     ['meeting-rooms', 'companies', propertyId],
@@ -101,28 +208,47 @@ export function RoomDetail({
 
   const states = useMemo(() => slots.map((sl) => [sl, slotAvailability(sl, roomBookings, isToday, nowMins)] as [MeetingRoomSlot, SlotState]), [slots, roomBookings, isToday, nowMins]);
 
+  const customErr = customTimeError(cStart, cEnd, roomBookings, isToday, nowMins);
+  const pick: Pick | null =
+    mode === 'custom' ? (customErr ? null : { slotId: 'custom', start: toTime(cStart), end: toTime(cEnd), partial: false }) : slotPick;
+
+  // Web live conflict detection: someone else booked the picked slot while this screen was open.
+  const pickClash = !!pick && !booking && clashes(pick.start, pick.end, roomBookings);
+  useEffect(() => {
+    if (mode !== 'slots' || !slotPick || booking || confirmOpen) return;
+    if (clashes(slotPick.start, slotPick.end, roomBookings)) {
+      setSlotPick(null);
+      setNotice('That time was just booked by someone else. Pick another.');
+      haptics.warning?.();
+    }
+  }, [roomBookings, slotPick, mode, booking, confirmOpen]);
+
   const resetForm = () => {
-    setPick(null);
+    setSlotPick(null);
     setCompanyId('');
     setCompanyOpen(false);
     setGuestEmail('');
     setNotes('');
     setError('');
+    setNotice('');
   };
   const close = () => {
     if (booking) return;
     setConfirmOpen(false);
+    setPhotoOpen(false);
     resetForm();
     setDayIndex(0);
     onClose();
   };
 
   const hours = pick ? hoursBetween(pick.start, pick.end) : 0;
+  const remaining = credit ? Number(credit.remaining_hours) || 0 : null;
+  const short = remaining != null && !!pick && hours > remaining;
   const dayWord = isToday ? 'Today' : date.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
   const range = pick ? `${time12(pick.start, false)} to ${time12(pick.end)}` : '';
 
   const book = async () => {
-    if (!room || !pick || booking) return;
+    if (!room || !pick || booking || pickClash) return;
     setBooking(true);
     setError('');
     try {
@@ -157,21 +283,40 @@ export function RoomDetail({
 
   if (!room) return null;
   const amenities = (room.amenities ?? []).map(amenityLabel);
-  const meta = [`${room.capacity} seats`, room.location || null, amenities.length ? amenities.slice(0, 3).join(', ') : null].filter(Boolean).join(' · ');
+  const meta = [`${room.capacity} seats`, room.location || null].filter(Boolean).join(' · ');
   const companyName = companies.find((c) => c.id === companyId)?.name;
+  const loadingDay = avail.isLoading && !avail.data;
+
+  const setStart = (m: number) => {
+    setNotice('');
+    const len = Math.max(30, cEnd - cStart);
+    setCStart(m);
+    setCEnd(Math.min(m + len, DAY_END));
+  };
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={close} statusBarTranslucent>
       <StatusBar barStyle="light-content" />
       <View style={{ flex: 1, backgroundColor: OC.bg }}>
-        <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 120 }} showsVerticalScrollIndicator={false}>
-          <View style={st.hero}>
+        <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 120 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+          <Pressable
+            style={st.hero}
+            onPress={() => room.photo_url && setPhotoOpen(true)}
+            disabled={!room.photo_url}
+            accessibilityRole={room.photo_url ? 'imagebutton' : undefined}
+            accessibilityLabel={room.photo_url ? `See ${room.name} photo` : undefined}
+          >
             <RoomArt photoUrl={room.photo_url} style={StyleSheet.absoluteFill} chairs />
             <LinearGradient colors={['rgba(0,0,0,0.25)', 'rgba(0,0,0,0)', 'rgba(16,24,32,0.82)']} locations={[0, 0.4, 1]} style={StyleSheet.absoluteFill} />
-            <View style={{ paddingTop: insets.top + 10 }}>
+            <View style={{ paddingTop: insets.top + 10, flexDirection: 'row', justifyContent: 'space-between' }}>
               <Pressable onPress={close} style={st.glass} accessibilityRole="button" accessibilityLabel="Back">
                 <ChevronLeft size={22} color="#fff" />
               </Pressable>
+              {room.photo_url ? (
+                <View style={st.glass} pointerEvents="none">
+                  <Maximize2 size={18} color="#fff" />
+                </View>
+              ) : null}
             </View>
             <View style={{ flex: 1 }} />
             <View style={st.chip}>
@@ -183,7 +328,17 @@ export function RoomDetail({
             <Text style={st.meta} numberOfLines={2}>
               {meta}
             </Text>
-          </View>
+          </Pressable>
+
+          {amenities.length ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 14, gap: 6 }}>
+              {amenities.map((a) => (
+                <View key={a} style={st.amenity}>
+                  <Text style={st.amenityText}>{a}</Text>
+                </View>
+              ))}
+            </ScrollView>
+          ) : null}
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingVertical: 14, gap: 8 }}>
             {days.map((d, i) => {
@@ -194,7 +349,8 @@ export function RoomDetail({
                   onPress={() => {
                     if (!on) haptics.select();
                     setDayIndex(i);
-                    setPick(null);
+                    setSlotPick(null);
+                    setNotice('');
                   }}
                   style={[st.day, on && st.dayOn]}
                   accessibilityRole="button"
@@ -209,18 +365,34 @@ export function RoomDetail({
           </ScrollView>
 
           <View style={{ paddingHorizontal: 20 }}>
-            <Text style={st.section}>PICK A TIME</Text>
-            {slots.length === 0 ? (
-              <EmptyState icon={CalendarClock} title="No time slots yet" sub="Your property admin sets the bookable slots." />
-            ) : avail.isLoading && !avail.data ? (
+            <View style={st.sectionRow}>
+              <Text style={st.section}>PICK A TIME</Text>
+            </View>
+            {slots.length ? (
+              <View style={{ marginBottom: 14 }}>
+                <Segmented
+                  options={[
+                    { key: 'slots', label: 'Slots' },
+                    { key: 'custom', label: 'Custom time' },
+                  ]}
+                  value={mode}
+                  onChange={(m) => {
+                    setMode(m as Mode);
+                    setNotice('');
+                  }}
+                />
+              </View>
+            ) : null}
+
+            {loadingDay ? (
               <View style={{ paddingVertical: 40, alignItems: 'center' }}>
                 <ActivityIndicator color={OC.primary} />
               </View>
-            ) : (
+            ) : mode === 'slots' ? (
               <View style={st.grid}>
                 {states.map(([sl, a]) => {
                   const disabled = a.type === 'BOOKED' || a.type === 'PAST';
-                  const on = pick?.slotId === sl.id;
+                  const on = slotPick?.slotId === sl.id;
                   const partial = a.type === 'PARTIAL';
                   return (
                     <Pressable
@@ -229,7 +401,8 @@ export function RoomDetail({
                       onPress={() => {
                         if (a.type !== 'AVAILABLE' && a.type !== 'PARTIAL') return;
                         haptics.select();
-                        setPick(on ? null : { slotId: sl.id, start: a.start, end: a.end, partial });
+                        setNotice('');
+                        setSlotPick(on ? null : { slotId: sl.id, start: a.start, end: a.end, partial });
                       }}
                       style={[st.slot, disabled && st.slotOff, on && st.slotOn]}
                       accessibilityRole="button"
@@ -245,13 +418,84 @@ export function RoomDetail({
                   );
                 })}
               </View>
+            ) : (
+              <View style={st.customCard}>
+                <View style={{ flexDirection: 'row', gap: 12 }}>
+                  <TimeField label="Start" mins={cStart} onChange={setStart} />
+                  <TimeField
+                    label="End"
+                    mins={cEnd}
+                    onChange={(m) => {
+                      setNotice('');
+                      setCEnd(m);
+                    }}
+                  />
+                </View>
+                <Text style={[st.fieldLabel, { marginTop: 14 }]}>Length</Text>
+                <View style={st.durRow}>
+                  {DURATIONS.map((d) => {
+                    const on = cEnd - cStart === d;
+                    const fits = cStart + d <= DAY_END;
+                    return (
+                      <Pressable
+                        key={d}
+                        disabled={!fits}
+                        onPress={() => {
+                          haptics.select();
+                          setNotice('');
+                          setCEnd(cStart + d);
+                        }}
+                        style={[st.dur, on && st.durOn, !fits && { opacity: 0.4 }]}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: on, disabled: !fits }}
+                      >
+                        <Text style={[st.durText, on && { color: '#fff' }]}>{durLabel(d)}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                {customErr ? (
+                  <Text style={st.customErr}>{customErr}</Text>
+                ) : (
+                  <Text style={st.customOk}>
+                    {time12(toTime(cStart), false)} to {time12(toTime(cEnd))} is free · {hoursLabel((cEnd - cStart) / 60)}
+                  </Text>
+                )}
+              </View>
             )}
-            {pick?.partial ? (
-              <Text style={st.hint}>Only {time12(pick.start, false)} to {time12(pick.end)} is free in this slot. That is what will be booked.</Text>
+
+            {!loadingDay && mode === 'slots' && slots.length === 0 ? (
+              <EmptyState icon={CalendarClock} title="No time slots yet" sub="Use Custom time to book." />
+            ) : null}
+
+            {!loadingDay ? (
+              <View style={st.bookedBox}>
+                <Text style={st.bookedTitle}>{isToday ? 'Booked today' : `Booked on ${dayWord}`}</Text>
+                {roomBookings.length ? (
+                  <View style={st.bookedWrap}>
+                    {roomBookings.map((b: any) => (
+                      <View key={b.id ?? `${b.start_time}-${b.end_time}`} style={st.bookedChip}>
+                        <Text style={st.bookedChipText}>
+                          {time12(b.start_time, false)} to {time12(b.end_time)}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : (
+                  <Text style={st.bookedNone}>Nothing booked yet. Every time is free.</Text>
+                )}
+              </View>
+            ) : null}
+
+            {notice ? <Text style={[st.hint, { color: OC.errorText }]}>{notice}</Text> : null}
+            {mode === 'slots' && slotPick?.partial ? (
+              <Text style={st.hint}>Only {time12(slotPick.start, false)} to {time12(slotPick.end)} is free in this slot. That is what will be booked.</Text>
             ) : null}
             {credit ? (
-              <Text style={st.hint}>
-                {hoursLabel(Number(credit.remaining_hours) || 0)} of credits left. Booking uses one credit hour per hour.
+              <Text style={[st.hint, short && { color: OC.errorText }]}>
+                {short
+                  ? `This needs ${hoursLabel(hours)} but only ${hoursLabel(remaining ?? 0)} of credits are left. Pick a shorter time or request a refill.`
+                  : `${hoursLabel(remaining ?? 0)} of credits left. Booking uses one credit hour per hour.`}
               </Text>
             ) : null}
           </View>
@@ -261,14 +505,15 @@ export function RoomDetail({
           <Pressable
             onPress={() => {
               setError('');
+              avail.refetch();
               setConfirmOpen(true);
             }}
-            disabled={!pick}
-            style={[st.barBtn, !pick && { opacity: 0.45 }]}
+            disabled={!pick || short}
+            style={[st.barBtn, (!pick || short) && { opacity: 0.45 }]}
             accessibilityRole="button"
           >
             <Text style={st.barText} numberOfLines={1}>
-              {pick ? `Book ${range}${credit ? ` · ${hoursLabel(hours)} credit` : ''}` : 'Pick a time'}
+              {pick ? `Book ${range}${credit ? ` · ${hoursLabel(hours)} credit` : ''}` : mode === 'custom' ? 'Pick a free time' : 'Pick a time'}
             </Text>
           </Pressable>
         </View>
@@ -277,6 +522,7 @@ export function RoomDetail({
           <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }}>
             <Text style={st.sheetSub}>
               {room.name} · {dayWord} · {range}
+              {pick ? ` · ${hoursLabel(hours)}` : ''}
             </Text>
             <View style={st.form}>
               {canViewAll && companies.length > 0 ? (
@@ -314,7 +560,7 @@ export function RoomDetail({
                 <TextInput
                   value={guestEmail}
                   onChangeText={setGuestEmail}
-                  placeholder="Notify a guest"
+                  placeholder="We'll email them the booking details"
                   placeholderTextColor={OC.textSoft}
                   keyboardType="email-address"
                   autoCapitalize="none"
@@ -327,12 +573,33 @@ export function RoomDetail({
                 <TextInput value={notes} onChangeText={setNotes} placeholder="Agenda, setup needs" placeholderTextColor={OC.textSoft} multiline maxLength={200} style={st.input} />
               </View>
             </View>
-            {error ? <Text style={st.error}>{error}</Text> : null}
-            <Pressable onPress={book} disabled={booking} style={[st.barBtn, { marginTop: 16 }, booking && { opacity: 0.7 }]} accessibilityRole="button">
+            {pickClash ? (
+              <Text style={st.error}>This time was just booked by someone else. Close this and pick another time.</Text>
+            ) : error ? (
+              <Text style={st.error}>{error}</Text>
+            ) : null}
+            <Pressable
+              onPress={book}
+              disabled={booking || !pick || pickClash}
+              style={[st.barBtn, { marginTop: 16 }, (booking || !pick || pickClash) && { opacity: 0.6 }]}
+              accessibilityRole="button"
+            >
               {booking ? <ActivityIndicator color="#fff" /> : <Text style={st.barText}>Book room</Text>}
             </Pressable>
           </ScrollView>
         </OpsSheet>
+
+        <Modal visible={photoOpen} transparent animationType="fade" onRequestClose={() => setPhotoOpen(false)} statusBarTranslucent>
+          <Pressable style={st.photoBg} onPress={() => setPhotoOpen(false)} accessibilityRole="button" accessibilityLabel="Close photo">
+            {room.photo_url ? <Image source={{ uri: room.photo_url }} style={{ width: '100%', height: '80%' }} contentFit="contain" cachePolicy="memory-disk" /> : null}
+            <View style={[st.photoClose, { top: insets.top + 12 }]}>
+              <X size={20} color="#fff" />
+            </View>
+            <Text style={[st.photoName, { top: insets.top + 22 }]} numberOfLines={1}>
+              {room.name}
+            </Text>
+          </Pressable>
+        </Modal>
       </View>
       <AppToast />
     </Modal>
@@ -346,9 +613,12 @@ const st = StyleSheet.create({
   chipText: { fontFamily: OF.display, fontSize: 13, color: OC.text },
   title: { fontFamily: OF.display, fontSize: 30, lineHeight: 36, color: '#fff' },
   meta: { fontFamily: OF.body, fontSize: 14, color: 'rgba(255,255,255,0.82)', marginTop: 4 },
+  amenity: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: '#fff', borderWidth: 1, borderColor: OC.border },
+  amenityText: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted },
   day: { height: 40, paddingHorizontal: 16, borderRadius: 999, backgroundColor: '#fff', borderWidth: 1, borderColor: OC.border, justifyContent: 'center' },
   dayOn: { backgroundColor: OC.navy, borderColor: OC.navy },
   dayText: { fontFamily: OF.display, fontSize: 14, color: OC.text },
+  sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   section: { fontFamily: OF.display, fontSize: 13, letterSpacing: 1.4, color: OC.textSoft, marginBottom: 12, marginLeft: 4 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   slot: { width: '23.5%', height: 58, borderRadius: 16, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', ...shadowCard },
@@ -358,6 +628,21 @@ const st = StyleSheet.create({
   slotTimeOff: { color: '#B6C2CC', textDecorationLine: 'line-through' },
   slotAmPm: { fontFamily: OF.body, fontSize: 11, color: OC.textSoft, marginTop: 1 },
   partialDot: { position: 'absolute', top: 8, right: 8, width: 7, height: 7, borderRadius: 4, backgroundColor: OC.warning },
+  customCard: { backgroundColor: '#fff', borderRadius: 22, padding: 16, ...shadowCard },
+  timeBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 50, borderRadius: 14, backgroundColor: '#F4F7F8', paddingHorizontal: 14 },
+  timeText: { fontFamily: OF.display, fontSize: 17, color: OC.text },
+  durRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  dur: { height: 38, paddingHorizontal: 14, borderRadius: 999, backgroundColor: '#F4F7F8', justifyContent: 'center' },
+  durOn: { backgroundColor: OC.navy },
+  durText: { fontFamily: OF.display, fontSize: 14, color: OC.text },
+  customErr: { fontFamily: OF.body, fontSize: 13, color: OC.errorText, marginTop: 14 },
+  customOk: { fontFamily: OF.body, fontSize: 13, color: OC.successText, marginTop: 14 },
+  bookedBox: { marginTop: 16, backgroundColor: '#fff', borderRadius: 20, padding: 14, ...shadowCard },
+  bookedTitle: { fontFamily: OF.display, fontSize: 14, color: OC.text },
+  bookedWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
+  bookedChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: '#FDECEF' },
+  bookedChipText: { fontFamily: OF.body, fontSize: 13, color: OC.errorText },
+  bookedNone: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted, marginTop: 6 },
   hint: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted, marginTop: 14, marginHorizontal: 4 },
   bar: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 16, paddingTop: 12, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: OC.hairline },
   barBtn: { height: 56, borderRadius: 18, backgroundColor: OC.navy, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
@@ -365,11 +650,14 @@ const st = StyleSheet.create({
   sheetSub: { fontFamily: OF.body, fontSize: 14, color: OC.textMuted, marginTop: -8, marginBottom: 14 },
   form: { backgroundColor: '#F4F7F8', borderRadius: 22, paddingHorizontal: 16 },
   field: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: OC.border },
-  fieldLabel: { fontFamily: OF.bodyRegular, fontSize: 13, color: OC.textMuted, marginBottom: 4 },
+  fieldLabel: { fontFamily: OF.bodyRegular, fontSize: 13, color: OC.textMuted, marginBottom: 6 },
   fieldValue: { fontFamily: OF.displayMedium, fontSize: 16, color: OC.text },
   input: { fontFamily: OF.displayMedium, fontSize: 16, color: OC.text, paddingVertical: 2 },
   companyBtn: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   companyRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, gap: 8 },
   companyText: { flex: 1, fontFamily: OF.body, fontSize: 15, color: OC.text },
   error: { fontFamily: OF.body, fontSize: 13, color: OC.errorText, marginTop: 12 },
+  photoBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', alignItems: 'center', justifyContent: 'center' },
+  photoClose: { position: 'absolute', right: 16, width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
+  photoName: { position: 'absolute', left: 70, right: 70, textAlign: 'center', fontFamily: OF.display, fontSize: 15, color: 'rgba(255,255,255,0.8)' },
 });

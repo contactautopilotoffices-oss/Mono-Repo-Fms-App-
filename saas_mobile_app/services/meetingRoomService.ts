@@ -620,7 +620,30 @@ export interface MeetingRoomRevenueClient {
   creditValue: number;
   exceededRevenue: number;
   totalValue: number;
+  /** Booking lines behind this row (web ClientBookings). */
+  bookings?: MeetingRoomRevenueBookingLine[];
 }
+
+export interface MeetingRoomRevenueBookingLine {
+  bookingId: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  roomId: string;
+  roomName: string;
+  bookedBy: string;
+  comment: string | null;
+  clientMatchedFromNote?: boolean;
+  hours: number;
+  hourlyRate: number;
+  creditHours: number;
+  exceededHours: number;
+  creditValue: number;
+  exceededRevenue: number;
+  totalValue: number;
+}
+
+export type MeetingRoomRevenueView = 'clients' | 'internal' | 'all';
 
 /**
  * GET /api/meeting-rooms/revenue — port of web buildRevenueReport: credit (free) hours from
@@ -643,6 +666,18 @@ export interface MeetingRoomRevenueSummary {
     totalValue: number;
     roomsCount: number;
   };
+  /** Web RevenueReport totals for the chosen view. */
+  totals?: {
+    bookingCount: number;
+    bookedHours: number;
+    creditHours: number;
+    exceededHours: number;
+    internalHours: number;
+    creditValue: number;
+    exceededRevenue: number;
+    totalValue: number;
+  };
+  internal?: { bookingCount: number; hours: number; bookings: MeetingRoomRevenueBookingLine[] };
   clients: MeetingRoomRevenueClient[];
   rooms: MeetingRoomRevenueRoom[];
   roomsWithoutRate: string[];
@@ -650,10 +685,11 @@ export interface MeetingRoomRevenueSummary {
 
 export async function getMeetingRoomRevenueApi(
   propertyId: string,
-  month?: string
+  month?: string,
+  view: MeetingRoomRevenueView = 'clients'
 ): Promise<{ data?: MeetingRoomRevenueSummary; error?: string }> {
   try {
-    const qs = new URLSearchParams({ propertyId });
+    const qs = new URLSearchParams({ propertyId, view });
     if (month) qs.set('month', month);
     const { data, error } = await serverApi.get<MeetingRoomRevenueSummary>(
       `/api/meeting-rooms/revenue?${qs.toString()}`
