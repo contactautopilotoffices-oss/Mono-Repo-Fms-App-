@@ -533,6 +533,29 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
       live = false;
     };
   }, [seenKey]);
+  // Owner 2026-12-08: once the updates list has been opened, the card stays away until something newer arrives.
+  const updatesSeenKey = `tenant_home_updates_seen:${user?.id ?? ''}`;
+  const [updatesSeenAt, setUpdatesSeenAt] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    mmkvAsyncStorage
+      .getItem(updatesSeenKey)
+      .then((raw) => {
+        if (live) setUpdatesSeenAt(Number(raw) || 0);
+      })
+      .catch(() => live && setUpdatesSeenAt(0));
+    return () => {
+      live = false;
+    };
+  }, [updatesSeenKey]);
+  const openUpdates = () => {
+    const now = Date.now();
+    setUpdatesSeenAt(now);
+    mmkvAsyncStorage.setItem(updatesSeenKey, String(now)).catch(() => {});
+    setShowNotifications(true);
+  };
+  // Null until the stored time is read, so the card never flashes in and out on open.
+  const freshUnread = updatesSeenAt === null ? [] : unread.filter((n) => new Date(n.created_at).getTime() > updatesSeenAt);
   const markSeen = (id: string) =>
     setSeen((prev) => {
       const next = [...prev.filter((x) => x !== id), id].slice(-40);
@@ -616,19 +639,21 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
     }
   }
   const actionCount = needs.filter((n) => n.act).length;
-  if (unread.length > 0) {
+  if (freshUnread.length > 0) {
     needs.push({
       key: 'updates',
       icon: Bell,
       tint: 'slate',
-      title: `${unread.length} unread update${unread.length === 1 ? '' : 's'}`,
+      title: `${freshUnread.length} new update${freshUnread.length === 1 ? '' : 's'}`,
       // Rows can be months old, so say when the latest came in rather than calling them new.
-      sub: [String(unread[0]?.title || unread[0]?.message || 'On your requests and visitors'), ago(unread[0]?.created_at)].filter(Boolean).join(' · '),
+      sub: [String(freshUnread[0]?.title || freshUnread[0]?.message || 'On your requests and visitors'), ago(freshUnread[0]?.created_at)]
+        .filter(Boolean)
+        .join(' · '),
       cta: 'Open',
-      onPress: () => setShowNotifications(true),
+      onPress: openUpdates,
     });
   }
-  const bellCount = actionCount + unread.length;
+  const bellCount = actionCount + freshUnread.length;
 
   const needsSection =
     needs.length > 0 ? (
@@ -863,7 +888,7 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
                 {canSwitch ? <ChevronDown size={13} color={OC.heroMuted} /> : null}
               </View>
             </View>
-            <Tap onPress={() => setShowNotifications(true)} style={s.glassBtn} accessibilityLabel="Notifications">
+            <Tap onPress={openUpdates} style={s.glassBtn} accessibilityLabel="Notifications">
               <Bell size={20} color="#fff" />
               {bellCount > 0 ? (
                 <View style={s.badge}>
