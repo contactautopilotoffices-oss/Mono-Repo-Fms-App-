@@ -157,13 +157,16 @@ export async function getMeetingRoomCredits(propertyId: string): Promise<{ credi
 
     if (userId) {
       // Check if user belongs to a company
-      const { data: companyMember } = await serverApi.query<any>({
+      const { data: companyMember, error: memberError } = await serverApi.query<any>({
         table: 'company_members',
         action: 'select',
         select: 'company_id',
         filters: [{ op: 'eq', column: 'user_id', value: userId }],
         maybeSingle: true,
       });
+      // A failed lookup (network / aborted) must not fall back to the personal credit row: that showed a
+      // company member the wrong hours. Only "no single row" (PGRST116) means no company, like web.
+      if (memberError && (memberError as any).code !== 'PGRST116') throw new Error(memberError.message || 'Could not load company');
 
       const filters: any[] = [
         { op: 'eq', column: 'property_id', value: propertyId },

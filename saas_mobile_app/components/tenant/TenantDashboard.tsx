@@ -20,7 +20,7 @@ import { View, Text, StyleSheet, ScrollView, RefreshControl, StatusBar, Modal, P
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { Image } from 'expo-image';
 import Svg, { Circle } from 'react-native-svg';
@@ -202,7 +202,13 @@ const ROOM_TONE: Record<string, { fg: string; dot: string }> = {
   full: { fg: '#4B5969', dot: '#94A3B8' },
 };
 
-async function loadHome(propertyId: string, userId: string, hostName: string): Promise<HomeData> {
+/** Slot chip text: "1 PM" on the hour, "10:30" otherwise, so four chips fit a room card. */
+function slotLabel(t: string) {
+  const [h, m] = t.split(':').map(Number);
+  return m ? slotTime12(t, false) : `${h % 12 || 12} ${h >= 12 ? 'PM' : 'AM'}`;
+}
+
+async function loadHome(propertyId: string, userId: string, hostName: string, prev?: HomeData): Promise<HomeData> {
   const base = [
     { op: 'eq' as const, column: 'property_id', value: propertyId },
     { op: 'eq' as const, column: 'internal', value: false },
@@ -249,6 +255,8 @@ async function loadHome(propertyId: string, userId: string, hostName: string): P
 
   const val = <T,>(r: PromiseSettledResult<T>) => (r.status === 'fulfilled' ? r.value : null);
 
+  // A failed credits call keeps the last good numbers instead of showing a different row or "no credits".
+  const creditFailed = creditRes.status === 'rejected' || !!val(creditRes)?.error;
   const credit = val(creditRes)?.credit;
   const mine = (val(bookingRes)?.bookings ?? [])
     .filter((b) => b.user_id === userId && !['cancelled', 'rejected'].includes(String(b.status)))
@@ -265,7 +273,7 @@ async function loadHome(propertyId: string, userId: string, hostName: string): P
       .map((sl) => ({ sl, st: slotAvailability(sl, rb, true, nowMins) }))
       .filter((x) => x.st.type !== 'PAST')
       .slice(0, 4)
-      .map((x) => ({ label: slotTime12(x.sl.start_time).replace(':00', ''), booked: x.st.type === 'BOOKED' }));
+      .map((x) => ({ label: slotLabel(x.sl.start_time), booked: x.st.type === 'BOOKED' }));
     return { room, status: roomTodayStatus(rb, slots, nowMins), slots: upcoming };
   });
   const rank = { free: 0, partial: 1, busy: 2, full: 3 } as const;
@@ -279,9 +287,11 @@ async function loadHome(propertyId: string, userId: string, hostName: string): P
     closed: Number(val(closedRes)?.count ?? 0),
     active: (val(activeRes)?.data as HomeTicket[]) ?? [],
     toCheck: (val(checkRes)?.data as HomeTicket[]) ?? [],
-    credit: credit
-      ? { remaining: Number(credit.remaining_hours) || 0, monthly: Number(credit.monthly_hours) || 0, resetsAt: credit.next_reset_at }
-      : null,
+    credit: creditFailed
+      ? prev?.credit ?? null
+      : credit
+        ? { remaining: Number(credit.remaining_hours) || 0, monthly: Number(credit.monthly_hours) || 0, resetsAt: credit.next_reset_at }
+        : null,
     upcomingBookings: mine.length,
     nextBooking: nb
       ? { date: nb.booking_date, start: nb.start_time, end: nb.end_time, room: nb.meeting_room?.name || 'Meeting room', location: nb.meeting_room?.location }
@@ -329,6 +339,7 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const queryClient = useQueryClient();
   const { user, membership, signOut } = useAuth();
 
   const [selectedPropertyId, setSelectedPropertyId] = useState(propertyId);
@@ -343,15 +354,17 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
   const fullName: string = user?.user_metadata?.full_name || 'Member';
   const firstName = fullName.split(' ')[0];
   const avatarUrl: string | undefined = user?.user_metadata?.avatar_url || user?.user_metadata?.user_photo_url;
-  const propertyName =
+  const propertyName = String(
     membership?.properties?.find((p: any) => p.id === selectedPropertyId)?.name ||
-    superTenantProperties?.find((p: any) => p.property_id === selectedPropertyId)?.name ||
-    'Your workplace';
+      superTenantProperties?.find((p: any) => p.property_id === selectedPropertyId)?.name ||
+      'Your workplace',
+  ).replace(/[\s,]+$/, '');
   const canSwitch = !!isSuperTenant && (superTenantProperties?.length ?? 0) > 1;
 
   const { data, isLoading, refetch } = useQuery({
     queryKey: ['tenant_home', selectedPropertyId, user?.id],
-    queryFn: () => loadHome(selectedPropertyId, user!.id, fullName),
+    queryFn: () =>
+      loadHome(selectedPropertyId, user!.id, fullName, queryClient.getQueryData(['tenant_home', selectedPropertyId, user?.id]) as HomeData | undefined),
     enabled: !!selectedPropertyId && !!user?.id,
     staleTime: 30_000,
   });
@@ -366,11 +379,12 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
   }, []);
 
   const loadingFirst = isLoading && !data;
+  const ticketList = tab === 'check' ? data?.toCheck ?? [] : data?.active ?? [];
   const hasTickets = !!data && (data.open > 0 || data.toCheck.length > 0);
   const roomsFirst = !!data && !hasTickets;
   const credit = data?.credit;
   const creditPct = credit && credit.monthly > 0 ? Math.max(0, Math.min(100, (credit.remaining / credit.monthly) * 100)) : 0;
-  const ticketW = Math.min(300, width - 64);
+  const ticketW = ticketList.length === 1 ? width - 32 : Math.min(300, width - 64);
 
   const drawerItems = [
     { label: 'Home', route: 'tenant', icon: LayoutGrid },
@@ -399,7 +413,6 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
       ];
 
   // ── Sections ────────────────────────────────────────────────────────────
-  const ticketList = tab === 'check' ? data?.toCheck ?? [] : data?.active ?? [];
 
   const ticketsSection = (
     <View key="tickets">
@@ -433,7 +446,7 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
               contentContainerStyle={{ paddingHorizontal: 16, gap: 12, paddingBottom: 4 }}
             >
               {ticketList.map((t) => (
-                <TicketCard key={t.id} t={t} width={ticketW} onPress={() => openTicket(t.id)} />
+                <TicketCard key={t.id} t={t} width={ticketW} even={ticketList.length > 1} onPress={() => openTicket(t.id)} />
               ))}
             </ScrollView>
           ) : (
@@ -750,7 +763,7 @@ function TabPill({ label, count, on, onPress }: { label: string; count: number; 
   );
 }
 
-function TicketCard({ t, width, onPress }: { t: HomeTicket; width: number; onPress: () => void }) {
+function TicketCard({ t, width, even, onPress }: { t: HomeTicket; width: number; even: boolean; onPress: () => void }) {
   const at = stepOf(t);
   const sla = t.status === 'pending_validation' ? null : slaChip(t);
   const tone = sla ? SLA_TONE[sla.tone] : null;
@@ -767,7 +780,7 @@ function TicketCard({ t, width, onPress }: { t: HomeTicket; width: number; onPre
           </View>
         ) : null}
       </View>
-      <Text style={s.tkTitle} numberOfLines={2}>
+      <Text style={[s.tkTitle, even && { minHeight: 42 }]} numberOfLines={2}>
         {t.title || 'Request'}
       </Text>
       <Text style={s.rowSub} numberOfLines={1}>
@@ -944,7 +957,7 @@ const s = StyleSheet.create({
   tk: { padding: 16 },
   sla: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: OR.pill, paddingHorizontal: 9, paddingVertical: 3 },
   slaText: { fontFamily: OF.display, fontSize: 11 },
-  tkTitle: { fontFamily: OF.display, fontSize: 15.5, lineHeight: 21, color: OC.text, marginTop: 10, minHeight: 42 },
+  tkTitle: { fontFamily: OF.display, fontSize: 15.5, lineHeight: 21, color: OC.text, marginTop: 10 },
   steps: { flexDirection: 'row', alignItems: 'center', marginTop: 14, marginHorizontal: 2 },
   st: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   stDone: { backgroundColor: OC.success },
