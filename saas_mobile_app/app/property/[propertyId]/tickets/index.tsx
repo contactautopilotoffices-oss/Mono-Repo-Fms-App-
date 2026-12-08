@@ -285,9 +285,11 @@ export function EmbeddedTicketsList({ propertyId, onBack }: { propertyId: string
 function TicketsScreen({ embeddedPropertyId, onBack }: { embeddedPropertyId?: string; onBack?: () => void } = {}) {
   if (__DEV__ && (globalThis as any).__tabTapAt) console.log(`[perf] tickets render +${Date.now() - (globalThis as any).__tabTapAt}ms after tap`);
   const styles = useStyles();
-  const params = useGlobalSearchParams<{ propertyId: string; filter?: string }>();
+  const params = useGlobalSearchParams<{ propertyId: string; filter?: string; raisedBy?: string }>();
   const propertyId = embeddedPropertyId ?? params.propertyId;
   const filter = embeddedPropertyId ? undefined : params.filter;
+  // ?raisedBy=me (client home's ticket counts): list only the tickets the signed-in user raised.
+  const raisedByParam = embeddedPropertyId ? undefined : params.raisedBy;
   const router = useRouter();
   const routeBack = useModuleBack({ hardwareBack: !embeddedPropertyId });
   const moduleBack = onBack ?? routeBack;
@@ -317,7 +319,24 @@ function TicketsScreen({ embeddedPropertyId, onBack }: { embeddedPropertyId?: st
   const debouncedSearch = useDebouncedValue(searchQuery, 350);
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [sortBy, setSortBy] = useState<SortBy>('newest');
-  const [raisedByFilter, setRaisedByFilter] = useState('all');
+  const [raisedByFilter, setRaisedByFilter] = useState(() => (raisedByParam === 'me' && authUser?.id ? authUser.id : 'all'));
+  // The Requests tab can already be mounted (client bottom nav), so a later ?filter= / ?raisedBy= still applies.
+  // Opening it again without them (bottom nav) goes back to the default view instead of keeping the old filter.
+  const hadRouteFilter = useRef(!!(filter || raisedByParam));
+  useEffect(() => {
+    if (!filter && !raisedByParam) {
+      if (hadRouteFilter.current) {
+        setStatusFilter('open');
+        setRaisedByFilter('all');
+      }
+      hadRouteFilter.current = false;
+      return;
+    }
+    hadRouteFilter.current = true;
+    if (filter && FILTER_TABS.some((t) => t.key === filter)) setStatusFilter(filter as StatusFilter);
+    if (raisedByParam === 'me' && authUser?.id) setRaisedByFilter(authUser.id);
+    else setRaisedByFilter('all');
+  }, [filter, raisedByParam, authUser?.id]);
   const [assignedToFilter, setAssignedToFilter] = useState('all');
   const [materialFilter, setMaterialFilter] = useState<MaterialFilter>('all');
   const [ticketTypeFilter, setTicketTypeFilter] = useState<TicketTypeFilter>('all');

@@ -4,8 +4,9 @@
  * Design PNGs: mobile-studio/design-workspace/screens/tenant-new/v2-0*.png
  *
  * Content and rules follow web TenantDashboard (saas_one frontend/components/dashboard/TenantDashboard.tsx):
- *  - tickets are every non-internal ticket of the property; active = not resolved/closed/pending_validation,
- *    closed = resolved/closed/pending_validation (web OverviewTab counts);
+ *  - tickets are the non-internal tickets THIS user raised (owner 2026-12-08: other clients' external tickets
+ *    stay on the Requests page only); active = not resolved/closed/pending_validation,
+ *    closed = resolved/closed/pending_validation;
  *  - SLA chip = sla_deadline / sla_breached / sla_paused, same rule as the tickets list "SLA Breached" filter;
  *  - "To check" = pending_validation tickets the user raised; the check happens on ticket detail
  *    (owner 2026-12-08 removed the inline "Is it fixed?" card from home);
@@ -234,6 +235,7 @@ async function loadHome(
   const base = [
     { op: 'eq' as const, column: 'property_id', value: propertyId },
     { op: 'eq' as const, column: 'internal', value: false },
+    { op: 'eq' as const, column: 'raised_by', value: userId },
   ];
   const ticketSelect =
     'id, ticket_number, title, status, priority, created_at, raised_by, assigned_to, sla_deadline, sla_breached, sla_paused, photo_before_url, photo_after_url, resolved_at, assignee:users!assigned_to(full_name)';
@@ -263,7 +265,7 @@ async function loadHome(
       table: 'tickets',
       action: 'select',
       select: ticketSelect,
-      filters: [...base, { op: 'eq', column: 'status', value: 'pending_validation' }, { op: 'eq', column: 'raised_by', value: userId }],
+      filters: [...base, { op: 'eq', column: 'status', value: 'pending_validation' }],
       orders: [{ column: 'created_at', ascending: false }],
       limit: 6,
     }),
@@ -501,10 +503,10 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
     ? [
         { n: credit ? hoursText(credit.remaining) : '0h', l: 'Room credits', on: () => go('rooms') },
         { n: String(data?.roomsFreeNow ?? 0), l: 'Rooms free now', on: () => go('rooms') },
-        { n: '0', l: 'Open tickets', on: () => go('tenant/requests') },
+        { n: '0', l: 'Open tickets', on: () => go('tenant/requests?filter=open&raisedBy=me') },
       ]
     : [
-        { n: loadingFirst ? '–' : String(data?.open ?? 0), l: 'Active tickets', on: () => go('tenant/requests') },
+        { n: loadingFirst ? '–' : String(data?.open ?? 0), l: 'Active tickets', on: () => go('tenant/requests?filter=open&raisedBy=me') },
         { n: loadingFirst ? '–' : String(data?.toCheck.length ?? 0), l: 'To check', warn: (data?.toCheck.length ?? 0) > 0, on: () => setTab('check') },
         { n: loadingFirst ? '–' : credit ? hoursText(credit.remaining) : '0h', l: 'Room credits', on: () => go('rooms') },
       ];
@@ -725,7 +727,7 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabs}>
             <TabPill label="Active" count={data!.open} on={tab === 'active'} onPress={() => setTab('active')} />
             <TabPill label="To check" count={data!.toCheck.length} on={tab === 'check'} onPress={() => setTab('check')} />
-            <TabPill label="Closed" count={data!.closed} on={false} onPress={() => go('tenant/requests')} />
+            <TabPill label="Closed" count={data!.closed} on={false} onPress={() => go('tenant/requests?filter=closed&raisedBy=me')} />
           </ScrollView>
           {ticketList.length > 0 ? (
             <ScrollView
@@ -748,14 +750,17 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
 
         </>
       ) : (
-        <OCard style={[s.row, { marginHorizontal: 16, padding: 14 }]} onPress={() => go('tenant/requests')}>
+        <OCard
+          style={[s.row, { marginHorizontal: 16, padding: 14 }]}
+          onPress={() => go(data && data.closed > 0 ? 'tenant/requests?filter=closed&raisedBy=me' : 'tenant/requests')}
+        >
           <IconChip icon={CircleCheck} tint="green" size={40} />
           <View style={{ flex: 1, marginLeft: 12 }}>
             <Text style={s.rowTitle}>No open tickets</Text>
             <Text style={s.rowSub}>{data && data.closed > 0 ? `All ${data.closed} requests closed` : 'Raise one any time from the bar above'}</Text>
           </View>
           <View style={[s.smallBtn, s.btnGhostGrey]}>
-            <Text style={[s.smallBtnText, { color: OC.text }]}>History</Text>
+            <Text style={[s.smallBtnText, { color: OC.text }]}>{data && data.closed > 0 ? 'History' : 'All requests'}</Text>
           </View>
         </OCard>
       )}
