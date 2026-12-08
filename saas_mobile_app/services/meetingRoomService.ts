@@ -488,6 +488,18 @@ export interface CreditLogEntry {
   created_at: string;
   notes: string | null;
   performed_by_user: { full_name: string } | null;
+  user_id?: string;
+  booking_id?: string | null;
+  /** The booking a deduction / refund came from (mobile server only). */
+  booking?: {
+    id: string;
+    booking_date: string;
+    start_time: string;
+    end_time: string;
+    status?: string;
+    meeting_room?: { name: string } | null;
+    tenant?: { full_name: string } | null;
+  } | null;
 }
 
 export interface BookableProperty {

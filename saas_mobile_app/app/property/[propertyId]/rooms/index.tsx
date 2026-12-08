@@ -99,6 +99,7 @@ import { OC, OF, shadowCard } from '@/components/ops/theme';
 import { RoomsBrowse } from '@/components/meeting-rooms/v2/RoomsBrowse';
 import { MyBookingCard, RefillCard, GroupHeader, bookingGroup, groupTone } from '@/components/meeting-rooms/v2/BookingCards';
 import { CreditsCard } from '@/components/meeting-rooms/v2/CreditsCard';
+import { CreditUsageSheet } from '@/components/meeting-rooms/v2/CreditUsageSheet';
 import { time12, hoursBetween, hoursLabel } from '@/components/meeting-rooms/v2/slotRules';
 import { createClient } from '@/utils/supabase/client';
 
@@ -453,6 +454,7 @@ function RoomsScreen() {
   const [bookingWhen, setBookingWhen] = useState<'upcoming' | 'history'>('upcoming');
   // Owner 2026-12-08: a client can also see their company's bookings (colleagues share the company credits).
   const [bookingScope, setBookingScope] = useState<'mine' | 'company'>('mine');
+  const [usageOpen, setUsageOpen] = useState(false);
   // Manage tab (web AdminRoomManager): search by name / location, filter by status.
   const [manageSearch, setManageSearch] = useState('');
   const [manageStatus, setManageStatus] = useState<'all' | 'active' | 'inactive'>('all');
@@ -913,7 +915,7 @@ function RoomsScreen() {
             openRoomId={openRoomId ? String(openRoomId) : undefined}
             onOpenRoomHandled={() => router.setParams({ roomId: undefined } as any)}
             bottomPad={Math.max(insets.bottom, 12) + 160}
-            header={!isAdmin && !creditFree && credit ? <CreditsCard credit={credit} onRefill={openRefill} /> : null}
+            header={!isAdmin && !creditFree && credit ? <CreditsCard credit={credit} onRefill={openRefill} onUsage={() => setUsageOpen(true)} /> : null}
           />
         </View>
       ) : activeTab === 'manage' && isAdmin ? (
@@ -1141,6 +1143,17 @@ function RoomsScreen() {
         />
       )}
       </PageTransition>
+
+      {credit && !isAdmin && !creditFree ? (
+        <CreditUsageSheet
+          visible={usageOpen}
+          onClose={() => setUsageOpen(false)}
+          propertyId={activePropertyId as string}
+          credit={credit}
+          userId={user?.id}
+          companyName={(companyBookingsQ.data as any)?.company?.name}
+        />
+      ) : null}
 
       {/* Room Detail Sheet */}
       <RoomDetailSheet

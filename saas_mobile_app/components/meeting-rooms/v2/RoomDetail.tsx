@@ -31,6 +31,8 @@ import {
   MeetingRoomSlot,
 } from '@/services/meetingRoomService';
 import { useServerQuery } from '@/hooks/useServerQuery';
+import { useAuth } from '@/hooks/useAuth';
+import { queryKeys } from '@/utils/queryKeys';
 import { toast } from '@/lib/toast';
 import * as haptics from '@/lib/haptics';
 import { AppToast } from '@/components/ui/AppToast';
@@ -210,6 +212,25 @@ export function RoomDetail({
     { enabled: visible && !!canViewAll && !!propertyId, staleTime: 5 * 60 * 1000 },
   );
   const companies = (companiesQ.data as { id: string; name: string }[] | undefined) ?? [];
+
+  // "Booked today" only has times (the availability route sends no booker). Mark the ones that are yours or your
+  // company's from the booking lists this app already holds (my bookings, company bookings), matched by room/day/time.
+  const { user } = useAuth();
+  const whoseKey = (b: any) => `${b.meeting_room_id}|${String(b.booking_date ?? dateStr).split('T')[0]}|${toMins(b.start_time)}|${toMins(b.end_time)}`;
+  const mineSet = new Set<string>();
+  const companySet = new Set<string>();
+  ((queryClient.getQueryData(queryKeys.property.rooms(propertyId)) as any)?.bookings ?? []).forEach((b: any) => {
+    if (b.user_id === user?.id && b.status !== 'cancelled') mineSet.add(whoseKey(b));
+  });
+  ((queryClient.getQueryData(['meeting-rooms', propertyId, 'company-bookings']) as any)?.bookings ?? []).forEach((b: any) => {
+    if (b.status === 'cancelled') return;
+    if (b.user_id === user?.id) mineSet.add(whoseKey(b));
+    else companySet.add(whoseKey(b));
+  });
+  const whose = (b: any) => {
+    const k = whoseKey({ ...b, meeting_room_id: room?.id, booking_date: dateStr });
+    return mineSet.has(k) ? 'mine' : companySet.has(k) ? 'company' : '';
+  };
 
   const states = useMemo(
     () =>
@@ -534,14 +555,24 @@ export function RoomDetail({
               <View style={st.bookedBox}>
                 <Text style={st.bookedTitle}>{isToday ? 'Booked today' : `Booked on ${dayWord}`}</Text>
                 {roomBookings.length ? (
+                  <Text style={st.bookedSub}>{isPastDay ? 'Times this room was in use.' : 'These times are taken and cannot be booked.'}</Text>
+                ) : null}
+                {roomBookings.length ? (
                   <View style={st.bookedWrap}>
-                    {roomBookings.map((b: any) => (
-                      <View key={b.id ?? `${b.start_time}-${b.end_time}`} style={st.bookedChip}>
-                        <Text style={st.bookedChipText}>
-                          {time12(b.start_time, false)} to {time12(b.end_time)}
-                        </Text>
-                      </View>
-                    ))}
+                    {roomBookings.map((b: any) => {
+                      const w = whose(b);
+                      return (
+                        <View
+                          key={b.id ?? `${b.start_time}-${b.end_time}`}
+                          style={[st.bookedChip, w === 'mine' && st.bookedChipMine, w === 'company' && st.bookedChipCompany]}
+                        >
+                          <Text style={[st.bookedChipText, w === 'mine' && { color: '#047857' }, w === 'company' && { color: '#1D4ED8' }]}>
+                            {time12(b.start_time, false)} to {time12(b.end_time)}
+                            {w === 'mine' ? ' · You' : w === 'company' ? ' · Your team' : ''}
+                          </Text>
+                        </View>
+                      );
+                    })}
                   </View>
                 ) : (
                   <Text style={st.bookedNone}>{isPastDay ? 'Nothing was booked that day.' : 'Nothing booked yet. Every time is free.'}</Text>
@@ -715,6 +746,9 @@ const st = StyleSheet.create({
   bookedWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
   bookedChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: '#FDECEF' },
   bookedChipText: { fontFamily: OF.body, fontSize: 13, color: OC.errorText },
+  bookedChipMine: { backgroundColor: '#E7F8F1' },
+  bookedChipCompany: { backgroundColor: '#E0EAFE' },
+  bookedSub: { fontFamily: OF.body, fontSize: 12, color: OC.textSoft, marginTop: 2 },
   bookedNone: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted, marginTop: 6 },
   hint: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted, marginTop: 14, marginHorizontal: 4 },
   bar: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 16, paddingTop: 12, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: OC.hairline },

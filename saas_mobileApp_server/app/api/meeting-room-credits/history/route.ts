@@ -84,7 +84,23 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    return NextResponse.json({ logs: logs ?? [] });
+    // Mobile (owner 2026-12-08, client "how my credits are used"): attach the booking each deduction or refund came
+    // from (room, date, time, who booked), so a log row reads "Boardroom · 18 Aug 1:10-2:00 PM" instead of a bare
+    // "Booking deduction". Additive field; rows without a booking are unchanged. Same rows, same access as above.
+    const bookingIds = Array.from(new Set((logs ?? []).map((l: any) => l.booking_id).filter(Boolean)));
+    let bookingsById = new Map<string, any>();
+    if (bookingIds.length) {
+      const { data: bookings } = await admin
+        .from("meeting_room_bookings")
+        .select("id, booking_date, start_time, end_time, status, meeting_room:meeting_rooms(name), tenant:users!user_id(full_name)")
+        .in("id", bookingIds)
+        .eq("property_id", propertyId);
+      bookingsById = new Map((bookings ?? []).map((b: any) => [String(b.id), b]));
+    }
+
+    return NextResponse.json({
+      logs: (logs ?? []).map((l: any) => (l.booking_id ? { ...l, booking: bookingsById.get(String(l.booking_id)) ?? null } : l)),
+    });
   } catch (error) {
     console.error("[saas-mobile-server] meeting-room-credits/history GET error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
