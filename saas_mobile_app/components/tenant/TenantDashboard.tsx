@@ -7,8 +7,8 @@
  *  - tickets are every non-internal ticket of the property; active = not resolved/closed/pending_validation,
  *    closed = resolved/closed/pending_validation (web OverviewTab counts);
  *  - SLA chip = sla_deadline / sla_breached / sla_paused, same rule as the tickets list "SLA Breached" filter;
- *  - "Is it fixed?" = pending_validation tickets the user raised; Looks good posts to the same
- *    /api/tickets/:id/validate route as ticket detail, Not fixed opens ticket detail (reason required there);
+ *  - "To check" = pending_validation tickets the user raised; the check happens on ticket detail
+ *    (owner 2026-12-08 removed the inline "Is it fixed?" card from home);
  *  - meeting room credits = meeting_room_credits remaining / monthly hours (company or user);
  *  - room availability = active rooms + today's confirmed bookings + admin slots, via the rooms screen's slotRules;
  *  - visitors = today's visitors hosted by this user (same query as tenant/visitors).
@@ -20,7 +20,7 @@ import { View, Text, StyleSheet, ScrollView, RefreshControl, StatusBar, Modal, P
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { Image } from 'expo-image';
 import Svg, { Circle } from 'react-native-svg';
@@ -45,18 +45,15 @@ import {
   Ticket as TicketIcon,
   LayoutGrid,
   X,
-  ShieldCheck,
   Check,
   Clock,
   TriangleAlert,
   Pause,
-  ImageOff,
 } from 'lucide-react-native';
 import { useAuth } from '@/hooks/useAuth';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { useSuperTenantProperties } from '@/hooks/tenant/useSuperTenantProperties';
 import { serverApi } from '@/lib/serverApi';
-import { toast } from '@/lib/toast';
 import {
   getMeetingRoomCredits,
   getMeetingRoomBookings,
@@ -332,7 +329,6 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const queryClient = useQueryClient();
   const { user, membership, signOut } = useAuth();
 
   const [selectedPropertyId, setSelectedPropertyId] = useState(propertyId);
@@ -341,7 +337,6 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
   const [showDrawer, setShowDrawer] = useState(false);
   const [showSignOut, setShowSignOut] = useState(false);
   const [tab, setTab] = useState<'active' | 'check'>('active');
-  const [validating, setValidating] = useState<string | null>(null);
 
   const { properties: superTenantProperties } = useSuperTenantProperties(isSuperTenant ? user?.id : undefined);
 
@@ -376,25 +371,6 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
   const credit = data?.credit;
   const creditPct = credit && credit.monthly > 0 ? Math.max(0, Math.min(100, (credit.remaining / credit.monthly) * 100)) : 0;
   const ticketW = Math.min(300, width - 64);
-  const fixTicket = data?.toCheck[0];
-
-  async function confirmFixed(t: HomeTicket) {
-    if (validating) return;
-    haptics.select();
-    setValidating(t.id);
-    try {
-      const res = await serverApi.post<{ ticket?: any }>(`/api/tickets/${t.id}/validate`, { approved: true });
-      if (res.error) throw new Error(res.error.message);
-      toast.success('Thanks, marked as fixed', t.title || undefined);
-      queryClient.invalidateQueries({ queryKey: ['tickets'] });
-      queryClient.invalidateQueries({ queryKey: ['tenant_tickets'] });
-      await refetch();
-    } catch (err) {
-      toast.fromError(err, "Couldn't confirm the fix.");
-    } finally {
-      setValidating(null);
-    }
-  }
 
   const drawerItems = [
     { label: 'Home', route: 'tenant', icon: LayoutGrid },
@@ -467,57 +443,6 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
             </OCard>
           )}
 
-          {fixTicket ? (
-            <OCard style={s.fix}>
-              <View style={s.row}>
-                <IconChip icon={ShieldCheck} tint="purple" size={36} />
-                <View style={{ flex: 1, marginLeft: 10, minWidth: 0 }}>
-                  <Text style={s.rowTitle}>Is it fixed?</Text>
-                  <Text style={s.rowSub} numberOfLines={2}>
-                    {fixTicket.title || 'Your request'}
-                    {fixTicket.assignee?.full_name ? ` · ${fixTicket.assignee.full_name} finished` : ''}
-                    {fixTicket.resolved_at ? ` ${ago(fixTicket.resolved_at)}` : ''}
-                  </Text>
-                </View>
-              </View>
-              {fixTicket.photo_before_url || fixTicket.photo_after_url ? (
-                <View style={s.ba}>
-                  {(
-                    [
-                      ['BEFORE', fixTicket.photo_before_url],
-                      ['AFTER', fixTicket.photo_after_url],
-                    ] as const
-                  ).map(([label, uri], i) => (
-                    <View key={label} style={[s.baHalf, i === 1 && { borderLeftWidth: 2, borderLeftColor: '#fff' }]}>
-                      {uri ? (
-                        <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" />
-                      ) : (
-                        <View style={[StyleSheet.absoluteFill, s.center]}>
-                          <ImageOff size={22} color={OC.textSoft} />
-                        </View>
-                      )}
-                      <Text style={[s.baTag, i === 0 ? { left: 8 } : { right: 8 }]}>{label}</Text>
-                    </View>
-                  ))}
-                </View>
-              ) : null}
-              <View style={s.btns}>
-                <Tap style={[s.btn, s.btnGhost]} onPress={() => openTicket(fixTicket.id)} accessibilityRole="button" accessibilityLabel="Not fixed">
-                  <Text style={[s.btnText, { color: OC.approveText }]}>Not fixed</Text>
-                </Tap>
-                <Tap
-                  style={[s.btn, { backgroundColor: OC.success, opacity: validating ? 0.7 : 1 }]}
-                  onPress={() => confirmFixed(fixTicket)}
-                  disabled={!!validating}
-                  accessibilityRole="button"
-                  accessibilityLabel="Looks good"
-                >
-                  <Check size={17} color="#fff" strokeWidth={2.6} />
-                  <Text style={[s.btnText, { color: '#fff' }]}>{validating === fixTicket.id ? 'Saving…' : 'Looks good'}</Text>
-                </Tap>
-              </View>
-            </OCard>
-          ) : null}
         </>
       ) : (
         <OCard style={[s.row, { marginHorizontal: 16, padding: 14 }]} onPress={() => go('tenant/requests')}>
@@ -1035,26 +960,6 @@ const s = StyleSheet.create({
   whoName: { fontFamily: OF.display, fontSize: 12.5, color: OC.text },
   whoRole: { fontFamily: OF.body, fontSize: 11, color: OC.textSoft },
 
-  fix: { marginHorizontal: 16, marginTop: 14, padding: 16 },
-  ba: { flexDirection: 'row', height: 104, borderRadius: 16, overflow: 'hidden', marginTop: 12 },
-  baHalf: { flex: 1, backgroundColor: '#DCE4E7' },
-  baTag: {
-    position: 'absolute',
-    bottom: 8,
-    fontFamily: OF.display,
-    fontSize: 9.5,
-    letterSpacing: 0.6,
-    color: '#fff',
-    backgroundColor: 'rgba(26,35,50,0.72)',
-    borderRadius: 999,
-    overflow: 'hidden',
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-  },
-  btns: { flexDirection: 'row', gap: 10, marginTop: 12 },
-  btn: { flex: 1, height: 44, borderRadius: OR.pill, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  btnGhost: { borderWidth: 1.5, borderColor: '#FBCFD6' },
-  btnText: { fontFamily: OF.display, fontSize: 14 },
   smallBtn: { height: 36, paddingHorizontal: 14, borderRadius: OR.pill, alignItems: 'center', justifyContent: 'center', marginLeft: 8 },
   btnGhostGrey: { borderWidth: 1.5, borderColor: OC.border },
   smallBtnText: { fontFamily: OF.display, fontSize: 13 },
