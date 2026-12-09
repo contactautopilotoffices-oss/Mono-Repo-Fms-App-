@@ -17,6 +17,8 @@ import {
   Pressable,
   useWindowDimensions,
   BackHandler,
+  Keyboard,
+  AccessibilityInfo,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -76,6 +78,10 @@ WebBrowser.maybeCompleteAuthSession();
 // from the SS Plaza / ETPL / Rabale photos: assets/images/login_night_{tower,glass,block}.jpg.
 const NIGHT = '#0B2A30';
 const MINT = '#5EEAD4';
+// Audit 2026-12-09: readable inks on the white sheet (WCAG AA ≥ 4.5:1). Slate #708F96 was 3.5:1, red #FF3B30 3.6:1.
+const TEAL_INK = '#0F766E'; // links, focus, selected tab — 5.5:1 on white
+const ERR_INK = '#B42318'; // field and form errors — 6:1
+const MUTED_INK = '#5B6470'; // unselected tab, hints — 5.4:1 on #F1F3F5
 const SLIDE_INTERVAL = 6000;
 const SLIDES = [
   require('../../assets/images/login_night_tower.jpg'),
@@ -83,26 +89,26 @@ const SLIDES = [
   require('../../assets/images/login_night_block.jpg'),
 ];
 
-function Slide({ src, active }: { src: any; active: boolean }) {
+function Slide({ src, active, still }: { src: any; active: boolean; still?: boolean }) {
   const o = useSharedValue(active ? 1 : 0);
   const z = useSharedValue(1);
   useEffect(() => {
-    o.value = withTiming(active ? 1 : 0, { duration: 1200 });
-    if (active) {
+    o.value = withTiming(active ? 1 : 0, { duration: still ? 0 : 1200 });
+    if (active && !still) {
       z.value = 1;
       z.value = withTiming(1.08, { duration: SLIDE_INTERVAL + 1200, easing: Easing.linear });
     }
-  }, [active]);
+  }, [active, still]);
   const st = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ scale: z.value }] }));
   return <Animated.Image source={src} fadeDuration={0} style={[StyleSheet.absoluteFill, { width: '100%', height: '100%', resizeMode: 'cover' }, st]} />;
 }
 
 /** Full-screen cross-fading photos with a slow zoom (the index is kept by the screen for the dots). */
-function NightPhotos({ index }: { index: number }) {
+function NightPhotos({ index, still }: { index: number; still?: boolean }) {
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
       {SLIDES.map((src, i) => (
-        <Slide key={i} src={src} active={i === index} />
+        <Slide key={i} src={src} active={i === index} still={still} />
       ))}
     </View>
   );
@@ -110,11 +116,13 @@ function NightPhotos({ index }: { index: number }) {
 
 // ─── Field with a label above it ───────────────────────────────────────────────
 const Field = forwardRef<TextInput, any>(function Field(
-  { label, right, iconName, hasError, error, theme, isDark, secure, onToggleSecure, onFocusChange, ...input },
+  { label, right, hint, iconName, hasError, error, theme, isDark, secure, onToggleSecure, onFocusChange, ...input },
   ref,
 ) {
   const [focused, setFocused] = useState(false);
-  const borderColor = hasError ? theme.error : focused ? theme.primary : isDark ? 'rgba(255,255,255,0.10)' : '#E5E7EB';
+  const errInk = isDark ? theme.error : ERR_INK;
+  const focusInk = isDark ? MINT : TEAL_INK;
+  const borderColor = hasError ? errInk : focused ? focusInk : isDark ? 'rgba(255,255,255,0.10)' : '#E5E7EB';
   return (
     <View style={{ gap: 6 }}>
       <View style={styles.labelRow}>
@@ -122,11 +130,11 @@ const Field = forwardRef<TextInput, any>(function Field(
         {right}
       </View>
       <View style={[styles.inputBox, { borderColor, backgroundColor: isDark ? '#22262B' : '#F7F8FA' }]}>
-        <Ionicons name={iconName} size={19} color={focused ? theme.primary : '#9CA3AF'} style={{ marginRight: 10 }} />
+        <Ionicons name={iconName} size={19} color={focused ? focusInk : '#8A94A3'} style={{ marginRight: 10 }} />
         <TextInput
           ref={ref}
           style={[styles.input, { color: isDark ? '#FFFFFF' : '#111827' }]}
-          placeholderTextColor={isDark ? 'rgba(255,255,255,0.4)' : '#9CA3AF'}
+          placeholderTextColor={isDark ? 'rgba(255,255,255,0.5)' : '#6B7280'}
           secureTextEntry={secure}
           onFocus={(e) => { setFocused(true); onFocusChange?.(true); input.onFocus?.(e); }}
           onBlur={(e) => { setFocused(false); onFocusChange?.(false); input.onBlur?.(e); }}
@@ -140,15 +148,17 @@ const Field = forwardRef<TextInput, any>(function Field(
             accessibilityRole="button"
             accessibilityLabel={secure ? 'Show password' : 'Hide password'}
           >
-            <Ionicons name={secure ? 'eye-outline' : 'eye-off-outline'} size={20} color="#9CA3AF" />
+            <Ionicons name={secure ? 'eye-outline' : 'eye-off-outline'} size={20} color={isDark ? 'rgba(255,255,255,0.6)' : '#6B7280'} />
           </Pressable>
         ) : null}
       </View>
       {error ? (
         <View style={styles.fieldError}>
-          <Ionicons name="alert-circle" size={13} color={theme.error} />
-          <Text style={[styles.fieldErrorText, { color: theme.error }]}>{error}</Text>
+          <Ionicons name="alert-circle" size={13} color={errInk} />
+          <Text style={[styles.fieldErrorText, { color: errInk }]}>{error}</Text>
         </View>
+      ) : hint ? (
+        <Text style={[styles.fieldHint, { color: isDark ? theme.textSecondary : MUTED_INK }]}>{hint}</Text>
       ) : null}
     </View>
   );
@@ -162,8 +172,10 @@ function ModeSwitch({ authMode, onSelect, isDark, theme, disabled }: any) {
     pos.value = withTiming(authMode === 'signin' ? 0 : 1, { duration: 240, easing: Easing.inOut(Easing.ease) });
   }, [authMode]);
   const pill = useAnimatedStyle(() => ({ width: (w - 8) / 2, transform: [{ translateX: pos.value * ((w - 8) / 2) }] }));
-  const a = useAnimatedStyle(() => ({ color: interpolateColor(pos.value, [0, 1], [theme.primary, theme.textTertiary]) }));
-  const b = useAnimatedStyle(() => ({ color: interpolateColor(pos.value, [0, 1], [theme.textTertiary, theme.primary]) }));
+  const on = isDark ? MINT : NIGHT;
+  const off = isDark ? 'rgba(230,235,238,0.6)' : MUTED_INK;
+  const a = useAnimatedStyle(() => ({ color: interpolateColor(pos.value, [0, 1], [on, off]) }));
+  const b = useAnimatedStyle(() => ({ color: interpolateColor(pos.value, [0, 1], [off, on]) }));
   const pick = (m: AuthMode) => {
     if (disabled || m === authMode) return;
     haptics.select();
@@ -180,7 +192,7 @@ function ModeSwitch({ authMode, onSelect, isDark, theme, disabled }: any) {
         <Animated.Text style={[styles.switchText, a]}>Sign in</Animated.Text>
       </Pressable>
       <Pressable style={styles.switchTab} onPress={() => pick('signup')} accessibilityRole="tab" accessibilityState={{ selected: authMode === 'signup' }}>
-        <Animated.Text style={[styles.switchText, b]}>Create account</Animated.Text>
+        <Animated.Text style={[styles.switchText, b]}>Request access</Animated.Text>
       </Pressable>
     </View>
   );
@@ -246,6 +258,15 @@ export default function LoginScreen() {
   const [typing, setTyping] = useState(false);
   // Welcome first; people whose email is remembered open straight on the form (null until known).
   const [stage, setStage] = useState<'welcome' | 'form' | null>(null);
+  // The email remembered on this phone ('' when none): titles "Welcome back" and offers "Use another email".
+  const [remembered, setRemembered] = useState('');
+  // Phone setting "Remove animations": photos stay still (no slow zoom, no auto-advance).
+  const [reduceMotion, setReduceMotion] = useState(false);
+  useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion).catch(() => {});
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
+    return () => sub?.remove?.();
+  }, []);
   // While this screen is up, further "go to login" calls (sign-out paths, guards) are skipped, so the sheet
   // slides up once instead of once per redirect (2026-11-24).
   useEffect(() => {
@@ -274,12 +295,22 @@ export default function LoginScreen() {
       .getItem(LAST_EMAIL_KEY)
       .then((v) => {
         if (v && !signInForm.getValues('email')) signInForm.setValue('email', v);
+        setRemembered(v || '');
         setStage(v ? 'form' : 'welcome');
+        // Returning user: the email is filled, so go straight to the password (after the sheet slides up).
+        if (v) setTimeout(() => focusPassword(), 700);
       })
       .catch(() => setStage('welcome'));
   }, []);
 
+  const emailRef = useRef<TextInput>(null);
   const passwordRef = useRef<TextInput>(null);
+  // Android only opens the keyboard for a programmatic focus once the screen has settled; blur first so a field that
+  // already has focus still raises it.
+  const focusPassword = () => {
+    passwordRef.current?.blur();
+    requestAnimationFrame(() => passwordRef.current?.focus());
+  };
   const suEmailRef = useRef<TextInput>(null);
   const suPasswordRef = useRef<TextInput>(null);
   const suConfirmRef = useRef<TextInput>(null);
@@ -518,6 +549,14 @@ export default function LoginScreen() {
 
   const submit = authMode === 'signin' ? signInForm.handleSubmit(handleSignIn) : signUpForm.handleSubmit(handleSignUp);
   const switchMode = (m: AuthMode) => {
+    // Keep a typed email when switching between Sign in and Request access (not the remembered one).
+    if (m === 'signup') {
+      const e = signInForm.getValues('email');
+      if (e && e !== remembered && !signUpForm.getValues('email')) signUpForm.setValue('email', e);
+    } else {
+      const e = signUpForm.getValues('email');
+      if (e && !signInForm.getValues('email')) signInForm.setValue('email', e);
+    }
     setAuthMode(m);
     setApiError('');
     setApiSuccess('');
@@ -526,13 +565,14 @@ export default function LoginScreen() {
     haptics.select();
     switchMode(m);
     setStage('form');
+    if (m === 'signin' && signInForm.getValues('email')) setTimeout(() => focusPassword(), 450);
   };
   // Photos keep moving on the welcome screen only.
   useEffect(() => {
-    if (stage === 'form' || typing) return;
+    if (stage === 'form' || typing || reduceMotion) return;
     const t = setInterval(() => setSlide((i) => (i + 1) % SLIDES.length), SLIDE_INTERVAL);
     return () => clearInterval(t);
-  }, [stage, typing]);
+  }, [stage, typing, reduceMotion]);
   // Android back on the form returns to the welcome screen.
   useEffect(() => {
     if (stage !== 'form') return;
@@ -543,7 +583,8 @@ export default function LoginScreen() {
     return () => sub.remove();
   }, [stage]);
   // The form is a sheet over the photo: slides up from the bottom, and grows while typing.
-  const sheetTop = typing ? insets.top + 6 : Math.round(screenH * 0.2);
+  // While typing the brand tile (30 px above the sheet) must clear the status bar (audit 2026-12-09: it sat under the clock).
+  const sheetTop = typing ? insets.top + 38 : Math.round(screenH * 0.2);
   const sheetY = useSharedValue(screenH);
   const sheetTopV = useSharedValue(sheetTop);
   useEffect(() => {
@@ -554,14 +595,17 @@ export default function LoginScreen() {
   }, [sheetTop]);
   const sheetStyle = useAnimatedStyle(() => ({ top: sheetTopV.value, transform: [{ translateY: sheetY.value }] }));
   const welcomeStyle = useAnimatedStyle(() => ({ opacity: interpolate(sheetY.value, [0, screenH * 0.6], [0, 1], Extrapolation.CLAMP) }));
-  // Moving from one field to the next blurs before it focuses: wait a moment so the photo does not jump.
-  const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const onFocusChange = (focused: boolean) => {
-    if (blurTimer.current) clearTimeout(blurTimer.current);
-    if (focused) setTyping(true);
-    else blurTimer.current = setTimeout(() => setTyping(false), 180);
-  };
-  const fieldProps = { theme, isDark, onFocusChange };
+  // The sheet grows while the KEYBOARD is up, not while a field is focused: closing the keyboard with Back keeps the
+  // focus, and the sheet used to stay tall over an empty white half (audit 2026-12-09).
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', () => setTyping(true));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setTyping(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  const fieldProps = { theme, isDark };
   const version = Constants.expoConfig?.version ?? Constants.nativeApplicationVersion ?? '';
 
   // ─── Render ─────────────────────────────────────────────────────────────────
@@ -569,7 +613,7 @@ export default function LoginScreen() {
     <View style={[styles.container, { backgroundColor: NIGHT }]}>
       {/* Light icons on the night photo. */}
       <StatusBar style="light" />
-      <NightPhotos index={slide} />
+      <NightPhotos index={slide} still={reduceMotion} />
       <LinearGradient colors={['rgba(11,42,48,0.85)', 'rgba(11,42,48,0)']} style={[styles.shadeTop, { height: insets.top + 150 }]} pointerEvents="none" />
       <LinearGradient colors={['rgba(11,42,48,0)', 'rgba(11,42,48,0.88)', NIGHT]} locations={[0, 0.5, 1]} style={styles.shadeBottom} pointerEvents="none" />
       <View style={[styles.photoTop, { paddingTop: insets.top + 14 }]} pointerEvents="none">
@@ -584,7 +628,7 @@ export default function LoginScreen() {
             <Text style={styles.kickerText}>Facilities management</Text>
           </View>
           <Text style={styles.heroTitle}>Your building,{'\n'}on autopilot</Text>
-          <Text style={styles.heroSub}>Tickets, checklists, readings and your team, in one app for every building you run.</Text>
+          <Text style={styles.heroSub}>Raise requests, book meeting rooms and keep your building running, all in one app.</Text>
           <View style={styles.dots}>
             {SLIDES.map((_, i) => (
               <View key={i} style={[styles.dotI, i === slide && styles.dotOn]} />
@@ -594,22 +638,27 @@ export default function LoginScreen() {
             <Text style={styles.mintText}>Sign in</Text>
             <Ionicons name="arrow-forward" size={18} color={NIGHT} />
           </Pressable>
-          <Pressable onPress={() => openForm('signup')} style={({ pressed }) => [styles.ghost, pressed && { opacity: 0.8 }]} accessibilityRole="button">
-            <Text style={styles.ghostText}>Create account</Text>
-          </Pressable>
           <View style={styles.orRow}>
             <View style={styles.orLine} />
             <Text style={styles.orText}>or continue with</Text>
             <View style={styles.orLine} />
           </View>
           <View style={styles.socialRow}>
-            <Pressable onPress={handleGoogleAuth} disabled={isBusy} style={({ pressed }) => [styles.socialRound, pressed && { opacity: 0.85 }]} accessibilityRole="button" accessibilityLabel="Continue with Google">
-              {socialBusy === 'google' ? <ActivityIndicator color={NIGHT} /> : <GoogleLogo size={22} />}
+            <Pressable onPress={handleGoogleAuth} disabled={isBusy} style={({ pressed }) => [styles.socialPill, pressed && { opacity: 0.85 }]} accessibilityRole="button" accessibilityLabel="Continue with Google">
+              {socialBusy === 'google' ? <ActivityIndicator color={NIGHT} /> : <GoogleLogo size={20} />}
+              <Text style={styles.socialPillText}>Google</Text>
             </Pressable>
-            <Pressable onPress={handleZohoSignIn} disabled={isBusy} style={({ pressed }) => [styles.socialRound, pressed && { opacity: 0.85 }]} accessibilityRole="button" accessibilityLabel="Continue with Zoho">
-              {socialBusy === 'zoho' ? <ActivityIndicator color={NIGHT} /> : <ZohoLogo size={22} />}
+            <Pressable onPress={handleZohoSignIn} disabled={isBusy} style={({ pressed }) => [styles.socialPill, pressed && { opacity: 0.85 }]} accessibilityRole="button" accessibilityLabel="Continue with Zoho">
+              {socialBusy === 'zoho' ? <ActivityIndicator color={NIGHT} /> : <ZohoLogo size={20} />}
+              <Text style={styles.socialPillText}>Zoho</Text>
             </Pressable>
           </View>
+          {/* Accounts need an admin's approval and most people are invited: a quiet link, not a second big button. */}
+          <Pressable onPress={() => openForm('signup')} hitSlop={8} style={styles.newHere} accessibilityRole="button">
+            <Text style={styles.newHereText}>
+              New here? <Text style={{ color: MINT, fontFamily: 'Urbanist-Bold' }}>Request access</Text>
+            </Text>
+          </Pressable>
           {apiError !== '' && stage === 'welcome' ? <Text style={styles.welcomeError}>{apiError}</Text> : null}
           <Text style={styles.welcomeLegal}>
             By continuing you agree to our{' '}
@@ -632,12 +681,21 @@ export default function LoginScreen() {
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <View style={[styles.sheet, { backgroundColor: theme.surface, paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
-          <Pressable onPress={() => setStage('welcome')} hitSlop={10} style={styles.close} accessibilityRole="button" accessibilityLabel="Back">
-            <Ionicons name="chevron-down" size={22} color={theme.textSecondary} />
+          <Pressable
+            onPress={() => {
+              Keyboard.dismiss();
+              setStage('welcome');
+            }}
+            hitSlop={8}
+            style={[styles.close, { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : '#F1F3F5' }]}
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+          >
+            <Ionicons name="close" size={20} color={isDark ? theme.textSecondary : '#374151'} />
           </Pressable>
 
           <Text style={[styles.title, { color: theme.textPrimary }]}>
-            {authMode === 'signup' ? 'Create your account' : 'Welcome back'}
+            {authMode === 'signup' ? 'Request access' : remembered ? 'Welcome back' : 'Sign in'}
           </Text>
           <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
             {authMode === 'signup'
@@ -657,7 +715,24 @@ export default function LoginScreen() {
                   render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
                     <Field
                       {...fieldProps}
-                      label="Work email"
+                      ref={emailRef}
+                      label="Email"
+                      right={
+                        remembered && value === remembered ? (
+                          <Pressable
+                            onPress={() => {
+                              signInForm.setValue('email', '');
+                              signInForm.setValue('password', '');
+                              setRemembered('');
+                              setTimeout(() => emailRef.current?.focus(), 50);
+                            }}
+                            hitSlop={12}
+                            accessibilityRole="button"
+                          >
+                            <Text style={[styles.link, { color: isDark ? MINT : TEAL_INK }]}>Not you? Use another email</Text>
+                          </Pressable>
+                        ) : undefined
+                      }
                       iconName="mail-outline"
                       placeholder="name@company.com"
                       value={value}
@@ -687,8 +762,8 @@ export default function LoginScreen() {
                       ref={passwordRef}
                       label="Password"
                       right={
-                        <Pressable onPress={() => router.push('/forgot-password')} hitSlop={10} accessibilityRole="link">
-                          <Text style={[styles.link, { color: theme.primary }]}>Forgot password?</Text>
+                        <Pressable onPress={() => router.push('/forgot-password')} hitSlop={14} accessibilityRole="link">
+                          <Text style={[styles.link, styles.linkLg, { color: isDark ? MINT : TEAL_INK }]}>Forgot password?</Text>
                         </Pressable>
                       }
                       iconName="lock-closed-outline"
@@ -745,7 +820,7 @@ export default function LoginScreen() {
                     <Field
                       {...fieldProps}
                       ref={suEmailRef}
-                      label="Work email"
+                      label="Email"
                       iconName="mail-outline"
                       placeholder="name@company.com"
                       value={value}
@@ -773,8 +848,9 @@ export default function LoginScreen() {
                       {...fieldProps}
                       ref={suPasswordRef}
                       label="Password"
+                      hint="At least 6 characters"
                       iconName="lock-closed-outline"
-                      placeholder="At least 6 characters"
+                      placeholder="Create a password"
                       value={value}
                       onChangeText={onChange}
                       onBlur={onBlur}
@@ -824,8 +900,8 @@ export default function LoginScreen() {
 
             {apiError !== '' && (
               <View style={[styles.messageBox, { backgroundColor: theme.errorBg, borderColor: theme.errorBorder }]} accessibilityLiveRegion="polite">
-                <Ionicons name="alert-circle" size={16} color={theme.error} style={{ marginRight: 8, marginTop: 1 }} />
-                <Text style={[styles.messageText, { color: theme.error }]}>{apiError}</Text>
+                <Ionicons name="alert-circle" size={16} color={isDark ? theme.error : ERR_INK} style={{ marginRight: 8, marginTop: 1 }} />
+                <Text style={[styles.messageText, { color: isDark ? theme.error : ERR_INK }]}>{apiError}</Text>
               </View>
             )}
             {apiSuccess !== '' && (
@@ -836,7 +912,7 @@ export default function LoginScreen() {
             )}
 
             <Pressable
-              style={({ pressed }) => [styles.primary, { backgroundColor: theme.primaryFill }, (isBusy || pressed) && { opacity: isBusy ? 0.7 : 0.88 }]}
+              style={({ pressed }) => [styles.primary, { backgroundColor: isDark ? MINT : NIGHT }, (isBusy || pressed) && { opacity: isBusy ? 0.7 : 0.88 }]}
               onPress={submit}
               disabled={isBusy}
               accessibilityRole="button"
@@ -844,13 +920,13 @@ export default function LoginScreen() {
             >
               {isSignInLoading || isSignUpLoading ? (
                 <>
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                  <Text style={styles.primaryText}>{authMode === 'signin' ? 'Signing in…' : 'Creating account…'}</Text>
+                  <ActivityIndicator size="small" color={isDark ? NIGHT : '#FFFFFF'} />
+                  <Text style={[styles.primaryText, isDark && { color: NIGHT }]}>{authMode === 'signin' ? 'Signing in…' : 'Sending request…'}</Text>
                 </>
               ) : (
                 <>
-                  <Text style={styles.primaryText}>{authMode === 'signin' ? 'Sign in' : 'Create account'}</Text>
-                  <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
+                  <Text style={[styles.primaryText, isDark && { color: NIGHT }]}>{authMode === 'signin' ? 'Sign in' : 'Request access'}</Text>
+                  <Ionicons name="arrow-forward" size={18} color={isDark ? NIGHT : MINT} />
                 </>
               )}
             </Pressable>
@@ -885,7 +961,7 @@ export default function LoginScreen() {
 
           <Text style={[styles.legal, { color: theme.textTertiary }]}>
             By continuing you agree to our{' '}
-            <Text style={{ color: theme.primary, fontFamily: 'Urbanist-SemiBold' }} onPress={() => router.push('/privacy-policy' as any)} accessibilityRole="link">
+            <Text style={{ color: isDark ? MINT : TEAL_INK, fontFamily: 'Urbanist-SemiBold' }} onPress={() => router.push('/privacy-policy' as any)} accessibilityRole="link">
               Privacy Policy
             </Text>
             .
@@ -912,13 +988,14 @@ const styles = StyleSheet.create({
   dotOn: { width: 20, backgroundColor: '#FFFFFF' },
   mint: { height: 56, borderRadius: 16, backgroundColor: MINT, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   mintText: { fontFamily: 'Urbanist-Bold', fontSize: 17, color: NIGHT },
-  ghost: { height: 52, borderRadius: 16, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.35)', alignItems: 'center', justifyContent: 'center', marginTop: 10 },
-  ghostText: { fontFamily: 'Urbanist-Bold', fontSize: 16, color: '#FFFFFF' },
+  newHere: { alignSelf: 'center', marginTop: 16, paddingVertical: 6 },
+  newHereText: { fontFamily: 'Urbanist-Medium', fontSize: 14, color: 'rgba(255,255,255,0.85)' },
   orRow: { flexDirection: 'row', alignItems: 'center', marginTop: 20, marginBottom: 12 },
   orLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.22)' },
   orText: { fontFamily: 'Urbanist-Medium', fontSize: 12, color: 'rgba(255,255,255,0.6)', marginHorizontal: 10 },
-  socialRow: { flexDirection: 'row', justifyContent: 'center', gap: 16 },
-  socialRound: { width: 54, height: 54, borderRadius: 27, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
+  socialRow: { flexDirection: 'row', gap: 12 },
+  socialPill: { flex: 1, height: 50, borderRadius: 14, backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  socialPillText: { fontFamily: 'Urbanist-Bold', fontSize: 15, color: NIGHT },
   welcomeError: { fontFamily: 'Urbanist-SemiBold', fontSize: 13, color: '#FCA5A5', textAlign: 'center', marginTop: 12 },
   welcomeLegal: { fontFamily: 'Urbanist-Regular', fontSize: 12, color: 'rgba(255,255,255,0.55)', textAlign: 'center', marginTop: 16 },
   sheetWrap: { position: 'absolute', left: 0, right: 0, bottom: 0 },
@@ -978,11 +1055,13 @@ const styles = StyleSheet.create({
   labelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   label: { fontFamily: 'Urbanist-SemiBold', fontSize: 13 },
   link: { fontFamily: 'Urbanist-SemiBold', fontSize: 13 },
+  linkLg: { fontSize: 14 },
   inputBox: { flexDirection: 'row', alignItems: 'center', borderWidth: 1.5, borderRadius: 14, paddingLeft: 14, height: 52 },
   input: { flex: 1, height: '100%', fontFamily: 'Urbanist-Medium', fontSize: 15, paddingVertical: 0 },
   eye: { paddingHorizontal: 14, height: '100%', justifyContent: 'center' },
   fieldError: { flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 2 },
   fieldErrorText: { fontFamily: 'Urbanist-Medium', fontSize: 12 },
+  fieldHint: { fontFamily: 'Urbanist-Medium', fontSize: 12, marginLeft: 2 },
   messageBox: { flexDirection: 'row', alignItems: 'flex-start', borderWidth: 1, borderRadius: 12, padding: 12 },
   messageText: { flex: 1, fontFamily: 'Urbanist-SemiBold', fontSize: 13, lineHeight: 18 },
   primary: { flexDirection: 'row', height: 54, borderRadius: 14, justifyContent: 'center', alignItems: 'center', gap: 8, marginTop: 4 },

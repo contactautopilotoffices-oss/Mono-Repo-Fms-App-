@@ -97,19 +97,37 @@ export function slotAvailability(
 
 export type RoomTodayStatus = { label: string; tone: 'free' | 'partial' | 'busy' | 'full' };
 
-/** Card chip for today: In use now · Fully booked today · Partly booked · Available now. */
+/** "12:00:00" → "12 PM", "13:30:00" → "1:30 PM" (short, for chips). */
+export function shortTime(t: string): string {
+  const [h, m] = String(t).split(':').map(Number);
+  return `${h % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''} ${h >= 12 ? 'PM' : 'AM'}`;
+}
+
+/**
+ * Card chip for today. It says WHEN, not just "partly booked" (owner 2026-12-09: Meeting room 1 read "Partly booked"
+ * and nobody could see a booking; it was someone else's 12–1 PM). Bookings that already ended don't count.
+ *  In use till 1 PM · Free till 12 PM · Fully booked today · No slots left today · Available now
+ */
 export function roomTodayStatus(
   bookings: { start_time: string; end_time: string }[],
   slots: MeetingRoomSlot[],
   nowMins: number,
 ): RoomTodayStatus {
-  const inUse = bookings.some((b) => toMins(b.start_time) <= nowMins && toMins(b.end_time) > nowMins);
-  if (inUse) return { label: 'In use now', tone: 'busy' };
-  if (slots.length > 0) {
-    const open = slots.map((sl) => slotAvailability(sl, bookings, true, nowMins)).filter((x) => x.type === 'AVAILABLE' || x.type === 'PARTIAL');
-    if (open.length === 0) return { label: bookings.length ? 'Fully booked today' : 'No slots left today', tone: 'full' };
+  const ahead = bookings
+    .filter((b) => toMins(b.end_time) > nowMins)
+    .sort((a, b) => toMins(a.start_time) - toMins(b.start_time));
+  const current = ahead.find((b) => toMins(b.start_time) <= nowMins);
+  if (current) {
+    // Back-to-back bookings read as one stretch.
+    let until = toMins(current.end_time);
+    for (const b of ahead) if (toMins(b.start_time) <= until && toMins(b.end_time) > until) until = toMins(b.end_time);
+    return { label: `In use till ${shortTime(toTime(until))}`, tone: 'busy' };
   }
-  if (bookings.length > 0) return { label: 'Partly booked', tone: 'partial' };
+  if (slots.length > 0) {
+    const open = slots.map((sl) => slotAvailability(sl, ahead, true, nowMins)).filter((x) => x.type === 'AVAILABLE' || x.type === 'PARTIAL');
+    if (open.length === 0) return { label: ahead.length ? 'Fully booked today' : 'No slots left today', tone: 'full' };
+  }
+  if (ahead.length > 0) return { label: `Free till ${shortTime(ahead[0].start_time)}`, tone: 'partial' };
   return { label: 'Available now', tone: 'free' };
 }
 
