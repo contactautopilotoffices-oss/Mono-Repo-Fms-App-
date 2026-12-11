@@ -11,7 +11,7 @@
  *   - one before photo and one before video, uploaded after the ticket exists;
  *   - Internal switch unless the caller cannot create internal tickets (ticketAccess);
  *   - Mark Critical only for ops / org super admins (canMarkTicketCritical);
- *   - Fix grammar corrects wording; Voice is available on builds with expo-av.
+ *   - Fix grammar corrects wording; Voice records with expo-audio and is turned into text by the server.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, TextInput, Pressable, ScrollView, Modal, StyleSheet, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
@@ -28,7 +28,7 @@ import { createTicket, fetchUsersList } from '@/utils/api/mobileApi';
 import MediaCaptureModal, { MediaFile } from '@/components/shared/MediaCaptureModal';
 import { cannotCreateInternalTicket, canMarkTicketCritical } from '@/components/tickets/ticketAccess';
 import { enhancePrompt } from '@/utils/ai/promptEnhancer';
-import { startRecording, stopRecording, transcribeAudio } from '@/utils/ai/voiceTranscription';
+import { startRecording, stopRecording, transcribeAudio, VOICE_INPUT_AVAILABLE } from '@/utils/ai/voiceTranscription';
 import { uploadBeforeMedia } from '@/utils/ticketing/beforeMedia';
 import { classifyTicket, getSkillGroupDisplayName, getIssueCodeDisplayName, ClassificationResult } from '@/utils/ticketing/classifyTicket';
 import { friendlyError } from '@/lib/errors';
@@ -55,8 +55,8 @@ function suggestionsFor(text: string): string[] {
   return [];
 }
 
-// Voice uses expo-av; its native module is left out of this build (package.json expo.autolinking.exclude).
-const VOICE_AVAILABLE = !!requireOptionalNativeModule('ExponentAV');
+// Voice records with expo-audio (utils/ai/voiceTranscription); hidden only on a build without its native module.
+const VOICE_AVAILABLE = VOICE_INPUT_AVAILABLE;
 const INTERNAL_SWITCH_SOUND = require('../../assets/sounds/request-internal.wav');
 const CRITICAL_SWITCH_SOUND = require('../../assets/sounds/request-critical.wav');
 const SWITCH_OFF_COLOR = '#DCE3E8';
