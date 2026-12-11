@@ -388,6 +388,8 @@ function TicketDetailScreen() {
   const [showMediaActions, setShowMediaActions] = useState(false);
   const [showImagePreview, setShowImagePreview] = useState(false);
   const [heroSlide, setHeroSlide] = useState<number | null>(null);
+  const heroScrollRef = useRef<ScrollView>(null);
+  const heroPausedUntil = useRef(0);
   const [heroWidth, setHeroWidth] = useState(Dimensions.get('window').width);
   const [showVideoPreview, setShowVideoPreview] = useState(false);
   const [previewMediaUrl, setPreviewMediaUrl] = useState<string | null>(null);
@@ -1290,6 +1292,21 @@ function TicketDetailScreen() {
     />
   ), [comments, isTenant, authUser?.id]);
 
+  const heroCount = (ticket?.photo_before_url ? 1 : 0) + (ticket?.photo_after_url ? 1 : 0);
+  const heroStart = heroCount > 1 && ['resolved', 'closed', 'completed', 'pending_validation'].includes(String(ticket?.status)) ? 1 : 0;
+  useEffect(() => {
+    if (heroCount < 2 || showImagePreview) return;
+    const t = setInterval(() => {
+      if (Date.now() < heroPausedUntil.current) return;
+      setHeroSlide((cur) => {
+        const next = ((cur ?? heroStart) + 1) % heroCount;
+        heroScrollRef.current?.scrollTo({ x: next * heroWidth, animated: true });
+        return next;
+      });
+    }, 3500);
+    return () => clearInterval(t);
+  }, [heroCount, heroWidth, heroStart, showImagePreview]);
+
   if (loading || isLoading || (!ticket && (isLoading || isFetching))) {
     return <TicketDetailSkeleton />;
   }
@@ -1454,10 +1471,11 @@ function TicketDetailScreen() {
     ticket.photo_before_url ? { kind: 'Before' as const, uri: resolveStorageUrl(ticket.photo_before_url) } : null,
     ticket.photo_after_url ? { kind: 'After' as const, uri: resolveStorageUrl(ticket.photo_after_url) } : null,
   ].filter(Boolean) as { kind: 'Before' | 'After'; uri: string }[];
-  const heroStart = workDone && heroPhotos.length > 1 ? 1 : 0;
   const heroIdx = heroSlide ?? heroStart;
   const heroPhoto = heroPhotos[heroIdx]?.uri ?? heroPhotos[0]?.uri ?? null;
   const heroIsAfter = heroPhotos[heroIdx]?.kind === 'After';
+  // Owner 2026-12-11: before → after plays on its own like a slideshow. A swipe by hand pauses it for a while;
+  // it stops while a photo is open full screen.
   const propertyName = String((ticket as any).property?.name ?? (membership?.properties ?? []).find((p: any) => p.id === propertyId)?.name ?? '').replace(/[\s,]+$/, '');
   const raisedAt = ticket.created_at ? new Date(ticket.created_at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '';
   const creatorRole = ticket.creator?.property_memberships?.find((m: any) => m.property_id === propertyId)?.role?.replace(/_/g, ' ')?.replace(/\b\w/g, (l: string) => l.toUpperCase());
@@ -1587,15 +1605,17 @@ function TicketDetailScreen() {
           >
             {heroPhotos.length ? (
               <ScrollView
+                ref={heroScrollRef}
                 horizontal
                 pagingEnabled
+                onScrollBeginDrag={() => { heroPausedUntil.current = Date.now() + 8000; }}
                 showsHorizontalScrollIndicator={false}
                 style={StyleSheet.absoluteFill}
                 contentOffset={{ x: heroStart * heroWidth, y: 0 }}
                 scrollEnabled={heroPhotos.length > 1}
                 onMomentumScrollEnd={(e) => {
                   const i = Math.round(e.nativeEvent.contentOffset.x / Math.max(1, heroWidth));
-                  if (i !== heroIdx) haptics.tap();
+                  if (i !== heroIdx && Date.now() < heroPausedUntil.current) haptics.tap();
                   setHeroSlide(i);
                 }}
               >
