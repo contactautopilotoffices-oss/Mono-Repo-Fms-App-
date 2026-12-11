@@ -75,6 +75,7 @@ import { SLOTS_KEY } from '@/components/meeting-rooms/v2/RoomsBrowse';
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { vmsService } from '@/services/vmsService';
 import { TicketCreateModal } from '../tickets/TicketCreateModal';
+import { getTicketProgress } from '@/utils/ticketing/ticketProgress';
 import NotificationModal, { fetchNotifications, notificationsQueryKey } from '@/components/notifications/NotificationModal';
 import { mmkvAsyncStorage } from '@/utils/storage';
 import SignOutModal from '@/components/ui/SignOutModal';
@@ -105,6 +106,7 @@ type HomeTicket = {
   photo_before_url?: string | null;
   photo_after_url?: string | null;
   resolved_at?: string | null;
+  work_started_at?: string | null;
   assignee?: { full_name?: string | null } | null;
 };
 
@@ -150,11 +152,17 @@ const STATUS_LABEL: Record<string, string> = {
 const statusLabel = (s: string) => STATUS_LABEL[s] ?? s.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 
 const STEPS = ['Raised', 'Assigned', 'Working', 'Done'];
+/** Same stage rules as the ticket page and Requests list (utils/ticketing/ticketProgress): waitlist / on hold are
+ *  not "Working" — waitlist means nobody has the ticket yet. Pending validation sits on the last dot here. */
 function stepOf(t: HomeTicket) {
-  if (['pending_validation', 'resolved', 'closed'].includes(t.status)) return 3;
-  if (['in_progress', 'paused', 'waitlist', 'blocked'].includes(t.status)) return 2;
-  if (t.status === 'assigned' || t.assigned_to) return 1;
-  return 0;
+  if (t.status === 'pending_validation') return 3;
+  const { stages, index } = getTicketProgress({
+    status: t.status,
+    validationEnabled: false,
+    assigned: !!t.assigned_to,
+    workStartedAt: t.work_started_at,
+  });
+  return Math.min(index, stages.length - 1);
 }
 
 function initialsOf(name: string) {
@@ -238,7 +246,7 @@ async function loadHome(
     { op: 'eq' as const, column: 'raised_by', value: userId },
   ];
   const ticketSelect =
-    'id, ticket_number, title, status, priority, created_at, raised_by, assigned_to, sla_deadline, sla_breached, sla_paused, photo_before_url, photo_after_url, resolved_at, assignee:users!assigned_to(full_name)';
+    'id, ticket_number, title, status, priority, created_at, raised_by, assigned_to, sla_deadline, sla_breached, sla_paused, photo_before_url, photo_after_url, resolved_at, work_started_at, assignee:users!assigned_to(full_name)';
   const now = new Date();
   const today = ymd(now);
   const nowMins = now.getHours() * 60 + now.getMinutes();

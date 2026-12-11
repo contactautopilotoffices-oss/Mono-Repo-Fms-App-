@@ -58,6 +58,12 @@ export default function TenantBottomNav() {
     }
   };
 
+  // Same rule as GlobalBottomNav: full-screen forms own the bottom of the screen for their Save button, and a
+  // ticket's own page owns its bottom bar / chat composer. Without this the tenant bar sat over the ticket's
+  // attachments and chat box.
+  if (/\/(new|create|edit|add-[a-z-]+)\/?$/.test(pathname ?? '')) return null;
+  if (/\/tickets\/(?!index\/?$)[^/]+\/?$/.test(pathname ?? '')) return null;
+
   return (
     <>
       <View pointerEvents="none" style={[s.backdrop, { height: insets.bottom + 26 }]} />

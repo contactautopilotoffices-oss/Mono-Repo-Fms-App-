@@ -1121,8 +1121,10 @@ function TicketDetailScreen() {
   // creator's own title/description edit; the assignee keeps Start Work (its own route).
   const isStaff = isTicketStaffMember(membership, propertyId as string, ticket?.organization_id ?? null, userProfile?.is_master_admin);
   const isOwner = Boolean(authUser?.id && (ticket?.raised_by ?? ticket?.creator?.id) === authUser.id);
-  // Web: canDelete = (isOwner && (mst || staff)) || canManage
-  const canDelete = (isOwner && (webRole === 'mst' || webRole === 'staff')) || canManage;
+  // Server DELETE /api/tickets/[id] (web saas_one route.ts:722-725 and the mobile server) lets the person who
+  // raised a ticket delete it whatever their role. The web screen only showed it to MST/staff creators; owner
+  // 2026-12-11: a client must be able to delete their own ticket, so the button follows the server rule.
+  const canDelete = isOwner || canManage;
   // Web: Claim Request for staff on an open/waitlist ticket nobody holds yet
   const canClaim = isStaff && webRole === 'staff' && ['open', 'waitlist'].includes(ticket?.status ?? '') && !ticket?.assigned_to;
   // Web: Force Close for admins while the ticket is not closed
