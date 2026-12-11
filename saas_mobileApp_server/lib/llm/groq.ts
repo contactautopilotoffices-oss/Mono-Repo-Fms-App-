@@ -49,7 +49,8 @@ export interface GroqResponse {
 
 // Configuration
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_MODEL = 'llama-3.3-70b-versatile'; // Fast and capable
+// llama-3.3-70b-versatile was retired by Groq (404), which left every ticket on keyword rules.
+const GROQ_MODEL = 'openai/gpt-oss-120b';
 const TIMEOUT_MS = 5000; // Increased to 5s for complex reasoning
 const MIN_CONFIDENCE_THRESHOLD = 0.65; // Below this, suggest human review
 
@@ -148,7 +149,9 @@ export async function classifyWithGroq(input: LLMInput): Promise<GroqResponse> {
                     { role: 'user', content: buildUserPrompt(input) },
                 ],
                 temperature: 0.1, // Low temp for consistency
-                max_tokens: 200,
+                // gpt-oss reasons before answering and those tokens count here; keep reasoning short.
+                reasoning_effort: 'low',
+                max_tokens: 700,
                 response_format: { type: 'json_object' },
             }),
             signal: controller.signal,

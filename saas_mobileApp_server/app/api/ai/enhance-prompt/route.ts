@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 import { fetchWithKeys, hasProviderKey } from '@/lib/llm/providerKeys';
 
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_MODEL = 'llama-3.3-70b-versatile';
+// llama-3.3-70b-versatile was retired by Groq (404), so Fix grammar always failed.
+const GROQ_MODEL = 'openai/gpt-oss-120b';
 
 export async function POST(request: Request) {
   try {
@@ -33,6 +34,7 @@ export async function POST(request: Request) {
           { role: 'user', content: text },
         ],
         temperature: 0.1,
+        reasoning_effort: 'low',
         max_tokens: 800,
       }),
     }));
