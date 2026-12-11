@@ -387,6 +387,8 @@ function TicketDetailScreen() {
   const [selectedMediaSlot, setSelectedMediaSlot] = useState<'before' | 'after' | null>(null);
   const [showMediaActions, setShowMediaActions] = useState(false);
   const [showImagePreview, setShowImagePreview] = useState(false);
+  const [heroSlide, setHeroSlide] = useState<number | null>(null);
+  const [heroWidth, setHeroWidth] = useState(Dimensions.get('window').width);
   const [showVideoPreview, setShowVideoPreview] = useState(false);
   const [previewMediaUrl, setPreviewMediaUrl] = useState<string | null>(null);
 
@@ -1447,9 +1449,15 @@ function TicketDetailScreen() {
   const photoCount = [ticket.photo_before_url || ticket.video_before_url, ticket.photo_after_url || ticket.video_after_url].filter(Boolean).length;
   // Owner 2026-11-20: once the work is done the hero shows the after (closing) photo; before that, the before photo.
   const workDone = ['resolved', 'closed', 'completed', 'pending_validation'].includes(String(ticket.status));
-  const heroPhotoUrl = workDone ? ticket.photo_after_url || ticket.photo_before_url : ticket.photo_before_url || ticket.photo_after_url;
-  const heroPhoto = heroPhotoUrl ? resolveStorageUrl(heroPhotoUrl) : null;
-  const heroIsAfter = !!heroPhotoUrl && heroPhotoUrl === ticket.photo_after_url;
+  // Owner 2026-12-11: swipe the header photo sideways to see before and after.
+  const heroPhotos = [
+    ticket.photo_before_url ? { kind: 'Before' as const, uri: resolveStorageUrl(ticket.photo_before_url) } : null,
+    ticket.photo_after_url ? { kind: 'After' as const, uri: resolveStorageUrl(ticket.photo_after_url) } : null,
+  ].filter(Boolean) as { kind: 'Before' | 'After'; uri: string }[];
+  const heroStart = workDone && heroPhotos.length > 1 ? 1 : 0;
+  const heroIdx = heroSlide ?? heroStart;
+  const heroPhoto = heroPhotos[heroIdx]?.uri ?? heroPhotos[0]?.uri ?? null;
+  const heroIsAfter = heroPhotos[heroIdx]?.kind === 'After';
   const propertyName = String((ticket as any).property?.name ?? (membership?.properties ?? []).find((p: any) => p.id === propertyId)?.name ?? '').replace(/[\s,]+$/, '');
   const raisedAt = ticket.created_at ? new Date(ticket.created_at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '';
   const creatorRole = ticket.creator?.property_memberships?.find((m: any) => m.property_id === propertyId)?.role?.replace(/_/g, ' ')?.replace(/\b\w/g, (l: string) => l.toUpperCase());
@@ -1573,11 +1581,35 @@ function TicketDetailScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={OC.primary} colors={[OC.primary]} progressViewOffset={insets.top + 40} />}
         >
           {/* Hero: before photo (else the after photo, else a dark card), status, SLA, title */}
-          <View style={[tv.hero, activeTab === 'chat' && tv.heroCompact, { paddingTop: insets.top + 8 }]}>
-            {heroPhoto ? (
-              <Pressable style={StyleSheet.absoluteFill} onPress={() => { setPreviewMediaUrl(heroPhoto); setShowImagePreview(true); }} accessibilityLabel="Open photo">
-                <ExpoImage source={{ uri: heroPhoto }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={150} />
-              </Pressable>
+          <View
+            style={[tv.hero, activeTab === 'chat' && tv.heroCompact, { paddingTop: insets.top + 8 }]}
+            onLayout={(e) => setHeroWidth(e.nativeEvent.layout.width)}
+          >
+            {heroPhotos.length ? (
+              <ScrollView
+                horizontal
+                pagingEnabled
+                showsHorizontalScrollIndicator={false}
+                style={StyleSheet.absoluteFill}
+                contentOffset={{ x: heroStart * heroWidth, y: 0 }}
+                scrollEnabled={heroPhotos.length > 1}
+                onMomentumScrollEnd={(e) => {
+                  const i = Math.round(e.nativeEvent.contentOffset.x / Math.max(1, heroWidth));
+                  if (i !== heroIdx) haptics.tap();
+                  setHeroSlide(i);
+                }}
+              >
+                {heroPhotos.map((p) => (
+                  <Pressable
+                    key={p.kind}
+                    style={{ width: heroWidth, height: '100%' }}
+                    onPress={() => { setPreviewMediaUrl(p.uri); setShowImagePreview(true); }}
+                    accessibilityLabel={`Open ${p.kind.toLowerCase()} photo`}
+                  >
+                    <ExpoImage source={{ uri: p.uri }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={150} />
+                  </Pressable>
+                ))}
+              </ScrollView>
             ) : null}
             <LinearGradient colors={heroPhoto ? ['rgba(35,56,62,0.22)', 'rgba(35,56,62,0.45)', 'rgba(35,56,62,0.92)'] : [OC.heroFrom, OC.heroTo]} style={StyleSheet.absoluteFill} pointerEvents="none" />
             <View style={tv.heroTop}>
@@ -1625,9 +1657,20 @@ function TicketDetailScreen() {
                     <Text style={[tv.chipText, { color: '#B91C1C' }]}>CRITICAL</Text>
                   </View>
                 ) : null}
-                {photoCount ? (
+                {heroPhotos.length ? (
+                  <View style={[tv.chip, { backgroundColor: 'rgba(255,255,255,0.18)', flexDirection: 'row', alignItems: 'center', gap: 6 }]}>
+                    <Text style={[tv.chipText, { color: '#fff' }]}>{heroIsAfter ? 'AFTER' : 'BEFORE'}</Text>
+                    {heroPhotos.length > 1 ? (
+                      <View style={{ flexDirection: 'row', gap: 4 }}>
+                        {heroPhotos.map((p, i) => (
+                          <View key={p.kind} style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: i === heroIdx ? '#fff' : 'rgba(255,255,255,0.4)' }} />
+                        ))}
+                      </View>
+                    ) : null}
+                  </View>
+                ) : photoCount ? (
                   <View style={[tv.chip, { backgroundColor: 'rgba(255,255,255,0.18)' }]}>
-                    <Text style={[tv.chipText, { color: '#fff' }]}>{heroIsAfter ? 'After photo · ' : ''}{photoCount}/2 photos</Text>
+                    <Text style={[tv.chipText, { color: '#fff' }]}>{photoCount}/2 media</Text>
                   </View>
                 ) : null}
               </View>
