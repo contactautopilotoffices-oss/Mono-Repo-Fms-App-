@@ -1623,7 +1623,7 @@ function TicketDetailScreen() {
                   <Pressable
                     key={p.kind}
                     style={{ width: heroWidth, height: '100%' }}
-                    onPress={() => { setPreviewMediaUrl(p.uri); setShowImagePreview(true); }}
+                    onPress={() => { setSelectedMediaSlot(p.kind === 'Before' ? 'before' : 'after'); setPreviewMediaUrl(p.uri); setShowImagePreview(true); }}
                     accessibilityLabel={`Open ${p.kind.toLowerCase()} photo`}
                   >
                     <ExpoImage source={{ uri: p.uri }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={150} />
