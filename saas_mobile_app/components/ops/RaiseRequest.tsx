@@ -134,8 +134,10 @@ export default function RaiseRequest({
 
   // Staff of the chosen property for @mentions.
   useEffect(() => {
-    // Tenants / clients never @mention (web TicketCreateModal disables mentions for them).
-    if (!visible || !propertyId || internalBlocked) {
+    // Tenants / clients @mention too: the web tenant screen (saas_one TenantTicketingDashboard) offers it and both
+    // servers take the tagged person as the assignee on create. Owner 2026-12-11: "@ to assigning ticket is not
+    // working". Only staff roles are listed (MENTION_ROLES), never other tenants.
+    if (!visible || !propertyId) {
       setUsers([]);
       return;
     }
@@ -153,7 +155,7 @@ export default function RaiseRequest({
     return () => {
       cancelled = true;
     };
-  }, [visible, propertyId, internalBlocked]);
+  }, [visible, propertyId]);
 
   // Live AI preview of the category, as the user types (debounced like the existing form).
   useEffect(() => {
@@ -190,7 +192,7 @@ export default function RaiseRequest({
     updateDescription(text);
     const at = text.lastIndexOf('@');
     const q = at >= 0 ? text.slice(at + 1) : null;
-    setMentionQuery(!internalBlocked && q != null && !/[\s\n]/.test(q) ? q : null);
+    setMentionQuery(q != null && !/[\s\n]/.test(q) ? q : null);
   };
 
   const pickMention = (u: { id: string; full_name: string }) => {
