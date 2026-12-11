@@ -28,7 +28,8 @@ const LLMOutputSchema = z.object({
     secondary_category: z.string().nullable().optional(),
     priority: z.enum(['Low', 'Medium', 'High', 'Urgent']),
     risk_flag: z.string().nullable().optional(),
-    reasoning: z.string(),
+    // gpt-oss sometimes leaves out the one-line reasoning; that must not throw away a valid category.
+    reasoning: z.string().optional().default(''),
 });
 
 export type LLMInput = z.infer<typeof LLMInputSchema>;

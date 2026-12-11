@@ -295,7 +295,12 @@ export default function RaiseRequest({
     try {
       const result = await createTicket({
         description: description.trim(),
-        title: description.split('\n')[0].slice(0, 80),
+        // The @tag assigns the ticket; it is not part of the title ("Cleaning is required.@Akshay").
+        title: (tagged ? description.split(`@${tagged.full_name}`).join(' ') : description)
+          .split('\n')[0]
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 80),
         propertyId,
         organizationId,
         isInternal: isInternal && !internalBlocked,
