@@ -850,7 +850,7 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
           style={[s.row, { marginHorizontal: 16, padding: 14 }]}
           onPress={() => go(data && data.closed > 0 ? 'tenant/requests?filter=closed&raisedBy=me' : 'tenant/requests')}
         >
-          <Float distance={3}>
+          <Float distance={5}>
             <IconChip icon={CircleCheck} tint="green" size={40} />
           </Float>
           <View style={{ flex: 1, marginLeft: 12 }}>

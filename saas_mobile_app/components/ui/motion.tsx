@@ -144,12 +144,15 @@ export function SweepLine({ color = '#708F96', track = 'rgba(112,143,150,0.18)',
 }
 
 /** Slow up-and-down drift for an empty-state icon, so an empty list looks finished rather than broken. */
-export function Float({ children, distance = 4, style }: { children: React.ReactNode; distance?: number; style?: any }) {
+// Owner 2026-12-14: "make the icon float a bit more visible" — 8 px each way (was 4), a touch of tilt.
+export function Float({ children, distance = 8, style }: { children: React.ReactNode; distance?: number; style?: any }) {
   const p = useSharedValue(0);
   useEffect(() => {
-    p.value = withRepeat(withTiming(1, { duration: 1600, easing: Easing.inOut(Easing.sin) }), -1, true);
+    p.value = withRepeat(withTiming(1, { duration: 1400, easing: Easing.inOut(Easing.sin) }), -1, true);
     return () => cancelAnimation(p);
   }, [p]);
-  const a = useAnimatedStyle(() => ({ transform: [{ translateY: (p.value - 0.5) * 2 * distance }] }));
+  const a = useAnimatedStyle(() => ({
+    transform: [{ translateY: (p.value - 0.5) * 2 * distance }, { rotate: `${(p.value - 0.5) * 6}deg` }],
+  }));
   return <Animated.View style={[style, a]}>{children}</Animated.View>;
 }
