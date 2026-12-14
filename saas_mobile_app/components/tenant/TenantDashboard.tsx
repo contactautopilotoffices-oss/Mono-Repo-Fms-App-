@@ -82,6 +82,7 @@ import { mmkvAsyncStorage } from '@/utils/storage';
 import SignOutModal from '@/components/ui/SignOutModal';
 import FeedbackSheet from '@/components/feedback/FeedbackSheet';
 import { SideDrawer, SideDrawerEdge, useSideDrawer } from '@/components/tenant/SideDrawer';
+import { useDashboardStore } from '@/stores/dashboardStore';
 import { TenantPropertySheet, type TenantProperty } from '@/components/tenant/TenantPropertySheet';
 import Tap from '@/components/ui/Tap';
 import { haptics } from '@/lib/haptics';
@@ -517,12 +518,15 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
   const canSwitch = myProperties.length > 1;
   const [showProperties, setShowProperties] = useState(false);
   // Switching moves the whole tenant app (Requests, Rooms, Community read the route's property).
+  // Same as the property-selection screen: remember the choice, then open the property root, which sends each
+  // role to its own home. Wait for the sheet to finish closing first: navigating while the Modal is still
+  // closing crashed Fabric on the phone (2026-12-14, "addViewAt ... already has a parent").
   const switchProperty = (id: string) => {
     setShowProperties(false);
     if (id === selectedPropertyId) return;
     haptics.select();
-    setSelectedPropertyId(id);
-    router.replace(`/property/${id}/tenant` as any);
+    useDashboardStore.getState().setSelectedPropertyId(id);
+    setTimeout(() => router.replace(`/property/${id}` as any), 350);
   };
 
   const { data, isLoading, isError, error, refetch } = useQuery({

@@ -77,6 +77,9 @@ type CreatedRequest = {
   uploadingMedia: boolean;
 };
 
+/** Property names are stored with stray trailing commas ("D Mafatlal Chambers ,"). */
+const cleanName = (n?: string | null) => String(n ?? '').replace(/[\s,]+$/, '');
+
 export default function RaiseRequest({
   visible,
   onClose,
@@ -485,7 +488,7 @@ export default function RaiseRequest({
                     .map((p) => (
                       <FilterChip
                         key={p.id}
-                        label={p.name}
+                        label={cleanName(p.name)}
                         leading={<PropertyThumbnail imageUrl={p.imageUrl} compact />}
                         active={propertyId === p.id}
                         onPress={() => setPropertyId(p.id)}
@@ -699,7 +702,7 @@ export default function RaiseRequest({
                       >
                         <PropertyThumbnail imageUrl={p.imageUrl} />
                         <Text style={[s.pickerRowText, active && { color: OC.primaryDark, fontFamily: OF.display }]} numberOfLines={1}>
-                          {p.name}
+                          {cleanName(p.name)}
                         </Text>
                         {active ? <Check size={16} color={OC.primaryDark} /> : null}
                       </Tap>
