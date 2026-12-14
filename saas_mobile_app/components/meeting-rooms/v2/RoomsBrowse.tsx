@@ -158,7 +158,7 @@ export function RoomsBrowse({
         </ScrollView>
 
         {roomsQ.isLoading && !roomsQ.data ? (
-          <OpsSkeleton variant="cards" count={3} style={{ marginTop: 12 }} />
+          <OpsSkeleton variant="rooms" count={2} style={{ marginTop: 12 }} />
         ) : roomsQ.isError && !roomsQ.data ? (
           <Pressable onPress={() => roomsQ.refetch()}>
             <EmptyState icon={CloudOff} title="Couldn't load rooms" sub="Check your connection and tap to try again." />

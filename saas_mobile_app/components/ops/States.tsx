@@ -27,11 +27,73 @@ function Bar({ w = '100%', h = 12, r = 6, style }: { w?: any; h?: number; r?: nu
   return <View style={[{ width: w, height: h, borderRadius: r, backgroundColor: '#E3EAEC' }, style]} />;
 }
 
-export function OpsSkeleton({ variant = 'list', count = 4, style }: { variant?: 'list' | 'detail' | 'cards' | 'tiles'; count?: number; style?: StyleProp<ViewStyle> }) {
+export function OpsSkeleton({ variant = 'list', count = 4, style }: { variant?: 'list' | 'detail' | 'cards' | 'tiles' | 'bookings' | 'refills' | 'rooms' | 'slots'; count?: number; style?: StyleProp<ViewStyle> }) {
   const pulse = usePulse();
   return (
     <Animated.View style={[{ gap: 12 }, pulse, style]} accessibilityLabel="Loading" accessibilityRole="progressbar">
-      {variant === 'detail' ? (
+      {/* Owner 2026-12-14 "use proper skeletons": the next four mirror the real cards, so loading looks like the page. */}
+      {variant === 'bookings' ? (
+        <>
+          <Bar w={90} h={14} r={7} style={{ marginTop: 4 }} />
+          {Array.from({ length: count }, (_, i) => (
+            <View key={i} style={[st.card, { padding: 0, overflow: 'hidden' }]}>
+              <View style={{ flexDirection: 'row', gap: 14, padding: 16 }}>
+                <Bar w={56} h={64} r={14} />
+                <View style={{ flex: 1, gap: 9 }}>
+                  <Bar w={110} h={20} r={10} />
+                  <Bar w="55%" h={16} />
+                  <Bar w="40%" h={12} />
+                </View>
+              </View>
+              <Bar w="70%" h={11} style={{ marginHorizontal: 16, marginBottom: 14 }} />
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderTopColor: '#EEF2F4', padding: 14 }}>
+                <Bar w="38%" h={11} />
+                <Bar w={84} h={32} r={16} />
+              </View>
+            </View>
+          ))}
+        </>
+      ) : variant === 'refills' ? (
+        Array.from({ length: count }, (_, i) => (
+          <View key={i} style={[st.card, { flexDirection: 'row', alignItems: 'center', gap: 12 }]}>
+            <Bar w={44} h={44} r={14} />
+            <View style={{ flex: 1, gap: 8 }}>
+              <Bar w="50%" h={14} />
+              <Bar w="70%" h={11} />
+            </View>
+            <Bar w={72} h={26} r={13} />
+          </View>
+        ))
+      ) : variant === 'rooms' ? (
+        Array.from({ length: count }, (_, i) => (
+          <View key={i} style={[st.card, { padding: 0, overflow: 'hidden' }]}>
+            <View style={{ height: 150, backgroundColor: '#E3EAEC', justifyContent: 'flex-start', padding: 12 }}>
+              <Bar w={110} h={28} r={14} style={{ backgroundColor: '#F2F5F6' }} />
+            </View>
+            <View style={{ padding: 16, gap: 9 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                <Bar w="45%" h={18} />
+                <Bar w={64} h={14} />
+              </View>
+              <Bar w="75%" h={11} />
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+                {[0, 1, 2, 3].map((k) => (
+                  <Bar key={k} w={56} h={30} r={15} />
+                ))}
+              </View>
+            </View>
+          </View>
+        ))
+      ) : variant === 'slots' ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {Array.from({ length: count }, (_, i) => (
+            <View key={i} style={{ width: '23%', height: 58, borderRadius: 16, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+              <Bar w="55%" h={14} />
+              <Bar w="30%" h={9} />
+            </View>
+          ))}
+        </View>
+      ) : variant === 'detail' ? (
         <>
           <View style={st.card}>
             <Bar w="40%" h={10} />

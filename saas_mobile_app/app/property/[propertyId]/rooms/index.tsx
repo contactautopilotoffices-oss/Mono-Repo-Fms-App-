@@ -27,7 +27,6 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import SkeletonLoader from '@/components/ui/SkeletonLoader';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useGlobalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { useModuleBack } from '@/lib/useModuleBack';
@@ -95,6 +94,7 @@ import { useServerQuery } from '@/hooks/useServerQuery';
 import { queryKeys } from '@/utils/queryKeys';
 import { LightThemeScope } from '@/context/ThemeContext';
 import { FilterChip, Segmented } from '@/components/ops/primitives';
+import { OpsSkeleton } from '@/components/ops/States';
 import { OC, OF, shadowCard } from '@/components/ops/theme';
 import { RoomsBrowse } from '@/components/meeting-rooms/v2/RoomsBrowse';
 import { MyBookingCard, RefillCard, GroupHeader, bookingGroup, groupTone } from '@/components/meeting-rooms/v2/BookingCards';
@@ -932,7 +932,7 @@ function RoomsScreen() {
         />
       ) : isLoading && activeTab !== 'rooms' && activeTab !== 'refills' ? (
         <View style={{ flex: 1, padding: 16 }}>
-          <SkeletonLoader type="list" count={4} />
+          <OpsSkeleton variant={activeTab === 'bookings' ? 'bookings' : 'list'} count={3} />
         </View>
       ) : activeTab === 'rooms' ? (
         <View style={{ flex: 1, paddingTop: 4 }}>
@@ -1050,17 +1050,20 @@ function RoomsScreen() {
           refreshing={refillsPulling}
           onRefresh={pullRefills}
           ListHeaderComponent={
-            credit && Number(credit.remaining_hours) < Number(credit.monthly_hours) * 0.5 ? (
-              <TouchableOpacity style={styles.newRefillBtn} onPress={openRefill}>
-                <Zap size={14} color="#FFFFFF" />
-                <Text style={styles.newRefillText}>Request Credit Refill</Text>
-              </TouchableOpacity>
+            credit ? (
+              <RefillRule
+                remaining={Number(credit.remaining_hours) || 0}
+                monthly={Number(credit.monthly_hours) || 0}
+                resetAt={(credit as any).next_reset_at}
+                pending={(myRequests ?? []).some((r: any) => r.status === 'pending')}
+                onRequest={openRefill}
+              />
             ) : null
           }
           renderItem={({ item: req }) => <RefillCard req={req} />}
           ListEmptyComponent={
             refillsQ.isLoading && !refillsQ.data ? (
-              <SkeletonLoader type="list" count={3} />
+              <OpsSkeleton variant="refills" count={3} />
             ) : (
               <View style={styles.emptyState}>
                 <Zap size={48} color={colors.textTertiary} />
@@ -1170,7 +1173,7 @@ function RoomsScreen() {
           }}
           ListEmptyComponent={
             bookingScope === 'company' && companyBookingsQ.isLoading && !companyBookingsQ.data ? (
-              <SkeletonLoader type="list" count={3} />
+              <OpsSkeleton variant="bookings" count={3} />
             ) : companyMissing ? (
               <View style={styles.emptyState}>
                 <Building2 size={48} color={colors.textTertiary} />
@@ -1285,6 +1288,67 @@ function RoomsScreen() {
 // ─── Styles ────────────────────────────────────────────────────────────────────
 
 // Themed styles (the screen was dark-only)
+/**
+ * Owner 2026-12-14: say on the Refills page when a refill can be asked for. Rule (owner kept it): once less than half
+ * of the month's credits are left. Servers also refuse a second request while one is waiting.
+ */
+function RefillRule({ remaining, monthly, resetAt, pending, onRequest }: { remaining: number; monthly: number; resetAt?: string | null; pending: boolean; onRequest: () => void }) {
+  const half = monthly / 2;
+  const open = remaining < half;
+  const pct = monthly > 0 ? Math.max(0, Math.min(1, remaining / monthly)) : 0;
+  const reset = resetAt ? new Date(resetAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : null;
+  return (
+    <View style={rr.card}>
+      <Text style={rr.kicker}>HOW REFILLS WORK</Text>
+      <Text style={rr.rule}>
+        You can ask for extra hours once you have <Text style={rr.em}>less than half</Text> of your monthly credits left
+        {monthly ? ` (under ${hoursLabel(half)} of ${hoursLabel(monthly)})` : ''}. An admin approves each request.
+      </Text>
+      <View style={rr.track}>
+        <View style={[rr.fill, { width: `${pct * 100}%`, backgroundColor: open ? OC.secondary : OC.primary }]} />
+        <View style={rr.mark} />
+      </View>
+      <View style={rr.legend}>
+        <Text style={rr.legendText}>{hoursLabel(remaining)} left</Text>
+        <Text style={rr.legendText}>Refill opens below {hoursLabel(half)}</Text>
+      </View>
+      {pending ? (
+        <View style={rr.status}>
+          <Text style={rr.statusText}>Your request is waiting for an admin. You can ask again once it is decided.</Text>
+        </View>
+      ) : open ? (
+        <TouchableOpacity style={rr.btn} onPress={onRequest} accessibilityRole="button">
+          <Zap size={16} color="#fff" />
+          <Text style={rr.btnText}>Request a refill</Text>
+        </TouchableOpacity>
+      ) : (
+        <View style={rr.status}>
+          <Text style={rr.statusText}>
+            You still have {hoursLabel(remaining)}. The button appears here once you are below {hoursLabel(half)}
+            {reset ? `, and credits reset on ${reset}` : ''}.
+          </Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+const rr = StyleSheet.create({
+  card: { backgroundColor: '#fff', borderRadius: 22, padding: 16, marginBottom: 16, borderWidth: 1, borderColor: OC.hairline, ...shadowCard },
+  kicker: { fontFamily: OF.display, fontSize: 11, letterSpacing: 1.2, color: OC.secondaryDark },
+  rule: { fontFamily: OF.body, fontSize: 14, lineHeight: 20, color: OC.text, marginTop: 8 },
+  em: { fontFamily: OF.display, color: OC.text },
+  track: { height: 8, borderRadius: 4, backgroundColor: '#E6EEF0', marginTop: 14, overflow: 'hidden' },
+  fill: { height: 8, borderRadius: 4 },
+  mark: { position: 'absolute', left: '50%', top: -2, width: 2, height: 12, backgroundColor: OC.secondaryDark },
+  legend: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 },
+  legendText: { fontFamily: OF.body, fontSize: 12, color: OC.textSoft },
+  status: { marginTop: 14, backgroundColor: OC.secondarySoft, borderRadius: 14, padding: 12 },
+  statusText: { fontFamily: OF.body, fontSize: 13, lineHeight: 18, color: OC.secondaryDark },
+  btn: { marginTop: 14, height: 50, borderRadius: 999, backgroundColor: OC.navy, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  btnText: { fontFamily: OF.display, fontSize: 15, color: '#fff' },
+});
+
 const scope = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
   label: { fontFamily: OF.body, fontSize: 12, color: OC.textSoft, marginRight: 2 },

@@ -17,6 +17,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, ScrollView, Modal, StatusBar, ActivityIndicator, TextInput, Platform, RefreshControl } from 'react-native';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
+import { OpsSkeleton } from '@/components/ops/States';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -461,9 +462,7 @@ export function RoomDetail({
             ) : null}
 
             {loadingDay ? (
-              <View style={{ paddingVertical: 40, alignItems: 'center' }}>
-                <ActivityIndicator color={OC.primary} />
-              </View>
+              <OpsSkeleton variant="slots" count={8} />
             ) : isPastDay ? null : mode === 'slots' ? (
               <View style={st.grid} onLayout={(e) => setGridW(e.nativeEvent.layout.width)}>
                 {states.map(([sl, a]) => {
