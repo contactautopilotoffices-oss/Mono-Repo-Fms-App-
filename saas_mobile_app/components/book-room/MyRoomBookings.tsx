@@ -9,6 +9,8 @@
  * narrowed to the caller either way. Cancel is PATCH /api/meeting-room-bookings/:id (own booking; HR/CRM
  * bookings have no credits to refund).
  */
+import { sounds } from '@/lib/sounds';
+import { clearMeetingCountdown } from '@/lib/meetingLive';
 import React, { useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, FlatList, RefreshControl, Alert, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -85,9 +87,12 @@ export default function MyRoomBookings({ propertyId, userId }: { propertyId: str
     if (cancellingRef.current) return;
     cancellingRef.current = true;
     setCancellingId(booking.id);
+    sounds.tap();
     try {
       const res = await cancelMeetingRoomBookingApi(booking.id);
       if (res.error) throw new Error(res.error);
+      sounds.success();
+      void clearMeetingCountdown(booking.id);
       toast.success('Booking cancelled');
       // Free the slot in the Rooms tab too (availability keys start with ['meeting-rooms', propertyId]).
       queryClient.invalidateQueries({ queryKey: ['meeting-rooms', propertyId] });

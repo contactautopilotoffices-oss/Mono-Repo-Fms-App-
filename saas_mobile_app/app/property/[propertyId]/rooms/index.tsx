@@ -9,6 +9,8 @@
  * Swaps (mobile-studio/engineering/figma-services-flow-check-2026-11-20.md): multi-slot + Custom time → one admin slot
  * (largest free ≥30 min segment for a partly booked slot); Company field → admins (canViewAll) only.
  */
+import { sounds } from '@/lib/sounds';
+import { clearMeetingCountdown } from '@/lib/meetingLive';
 import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import {
   View,
@@ -823,9 +825,12 @@ function RoomsScreen() {
   const companyMissing = bookingScope === 'company' && companyBookingsQ.data && !(companyBookingsQ.data as any).company;
 
   async function handleCancelBooking(bookingId: string) {
+    sounds.tap();
     try {
       const res = await cancelMeetingRoomBookingApi(bookingId);
       if (res.error) throw new Error(res.error);
+      sounds.success();
+      void clearMeetingCountdown(bookingId);
       toast.success('Booking cancelled');
       refetch();
     } catch (err: any) {

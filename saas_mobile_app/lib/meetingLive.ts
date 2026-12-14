@@ -142,3 +142,12 @@ export async function syncMeetingCountdowns(bookings: LiveBooking[]) {
     console.warn('[meetingLive] sync', e);
   }
 }
+
+/** Remove a booking's countdown right away (on cancel), instead of waiting for the next dashboard sync. */
+export async function clearMeetingCountdown(bookingId: string) {
+  const m = notifeeMod();
+  if (!m || Platform.OS !== 'android') return;
+  for (const id of [PREFIX + bookingId, `${PREFIX}${bookingId}-on`]) {
+    await m.default.cancelNotification(id).catch(() => null);
+  }
+}

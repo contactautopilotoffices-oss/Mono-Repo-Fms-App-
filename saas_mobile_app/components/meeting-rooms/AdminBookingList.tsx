@@ -1,4 +1,6 @@
 import React, { useMemo, useState } from 'react';
+import { sounds } from '@/lib/sounds';
+import { clearMeetingCountdown } from '@/lib/meetingLive';
 import {
   View,
   Text,
@@ -241,12 +243,15 @@ export default function AdminBookingList({ propertyId, rooms, bookings, currentU
         style: 'destructive',
         onPress: async () => {
           setCancellingId(b.id);
+          sounds.tap();
           const res = await cancelMeetingRoomBookingApi(b.id);
           setCancellingId(null);
           if (res.error) {
             toast.fromError(res.error, "Couldn't cancel the booking.");
             return;
           }
+          sounds.success();
+          void clearMeetingCountdown(b.id);
           toast.success('Booking cancelled');
           if (detail?.id === b.id) setDetail({ ...b, status: 'cancelled' });
           useMeetingRoomStore.getState().invalidateDateCache(propertyId, cleanDate(b.booking_date));
