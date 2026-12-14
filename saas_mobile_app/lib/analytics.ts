@@ -119,6 +119,13 @@ export async function flush(): Promise<void> {
   flushing = true;
   const batch = queue.slice(0, 100);
   try {
+    // Only send with a login session. Signed out (login screen), a request would come back 401 and the app's
+    // session guard treats any 401 as "session expired" and signs out — which could cut into a sign-in in
+    // progress. Events wait in the queue until the person is signed in.
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { getAuthTokens } = require('@/utils/supabase/mobile-auth');
+    const tokens = await getAuthTokens();
+    if (!tokens?.accessToken) return;
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const { serverApi } = require('@/lib/serverApi');
     const res = await serverApi.post('/api/analytics/events', {
