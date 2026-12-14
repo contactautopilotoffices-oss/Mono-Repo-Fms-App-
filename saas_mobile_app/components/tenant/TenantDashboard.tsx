@@ -68,6 +68,7 @@ import {
   MeetingRoomSlot,
 } from '@/services/meetingRoomService';
 import { slotAvailability, roomTodayStatus, toMins, time12 as slotTime12 } from '@/components/meeting-rooms/v2/slotRules';
+import { syncMeetingCountdowns, type LiveBooking } from '@/lib/meetingLive';
 import { RoomArt } from '@/components/meeting-rooms/v2/RoomArt';
 import { RoomDetail, availabilityKey } from '@/components/meeting-rooms/v2/RoomDetail';
 import { queryKeys } from '@/utils/queryKeys';
@@ -124,6 +125,8 @@ type HomeData = {
   credit: { remaining: number; monthly: number; resetsAt?: string | null } | null;
   upcomingBookings: number;
   nextBooking: { id: string; date: string; start: string; end: string; room: string; location?: string } | null;
+  /** Own upcoming bookings, for the live countdown in the notification tray (lib/meetingLive). */
+  myUpcoming?: LiveBooking[];
   rooms: RoomToday[];
   roomsFreeNow: number;
   visitorsToday: number;
@@ -358,6 +361,17 @@ async function loadHome(
         ? { remaining: Number(credit.remaining_hours) || 0, monthly: Number(credit.monthly_hours) || 0, resetsAt: credit.next_reset_at }
         : null,
     upcomingBookings: bookingsOk ? mine.length : prev?.upcomingBookings ?? 0,
+    myUpcoming: !bookingsOk
+      ? prev?.myUpcoming ?? []
+      : mine.slice(0, 5).map((b) => ({
+          id: b.id,
+          propertyId: b.property_id || propertyId,
+          room: b.meeting_room?.name || 'Meeting room',
+          location: b.meeting_room?.location ?? null,
+          date: b.booking_date,
+          start: b.start_time,
+          end: b.end_time,
+        })),
     nextBooking: !bookingsOk
       ? prev?.nextBooking ?? null
       : nb
@@ -492,6 +506,12 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
     staleTime: 30_000,
   });
   const { refreshing, onRefresh } = usePullToRefresh(refetch);
+  // Live countdown card in the Android tray for my upcoming bookings (owner 2026-12-14, Rapido-style).
+  const upcomingKey = JSON.stringify(data?.myUpcoming ?? null);
+  useEffect(() => {
+    if (data?.myUpcoming) void syncMeetingCountdowns(data.myUpcoming);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [upcomingKey]);
 
   const go = (route: string) => router.push(`/property/${selectedPropertyId}/${route}` as any);
   // Same cache entry as the rooms screen (persisted), so the booking page has its slots at once.

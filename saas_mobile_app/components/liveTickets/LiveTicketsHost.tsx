@@ -29,6 +29,11 @@ export async function endBreak() {
 function handlePress(id: string, data: Record<string, any> | undefined) {
   const ticketId = String(data?.ticketId ?? '');
   const propertyId = String(data?.propertyId ?? '');
+  // Cards that carry their own route (meeting countdown → that booking).
+  if (id === 'link' && data?.link) {
+    router.push(String(data.link) as any);
+    return;
+  }
   switch (id) {
     case 'sla':
       router.push({ pathname: '/sla-warning', params: { ticketId, propertyId, due: String(data?.due ?? ''), title: String(data?.title ?? '') } } as any);
