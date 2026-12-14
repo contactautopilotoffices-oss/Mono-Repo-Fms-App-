@@ -209,6 +209,7 @@ export function RoomsBrowse({
         credit={credit}
         canViewAll={canViewAll}
         todayLabel={openStatus?.label ?? 'Available now'}
+        onRefresh={() => Promise.all([roomsQ.refetch(), todayQ.refetch()])}
         onBooked={() => {
           queryClient.invalidateQueries({ queryKey: availabilityKey(propertyId, todayStr) });
           onBooked?.();

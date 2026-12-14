@@ -15,13 +15,15 @@
  *  - tap the photo to see it full screen (web RoomCard showPhoto); all amenities are listed.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, ScrollView, Modal, StatusBar, ActivityIndicator, TextInput, Platform } from 'react-native';
+import { View, Text, Pressable, StyleSheet, ScrollView, Modal, StatusBar, ActivityIndicator, TextInput, Platform, RefreshControl } from 'react-native';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
 import { useQueryClient } from '@tanstack/react-query';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
-import { ChevronLeft, Check, ChevronDown, Clock, X, Maximize2 } from 'lucide-react-native';
+import { ChevronLeft, Check, ChevronDown, Clock, X, Maximize2, CalendarCheck, ArrowRight } from 'lucide-react-native';
 import {
   createMeetingRoomBooking,
   getMeetingRoomBookingsByDate,
@@ -125,6 +127,7 @@ export function RoomDetail({
   canViewAll,
   todayLabel,
   onBooked,
+  onRefresh: onRefreshParent,
 }: {
   room: MeetingRoom | null;
   visible: boolean;
@@ -135,6 +138,8 @@ export function RoomDetail({
   canViewAll?: boolean;
   todayLabel: string;
   onBooked?: () => void;
+  /** Reloads what the parent owns (time slots, room list, credits) on pull-to-refresh. */
+  onRefresh?: () => unknown | Promise<unknown>;
 }) {
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
@@ -195,6 +200,10 @@ export function RoomDetail({
     },
     { enabled: visible && !!propertyId && !!room, staleTime: 15 * 1000, refetchInterval: visible ? 15 * 1000 : false },
   );
+  // Owner 2026-12-14: "on booking page I am not able to refresh". Pull down reloads bookings, slots and credits.
+  const pull = usePullToRefresh(async () => {
+    await Promise.all([avail.refetch(), onRefreshParent?.()]);
+  });
   const roomBookings = useMemo(
     () =>
       ((avail.data as any)?.bookings ?? [])
@@ -336,7 +345,12 @@ export function RoomDetail({
     <Modal visible={visible} animationType="slide" onRequestClose={close} statusBarTranslucent>
       <StatusBar barStyle="light-content" />
       <View style={{ flex: 1, backgroundColor: OC.bg }}>
-        <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 120 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor="#fff" colors={[OC.primary]} progressViewOffset={insets.top + 8} />}
+        >
           <Pressable
             style={st.hero}
             onPress={() => room.photo_url && setPhotoOpen(true)}
@@ -602,27 +616,54 @@ export function RoomDetail({
           </View>
         </ScrollView>
 
-        <View style={[st.bar, { paddingBottom: insets.bottom + 12 }]}>
-          <Pressable
-            onPress={() => {
-              setError('');
-              avail.refetch();
-              setConfirmOpen(true);
-            }}
-            disabled={!pick || short}
-            style={[st.barBtn, (!pick || short) && { opacity: 0.45 }]}
-            accessibilityRole="button"
-          >
-            <Text style={st.barText} numberOfLines={1}>
-              {isPastDay
-                ? 'Past days can\'t be booked'
-                : pick
-                  ? `Book ${range}${credit ? ` · ${hoursLabel(hours)} credit` : ''}`
-                  : mode === 'custom'
-                    ? 'Pick a free time'
-                    : 'Pick a time'}
-            </Text>
-          </Pressable>
+        {/* Owner 2026-12-14: floating button (no white bar). Light pill until a time is picked, then a solid "Book" pill. */}
+        <View style={[st.bar, { paddingBottom: insets.bottom + 14 }]} pointerEvents="box-none">
+          <Animated.View key={pick && !short && !isPastDay ? 'ready' : 'idle'} entering={FadeInDown.springify().damping(18)}>
+            <Pressable
+              onPress={() => {
+                haptics.tap();
+                setError('');
+                avail.refetch();
+                setConfirmOpen(true);
+              }}
+              disabled={!pick || short || isPastDay}
+              style={({ pressed }) => [
+                st.fab,
+                pick && !short && !isPastDay ? st.fabReady : st.fabIdle,
+                pressed && { transform: [{ scale: 0.97 }] },
+              ]}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !pick || short || isPastDay }}
+            >
+              {pick && !short && !isPastDay ? (
+                <>
+                  <View style={st.fabIcon}>
+                    <CalendarCheck size={18} color={OC.navy} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={st.fabText} numberOfLines={1}>Book {range}</Text>
+                    <Text style={st.fabSub} numberOfLines={1}>
+                      {dayWord}{credit ? ` · uses ${hoursLabel(hours)} credit` : ''}
+                    </Text>
+                  </View>
+                  <ArrowRight size={20} color="#fff" />
+                </>
+              ) : (
+                <>
+                  <Clock size={18} color={OC.textMuted} />
+                  <Text style={st.fabIdleText} numberOfLines={1}>
+                    {isPastDay
+                      ? "Past days can't be booked"
+                      : short
+                        ? 'Not enough credits for this time'
+                        : mode === 'custom'
+                          ? 'Pick a free start and end time'
+                          : 'Pick a time slot to book'}
+                  </Text>
+                </>
+              )}
+            </Pressable>
+          </Animated.View>
         </View>
 
         <OpsSheet visible={confirmOpen} onClose={() => !booking && setConfirmOpen(false)} title="Confirm booking" maxHeight="88%">
@@ -759,7 +800,14 @@ const st = StyleSheet.create({
   bookedSub: { fontFamily: OF.body, fontSize: 12, color: OC.textSoft, marginTop: 2 },
   bookedNone: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted, marginTop: 6 },
   hint: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted, marginTop: 14, marginHorizontal: 4 },
-  bar: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 16, paddingTop: 12, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: OC.hairline },
+  bar: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 18 },
+  fab: { minHeight: 60, borderRadius: 999, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingVertical: 10 },
+  fabReady: { backgroundColor: OC.navy, shadowColor: '#0B1B20', shadowOpacity: 0.28, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, elevation: 12, paddingLeft: 10 },
+  fabIdle: { backgroundColor: '#fff', justifyContent: 'center', borderWidth: 1, borderColor: OC.hairline, shadowColor: '#0B1B20', shadowOpacity: 0.12, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 6 },
+  fabIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  fabText: { fontFamily: OF.display, fontSize: 16, color: '#fff' },
+  fabSub: { fontFamily: OF.body, fontSize: 12, color: 'rgba(255,255,255,0.72)', marginTop: 1 },
+  fabIdleText: { fontFamily: OF.display, fontSize: 15, color: OC.textMuted },
   barBtn: { height: 56, borderRadius: 18, backgroundColor: OC.navy, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
   barText: { fontFamily: OF.display, fontSize: 16, color: '#fff' },
   sheetSub: { fontFamily: OF.body, fontSize: 14, color: OC.textMuted, marginTop: -8, marginBottom: 14 },

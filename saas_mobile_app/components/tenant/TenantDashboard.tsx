@@ -1023,6 +1023,7 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
         canViewAll={false}
         todayLabel={openRoom?.status.label ?? 'Available now'}
         onBooked={() => refetch()}
+        onRefresh={() => refetch()}
       />
       <NotificationModal visible={showNotifications} onClose={() => setShowNotifications(false)} propertyId={selectedPropertyId} role="tenant" />
       <SignOutModal visible={showSignOut} onClose={() => setShowSignOut(false)} onSignOut={signOut} />
