@@ -152,7 +152,47 @@ export function Float({ children, distance = 8, style }: { children: React.React
     return () => cancelAnimation(p);
   }, [p]);
   const a = useAnimatedStyle(() => ({
-    transform: [{ translateY: (p.value - 0.5) * 2 * distance }, { rotate: `${(p.value - 0.5) * 6}deg` }],
+    transform: [{ translateY: (p.value - 0.5) * 2 * distance }, { rotate: `${(p.value - 0.5) * 6}deg` }] as const,
   }));
   return <Animated.View style={[style, a]}>{children}</Animated.View>;
+}
+
+/** Three dots rising in a wave: "working on it" without a spinner. */
+export function WaveDots({ color = '#fff', size = 6 }: { color?: string; size?: number }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: size * 0.7, height: size * 3 }}>
+      {[0, 1, 2].map((i) => <WaveDot key={i} index={i} color={color} size={size} />)}
+    </View>
+  );
+}
+
+function WaveDot({ index, color, size }: { index: number; color: string; size: number }) {
+  const p = useSharedValue(0);
+  useEffect(() => {
+    p.value = withDelay(index * 140, withRepeat(withTiming(1, { duration: 420, easing: Easing.inOut(Easing.quad) }), -1, true));
+    return () => cancelAnimation(p);
+  }, [index, p]);
+  const a = useAnimatedStyle(() => ({ opacity: 0.45 + p.value * 0.55, transform: [{ translateY: -p.value * size * 0.9 }] }));
+  return <Animated.View style={[{ width: size, height: size, borderRadius: size / 2, backgroundColor: color }, a]} />;
+}
+
+/**
+ * A thin bar along the bottom edge that fills while `busy`: fast at first, then slower, never quite full (we do not know
+ * the real progress), so it always looks alive. Restarts when `runKey` changes. Parent needs overflow hidden.
+ */
+export function ProgressEdge({ busy, runKey, color = 'rgba(255,255,255,0.9)', height = 3, durationMs = 7000 }: { busy: boolean; runKey?: unknown; color?: string; height?: number; durationMs?: number }) {
+  const p = useSharedValue(0);
+  useEffect(() => {
+    cancelAnimation(p);
+    p.value = 0;
+    if (busy) p.value = withTiming(0.9, { duration: durationMs, easing: Easing.out(Easing.cubic) });
+    return () => cancelAnimation(p);
+  }, [busy, runKey, durationMs, p]);
+  const a = useAnimatedStyle(() => ({ width: `${p.value * 100}%` }));
+  if (!busy) return null;
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height, backgroundColor: 'rgba(255,255,255,0.14)' }}>
+      <Animated.View style={[{ height, backgroundColor: color, borderTopRightRadius: height, borderBottomRightRadius: height }, a]} />
+    </View>
+  );
 }

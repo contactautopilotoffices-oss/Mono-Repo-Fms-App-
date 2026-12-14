@@ -23,7 +23,7 @@ import { Image } from 'expo-image';
 import type { AudioPlayer } from 'expo-audio';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import { X, ImagePlus, Sparkles, Mic, Square, EyeOff, TriangleAlert, AtSign, Brain, Check, Video, Building2, Search, ChevronDown, Send, CircleCheck } from 'lucide-react-native';
-import Animated, { ZoomIn, interpolateColor, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { FadeIn, ZoomIn, withTiming, interpolateColor, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, type LayoutAnimation } from 'react-native-reanimated';
 import { useAuth } from '@/context';
 import { useRouter } from 'expo-router';
 import { createTicket, fetchUsersList } from '@/utils/api/mobileApi';
@@ -32,7 +32,7 @@ import { cannotCreateInternalTicket, canMarkTicketCritical } from '@/components/
 import { enhancePrompt } from '@/utils/ai/promptEnhancer';
 import { startRecording, stopRecording, transcribeAudio, VOICE_INPUT_AVAILABLE } from '@/utils/ai/voiceTranscription';
 import { uploadBeforeMedia } from '@/utils/ticketing/beforeMedia';
-import { BusySweep, Pulse, RotatingText, SweepLine } from '@/components/ui/motion';
+import { ProgressEdge, Pulse, RotatingText, SweepLine, WaveDots } from '@/components/ui/motion';
 import { classifyTicket, getSkillGroupDisplayName, getIssueCodeDisplayName, ClassificationResult } from '@/utils/ticketing/classifyTicket';
 import { friendlyError } from '@/lib/errors';
 import { resolveStorageUrl } from '@/lib/storageUrl';
@@ -88,6 +88,18 @@ type CreatedRequest = {
 
 /** Property names are stored with stray trailing commas ("D Mafatlal Chambers ,"). */
 const cleanName = (n?: string | null) => String(n ?? '').replace(/[\s,]+$/, '');
+
+/** The paper plane flies off up-right when sending starts. */
+function PlaneOut(): LayoutAnimation {
+  'worklet';
+  return {
+    initialValues: { opacity: 1, transform: [{ translateX: 0 }, { translateY: 0 }, { rotate: '0deg' }] as any },
+    animations: {
+      opacity: withTiming(0, { duration: 260 }),
+      transform: [{ translateX: withTiming(26, { duration: 260 }) }, { translateY: withTiming(-18, { duration: 260 }) }, { rotate: withTiming('-18deg', { duration: 260 }) }] as any,
+    },
+  };
+}
 
 export default function RaiseRequest({
   visible,
@@ -658,11 +670,22 @@ export default function RaiseRequest({
 
           {/* Primary action: floating pill over the form (owner 2026-12-14), lifts with the keyboard */}
           <View pointerEvents="box-none" style={[s.footer, { paddingBottom: Math.max(insets.bottom, 12) + 10 }]}>
-            {/* While sending, the pill stays navy with a light band sweeping across it (no white flash, no spinner). */}
-            <Tap onPress={submit} disabled={!canSubmit} style={[s.primary, canSubmit || submitting ? s.primaryReady : s.primaryIdle, { overflow: 'hidden' }]} accessibilityRole="button">
-              <BusySweep busy={submitting} />
-              <Send size={18} color={canSubmit || submitting ? '#fff' : OC.textMuted} />
-              <Text style={[s.primaryText, !canSubmit && !submitting && { color: OC.textMuted }]}>{submissionPhase === 'media' ? 'Uploading attachments…' : submitting ? 'Raising request…' : isCritical ? 'Raise critical request' : 'Raise request'}</Text>
+            {/* Owner 2026-12-14 ("submit button animation is not good"): on send the plane flies off, three dots wave
+                beside the words and a thin bar fills along the bottom edge; the pill stays navy throughout. */}
+            <Tap onPress={submit} disabled={!canSubmit} style={[s.primary, canSubmit || submitting ? s.primaryReady : s.primaryIdle, { overflow: 'hidden' }]} accessibilityRole="button" accessibilityState={{ busy: submitting, disabled: !canSubmit }}>
+              {submitting ? (
+                <Animated.View key="dots" entering={FadeIn.delay(180).duration(200)}>
+                  <WaveDots />
+                </Animated.View>
+              ) : (
+                <Animated.View key="plane" entering={FadeIn.duration(200)} exiting={PlaneOut}>
+                  <Send size={18} color={canSubmit ? '#fff' : OC.textMuted} />
+                </Animated.View>
+              )}
+              <Animated.Text key={submissionPhase ?? 'idle'} entering={FadeIn.duration(220)} style={[s.primaryText, !canSubmit && !submitting && { color: OC.textMuted }]}>
+                {submissionPhase === 'media' ? 'Attaching photos' : submitting ? 'Raising request' : isCritical ? 'Raise critical request' : 'Raise request'}
+              </Animated.Text>
+              <ProgressEdge busy={submitting} runKey={submissionPhase} />
             </Tap>
           </View>
         </KeyboardAvoidingView>
