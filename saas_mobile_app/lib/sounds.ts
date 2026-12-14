@@ -1,8 +1,9 @@
 /**
  * UI sounds (owner 2026-12-14: "add tap sound when submit actions").
  *   sounds.tap()      soft click when a submit button is pressed (raise request, confirm booking)
- *   sounds.success()  short two-note chime when the action went through (ticket raised, room booked,
- *                     the showSuccess burst for close / approve / reassign …)
+ *   sounds.success()  a second, softer tap when the action went through (ticket raised, room booked,
+ *                     booking cancelled, the showSuccess burst for close / approve / reassign …)
+ * Both clips are cut from the owner's tap sound pack (2026-12-14, replaced the generated tones).
  * Fire-and-forget, never throws, quiet volume. Players load once and are reused. Builds without the
  * expo-audio native module (or web) just stay silent. The phone's silent / vibrate mode is respected
  * (expo-audio's default mode does not play in silent mode on iOS; Android follows media volume).
