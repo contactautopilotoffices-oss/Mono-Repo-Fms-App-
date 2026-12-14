@@ -21,7 +21,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
 import type { AudioPlayer } from 'expo-audio';
 import { requireOptionalNativeModule } from 'expo-modules-core';
-import { X, ImagePlus, Sparkles, Mic, Square, EyeOff, TriangleAlert, AtSign, Brain, Check, Video, Building2, Search, ChevronDown } from 'lucide-react-native';
+import { X, ImagePlus, Sparkles, Mic, Square, EyeOff, TriangleAlert, AtSign, Brain, Check, Video, Building2, Search, ChevronDown, Send } from 'lucide-react-native';
 import Animated, { interpolateColor, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useAuth } from '@/context';
 import { useRouter } from 'expo-router';
@@ -438,7 +438,7 @@ export default function RaiseRequest({
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
           <ScrollView
             pointerEvents={submitting ? 'none' : 'auto'}
-            contentContainerStyle={{ paddingTop: insets.top + 12, paddingHorizontal: 20, paddingBottom: 24, gap: 16 }}
+            contentContainerStyle={{ paddingTop: insets.top + 12, paddingHorizontal: 20, paddingBottom: insets.bottom + 110, gap: 16 }}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
@@ -628,11 +628,11 @@ export default function RaiseRequest({
             ) : null}
           </ScrollView>
 
-          {/* Primary action */}
-          <View style={[s.footer, { paddingBottom: Math.max(insets.bottom, 12) + 8 }]}>
-            <Tap onPress={submit} disabled={!canSubmit} style={[s.primary, !canSubmit && { opacity: 0.45 }]} accessibilityRole="button">
-              {submitting ? <ActivityIndicator color="#fff" /> : null}
-              <Text style={s.primaryText}>{submissionPhase === 'media' ? 'Uploading attachments…' : submitting ? 'Raising request…' : isCritical ? 'Raise critical request' : 'Raise request'}</Text>
+          {/* Primary action: floating pill over the form (owner 2026-12-14), lifts with the keyboard */}
+          <View pointerEvents="box-none" style={[s.footer, { paddingBottom: Math.max(insets.bottom, 12) + 10 }]}>
+            <Tap onPress={submit} disabled={!canSubmit} style={[s.primary, canSubmit ? s.primaryReady : s.primaryIdle]} accessibilityRole="button">
+              {submitting ? <ActivityIndicator color="#fff" /> : <Send size={18} color={canSubmit ? '#fff' : OC.textMuted} />}
+              <Text style={[s.primaryText, !canSubmit && !submitting && { color: OC.textMuted }]}>{submissionPhase === 'media' ? 'Uploading attachments…' : submitting ? 'Raising request…' : isCritical ? 'Raise critical request' : 'Raise request'}</Text>
             </Tap>
           </View>
         </KeyboardAvoidingView>
@@ -887,8 +887,10 @@ const s = StyleSheet.create({
   knob: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   error: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FDECEC', borderRadius: 14, padding: 12 },
   errorText: { flex: 1, fontFamily: OF.body, fontSize: 13, color: OC.errorText },
-  footer: { paddingHorizontal: 20, paddingTop: 10, backgroundColor: 'rgba(243,246,247,0.96)', borderTopWidth: 1, borderTopColor: OC.hairline },
-  primary: { minHeight: 54, borderRadius: 18, backgroundColor: OC.navy, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 10 },
+  footer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20 },
+  primary: { minHeight: 58, borderRadius: 999, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 22, paddingVertical: 10 },
+  primaryReady: { backgroundColor: OC.navy, shadowColor: '#0B1B20', shadowOpacity: 0.28, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, elevation: 12 },
+  primaryIdle: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: OC.border, shadowColor: '#0B1B20', shadowOpacity: 0.1, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 6 },
   primaryText: { fontFamily: OF.display, fontSize: 15, color: '#fff' },
   propAllBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#EEF3F4', borderRadius: OR.pill, paddingHorizontal: 10, paddingVertical: 5 },
   propAllText: { fontFamily: OF.display, fontSize: 12, color: OC.primaryDark },
