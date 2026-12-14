@@ -145,6 +145,7 @@ export function RoomDetail({
   const todayX = useRef(0);
   const [mode, setMode] = useState<Mode>(slots.length ? 'slots' : 'custom');
   const [slotPick, setSlotPick] = useState<Pick | null>(null);
+  const [gridW, setGridW] = useState(0);
   const [cStart, setCStart] = useState(9 * 60);
   const [cEnd, setCEnd] = useState(10 * 60);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -450,8 +451,12 @@ export function RoomDetail({
                 <ActivityIndicator color={OC.primary} />
               </View>
             ) : isPastDay ? null : mode === 'slots' ? (
-              <View style={st.grid}>
+              <View style={st.grid} onLayout={(e) => setGridW(e.nativeEvent.layout.width)}>
                 {states.map(([sl, a]) => {
+                  const tileW = gridW ? Math.floor((gridW - 8 * 3) / 4) : undefined;
+                  // Slots are shared by all rooms; a slot that isn't one hour (e.g. 10:30 AM to 6:30 PM) shows its end,
+                  // so two slots starting at 11:00 can be told apart.
+                  const odd = toMins(sl.end_time) - toMins(sl.start_time) !== 60;
                   const passed = a.type === 'PAST';
                   const disabled = a.type === 'BOOKED' || passed;
                   const on = slotPick?.slotId === sl.id;
@@ -461,11 +466,12 @@ export function RoomDetail({
                     return (
                       <View
                         key={sl.id}
-                        style={[st.slot, st.slotPassed]}
+                        style={[st.slot, tileW ? { width: tileW } : null, st.slotPassed]}
                         accessibilityLabel={`${time12(sl.start_time)}, time has passed`}
                         accessible
                       >
                         <Text style={st.slotPassedText}>{time12(sl.start_time, false)}</Text>
+                        {odd ? <Text style={st.slotPassedText}>–{time12(sl.end_time, false)}</Text> : null}
                       </View>
                     );
                   }
@@ -479,7 +485,7 @@ export function RoomDetail({
                         setNotice('');
                         setSlotPick(on ? null : { slotId: sl.id, start: a.start, end: a.end, partial });
                       }}
-                      style={[st.slot, disabled && st.slotOff, on && st.slotOn]}
+                      style={[st.slot, tileW ? { width: tileW } : null, odd && { height: 70 }, disabled && st.slotOff, on && st.slotOn]}
                       accessibilityRole="button"
                       accessibilityState={{ selected: on, disabled }}
                       accessibilityLabel={`${time12(sl.start_time)} to ${time12(sl.end_time)}${disabled ? ', unavailable' : partial ? ', partly free' : ''}`}
@@ -492,9 +498,11 @@ export function RoomDetail({
                             : `till ${time12(a.end, false)}`
                           : a.type === 'BOOKED'
                             ? 'booked'
-                            : toMins(sl.start_time) >= 720
-                              ? 'PM'
-                              : 'AM'}
+                            : odd
+                              ? `till ${time12(sl.end_time)}`
+                              : toMins(sl.start_time) >= 720
+                                ? 'PM'
+                                : 'AM'}
                       </Text>
                       {partial && !on ? <View style={st.partialDot} /> : null}
                     </Pressable>
