@@ -14,6 +14,7 @@
  *   - Fix grammar corrects wording; Voice records with expo-audio and is turned into text by the server.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { sounds } from '@/lib/sounds';
 import { View, Text, TextInput, Pressable, ScrollView, Modal, StyleSheet, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -290,6 +291,7 @@ export default function RaiseRequest({
     if (!description.trim()) return setError('Describe the issue first.');
     if (!organizationId || !propertyId) return setError('Choose the property this is for.');
     submittingRef.current = true;
+    sounds.tap();
     setSubmissionPhase('request');
     setError(null);
     try {
@@ -311,6 +313,7 @@ export default function RaiseRequest({
       if (result.error || !result.ticket) throw new Error(result.error || "Couldn't confirm the request.");
       const ticket = result.ticket;
       const attachments = [beforeMedia.image, beforeMedia.video].filter((file): file is MediaFile => !!file);
+      sounds.success();
       setCreated({
         id: ticket.id,
         number: ticket.ticket_number ?? null,

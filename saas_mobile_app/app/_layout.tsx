@@ -24,6 +24,7 @@ import { AppToast } from '@/components/ui/AppToast';
 import NetworkPill from '@/components/shared/NetworkPill';
 import { AppDialogHost, installAppDialog } from '@/components/ui/AppDialog';
 import { SuccessHost, markMotionReady } from '@/components/ops/Motion';
+import { preloadSounds } from '@/lib/sounds';
 import LiveTicketsHost from '@/components/liveTickets/LiveTicketsHost';
 
 // Every Alert.alert in the app uses the app-styled dialog (audit 2026-11-20).
@@ -290,6 +291,7 @@ function AppContent({
     console.log('[RootLayout] Animated splash complete');
     perfMark('splash done');
     markMotionReady(); // count-ups animate only once the home is visible
+    preloadSounds(); // submit tap / success chime ready with no first-play delay
     markStartupDone(); // background jobs may start now (lib/startup)
     setSplashAnimationComplete(true);
   }, [setSplashAnimationComplete]);

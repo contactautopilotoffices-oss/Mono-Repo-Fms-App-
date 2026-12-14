@@ -38,6 +38,7 @@ import { useServerQuery } from '@/hooks/useServerQuery';
 import { useAuth } from '@/hooks/useAuth';
 import { queryKeys } from '@/utils/queryKeys';
 import * as haptics from '@/lib/haptics';
+import { sounds } from '@/lib/sounds';
 import { AppToast } from '@/components/ui/AppToast';
 import { OpsSheet } from '@/components/ops/Sheets';
 import { EmptyState, Segmented } from '@/components/ops/primitives';
@@ -308,6 +309,7 @@ export function RoomDetail({
   const book = async () => {
     if (!room || !pick || booking || pickClash) return;
     setBooking(true);
+    sounds.tap();
     setError('');
     try {
       const res = await createMeetingRoomBooking({
@@ -325,6 +327,7 @@ export function RoomDetail({
         return;
       }
       haptics.success();
+      sounds.success();
       await queryClient.invalidateQueries({ queryKey: availabilityKey(propertyId, dateStr) });
       onBooked?.();
       // Same as a raised ticket: a full success screen with what was booked, not just a toast.
