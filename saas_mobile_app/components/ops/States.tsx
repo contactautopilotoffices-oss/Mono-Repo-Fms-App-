@@ -12,25 +12,19 @@ import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming, Eas
 import { CloudOff, FileQuestion, Inbox, Lock, RotateCw, SearchX, WifiOff } from 'lucide-react-native';
 import { OC, OF, OR, TINT } from './theme';
 import Tap from '@/components/ui/Tap';
+import ShimmerBlock from '@/components/ui/Skeleton';
 
 /* ------------------------------------------------------------------ skeleton */
 
-function usePulse() {
-  const v = useSharedValue(0.55);
-  useEffect(() => {
-    v.value = withRepeat(withTiming(1, { duration: 750, easing: Easing.inOut(Easing.quad) }), -1, true);
-  }, [v]);
-  return useAnimatedStyle(() => ({ opacity: v.value }));
-}
 
+// Every bar is the shared shimmer block (components/ui/Skeleton), so all client pages load the same way.
 function Bar({ w = '100%', h = 12, r = 6, style }: { w?: any; h?: number; r?: number; style?: StyleProp<ViewStyle> }) {
-  return <View style={[{ width: w, height: h, borderRadius: r, backgroundColor: '#E3EAEC' }, style]} />;
+  return <ShimmerBlock width={w} height={h} borderRadius={r} style={style} />;
 }
 
 export function OpsSkeleton({ variant = 'list', count = 4, style }: { variant?: 'list' | 'detail' | 'cards' | 'tiles' | 'bookings' | 'refills' | 'rooms' | 'slots'; count?: number; style?: StyleProp<ViewStyle> }) {
-  const pulse = usePulse();
   return (
-    <Animated.View style={[{ gap: 12 }, pulse, style]} accessibilityLabel="Loading" accessibilityRole="progressbar">
+    <View style={[{ gap: 12 }, style]} accessibilityLabel="Loading" accessibilityRole="progressbar">
       {/* Owner 2026-12-14 "use proper skeletons": the next four mirror the real cards, so loading looks like the page. */}
       {variant === 'bookings' ? (
         <>
@@ -67,9 +61,7 @@ export function OpsSkeleton({ variant = 'list', count = 4, style }: { variant?: 
       ) : variant === 'rooms' ? (
         Array.from({ length: count }, (_, i) => (
           <View key={i} style={[st.card, { padding: 0, overflow: 'hidden' }]}>
-            <View style={{ height: 150, backgroundColor: '#E3EAEC', justifyContent: 'flex-start', padding: 12 }}>
-              <Bar w={110} h={28} r={14} style={{ backgroundColor: '#F2F5F6' }} />
-            </View>
+            <Bar w="100%" h={150} r={0} />
             <View style={{ padding: 16, gap: 9 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                 <Bar w="45%" h={18} />
@@ -187,7 +179,7 @@ export function OpsSkeleton({ variant = 'list', count = 4, style }: { variant?: 
           </View>
         ))
       )}
-    </Animated.View>
+    </View>
   );
 }
 

@@ -9,6 +9,7 @@ import Animated, { useSharedValue, useAnimatedStyle, withSpring } from 'react-na
 import { haptics } from '@/lib/haptics';
 import { OC, OF, OR, OT, TINT, TintName, shadowCard, PRIORITY_BADGE, STATUS_BADGE } from './theme';
 import Tap from '@/components/ui/Tap';
+import ShimmerBlock from '@/components/ui/Skeleton';
 
 type IconType = React.ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
 
@@ -250,7 +251,8 @@ export function Hairline({ style }: { style?: StyleProp<ViewStyle> }) {
 
 /** Skeleton block (00_05). */
 export function SkeletonBar({ width = '100%', height = 10, style }: { width?: any; height?: number; style?: StyleProp<ViewStyle> }) {
-  return <View style={[{ width, height, borderRadius: height, backgroundColor: '#E8EDF1' }, style]} />;
+  // Same shimmer block as every other client page (owner 2026-12-14: one constant skeleton look).
+  return <ShimmerBlock width={width} height={height} borderRadius={height} style={style} />;
 }
 
 export function EmptyState({ icon: Icon, title, sub }: { icon: IconType; title: string; sub?: string }) {
