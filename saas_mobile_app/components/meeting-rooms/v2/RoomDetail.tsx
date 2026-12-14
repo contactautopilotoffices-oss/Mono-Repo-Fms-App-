@@ -18,7 +18,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, ScrollView, Modal, StatusBar, ActivityIndicator, TextInput, Platform, RefreshControl } from 'react-native';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { OpsSkeleton } from '@/components/ops/States';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInDown, ZoomIn, useAnimatedStyle, useSharedValue, withRepeat, withTiming, Easing } from 'react-native-reanimated';
+import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
@@ -36,13 +37,12 @@ import {
 import { useServerQuery } from '@/hooks/useServerQuery';
 import { useAuth } from '@/hooks/useAuth';
 import { queryKeys } from '@/utils/queryKeys';
-import { toast } from '@/lib/toast';
 import * as haptics from '@/lib/haptics';
 import { AppToast } from '@/components/ui/AppToast';
 import { OpsSheet } from '@/components/ops/Sheets';
 import { EmptyState, Segmented } from '@/components/ops/primitives';
 import { OC, OF, shadowCard } from '@/components/ops/theme';
-import { CalendarClock } from 'lucide-react-native';
+import { CalendarClock, BellRing } from 'lucide-react-native';
 import { RoomArt } from './RoomArt';
 import {
   slotAvailability,
@@ -280,7 +280,17 @@ export function RoomDetail({
     setError('');
     setNotice('');
   };
+  const [booked, setBooked] = useState<{ id?: string; room: string; day: string; range: string; hours: number; left: number | null } | null>(null);
+  const finish = (openBooking?: boolean) => {
+    const id = booked?.id;
+    setBooked(null);
+    resetForm();
+    setDayIndex(PAST_DAYS);
+    onClose();
+    if (openBooking && id) router.push(`/property/${propertyId}/rooms?tab=bookings&bookingId=${id}` as any);
+  };
   const close = () => {
+    if (booked) return finish();
     if (booking) return;
     setConfirmOpen(false);
     setPhotoOpen(false);
@@ -317,11 +327,16 @@ export function RoomDetail({
       haptics.success();
       await queryClient.invalidateQueries({ queryKey: availabilityKey(propertyId, dateStr) });
       onBooked?.();
-      toast.success('Booking confirmed', `${room.name}, ${dayWord}, ${range}`);
+      // Same as a raised ticket: a full success screen with what was booked, not just a toast.
       setConfirmOpen(false);
-      resetForm();
-      setDayIndex(PAST_DAYS);
-      onClose();
+      setBooked({
+        id: (res as any).booking?.id,
+        room: room.name,
+        day: dayWord,
+        range,
+        hours,
+        left: remaining != null ? Math.max(0, remaining - hours) : null,
+      });
     } catch (e: any) {
       setError(e?.message || 'Could not book this room.');
     } finally {
@@ -765,7 +780,7 @@ export function RoomDetail({
               accessibilityRole="button"
             >
               {booking ? (
-                <ActivityIndicator color="#fff" />
+                <BookingProgress />
               ) : (
                 <>
                   <Check size={20} color="#fff" />
@@ -788,11 +803,108 @@ export function RoomDetail({
             </Text>
           </Pressable>
         </Modal>
+        {booked ? <BookedScreen b={booked} top={insets.top} bottom={insets.bottom} onDone={() => setTimeout(() => finish(), 160)} onView={() => setTimeout(() => finish(true), 160)} /> : null}
       </View>
       <AppToast />
     </Modal>
   );
 }
+
+const fmtH = (h: number) => {
+  const m = Math.round(h * 60);
+  return m % 60 ? `${Math.floor(m / 60) ? `${Math.floor(m / 60)}h ` : ''}${m % 60}m` : `${m / 60}h`;
+};
+
+/** While the booking is being saved: spinner, words, and a light sweeping across the button. */
+function BookingProgress() {
+  const x = useSharedValue(-1);
+  useEffect(() => {
+    x.value = withRepeat(withTiming(1, { duration: 1100, easing: Easing.inOut(Easing.quad) }), -1, false);
+  }, [x]);
+  const sweep = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * 220 }] }));
+  return (
+    <View style={bk.prog}>
+      <Animated.View pointerEvents="none" style={[bk.sweep, sweep]} />
+      <ActivityIndicator color="#fff" size="small" />
+      <Text style={st.barText}>Booking your room…</Text>
+    </View>
+  );
+}
+
+/** Booking done: same shape as "Request submitted" for tickets (rings + tick, summary card, two buttons). */
+function BookedScreen({ b, top, bottom, onDone, onView }: { b: { id?: string; room: string; day: string; range: string; hours: number; left: number | null }; top: number; bottom: number; onDone: () => void; onView: () => void }) {
+  return (
+    <Animated.View entering={FadeIn.duration(200)} style={[StyleSheet.absoluteFill, { backgroundColor: OC.bg }]}>
+      <ScrollView contentContainerStyle={[bk.wrap, { paddingTop: top + 48, paddingBottom: bottom + 20 }]} showsVerticalScrollIndicator={false}>
+        <Animated.View entering={ZoomIn.springify().damping(12)} style={bk.ring1}>
+          <View style={bk.ring2}>
+            <View style={bk.dot}>
+              <Check size={40} color="#fff" strokeWidth={3} />
+            </View>
+          </View>
+        </Animated.View>
+        <Animated.Text entering={FadeInDown.delay(150)} style={bk.title}>Room booked!</Animated.Text>
+        <Animated.Text entering={FadeInDown.delay(200)} style={bk.sub}>Your booking is confirmed</Animated.Text>
+        <Animated.View entering={FadeInDown.delay(260)} style={bk.card}>
+          <Text style={bk.cardLabel}>ROOM</Text>
+          <Text style={bk.room}>{b.room}</Text>
+          <View style={bk.cells}>
+            <View style={bk.cell}>
+              <Text style={bk.cellLabel}>Date</Text>
+              <Text style={bk.cellValue}>{b.day}</Text>
+            </View>
+            <View style={[bk.cell, { flex: 1.6 }]}>
+              <Text style={bk.cellLabel}>Time</Text>
+              <Text style={bk.cellValue} numberOfLines={1}>{b.range}</Text>
+            </View>
+          </View>
+          <View style={bk.credit}>
+            <Text style={bk.creditText}>{fmtH(b.hours)} used{b.left != null ? ` · ${fmtH(b.left)} credits left` : ''}</Text>
+          </View>
+        </Animated.View>
+        <Animated.View entering={FadeInDown.delay(320)} style={bk.remind}>
+          <BellRing size={16} color={OC.secondaryDark} />
+          <Text style={bk.remindText}>We'll show a countdown 30 min before it starts.</Text>
+        </Animated.View>
+        <View style={{ flex: 1, minHeight: 24 }} />
+        <View style={bk.btns}>
+          <Pressable onPress={onView} style={({ pressed }) => [bk.btn, bk.btnGhost, pressed && { opacity: 0.8 }]} accessibilityRole="button">
+            <Text style={[bk.btnText, { color: OC.text }]}>View booking</Text>
+          </Pressable>
+          <Pressable onPress={onDone} style={({ pressed }) => [bk.btn, pressed && { opacity: 0.85 }]} accessibilityRole="button">
+            <Text style={bk.btnText}>Done</Text>
+          </Pressable>
+        </View>
+      </ScrollView>
+    </Animated.View>
+  );
+}
+
+const bk = StyleSheet.create({
+  prog: { flex: 1, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, overflow: 'hidden', borderRadius: 999 },
+  sweep: { position: 'absolute', top: 0, bottom: 0, width: 90, backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: 999 },
+  wrap: { flexGrow: 1, alignItems: 'center', paddingHorizontal: 20 },
+  ring1: { width: 200, height: 200, borderRadius: 100, backgroundColor: '#F5EEE4', alignItems: 'center', justifyContent: 'center' },
+  ring2: { width: 158, height: 158, borderRadius: 79, backgroundColor: '#E9DCC6', alignItems: 'center', justifyContent: 'center' },
+  dot: { width: 106, height: 106, borderRadius: 53, backgroundColor: OC.secondary, alignItems: 'center', justifyContent: 'center' },
+  title: { fontFamily: OF.display, fontSize: 26, color: OC.text, marginTop: 26 },
+  sub: { fontFamily: OF.body, fontSize: 14, color: OC.textMuted, marginTop: 6, textAlign: 'center' },
+  card: { alignSelf: 'stretch', borderRadius: 24, padding: 20, marginTop: 26, backgroundColor: OC.navy },
+  cardLabel: { fontFamily: OF.body, fontSize: 11, letterSpacing: 1, color: OC.secondaryLight },
+  room: { fontFamily: OF.display, fontSize: 24, color: '#fff', marginTop: 4 },
+  cells: { flexDirection: 'row', gap: 10, marginTop: 16 },
+  cell: { flex: 1, borderRadius: 14, padding: 10, backgroundColor: 'rgba(255,255,255,0.08)' },
+  cellLabel: { fontFamily: OF.body, fontSize: 12, color: 'rgba(255,255,255,0.6)' },
+  cellValue: { fontFamily: OF.display, fontSize: 15, color: '#fff', marginTop: 2 },
+  credit: { marginTop: 12, borderTopWidth: 1, borderTopColor: 'rgba(196,164,121,0.3)', paddingTop: 10 },
+  creditText: { fontFamily: OF.body, fontSize: 13, color: OC.secondaryLight },
+  remind: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16, backgroundColor: '#F5EEE4', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, alignSelf: 'stretch' },
+  remindText: { flex: 1, fontFamily: OF.body, fontSize: 13, color: OC.secondaryDark },
+  btns: { flexDirection: 'row', gap: 12, alignSelf: 'stretch' },
+  btn: { flex: 1, height: 56, borderRadius: 18, backgroundColor: OC.navy, alignItems: 'center', justifyContent: 'center' },
+  btnGhost: { backgroundColor: '#fff', borderWidth: 1, borderColor: OC.border },
+  btnText: { fontFamily: OF.display, fontSize: 15, color: '#fff' },
+});
 
 const st = StyleSheet.create({
   hero: { height: 330, paddingHorizontal: 20, paddingBottom: 20, overflow: 'hidden', backgroundColor: '#2B3742' },
