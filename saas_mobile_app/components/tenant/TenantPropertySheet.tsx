@@ -8,9 +8,11 @@ import React, { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Building2, Check, Search, X } from 'lucide-react-native';
+import { Image } from 'expo-image';
 import { OC, OF } from '@/components/ops/theme';
+import { resolveStorageUrl } from '@/lib/storageUrl';
 
-export type TenantProperty = { id: string; name: string; code?: string | null };
+export type TenantProperty = { id: string; name: string; code?: string | null; image?: string | null };
 
 export function TenantPropertySheet({
   visible,
@@ -70,8 +72,13 @@ export function TenantPropertySheet({
                 accessibilityRole="button"
                 accessibilityState={{ selected: on }}
               >
-                <View style={[st.tile, on && { backgroundColor: OC.navy }]}>
-                  <Building2 size={18} color={on ? '#fff' : OC.primaryDark} />
+                {/* Owner 2026-12-14: the building's photo in a circle; the icon stays when there is no photo. */}
+                <View style={[st.tile, on && st.tileOn]}>
+                  {p.image ? (
+                    <Image source={{ uri: resolveStorageUrl(p.image) || p.image }} style={st.photo} contentFit="cover" cachePolicy="memory-disk" transition={150} />
+                  ) : (
+                    <Building2 size={18} color={OC.primaryDark} />
+                  )}
                 </View>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={[st.name, on && { color: OC.navy, fontFamily: OF.display }]} numberOfLines={2}>
@@ -102,7 +109,9 @@ const st = StyleSheet.create({
   input: { flex: 1, fontFamily: OF.body, fontSize: 14, color: OC.text, paddingVertical: 0 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 8, borderRadius: 16, marginBottom: 4 },
   rowOn: { backgroundColor: '#F4F1EA', borderWidth: 1, borderColor: '#E9DFCB' },
-  tile: { width: 40, height: 40, borderRadius: 12, backgroundColor: '#E6EEF0', alignItems: 'center', justifyContent: 'center' },
+  tile: { width: 46, height: 46, borderRadius: 23, backgroundColor: '#E6EEF0', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: 2, borderColor: '#DCE4E6' },
+  tileOn: { borderColor: OC.secondary },
+  photo: { width: '100%', height: '100%' },
   name: { fontFamily: OF.body, fontSize: 15, color: OC.text },
   current: { fontFamily: OF.body, fontSize: 11.5, color: OC.secondaryDark, marginTop: 1 },
   empty: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted, textAlign: 'center', paddingVertical: 20 },

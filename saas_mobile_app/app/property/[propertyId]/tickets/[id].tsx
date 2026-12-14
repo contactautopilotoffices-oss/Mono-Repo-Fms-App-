@@ -1477,7 +1477,14 @@ function TicketDetailScreen() {
   // Owner 2026-12-11: before → after plays on its own like a slideshow. A swipe by hand pauses it for a while;
   // it stops while a photo is open full screen.
   const propertyName = String((ticket as any).property?.name ?? (membership?.properties ?? []).find((p: any) => p.id === propertyId)?.name ?? '').replace(/[\s,]+$/, '');
-  const raisedAt = ticket.created_at ? new Date(ticket.created_at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '';
+  // Owner 2026-12-14: "Raised 1:17 pm" had no day. Today → time only, else "12 Dec, 1:17 pm".
+  const raisedAt = (() => {
+    if (!ticket.created_at) return '';
+    const d = new Date(ticket.created_at);
+    const time = d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+    if (d.toDateString() === new Date().toDateString()) return `today ${time}`;
+    return `${d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}, ${time}`;
+  })();
   const creatorRole = ticket.creator?.property_memberships?.find((m: any) => m.property_id === propertyId)?.role?.replace(/_/g, ' ')?.replace(/\b\w/g, (l: string) => l.toUpperCase());
   const assigneeRole = ticket.assignee?.property_memberships?.find((m: any) => m.property_id === propertyId)?.role?.replace(/_/g, ' ')?.replace(/\b\w/g, (l: string) => l.toUpperCase());
   const skillName = ticket.skill_group ? (typeof ticket.skill_group === 'string' ? ticket.skill_group.replace(/_/g, ' ').replace(/\b\w/g, (l: string) => l.toUpperCase()) : (ticket.skill_group as any).name) : null;
@@ -1650,7 +1657,7 @@ function TicketDetailScreen() {
                 <Pressable onPress={shareTicket} style={tv.glassBtn} accessibilityLabel="Share ticket">
                   <Send size={18} color="#fff" />
                 </Pressable>
-                {moreItems.length ? (
+                {moreItems.some((m) => m.key !== 'share') ? (
                   <Pressable ref={topMenu.ref} onPress={topMenu.open} style={tv.glassBtn} accessibilityLabel="More actions">
                     <MoreHorizontal size={20} color="#fff" />
                     {((procurementRequests?.length ?? 0) > 0 || (ticket as any).needs_vendor_procurement) ? (
@@ -2178,7 +2185,8 @@ function TicketDetailScreen() {
               <Text style={tv.barText}>{needsCheck ? 'Complete · send for check' : 'Complete task'}</Text>
             </Pressable>
           ) : null}
-          {moreItems.length ? (
+          {/* Share already sits in the header; a ⋯ that only holds Share just takes room (owner 2026-12-14). */}
+          {moreItems.some((m) => m.key !== 'share') ? (
             <Pressable ref={barMenu.ref} onPress={barMenu.open} style={tv.barSquare} accessibilityLabel="More actions">
               <MoreHorizontal size={22} color={OC.text} />
             </Pressable>

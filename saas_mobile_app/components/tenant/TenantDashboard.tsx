@@ -507,7 +507,7 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
     const seen = new Map<string, TenantProperty>();
     for (const p of membership?.properties ?? []) {
       if (['tenant', 'super_tenant'].includes(String(p.role || '').toLowerCase()) && p.id && !seen.has(p.id))
-        seen.set(p.id, { id: p.id, name: String(p.name || 'Property').replace(/[\s,]+$/, ''), code: p.code });
+        seen.set(p.id, { id: p.id, name: String(p.name || 'Property').replace(/[\s,]+$/, ''), code: p.code, image: p.image_url });
     }
     for (const p of superTenantProperties ?? []) {
       if (p.property_id && !seen.has(p.property_id))
