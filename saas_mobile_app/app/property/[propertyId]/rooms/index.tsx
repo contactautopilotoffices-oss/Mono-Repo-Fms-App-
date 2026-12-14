@@ -1085,13 +1085,7 @@ function RoomsScreen() {
           keyboardShouldPersistTaps="handled"
           ListHeaderComponent={
             <View>
-            {showCompanyScope ? (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20, marginBottom: 10 }} contentContainerStyle={{ paddingHorizontal: 20 }}>
-                <FilterChip label="Just me" active={bookingScope === 'mine'} onPress={() => setBookingScope('mine')} />
-                <FilterChip label={companyName ? `${companyName}` : 'My company'} active={bookingScope === 'company'} onPress={() => setBookingScope('company')} />
-              </ScrollView>
-            ) : null}
-            <View style={{ marginBottom: 12 }}>
+            <View style={{ marginBottom: 10 }}>
               <Segmented
                 options={[
                   { key: 'upcoming', label: 'Upcoming' },
@@ -1101,6 +1095,32 @@ function RoomsScreen() {
                 onChange={(v) => setBookingWhen(v as 'upcoming' | 'history')}
               />
             </View>
+            {/* Owner 2026-12-14: whose bookings is a small bronze (web secondary) toggle, not a second row of tab chips. */}
+            {showCompanyScope ? (
+              <View style={scope.row}>
+                <Text style={scope.label}>Showing</Text>
+                {(
+                  [
+                    { key: 'mine', label: 'Just me', Icon: Users },
+                    { key: 'company', label: companyName || 'My company', Icon: Building2 },
+                  ] as const
+                ).map(({ key, label, Icon }) => {
+                  const on = bookingScope === key;
+                  return (
+                    <TouchableOpacity
+                      key={key}
+                      onPress={() => setBookingScope(key)}
+                      style={[scope.chip, on && scope.chipOn]}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: on }}
+                    >
+                      <Icon size={14} color={on ? OC.secondaryDark : OC.textSoft} />
+                      <Text style={[scope.text, on && scope.textOn]} numberOfLines={1}>{label}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            ) : null}
             <View style={styles.searchBox}>
               <Search size={16} color={colors.textSecondary} />
               <TextInput
@@ -1265,6 +1285,15 @@ function RoomsScreen() {
 // ─── Styles ────────────────────────────────────────────────────────────────────
 
 // Themed styles (the screen was dark-only)
+const scope = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+  label: { fontFamily: OF.body, fontSize: 12, color: OC.textSoft, marginRight: 2 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, height: 34, borderRadius: 999, borderWidth: 1, borderColor: OC.border, backgroundColor: '#fff', maxWidth: 180 },
+  chipOn: { backgroundColor: OC.secondarySoft, borderColor: OC.secondaryLight },
+  text: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted },
+  textOn: { fontFamily: OF.display, color: OC.secondaryDark },
+});
+
 const makeStyles = (c: typeof Colors.light, isDark: boolean) => StyleSheet.create({
   container: { flex: 1 },
   header: { paddingHorizontal: 20, paddingBottom: 12, zIndex: 10 },

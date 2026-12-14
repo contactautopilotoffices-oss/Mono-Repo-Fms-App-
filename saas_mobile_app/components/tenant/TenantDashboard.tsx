@@ -404,7 +404,7 @@ function nextBookingWhen(nb: NonNullable<HomeData['nextBooking']>) {
 function NextBookingCard({ nb, onPress, style }: { nb: NonNullable<HomeData['nextBooking']>; onPress: () => void; style?: any }) {
   return (
     <Tap onPress={onPress} accessibilityRole="button" style={style}>
-      <LinearGradient colors={['#EAF1FE', '#F1ECFE']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.next}>
+      <LinearGradient colors={['#E6EEF0', '#F5EEE4']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.next}>
         <View style={s.cal}>
           <Text style={s.calMon}>{new Date(`${nb.date}T00:00:00`).toLocaleDateString('en-IN', { month: 'short' }).toUpperCase()}</Text>
           <Text style={s.calDay}>{Number(nb.date.slice(8, 10))}</Text>
@@ -1371,7 +1371,7 @@ const s = StyleSheet.create({
   },
   next: { flexDirection: 'row', alignItems: 'center', padding: 12, paddingHorizontal: 14, borderRadius: OR.xl, borderWidth: 1, borderColor: '#DDE6F7' },
   cal: { width: 44, height: 48, borderRadius: 12, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', ...shadowCard },
-  calMon: { fontFamily: OF.display, fontSize: 9, letterSpacing: 0.6, color: OC.error },
+  calMon: { fontFamily: OF.display, fontSize: 9, letterSpacing: 0.6, color: OC.secondaryDark },
   calDay: { fontFamily: OF.display, fontSize: 18, lineHeight: 21, color: OC.text },
 
   room: { width: 236, overflow: 'hidden', padding: 0 },

@@ -12,16 +12,18 @@ import { Initials } from '@/components/ops/DetailParts';
 import { time12, hoursBetween, hoursLabel, toMins } from './slotRules';
 
 type Tone = { fg: string; bg: string; soft: string };
+// Owner 2026-12-14: web primary (#708F96 slate teal) and secondary (#AA895F bronze) only, no rainbow.
+// Today = primary, happening now = secondary, later days = deep slate, done = grey; red only for cancelled/rejected.
 const T: Record<string, Tone> = {
-  today: { fg: '#059669', bg: '#E7F8F1', soft: '#F3FBF8' },
-  now: { fg: '#D97706', bg: '#FEF3C7', soft: '#FFFBEB' },
-  tomorrow: { fg: '#2563EB', bg: '#E0EAFE', soft: '#F5F8FF' },
-  later: { fg: '#7C3AED', bg: '#EFE8FE', soft: '#FAF7FF' },
-  done: { fg: '#0E7490', bg: '#DDF1F6', soft: '#F3FAFC' },
-  cancelled: { fg: '#DC2626', bg: '#FDECEC', soft: '#FFF7F7' },
-  pending: { fg: '#B45309', bg: '#FEF6E4', soft: '#FFFCF5' },
-  approved: { fg: '#047857', bg: '#E7F8F1', soft: '#F3FBF8' },
-  rejected: { fg: '#BE123C', bg: '#FDECEC', soft: '#FFF7F7' },
+  today: { fg: '#5A737A', bg: '#E6EEF0', soft: '#F7FAFB' },
+  now: { fg: '#8F7350', bg: '#F5EEE4', soft: '#FCF9F4' },
+  tomorrow: { fg: '#2E474F', bg: '#E3EAEC', soft: '#FFFFFF' },
+  later: { fg: '#2E474F', bg: '#E3EAEC', soft: '#FFFFFF' },
+  done: { fg: '#64748B', bg: '#EEF1F4', soft: '#FAFBFC' },
+  cancelled: { fg: '#B91C1C', bg: '#FBEAEA', soft: '#FDF8F8' },
+  pending: { fg: '#8F7350', bg: '#F5EEE4', soft: '#FCF9F4' },
+  approved: { fg: '#5A737A', bg: '#E6EEF0', soft: '#F7FAFB' },
+  rejected: { fg: '#B91C1C', bg: '#FBEAEA', soft: '#FDF8F8' },
 };
 
 /** Skip filler like "..", "-" or blank notes. */
