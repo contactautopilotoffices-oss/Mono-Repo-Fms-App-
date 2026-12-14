@@ -668,10 +668,28 @@ export function RoomDetail({
 
         <OpsSheet visible={confirmOpen} onClose={() => !booking && setConfirmOpen(false)} title="Confirm booking" maxHeight="88%">
           <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }}>
-            <Text style={st.sheetSub}>
-              {room.name} · {dayWord} · {range}
-              {pick ? ` · ${hoursLabel(hours)}` : ''}
-            </Text>
+            {/* Owner 2026-12-14: the one-line summary was clipped (negative margin under the sheet title). */}
+            <View style={st.sumCard}>
+              <Text style={st.sumRoom} numberOfLines={1}>{room.name}</Text>
+              <View style={st.sumRow}>
+                <CalendarCheck size={16} color={OC.textMuted} />
+                <Text style={st.sumText}>
+                  {dayWord} · {date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}
+                </Text>
+              </View>
+              <View style={st.sumRow}>
+                <Clock size={16} color={OC.textMuted} />
+                <Text style={st.sumText}>
+                  {range}
+                  {pick ? ` · ${hoursLabel(hours)}` : ''}
+                </Text>
+              </View>
+              {credit ? (
+                <Text style={st.sumCredit}>
+                  Uses {hoursLabel(hours)} of credit · {hoursLabel(Math.max(0, (remaining ?? 0) - hours))} left after this
+                </Text>
+              ) : null}
+            </View>
             <View style={st.form}>
               {canViewAll && companies.length > 0 ? (
                 <View style={st.field}>
@@ -810,7 +828,12 @@ const st = StyleSheet.create({
   fabIdleText: { fontFamily: OF.display, fontSize: 15, color: OC.textMuted },
   barBtn: { height: 56, borderRadius: 18, backgroundColor: OC.navy, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
   barText: { fontFamily: OF.display, fontSize: 16, color: '#fff' },
-  sheetSub: { fontFamily: OF.body, fontSize: 14, color: OC.textMuted, marginTop: -8, marginBottom: 14 },
+  sheetSub: { fontFamily: OF.body, fontSize: 14, color: OC.textMuted, marginBottom: 14 },
+  sumCard: { backgroundColor: '#F4F7F8', borderRadius: 18, padding: 14, gap: 8, marginBottom: 14 },
+  sumRoom: { fontFamily: OF.display, fontSize: 18, color: OC.text },
+  sumRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  sumText: { fontFamily: OF.body, fontSize: 15, color: OC.text },
+  sumCredit: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted, marginTop: 2 },
   form: { backgroundColor: '#F4F7F8', borderRadius: 22, paddingHorizontal: 16 },
   field: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: OC.border },
   fieldLabel: { fontFamily: OF.bodyRegular, fontSize: 13, color: OC.textMuted, marginBottom: 6 },
