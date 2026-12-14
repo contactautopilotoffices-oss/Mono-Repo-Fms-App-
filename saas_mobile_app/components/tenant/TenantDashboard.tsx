@@ -1043,8 +1043,9 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
         propertyId={selectedPropertyId}
         organizationId={membership?.org_id ?? ''}
         role="tenant"
+        // Refresh only. Closing here hid the "Request raised" screen the instant the ticket was created
+        // (owner 2026-12-14: "button gets white and no confirmation"); the person closes it from there.
         onSuccess={() => {
-          setShowTicketModal(false);
           refetch();
         }}
       />
