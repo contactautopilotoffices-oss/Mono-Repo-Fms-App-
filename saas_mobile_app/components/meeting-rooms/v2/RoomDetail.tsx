@@ -668,28 +668,43 @@ export function RoomDetail({
 
         <OpsSheet visible={confirmOpen} onClose={() => !booking && setConfirmOpen(false)} title="Confirm booking" maxHeight="88%">
           <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }}>
-            {/* Owner 2026-12-14: the one-line summary was clipped (negative margin under the sheet title). */}
+            {/* Owner 2026-12-14: clearer confirm screen. Room with photo, then date and time as tiles, then credits. */}
             <View style={st.sumCard}>
-              <Text style={st.sumRoom} numberOfLines={1}>{room.name}</Text>
-              <View style={st.sumRow}>
-                <CalendarCheck size={16} color={OC.textMuted} />
-                <Text style={st.sumText}>
-                  {dayWord} · {date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}
-                </Text>
+              <View style={st.sumTop}>
+                {room.photo_url ? (
+                  <Image source={{ uri: room.photo_url }} style={st.sumThumb} contentFit="cover" cachePolicy="memory-disk" />
+                ) : (
+                  <View style={[st.sumThumb, { alignItems: 'center', justifyContent: 'center' }]}>
+                    <CalendarCheck size={22} color="#fff" />
+                  </View>
+                )}
+                <View style={{ flex: 1 }}>
+                  <Text style={st.sumRoom} numberOfLines={1}>{room.name}</Text>
+                  <Text style={st.sumMeta} numberOfLines={1}>{room.capacity} seats{room.location ? ` · ${room.location}` : ''}</Text>
+                </View>
               </View>
-              <View style={st.sumRow}>
-                <Clock size={16} color={OC.textMuted} />
-                <Text style={st.sumText}>
-                  {range}
-                  {pick ? ` · ${hoursLabel(hours)}` : ''}
-                </Text>
+              <View style={st.sumTiles}>
+                <View style={st.sumTile}>
+                  <Text style={st.sumTileLabel}>DATE</Text>
+                  <Text style={st.sumTileValue} numberOfLines={1}>
+                    {date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}
+                  </Text>
+                  <Text style={st.sumTileSub}>{dayWord}</Text>
+                </View>
+                <View style={st.sumTile}>
+                  <Text style={st.sumTileLabel}>TIME</Text>
+                  <Text style={st.sumTileValue} numberOfLines={1} adjustsFontSizeToFit>{range}</Text>
+                  <Text style={st.sumTileSub}>{pick ? hoursLabel(hours) : ''}</Text>
+                </View>
               </View>
               {credit ? (
-                <Text style={st.sumCredit}>
-                  Uses {hoursLabel(hours)} of credit · {hoursLabel(Math.max(0, (remaining ?? 0) - hours))} left after this
-                </Text>
+                <View style={st.sumCreditRow}>
+                  <Text style={st.sumCredit}>Uses {hoursLabel(hours)} credit</Text>
+                  <Text style={st.sumCreditLeft}>{hoursLabel(Math.max(0, (remaining ?? 0) - hours))} left after</Text>
+                </View>
               ) : null}
             </View>
+            <Text style={st.formTitle}>Add details (optional)</Text>
             <View style={st.form}>
               {canViewAll && companies.length > 0 ? (
                 <View style={st.field}>
@@ -722,11 +737,11 @@ export function RoomDetail({
                 </View>
               ) : null}
               <View style={st.field}>
-                <Text style={st.fieldLabel}>Guest email (optional)</Text>
+                <Text style={st.fieldLabel}>Guest email</Text>
                 <TextInput
                   value={guestEmail}
                   onChangeText={setGuestEmail}
-                  placeholder="We'll email them the booking details"
+                  placeholder="guest@company.com · we'll email them"
                   placeholderTextColor={OC.textSoft}
                   keyboardType="email-address"
                   autoCapitalize="none"
@@ -735,8 +750,8 @@ export function RoomDetail({
                 />
               </View>
               <View style={[st.field, { borderBottomWidth: 0 }]}>
-                <Text style={st.fieldLabel}>Notes (optional)</Text>
-                <TextInput value={notes} onChangeText={setNotes} placeholder="Agenda, setup needs" placeholderTextColor={OC.textSoft} multiline maxLength={200} style={st.input} />
+                <Text style={st.fieldLabel}>Notes</Text>
+                <TextInput value={notes} onChangeText={setNotes} placeholder="Agenda, setup needs, tea/coffee…" placeholderTextColor={OC.textSoft} multiline maxLength={200} style={st.input} />
               </View>
             </View>
             {pickClash ? (
@@ -747,11 +762,19 @@ export function RoomDetail({
             <Pressable
               onPress={book}
               disabled={booking || !pick || pickClash}
-              style={[st.barBtn, { marginTop: 16 }, (booking || !pick || pickClash) && { opacity: 0.6 }]}
+              style={({ pressed }) => [st.confirmBtn, (booking || !pick || pickClash) && { opacity: 0.6 }, pressed && { transform: [{ scale: 0.98 }] }]}
               accessibilityRole="button"
             >
-              {booking ? <ActivityIndicator color="#fff" /> : <Text style={st.barText}>Book room</Text>}
+              {booking ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <>
+                  <Check size={20} color="#fff" />
+                  <Text style={st.barText}>Confirm booking</Text>
+                </>
+              )}
             </Pressable>
+            <Text style={st.confirmNote}>You can cancel it later from My bookings.</Text>
           </ScrollView>
         </OpsSheet>
 
@@ -829,16 +852,27 @@ const st = StyleSheet.create({
   barBtn: { height: 56, borderRadius: 18, backgroundColor: OC.navy, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
   barText: { fontFamily: OF.display, fontSize: 16, color: '#fff' },
   sheetSub: { fontFamily: OF.body, fontSize: 14, color: OC.textMuted, marginBottom: 14 },
-  sumCard: { backgroundColor: '#F4F7F8', borderRadius: 18, padding: 14, gap: 8, marginBottom: 14 },
-  sumRoom: { fontFamily: OF.display, fontSize: 18, color: OC.text },
-  sumRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  sumText: { fontFamily: OF.body, fontSize: 15, color: OC.text },
-  sumCredit: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted, marginTop: 2 },
+  sumCard: { backgroundColor: OC.navy, borderRadius: 22, padding: 14, gap: 12, marginBottom: 18 },
+  sumTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  sumThumb: { width: 52, height: 52, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.14)' },
+  sumRoom: { fontFamily: OF.display, fontSize: 18, color: '#fff' },
+  sumMeta: { fontFamily: OF.body, fontSize: 12, color: 'rgba(255,255,255,0.7)', marginTop: 2 },
+  sumTiles: { flexDirection: 'row', gap: 10 },
+  sumTile: { flex: 1, backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 16, paddingVertical: 10, paddingHorizontal: 12 },
+  sumTileLabel: { fontFamily: OF.display, fontSize: 10, letterSpacing: 1.2, color: 'rgba(255,255,255,0.6)' },
+  sumTileValue: { fontFamily: OF.display, fontSize: 16, color: '#fff', marginTop: 4 },
+  sumTileSub: { fontFamily: OF.body, fontSize: 12, color: 'rgba(255,255,255,0.7)', marginTop: 1 },
+  sumCreditRow: { flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.14)', paddingTop: 10 },
+  sumCreditLeft: { fontFamily: OF.display, fontSize: 13, color: '#fff' },
+  formTitle: { fontFamily: OF.display, fontSize: 12, letterSpacing: 1, color: OC.textMuted, textTransform: 'uppercase', marginBottom: 8, marginLeft: 4 },
+  confirmBtn: { height: 56, borderRadius: 999, backgroundColor: OC.navy, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 18, shadowColor: '#0B1B20', shadowOpacity: 0.22, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 8 },
+  confirmNote: { fontFamily: OF.body, fontSize: 12, color: OC.textSoft, textAlign: 'center', marginTop: 10, marginBottom: 4 },
+  sumCredit: { fontFamily: OF.body, fontSize: 13, color: 'rgba(255,255,255,0.75)' },
   form: { backgroundColor: '#F4F7F8', borderRadius: 22, paddingHorizontal: 16 },
   field: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: OC.border },
-  fieldLabel: { fontFamily: OF.bodyRegular, fontSize: 13, color: OC.textMuted, marginBottom: 6 },
+  fieldLabel: { fontFamily: OF.display, fontSize: 13, color: OC.text, marginBottom: 4 },
   fieldValue: { fontFamily: OF.displayMedium, fontSize: 16, color: OC.text },
-  input: { fontFamily: OF.displayMedium, fontSize: 16, color: OC.text, paddingVertical: 2 },
+  input: { fontFamily: OF.body, fontSize: 15, color: OC.text, paddingVertical: 2 },
   companyBtn: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   companyRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, gap: 8 },
   companyText: { flex: 1, fontFamily: OF.body, fontSize: 15, color: OC.text },
