@@ -131,6 +131,8 @@ interface Ticket {
   assigned_to?: string | null;
   assignee: { id: string; full_name: string; user_photo_url?: string | null; property_memberships?: { role: string; property_id: string }[] } | null;
   creator:  { id: string; full_name: string; email?: string; property_memberships?: { role: string; property_id: string }[] } | null;
+  creator_role?: string | null;
+  assignee_role?: string | null;
   location?: string;
   internal?: boolean | null;
   is_internal?: boolean | null;
@@ -489,7 +491,8 @@ function TicketDetailScreen() {
       );
 
       return {
-        ticket: ticketData as Ticket,
+        // Web abcdbba3: real roles of who raised it / who is servicing it (property role, else org role)
+        ticket: { ...ticketData, creator_role: details.creatorRole ?? null, assignee_role: details.assigneeRole ?? null } as Ticket,
         currentUserRole: userRole,
         comments: commentData,
         activities: (details.activities ?? []) as Activity[],
@@ -1505,8 +1508,8 @@ function TicketDetailScreen() {
     if (d.toDateString() === new Date().toDateString()) return `today ${time}`;
     return `${d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}, ${time}`;
   })();
-  const creatorRole = ticket.creator?.property_memberships?.find((m: any) => m.property_id === propertyId)?.role?.replace(/_/g, ' ')?.replace(/\b\w/g, (l: string) => l.toUpperCase());
-  const assigneeRole = ticket.assignee?.property_memberships?.find((m: any) => m.property_id === propertyId)?.role?.replace(/_/g, ' ')?.replace(/\b\w/g, (l: string) => l.toUpperCase());
+  const creatorRole = (ticket.creator_role ?? ticket.creator?.property_memberships?.find((m: any) => m.property_id === propertyId)?.role)?.replace(/_/g, ' ')?.replace(/\b\w/g, (l: string) => l.toUpperCase());
+  const assigneeRole = (ticket.assignee_role ?? ticket.assignee?.property_memberships?.find((m: any) => m.property_id === propertyId)?.role)?.replace(/_/g, ' ')?.replace(/\b\w/g, (l: string) => l.toUpperCase());
   const skillName = ticket.skill_group ? (typeof ticket.skill_group === 'string' ? ticket.skill_group.replace(/_/g, ' ').replace(/\b\w/g, (l: string) => l.toUpperCase()) : (ticket.skill_group as any).name) : null;
   const initialsOf = (n?: string | null) => (n || '?').split(' ').filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   // Web PATCH rule (parity audit 2026-11-22): creator, property admin / MST / staff, org super admin, or the
