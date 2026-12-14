@@ -1659,7 +1659,7 @@ function TicketDetailScreen() {
                 <Pressable onPress={shareTicket} style={tv.glassBtn} accessibilityLabel="Share ticket">
                   <Send size={18} color="#fff" />
                 </Pressable>
-                {moreItems.some((m) => m.key !== 'share') ? (
+                {moreItems.length ? (
                   <Pressable ref={topMenu.ref} onPress={topMenu.open} style={tv.glassBtn} accessibilityLabel="More actions">
                     <MoreHorizontal size={20} color="#fff" />
                     {((procurementRequests?.length ?? 0) > 0 || (ticket as any).needs_vendor_procurement) ? (
@@ -2188,8 +2188,8 @@ function TicketDetailScreen() {
               <Text style={tv.barText}>{updatingStatus ? 'Saving…' : needsCheck ? 'Complete · send for check' : 'Complete task'}</Text>
             </Pressable>
           ) : null}
-          {/* Share already sits in the header; a ⋯ that only holds Share just takes room (owner 2026-12-14). */}
-          {moreItems.some((m) => m.key !== 'share') ? (
+          {/* Owner 2026-12-14: keep the ⋯ for everyone, even when Share is its only item. */}
+          {moreItems.length ? (
             <Pressable ref={barMenu.ref} onPress={barMenu.open} style={tv.barSquare} accessibilityLabel="More actions">
               <MoreHorizontal size={22} color={OC.text} />
             </Pressable>
