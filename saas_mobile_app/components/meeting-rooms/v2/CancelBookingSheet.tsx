@@ -41,8 +41,9 @@ export function CancelBookingSheet({
       setBusy(false);
     }
   };
+  // Close a moment after the tap ends, so the same tap doesn't fall through to the screen behind.
   const keep = () => {
-    if (!busy) onKeep();
+    if (!busy) setTimeout(onKeep, 160);
   };
 
   return (
