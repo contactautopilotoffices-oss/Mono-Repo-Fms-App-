@@ -40,6 +40,7 @@ import { queryKeys } from '@/utils/queryKeys';
 import * as haptics from '@/lib/haptics';
 import { sounds } from '@/lib/sounds';
 import { refreshDashboardAfterBooking } from '@/lib/meetingLive';
+import { track } from '@/lib/analytics';
 import { AppToast } from '@/components/ui/AppToast';
 import { OpsSheet } from '@/components/ops/Sheets';
 import { EmptyState, Segmented } from '@/components/ops/primitives';
@@ -176,6 +177,10 @@ export function RoomDetail({
   // Opens on Slots (web "Quick Picks" first); with no admin slots custom time is the only way to book
   // (web: "No predefined slots available. Use Custom Time."). Re-checked on open: this stays mounted while closed,
   // so the slot list may only have loaded after the first render.
+  useEffect(() => {
+    if (visible && room) track('room_opened');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, room?.id]);
   useEffect(() => {
     if (visible) setMode(slots.length ? 'slots' : 'custom');
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -324,11 +329,13 @@ export function RoomDetail({
         companyId: canViewAll && companyId ? companyId : undefined,
       });
       if (res.error) {
+        track('booking_failed', { mode });
         setError(cleanBookingError(res.error));
         return;
       }
       haptics.success();
       sounds.success();
+      track('booking_confirmed', { hours, mode, days_ahead: dayIndex - PAST_DAYS, notes: !!notes.trim(), guest: !!guestEmail.trim() });
       await queryClient.invalidateQueries({ queryKey: availabilityKey(propertyId, dateStr) });
       onBooked?.();
       refreshDashboardAfterBooking();
@@ -343,6 +350,7 @@ export function RoomDetail({
         left: remaining != null ? Math.max(0, remaining - hours) : null,
       });
     } catch (e: any) {
+      track('booking_failed', { mode, network: true });
       setError(e?.message || 'Could not book this room.');
     } finally {
       setBooking(false);

@@ -15,6 +15,7 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { sounds } from '@/lib/sounds';
+import { track as trackEvent } from '@/lib/analytics';
 import { View, Text, TextInput, Pressable, ScrollView, Modal, StyleSheet, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -129,6 +130,9 @@ export default function RaiseRequest({
   useEffect(() => {
     if (visible && initialPropertyId) setPropertyId(initialPropertyId);
   }, [visible, initialPropertyId]);
+  useEffect(() => {
+    if (visible) trackEvent('request_raise_opened');
+  }, [visible]);
 
   const internalBlocked = cannotCreateInternalTicket(membership as any, propertyId);
   const showCritical = canMarkTicketCritical(membership as any);
@@ -252,6 +256,7 @@ export default function RaiseRequest({
     setEnhancing(true);
     try {
       const better = await enhancePrompt(original);
+      trackEvent('grammar_fix_used', { changed: !!better?.trim() && better.trim() !== original.trim() });
       if (descriptionRevision.current !== revision) return;
       if (!better?.trim()) {
         setGrammarNotice('Grammar correction is currently unavailable.');
@@ -275,6 +280,7 @@ export default function RaiseRequest({
       setSeconds(0);
       const text = uri ? await transcribeAudio(uri) : null;
       setTranscribing(false);
+      trackEvent('voice_input_used', { understood: !!text });
       if (text) updateDescription((d) => (d ? `${d} ${text}` : text));
       else setError('Could not understand the recording.');
       return;
@@ -314,6 +320,12 @@ export default function RaiseRequest({
       const ticket = result.ticket;
       const attachments = [beforeMedia.image, beforeMedia.video].filter((file): file is MediaFile => !!file);
       sounds.success();
+      trackEvent('request_raised', {
+        photo: !!beforeMedia.image,
+        video: !!beforeMedia.video,
+        critical: showCritical && isCritical,
+        tagged: !!tagged,
+      });
       setCreated({
         id: ticket.id,
         number: ticket.ticket_number ?? null,
@@ -338,6 +350,7 @@ export default function RaiseRequest({
         });
       }
     } catch (e) {
+      trackEvent('request_raise_failed');
       setError(friendlyError(e, "Couldn't raise the request. Please try again."));
     } finally {
       submittingRef.current = false;

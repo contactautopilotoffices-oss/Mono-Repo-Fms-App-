@@ -11,6 +11,7 @@
  */
 import { sounds } from '@/lib/sounds';
 import { clearMeetingCountdown, refreshDashboardAfterBooking } from '@/lib/meetingLive';
+import { track } from '@/lib/analytics';
 import React, { useMemo, useRef, useState } from 'react';
 import { CancelBookingSheet } from '@/components/meeting-rooms/v2/CancelBookingSheet';
 import { View, Text, StyleSheet, FlatList, RefreshControl, ActivityIndicator } from 'react-native';
@@ -95,6 +96,7 @@ export default function MyRoomBookings({ propertyId, userId }: { propertyId: str
       sounds.success();
       void clearMeetingCountdown(booking.id);
       refreshDashboardAfterBooking();
+      track('booking_cancelled');
       toast.success('Booking cancelled');
       // Free the slot in the Rooms tab too (availability keys start with ['meeting-rooms', propertyId]).
       queryClient.invalidateQueries({ queryKey: ['meeting-rooms', propertyId] });

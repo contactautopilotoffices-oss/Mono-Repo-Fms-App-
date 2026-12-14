@@ -11,6 +11,7 @@
  */
 import { sounds } from '@/lib/sounds';
 import { clearMeetingCountdown, refreshDashboardAfterBooking } from '@/lib/meetingLive';
+import { track } from '@/lib/analytics';
 import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import {
   View,
@@ -726,9 +727,11 @@ function RoomsScreen() {
       setRefillSending(false);
     }
     if (res.error) {
+      track('refill_request_failed');
       setRefillError(res.error || 'Failed to send request');
       return;
     }
+    track('refill_requested', { reason: !!refillReason.trim() });
     setRefillSent(true);
     if (activeTab === 'refills') fetchMyRequests();
     setTimeout(() => {
@@ -834,6 +837,7 @@ function RoomsScreen() {
       sounds.success();
       void clearMeetingCountdown(bookingId);
       refreshDashboardAfterBooking();
+      track('booking_cancelled');
       toast.success('Booking cancelled');
       refetch();
     } catch (err: any) {
