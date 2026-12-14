@@ -103,6 +103,7 @@ import { MyBookingCard, RefillCard, GroupHeader, bookingGroup, groupTone } from 
 import { CreditsCard } from '@/components/meeting-rooms/v2/CreditsCard';
 import { CreditUsageSheet } from '@/components/meeting-rooms/v2/CreditUsageSheet';
 import { time12, hoursBetween, hoursLabel } from '@/components/meeting-rooms/v2/slotRules';
+import { CancelBookingSheet } from '@/components/meeting-rooms/v2/CancelBookingSheet';
 import { createClient } from '@/utils/supabase/client';
 
 /** "2026-12-08" → "Tue, 8 Dec 2026" (web shows en-GB dates). */
@@ -801,6 +802,7 @@ function RoomsScreen() {
   // Owner 2026-12-14: "Your next booking" opens straight on that booking: My bookings, scrolled to it, highlighted.
   const bookingListRef = useRef<FlatList<any>>(null);
   const [focusBookingId, setFocusBookingId] = useState<string | null>(null);
+  const [cancelItem, setCancelItem] = useState<any | null>(null);
   useEffect(() => {
     if (!openBookingId) return;
     setBookingWhen('upcoming');
@@ -1163,16 +1165,7 @@ function RoomsScreen() {
                 showBooker={bookingScope === 'company' && showCompanyScope}
                 isMine={isMine}
                 canCancel={canCancel}
-                onCancel={() =>
-                  Alert.alert(
-                    'Cancel this booking?',
-                    `${item.meeting_room?.name || 'Room'}, ${bookingDay(item.booking_date)}, ${time12(item.start_time, false)} to ${time12(item.end_time)}.${creditFree ? '' : ' The credit hours are refunded.'}`,
-                    [
-                      { text: 'Keep it', style: 'cancel' },
-                      { text: 'Cancel booking', style: 'destructive', onPress: () => handleCancelBooking(item.id) },
-                    ],
-                  )
-                }
+                onCancel={() => setCancelItem(item)}
               />
             );
           }}
@@ -1286,6 +1279,24 @@ function RoomsScreen() {
         <AppToast />
       </Modal>
 
+      <CancelBookingSheet
+        target={
+          cancelItem
+            ? {
+                room: cancelItem.meeting_room?.name || 'Room',
+                location: cancelItem.meeting_room?.location ?? null,
+                day: bookingDay(cancelItem.booking_date),
+                range: `${time12(cancelItem.start_time, false)} to ${time12(cancelItem.end_time)}`,
+                creditNote: creditFree ? null : `${hoursLabel(hoursBetween(cancelItem.start_time, cancelItem.end_time))} goes back to your room credits`,
+              }
+            : null
+        }
+        onKeep={() => setCancelItem(null)}
+        onConfirm={async () => {
+          await handleCancelBooking(cancelItem.id);
+          setCancelItem(null);
+        }}
+      />
     </View>
   );
 }

@@ -12,7 +12,8 @@
 import { sounds } from '@/lib/sounds';
 import { clearMeetingCountdown } from '@/lib/meetingLive';
 import React, { useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, RefreshControl, Alert, ActivityIndicator } from 'react-native';
+import { CancelBookingSheet } from '@/components/meeting-rooms/v2/CancelBookingSheet';
+import { View, Text, StyleSheet, FlatList, RefreshControl, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
@@ -105,12 +106,8 @@ export default function MyRoomBookings({ propertyId, userId }: { propertyId: str
     }
   };
 
-  const confirmCancel = (booking: MeetingRoomBooking) => {
-    Alert.alert('Cancel booking', `Cancel ${booking.meeting_room?.name || 'this room'} on ${formatDate(booking.booking_date)}, ${hhmm(booking.start_time)} - ${hhmm(booking.end_time)}?`, [
-      { text: 'No', style: 'cancel' },
-      { text: 'Cancel booking', style: 'destructive', onPress: () => doCancel(booking) },
-    ]);
-  };
+  const [cancelItem, setCancelItem] = useState<MeetingRoomBooking | null>(null);
+  const confirmCancel = (booking: MeetingRoomBooking) => setCancelItem(booking);
 
   if (q.isLoading && !q.data) return <LoadingState variant="cards" count={3} style={{ padding: 16 }} />;
   if (q.isError && !q.data) {
@@ -118,6 +115,7 @@ export default function MyRoomBookings({ propertyId, userId }: { propertyId: str
   }
 
   return (
+    <>
     <FlatList
       data={bookings}
       keyExtractor={(b) => b.id}
@@ -182,6 +180,25 @@ export default function MyRoomBookings({ propertyId, userId }: { propertyId: str
         <EmptyState icon="calendar-outline" title="No bookings yet" message="Rooms you book at this property show up here." />
       }
     />
+    <CancelBookingSheet
+      target={
+        cancelItem
+          ? {
+              room: cancelItem.meeting_room?.name || 'Room',
+              location: (cancelItem.meeting_room as any)?.location ?? null,
+              day: formatDate(cancelItem.booking_date),
+              range: `${hhmm(cancelItem.start_time)} – ${hhmm(cancelItem.end_time)}`,
+              creditNote: 'Credit hours go back to your balance',
+            }
+          : null
+      }
+      onKeep={() => setCancelItem(null)}
+      onConfirm={async () => {
+        if (cancelItem) await doCancel(cancelItem);
+        setCancelItem(null);
+      }}
+    />
+    </>
   );
 }
 
