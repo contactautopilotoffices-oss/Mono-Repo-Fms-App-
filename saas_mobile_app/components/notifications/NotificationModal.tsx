@@ -47,6 +47,8 @@ interface Props {
   onClose: () => void;
   propertyId: string;
   role?: string;
+  /** Shown above the list, e.g. the tenant's next room booking. */
+  topCard?: React.ReactNode;
 }
 
 type TabKey = 'notifications' | 'pending';
@@ -90,7 +92,7 @@ export function asUtcIso(value: unknown): any {
   return /T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(value) ? `${value}Z` : value;
 }
 
-export default function NotificationModal({ visible, onClose, propertyId, role }: Props) {
+export default function NotificationModal({ visible, onClose, propertyId, role, topCard }: Props) {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<TabKey>('notifications');
   const router = useRouter();
@@ -308,7 +310,10 @@ export default function NotificationModal({ visible, onClose, propertyId, role }
               showsVerticalScrollIndicator={false}
               refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
               ListHeaderComponent={
-                <PendingActionsSection inbox={inbox} propertyId={propertyId} onNavigate={onClose} style={{ marginBottom: 16 }} />
+                <>
+                  {topCard}
+                  <PendingActionsSection inbox={inbox} propertyId={propertyId} onNavigate={onClose} style={{ marginBottom: 16 }} />
+                </>
               }
               ListFooterComponent={earlierToggle}
               ListEmptyComponent={

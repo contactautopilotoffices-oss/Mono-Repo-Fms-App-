@@ -123,7 +123,7 @@ type HomeData = {
   toCheck: HomeTicket[];
   credit: { remaining: number; monthly: number; resetsAt?: string | null } | null;
   upcomingBookings: number;
-  nextBooking: { date: string; start: string; end: string; room: string; location?: string } | null;
+  nextBooking: { id: string; date: string; start: string; end: string; room: string; location?: string } | null;
   rooms: RoomToday[];
   roomsFreeNow: number;
   visitorsToday: number;
@@ -361,7 +361,7 @@ async function loadHome(
     nextBooking: !bookingsOk
       ? prev?.nextBooking ?? null
       : nb
-        ? { date: nb.booking_date, start: nb.start_time, end: nb.end_time, room: nb.meeting_room?.name || 'Meeting room', location: nb.meeting_room?.location }
+        ? { id: nb.id, date: nb.booking_date, start: nb.start_time, end: nb.end_time, room: nb.meeting_room?.name || 'Meeting room', location: nb.meeting_room?.location }
         : null,
     rooms: roomsOk ? rooms.slice(0, 8) : prev?.rooms ?? [],
     roomsFreeNow: roomsOk ? rooms.filter((r) => r.status.tone === 'free' || r.status.tone === 'partial').length : prev?.roomsFreeNow ?? 0,
@@ -398,6 +398,30 @@ function nextBookingWhen(nb: NonNullable<HomeData['nextBooking']>) {
   if (diff <= 0) return 'on now';
   if (nb.date === ymd(new Date())) return `in ${spanText(diff)}`;
   return start.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
+/** "Your next booking" card. Owner 2026-12-14: shown on the dashboard and at the top of Notifications. */
+function NextBookingCard({ nb, onPress, style }: { nb: NonNullable<HomeData['nextBooking']>; onPress: () => void; style?: any }) {
+  return (
+    <Tap onPress={onPress} accessibilityRole="button" style={style}>
+      <LinearGradient colors={['#EAF1FE', '#F1ECFE']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.next}>
+        <View style={s.cal}>
+          <Text style={s.calMon}>{new Date(`${nb.date}T00:00:00`).toLocaleDateString('en-IN', { month: 'short' }).toUpperCase()}</Text>
+          <Text style={s.calDay}>{Number(nb.date.slice(8, 10))}</Text>
+        </View>
+        <View style={{ flex: 1, marginLeft: 12, minWidth: 0 }}>
+          <Text style={[s.rowTitle, { fontSize: 14 }]} numberOfLines={1}>
+            Your next booking · {nextBookingWhen(nb)}
+          </Text>
+          <Text style={s.rowSub} numberOfLines={1}>
+            {slotTime12(nb.start)} – {slotTime12(nb.end)} · {nb.room}
+            {nb.location ? `, ${nb.location}` : ''}
+          </Text>
+        </View>
+        <ChevronRight size={18} color={OC.textSoft} />
+      </LinearGradient>
+    </Tap>
+  );
 }
 
 function Ring({ pct, size = 76 }: { pct: number; size?: number }) {
@@ -614,7 +638,7 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
           title: startMs <= 0 ? `${nb.room} · on now` : `${nb.room} in ${spanText(startMs)}`,
           sub: `Your booking · ${slotTime12(nb.start)} – ${slotTime12(nb.end)}`,
           cta: 'View',
-          onPress: () => go('rooms?tab=bookings'),
+          onPress: () => go(`rooms?tab=bookings&bookingId=${nb.id}`),
         });
       }
     }
@@ -821,26 +845,7 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
       </OCard>
 
       {data?.nextBooking ? (
-        <Tap onPress={() => go('rooms')} accessibilityRole="button" style={{ marginHorizontal: 16, marginTop: 10 }}>
-          <LinearGradient colors={['#EAF1FE', '#F1ECFE']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.next}>
-            <View style={s.cal}>
-              <Text style={s.calMon}>
-                {new Date(`${data.nextBooking.date}T00:00:00`).toLocaleDateString('en-IN', { month: 'short' }).toUpperCase()}
-              </Text>
-              <Text style={s.calDay}>{Number(data.nextBooking.date.slice(8, 10))}</Text>
-            </View>
-            <View style={{ flex: 1, marginLeft: 12, minWidth: 0 }}>
-              <Text style={[s.rowTitle, { fontSize: 14 }]} numberOfLines={1}>
-                Your next booking · {nextBookingWhen(data.nextBooking)}
-              </Text>
-              <Text style={s.rowSub} numberOfLines={1}>
-                {slotTime12(data.nextBooking.start)} – {slotTime12(data.nextBooking.end)} · {data.nextBooking.room}
-                {data.nextBooking.location ? `, ${data.nextBooking.location}` : ''}
-              </Text>
-            </View>
-            <ChevronRight size={18} color={OC.textSoft} />
-          </LinearGradient>
-        </Tap>
+        <NextBookingCard nb={data.nextBooking} onPress={() => go(`rooms?tab=bookings&bookingId=${data.nextBooking!.id}`)} style={{ marginHorizontal: 16, marginTop: 10 }} />
       ) : null}
 
       {data && data.rooms.length > 0 ? (
@@ -1025,7 +1030,24 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
         onBooked={() => refetch()}
         onRefresh={() => refetch()}
       />
-      <NotificationModal visible={showNotifications} onClose={() => setShowNotifications(false)} propertyId={selectedPropertyId} role="tenant" />
+      <NotificationModal
+        visible={showNotifications}
+        onClose={() => setShowNotifications(false)}
+        propertyId={selectedPropertyId}
+        role="tenant"
+        topCard={
+          data?.nextBooking ? (
+            <NextBookingCard
+              nb={data.nextBooking}
+              onPress={() => {
+                setShowNotifications(false);
+                go(`rooms?tab=bookings&bookingId=${data.nextBooking!.id}`);
+              }}
+              style={{ marginBottom: 16 }}
+            />
+          ) : null
+        }
+      />
       <SignOutModal visible={showSignOut} onClose={() => setShowSignOut(false)} onSignOut={signOut} />
       <FeedbackSheet visible={showFeedback} onClose={() => setShowFeedback(false)} propertyId={selectedPropertyId} />
 

@@ -432,7 +432,7 @@ export default function RoomsRoute() {
 }
 
 function RoomsScreen() {
-  const { propertyId, roomId: openRoomId, tab: openTab } = useGlobalSearchParams<{ propertyId: string; roomId?: string; tab?: string }>();
+  const { propertyId, roomId: openRoomId, tab: openTab, bookingId: openBookingId } = useGlobalSearchParams<{ propertyId: string; roomId?: string; tab?: string; bookingId?: string }>();
   const router = useRouter();
   const moduleBack = useModuleBack();
   const { theme } = useTheme();
@@ -796,6 +796,29 @@ function RoomsScreen() {
     });
     return rows;
   }, [displayedBookings, bookingWhen]);
+  // Owner 2026-12-14: "Your next booking" opens straight on that booking: My bookings, scrolled to it, highlighted.
+  const bookingListRef = useRef<FlatList<any>>(null);
+  const [focusBookingId, setFocusBookingId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!openBookingId) return;
+    setBookingWhen('upcoming');
+    setBookingScope('mine');
+    setBookingSearch('');
+    setFocusBookingId(String(openBookingId));
+  }, [openBookingId]);
+  useEffect(() => {
+    if (!focusBookingId || activeTab !== 'bookings') return;
+    const index = bookingRows.findIndex((r) => r.kind === 'item' && r.item.id === focusBookingId);
+    if (index < 0) return;
+    const t = setTimeout(() => {
+      bookingListRef.current?.scrollToIndex({ index, viewPosition: 0.3, animated: true });
+    }, 350);
+    const clear = setTimeout(() => setFocusBookingId(null), 4000);
+    return () => {
+      clearTimeout(t);
+      clearTimeout(clear);
+    };
+  }, [focusBookingId, bookingRows, activeTab]);
   const companyName = (companyBookingsQ.data as any)?.company?.name as string | undefined;
   const companyMissing = bookingScope === 'company' && companyBookingsQ.data && !(companyBookingsQ.data as any).company;
 
@@ -1049,8 +1072,12 @@ function RoomsScreen() {
         />
       ) : (
         <FlatList
+          ref={bookingListRef}
           data={bookingRows}
           keyExtractor={(row) => row.key}
+          onScrollToIndexFailed={(info) => {
+            bookingListRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true });
+          }}
           style={{ flex: 1 }}
           contentContainerStyle={[styles.listContent, { paddingBottom: Math.max(insets.bottom, 12) + 160 }]}
           showsVerticalScrollIndicator={false}
@@ -1103,6 +1130,7 @@ function RoomsScreen() {
             return (
               <MyBookingCard
                 item={item}
+                highlight={item.id === focusBookingId}
                 isPast={isBookingPast(item.booking_date, item.end_time || item.start_time)}
                 showBooker={bookingScope === 'company' && showCompanyScope}
                 isMine={isMine}

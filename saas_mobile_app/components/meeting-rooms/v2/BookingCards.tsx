@@ -99,8 +99,11 @@ export function MyBookingCard({
   isMine = true,
   canCancel,
   onCancel,
+  highlight,
 }: {
   item: any;
+  /** Opened from "Your next booking": outlined for a few seconds. */
+  highlight?: boolean;
   /** The booking has ended. */
   isPast: boolean;
   showBooker?: boolean;
@@ -118,7 +121,7 @@ export function MyBookingCard({
   const booker = item.tenant?.full_name || 'Colleague';
 
   return (
-    <View style={[c.card, { backgroundColor: tone.soft }]}>
+    <View style={[c.card, { backgroundColor: tone.soft }, highlight && { borderWidth: 2, borderColor: tone.fg }]}>
       <View style={[c.accent, { backgroundColor: tone.fg }]} />
       <View style={{ flex: 1 }}>
         <View style={c.top}>
