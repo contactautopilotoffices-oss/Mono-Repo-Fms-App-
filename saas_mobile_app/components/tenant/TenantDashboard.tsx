@@ -430,13 +430,13 @@ function Ring({ pct, size = 76 }: { pct: number; size?: number }) {
   const c = 2 * Math.PI * r;
   return (
     <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
-      <Circle cx={size / 2} cy={size / 2} r={r} stroke="#E2E8F0" strokeWidth={stroke} fill="none" />
+      <Circle cx={size / 2} cy={size / 2} r={r} stroke="#E6EEF0" strokeWidth={stroke} fill="none" />
       {pct > 0 ? (
         <Circle
           cx={size / 2}
           cy={size / 2}
           r={r}
-          stroke={pct < 20 ? OC.warning : OC.primary}
+          stroke={pct < 20 ? OC.warning : OC.secondary}
           strokeWidth={stroke}
           fill="none"
           strokeDasharray={`${(c * pct) / 100} ${c}`}
@@ -836,7 +836,7 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
               <Text style={s.miniTag}>
                 {data.upcomingBookings} booking{data.upcomingBookings === 1 ? '' : 's'}
               </Text>
-              <Text style={[s.miniTag, data.roomsFreeNow > 0 && { backgroundColor: '#E7F8F1', color: OC.successText }]}>
+              <Text style={[s.miniTag, data.roomsFreeNow > 0 && { backgroundColor: OC.primarySoft, color: OC.primaryDark }]}>
                 {data.roomsFreeNow} room{data.roomsFreeNow === 1 ? '' : 's'} free now
               </Text>
             </View>
@@ -935,7 +935,7 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
               </Text>
             </View>
             <View style={s.cam}>
-              <Camera size={19} color={OC.primaryDark} />
+              <Camera size={19} color={OC.secondaryDark} />
             </View>
           </Tap>
 
@@ -1235,7 +1235,8 @@ const s = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center' },
 
-  top: { borderBottomLeftRadius: 34, borderBottomRightRadius: 34, paddingBottom: 20 },
+  // Thin bronze rim under the dark hero.
+  top: { borderBottomLeftRadius: 34, borderBottomRightRadius: 34, paddingBottom: 20, borderBottomWidth: 2, borderColor: 'rgba(196,164,121,0.55)' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 16 },
   glassBtn: {
     width: 42,
@@ -1275,7 +1276,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.35)',
+    borderColor: OC.secondaryLight,
   },
   avatarText: { fontFamily: OF.display, fontSize: 15, color: '#fff' },
   hi: { fontFamily: OF.display, fontSize: 18, lineHeight: 23, color: '#fff' },
@@ -1300,17 +1301,18 @@ const s = StyleSheet.create({
   plus: { width: 46, height: 46, borderRadius: 16, backgroundColor: OC.navy, alignItems: 'center', justifyContent: 'center' },
   raiseTitle: { fontFamily: OF.display, fontSize: 15.5, lineHeight: 20, color: OC.text },
   raiseSub: { fontFamily: OF.body, fontSize: 12, color: OC.textSoft, marginTop: 1 },
-  cam: { width: 40, height: 40, borderRadius: 14, backgroundColor: '#EEF2F4', alignItems: 'center', justifyContent: 'center' },
+  cam: { width: 40, height: 40, borderRadius: 14, backgroundColor: OC.secondarySoft, alignItems: 'center', justifyContent: 'center' },
 
   kpis: { flexDirection: 'row', alignItems: 'center', marginTop: 16, marginHorizontal: 16 },
   kpi: { flex: 1, alignItems: 'center' },
   kpiNum: { fontFamily: OF.display, fontSize: 21, lineHeight: 26, color: '#fff' },
-  kpiLabel: { fontFamily: OF.body, fontSize: 11.5, color: OC.heroMuted, marginTop: 1 },
-  kpiDiv: { width: 1, height: 30, backgroundColor: OC.heroFaint },
+  // Bronze small caps under the hero numbers (web secondary), the 'luxury' accent.
+  kpiLabel: { fontFamily: OF.display, fontSize: 10.5, letterSpacing: 0.8, textTransform: 'uppercase', color: OC.secondaryLight, marginTop: 3 },
+  kpiDiv: { width: 1, height: 30, backgroundColor: 'rgba(196,164,121,0.35)' },
 
   secHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 22, marginBottom: 12, marginHorizontal: 18 },
   secTitle: { fontFamily: OF.display, fontSize: 17, color: OC.text },
-  secLink: { fontFamily: OF.display, fontSize: 13, color: OC.primaryDark },
+  secLink: { fontFamily: OF.display, fontSize: 13, color: OC.secondaryDark },
 
   tabs: { gap: 8, paddingHorizontal: 16, paddingBottom: 12 },
   tab: {
