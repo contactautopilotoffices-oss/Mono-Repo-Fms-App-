@@ -126,18 +126,31 @@ export async function flush(): Promise<void> {
     const { getAuthTokens } = require('@/utils/supabase/mobile-auth');
     const tokens = await getAuthTokens();
     if (!tokens?.accessToken) return;
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { serverApi } = require('@/lib/serverApi');
-    const res = await serverApi.post('/api/analytics/events', {
-      session_id: sessionId,
-      platform: Platform.OS,
-      app_version: appVersion,
-      is_dev: typeof __DEV__ !== 'undefined' && __DEV__,
-      events: batch,
-    });
-    // Accepted (stored, or table not created yet): drop them. Any error (offline, signed out, server down):
-    // keep them for the next flush; the queue is capped, so a long outage loses only the oldest events.
-    if (!res?.error) {
+    // Plain fetch, not serverApi: a failed analytics send must stay silent (serverApi shows the
+    // connection pill and the 401 session guard; neither belongs to a background job).
+    const base = process.env.EXPO_PUBLIC_MOBILE_SERVER_URL;
+    if (!base) return;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 10_000);
+    let ok = false;
+    try {
+      const r = await fetch(`${base}/api/analytics/events`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokens.accessToken}` },
+        body: JSON.stringify({
+          session_id: sessionId,
+          platform: Platform.OS,
+          app_version: appVersion,
+          is_dev: typeof __DEV__ !== 'undefined' && __DEV__,
+          events: batch,
+        }),
+        signal: ctrl.signal,
+      });
+      ok = r.ok; // 200 stored, 202 table not created yet: both done
+    } finally {
+      clearTimeout(timer);
+    }
+    if (ok) {
       queue = queue.slice(batch.length);
       persist();
     }

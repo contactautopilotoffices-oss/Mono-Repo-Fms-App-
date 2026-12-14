@@ -4,16 +4,18 @@
  *   slow    → a thin moving line under the status bar, no text (owner 2026-11-24: the "Slow connection ·
  *             loading…" pill looked unprofessional); hides after 4 s or when the request finishes
  *   offline → "You're offline · showing saved data" (stays until back online)
- *   error   → "Couldn't reach the server"      (hides after 4 s)
+ *   error   → "Having trouble connecting"      (hides after 4 s; only after repeated failures, utils/networkToast)
+ * Look (owner 2026-12-14: "it's moving, it doesn't look good"): a steady navy pill that fades in and out in
+ * place, no slide or spring.
  *   online  → "Back online"                    (hides after 2.5 s)
  * Fed by utils/networkToast (same calls as before), so every caller gets the new look.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import Animated, { FadeIn, FadeOut, FadeOutUp, SlideInUp, useSharedValue, useAnimatedStyle, withRepeat, withTiming, Easing, cancelAnimation } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, useSharedValue, useAnimatedStyle, withRepeat, withTiming, Easing, cancelAnimation } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CloudOff, Wifi, WifiOff } from 'lucide-react-native';
-import { OC, OF, OR, TINT } from '@/components/ops/theme';
+import { OC, OF, OR } from '@/components/ops/theme';
 
 export type NetworkPillKind = 'slow' | 'offline' | 'error' | 'online';
 type Msg = { kind: NetworkPillKind; text: string; id: number };
@@ -29,7 +31,7 @@ export function showNetworkPill(kind: NetworkPillKind, text?: string) {
   const fallback: Record<NetworkPillKind, string> = {
     slow: 'Slow connection · loading…',
     offline: "You're offline · showing saved data",
-    error: "Couldn't reach the server",
+    error: 'Having trouble connecting',
     online: 'Back online',
   };
   listener?.({ kind, text: text || fallback[kind], id: ++seq });
@@ -62,14 +64,14 @@ export default function NetworkPill() {
 
   if (!msg) return null;
   if (msg.kind === 'slow') return <LoadingLine top={insets.top} key={msg.id} />;
-  const tone = msg.kind === 'online' ? TINT.green : TINT.red;
+  const iconColor = msg.kind === 'online' ? '#86EFAC' : OC.secondaryLight;
   const Icon = msg.kind === 'online' ? Wifi : msg.kind === 'offline' ? WifiOff : CloudOff;
 
   return (
     <View pointerEvents="none" style={[s.host, { top: insets.top + 6 }]}>
-      <Animated.View key={msg.id} entering={SlideInUp.springify().damping(18)} exiting={FadeOutUp.duration(160)} style={s.pill}>
-        <View style={[s.icon, { backgroundColor: tone.bg }]}>
-          <Icon size={13} color={tone.fg} strokeWidth={2.4} />
+      <Animated.View key={msg.id} entering={FadeIn.duration(220)} exiting={FadeOut.duration(220)} style={s.pill}>
+        <View style={s.icon}>
+          <Icon size={13} color={iconColor} strokeWidth={2.4} />
         </View>
         <Text style={s.text} numberOfLines={1}>
           {msg.text}
@@ -115,15 +117,13 @@ const s = StyleSheet.create({
     paddingRight: 14,
     height: 34,
     borderRadius: OR.pill,
-    backgroundColor: '#fff',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: OC.border,
+    backgroundColor: OC.navy,
     shadowColor: '#0F172A',
-    shadowOpacity: 0.14,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 8,
+    shadowOpacity: 0.18,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
   },
-  icon: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  text: { flexShrink: 1, fontFamily: OF.body, fontSize: 13, color: OC.text },
+  icon: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.1)' },
+  text: { flexShrink: 1, fontFamily: OF.body, fontSize: 13, color: '#fff' },
 });
