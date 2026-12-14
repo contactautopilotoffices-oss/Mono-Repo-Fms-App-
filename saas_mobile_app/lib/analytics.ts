@@ -1,6 +1,6 @@
 /**
  * Usage analytics (owner 2026-12-14: "nothing tracks how tenants use the app — which screens, where they
- * drop off"). Events go to our own server (POST /api/analytics/events → public.app_events), not to a third
+ * drop off"). Events go to our own server (POST /api/analytics/events → public.mobile_app_events), not to a third
  * party, so tenant data stays in the company's Supabase.
  *
  *   track('booking_confirmed', { hours: 1 })   a thing the person did

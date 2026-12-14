@@ -6,7 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
  * POST /api/analytics/events — batched usage events from the mobile app (lib/analytics.ts).
  * Body: { session_id, platform, app_version, is_dev, events: [{ name, screen?, property_id?, props?, ts }] }
  * The user is taken from the bearer token, never from the body. Personal-looking props are dropped.
- * Table: public.app_events (sql/20261214_app_events.sql). If the table is not there yet the events are
+ * Table: public.mobile_app_events (sql/20261214_mobile_app_events.sql). If the table is not there yet the events are
  * accepted and discarded (202) so phones don't keep retrying.
  */
 const MAX_EVENTS = 100;
@@ -69,10 +69,10 @@ export async function POST(request: NextRequest) {
     if (!rows.length) return NextResponse.json({ stored: 0 });
 
     const admin = createAdminClient();
-    const { error } = await admin.from("app_events").insert(rows);
+    const { error } = await admin.from("mobile_app_events").insert(rows);
     if (error) {
       // 42P01 = table missing (SQL not run yet): accept so the app doesn't retry forever.
-      if (error.code === "42P01" || /app_events/.test(error.message ?? "")) {
+      if (error.code === "42P01" || /mobile_app_events/.test(error.message ?? "")) {
         return NextResponse.json({ stored: 0, reason: "table_missing" }, { status: 202 });
       }
       console.error("[saas-mobile-server] analytics/events insert:", error.message);
