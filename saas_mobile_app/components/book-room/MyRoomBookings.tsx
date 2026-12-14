@@ -100,7 +100,7 @@ export default function MyRoomBookings({ propertyId, userId }: { propertyId: str
       toast.success('Booking cancelled');
       // Free the slot in the Rooms tab too (availability keys start with ['meeting-rooms', propertyId]).
       queryClient.invalidateQueries({ queryKey: ['meeting-rooms', propertyId] });
-      await q.refetch();
+      void q.refetch(); // don't keep the cancel box spinning while the list reloads
     } catch (err: any) {
       toast.fromError(err, "Couldn't cancel the booking.");
     } finally {
