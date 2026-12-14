@@ -22,6 +22,8 @@ import {
   Pressable,
   Linking,
 } from 'react-native';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
+import { BusySweep, useFillIn } from '@/components/ui/motion';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AtSign, PackagePlus, Store, UserCog, Search, PauseCircle, ChevronLeft, ChevronRight, MoreHorizontal, Send, Clock, Check, Users, Package, ClipboardList, Tag, QrCode, FileText, Trash2, XCircle, Phone, MessageCircle, MapPin, Plus, Play } from 'lucide-react-native';
 import { OC, OF, shadowCard } from '@/components/ops/theme';
@@ -1720,11 +1722,12 @@ function TicketDetailScreen() {
                   const current = i === stepIndex && !done;
                   return (
                     <React.Fragment key={label}>
-                      {i > 0 ? <View style={[tv.stepLine, i <= stepIndex && { backgroundColor: OC.success }]} /> : null}
+                      {/* Owner 2026-12-14: the line and dots fill one after another when the page opens. */}
+                      {i > 0 ? <StepLineFill filled={i <= stepIndex} delay={(i - 1) * 170} runKey={`${ticket.id}:${stepIndex}`} /> : null}
                       <View style={tv.stepItem}>
-                        <View style={[tv.stepDot, done && tv.stepDone, current && tv.stepCurrent]}>
+                        <StepDotPop delay={i * 170} runKey={`${ticket.id}:${stepIndex}`} active={done || current} style={[tv.stepDot, done && tv.stepDone, current && tv.stepCurrent]}>
                           {done ? <Check size={14} color="#fff" /> : current ? <View style={tv.stepInner} /> : null}
-                        </View>
+                        </StepDotPop>
                         <Text style={[tv.stepLabel, (done || current) && { color: OC.text }]}>{label}</Text>
                       </View>
                     </React.Fragment>
@@ -2160,29 +2163,29 @@ function TicketDetailScreen() {
                 <Text style={[tv.barText, { color: OC.errorText }]}>Not resolved</Text>
               </Pressable>
               <Pressable onPress={() => handleValidate(true)} disabled={updatingStatus} style={[tv.barBtn, { backgroundColor: OC.success }]}>
-                {updatingStatus ? <ActivityIndicator color="#fff" /> : <Check size={18} color="#fff" />}
-                <Text style={tv.barText}>Looks good</Text>
+                <BusySweep busy={updatingStatus} /><Check size={18} color="#fff" />
+                <Text style={tv.barText}>{updatingStatus ? 'Saving…' : 'Looks good'}</Text>
               </Pressable>
             </>
           ) : canResume ? (
             <Pressable onPress={doResume} disabled={pausing} style={[tv.barBtn, { backgroundColor: OC.navy }]}>
-              {pausing ? <ActivityIndicator color="#fff" /> : <Play size={18} color="#fff" />}
-              <Text style={tv.barText}>Resume work</Text>
+              <BusySweep busy={pausing} /><Play size={18} color="#fff" />
+              <Text style={tv.barText}>{pausing ? 'Resuming…' : 'Resume work'}</Text>
             </Pressable>
           ) : canClaim ? (
             <Pressable onPress={handleClaim} disabled={claiming} style={[tv.barBtn, { backgroundColor: OC.navy }]}>
-              {claiming ? <ActivityIndicator color="#fff" /> : <Plus size={18} color="#fff" />}
-              <Text style={tv.barText}>Claim request</Text>
+              <BusySweep busy={claiming} /><Plus size={18} color="#fff" />
+              <Text style={tv.barText}>{claiming ? 'Claiming…' : 'Claim request'}</Text>
             </Pressable>
           ) : canStart ? (
             <Pressable onPress={handleStartWork} disabled={updatingStatus} style={[tv.barBtn, { backgroundColor: OC.navy }]}>
-              {updatingStatus ? <ActivityIndicator color="#fff" /> : <Play size={18} color="#fff" />}
-              <Text style={tv.barText}>Start work</Text>
+              <BusySweep busy={updatingStatus} /><Play size={18} color="#fff" />
+              <Text style={tv.barText}>{updatingStatus ? 'Starting…' : 'Start work'}</Text>
             </Pressable>
           ) : canComplete ? (
             <Pressable onPress={handleCompleteWork} disabled={updatingStatus} style={[tv.barBtn, { backgroundColor: OC.success }]}>
-              {updatingStatus ? <ActivityIndicator color="#fff" /> : <Check size={18} color="#fff" />}
-              <Text style={tv.barText}>{needsCheck ? 'Complete · send for check' : 'Complete task'}</Text>
+              <BusySweep busy={updatingStatus} /><Check size={18} color="#fff" />
+              <Text style={tv.barText}>{updatingStatus ? 'Saving…' : needsCheck ? 'Complete · send for check' : 'Complete task'}</Text>
             </Pressable>
           ) : null}
           {/* Share already sits in the header; a ⋯ that only holds Share just takes room (owner 2026-12-14). */}
@@ -3668,7 +3671,7 @@ const tv = StyleSheet.create({
   reassignPillText: { fontFamily: OF.display, fontSize: 12, color: OC.primaryDark },
   desc: { fontFamily: OF.body, fontSize: 15, lineHeight: 22, color: OC.text, marginTop: 6 },
   bar: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: 'rgba(255,255,255,0.97)', borderRadius: 26, padding: 8, ...shadowCard },
-  barBtn: { flex: 1, height: 54, borderRadius: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  barBtn: { flex: 1, height: 54, borderRadius: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, overflow: 'hidden' },
   barGhost: { backgroundColor: '#FDECEC' },
   barInfo: { backgroundColor: '#F4F7F8', paddingHorizontal: 12 },
   barText: { fontFamily: OF.display, fontSize: 15, color: '#fff' },
@@ -3686,3 +3689,21 @@ const tv = StyleSheet.create({
   reasonInput: { minHeight: 90, borderRadius: 16, borderWidth: 1, borderColor: OC.border, backgroundColor: '#fff', padding: 12, marginTop: 12, fontFamily: OF.body, fontSize: 15, color: OC.text, textAlignVertical: 'top' },
   moreIcon: { width: 48, height: 48, borderRadius: 16, backgroundColor: '#F4F7F8', alignItems: 'center', justifyContent: 'center' },
 });
+
+/** Progress line that fills green from left to right after `delay` ms (ticket progress card). */
+function StepLineFill({ filled, delay, runKey }: { filled: boolean; delay: number; runKey: string }) {
+  const p = useFillIn(delay, 260, runKey);
+  const fill = useAnimatedStyle(() => ({ width: `${(filled ? p.value : 0) * 100}%` }));
+  return (
+    <View style={[tv.stepLine, { overflow: 'hidden' }]}>
+      <Animated.View style={[{ height: '100%', backgroundColor: OC.success, borderRadius: 2 }, fill]} />
+    </View>
+  );
+}
+
+/** Step dot that pops in (scale + fade of its colour) after `delay` ms when it is done / current. */
+function StepDotPop({ delay, runKey, active, style, children }: { delay: number; runKey: string; active: boolean; style: any; children?: React.ReactNode }) {
+  const p = useFillIn(delay, 300, runKey);
+  const pop = useAnimatedStyle(() => (active ? { opacity: 0.35 + 0.65 * p.value, transform: [{ scale: 0.7 + 0.3 * p.value }] } : {}));
+  return <Animated.View style={[style, pop]}>{children}</Animated.View>;
+}

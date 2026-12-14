@@ -81,6 +81,8 @@ import NotificationModal, { fetchNotifications, notificationsQueryKey } from '@/
 import { mmkvAsyncStorage } from '@/utils/storage';
 import SignOutModal from '@/components/ui/SignOutModal';
 import FeedbackSheet from '@/components/feedback/FeedbackSheet';
+import Animated, { useAnimatedProps } from 'react-native-reanimated';
+import { CountUp, useFillIn } from '@/components/ui/motion';
 import { SideDrawer, SideDrawerEdge, useSideDrawer } from '@/components/tenant/SideDrawer';
 import { useDashboardStore } from '@/stores/dashboardStore';
 import { TenantPropertySheet, type TenantProperty } from '@/components/tenant/TenantPropertySheet';
@@ -450,22 +452,27 @@ function NextBookingCard({ nb, onPress, style }: { nb: NonNullable<HomeData['nex
   );
 }
 
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+
+/** Credits ring; the arc fills from 0 when the number arrives (owner 2026-12-14, loading animations). */
 function Ring({ pct, size = 76 }: { pct: number; size?: number }) {
   const stroke = 8;
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
+  const p = useFillIn(150, 900, pct);
+  const arc = useAnimatedProps(() => ({ strokeDasharray: [(c * pct * p.value) / 100, c] as any }));
   return (
     <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
       <Circle cx={size / 2} cy={size / 2} r={r} stroke="#E6EEF0" strokeWidth={stroke} fill="none" />
       {pct > 0 ? (
-        <Circle
+        <AnimatedCircle
           cx={size / 2}
           cy={size / 2}
           r={r}
           stroke={pct < 20 ? OC.warning : OC.secondary}
           strokeWidth={stroke}
           fill="none"
-          strokeDasharray={`${(c * pct) / 100} ${c}`}
+          animatedProps={arc}
           strokeLinecap="round"
           transform={`rotate(-90 ${size / 2} ${size / 2})`}
         />
@@ -872,7 +879,7 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
             <SkeletonBar width={36} height={14} />
           ) : (
             <>
-              <Text style={s.ringNum}>{credit ? hoursText(credit.remaining) : '0h'}</Text>
+              <CountUp value={credit ? hoursText(credit.remaining) : '0h'} duration={900} style={s.ringNum} />
               <Text style={s.ringSub}>{credit ? `of ${hoursText(credit.monthly)}` : 'no credits'}</Text>
             </>
           )}
@@ -1018,7 +1025,7 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
               <React.Fragment key={k.l}>
                 {i > 0 ? <View style={s.kpiDiv} /> : null}
                 <Tap style={s.kpi} onPress={k.on} accessibilityLabel={`${k.n} ${k.l}`}>
-                  <Text style={[s.kpiNum, k.warn && { color: OC.heroYellow }]}>{k.n}</Text>
+                  <CountUp value={k.n} style={[s.kpiNum, k.warn && { color: OC.heroYellow }]} />
                   <Text style={s.kpiLabel}>{k.l}</Text>
                 </Tap>
               </React.Fragment>
