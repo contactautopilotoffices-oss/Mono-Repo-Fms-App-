@@ -1480,6 +1480,24 @@ function TicketDetailScreen() {
   // it stops while a photo is open full screen.
   const propertyName = String((ticket as any).property?.name ?? (membership?.properties ?? []).find((p: any) => p.id === propertyId)?.name ?? '').replace(/[\s,]+$/, '');
   // Owner 2026-12-14: "Raised 1:17 pm" had no day. Today → time only, else "12 Dec, 1:17 pm".
+  // Owner 2026-12-14: the header cut long requests off. Titles are stored cut at ~100 characters, so when the
+  // title is just the start of the description the header shows the whole description instead, and the
+  // font steps down with the length so all of it fits in the photo header.
+  const heroText = (() => {
+    const t = String(ticket.title ?? '').trim();
+    const d = String(ticket.description ?? '').trim();
+    if (!d) return t;
+    const norm = (x: string) => x.replace(/\s+/g, ' ').replace(/[.…]+$/, '').toLowerCase();
+    return d.length > t.length && norm(d).startsWith(norm(t).slice(0, Math.max(20, norm(t).length - 3))) ? d.split('\n')[0].trim() : t;
+  })();
+  const heroFit = (() => {
+    const n = heroText.length;
+    if (n <= 70) return { fontSize: 24, lineHeight: 30, lines: 3 };
+    if (n <= 120) return { fontSize: 20, lineHeight: 25, lines: 5 };
+    if (n <= 180) return { fontSize: 17, lineHeight: 22, lines: 6 };
+    if (n <= 260) return { fontSize: 15, lineHeight: 19.5, lines: 7 };
+    return { fontSize: 13.5, lineHeight: 18, lines: 8 };
+  })();
   const raisedAt = (() => {
     if (!ticket.created_at) return '';
     const d = new Date(ticket.created_at);
@@ -1703,8 +1721,13 @@ function TicketDetailScreen() {
                   </View>
                 ) : null}
               </View>
-              <Text style={[tv.heroTitle, activeTab === 'chat' && { fontSize: 20, lineHeight: 24 }]} numberOfLines={activeTab === 'chat' ? 1 : 3}>
-                {ticket.title}
+              <Text
+                style={[tv.heroTitle, activeTab === 'chat' ? { fontSize: 20, lineHeight: 24 } : heroFit]}
+                numberOfLines={activeTab === 'chat' ? 1 : heroFit.lines}
+                adjustsFontSizeToFit={activeTab !== 'chat'}
+                minimumFontScale={0.8}
+              >
+                {activeTab === 'chat' ? ticket.title : heroText}
               </Text>
               <Text style={tv.heroMeta} numberOfLines={1}>
                 {[formatTicketNumber(ticket), propertyName, raisedAt ? `Raised ${raisedAt}` : null].filter(Boolean).join(' · ')}

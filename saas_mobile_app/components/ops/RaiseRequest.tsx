@@ -43,7 +43,15 @@ import type { OpsProperty } from './types';
 import Tap from '@/components/ui/Tap';
 
 // Same staff the mobile/web form lets you tag.
-const MENTION_ROLES = ['property_admin', 'admin', 'manager', 'property_manager', 'facility_manager', 'spoc', 'administrator', 'mst', 'staff', 'security', 'org_super_admin'];
+// Owner 2026-12-14: soft service supervisors could not be @-tagged. Web (saas_one /api/tickets/mention-users)
+// lists every property member and its assignment code treats soft_service_supervisor / _manager as assignable
+// (backend/lib/ticketing/assignment.ts ASSIGNABLE_ROLES), so the soft service team, tech and ops super admins are
+// listed too. Tenants, vendors and back-office roles stay out (owner 2026-12-11: never other tenants).
+const MENTION_ROLES = [
+  'property_admin', 'admin', 'manager', 'property_manager', 'facility_manager', 'spoc', 'administrator',
+  'mst', 'staff', 'security', 'tech', 'org_super_admin', 'ops_super_admin',
+  'soft_service_supervisor', 'soft_service_manager', 'soft_service_staff',
+];
 
 // Same quick-completion chips as the existing form.
 function suggestionsFor(text: string): string[] {
