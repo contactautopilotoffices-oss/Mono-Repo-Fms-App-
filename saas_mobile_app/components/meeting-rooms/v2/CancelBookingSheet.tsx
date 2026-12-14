@@ -110,7 +110,7 @@ const s = StyleSheet.create({
   note: { alignSelf: 'stretch', backgroundColor: OC.secondarySoft, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, marginTop: 10 },
   noteText: { fontFamily: OF.body, fontSize: 13, color: OC.secondaryDark, textAlign: 'center' },
   btns: { flexDirection: 'row', gap: 10, alignSelf: 'stretch', marginTop: 20 },
-  btn: { flex: 1, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  btn: { flex: 1, minHeight: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   keep: { backgroundColor: '#fff', borderWidth: 1.5, borderColor: OC.navy },
   cancel: { backgroundColor: RED },
   btnText: { fontFamily: OF.display, fontSize: 15, color: '#fff' },

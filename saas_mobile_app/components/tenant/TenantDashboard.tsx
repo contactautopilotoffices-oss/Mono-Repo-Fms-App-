@@ -420,8 +420,8 @@ function NextBookingCard({ nb, onPress, style }: { nb: NonNullable<HomeData['nex
     <Tap onPress={onPress} accessibilityRole="button" style={style}>
       <LinearGradient colors={['#E6EEF0', '#F5EEE4']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.next}>
         <View style={s.cal}>
-          <Text style={s.calMon}>{new Date(`${nb.date}T00:00:00`).toLocaleDateString('en-IN', { month: 'short' }).toUpperCase()}</Text>
-          <Text style={s.calDay}>{Number(nb.date.slice(8, 10))}</Text>
+          <Text style={s.calMon} maxFontSizeMultiplier={1}>{new Date(`${nb.date}T00:00:00`).toLocaleDateString('en-IN', { month: 'short' }).toUpperCase()}</Text>
+          <Text style={s.calDay} maxFontSizeMultiplier={1}>{Number(nb.date.slice(8, 10))}</Text>
         </View>
         <View style={{ flex: 1, marginLeft: 12, minWidth: 0 }}>
           <Text style={[s.rowTitle, { fontSize: 14 }]} numberOfLines={1}>
@@ -1286,7 +1286,7 @@ const s = StyleSheet.create({
   badgeText: { fontFamily: OF.display, fontSize: 10, lineHeight: 12, color: '#fff' },
   need: { flexDirection: 'row', alignItems: 'center', padding: 12, paddingLeft: 12, borderLeftWidth: 4 },
   needIcon: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
-  needCount: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: '#EF4444', alignItems: 'center', justifyContent: 'center' },
+  needCount: { minWidth: 22, minHeight: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: '#EF4444', alignItems: 'center', justifyContent: 'center' },
   needCountText: { fontFamily: OF.display, fontSize: 12, color: '#fff' },
   avatar: {
     width: 44,
@@ -1348,7 +1348,7 @@ const s = StyleSheet.create({
   },
   tabOn: { backgroundColor: OC.navy, borderColor: OC.navy },
   tabText: { fontFamily: OF.body, fontSize: 13, color: OC.text },
-  tabCount: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 6, backgroundColor: '#EEF2F4', alignItems: 'center', justifyContent: 'center' },
+  tabCount: { minWidth: 20, minHeight: 20, borderRadius: 10, paddingHorizontal: 6, backgroundColor: '#EEF2F4', alignItems: 'center', justifyContent: 'center' },
   tabCountText: { fontFamily: OF.display, fontSize: 11, color: OC.text },
 
   tk: { padding: 16 },
@@ -1370,7 +1370,7 @@ const s = StyleSheet.create({
   whoName: { fontFamily: OF.display, fontSize: 12.5, color: OC.text },
   whoRole: { fontFamily: OF.body, fontSize: 11, color: OC.textSoft },
 
-  smallBtn: { height: 36, paddingHorizontal: 14, borderRadius: OR.pill, alignItems: 'center', justifyContent: 'center', marginLeft: 8 },
+  smallBtn: { minHeight: 36, paddingHorizontal: 14, borderRadius: OR.pill, alignItems: 'center', justifyContent: 'center', marginLeft: 8 },
   btnGhostGrey: { borderWidth: 1.5, borderColor: OC.border },
   smallBtnText: { fontFamily: OF.display, fontSize: 13 },
 
@@ -1426,7 +1426,7 @@ const s = StyleSheet.create({
     paddingVertical: 1,
   },
   slots: { flexDirection: 'row', gap: 6, marginTop: 10 },
-  slot: { flex: 1, height: 30, borderRadius: 10, borderWidth: 1, borderColor: OC.border, alignItems: 'center', justifyContent: 'center' },
+  slot: { flex: 1, minHeight: 30, borderRadius: 10, borderWidth: 1, borderColor: OC.border, alignItems: 'center', justifyContent: 'center' },
   slotX: { backgroundColor: '#F1F5F9', borderColor: '#F1F5F9' },
   slotPartial: { borderColor: '#FCD9A8', backgroundColor: '#FFFBF3' },
   slotDot: { position: 'absolute', top: 4, right: 5, width: 5, height: 5, borderRadius: 3, backgroundColor: OC.warning },

@@ -86,7 +86,7 @@ export default function TenantBottomNav() {
                   <View style={s.iconWrap}>
                     <Icon size={20} color={on ? OC.navy : NAV_IDLE} strokeWidth={on ? 2.3 : 1.9} />
                   </View>
-                  <Text style={[s.label, on ? s.labelOn : null]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+                  <Text style={[s.label, on ? s.labelOn : null]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} maxFontSizeMultiplier={1.15}>
                     {label}
                   </Text>
                 </View>

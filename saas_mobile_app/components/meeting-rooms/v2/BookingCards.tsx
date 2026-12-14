@@ -128,8 +128,8 @@ export function MyBookingCard({
       <View style={{ flex: 1 }}>
         <View style={c.top}>
           <View style={[c.dateTile, { backgroundColor: tone.bg }]}>
-            <Text style={[c.dateMonth, { color: tone.fg }]}>{d.toLocaleDateString('en-GB', { month: 'short' }).toUpperCase()}</Text>
-            <Text style={[c.dateDay, { color: tone.fg }]}>{d.getDate()}</Text>
+            <Text style={[c.dateMonth, { color: tone.fg }]} maxFontSizeMultiplier={1}>{d.toLocaleDateString('en-GB', { month: 'short' }).toUpperCase()}</Text>
+            <Text style={[c.dateDay, { color: tone.fg }]} maxFontSizeMultiplier={1}>{d.getDate()}</Text>
             <Text style={[c.dateWeek, { color: tone.fg }]}>{d.toLocaleDateString('en-GB', { weekday: 'short' })}</Text>
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
@@ -287,11 +287,11 @@ const c = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.7)',
   },
   footText: { fontFamily: OF.body, fontSize: 12, color: OC.textSoft },
-  cancelBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: '#FDECEC' },
+  cancelBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: '#FDECEC' },
   cancelText: { fontFamily: OF.display, fontSize: 13, color: OC.errorText },
   groupRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6, marginBottom: 10, marginLeft: 4 },
   groupDot: { width: 8, height: 8, borderRadius: 4 },
   groupTitle: { fontFamily: OF.display, fontSize: 15, color: OC.text },
-  groupCount: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: '#E8EEF2', alignItems: 'center', justifyContent: 'center' },
+  groupCount: { minWidth: 22, minHeight: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: '#E8EEF2', alignItems: 'center', justifyContent: 'center' },
   groupCountText: { fontFamily: OF.display, fontSize: 12, color: OC.textMuted },
 });
