@@ -81,7 +81,7 @@ import NotificationModal, { fetchNotifications, notificationsQueryKey } from '@/
 import { mmkvAsyncStorage } from '@/utils/storage';
 import SignOutModal from '@/components/ui/SignOutModal';
 import FeedbackSheet from '@/components/feedback/FeedbackSheet';
-import { AutopilotLogo } from '@/components/ui/AutopilotLogo';
+import { SideDrawer, SideDrawerEdge, useSideDrawer } from '@/components/tenant/SideDrawer';
 import Tap from '@/components/ui/Tap';
 import { haptics } from '@/lib/haptics';
 import { OCard, IconChip, FilterChip, SkeletonBar, Badge } from '@/components/ops/primitives';
@@ -166,6 +166,16 @@ function stepOf(t: HomeTicket) {
     workStartedAt: t.work_started_at,
   });
   return Math.min(index, stages.length - 1);
+}
+
+function appVersionLabel(): string | undefined {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const C = require('expo-constants').default;
+    return C?.expoConfig?.version ?? C?.nativeApplicationVersion ?? undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function initialsOf(name: string) {
@@ -472,7 +482,7 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
   const [selectedPropertyId, setSelectedPropertyId] = useState(propertyId);
   const [showTicketModal, setShowTicketModal] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
-  const [showDrawer, setShowDrawer] = useState(false);
+  const drawer = useSideDrawer();
   const [showSignOut, setShowSignOut] = useState(false);
   const [showFeedback, setShowFeedback] = useState(false);
   const [tab, setTab] = useState<'active' | 'check'>('active');
@@ -536,18 +546,18 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
   const ticketW = ticketList.length === 1 ? width - 32 : Math.min(300, width - 64);
 
   const drawerItems = [
-    { label: 'Home', route: 'tenant', icon: LayoutGrid },
-    { label: 'Requests', route: 'tenant/requests', icon: TicketIcon },
-    { label: 'Meeting rooms', route: 'rooms', icon: CalendarDays },
+    { label: 'Home', route: 'tenant', icon: LayoutGrid, section: 'Main' },
+    { label: 'Requests', route: 'tenant/requests', icon: TicketIcon, section: 'Main' },
+    { label: 'Meeting rooms', route: 'rooms', icon: CalendarDays, section: 'Main' },
     // Web TenantDashboard "PPM Calendar" (<PPMCalendar readOnly />): read-only for tenant roles.
-    { label: 'PPM calendar', route: 'ppm', icon: CalendarClock },
-    { label: 'Visitors', route: 'tenant/visitors', icon: Users },
-    { label: 'Community', route: 'tenant/communities', icon: MessagesSquare },
-    { label: 'My company', route: 'tenant/company', icon: Building2 },
-    { label: 'Profile', route: 'profile', icon: UserRound },
-    { label: 'Settings', route: 'settings', icon: Settings },
+    { label: 'PPM calendar', route: 'ppm', icon: CalendarClock, section: 'Main' },
+    { label: 'Visitors', route: 'tenant/visitors', icon: Users, section: 'Building' },
+    { label: 'Community', route: 'tenant/communities', icon: MessagesSquare, section: 'Building' },
+    { label: 'My company', route: 'tenant/company', icon: Building2, section: 'Building' },
+    { label: 'Profile', route: 'profile', icon: UserRound, section: 'Account' },
+    { label: 'Settings', route: 'settings', icon: Settings, section: 'Account' },
     // Web FeedbackModal ("Send Feedback & Issue"): opens the bug report sheet, not a screen.
-    { label: 'Report a bug', route: '#feedback', icon: Bug },
+    { label: 'Report a bug', route: '#feedback', icon: Bug, section: 'Account' },
   ];
 
   // KPI strip: ticket numbers lead when there is ticket work, room numbers lead when there is none.
@@ -904,7 +914,7 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
         {/* Dark top: header, raise bar, KPI strip */}
         <LinearGradient colors={[OC.heroFrom, OC.navy, OC.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.top, { paddingTop: insets.top + 8 }]}>
           <View style={s.header}>
-            <Tap onPress={() => setShowDrawer(true)} style={s.glassBtn} accessibilityLabel="Open menu">
+            <Tap onPress={drawer.open} style={s.glassBtn} accessibilityLabel="Open menu">
               <Menu size={20} color="#fff" />
             </Tap>
             <View style={s.avatar}>
@@ -1071,50 +1081,22 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
       <SignOutModal visible={showSignOut} onClose={() => setShowSignOut(false)} onSignOut={signOut} />
       <FeedbackSheet visible={showFeedback} onClose={() => setShowFeedback(false)} propertyId={selectedPropertyId} />
 
-      {/* Menu */}
-      <Modal visible={showDrawer} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setShowDrawer(false)}>
-        <View style={{ flex: 1, flexDirection: 'row' }}>
-          <View style={[s.drawer, { paddingTop: insets.top + 14 }]}>
-            <View style={s.drawerHead}>
-              <AutopilotLogo size={46} variant="dark" />
-              <Tap onPress={() => setShowDrawer(false)} style={s.roundBtnSm} accessibilityLabel="Close menu">
-                <X size={18} color={OC.text} />
-              </Tap>
-            </View>
-            <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
-              {drawerItems.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <Tap
-                    key={item.label}
-                    style={s.drawerItem}
-                    onPress={() => {
-                      setShowDrawer(false);
-                      // Let the drawer modal finish closing before the sheet (a second modal) opens.
-                      if (item.route === '#feedback') setTimeout(() => setShowFeedback(true), 320);
-                      else if (item.route !== 'tenant') go(item.route);
-                    }}
-                  >
-                    <Icon size={19} color={OC.textMuted} />
-                    <Text style={s.drawerLabel}>{item.label}</Text>
-                  </Tap>
-                );
-              })}
-            </ScrollView>
-            <Tap
-              style={[s.drawerItem, { marginBottom: Math.max(insets.bottom, 16) }]}
-              onPress={() => {
-                setShowDrawer(false);
-                setShowSignOut(true);
-              }}
-            >
-              <LogOut size={19} color={OC.errorText} />
-              <Text style={[s.drawerLabel, { color: OC.errorText }]}>Sign out</Text>
-            </Tap>
-          </View>
-          <Pressable style={s.backdrop} onPress={() => setShowDrawer(false)} accessibilityLabel="Close menu" />
-        </View>
-      </Modal>
+      {/* Menu: sidebar that follows the finger (components/tenant/SideDrawer) */}
+      <SideDrawerEdge gesture={drawer.edge} />
+      <SideDrawer
+        drawer={drawer}
+        items={drawerItems}
+        activeRoute="tenant"
+        name={fullName}
+        initials={initialsOf(fullName)}
+        place={propertyName}
+        version={appVersionLabel()}
+        onNavigate={(item) => {
+          if (item.route === '#feedback') setShowFeedback(true);
+          else if (item.route !== 'tenant') go(item.route);
+        }}
+        onSignOut={() => setShowSignOut(true)}
+      />
     </View>
   );
 }
