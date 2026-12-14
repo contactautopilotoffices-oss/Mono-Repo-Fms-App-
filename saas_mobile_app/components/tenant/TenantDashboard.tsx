@@ -82,6 +82,7 @@ import { mmkvAsyncStorage } from '@/utils/storage';
 import SignOutModal from '@/components/ui/SignOutModal';
 import FeedbackSheet from '@/components/feedback/FeedbackSheet';
 import { SideDrawer, SideDrawerEdge, useSideDrawer } from '@/components/tenant/SideDrawer';
+import { TenantPropertySheet, type TenantProperty } from '@/components/tenant/TenantPropertySheet';
 import Tap from '@/components/ui/Tap';
 import { haptics } from '@/lib/haptics';
 import { OCard, IconChip, FilterChip, SkeletonBar, Badge } from '@/components/ops/primitives';
@@ -480,6 +481,7 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
   const { user, membership, signOut } = useAuth();
 
   const [selectedPropertyId, setSelectedPropertyId] = useState(propertyId);
+  useEffect(() => setSelectedPropertyId(propertyId), [propertyId]);
   const [showTicketModal, setShowTicketModal] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const drawer = useSideDrawer();
@@ -493,14 +495,35 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
   const { properties: superTenantProperties } = useSuperTenantProperties(isSuperTenant ? user?.id : undefined);
 
   const fullName: string = user?.user_metadata?.full_name || 'Member';
-  const firstName = fullName.split(' ')[0];
   const avatarUrl: string | undefined = user?.user_metadata?.avatar_url || user?.user_metadata?.user_photo_url;
   const propertyName = String(
     membership?.properties?.find((p: any) => p.id === selectedPropertyId)?.name ||
       superTenantProperties?.find((p: any) => p.property_id === selectedPropertyId)?.name ||
       'Your workplace',
   ).replace(/[\s,]+$/, '');
-  const canSwitch = !!isSuperTenant && (superTenantProperties?.length ?? 0) > 1;
+  // Every property this client can open: tenant / super-tenant memberships plus the super-tenant list.
+  const myProperties: TenantProperty[] = useMemo(() => {
+    const seen = new Map<string, TenantProperty>();
+    for (const p of membership?.properties ?? []) {
+      if (['tenant', 'super_tenant'].includes(String(p.role || '').toLowerCase()) && p.id && !seen.has(p.id))
+        seen.set(p.id, { id: p.id, name: String(p.name || 'Property').replace(/[\s,]+$/, ''), code: p.code });
+    }
+    for (const p of superTenantProperties ?? []) {
+      if (p.property_id && !seen.has(p.property_id))
+        seen.set(p.property_id, { id: p.property_id, name: String(p.name || 'Property').replace(/[\s,]+$/, ''), code: p.code });
+    }
+    return [...seen.values()];
+  }, [membership?.properties, superTenantProperties]);
+  const canSwitch = myProperties.length > 1;
+  const [showProperties, setShowProperties] = useState(false);
+  // Switching moves the whole tenant app (Requests, Rooms, Community read the route's property).
+  const switchProperty = (id: string) => {
+    setShowProperties(false);
+    if (id === selectedPropertyId) return;
+    haptics.select();
+    setSelectedPropertyId(id);
+    router.replace(`/property/${id}/tenant` as any);
+  };
 
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['tenant_home', selectedPropertyId, user?.id],
@@ -924,17 +947,15 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
                 <Text style={s.avatarText}>{initialsOf(fullName)}</Text>
               )}
             </View>
+            {/* Owner 2026-12-14: a long name must never push the bell off screen. Greeting and name sit on
+                their own lines and the name ends in "…"; the property moved to its own button below. */}
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={s.hi} numberOfLines={1}>
-                {greeting}, {firstName}
+              <Text style={s.hello} numberOfLines={1}>
+                {greeting}
               </Text>
-              <View style={s.siteRow}>
-                <MapPin size={12} color={OC.heroMuted} />
-                <Text style={s.site} numberOfLines={1}>
-                  {propertyName}
-                </Text>
-                {canSwitch ? <ChevronDown size={13} color={OC.heroMuted} /> : null}
-              </View>
+              <Text style={s.hi} numberOfLines={1} ellipsizeMode="tail">
+                {fullName}
+              </Text>
             </View>
             <Tap onPress={openUpdates} style={s.glassBtn} accessibilityLabel="Notifications">
               <Bell size={20} color="#fff" />
@@ -945,6 +966,25 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
               ) : null}
             </Tap>
           </View>
+
+          <Tap
+            style={s.siteBtn}
+            disabled={!canSwitch}
+            onPress={() => setShowProperties(true)}
+            accessibilityRole={canSwitch ? 'button' : 'text'}
+            accessibilityLabel={canSwitch ? `Property ${propertyName}. Switch property` : `Property ${propertyName}`}
+          >
+            <MapPin size={14} color={OC.secondaryLight} />
+            <Text style={s.site} numberOfLines={1} ellipsizeMode="tail">
+              {propertyName}
+            </Text>
+            {canSwitch ? (
+              <View style={s.siteSwitch}>
+                <Text style={s.siteSwitchText}>{myProperties.length}</Text>
+                <ChevronDown size={14} color="#fff" />
+              </View>
+            ) : null}
+          </Tap>
 
           <Tap
             style={s.raise}
@@ -982,22 +1022,6 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
           </View>
         </LinearGradient>
 
-        {/* Super tenant: switch location (web super tenant picks a property). */}
-        {canSwitch ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 14 }} contentContainerStyle={{ paddingHorizontal: 16 }}>
-            {superTenantProperties!.map((p: any) => (
-              <FilterChip
-                key={p.property_id}
-                label={p.name}
-                active={p.property_id === selectedPropertyId}
-                onPress={() => {
-                  haptics.select();
-                  setSelectedPropertyId(p.property_id);
-                }}
-              />
-            ))}
-          </ScrollView>
-        ) : null}
 
         {!data && isError ? (
           <OCard style={[s.row, { margin: 16, marginTop: 22, padding: 16 }]} onPress={() => refetch()}>
@@ -1083,6 +1107,13 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
       <FeedbackSheet visible={showFeedback} onClose={() => setShowFeedback(false)} propertyId={selectedPropertyId} />
 
       {/* Menu: sidebar that follows the finger (components/tenant/SideDrawer) */}
+      <TenantPropertySheet
+        visible={showProperties}
+        properties={myProperties}
+        currentId={selectedPropertyId}
+        onPick={switchProperty}
+        onClose={() => setShowProperties(false)}
+      />
       <SideDrawerEdge gesture={drawer.edge} />
       <SideDrawer
         drawer={drawer}
@@ -1282,9 +1313,27 @@ const s = StyleSheet.create({
     borderColor: OC.secondaryLight,
   },
   avatarText: { fontFamily: OF.display, fontSize: 15, color: '#fff' },
+  hello: { fontFamily: OF.body, fontSize: 12.5, lineHeight: 16, color: OC.heroMuted },
   hi: { fontFamily: OF.display, fontSize: 18, lineHeight: 23, color: '#fff' },
-  siteRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 },
-  site: { fontFamily: OF.body, fontSize: 12.5, color: OC.heroMuted, flexShrink: 1 },
+  siteBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+    marginTop: 14,
+    marginHorizontal: 16,
+    paddingLeft: 12,
+    paddingRight: 6,
+    minHeight: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.14)',
+  },
+  site: { fontFamily: OF.body, fontSize: 13, color: '#fff', flexShrink: 1, paddingRight: 6 },
+  siteSwitch: { flexDirection: 'row', alignItems: 'center', gap: 2, height: 24, paddingLeft: 8, paddingRight: 5, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.14)' },
+  siteSwitchText: { fontFamily: OF.display, fontSize: 11.5, color: '#fff' },
 
   raise: {
     marginTop: 18,
