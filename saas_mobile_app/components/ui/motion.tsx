@@ -101,3 +101,55 @@ export function useFillIn(delayMs = 0, duration = 650, key?: unknown) {
   }, [delayMs, duration, key, p]);
   return p;
 }
+
+/** Cycles through short status lines (fades between them) while something works, e.g. the AI reading text. */
+export function RotatingText({ lines, every = 1100, style }: { lines: string[]; every?: number; style?: StyleProp<TextStyle> }) {
+  const [i, setI] = useState(0);
+  const o = useSharedValue(1);
+  useEffect(() => {
+    const t = setInterval(() => {
+      o.value = withTiming(0, { duration: 160 }, (done) => {
+        if (done) o.value = withTiming(1, { duration: 220 });
+      });
+      setTimeout(() => setI((n) => (n + 1) % lines.length), 160);
+    }, every);
+    return () => clearInterval(t);
+  }, [every, lines.length, o]);
+  const fade = useAnimatedStyle(() => ({ opacity: o.value }));
+  return <Animated.Text style={[style, fade]}>{lines[i % lines.length]}</Animated.Text>;
+}
+
+/** Gentle breathing (scale + opacity) for a logo or icon while waiting. */
+export function Pulse({ children, active = true, style }: { children: React.ReactNode; active?: boolean; style?: any }) {
+  const p = useSharedValue(0);
+  useEffect(() => {
+    if (active) p.value = withRepeat(withTiming(1, { duration: 900, easing: Easing.inOut(Easing.sin) }), -1, true);
+    else {
+      cancelAnimation(p);
+      p.value = withTiming(1, { duration: 150 }); // settle fully visible
+    }
+    return () => cancelAnimation(p);
+  }, [active, p]);
+  const a = useAnimatedStyle(() => ({ opacity: 0.55 + 0.45 * p.value, transform: [{ scale: 0.94 + 0.06 * p.value }] }));
+  return <Animated.View style={[style, a]}>{children}</Animated.View>;
+}
+
+/** Thin track with a band sliding along it: "working, no exact % known" (uploads). */
+export function SweepLine({ color = '#708F96', track = 'rgba(112,143,150,0.18)', height = 4 }: { color?: string; track?: string; height?: number }) {
+  return (
+    <View style={{ height, borderRadius: height, backgroundColor: track, overflow: 'hidden', alignSelf: 'stretch' }}>
+      <BusySweep busy color={color} />
+    </View>
+  );
+}
+
+/** Slow up-and-down drift for an empty-state icon, so an empty list looks finished rather than broken. */
+export function Float({ children, distance = 4, style }: { children: React.ReactNode; distance?: number; style?: any }) {
+  const p = useSharedValue(0);
+  useEffect(() => {
+    p.value = withRepeat(withTiming(1, { duration: 1600, easing: Easing.inOut(Easing.sin) }), -1, true);
+    return () => cancelAnimation(p);
+  }, [p]);
+  const a = useAnimatedStyle(() => ({ transform: [{ translateY: (p.value - 0.5) * 2 * distance }] }));
+  return <Animated.View style={[style, a]}>{children}</Animated.View>;
+}

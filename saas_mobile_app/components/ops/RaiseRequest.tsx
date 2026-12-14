@@ -22,8 +22,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
 import type { AudioPlayer } from 'expo-audio';
 import { requireOptionalNativeModule } from 'expo-modules-core';
-import { X, ImagePlus, Sparkles, Mic, Square, EyeOff, TriangleAlert, AtSign, Brain, Check, Video, Building2, Search, ChevronDown, Send } from 'lucide-react-native';
-import Animated, { interpolateColor, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { X, ImagePlus, Sparkles, Mic, Square, EyeOff, TriangleAlert, AtSign, Brain, Check, Video, Building2, Search, ChevronDown, Send, CircleCheck } from 'lucide-react-native';
+import Animated, { ZoomIn, interpolateColor, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useAuth } from '@/context';
 import { useRouter } from 'expo-router';
 import { createTicket, fetchUsersList } from '@/utils/api/mobileApi';
@@ -32,6 +32,7 @@ import { cannotCreateInternalTicket, canMarkTicketCritical } from '@/components/
 import { enhancePrompt } from '@/utils/ai/promptEnhancer';
 import { startRecording, stopRecording, transcribeAudio, VOICE_INPUT_AVAILABLE } from '@/utils/ai/voiceTranscription';
 import { uploadBeforeMedia } from '@/utils/ticketing/beforeMedia';
+import { BusySweep, Pulse, RotatingText, SweepLine } from '@/components/ui/motion';
 import { classifyTicket, getSkillGroupDisplayName, getIssueCodeDisplayName, ClassificationResult } from '@/utils/ticketing/classifyTicket';
 import { friendlyError } from '@/lib/errors';
 import { resolveStorageUrl } from '@/lib/storageUrl';
@@ -403,9 +404,10 @@ export default function RaiseRequest({
             <Text style={ok.title}>Request submitted!</Text>
             <Text style={ok.sub}>{created.number ? `${created.number} · the team has been notified` : 'The team has been notified'}</Text>
             {created.uploadingMedia ? (
-              <View style={[s.error, ok.mediaStatus]}>
-                <ActivityIndicator size="small" color={OC.primary} />
-                <Text style={s.errorText}>Attaching before {created.attachmentCount === 2 ? 'photo and video' : 'media'}…</Text>
+              // Owner 2026-12-14 (loading animations): a moving line instead of a spinner while photos upload.
+              <View style={[ok.mediaStatus, ok.uploadBox]}>
+                <Text style={ok.uploadText}>Attaching before {created.attachmentCount === 2 ? 'photo and video' : 'photo'}…</Text>
+                <SweepLine />
               </View>
             ) : created.failedMedia.length ? (
               <View style={[s.error, ok.mediaStatus]}>
@@ -420,7 +422,10 @@ export default function RaiseRequest({
                 )}
               </View>
             ) : created.attachmentCount > 0 ? (
-              <Text style={[ok.sub, ok.mediaStatus]}>{created.attachmentCount === 2 ? 'Before photo and video attached' : 'Before attachment added'}</Text>
+              <Animated.View entering={ZoomIn.springify().damping(14)} style={[ok.mediaStatus, ok.attached]}>
+                <CircleCheck size={16} color={OC.successText} />
+                <Text style={ok.attachedText}>{created.attachmentCount === 2 ? 'Before photo and video attached' : 'Before attachment added'}</Text>
+              </Animated.View>
             ) : null}
             {created.ai ? (
               <LinearGradient colors={[OC.heroFrom, OC.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={ok.card}>
@@ -608,13 +613,13 @@ export default function RaiseRequest({
             {/* AI classification preview */}
             {description.trim().length >= 5 && (classifying || classification) ? (
               <View style={[s.card, { flexDirection: 'row', alignItems: 'center' }]}>
-                <View style={[s.iconBox, { backgroundColor: TINT.purple.bg }]}>
-                  <Brain size={18} color={TINT.purple.fg} />
-                </View>
+                <Pulse active={classifying || !classification} style={[s.iconBox, { backgroundColor: TINT.purple.bg }]}>
+                  {classifying || !classification ? <Sparkles size={18} color={TINT.purple.fg} /> : <Brain size={18} color={TINT.purple.fg} />}
+                </Pulse>
                 <View style={{ flex: 1, marginLeft: 12 }}>
                   <Text style={s.rowTitle}>AI category</Text>
                   {classifying || !classification ? (
-                    <Text style={s.rowSub}>Reading your description…</Text>
+                    <RotatingText style={s.rowSub} lines={['Reading your issue…', 'Finding the right team…', 'Checking how urgent it is…']} />
                   ) : (
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
                       <Pill text={getSkillGroupDisplayName(classification.skill_group)} bg={TINT.slate.bg} fg={OC.primaryDark} />
@@ -627,7 +632,6 @@ export default function RaiseRequest({
                     </View>
                   )}
                 </View>
-                {classifying ? <ActivityIndicator size="small" color={OC.primary} /> : null}
               </View>
             ) : null}
 
@@ -654,8 +658,10 @@ export default function RaiseRequest({
 
           {/* Primary action: floating pill over the form (owner 2026-12-14), lifts with the keyboard */}
           <View pointerEvents="box-none" style={[s.footer, { paddingBottom: Math.max(insets.bottom, 12) + 10 }]}>
-            <Tap onPress={submit} disabled={!canSubmit} style={[s.primary, canSubmit ? s.primaryReady : s.primaryIdle]} accessibilityRole="button">
-              {submitting ? <ActivityIndicator color="#fff" /> : <Send size={18} color={canSubmit ? '#fff' : OC.textMuted} />}
+            {/* While sending, the pill stays navy with a light band sweeping across it (no white flash, no spinner). */}
+            <Tap onPress={submit} disabled={!canSubmit} style={[s.primary, canSubmit || submitting ? s.primaryReady : s.primaryIdle, { overflow: 'hidden' }]} accessibilityRole="button">
+              <BusySweep busy={submitting} />
+              <Send size={18} color={canSubmit || submitting ? '#fff' : OC.textMuted} />
               <Text style={[s.primaryText, !canSubmit && !submitting && { color: OC.textMuted }]}>{submissionPhase === 'media' ? 'Uploading attachments…' : submitting ? 'Raising request…' : isCritical ? 'Raise critical request' : 'Raise request'}</Text>
             </Tap>
           </View>
@@ -940,6 +946,10 @@ const ok = StyleSheet.create({
   title: { fontFamily: OF.display, fontSize: 26, color: OC.text, marginTop: 28 },
   sub: { fontFamily: OF.body, fontSize: 14, color: OC.textMuted, marginTop: 6, textAlign: 'center' },
   mediaStatus: { alignSelf: 'stretch', marginTop: 12 },
+  uploadBox: { gap: 8, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14, backgroundColor: '#F1F5F6' },
+  uploadText: { fontFamily: OF.body, fontSize: 13, color: OC.textMuted },
+  attached: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: '#E7F6EE' },
+  attachedText: { fontFamily: OF.display, fontSize: 12.5, color: OC.successText },
   card: { alignSelf: 'stretch', borderRadius: 26, padding: 20, marginTop: 28 },
   cardLabel: { fontFamily: OF.body, fontSize: 13, color: 'rgba(255,255,255,0.72)' },
   conf: { backgroundColor: 'rgba(110,231,183,0.18)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },

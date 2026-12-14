@@ -82,7 +82,7 @@ import { mmkvAsyncStorage } from '@/utils/storage';
 import SignOutModal from '@/components/ui/SignOutModal';
 import FeedbackSheet from '@/components/feedback/FeedbackSheet';
 import Animated, { useAnimatedProps } from 'react-native-reanimated';
-import { CountUp, useFillIn } from '@/components/ui/motion';
+import { CountUp, Float, useFillIn } from '@/components/ui/motion';
 import { SideDrawer, SideDrawerEdge, useSideDrawer } from '@/components/tenant/SideDrawer';
 import { useDashboardStore } from '@/stores/dashboardStore';
 import { TenantPropertySheet, type TenantProperty } from '@/components/tenant/TenantPropertySheet';
@@ -850,7 +850,9 @@ export default function TenantDashboard({ propertyId, isSuperTenant }: TenantDas
           style={[s.row, { marginHorizontal: 16, padding: 14 }]}
           onPress={() => go(data && data.closed > 0 ? 'tenant/requests?filter=closed&raisedBy=me' : 'tenant/requests')}
         >
-          <IconChip icon={CircleCheck} tint="green" size={40} />
+          <Float distance={3}>
+            <IconChip icon={CircleCheck} tint="green" size={40} />
+          </Float>
           <View style={{ flex: 1, marginLeft: 12 }}>
             <Text style={s.rowTitle}>No open tickets</Text>
             <Text style={s.rowSub}>{data && data.closed > 0 ? `All ${data.closed} requests closed` : 'Raise one any time from the bar above'}</Text>

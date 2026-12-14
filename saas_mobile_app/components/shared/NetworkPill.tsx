@@ -8,16 +8,17 @@
  * Look (owner 2026-12-14: "it's moving, it doesn't look good"): a steady navy pill that fades in and out in
  * place, no slide or spring.
  *   online  → "Back online"                    (hides after 2.5 s)
+ *   updated → "Updated just now"               (hides after 1.6 s; after a pull to refresh, hooks/usePullToRefresh)
  * Fed by utils/networkToast (same calls as before), so every caller gets the new look.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn, FadeOut, useSharedValue, useAnimatedStyle, withRepeat, withTiming, Easing, cancelAnimation } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CloudOff, Wifi, WifiOff } from 'lucide-react-native';
+import { Check, CloudOff, Wifi, WifiOff } from 'lucide-react-native';
 import { OC, OF, OR } from '@/components/ops/theme';
 
-export type NetworkPillKind = 'slow' | 'offline' | 'error' | 'online';
+export type NetworkPillKind = 'slow' | 'offline' | 'error' | 'online' | 'updated';
 type Msg = { kind: NetworkPillKind; text: string; id: number };
 
 let listener: ((m: Msg | null) => void) | null = null;
@@ -26,18 +27,21 @@ let current: NetworkPillKind | null = null;
 
 /** Show (or replace) the pill. Offline wins over slow/error until "online" arrives. */
 export function showNetworkPill(kind: NetworkPillKind, text?: string) {
-  if (current === 'offline' && (kind === 'slow' || kind === 'error')) return;
+  if (current === 'offline' && (kind === 'slow' || kind === 'error' || kind === 'updated')) return;
+  // A connection message on screen wins over the small "updated" note.
+  if (kind === 'updated' && (current === 'error' || current === 'online')) return;
   current = kind;
   const fallback: Record<NetworkPillKind, string> = {
     slow: 'Slow connection · loading…',
     offline: "You're offline · showing saved data",
     error: 'Having trouble connecting',
     online: 'Back online',
+    updated: 'Updated just now',
   };
   listener?.({ kind, text: text || fallback[kind], id: ++seq });
 }
 
-const HIDE_MS: Record<NetworkPillKind, number | null> = { slow: 4000, error: 4000, online: 2500, offline: null };
+const HIDE_MS: Record<NetworkPillKind, number | null> = { slow: 4000, error: 4000, online: 2500, offline: null, updated: 2000 };
 
 export default function NetworkPill() {
   const insets = useSafeAreaInsets();
@@ -64,8 +68,8 @@ export default function NetworkPill() {
 
   if (!msg) return null;
   if (msg.kind === 'slow') return <LoadingLine top={insets.top} key={msg.id} />;
-  const iconColor = msg.kind === 'online' ? '#86EFAC' : OC.secondaryLight;
-  const Icon = msg.kind === 'online' ? Wifi : msg.kind === 'offline' ? WifiOff : CloudOff;
+  const iconColor = msg.kind === 'online' || msg.kind === 'updated' ? '#86EFAC' : OC.secondaryLight;
+  const Icon = msg.kind === 'updated' ? Check : msg.kind === 'online' ? Wifi : msg.kind === 'offline' ? WifiOff : CloudOff;
 
   return (
     <View pointerEvents="none" style={[s.host, { top: insets.top + 6 }]}>
@@ -118,6 +122,9 @@ const s = StyleSheet.create({
     height: 34,
     borderRadius: OR.pill,
     backgroundColor: OC.navy,
+    // Light edge so the pill still reads on the navy dashboard header.
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
     shadowColor: '#0F172A',
     shadowOpacity: 0.18,
     shadowRadius: 12,
