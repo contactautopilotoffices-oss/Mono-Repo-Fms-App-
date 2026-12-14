@@ -10,7 +10,7 @@
  * bookings have no credits to refund).
  */
 import { sounds } from '@/lib/sounds';
-import { clearMeetingCountdown } from '@/lib/meetingLive';
+import { clearMeetingCountdown, refreshDashboardAfterBooking } from '@/lib/meetingLive';
 import React, { useMemo, useRef, useState } from 'react';
 import { CancelBookingSheet } from '@/components/meeting-rooms/v2/CancelBookingSheet';
 import { View, Text, StyleSheet, FlatList, RefreshControl, ActivityIndicator } from 'react-native';
@@ -94,6 +94,7 @@ export default function MyRoomBookings({ propertyId, userId }: { propertyId: str
       if (res.error) throw new Error(res.error);
       sounds.success();
       void clearMeetingCountdown(booking.id);
+      refreshDashboardAfterBooking();
       toast.success('Booking cancelled');
       // Free the slot in the Rooms tab too (availability keys start with ['meeting-rooms', propertyId]).
       queryClient.invalidateQueries({ queryKey: ['meeting-rooms', propertyId] });

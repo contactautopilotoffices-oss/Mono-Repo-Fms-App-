@@ -39,6 +39,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { queryKeys } from '@/utils/queryKeys';
 import * as haptics from '@/lib/haptics';
 import { sounds } from '@/lib/sounds';
+import { refreshDashboardAfterBooking } from '@/lib/meetingLive';
 import { AppToast } from '@/components/ui/AppToast';
 import { OpsSheet } from '@/components/ops/Sheets';
 import { EmptyState, Segmented } from '@/components/ops/primitives';
@@ -330,6 +331,7 @@ export function RoomDetail({
       sounds.success();
       await queryClient.invalidateQueries({ queryKey: availabilityKey(propertyId, dateStr) });
       onBooked?.();
+      refreshDashboardAfterBooking();
       // Same as a raised ticket: a full success screen with what was booked, not just a toast.
       setConfirmOpen(false);
       setBooked({

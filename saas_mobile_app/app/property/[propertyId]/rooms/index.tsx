@@ -10,7 +10,7 @@
  * (largest free ≥30 min segment for a partly booked slot); Company field → admins (canViewAll) only.
  */
 import { sounds } from '@/lib/sounds';
-import { clearMeetingCountdown } from '@/lib/meetingLive';
+import { clearMeetingCountdown, refreshDashboardAfterBooking } from '@/lib/meetingLive';
 import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import {
   View,
@@ -833,6 +833,7 @@ function RoomsScreen() {
       if (res.error) throw new Error(res.error);
       sounds.success();
       void clearMeetingCountdown(bookingId);
+      refreshDashboardAfterBooking();
       toast.success('Booking cancelled');
       refetch();
     } catch (err: any) {

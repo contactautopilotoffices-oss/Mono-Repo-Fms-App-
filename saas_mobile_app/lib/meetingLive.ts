@@ -151,3 +151,17 @@ export async function clearMeetingCountdown(bookingId: string) {
     await m.default.cancelNotification(id).catch(() => null);
   }
 }
+
+/**
+ * After a booking is made or cancelled: refresh the tenant dashboard (credits, rooms free, next booking,
+ * countdowns) wherever it is, open or cached. Owner 2026-12-14.
+ */
+export function refreshDashboardAfterBooking() {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { queryClient } = require('@/utils/queryClient');
+    void queryClient.invalidateQueries({ queryKey: ['tenant_home'] });
+  } catch {
+    // never block the action
+  }
+}

@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { CancelBookingSheet } from '@/components/meeting-rooms/v2/CancelBookingSheet';
 import { time12 } from '@/components/meeting-rooms/v2/slotRules';
 import { sounds } from '@/lib/sounds';
-import { clearMeetingCountdown } from '@/lib/meetingLive';
+import { clearMeetingCountdown, refreshDashboardAfterBooking } from '@/lib/meetingLive';
 import {
   View,
   Text,
@@ -250,6 +250,7 @@ export default function AdminBookingList({ propertyId, rooms, bookings, currentU
           }
           sounds.success();
           void clearMeetingCountdown(b.id);
+          refreshDashboardAfterBooking();
           toast.success('Booking cancelled');
           if (detail?.id === b.id) setDetail({ ...b, status: 'cancelled' });
           useMeetingRoomStore.getState().invalidateDateCache(propertyId, cleanDate(b.booking_date));
